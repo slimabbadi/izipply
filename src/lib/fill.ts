@@ -410,6 +410,13 @@ export function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value
   focusEvents(el, 'blur');
 }
 
+/** Select an option the way the fill does, so Undo reaches the page through the same events. */
+function setSelectValue(select: HTMLSelectElement, value: string) {
+  select.value = value;
+  fire(select, 'input');
+  fire(select, 'change');
+}
+
 /** Input types that take free text, where typing key by key is safe. Date and number pickers aren't. */
 const TYPEABLE = new Set(['text', 'email', 'tel', 'url', '']);
 
@@ -530,258 +537,55 @@ function comboboxValue(el: HTMLElement): string {
   return (el as HTMLInputElement).value?.trim() ?? '';
 }
 
-/** One native control's value in a form snapshot. A radio group is one entry with per-member states. */
-interface NativeFieldState {
-  /** Stable across a re-render: form owner plus name (or a DOM-order fallback). */
-  key: string;
-  el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+/** A value control the fill wrote, with the page's value at the moment it wrote. */
+export interface UndoWrite {
+  el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   label: string;
-  value?: string;
-  checked?: boolean;
-  /** File names only: an undo can clear an attached file but never put an old one back. */
-  files?: string[];
-  /** Radio group members; `radioStates` is one checked flag per member, in DOM order. */
-  radioGroup?: HTMLInputElement[];
-  radioStates?: boolean[];
-  /** Member identities, so a regrouped radio can be reported instead of restored wrongly. */
-  radioMembers?: string[];
+  before: string;
+  after: string;
 }
 
-/** A custom ARIA widget (button/listbox picker, Workday prompt) whose rendered choice is read, not written. */
-interface CustomFieldState {
-  key: string;
-  label: string;
-  value: string;
-  read: () => string;
+/** What one fill wrote: value controls it can put back, and controls Undo will not touch. */
+export interface FillUndo {
+  writes: UndoWrite[];
+  /** Checkables, custom widgets, date parts and files the fill wrote; shown as "Not undone, check these". */
+  notUndone: string[];
 }
 
-export interface FormState {
-  fields: NativeFieldState[];
-  custom: CustomFieldState[];
-}
-
-export interface RestoreResult {
-  /** Controls put back to their pre-fill value. */
+export interface RestoreUndoResult {
   restored: number;
-  /** Changes Undo cannot reverse, by field label. */
   skipped: string[];
-}
-
-const fileNames = (el: HTMLInputElement) => Array.from(el.files ?? [], (file) => file.name);
-const filesKey = (files: string[] | undefined) => (files ?? []).join('\n');
-
-function formIndexOf(el: Element): number {
-  return el instanceof HTMLInputElement && el.form ? Array.from(el.form.ownerDocument.forms).indexOf(el.form) : -1;
-}
-
-function memberKey(input: HTMLInputElement, index: number): string {
-  return input.value || input.id || String(index);
-}
-
-/** Stable identity for undo matching when a page re-renders a field or a whole form. */
-function nativeKey(el: NativeFieldState['el']): string {
-  const doc = el.ownerDocument;
-  const form = formIndexOf(el);
-  if (el instanceof HTMLInputElement) {
-    const group = el.name || el.closest('fieldset, [role="radiogroup"], [role="group"]')?.id;
-    if (el.type === 'radio') return `radio:${form}:${group || Array.from(doc.querySelectorAll('input[type="radio"]')).indexOf(el)}`;
-    if (el.type === 'checkbox') return `checkbox:${form}:${group || ''}:${el.value || el.id}`;
-  }
-  const named = el.getAttribute('name') || el.id;
-  const fallback = Array.from(doc.querySelectorAll('input, select, textarea')).indexOf(el);
-  return `control:${form}:${named || fallback}`;
-}
-
-function customKey(t: Target): string {
-  return `${t.kind}:${t.el.id || t.el.getAttribute('name') || t.question}`;
-}
-
-function radioStates(group: HTMLInputElement[]): boolean[] {
-  return group.map((input) => input.checked);
+  notUndone: string[];
 }
 
 /**
- * Every control a fill can touch, with its value and, for custom pickers, what they display.
- * Compare the state before a fill with the state after it: only controls the fill changed are
- * candidates for undo.
+ * Put back the value controls this fill wrote. Only a control that is still connected and still
+ * holds exactly what the fill put there is restored; anything the owner touched is skipped.
+ * Checkables and custom widgets are never driven from here: touching them could submit a form.
  */
-export function captureFormState(doc: Document, opts: EngineOptions = {}): FormState {
-  const seen = new Set<Element>();
-  const fields: NativeFieldState[] = [];
-  const custom: CustomFieldState[] = [];
-  const add = (el: Element, label: string) => {
-    if (seen.has(el)) return;
-    seen.add(el);
-    if (el instanceof HTMLInputElement) {
-      const type = el.type.toLowerCase();
-      if (SKIP_TYPES.has(type)) return;
-      if (type === 'file') {
-        fields.push({ key: nativeKey(el), el, label, files: fileNames(el) });
-        return;
-      }
-      if (type === 'radio' || type === 'checkbox') {
-        fields.push({ key: nativeKey(el), el, label, checked: el.checked });
-        return;
-      }
-      fields.push({ key: nativeKey(el), el, label, value: el.value });
-      return;
-    }
-    if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
-      fields.push({ key: nativeKey(el), el, label, value: el.value });
-    }
-  };
-
-  for (const t of analyse(doc, opts).targets) {
-    const label = labelOf(t);
-    if (t.kind === 'combobox' || t.kind === 'prompt') {
-      // The widget's own DOM is driven by the site; capture what it shows so Undo can say what it cannot reverse.
-      custom.push({ key: customKey(t), label, value: currentValue(t), read: () => currentValue(t) });
-      continue;
-    }
-    if (t.kind === 'radio') {
-      // A radio group is one logical control: restoring single inputs could clobber the owner's later pick.
-      const group = [...t.group];
-      fields.push({
-        key: nativeKey(group[0]!),
-        el: group[0]!,
-        label,
-        radioGroup: group,
-        radioStates: radioStates(group),
-        radioMembers: group.map(memberKey),
-      });
-      continue;
-    }
-    if (t.kind === 'checkgroup') {
-      for (const input of t.group) add(input, label);
-      continue;
-    }
-    add(t.el, label);
-    // A flow's date or prompt target can be a container holding several inputs.
-    for (const inner of Array.from(t.el.querySelectorAll('input, select, textarea'))) add(inner, label);
-  }
-  return { fields, custom };
-}
-
-function nativeChanged(before: NativeFieldState, after: NativeFieldState): boolean {
-  const el = before.el;
-  if (before.radioGroup) return before.radioStates!.join() !== after.radioStates!.join();
-  if (el instanceof HTMLInputElement && el.type === 'file') return filesKey(before.files) !== filesKey(after.files);
-  if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) return before.checked !== after.checked;
-  return before.value !== after.value;
-}
-
-function nativeStillMatches(el: NativeFieldState['el'], after: NativeFieldState): boolean {
-  if (after.radioGroup) return radioStates(after.radioGroup).join() === after.radioStates!.join();
-  if (el instanceof HTMLInputElement && el.type === 'file') return filesKey(fileNames(el)) === filesKey(after.files);
-  if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) return el.checked === after.checked;
-  return el.value === after.value;
-}
-
-/**
- * Put back the controls this fill changed and the owner has not touched since. Controls are matched
- * by stable key, so a re-rendered field is restored on its live element; a regrouped radio or a field
- * the page removed is reported as skipped instead of silently claiming the page already matches.
- * Checkables go through `click()` so React and other controlled forms see the change.
- */
-export function restoreFormState(before: FormState, after: FormState): RestoreResult {
-  const afterByKey = new Map(after.fields.map((field) => [field.key, field]));
-  const skipped: string[] = [];
+export function restoreUndo(undo: FillUndo): RestoreUndoResult {
   let restored = 0;
-
-  for (const b of before.fields) {
-    const a = afterByKey.get(b.key);
-    if (!a) {
-      skipped.push(b.label);
+  const skipped: string[] = [];
+  for (const write of undo.writes) {
+    const { el } = write;
+    if (!el.isConnected || el.value !== write.after) {
+      skipped.push(write.label);
       continue;
     }
-
-    if (b.radioGroup) {
-      const group = a.radioGroup;
-      // A changed membership cannot be mapped safely (an option was inserted, removed or regrouped).
-      if (!group || !group.every((radio) => radio.isConnected) || b.radioMembers!.join('\n') !== a.radioMembers!.join('\n')) {
-        skipped.push(b.label);
-        continue;
-      }
-      if (!nativeChanged(b, a) || !nativeStillMatches(a.el, a)) continue;
-      const chosenIndex = b.radioStates!.indexOf(true);
-      // A page cannot un-pick a group through its own handlers, so don't force it.
-      if (chosenIndex < 0) {
-        skipped.push(b.label);
-        continue;
-      }
-      const chosen = group[chosenIndex];
-      if (!chosen) {
-        skipped.push(b.label);
-        continue;
-      }
-      if (!chosen.checked) chosen.click();
-      if (chosen.checked) restored++;
-      else skipped.push(b.label);
-      continue;
-    }
-
-    const el = a.el;
-    if (!el.isConnected) {
-      skipped.push(b.label);
-      continue;
-    }
-    // An edit made after the fill wins: Undo only reverses what the fill itself did.
-    if (!nativeChanged(b, a) || !nativeStillMatches(el, a)) continue;
-
-    if (el instanceof HTMLInputElement && el.type === 'file') {
-      if (!b.files?.length && a.files?.length) {
-        el.value = '';
-        // Some engines keep the file list after clearing the value; a fresh DataTransfer empties it.
-        if (el.files?.length) {
-          try {
-            el.files = new DataTransfer().files;
-          } catch {
-            // No DataTransfer: the cleared value is the best this engine allows.
-          }
-        }
-        fire(el, 'change');
-        restored++;
-      } else {
-        // An old file cannot be put back into the input.
-        skipped.push(b.label);
-      }
-      continue;
-    }
-
-    if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) {
-      if (el.checked !== b.checked) el.click();
-      if (el.checked === b.checked) restored++;
-      else skipped.push(b.label);
-      continue;
-    }
-
     if (el instanceof HTMLSelectElement) {
-      // An option the page replaced since the fill can't be restored; say so instead of counting it.
-      if (!Array.from(el.options).some((option) => option.value === b.value)) {
-        skipped.push(b.label);
+      // An option the page replaced since the fill cannot be put back.
+      if (!Array.from(el.options).some((option) => option.value === write.before)) {
+        skipped.push(write.label);
         continue;
       }
-      el.value = b.value!;
-      fire(el, 'input');
-      fire(el, 'change');
-      restored++;
-      continue;
+      setSelectValue(el, write.before);
+    } else {
+      setNativeValue(el, write.before);
     }
-
-    setNativeValue(el, b.value!);
-    restored++;
+    if (el.value === write.before) restored++;
+    else skipped.push(write.label);
   }
-
-  // Custom pickers are re-driven by the site, not writable here. Report only those the fill changed
-  // and that still hold its choice, so the toast never claims a field came back when it didn't.
-  const afterCustom = new Map(after.custom.map((field) => [field.key, field]));
-  for (const b of before.custom) {
-    const a = afterCustom.get(b.key);
-    if (!a || a.value === b.value) continue;
-    if (a.read() === a.value) skipped.push(b.label);
-  }
-
-  return { restored, skipped };
+  return { restored, skipped, notUndone: [...undo.notUndone] };
 }
 
 const FILLED_STYLE = '2px solid #2F9461';
@@ -938,9 +742,7 @@ function fillSync(t: Target, r: Resolved, overwrite: boolean, flow: Flow | null,
       const labels = options.map((o) => flow && o.disabled ? '' : o.text);
       const index = flow ? flow.option(t, r, country, labels) : chooseOption(labels, r.value, r.matcher);
       if (index < 0) return false;
-      select.value = options[index]!.value;
-      fire(select, 'input');
-      fire(select, 'change');
+      setSelectValue(select, options[index]!.value);
       return true;
     }
     case 'radio':
@@ -975,7 +777,12 @@ function failReason(t: Target): string {
  * The report lists labels and sources for the panel's transient "Last fill" summary;
  * it never carries the values themselves.
  */
-export async function fillPage(doc: Document, data: FillData, opts: EngineOptions = {}): Promise<FillReport> {
+export function fillPage(doc: Document, data: FillData, opts: EngineOptions = {}): Promise<FillReport> {
+  return fillPageWithUndo(doc, data, opts).then(({ report }) => report);
+}
+
+/** As fillPage, plus the write-time records Undo uses. */
+export async function fillPageWithUndo(doc: Document, data: FillData, opts: EngineOptions = {}): Promise<{ report: FillReport; undo: FillUndo }> {
   let page = analyse(doc, opts);
   const flow = flowFor(doc);
   const visible = opts.isVisible ?? defaultIsVisible;
@@ -988,6 +795,8 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
   const comboboxes: [Target, Resolved][] = [];
   const results: { target: Target; field: FillFieldResult }[] = [];
   const noted = new Set<HTMLElement>();
+  const undo: FillUndo = { writes: [], notUndone: [] };
+  const notUndone = new Set<string>();
 
   function note(t: Target, outcome: FillOutcome, source: FillSource, reason?: string) {
     if (!active(t) || noted.has(t.el)) return;
@@ -1017,13 +826,43 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
     mark(t, FILLED_STYLE);
   }
 
+  /**
+   * Call just before writing a control, then call the result with whether the write worked. A text
+   * box or single select keeps its value for Undo; anything else the write touched is only named.
+   */
+  function beforeWrite(t: Target): (ok: boolean) => void {
+    const el = t.el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    if ((t.kind === 'text' || t.kind === 'select') && !(el instanceof HTMLSelectElement && el.multiple)) {
+      const before = el.value;
+      return () => {
+        const after = el.value;
+        // A rejected write can still have changed the box, so the value decides, not `ok`.
+        if (after !== before) undo.writes.push({ el, label: labelOf(t), before, after });
+      };
+    }
+    const shown = () => t.kind === 'dateParts'
+      ? Array.from(t.el.querySelectorAll('input'), (part) => part.value).join('/')
+      : currentValue(t);
+    const before = shown();
+    // A widget the page re-rendered reads as unchanged, so a successful write is always named.
+    return (ok) => { if (ok || shown() !== before) notUndone.add(labelOf(t)); };
+  }
+
   const savedCountry = profileValue(data.profile, 'country');
-  const fillNative = (t: Target, r: Resolved) => fillSync(t, r, data.overwrite, flow, savedCountry);
-  function fillChoice(t: Target, r: Resolved) {
+  function fillNative(t: Target, r: Resolved): boolean {
+    const written = beforeWrite(t);
+    const ok = fillSync(t, r, data.overwrite, flow, savedCountry);
+    written(ok);
+    return ok;
+  }
+  async function fillChoice(t: Target, r: Resolved): Promise<boolean> {
     if (t.kind === 'select') return fillNative(t, r);
-    return flow
+    const written = beforeWrite(t);
+    const ok = await (flow
       ? flow.choose(t, r, savedCountry, timeoutMs, visible)
-      : fillCombobox(t, r, timeoutMs, visible);
+      : fillCombobox(t, r, timeoutMs, visible));
+    written(ok);
+    return ok;
   }
 
   const prep = flow && await flow.prepare(page, { analyse: () => analyse(doc, opts), record, choose: fillChoice }, data);
@@ -1058,15 +897,18 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
           continue;
         }
       }
+      const written = beforeWrite(t);
       try {
         const dt = new DataTransfer();
         dt.items.add(dataUrlToFile(file.dataUrl, file.name, file.type));
         (t.el as HTMLInputElement).files = dt.files;
         fire(t.el, 'input');
         fire(t.el, 'change');
+        written(true);
         record(t, true, source);
       } catch {
         // DataTransfer is missing in some older engines; leave the upload to the user.
+        written(false);
         record(t, false, source);
       }
       continue;
@@ -1103,7 +945,8 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
     mark(t, ATTENTION_STYLE);
   }
   results.sort((a, b) => byPagePosition(a.target, b.target));
-  return { filled, needsYou, fields: results.map((r) => r.field) };
+  undo.notUndone = [...notUndone];
+  return { report: { filled, needsYou, fields: results.map((r) => r.field) }, undo };
 }
 
 export type RowStatus = 'missing' | 'unknown' | 'ready' | 'confirm' | 'onPage';

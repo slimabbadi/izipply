@@ -12,12 +12,17 @@ export function SyncSettings() {
 
   useEffect(() => {
     const load = (): Promise<SyncStatus> => browser.runtime.sendMessage({ type: 'sync-status' });
+    const loadFailed = (error: unknown) => {
+      console.error('Jobfill: could not load the sync status', error);
+      setFailed(true);
+      setMessage('Sync status couldn’t be loaded. Reload this page to try again.');
+    };
     void load().then((initial) => {
       setStatus(initial);
       setUrl(initial.url);
-    });
+    }).catch(loadFailed);
     const onChange = (changes: Record<string, unknown>, area: string) => {
-      if (area === 'local' && 'syncState' in changes) void load().then(setStatus);
+      if (area === 'local' && 'syncState' in changes) void load().then(setStatus).catch(loadFailed);
     };
     browser.storage.onChanged.addListener(onChange);
     return () => browser.storage.onChanged.removeListener(onChange);
@@ -58,15 +63,10 @@ export function SyncSettings() {
       } else if (result?.disabled) {
         setMessage('Sync is off.');
       } else if (result?.waiting) {
-        if (result.error) {
-          setFailed(true);
-          setMessage(result.error);
-        } else {
-          const time = result.retryAt
-            ? new Date(result.retryAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-            : '';
-          setMessage(time ? `Backoff is still counting down. Next try at ${time}.` : 'Backoff is still counting down. Try again shortly.');
-        }
+        const time = result.retryAt
+          ? new Date(result.retryAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+          : '';
+        setMessage(time ? `Backoff is still counting down. Next try at ${time}.` : 'Backoff is still counting down. Try again shortly.');
       } else if (result?.ok) {
         setMessage('Synced.');
       } else {

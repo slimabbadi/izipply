@@ -212,11 +212,11 @@ export function SettingsPage({ data }: { data: StoreData }) {
             onChange={(e) => void set({ reportUnsupportedForms: e.target.checked })}
           />
           <span>
-            Offer to report forms Jobfill can’t fill
+            Preview reports for forms Jobfill can’t fill
             <br />
             <span className="muted small">
-              Off by default. A report includes the site’s domain, page language and field counts, never what you type.
-              You see the whole payload before anything is sent.
+              Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
+              never what you type. Sending isn’t available yet.
             </span>
           </span>
         </label>

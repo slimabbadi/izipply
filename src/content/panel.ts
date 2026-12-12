@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { FIELD_BY_KEY, formatDate } from '@/lib/fields';
 import type { FieldRow, RowStatus } from '@/lib/fill';
-import { buildFormReport, submitFormReport } from '@/lib/report';
+import { buildFormReport } from '@/lib/report';
 import { editAnswer, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
 import type { FillReport, Resume } from '@/lib/types';
 import { copyText } from './copy-text';
@@ -248,37 +248,19 @@ export function createPanel(deps: PanelDeps) {
   }
 
   /**
-   * The opt-in report for a page Jobfill can't read. The payload is shown in full before the
-   * consent box can be ticked, and it never contains a field value or anything typed.
+   * The opt-in report for a page Jobfill can't read, shown in full. It never contains a field value
+   * or anything typed. Nothing can send it in this build.
    */
   function reportSection(): HTMLElement | null {
     const report = buildFormReport(document, browser.runtime.getManifest().version);
     if (!report.formControls) return null;
-    const consent = h('input', { type: 'checkbox' });
-    const send = h('button', { type: 'button', class: 'btn small', disabled: true }, 'Send report');
-    consent.addEventListener('change', () => { send.disabled = !consent.checked; });
-    send.addEventListener('click', async () => {
-      send.disabled = true;
-      try {
-        const result = await submitFormReport(report);
-        flash(result.sent ? 'Thanks, the report was sent.' : result.reason ?? 'Nothing was sent.');
-      } catch (error) {
-        console.error('Jobfill: could not send the form report', error);
-        flash('Couldn’t send the report. Try again.');
-      } finally {
-        consent.checked = false;
-        send.disabled = true;
-      }
-    });
     return h(
       'section',
       { class: 'report', 'aria-labelledby': 'jobfill-report' },
-      h('h3', { id: 'jobfill-report' }, 'Report this form'),
-      h('p', {}, 'Jobfill found no fields it recognises on this page. You can send a short report so this form type can be supported. It never includes what you typed.'),
-      h('p', {}, 'This is exactly what would be sent:'),
+      h('h3', { id: 'jobfill-report' }, 'Report preview'),
+      h('p', {}, 'Jobfill found no fields it recognises on this page. Sending reports isn’t available yet, so nothing leaves this browser.'),
+      h('p', {}, 'A report would contain exactly this, and never what you typed:'),
       h('pre', {}, JSON.stringify(report, null, 2)),
-      h('label', { class: 'check' }, consent, h('span', {}, 'I understand this report leaves this browser and includes the site’s domain and field count.')),
-      send,
     );
   }
 
@@ -440,7 +422,7 @@ export function createPanel(deps: PanelDeps) {
         h('p', {}, h('strong', {}, 'No form fields on this page.')),
         h('p', { class: 'muted' }, 'Open a job application and its fields are listed here, with what Jobfill can fill and what’s missing.'),
       );
-      // Reporting is opt-in and off by default; when on, the payload is previewed before sending.
+      // Reporting is opt-in and off by default; when on, the payload is previewed.
       if (data.settings.reportUnsupportedForms) {
         const report = reportSection();
         if (report) empty.append(report);

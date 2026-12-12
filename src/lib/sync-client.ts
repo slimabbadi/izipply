@@ -14,10 +14,10 @@ export type { SyncStatus } from './sync-status';
 export const SYNC_ALARM = 'job-sync';
 export const SYNC_RETRY = 'job-sync-retry';
 
-/** After this many failed runs in a row, Sync now reports the limit. Automatic sync never stops. */
+/** After this many failed runs in a row, Sync now sends nothing and says so. Automatic sync never stops. */
 export const SYNC_RETRY_LIMIT = 5;
 export const retryLimitMessage = (failures: number) =>
-  `Sync has failed ${failures} times in a row. Check your server; automatic sync keeps retrying in the background.`;
+  `Sync has failed ${failures} times in a row. Automatic sync keeps retrying in the background; check your server.`;
 
 /** What one run of the sync loop did, for the dashboard's Sync now. */
 export type SyncOutcome = 'synced' | 'waiting' | 'failed' | 'disabled';
@@ -28,7 +28,7 @@ export interface SyncRun {
   error?: string;
   /** The next automatic attempt, while the backoff waits. */
   retryAt?: number;
-  /** Consecutive failures after a failed run. */
+  /** Consecutive failures, this failed run included. */
   failures?: number;
 }
 
@@ -262,7 +262,7 @@ async function syncOnce(): Promise<SyncRun> {
   const { generation } = state;
   if (state.retryAt && state.retryAt > Date.now()) {
     await browser.alarms.create(SYNC_RETRY, { when: state.retryAt });
-    return { outcome: 'waiting', retryAt: state.retryAt, failures: state.failures ?? 0 };
+    return { outcome: 'waiting', retryAt: state.retryAt };
   }
 
   try {
@@ -354,13 +354,7 @@ function syncNowResult(run: SyncRun): SyncNowResult {
       // A kept skipped-change notice is not a failed run; the outcome decides, not the stored error.
       return { ok: true };
     case 'waiting':
-      return {
-        ok: false,
-        waiting: true,
-        ...(run.retryAt ? { retryAt: run.retryAt } : {}),
-        // The backoff still carries the count, so reaching the limit is reported even between attempts.
-        ...((run.failures ?? 0) >= SYNC_RETRY_LIMIT ? { error: retryLimitMessage(run.failures!) } : {}),
-      };
+      return { ok: false, waiting: true, ...(run.retryAt ? { retryAt: run.retryAt } : {}) };
     case 'disabled':
       return { ok: false, disabled: true };
     case 'failed':
@@ -374,8 +368,8 @@ function syncNowResult(run: SyncRun): SyncNowResult {
 
 /**
  * The dashboard's Sync now. It goes through the same backoff state as automatic runs and refuses
- * to start while another run is in flight. The retry limit is reported here only; automatic sync
- * keeps retrying forever.
+ * to start while another run is in flight. At the retry limit it sends nothing; only Sync now has
+ * that limit, and automatic sync keeps retrying.
  */
 export async function syncNow(): Promise<SyncNowResult> {
   if (running || starting) return { ok: false, busy: true };
@@ -383,6 +377,8 @@ export async function syncNow(): Promise<SyncNowResult> {
   try {
     const state = await readState();
     if (!state?.token) return { ok: false, disabled: true };
+    const failures = state.failures ?? 0;
+    if (failures >= SYNC_RETRY_LIMIT) return { ok: false, error: retryLimitMessage(failures) };
     const run = await kickSync();
     return syncNowResult(run ?? { outcome: 'failed', error: 'Sync didn’t start. Try again.' });
   } finally {

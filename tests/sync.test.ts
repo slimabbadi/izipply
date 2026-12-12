@@ -645,15 +645,19 @@ it('reports a successful Sync now even while a skipped-change notice is kept', a
   expect(await engine.getSyncStatus()).toMatchObject({ error: expect.stringContaining('skipped') });
 });
 
-it('reports the retry limit while the backoff is still waiting', async () => {
+it.each([
+  ['the backoff is still counting down', 60_000],
+  ['the backoff has passed', -60_000],
+])('sends nothing from Sync now at the retry limit while %s', async (_name, offset) => {
   const engine = await import('../src/lib/sync-client');
   storage.set('syncState', {
     url: server, token, generation: 'g1', cursor: 0, queue: [], failures: engine.SYNC_RETRY_LIMIT,
-    retryAt: now + 60_000, error: 'Couldn’t reach the server.',
+    retryAt: now + offset, error: 'Couldn’t reach the server.',
   });
 
-  await expect(engine.syncNow()).resolves.toMatchObject({
-    ok: false, waiting: true, retryAt: now + 60_000, error: expect.stringContaining('failed 5 times in a row'),
+  await expect(engine.syncNow()).resolves.toEqual({
+    ok: false,
+    error: 'Sync has failed 5 times in a row. Automatic sync keeps retrying in the background; check your server.',
   });
   expect(fetchServer).not.toHaveBeenCalled();
 });

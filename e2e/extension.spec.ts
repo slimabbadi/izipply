@@ -931,5 +931,58 @@ test('Undo fill restores the fields the fill changed and keeps a later hand edit
   await expect(page.locator('#email')).toHaveValue('');
   await expect(page.locator('#heard')).toHaveValue('');
   await expect(page.locator('#first_name')).toHaveValue('Ada L.');
-  await expect.poll(() => page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).length)).toBe(0);
+  // Undo never empties a file input; it names it instead.
+  await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: First name, Resume/CV.');
+  expect(await page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).length)).toBe(1);
+});
+
+/** Unticking the first office submits the application, as a page's own label handler can. */
+const submitOnUntickForm = `<!doctype html>
+<html lang="en"><body>
+<form id="application">
+  <div><label for="first_name">First name</label><input id="first_name" autocomplete="given-name"></div>
+  <div><label for="email">Email address</label><input id="email" type="email" autocomplete="email"></div>
+  <fieldset><legend>Which office?</legend>
+    <label id="berlin"><input type="checkbox" name="office" value="berlin"> Berlin</label>
+    <label><input type="checkbox" name="office" value="hamburg"> Hamburg</label>
+  </fieldset>
+  <div><label for="resume">Resume/CV</label><input id="resume" type="file"></div>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  window.__submits = 0;
+  const form = document.querySelector('#application');
+  const box = form.querySelector('[value="berlin"]');
+  form.addEventListener('submit', (event) => { event.preventDefault(); window.__submits++; });
+  document.querySelector('#berlin').addEventListener('click', () => { if (!box.checked) form.requestSubmit(); });
+</script>
+</body></html>`;
+
+test('Undo fill never clicks a checkbox, so it cannot submit the application', async ({ context, extensionId }) => {
+  const page = await openForm(context, extensionId, submitOnUntickForm, {
+    profile, answers: [{ id: 'office', question: 'Which office?', answer: 'Berlin', updatedAt: 0 }],
+  });
+  const cdp = await context.newCDPSession(page);
+  const worker = await extensionWorker(context, extensionId);
+  const tabId = await extensionTabId(context, extensionId, page);
+  const statuses = () => worker.evaluate(async () => {
+    const { applications } = await chrome.storage.local.get('applications');
+    return ((applications ?? []) as { status: string }[]).map((job) => job.status);
+  });
+  const submits = () => page.evaluate(() => (window as unknown as { __submits: number }).__submits);
+
+  await worker.evaluate(async (id) => { await chrome.tabs.sendMessage(id, { type: 'fill' }); }, tabId);
+  await expect(page.locator('#first_name')).toHaveValue('Ada');
+  await expect(page.locator('[value="berlin"]')).toBeChecked();
+  await expect.poll(statuses).toEqual(['filled']);
+  expect(await submits()).toBe(0);
+
+  await clickUi(page, cdp, { name: 'Undo fill' });
+
+  await expect(page.locator('#first_name')).toHaveValue('');
+  await expect(page.locator('#email')).toHaveValue('');
+  await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: Which office?.');
+  await expect(page.locator('[value="berlin"]')).toBeChecked();
+  expect(await submits()).toBe(0);
+  expect(await statuses()).toEqual(['filled']);
 });

@@ -1,7 +1,7 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { browser } from 'wxt/browser';
-import { captureFormState, captureAnswers, describePage, fillPage, looksLikeApplication, restoreFormState } from '@/lib/fill';
-import type { Flow, FormState, UploadPrompt } from '@/lib/fill';
+import { captureAnswers, describePage, fillPageWithUndo, looksLikeApplication, restoreUndo } from '@/lib/fill';
+import type { FillUndo, Flow, UploadPrompt } from '@/lib/fill';
 import { createPanelLoader } from '@/content/panel-loader';
 import { hasLastFillOpener, openLastFill, setLastFill } from '@/content/last-fill';
 import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confirm';
@@ -68,29 +68,31 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     return filling ??= fillCurrentStep().finally(() => { filling = undefined; });
   }
 
-  // The last fill's before/after state, offered as Undo until navigation, submit, or another fill.
-  type UndoRecord = { before: FormState; after: FormState };
-  let undo: UndoRecord | null = null;
+  // The last fill's write-time record, offered as Undo until navigation, submit, or another fill.
+  let undo: FillUndo | null = null;
+  // Counts the clears, so a fill that was still running during one installs no record.
+  let undoGeneration = 0;
   function clearUndo() {
+    undoGeneration++;
     undo = null;
     ui.setUndo(null);
     stopWatchingNavigation();
   }
   /** `record` binds the action to the fill that created it: an old toast cannot undo a newer fill. */
-  function undoFill(record: UndoRecord) {
+  function undoFill(record: FillUndo) {
     if (undo !== record) {
       ui.toast('That fill can no longer be undone.');
       return;
     }
-    const result = restoreFormState(record.before, record.after);
+    const result = restoreUndo(record);
     clearUndo();
     const parts: string[] = [];
     if (result.restored) {
       parts.push(`Put ${result.restored} ${result.restored === 1 ? 'field' : 'fields'} back the way ${result.restored === 1 ? 'it was' : 'they were'}.`);
     }
-    if (result.skipped.length) {
-      const names = result.skipped.join(', ');
-      parts.push(`${result.skipped.length} ${result.skipped.length === 1 ? 'field' : 'fields'} couldn’t be undone automatically (${names}). Set ${result.skipped.length === 1 ? 'it' : 'them'} by hand.`);
+    const notUndone = [...new Set([...result.skipped, ...result.notUndone])];
+    if (notUndone.length) {
+      parts.push(`Not undone, check these: ${notUndone.join(', ')}.`);
     }
     ui.toast(parts.join(' ') || 'Nothing to undo: the page already matches what was there before.');
   }
@@ -124,23 +126,24 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   async function fillCurrentStep(): Promise<FillReport> {
     // The control that started the fill gets focus back when a confirmation closes.
     const returnFocus = ui.focusedControl();
-    // A new fill replaces the previous undo, and captures the page's values first.
+    // A new fill replaces the previous undo. One that outlives its route, a submit or the script installs none.
     clearUndo();
-    const before = captureFormState(document);
+    const generation = undoGeneration;
+    const route = location.href;
     const data = await getAll();
     if (!data.settings.enabled) return { filled: 0, needsYou: 0, fields: [] };
     const confirm = (prompt: UploadPrompt) => confirmUpload(prompt, returnFocus);
-    const report = await fillPage(document, {
+    const { report, undo: writes } = await fillPageWithUndo(document, {
       profile: data.profile,
       answers: data.answers,
       resume: data.resume ?? undefined,
       coverLetter: data.coverLetter ?? undefined,
       overwrite: data.settings.overwriteFilled,
     }, { confirmUpload: confirm });
-    const after = captureFormState(document);
     setLastFill(report);
     filledHere = true;
-    const record = report.filled ? { before, after } : null;
+    const current = undoGeneration === generation && location.href === route;
+    const record = current && (writes.writes.length || writes.notUndone.length) ? writes : null;
     undo = record;
     if (record) {
       ui.setUndo(() => undoFill(record));

@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { captureAnswers, captureFormState, collectTargets, describePage, documentFor, fillPage, looksLikeApplication, restoreFormState, useFlow } from '../src/lib/fill';
+import { captureAnswers, collectTargets, describePage, documentFor, fillPage, fillPageWithUndo, looksLikeApplication, restoreUndo, useFlow } from '../src/lib/fill';
 import { classify, COUNTED_PROFILE_FIELDS, OPTIONAL_PROFILE_KEYS, PROFILE_FIELDS, profileCompleteness, SENSITIVE_PROFILE_KEYS } from '../src/lib/fields';
 import { summariseFill } from '../src/content/last-fill';
 import { confirmUpload } from '../src/content/upload-confirm';
@@ -524,6 +524,31 @@ describe('Workday application wizard', () => {
     expect($('#questions').dataset.submitted).toBeUndefined();
   });
 
+  it('lists custom pickers as not undone, and restores the text it typed', async () => {
+    loadWorkday('en');
+    const { undo } = await fillPageWithUndo(document, workdayData, workdayOpts);
+    expect($('#country').textContent).toBe('Germany');
+
+    const result = restoreUndo(undo);
+
+    expect(result.restored).toBeGreaterThan(0);
+    expect(result.notUndone).toContain('Country');
+    expect($<HTMLInputElement>('#first').value).toBe('');
+    expect($('#country').textContent).toBe('Germany');
+  });
+
+  it('restores a native select the flow chose before the main pass', async () => {
+    loadWorkday('en');
+    // Workday tenants without the picker show Country as a plain select, filled by the flow's prepare step.
+    $('#country').outerHTML = '<select id="country" aria-label="Country"><option value="">Select One</option><option value="DE">Germany</option></select>';
+    const { undo } = await fillPageWithUndo(document, workdayData, workdayOpts);
+    expect($<HTMLSelectElement>('#country').value).toBe('DE');
+
+    restoreUndo(undo);
+
+    expect($<HTMLSelectElement>('#country').value).toBe('');
+  });
+
   it('leaves the number blank when its international code is unavailable', async () => {
     loadWorkday('en');
     $('#phoneNumber--countryPhoneCode').dataset.options = 'India (+91)';
@@ -563,22 +588,6 @@ describe('Workday application wizard', () => {
     expect(looksLikeApplication(document, workdayOpts)).toBe(false);
     expect(await fillPage(document, workdayData, workdayOpts)).toMatchObject({ filled: 0, needsYou: 0 });
     expect($<HTMLInputElement>('#email').value).toBe('');
-  });
-
-  it('reports custom Workday pickers Undo cannot restore instead of counting them', async () => {
-    loadWorkday('en');
-    const before = captureFormState(document, workdayOpts);
-    await fillPage(document, workdayData, workdayOpts);
-    expect($('#country').textContent).toBe('Germany');
-    const after = captureFormState(document, workdayOpts);
-
-    const result = restoreFormState(before, after);
-
-    expect(result.restored).toBeGreaterThan(0);
-    expect(result.skipped).toEqual(expect.arrayContaining(['Country']));
-    // Native fields came back; the custom picker still shows the filled choice.
-    expect($<HTMLInputElement>('#first').value).toBe('');
-    expect($('#country').textContent).toBe('Germany');
   });
 
   it('asks before attaching the résumé to a Workday step with one unlabelled upload', async () => {
@@ -660,112 +669,178 @@ describe('profile completeness', () => {
 });
 
 describe('autofill undo', () => {
-  it('restores every field the fill changed, including values the page already held', async () => {
+  it('restores value controls and lists checkables, custom widgets and files as not undone', async () => {
     load('greenhouse.html');
     $<HTMLInputElement>('#first_name').value = 'Grace';
-    const before = captureFormState(document, opts);
+    const { undo } = await fillPageWithUndo(document, { ...data, overwrite: true, resume }, opts);
 
-    await fillPage(document, { ...data, overwrite: true, resume }, opts);
     expect($<HTMLInputElement>('#first_name').value).toBe('Ada');
-    expect(selectedText('#q3')).toBe('Yes');
-    expect($<HTMLInputElement>('#resume').files?.[0]?.name).toBe('cv.pdf');
-    const after = captureFormState(document, opts);
+    expect($<HTMLSelectElement>('#q3').value).toBe('1');
+    expect($<HTMLInputElement>('#resume').files).toHaveLength(1);
+    expect(undo.writes.length).toBeGreaterThan(0);
+    expect(undo.notUndone).toContain('Resume/CV');
 
-    const result = restoreFormState(before, after);
+    const result = restoreUndo(undo);
 
     expect(result.restored).toBeGreaterThan(0);
-    expect(result.skipped).toEqual([]);
     expect($<HTMLInputElement>('#first_name').value).toBe('Grace');
     expect($<HTMLInputElement>('#last_name').value).toBe('');
-    expect(selectedText('#q3')).toBe('--');
-    expect($<HTMLSelectElement>('#gender').value).toBe('');
-    expect($<HTMLInputElement>('#resume').files).toHaveLength(0);
+    expect($<HTMLSelectElement>('#q3').value).toBe('');
+    // Files and custom widgets are never touched, and are named instead.
+    expect($<HTMLInputElement>('#resume').files).toHaveLength(1);
+    expect(result.notUndone).toContain('Resume/CV');
   });
 
-  it('leaves edits made after the fill alone and restores only untouched fields', async () => {
+  it('leaves edits made after the fill alone and restores only untouched value controls', async () => {
     load('greenhouse.html');
-    const before = captureFormState(document, opts);
-    await fillPage(document, data, opts);
-    const after = captureFormState(document, opts);
-
-    // The owner edits one filled field and types into one the fill left blank.
+    const { undo } = await fillPageWithUndo(document, data, opts);
     $<HTMLInputElement>('#first_name').value = 'Ada L.';
     $<HTMLTextAreaElement>('#q6').value = 'A late answer';
-    const result = restoreFormState(before, after);
+
+    const result = restoreUndo(undo);
 
     expect(result.restored).toBeGreaterThan(0);
     expect($<HTMLInputElement>('#first_name').value).toBe('Ada L.');
     expect($<HTMLTextAreaElement>('#q6').value).toBe('A late answer');
     expect($<HTMLInputElement>('#last_name').value).toBe('');
-    expect(selectedText('#q3')).toBe('--');
   });
 
-  it('does not overwrite a radio choice the owner made after the fill', async () => {
+  it('never clicks a checkbox or radio, and leaves the filled choice in place', async () => {
     document.body.innerHTML = `
       <form>
-        <fieldset>
-          <legend>Which office?</legend>
+        <fieldset><legend>Which office?</legend>
           <label><input type="radio" name="office" value="alpha" checked> Alpha</label>
           <label><input type="radio" name="office" value="beta"> Beta</label>
           <label><input type="radio" name="office" value="gamma"> Gamma</label>
         </fieldset>
+        <fieldset><legend>I accept the terms</legend>
+          <label><input type="checkbox" name="terms" value="yes"> Yes</label>
+          <label><input type="checkbox" name="terms" value="no"> No</label>
+        </fieldset>
       </form>`;
-    const before = captureFormState(document, opts);
-    await fillPage(document, { profile: {}, answers: [{ id: '1', question: 'Which office?', answer: 'Beta', updatedAt: 0 }], overwrite: true }, opts);
-    const after = captureFormState(document, opts);
-    ($<HTMLInputElement>('input[value="gamma"]')).click();
+    const answers = [
+      { id: '1', question: 'Which office?', answer: 'Beta', updatedAt: 0 },
+      { id: '2', question: 'I accept the terms', answer: 'Yes', updatedAt: 0 },
+    ];
+    const { undo } = await fillPageWithUndo(document, { profile: {}, answers, overwrite: true }, opts);
+    expect($<HTMLInputElement>('input[value="beta"]').checked).toBe(true);
+    expect(undo.notUndone).toEqual(expect.arrayContaining(['Which office?', 'I accept the terms']));
 
-    const result = restoreFormState(before, after);
+    const fired: string[] = [];
+    for (const type of ['click', 'mousedown', 'mouseup', 'submit']) {
+      document.querySelector('form')!.addEventListener(type, () => fired.push(type), true);
+    }
+    const result = restoreUndo(undo);
 
-    expect(result).toEqual({ restored: 0, skipped: [] });
-    expect($<HTMLInputElement>('input[value="gamma"]').checked).toBe(true);
-    expect($<HTMLInputElement>('input[value="alpha"]').checked).toBe(false);
+    expect(fired).toEqual([]);
+    expect(result).toMatchObject({ restored: 0, skipped: [] });
+    expect($<HTMLInputElement>('input[value="beta"]').checked).toBe(true);
+    expect($<HTMLInputElement>('input[value="yes"]').checked).toBe(true);
+    expect(result.notUndone).toContain('Which office?');
   });
 
-  it('keeps same-named radio groups in two forms apart', async () => {
-    const group = (checked: string) => `
-      <fieldset><legend>Office</legend>
-        <label><input type="radio" name="office" value="alpha" ${checked === 'alpha' ? 'checked' : ''}> Alpha</label>
-        <label><input type="radio" name="office" value="beta" ${checked === 'beta' ? 'checked' : ''}> Beta</label>
-        <label><input type="radio" name="office" value="gamma"> Gamma</label>
-      </fieldset>`;
-    document.body.innerHTML = `<form>${group('alpha')}</form><form>${group('beta')}</form>`;
+  it('restores each of two same-named fields exactly, past a field inserted before them', async () => {
+    document.body.innerHTML = `
+      <form>
+        <label for="one">Question A</label><input id="one" name="item[]" value="first before">
+        <label for="two">Question B</label><input id="two" name="item[]" value="second before">
+      </form>`;
+    const answers = [
+      { id: '1', question: 'Question A', answer: 'Alpha', updatedAt: 0 },
+      { id: '2', question: 'Question B', answer: 'Beta', updatedAt: 0 },
+    ];
+    const { undo } = await fillPageWithUndo(document, { profile: {}, answers, overwrite: true }, opts);
+    expect([$<HTMLInputElement>('#one').value, $<HTMLInputElement>('#two').value]).toEqual(['Alpha', 'Beta']);
+    document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<input aria-label="Inserted" id="inserted">');
+    $<HTMLInputElement>('#inserted').value = 'hand typed';
 
-    expect(collectTargets(document, opts).filter((target) => target.kind === 'radio')).toHaveLength(2);
-    const before = captureFormState(document, opts);
-    expect(before.fields.filter((field) => field.radioGroup)).toHaveLength(2);
+    const result = restoreUndo(undo);
 
-    await fillPage(document, { profile: {}, answers: [{ id: '1', question: 'Office', answer: 'Gamma', updatedAt: 0 }], overwrite: true }, opts);
-    const after = captureFormState(document, opts);
-
-    expect(restoreFormState(before, after)).toEqual({ restored: 2, skipped: [] });
-    const forms = Array.from(document.querySelectorAll('form'));
-    expect($<HTMLInputElement>('form:first-of-type input[value="alpha"]').checked).toBe(true);
-    expect(forms[1]!.querySelector<HTMLInputElement>('input[value="beta"]')!.checked).toBe(true);
+    expect(result).toMatchObject({ restored: 2, skipped: [] });
+    expect($<HTMLInputElement>('#one').value).toBe('first before');
+    expect($<HTMLInputElement>('#two').value).toBe('second before');
+    expect($<HTMLInputElement>('#inserted').value).toBe('hand typed');
   });
 
-  it('restores controlled checkboxes and radios through the page’s own events', async () => {
+  it('names a field the page replaced since the fill, even one replaced as it was written', async () => {
+    document.body.innerHTML = `
+      <form>
+        <label for="one">Question A</label><input id="one">
+        <label for="two">Question B</label><input id="two">
+      </form>`;
+    $('#one').addEventListener('change', () => $('#one').replaceWith($('#one').cloneNode()));
+    const answers = [
+      { id: '1', question: 'Question A', answer: 'Alpha', updatedAt: 0 },
+      { id: '2', question: 'Question B', answer: 'Beta', updatedAt: 0 },
+    ];
+    const { undo } = await fillPageWithUndo(document, { profile: {}, answers, overwrite: true }, opts);
+    $('#two').remove();
+
+    expect(restoreUndo(undo)).toMatchObject({ restored: 0, skipped: ['Question A', 'Question B'] });
+  });
+
+  it('names a multiple select instead of restoring one of its choices', async () => {
+    document.body.innerHTML = `
+      <form><label for="langs">Question A</label>
+        <select id="langs" multiple><option value="a" selected>Alpha</option><option value="b" selected>Beta</option><option value="c">Charlie</option></select>
+      </form>`;
+    const answers = [{ id: '1', question: 'Question A', answer: 'Charlie', updatedAt: 0 }];
+    const { undo } = await fillPageWithUndo(document, { profile: {}, answers, overwrite: true }, opts);
+    expect($<HTMLSelectElement>('#langs').value).toBe('c');
+
+    expect(restoreUndo(undo)).toEqual({ restored: 0, skipped: [], notUndone: ['Question A'] });
+    expect($<HTMLSelectElement>('#langs').value).toBe('c');
+  });
+
+  it('keeps a field typed into while a custom dropdown is still loading', async () => {
+    document.body.innerHTML = `
+      <form>
+        <label for="team">Which team?</label><input id="team" role="combobox" aria-controls="teams">
+        <ul id="teams" role="listbox"></ul>
+        <label for="notes">Notes</label><input id="notes">
+      </form>`;
+    setTimeout(() => {
+      $<HTMLInputElement>('#notes').value = 'typed during fill';
+      document.querySelector('#teams')!.innerHTML = '<li role="option">Platform</li><li role="option">Mobile</li>';
+    }, 20);
+    const answers = [{ id: '1', question: 'Which team?', answer: 'Platform', updatedAt: 0 }];
+
+    const { undo } = await fillPageWithUndo(document, { profile: {}, answers, overwrite: true }, { ...opts, optionTimeoutMs: 500 });
+    expect(undo.notUndone).toContain('Which team?');
+
+    restoreUndo(undo);
+
+    expect($<HTMLInputElement>('#notes').value).toBe('typed during fill');
+  });
+
+  it('restores controlled text and select through the page’s own events, and leaves checkables', async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    type State = { one: boolean; two: boolean; office: string };
+    type State = { text: string; choice: string; one: boolean; office: string };
 
     function ControlledForm() {
-      const [state, setState] = useState<State>({ one: false, two: false, office: 'alpha' });
-      const box = (value: string, key: 'one' | 'two') => createElement(
-        'label',
-        { key: value },
-        createElement('input', {
-          type: 'checkbox', name: 'check', value, checked: state[key],
-          onChange: (event: { target: { checked: boolean } }) => setState({ ...state, [key]: event.target.checked }),
-        }),
-        ` ${value}`,
-      );
+      const [state, setState] = useState<State>({ text: '', choice: '', one: false, office: 'alpha' });
       return createElement(
         'form',
         { 'data-state': JSON.stringify(state) },
-        createElement('fieldset', null, createElement('legend', null, 'Question D'), box('One', 'one'), box('Two', 'two')),
-        createElement(
-          'fieldset',
-          null,
+        createElement('label', null, 'Question A', createElement('input', {
+          type: 'text', value: state.text, onChange: (event: { target: { value: string } }) => setState({ ...state, text: event.target.value }),
+        })),
+        createElement('label', null, 'Question B', createElement(
+          'select',
+          { value: state.choice, onChange: (event: { target: { value: string } }) => setState({ ...state, choice: event.target.value }) },
+          createElement('option', { value: '' }, '--'),
+          createElement('option', { value: 'a' }, 'Alpha'),
+          createElement('option', { value: 'b' }, 'Beta'),
+        )),
+        createElement('fieldset', null,
+          createElement('legend', null, 'Question D'),
+          createElement('label', null, createElement('input', {
+            type: 'checkbox', name: 'check', value: 'one', checked: state.one,
+            onChange: (event: { target: { checked: boolean } }) => setState({ ...state, one: event.target.checked }),
+          }), ' One'),
+          createElement('label', null, createElement('input', { type: 'checkbox', name: 'check', value: 'two' }), ' Two'),
+        ),
+        createElement('fieldset', null,
           createElement('legend', null, 'Question C'),
           ...['alpha', 'beta', 'gamma'].map((value) => createElement(
             'label',
@@ -788,117 +863,54 @@ describe('autofill undo', () => {
       const form = container.querySelector('form')!;
       const state = () => JSON.parse(form.getAttribute('data-state') ?? '{}') as State;
       const answers = [
-        { id: '1', question: 'Question D', answer: 'One', updatedAt: 0 },
-        { id: '2', question: 'Question C', answer: 'Beta', updatedAt: 0 },
+        { id: '1', question: 'Question A', answer: 'Hello', updatedAt: 0 },
+        { id: '2', question: 'Question B', answer: 'Beta', updatedAt: 0 },
+        { id: '3', question: 'Question D', answer: 'One', updatedAt: 0 },
+        { id: '4', question: 'Question C', answer: 'Beta', updatedAt: 0 },
       ];
-      const before = captureFormState(document, opts);
 
-      await act(async () => { await fillPage(document, { profile: {}, answers, overwrite: true }, opts); });
-      expect(state()).toEqual({ one: true, two: false, office: 'beta' });
-      const after = captureFormState(document, opts);
+      const { undo } = await act(async () => fillPageWithUndo(document, { profile: {}, answers, overwrite: true }, opts));
+      expect(state()).toEqual({ text: 'Hello', choice: 'b', one: true, office: 'beta' });
+      expect(undo.notUndone).toEqual(expect.arrayContaining(['Question C', 'Question D']));
 
-      await act(async () => { restoreFormState(before, after); });
-      // Property writes would leave React's state at the filled values.
-      expect(state()).toEqual({ one: false, two: false, office: 'alpha' });
+      await act(async () => { restoreUndo(undo); });
+      // Checkables are left at their filled values and named instead.
+      expect(state()).toEqual({ text: '', choice: '', one: true, office: 'beta' });
     } finally {
       await act(async () => { root.unmount(); });
     }
   });
+});
 
-  it('reports a changed field the page removed instead of claiming nothing changed', async () => {
-    document.body.innerHTML = '<form><label for="first">First name</label><input id="first"></form>';
-    const before = captureFormState(document, opts);
-    await fillPage(document, { profile: { firstName: 'Ada' }, answers: [], overwrite: true }, opts);
-    $<HTMLInputElement>('#first').remove();
-    const after = captureFormState(document, opts);
+describe('autofill undo source guard', () => {
+  // A click during Undo can run a page's handlers far enough to submit the application.
+  const source = readFileSync(join(__dirname, '../src/lib/fill.ts'), 'utf8');
+  const body = (name: string) => {
+    const start = source.indexOf(`function ${name}(`);
+    expect(start, name).toBeGreaterThan(-1);
+    return source.slice(start, source.indexOf('\n}\n', start));
+  };
+  const restorePath = ['restoreUndo', 'setNativeValue', 'setSelectValue', 'fire', 'focusEvents'];
 
-    const result = restoreFormState(before, after);
-
-    expect(result).toEqual({ restored: 0, skipped: ['First name'] });
+  it('keeps the restore code free of clicks and checked writes', () => {
+    for (const name of restorePath) {
+      expect(body(name), name).not.toMatch(/\.click\(|clickChoice\(|\.checked\s*=(?!=)|requestSubmit|\.submit\(/);
+    }
   });
 
-  it('reports a field the page replaced instead of claiming nothing changed', async () => {
-    document.body.innerHTML = '<form><label for="first">First name</label><input id="first"></form>';
-    const before = captureFormState(document, opts);
-    await fillPage(document, { profile: { firstName: 'Ada' }, answers: [], overwrite: true }, opts);
-    const old = $<HTMLInputElement>('#first');
-    old.replaceWith(old.cloneNode() as HTMLInputElement);
-    const after = captureFormState(document, opts);
-
-    const result = restoreFormState(before, after);
-
-    // The keyed field is still restorable on its live replacement.
-    expect(result).toEqual({ restored: 1, skipped: [] });
-    expect($<HTMLInputElement>('#first').value).toBe('');
-  });
-
-  it('reports a radio group whose members were regrouped', async () => {
-    document.body.innerHTML = `
-      <form>
-        <fieldset><legend>Which office?</legend>
-          <label><input type="radio" name="office" value="alpha" checked> Alpha</label>
-          <label><input type="radio" name="office" value="beta"> Beta</label>
-        </fieldset>
-      </form>`;
-    const before = captureFormState(document, opts);
-    await fillPage(document, { profile: {}, answers: [{ id: '1', question: 'Which office?', answer: 'Beta', updatedAt: 0 }], overwrite: true }, opts);
-    const fieldset = document.querySelector('fieldset')!;
-    fieldset.insertAdjacentHTML('afterbegin', '<label><input type="radio" name="office" value="gamma"> Gamma</label>');
-    const after = captureFormState(document, opts);
-
-    const result = restoreFormState(before, after);
-
-    expect(result).toEqual({ restored: 0, skipped: ['Which office?'] });
-  });
-
-  it('restores a radio group the fill answered', async () => {
-    document.body.innerHTML = `
-      <form>
-        <fieldset>
-          <legend>Will you require visa sponsorship?</legend>
-          <label><input type="radio" name="sponsor" value="yes" checked> Yes</label>
-          <label><input type="radio" name="sponsor" value="no"> No</label>
-        </fieldset>
-      </form>`;
-    const before = captureFormState(document, opts);
-
-    await fillPage(document, { ...data, profile: { needsSponsorship: 'no' }, overwrite: true }, opts);
-    const yes = $<HTMLInputElement>('input[value="yes"]');
-    const no = $<HTMLInputElement>('input[value="no"]');
-    expect(no.checked).toBe(true);
-    const after = captureFormState(document, opts);
-
-    expect(restoreFormState(before, after)).toEqual({ restored: 1, skipped: [] });
-    expect(yes.checked).toBe(true);
-    expect(no.checked).toBe(false);
-  });
-
-  it('reports a radio fill it cannot un-pick because nothing was checked before', async () => {
-    document.body.innerHTML = `
-      <form>
-        <fieldset>
-          <legend>Will you require visa sponsorship?</legend>
-          <label><input type="radio" name="sponsor" value="yes"> Yes</label>
-          <label><input type="radio" name="sponsor" value="no"> No</label>
-        </fieldset>
-      </form>`;
-    const before = captureFormState(document, opts);
-
-    await fillPage(document, { ...data, profile: { needsSponsorship: 'no' } }, opts);
-    const after = captureFormState(document, opts);
-
-    expect(restoreFormState(before, after)).toEqual({ restored: 0, skipped: ['Will you require visa sponsorship?'] });
-    expect($<HTMLInputElement>('input[value="no"]').checked).toBe(true);
+  it('guards every function Undo calls', () => {
+    const calls = Array.from(body('restoreUndo').matchAll(/(?<![.\w])([a-zA-Z]\w*)\(/g), (match) => match[1]!);
+    expect(restorePath).toEqual(expect.arrayContaining(calls.filter((name) => !['for', 'if'].includes(name))));
   });
 });
 
 describe('autofill undo properties', () => {
-  it('restores exactly the changed fields the owner did not touch', async () => {
+  it('restores exactly the value controls the owner did not touch and never checkables', async () => {
     const scenario = fc.record({
       text: fc.record({ before: fc.constantFrom('', 'old'), fill: fc.stringMatching(/^[a-z]{4,8}$/), edit: fc.boolean() }),
       select: fc.record({ before: fc.constantFrom('', 'a', 'b'), fill: fc.constantFrom('a', 'b', 'c'), edit: fc.boolean() }),
-      radio: fc.record({ fill: fc.constantFrom('alpha', 'beta', 'gamma'), edit: fc.boolean() }),
-      check: fc.record({ before: fc.boolean(), fill: fc.constantFrom('One', 'Two', 'Three'), edit: fc.boolean() }),
+      radio: fc.record({ fill: fc.constantFrom('alpha', 'beta', 'gamma'), edit: fc.constantFrom('none', 'alpha', 'beta', 'gamma') }),
+      check: fc.record({ before: fc.boolean(), fill: fc.constantFrom('One', 'Two', 'Three'), edit: fc.constantFrom('none', 'One', 'Two', 'Three') }),
     });
 
     await fc.assert(fc.asyncProperty(scenario, async ({ text, select, radio, check }) => {
@@ -935,8 +947,7 @@ describe('autofill undo properties', () => {
         { id: '3', question: 'Question C', answer: radio.fill[0]!.toUpperCase() + radio.fill.slice(1), updatedAt: 0 },
         { id: '4', question: 'Question D', answer: check.fill, updatedAt: 0 },
       ];
-      const before = captureFormState(document, opts);
-      await fillPage(document, { profile: {}, answers, overwrite: true }, opts);
+      const { undo } = await fillPageWithUndo(document, { profile: {}, answers, overwrite: true }, opts);
 
       // The fill really happened: a no-op fillPage fails here, before Undo is even involved.
       expect(input.value).toBe(text.fill);
@@ -945,52 +956,35 @@ describe('autofill undo properties', () => {
       expect(checks[0]!.checked).toBe(check.fill === 'One');
       expect(checks[1]!.checked).toBe(check.fill === 'Two');
       expect(checks[2]!.checked).toBe(check.before || check.fill === 'Three');
+      expect(undo.notUndone).toEqual(expect.arrayContaining(['Question C', 'Question D']));
 
-      const after = captureFormState(document, opts);
       const editedText = `${text.fill}-edited`;
-      // Hand edits never reuse the pre-fill or filled choice.
       const editedSelect = (['a', 'b', 'c'] as const).find((value) => value !== select.before && value !== select.fill)!;
-      const editedRadio = (['beta', 'gamma'] as const).find((value) => value !== radio.fill)!;
-      const editedCheck = (['One', 'Two', 'Three'] as const).find((value) => value !== 'Three' && value !== check.fill)!;
       if (text.edit) input.value = editedText;
       if (select.edit) selectEl.value = editedSelect;
-      if (radio.edit) radios.find((choice) => choice.value === editedRadio)!.click();
-      if (check.edit) {
-        // The owner clears the filled boxes and ticks one that is neither the before nor the fill.
+      if (radio.edit !== 'none') radios.find((choice) => choice.value === radio.edit)!.click();
+      if (check.edit !== 'none') {
         for (const box of checks) if (box.checked) box.click();
-        checks.find((box) => box.value === editedCheck.toLowerCase())!.click();
+        checks.find((box) => box.value === check.edit.toLowerCase())!.click();
       }
 
-      const result = restoreFormState(before, after);
+      const result = restoreUndo(undo);
 
-      // The owner's own edits survive; untouched fields return to their pre-fill value.
       expect(input.value).toBe(text.edit ? editedText : text.before);
       expect(selectEl.value).toBe(select.edit ? editedSelect : select.before);
-      if (radio.edit) {
-        expect(radios.find((choice) => choice.value === editedRadio)!.checked).toBe(true);
-        expect(radios.find((choice) => choice.value === radio.fill)!.checked).toBe(false);
-      } else {
-        expect(radios[0]!.checked).toBe(true);
-      }
-      if (check.edit) {
-        expect(checks[0]!.checked).toBe(editedCheck === 'One');
-        expect(checks[1]!.checked).toBe(editedCheck === 'Two');
-        expect(checks[2]!.checked).toBe(false);
-      } else {
-        expect(checks[0]!.checked).toBe(false);
-        expect(checks[1]!.checked).toBe(false);
-        expect(checks[2]!.checked).toBe(check.before);
-      }
+      // Checkables keep whatever the owner last chose; Undo never drives them.
+      expect(radios.find((option) => option.value === (radio.edit === 'none' ? radio.fill : radio.edit))!.checked).toBe(true);
+      const finalCheck = check.edit === 'none' ? check.fill : check.edit;
+      expect(checks.find((box) => box.value === finalCheck.toLowerCase())!.checked).toBe(true);
 
-      // If Undo claims there was nothing to do, the page must really match every captured value.
-      if (!text.edit && !select.edit && !radio.edit && !check.edit && result.restored === 0 && result.skipped.length === 0) {
-        expect(input.value).toBe(text.before);
-        expect(selectEl.value).toBe(select.before);
-        expect(radios[0]!.checked).toBe(true);
-        expect(checks[0]!.checked).toBe(false);
-        expect(checks[1]!.checked).toBe(false);
-        expect(checks[2]!.checked).toBe(check.before);
-      }
+      // A select already on the filled value was never changed, so Undo has nothing to say about it.
+      const selectWritten = select.before !== select.fill;
+      expect(result.restored).toBe(Number(!text.edit) + Number(selectWritten && !select.edit));
+      expect(result.skipped).toEqual([
+        ...(text.edit ? ['Question A'] : []),
+        ...(selectWritten && select.edit ? ['Question B'] : []),
+      ]);
+      expect(result.notUndone).toEqual(undo.notUndone);
     }), { numRuns: 30 });
   });
 });

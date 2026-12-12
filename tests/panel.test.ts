@@ -9,14 +9,17 @@ import type { FieldRow, Target } from '../src/lib/fill';
 import { describePage } from '../src/lib/fill';
 import type { FillData, FillReport } from '../src/lib/types';
 
+const stored = vi.hoisted(() => ({ settings: { reportUnsupportedForms: false } }));
 vi.mock('@/lib/store', () => ({
-  getAll: async () => ({ profile: {}, answers: [] }),
+  getAll: async () => ({ profile: {}, answers: [], settings: stored.settings }),
   editAnswer: vi.fn(),
   id: () => 'test-id',
   saveCoverLetter: vi.fn(),
   saveResume: vi.fn(),
   updateProfile: vi.fn(),
 }));
+
+vi.mock('wxt/browser', () => ({ browser: { runtime: { getManifest: () => ({ version: '1.2.3' }) } } }));
 
 const opts = { isVisible: () => true };
 
@@ -534,6 +537,27 @@ describe('panel last fill', () => {
     await vi.waitFor(() => expect(root.querySelector<HTMLElement>('.panel')!.hidden).toBe(false));
     await vi.waitFor(() => expect(root.querySelector('.last-fill')).not.toBeNull());
     expect(root.activeElement?.textContent).toContain('Last fill');
+  });
+});
+
+describe('unsupported form report', () => {
+  it('previews the whole payload, without field values or any way to send it', async () => {
+    stored.settings = { reportUnsupportedForms: true };
+    document.documentElement.lang = 'de';
+    document.body.innerHTML = '<form><input value="typed by the owner"><select></select></form>';
+    try {
+      const { root } = openPanel([]);
+      await vi.waitFor(() => expect(root.querySelector('.report pre')).not.toBeNull());
+      const section = root.querySelector('.report')!;
+      const payload = JSON.parse(section.querySelector('pre')!.textContent!) as Record<string, unknown>;
+
+      expect(Object.keys(payload)).toEqual(['kind', 'domain', 'language', 'formControls', 'extensionVersion']);
+      expect(payload).toMatchObject({ kind: 'unsupported-form', language: 'de', formControls: 2 });
+      expect(section.textContent).not.toContain('typed by the owner');
+      expect(section.querySelector('button, input')).toBeNull();
+    } finally {
+      stored.settings = { reportUnsupportedForms: false };
+    }
   });
 });
 

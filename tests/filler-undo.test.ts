@@ -3,8 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   listener: null as null | ((msg: unknown) => unknown),
   cleanups: [] as (() => void)[],
-  fillPage: vi.fn(async () => ({ filled: 1, needsYou: 0, fields: [] })),
-  restoreFormState: vi.fn(() => ({ restored: 1, skipped: [] })),
+  fillPageWithUndo: vi.fn(async () => ({
+    report: { filled: 1, needsYou: 0, fields: [] },
+    undo: { writes: [], notUndone: ['Field'] },
+  })),
+  restoreUndo: vi.fn(() => ({ restored: 1, skipped: [], notUndone: [] })),
   recordJob: vi.fn(async () => ({ title: 'Developer', company: 'Acme' })),
 }));
 
@@ -33,10 +36,9 @@ vi.mock('../src/lib/store', () => ({
 }));
 vi.mock('../src/lib/fill', () => ({
   looksLikeApplication: () => true,
-  fillPage: state.fillPage,
+  fillPageWithUndo: state.fillPageWithUndo,
   captureAnswers: () => [],
-  captureFormState: () => ({ fields: [], custom: [] }),
-  restoreFormState: state.restoreFormState,
+  restoreUndo: state.restoreUndo,
   describePage: () => [],
 }));
 vi.mock('../src/content/panel-loader', () => ({
@@ -85,7 +87,7 @@ function undoButton(root: ShadowRoot): HTMLButtonElement {
 
 async function fillOnce() {
   await state.listener?.({ type: 'fill' });
-  expect(state.fillPage).toHaveBeenCalledOnce();
+  expect(state.fillPageWithUndo).toHaveBeenCalledOnce();
 }
 
 it('clears the undo on a SPA navigation', async () => {
@@ -131,12 +133,36 @@ it('a stale toast Undo cannot undo a newer fill', async () => {
   await state.listener?.({ type: 'fill' });
   stale.click();
 
-  expect(state.restoreFormState).not.toHaveBeenCalled();
+  expect(state.restoreUndo).not.toHaveBeenCalled();
   expect(root.textContent).toContain('That fill can no longer be undone.');
   expect(undoButton(root).hidden).toBe(false);
 
   undoButton(root).click();
-  expect(state.restoreFormState).toHaveBeenCalledOnce();
+  expect(state.restoreUndo).toHaveBeenCalledOnce();
+});
+
+it.each<[string, () => unknown]>([
+  ['the page navigates', () => history.pushState({}, '', '/next')],
+  ['the application is submitted', () => state.listener?.({ type: 'mark-applied' })],
+  ['the content script is invalidated', () => { for (const cleanup of state.cleanups.splice(0)) cleanup(); }],
+])('installs no undo when %s while the fill is pending', async (_name, interrupt) => {
+  Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
+  const set = vi.spyOn(globalThis, 'setInterval');
+  const root = start();
+  let resolveFill!: (value: unknown) => void;
+  state.fillPageWithUndo.mockImplementationOnce(() => new Promise((resolve) => { resolveFill = resolve; }) as never);
+
+  const filling = state.listener?.({ type: 'fill' });
+  await vi.waitFor(() => expect(state.fillPageWithUndo).toHaveBeenCalled());
+  await interrupt();
+  resolveFill({
+    report: { filled: 1, needsYou: 0, fields: [] },
+    undo: { writes: [], notUndone: ['Field'] },
+  });
+  await filling;
+
+  expect(undoButton(root).hidden).toBe(true);
+  expect(set.mock.calls.filter(([, ms]) => ms === 500)).toEqual([]);
 });
 
 it('starts the URL poll only when an undo exists and stops it when cleared', async () => {

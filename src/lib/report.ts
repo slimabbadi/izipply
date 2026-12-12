@@ -1,11 +1,10 @@
 /**
  * An unsupported-form report: the site's domain, the page language and how many form controls
  * the page has, hidden ones included. It never carries field values, labels, page text or
- * anything typed. Reports are opt-in (Settings, off by default) and the panel shows this exact
- * object before sending.
+ * anything typed. Reports are opt-in (Settings, off by default).
  *
- * No reporting endpoint exists in this build (roadmap Phase 3 specifies one), so submitFormReport
- * deliberately sends nothing and says so. Wiring it up later only needs to replace this function.
+ * No reporting endpoint exists in this build (roadmap Phase 3 specifies one), so the panel only
+ * previews this object and offers no way to send it.
  */
 export interface UnsupportedFormReport {
   kind: 'unsupported-form';
@@ -28,15 +27,4 @@ export function buildFormReport(doc: Document, extensionVersion: string): Unsupp
     formControls: controls.length,
     extensionVersion,
   };
-}
-
-export interface ReportResult {
-  sent: boolean;
-  /** Present when nothing was sent, so the UI can say why. */
-  reason?: string;
-}
-
-export async function submitFormReport(report: UnsupportedFormReport): Promise<ReportResult> {
-  void report;
-  return { sent: false, reason: 'Reporting isn’t connected in this build yet.' };
 }

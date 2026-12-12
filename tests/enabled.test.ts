@@ -26,10 +26,9 @@ vi.mock('../src/lib/store', () => ({
 }));
 vi.mock('../src/lib/fill', () => ({
   looksLikeApplication: () => true,
-  fillPage: state.fillPage,
+  fillPageWithUndo: async () => ({ report: await state.fillPage(), undo: { writes: [], notUndone: [] } }),
   captureAnswers: () => [],
-  captureFormState: () => ({ fields: [] }),
-  restoreFormState: () => 0,
+  restoreUndo: () => ({ restored: 0, skipped: [], notUndone: [] }),
   describePage: () => [],
 }));
 vi.mock('../src/content/panel-loader', () => ({
