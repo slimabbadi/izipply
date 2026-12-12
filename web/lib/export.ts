@@ -94,8 +94,9 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
     const byJobReference = new Map(references.filter(hasJobReference).map((row) => [row.jobId, row]));
     const byJobActivities = Map.groupBy(activities, (activity) => activity.jobId);
     const byJobPrepNotes = Map.groupBy(prepNotes, (note) => note.jobId);
-    return rows.map(({ appliedAt, createdAt, updatedAt, ...job }) => ({
+    return rows.map(({ appliedAt, createdAt, updatedAt, postingText, ...job }) => ({
       ...job,
+      ...(postingText !== null && { postingText }),
       ...(appliedAt && { appliedAt: appliedAt.getTime() }),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),

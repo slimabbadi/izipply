@@ -28,7 +28,7 @@ export const jobs = pgTable('jobs', {
    * offer it without the posting. Nothing is scraped, and this copy is only ever written by a sync
    * push; the job's saved posting text stays in `job_references`.
    */
-  postingText: text('posting_text').notNull().default(''),
+  postingText: text('posting_text'),
   appliedAt: at('applied_at'),
   createdAt: at('created_at').notNull(),
   updatedAt: at('updated_at').notNull(),

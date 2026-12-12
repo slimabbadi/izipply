@@ -14,11 +14,12 @@ type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
 
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
-  const { appliedAt, createdAt, updatedAt, deletedAt, revision, ...fields } = job;
+  const { appliedAt, createdAt, updatedAt, deletedAt, revision, postingText, ...fields } = job;
   return {
     kind: 'upsert',
     job: {
       ...fields,
+      ...(postingText !== null && { postingText }),
       appliedAt: appliedAt?.getTime(),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),
@@ -106,7 +107,7 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     // The owner's pasted posting text travels with the job. An older device that does not send one
     // leaves what the server has rather than clearing it; an empty value is the owner clearing it.
     postingText: incoming.postingText === undefined
-      ? (previous?.postingText ?? '')
+      ? (previous?.postingText ?? null)
       : sanitizePostingText(incoming.postingText),
     appliedAt: incoming.appliedAt === undefined ? null : new Date(incoming.appliedAt),
     updatedAt: new Date(incoming.updatedAt),

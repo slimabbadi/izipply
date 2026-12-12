@@ -795,8 +795,7 @@
           "name": "posting_text",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "''"
+          "notNull": false
         },
         "applied_at": {
           "name": "applied_at",

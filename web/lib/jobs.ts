@@ -86,7 +86,7 @@ export async function getJob(db: Db, id: string) {
     db.select({ id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt, receivedAt: emails.receivedAt })
       .from(emails).where(and(eq(emails.jobId, id), eq(emails.state, 'accepted'))),
   ]);
-  return { job, events, emails: mail };
+  return { job: { ...job, postingText: job.postingText ?? '' }, events, emails: mail };
 }
 
 /**
@@ -437,7 +437,7 @@ export const backupJobs = z.array(
     notes: z.string().default(''),
     // Pasted in the extension; absent from older backups, which simply have none. The same cleaning
     // as a sync push, so a hand-edited file cannot put a NUL into Postgres.
-    postingText: z.string().max(POSTING_TEXT_LIMIT).default('').transform(sanitizePostingText),
+    postingText: z.string().max(POSTING_TEXT_LIMIT).transform(sanitizePostingText).optional(),
     history: z.array(z.object({ status: z.enum(STATUSES), at: time })).default([]),
     // Version 2 files also carry each job's posting text, contacts and schedule.
     reference: jobReferenceSchema.optional(),
@@ -460,7 +460,7 @@ async function attachExtras(
   jobId: string,
   reference: JobReference | undefined,
   activities: ActivityFile[],
-  postingText: string,
+  postingText: string | undefined,
   prepNotes: { notes: string; questions: string; createdAt: Date }[],
 ): Promise<boolean> {
   if (!reference && !activities.length && !postingText && !prepNotes.length) return false;
@@ -469,7 +469,7 @@ async function attachExtras(
   if (!job) return false;
   let changed = false;
   const now = new Date();
-  if (postingText && !job.postingText.trim()) {
+  if (postingText && !job.postingText?.trim()) {
     await db.update(jobs).set({ postingText }).where(eq(jobs.id, jobId));
     changed = true;
   }

@@ -586,6 +586,21 @@ describe('job sync', () => {
     expect(events).toEqual([expect.objectContaining({ status: 'applied', at: appliedDay })]);
   });
 
+  it('omits posting text from sync until the server has received a value', async () => {
+    const id = await add('Created before posting text sync');
+    const changed = await mutateJob(db, {
+      kind: 'status', id, status: 'interviewing', updatedAt: Date.now() + 60_000,
+    });
+    expect(changed).toMatchObject({ kind: 'upsert', job: { id, status: 'interviewing' } });
+    expect(changed).not.toHaveProperty('job.postingText');
+    expect((await pullChanges(db, 0)).changes[0]).not.toHaveProperty('job.postingText');
+
+    await upsert({ ...posting, id, postingText: '', updatedAt: Date.now() + 120_000 });
+    expect((await pullChanges(db, 0)).changes).toEqual([
+      expect.objectContaining({ kind: 'upsert', job: expect.objectContaining({ id, postingText: '' }) }),
+    ]);
+  });
+
   it('carries the posting text the owner pasted, and a device that has none cannot clear it', async () => {
     const text = 'Senior Engineer\n\nWe build things. Ask about on-call.';
     await upsert({ ...posting, id: 'with-posting', postingText: text });
