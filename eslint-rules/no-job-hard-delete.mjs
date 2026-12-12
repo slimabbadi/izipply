@@ -66,6 +66,18 @@ export default {
       if (HARD_DELETE.test(text)) context.report({ node, messageId: 'sql' });
     };
 
+    function staticSql(node, depth = 0) {
+      const value = unwrap(node);
+      if (value.type === 'TemplateLiteral') return sqlText(value);
+      if (value.type !== 'Identifier' || depth > 4) return staticString(value);
+      const variable = variableOf(sourceCode, value);
+      const [definition] = variable?.defs ?? [];
+      if (definition?.type === 'Variable' && definition.parent.kind === 'const'
+        && definition.node.id.type === 'Identifier' && definition.node.init) {
+        return staticSql(definition.node.init, depth + 1);
+      }
+    }
+
     return {
       CallExpression(node) {
         const callee = unwrap(node.callee);
@@ -76,9 +88,8 @@ export default {
         }
         const [argument] = node.arguments;
         if (!argument || !(SQL_METHODS.has(method) || (callee.type === 'Identifier' && callee.name === 'sql'))) return;
-        const text = staticString(argument);
+        const text = staticSql(argument);
         if (text !== undefined) checkSql(argument, text);
-        else if (argument.type === 'TemplateLiteral') checkSql(argument, sqlText(argument));
       },
       TaggedTemplateExpression(node) {
         const tag = unwrap(node.tag);

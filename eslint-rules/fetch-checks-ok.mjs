@@ -160,7 +160,22 @@ export default {
         }
         const parent = current.parent;
         if (parent.type === 'ExpressionStatement') return context.report({ node, messageId: 'unchecked' });
-        if (!awaited) return;
+        if (!awaited) {
+          if (parent.type !== 'VariableDeclarator' || parent.id.type !== 'Identifier') return;
+          const [promise] = sourceCode.getDeclaredVariables(parent);
+          for (const { identifier } of promise?.references ?? []) {
+            const awaitedResponse = identifier.parent;
+            if (awaitedResponse.type !== 'AwaitExpression') continue;
+            const declaration = awaitedResponse.parent;
+            if (declaration.type === 'VariableDeclarator' && declaration.id.type === 'Identifier') {
+              const [response] = sourceCode.getDeclaredVariables(declaration);
+              if (response) judge(node, response);
+            } else if (declaration.type === 'MemberExpression' && BODY_READS.has(memberName(declaration))) {
+              context.report({ node, messageId: 'late' });
+            }
+          }
+          return;
+        }
         if (parent.type === 'MemberExpression' && parent.object === current) {
           // (await fetch(url)).json()
           const name = memberName(parent);

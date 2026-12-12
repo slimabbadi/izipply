@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { sendToExtension } from './messaging';
 import type { Application, JobInfo, Profile, Resume, SavedAnswer, Settings, Status } from './types';
 import { DEFAULT_SETTINGS, STATUSES } from './types';
 import type { SyncMutation } from './sync-protocol';

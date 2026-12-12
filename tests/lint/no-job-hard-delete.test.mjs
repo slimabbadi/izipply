@@ -53,6 +53,8 @@ tester.run('no-job-hard-delete', rule, {
     sql('tx.run(sql`truncate table jobs`)'),
     sql('db.execute(sql`truncate jobs`)'),
     sql('await sql`delete from jobs`'),
+    sql("const q = 'delete from jobs';\ndb.execute(q);"),
+    sql("const q = 'truncate jobs';\nconst alias = q;\ndb.execute(alias);"),
     // Schema-qualified and quoted names.
     sql('db.execute(sql`delete from public.jobs`)'),
     sql('db.execute(sql`delete from "public"."jobs"`)'),

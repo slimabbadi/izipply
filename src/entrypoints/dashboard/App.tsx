@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { browser } from 'wxt/browser';
+import { sendToExtension } from '@/lib/messaging';
 import { Icon, Mark } from '@/ui/icons';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { isStale } from '@/lib/dates';
 import { launch } from '@/lib/tasks';
+import { sectionShortcutIndex } from '@/lib/keyboard';
+import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
 import { ProfilePage } from './ProfilePage';
 import { AnswersPage } from './AnswersPage';
@@ -43,6 +45,21 @@ export function App() {
     document.title = `${PAGES.find((p) => p.id === page)?.label} – Jobfill`;
   }, [page]);
 
+  // Alt+Shift+1…5 jumps between sections and leaves focus on the current section's link.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const index = sectionShortcutIndex(event);
+      if (index === null) return;
+      if (isTyping(event.target, event.isComposing)) return;
+      event.preventDefault();
+      const target = PAGES[index]!;
+      location.hash = target.id;
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.rail a[href="#${target.id}"]`)?.focus());
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+
   if (!data) return null;
 
   const counts: Partial<Record<PageId, number>> = {
@@ -59,9 +76,14 @@ export function App() {
           Jobfill
         </div>
         <ul>
-          {PAGES.map((p) => (
+          {PAGES.map((p, index) => (
             <li key={p.id}>
-              <a href={`#${p.id}`} aria-current={page === p.id ? 'page' : undefined}>
+              <a
+                href={`#${p.id}`}
+                aria-current={page === p.id ? 'page' : undefined}
+                title={`Alt+Shift+${index + 1}`}
+                aria-keyshortcuts={`Alt+Shift+${index + 1}`}
+              >
                 <Icon name={p.icon} />
                 <span>{p.label}</span>
                 {counts[p.id] ? <span className="count">{counts[p.id]}</span> : null}
@@ -69,7 +91,7 @@ export function App() {
             </li>
           ))}
         </ul>
-        <p className="rail-note small">Works locally with optional job sync.</p>
+        <p className="rail-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </nav>
       <main className="main">
         {backupDue && page !== 'settings' && (

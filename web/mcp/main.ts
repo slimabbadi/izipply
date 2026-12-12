@@ -30,8 +30,11 @@ async function shutdown(reason: string) {
   if (closing) return;
   closing = true;
   console.error(`Jobfill MCP server stopping (${reason}).`);
-  await server.close().catch(closeFailed('the MCP server'));
-  await pool.end().catch(closeFailed('the database pool'));
+  try {
+    await server.close();
+  } finally {
+    await pool.end();
+  }
   process.exit(0);
 }
 

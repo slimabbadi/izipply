@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { logFailure } from './tasks';
 
 /**
  * The error `tabs.sendMessage` rejects with when the tab has no content script listening: a browser page, or a tab
@@ -15,7 +16,7 @@ export function ignoreMissingReceiver(error: unknown): void {
 }
 
 // Runtime messages go through the functions below, never through `browser.runtime` or `browser.tabs` directly
-// (lint: jobfill/messaging-boundary). Chrome before 148 drops a promise returned from an onMessage listener, so the
+// so replies use the callback supported by older Chrome. Chrome before 148 drops a promise returned from an onMessage listener, so the
 // reply goes through `sendResponse`, which can't reject: a handler's failure travels as a value and is thrown again
 // on the sending side.
 
@@ -37,7 +38,7 @@ export function onRequest(handle: (message: unknown, sender: Sender) => Promise<
     reply.then(sendResponse, (error: unknown) => {
       console.error('Jobfill: could not answer a message:', error);
       sendResponse({ jobfillError: error instanceof Error ? error.message : String(error) } satisfies Failure);
-    });
+    }).catch(logFailure('sending a message reply'));
     // Literal `true` keeps the channel open until sendResponse is called.
     return true;
   });

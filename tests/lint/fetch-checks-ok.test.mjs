@@ -16,6 +16,7 @@ tester.run('fetch-checks-ok', rule, {
     // Bracket access to ok and status.
     wrap('const res = await fetch(url);\nif (!res["ok"]) throw new Error("bad");\nreturn res.json();'),
     wrap('const res = await fetch(url);\nif (res[`status`] === 404) return null;\nreturn res.json();'),
+    wrap('const pending = fetch(url);\nconst res = await pending;\nif (!res.ok) return null;\nreturn res.json();'),
     // Through an alias, a flag, or a destructured flag.
     wrap('const res = await fetch(url);\nconst r2 = res;\nif (!r2.ok) throw new Error("bad");\nreturn r2.json();'),
     wrap('const res = await fetch(url);\nconst ok = res.ok;\nif (!ok) throw new Error("bad");\nreturn res.json();'),
@@ -43,6 +44,8 @@ tester.run('fetch-checks-ok', rule, {
     // No check at all.
     late(wrap('const res = await fetch(url);\nreturn res.json();')),
     late(wrap('const res = await fetch(url);\nreturn await res.text();')),
+    late(wrap('const pending = fetch(url);\nconst res = await pending;\nreturn res.json();')),
+    late(wrap('const pending = fetch(url);\nreturn (await pending).json();')),
     // A status that is only logged is not a check.
     late(wrap('const res = await fetch(url);\nconsole.log(res.status);\nreturn res.json();')),
     late(wrap('const res = await fetch(url);\nlog(`status ${res.status}`);\nreturn res.json();')),

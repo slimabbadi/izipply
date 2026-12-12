@@ -1,4 +1,4 @@
-import { launch, logFailure } from '@/lib/tasks';
+import { launch } from '@/lib/tasks';
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { SyncStatus } from '@/lib/sync-status';
@@ -14,12 +14,17 @@ export function SyncSettings() {
 
   useEffect(() => {
     const load = () => sendToExtension<SyncStatus>({ type: 'sync-status' });
+    const loadFailed = (error: unknown) => {
+      console.error('Jobfill: could not load the sync status', error);
+      setFailed(true);
+      setMessage('Sync status couldn’t be loaded. Reload this page to try again.');
+    };
     load().then((initial) => {
       setStatus(initial);
       setUrl(initial.url);
-    }).catch(logFailure('reading the sync status'));
+    }).catch(loadFailed);
     const onChange = (changes: Record<string, unknown>, area: string) => {
-      if (area === 'local' && 'syncState' in changes) load().then(setStatus).catch(logFailure('reading the sync status'));
+      if (area === 'local' && 'syncState' in changes) load().then(setStatus).catch(loadFailed);
     };
     browser.storage.onChanged.addListener(onChange);
     return () => browser.storage.onChanged.removeListener(onChange);
@@ -43,6 +48,37 @@ export function SyncSettings() {
     } catch {
       setFailed(true);
       setMessage('Sync settings couldn’t be updated. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** One manual run through the same backoff state as automatic sync; refused while one is in flight. */
+  async function syncNow() {
+    setMessage('');
+    setFailed(false);
+    setBusy(true);
+    try {
+      const result = await sendToExtension<{ busy?: boolean; disabled?: boolean; waiting?: boolean; retryAt?: number; ok?: boolean; error?: string }>({ type: 'sync-now' });
+      if (result?.busy) {
+        setMessage('A sync is already running. It will finish on its own.');
+      } else if (result?.disabled) {
+        setMessage('Sync is off.');
+      } else if (result?.waiting) {
+        const time = result.retryAt
+          ? new Date(result.retryAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+          : '';
+        setMessage(time ? `Backoff is still counting down. Next try at ${time}.` : 'Backoff is still counting down. Try again shortly.');
+      } else if (result?.ok) {
+        setMessage('Synced.');
+      } else {
+        setFailed(true);
+        setMessage(result?.error ?? 'Sync couldn’t finish. Try again.');
+      }
+    } catch (error) {
+      console.error('Jobfill: Sync now failed to run', error);
+      setFailed(true);
+      setMessage('Sync couldn’t finish. Try again.');
     } finally {
       setBusy(false);
     }
@@ -79,6 +115,7 @@ export function SyncSettings() {
         </div>
         <div className="setting-foot">
           {status?.enabled && <button className="btn quiet" type="button" disabled={busy} onClick={() => launch('turning off sync', () => act('sync-pause'))}>Turn off sync</button>}
+          {status?.enabled && <button className="btn" type="button" disabled={busy} onClick={() => launch('syncing now', syncNow)}>Sync now</button>}
           <button className="btn" type="button" disabled={busy || !url} onClick={() => launch('testing the connection', () => act('sync-test'))}>Test connection</button>
           <button className="btn primary" type="submit" disabled={busy || !status}>{status?.enabled ? 'Update sync' : 'Turn on sync'}</button>
         </div>

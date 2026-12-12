@@ -1,7 +1,6 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { browser } from 'wxt/browser';
-import { captureAnswers, describePage, fillPage, looksLikeApplication } from '@/lib/fill';
-import type { Flow, UploadPrompt } from '@/lib/fill';
+import { captureAnswers, describePage, fillPageWithUndo, looksLikeApplication, restoreUndo } from '@/lib/fill';
+import type { FillUndo, Flow, UploadPrompt } from '@/lib/fill';
 import { createPanelLoader } from '@/content/panel-loader';
 import { hasLastFillOpener, openLastFill, setLastFill } from '@/content/last-fill';
 import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confirm';
@@ -73,13 +72,75 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     return filling ??= fillCurrentStep().finally(() => { filling = undefined; });
   }
 
+  // The last fill's write-time record, offered as Undo until navigation, submit, or another fill.
+  let undo: FillUndo | null = null;
+  // Counts the clears, so a fill that was still running during one installs no record.
+  let undoGeneration = 0;
+  function clearUndo() {
+    undoGeneration++;
+    undo = null;
+    ui.setUndo(null);
+    stopWatchingNavigation();
+  }
+  /** `record` binds the action to the fill that created it: an old toast cannot undo a newer fill. */
+  function undoFill(record: FillUndo) {
+    if (undo !== record) {
+      ui.toast('That fill can no longer be undone.');
+      return;
+    }
+    const result = restoreUndo(record);
+    clearUndo();
+    const parts: string[] = [];
+    if (result.restored) {
+      parts.push(`Put ${result.restored} ${result.restored === 1 ? 'field' : 'fields'} back the way ${result.restored === 1 ? 'it was' : 'they were'}.`);
+    }
+    const notUndone = [...new Set([...result.skipped, ...result.notUndone])];
+    if (notUndone.length) {
+      parts.push(`Not undone, check these: ${notUndone.join(', ')}.`);
+    }
+    const message = parts.join(' ') || 'Nothing to undo: the page already matches what was there before.';
+    // The list of fields to check exists nowhere else, so it waits for the owner.
+    if (notUndone.length) ui.keep(message);
+    else ui.toast(message);
+  }
+
+  // A SPA route change drops the undo: the fields it knew belong to the page it was captured on.
+  let pageHref = location.href;
+  const navigation = window.navigation;
+  let navigationTimer: ReturnType<typeof setInterval> | undefined;
+  let watching = false;
+  function watchNavigation() {
+    if (location.href === pageHref) return;
+    pageHref = location.href;
+    clearUndo();
+  }
+  /** The URL fallback runs only while an undo exists, not on every page the extension fills. */
+  function startWatchingNavigation() {
+    if (watching) return;
+    watching = true;
+    pageHref = location.href;
+    navigation?.addEventListener('currententrychange', watchNavigation);
+    if (!navigation) navigationTimer = setInterval(watchNavigation, 500);
+  }
+  function stopWatchingNavigation() {
+    if (!watching) return;
+    watching = false;
+    navigation?.removeEventListener('currententrychange', watchNavigation);
+    clearInterval(navigationTimer);
+    navigationTimer = undefined;
+  }
+
   async function fillCurrentStep(): Promise<FillReport> {
     // The control that started the fill gets focus back when a confirmation closes.
     const returnFocus = ui.focusedControl();
+    // A new fill replaces the previous undo. One that outlives its route, a submit or the script installs none.
+    clearUndo();
+    const generation = undoGeneration;
+    const route = location.href;
     const data = await getAll();
     if (!data.settings.enabled) return { filled: 0, needsYou: 0, fields: [] };
     const confirm = (prompt: UploadPrompt) => confirmUpload(prompt, returnFocus);
-    const report = await fillPage(document, {
+    const { report, undo: writes } = await fillPageWithUndo(document, {
       profile: data.profile,
       answers: data.answers,
       resume: data.resume ?? undefined,
@@ -88,6 +149,15 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     }, { confirmUpload: confirm });
     setLastFill(report);
     filledHere = true;
+    const current = undoGeneration === generation && location.href === route;
+    const record = current && (writes.writes.length || writes.notUndone.length) ? writes : null;
+    undo = record;
+    if (record) {
+      ui.setUndo(() => undoFill(record));
+      startWatchingNavigation();
+    } else {
+      ui.setUndo(null);
+    }
     // The fields are filled whether or not the job can be tracked, so the two are reported separately.
     let untracked = '';
     if (report.filled) {
@@ -110,7 +180,9 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       const review = hasLastFillOpener()
         ? [{ label: 'Review last fill', run: () => { if (!openLastFill()) return panel?.open(); } }]
         : [];
+      const undoAction = record ? [{ label: 'Undo fill', run: () => undoFill(record) }] : [];
       ui.toast(`Filled ${report.filled} ${report.filled === 1 ? 'field' : 'fields'}.${attention} Check them, then submit.${untracked}`,
+        ...undoAction,
         ...review,
         { label: 'Mark as applied', run: () => submitted(true) },
       );
@@ -120,6 +192,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
   /** Called when the applicant submits, or says they did. */
   async function submitted(manual = false) {
+    // Submitting ends the fill: the values on the page are the applicant's act now.
+    clearUndo();
     if (Date.now() - lastSubmitAt < 10_000) return;
     lastSubmitAt = Date.now();
     const settings = await getSettings();
@@ -208,6 +282,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   ctx.onInvalidated(() => {
     clearTimeout(timer);
     observer.disconnect();
+    clearUndo();
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('submit', onSubmit, true);
     dismissUploadConfirmation();
@@ -233,6 +308,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   launch('checking for an earlier application', warnIfApplied);
 
   onRequest((raw) => {
+    if (!raw || typeof raw !== 'object' || !('type' in raw)) return undefined;
     const msg = raw as Message;
     switch (msg.type) {
       case 'fill':
@@ -295,6 +371,10 @@ function createUi() {
       .x { color: rgb(255 255 255 / 0.72); padding: 9px 12px 9px 6px; font-size: 16px; line-height: 1; }
       .x:hover { color: #fff; }
       .go:focus-visible, .x:focus-visible { outline: 2px solid #a5b6ff; outline-offset: 2px; border-radius: 999px; }
+      .undo { background: #22232a; color: #ececef; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 999px;
+        padding: 7px 12px; font-weight: 500; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
+      .undo:hover { background: #2a2b33; }
+      .undo:focus-visible { outline: 2px solid #a5b6ff; outline-offset: 2px; }
       .toast { max-width: 340px; background: #22232a; color: #ececef; border: 1px solid rgb(255 255 255 / 0.13);
         border-radius: 8px; padding: 12px 14px; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
       .act { color: #a5b6ff; font-weight: 500; padding: 0; }
@@ -302,13 +382,16 @@ function createUi() {
       .act:focus-visible { outline: 2px solid #5c7cfa; outline-offset: 2px; border-radius: 4px; }
       .acts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
       .acts .act { margin-top: 0; }
+      .toast.stays { max-height: 50vh; overflow-y: auto; }
       .banner { max-width: 340px; background: rgb(245 181 68 / 0.12); border: 1px solid rgb(245 181 68 / 0.35);
         border-radius: 8px; padding: 10px 14px; }
       @media (prefers-reduced-motion: no-preference) { .toast { animation: rise 220ms cubic-bezier(0.16, 1, 0.3, 1); } }
       @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
     </style>
     <div class="stack">
+      <div class="kept"></div>
       <div class="msgs"></div>
+      <button class="undo" type="button" hidden>Undo fill</button>
       <div class="fill" role="group" aria-label="Jobfill">
         <button class="go" type="button" title="Fill this application (Alt+Shift+F)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -319,9 +402,14 @@ function createUi() {
     </div>`;
   const fillBox = root.querySelector('.fill')!;
   const msgs = root.querySelector('.msgs')!;
+  // Messages that wait for the owner live apart, so a later toast can't replace them.
+  const kept = root.querySelector('.kept')!;
+  const undoBtn = root.querySelector<HTMLButtonElement>('.undo')!;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   // What had focus inside this shadow root, for returning it after a modal dialog.
   let lastFocused: HTMLElement | null = null;
+  let undoRun: (() => void) | null = null;
+  undoBtn.addEventListener('click', () => undoRun?.());
   root.addEventListener('focusin', (event) => {
     if (event.target instanceof HTMLElement) lastFocused = event.target;
   });
@@ -341,14 +429,54 @@ function createUi() {
     timers.add(timer);
   }
 
+  function toastElement(text: string, actions: ToastAction[]) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    if (actions.length) {
+      const row = document.createElement('div');
+      row.className = 'acts';
+      for (const action of actions) {
+        const btn = document.createElement('button');
+        btn.className = 'act';
+        btn.type = 'button';
+        btn.textContent = action.label;
+        btn.addEventListener('click', () => {
+          el.remove();
+          launch('running a toast action', async () => {
+            try {
+              await action.run();
+            } catch (error) {
+              console.error('Jobfill: toast action failed:', error);
+              show(toastElement('Couldn’t complete that action. Try again.', []), 6_000);
+            }
+          });
+        });
+        row.append(btn);
+      }
+      el.append(row);
+    }
+    return el;
+  }
+
   return {
     setEnabled(enabled: boolean) {
       host.hidden = !enabled;
-      if (!enabled) msgs.replaceChildren();
+      if (!enabled) {
+        msgs.replaceChildren();
+        kept.replaceChildren();
+      }
     },
     setButtonVisible(visible: boolean) {
       if (visible) mount();
       fillBox.classList.toggle('show', visible);
+    },
+    /** A fill that changed something offers Undo here until the next fill or a navigation. */
+    setUndo(run: (() => void) | null) {
+      undoRun = run;
+      undoBtn.hidden = !run;
+      if (run) mount();
     },
     onFill(fn: () => void) {
       const go = root.querySelector<HTMLButtonElement>('.go')!;
@@ -368,30 +496,14 @@ function createUi() {
       root.querySelector('.x')!.addEventListener('click', fn);
     },
     toast(text: string, ...actions: ToastAction[]) {
-      const el = document.createElement('div');
-      el.className = 'toast';
-      el.setAttribute('role', 'status');
-      el.textContent = text;
-      if (actions.length) {
-        const row = document.createElement('div');
-        row.className = 'acts';
-        for (const action of actions) {
-          const btn = document.createElement('button');
-          btn.className = 'act';
-          btn.type = 'button';
-          btn.textContent = action.label;
-          btn.addEventListener('click', () => {
-            el.remove();
-            (async () => action.run())().catch((error) => {
-              console.error(`Jobfill: could not ${action.label.toLowerCase()}:`, error);
-              this.toast(`Couldn’t ${action.label.toLowerCase()}. Reload this page and try again.`);
-            });
-          });
-          row.append(btn);
-        }
-        el.append(row);
-      }
-      show(el, actions.length ? 12_000 : 6_000);
+      show(toastElement(text, actions), actions.length ? 12_000 : 6_000);
+    },
+    /** A message that stays until the owner dismisses it. */
+    keep(text: string) {
+      const el = toastElement(text, [{ label: 'Dismiss', run: () => {} }]);
+      el.classList.add('stays');
+      mount();
+      kept.append(el);
     },
     banner(text: string) {
       const el = document.createElement('div');
