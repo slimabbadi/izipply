@@ -186,8 +186,20 @@ export async function pauseSync(): Promise<void> {
   });
 }
 
-function applyChange(apps: Map<string, Application>, change: SyncChange) {
-  if (change.kind === 'upsert') apps.set(change.job.id, change.job);
+/**
+ * A server older than this extension answers without the posting text. Absent is not empty, so the
+ * job keeps what this browser has; a server that sends '' is clearing it.
+ */
+function keepPostingText(job: Application, ...local: (Application | undefined)[]): Application {
+  if (job.postingText !== undefined) return job;
+  const texts = local.map((item) => item?.postingText).filter((text) => text !== undefined);
+  const postingText = texts.find(Boolean) ?? texts[0];
+  return postingText === undefined ? job : { ...job, postingText };
+}
+
+/** `moved` is the local job under the id this change replaces. */
+function applyChange(apps: Map<string, Application>, change: SyncChange, moved?: Application) {
+  if (change.kind === 'upsert') apps.set(change.job.id, keepPostingText(change.job, moved, apps.get(change.job.id)));
   else apps.delete(change.id);
 }
 
@@ -218,20 +230,23 @@ async function acceptPush(generation: string, sent: SyncMutation, change: SyncCh
     state.queue.shift();
     state.rejected = state.rejected?.filter((item) => item.id !== from);
     const apps = new Map((await getApplications()).map((job) => [job.id, job]));
+    const moved = from === to ? undefined : apps.get(from);
     if (from !== to) {
       const pending = state.queue.some((item) => jobId(item) === from);
       if (pending) {
-        const job = apps.get(from);
-        if (job && job.updatedAt >= (apps.get(to)?.updatedAt ?? 0)) apps.set(to, { ...job, id: to });
+        if (moved && moved.updatedAt >= (apps.get(to)?.updatedAt ?? 0)) apps.set(to, keepPostingText({ ...moved, id: to }, apps.get(to)));
         state.queue = state.queue.map((item) => {
           if (jobId(item) !== from) return item;
           return item.kind === 'upsert' ? { ...item, job: { ...item.job, id: to } } : { ...item, id: to };
         });
       }
+      // The pasted text outlives the old id even when a job already under the new one survives.
+      const kept = apps.get(to);
+      if (kept) apps.set(to, keepPostingText(kept, moved));
       apps.delete(from);
     }
     const held = state.rejected?.some((item) => item.id === to);
-    if (!held && !state.queue.some((item) => jobId(item) === to)) applyChange(apps, change);
+    if (!held && !state.queue.some((item) => jobId(item) === to)) applyChange(apps, change, moved);
     await browser.storage.local.set({ applications: [...apps.values()], syncState: state });
     return true;
   });

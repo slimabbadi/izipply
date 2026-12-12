@@ -34,10 +34,12 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   follow-up threshold, in conversation, not sent yet, and Found in your email: past applications
   discovered in the last 12 months of mail, added to the board when the owner confirms), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
-  job page (status, schedule, timeline of status changes and emails, editable details), Analytics
+  job page (status, schedule, timeline of status changes and emails, editable details, posting text and
+  contacts, interview preparation with notes and questions over time, and a local `.ics` download for
+  a scheduled interview), Analytics
   (applications per week and what came back, for a chosen range), Add job, Settings
-  (browser device tokens, import extension backup, Gmail state, sign out), Google sign-in limited to
-  the owner.
+  (browser device tokens, import extension backup, Gmail state, follow-up templates in German and
+  English, sign out), Google sign-in limited to the owner.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
   by Jev (TypeSafe’s decision model) or another model. Rejections found in mail appear in the
@@ -58,7 +60,10 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   default) and how far those jobs got, from the status changes the owner confirmed, not from email.
   Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out.
 - Posting text and recruiter contacts are typed or pasted by the owner and kept with the job;
-  nothing is scraped, and no contact is ever messaged automatically.
+  nothing is scraped, and no contact is ever messaged automatically. Posting text may also be
+  pasted in the extension with a job and carried by sync. Interview preparation adds notes and
+  questions over time; a scheduled interview downloads as a local `.ics` file, with no calendar
+  account connected.
 - Extension backups include the profile and resume. Sync and web imports send only the job list.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page
@@ -71,9 +76,10 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
 ## What syncs
 
 - Sync carries, per job, only: id, company, title, location, url, urlKey, source, status, appliedAt, createdAt,
-  updatedAt, notes and the status history (status and time), plus deletes. Profile, resume, saved answers,
-  settings and the values filled into a job page never sync, and posting text, contacts, the schedule
-  and email stay web-only.
+  updatedAt, notes, the posting text the owner pasted in the extension, and the status history (status and
+  time), plus deletes. Profile, resume, saved answers, settings and the values filled into a job page never
+  sync, and the posting text saved on the web, contacts, the schedule, preparation notes and email stay
+  web-only.
 - A change that can't be sent stays in this browser, and sync settings name its job until a later change to it
   gets through.
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in

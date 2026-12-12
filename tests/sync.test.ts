@@ -60,6 +60,111 @@ it('keeps working locally with sync off', async () => {
   expect(fetchServer).not.toHaveBeenCalled();
 });
 
+it('sends and keeps the posting text the owner pasted', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const pushed: SyncMutation[] = [];
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const sent: SyncMutation = JSON.parse(String(init.body));
+      pushed.push(sent);
+      if (sent.kind === 'upsert') return Response.json({ kind: 'upsert', job: { ...sent.job, id: 'server-job' } });
+      return Response.json(sent);
+    }
+    return Response.json({ changes: [], cursor: 1, more: false, epoch: originalEpoch });
+  });
+  await engine.configureSync(server, token);
+  const saved = await engine.editLocalApplication({ kind: 'record', job, status: 'saved' });
+  if (!saved) throw new Error('Expected the job to be saved');
+  await engine.editLocalApplication({ kind: 'update', id: saved.id, patch: { postingText: 'Senior Engineer\n\nPaste.' } });
+  await engine.kickSync();
+
+  expect(pushed.at(-1)).toMatchObject({ kind: 'upsert', job: { postingText: 'Senior Engineer\n\nPaste.' } });
+  expect(storage.get('applications')).toEqual([
+    expect.objectContaining({ id: 'server-job', postingText: 'Senior Engineer\n\nPaste.' }),
+  ]);
+});
+
+/** A server from before posting text existed: it drops the field from everything it answers with. */
+function olderServer(id: (sent: string) => string, pulled: object[] = []) {
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const sent: SyncMutation = JSON.parse(String(init.body));
+      if (sent.kind !== 'upsert') return Response.json(sent);
+      const { postingText: _, ...known } = sent.job;
+      return Response.json({ kind: 'upsert', job: { ...known, id: id(known.id) } });
+    }
+    return Response.json({ changes: pulled.splice(0), cursor: 1, more: false, epoch: originalEpoch });
+  });
+}
+
+const local: Application = {
+  ...job, id: 'local-job', status: 'saved', notes: '', createdAt: 1, updatedAt: 1, history: [{ status: 'saved', at: 1 }],
+  postingText: 'Pasted before the server knew the field',
+};
+
+it.each([
+  ['the same id', 'local-job'],
+  ['a remapped id', 'server-job'],
+])('keeps posting text when an older server acknowledges a push under %s', async (_, serverId) => {
+  const engine = await import('../src/lib/sync-client');
+  storage.set('applications', [local]);
+  olderServer(() => serverId);
+
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ id: serverId, postingText: local.postingText })]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+});
+
+it('keeps posting text when the new id already names a job in this browser', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const { postingText: _, ...twin } = { ...local, id: 'server-job', updatedAt: 2 };
+  storage.set('applications', [local, twin]);
+  olderServer(() => 'server-job');
+
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ id: 'server-job', postingText: local.postingText })]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+});
+
+it('keeps posting text through an older server’s pull, and still takes an explicit clear', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const { postingText: _, ...older } = local;
+  const pulled: object[] = [];
+  storage.set('applications', [local]);
+  olderServer((id) => id, pulled);
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  pulled.push({ kind: 'upsert', job: { ...older, company: 'Renamed on the server', updatedAt: 2 } });
+  await engine.kickSync();
+  expect(storage.get('applications')).toEqual([
+    expect.objectContaining({ company: 'Renamed on the server', postingText: local.postingText }),
+  ]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+
+  pulled.push({ kind: 'upsert', job: { ...older, postingText: '', updatedAt: 3 } });
+  await engine.kickSync();
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ postingText: '' })]);
+});
+
+it('lets the owner clear posting text while the server is still older', async () => {
+  const engine = await import('../src/lib/sync-client');
+  storage.set('applications', [local]);
+  olderServer((id) => id);
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  await engine.editLocalApplication({ kind: 'update', id: local.id, patch: { postingText: '' } });
+  await engine.kickSync();
+
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ postingText: '' })]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+});
+
 it('records a successful idle poll without reading the local application list', async () => {
   const engine = await import('../src/lib/sync-client');
   fetchServer.mockImplementation(async (url: URL) => Response.json({
@@ -356,7 +461,9 @@ it('sends only the pinned keys over the wire, for a saved job, a status change a
     kind: 'record', job: { ...job, url: 'https://example.com/job', urlKey: 'example.com/job' }, status: 'saved',
   });
   if (!saved) throw new Error('Expected the job to be saved');
-  await engine.editLocalApplication({ kind: 'update', id: saved.id, patch: { status: 'applied', notes: 'Spoke to Sam' } });
+  await engine.editLocalApplication({
+    kind: 'update', id: saved.id, patch: { status: 'applied', notes: 'Spoke to Sam', postingText: 'Pasted posting' },
+  });
   await engine.editLocalApplication({ kind: 'delete', id: saved.id });
 
   now += 60_000;
@@ -371,10 +478,11 @@ it('sends only the pinned keys over the wire, for a saved job, a status change a
   for (const body of bodies) {
     expect(keysOf(body)).toEqual(SYNC_MUTATION_KEYS[body.kind as keyof typeof SYNC_MUTATION_KEYS]);
     if (!body.job) continue;
-    // JSON drops an undefined appliedAt, so a job that was never applied has no such key.
-    expect(keysOf(body.job)).toEqual(SYNC_JOB_KEYS.filter((key) => key !== 'appliedAt' || 'appliedAt' in body.job));
+    // JSON drops an undefined value: a job never applied has no appliedAt, one never pasted into no postingText.
+    expect(keysOf(body.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !['appliedAt', 'postingText'].includes(key) || key in body.job));
     for (const event of body.job.history) expect(keysOf(event)).toEqual(SYNC_HISTORY_KEYS);
   }
+  expect(bodies[1]!.job.postingText).toBe('Pasted posting');
 });
 
 it('keeps scheduling and attempting automatic sync after many consecutive failures, with the backoff capped', async () => {
@@ -439,7 +547,7 @@ it('strips keys outside the protocol from a pushed job, whether stored or added 
   expect(bodies).toHaveLength(3);
   for (const body of bodies) expect(body).not.toMatch(/typedText|SECRET/);
   const [, edited] = bodies.map((body) => JSON.parse(body));
-  expect(keysOf(edited.job)).toEqual(SYNC_JOB_KEYS.filter((key) => key !== 'appliedAt'));
+  expect(keysOf(edited.job)).toEqual(SYNC_JOB_KEYS.filter((key) => key !== 'appliedAt' && key !== 'postingText'));
   expect(edited.job.notes).toBe('kept');
 });
 
