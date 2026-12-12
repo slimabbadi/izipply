@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from '../src/lib/types';
 
 const state = vi.hoisted(() => ({
   enabled: false,
-  listener: null as null | ((msg: unknown) => unknown),
+  listener: null as null | ((msg: unknown, sender: unknown, respond: (reply: unknown) => void) => unknown),
   fillPage: vi.fn(async () => ({ filled: 1, needsYou: 0 })),
   recordJob: vi.fn(),
   learnAnswers: vi.fn(),
@@ -42,13 +42,19 @@ beforeEach(() => {
   document.body.replaceChildren();
 });
 
+function send(type: string) {
+  return new Promise((resolve) => {
+    expect(state.listener?.({ type }, {}, resolve)).toBe(true);
+  });
+}
+
 it('blocks filling and tracking while off, then resumes without a reload', async () => {
   const cleanup: (() => void)[] = [];
   content.main({ onInvalidated: (fn: () => void) => cleanup.push(fn) } as never);
   await vi.waitFor(() => expect(state.setVisible).toHaveBeenLastCalledWith(false));
-  await state.listener?.({ type: 'fill' });
-  await state.listener?.({ type: 'mark-applied' });
-  await state.listener?.({ type: 'save-job' });
+  await send('fill');
+  await send('mark-applied');
+  await send('save-job');
   expect(state.fillPage).not.toHaveBeenCalled();
   expect(state.recordJob).not.toHaveBeenCalled();
   expect(state.learnAnswers).not.toHaveBeenCalled();
@@ -56,7 +62,7 @@ it('blocks filling and tracking while off, then resumes without a reload', async
   state.enabled = true;
   state.refresh?.();
   await vi.waitFor(() => expect(state.setVisible).toHaveBeenLastCalledWith(true));
-  await state.listener?.({ type: 'fill' });
+  await send('fill');
   expect(state.fillPage).toHaveBeenCalledOnce();
   expect(state.recordJob).toHaveBeenCalledOnce();
   cleanup.forEach((fn) => fn());

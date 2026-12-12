@@ -1,7 +1,7 @@
-import { browser } from 'wxt/browser';
 import type { Panel, PanelDeps } from './panel';
 import { registerLastFillOpener } from './last-fill';
 import { PANEL_BRIDGE_KEY } from './panel-protocol';
+import { sendToExtension } from '@/lib/messaging';
 import type { PanelBridge } from './panel-protocol';
 
 /**
@@ -45,7 +45,7 @@ export function createPanelLoader(deps: PanelDeps) {
       panel.open(focus);
       return;
     }
-    loading ??= browser.runtime.sendMessage({ type: 'panel-script' })
+    loading ??= sendToExtension({ type: 'panel-script' })
       .then((loaded) => {
         if (loaded !== true || !panel) throw new Error('The panel script did not load.');
         const queued = opened;

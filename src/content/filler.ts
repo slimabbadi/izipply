@@ -1,10 +1,11 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { browser } from 'wxt/browser';
 import { captureAnswers, describePage, fillPageWithUndo, looksLikeApplication, restoreUndo } from '@/lib/fill';
 import type { FillUndo, Flow, UploadPrompt } from '@/lib/fill';
 import { createPanelLoader } from '@/content/panel-loader';
 import { hasLastFillOpener, openLastFill, setLastFill } from '@/content/last-fill';
 import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confirm';
+import { launch } from '@/lib/tasks';
+import { onRequest, sendToExtension } from '@/lib/messaging';
 import { extractJob, looksLikeConfirmation } from '@/lib/job';
 import {
   findApplication,
@@ -35,6 +36,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   let lastSubmitAt = 0;
   let dismissed = false;
   const ui = createUi();
+  /** Rejects when the background couldn't open the tab, so the control that asked can say so. */
+  const openDashboard = (tab?: string) => sendToExtension({ type: 'open-dashboard', tab });
   // The panel lives in the top page only; one per tab, not one per embedded frame. Its
   // script is injected the first time something opens it.
   const panel = isTop
@@ -48,7 +51,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
             overwrite: false,
           }),
         fill: () => fill(),
-        openDashboard: () => void browser.runtime.sendMessage({ type: 'open-dashboard' }),
+        // The panel shows a failure in its own status line, next to the button.
+        openDashboard: () => openDashboard(),
       })
     : null;
 
@@ -154,21 +158,30 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     } else {
       ui.setUndo(null);
     }
-    if (report.filled) await recordJob(job(), 'filled');
+    // The fields are filled whether or not the job can be tracked, so the two are reported separately.
+    let untracked = '';
+    if (report.filled) {
+      try {
+        await recordJob(job(), 'filled');
+      } catch (error) {
+        console.error('Jobfill: could not track the filled job:', error);
+        untracked = ' Couldn’t add this job to your tracker.';
+      }
+    }
     const profileEmpty = !Object.values(data.profile).some((v) => v?.trim());
     if (profileEmpty) {
-      ui.toast('Your profile is empty, so there was nothing to fill.', {
+      ui.toast(`Your profile is empty, so there was nothing to fill.${untracked}`, {
         label: 'Add your details',
-        run: () => browser.runtime.sendMessage({ type: 'open-dashboard', tab: 'profile' }),
+        run: () => openDashboard('profile'),
       });
     } else {
       const attention = report.needsYou ? ` ${report.needsYou} required ${report.needsYou === 1 ? 'field needs' : 'fields need'} you, outlined in amber.` : '';
       // The toast links to the panel's "Last fill" section before it disappears.
       const review = hasLastFillOpener()
-        ? [{ label: 'Review last fill', run: () => { if (!openLastFill()) void panel?.open().catch(console.error); } }]
+        ? [{ label: 'Review last fill', run: () => { if (!openLastFill()) return panel?.open(); } }]
         : [];
       const undoAction = record ? [{ label: 'Undo fill', run: () => undoFill(record) }] : [];
-      ui.toast(`Filled ${report.filled} ${report.filled === 1 ? 'field' : 'fields'}.${attention} Check them, then submit.`,
+      ui.toast(`Filled ${report.filled} ${report.filled === 1 ? 'field' : 'fields'}.${attention} Check them, then submit.${untracked}`,
         ...undoAction,
         ...review,
         { label: 'Mark as applied', run: () => submitted(true) },
@@ -189,9 +202,24 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     const answers = settings.learnAnswers ? captureAnswers(document) : [];
     const info = job();
     const app = await recordJob(info, 'applied');
-    const learned = await learnAnswers(answers, info.company);
-    const extra = learned ? ` Saved ${learned} new ${learned === 1 ? 'answer' : 'answers'} for next time.` : '';
+    // The job is logged by now: a failure to save answers must not say otherwise.
+    let extra = '';
+    try {
+      const learned = await learnAnswers(answers, info.company);
+      if (learned) extra = ` Saved ${learned} new ${learned === 1 ? 'answer' : 'answers'} for next time.`;
+    } catch (error) {
+      console.error('Jobfill: could not save the new answers:', error);
+      extra = ' Couldn’t save your new answers.';
+    }
     ui.toast(`${manual ? 'Marked' : 'Logged'} as applied: ${app.title || 'this job'} at ${app.company}.${extra}`);
+  }
+
+  /** The applicant submitted the form. A failure here would leave the job unlogged, so say so. */
+  function logSubmission() {
+    submitted().catch((error) => {
+      console.error('Jobfill: could not log the application:', error);
+      ui.toast('Couldn’t log this application. Mark it as applied from the Jobfill popup.');
+    });
   }
 
   async function checkConfirmation() {
@@ -220,7 +248,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     const text = norm((target as HTMLInputElement).value || target.textContent || '');
     if (!SUBMIT_TEXT.test(text)) return;
     // "Apply" on a job description just opens the form; only count it where a form is.
-    if (filledHere || looksLikeApplication(document)) void submitted();
+    if (filledHere || looksLikeApplication(document)) logSubmission();
   }
 
   function onSubmit(e: Event) {
@@ -230,7 +258,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     if (flow?.root(document)) return;
     // A search box or newsletter signup elsewhere on the page is a form too.
     if (form.querySelectorAll('input, select, textarea').length < 3) return;
-    if (filledHere || looksLikeApplication(document)) void submitted();
+    if (filledHere || looksLikeApplication(document)) logSubmission();
   }
 
   document.addEventListener('click', onClick, true);
@@ -242,8 +270,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       (target instanceof HTMLElement && !target.closest('[data-jobfill-ui]') && !target.matches('input, button, select, textarea')))) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      void refresh().catch(console.error);
-      void checkConfirmation().catch(console.error);
+      launch('refreshing the page state', refresh);
+      launch('checking for a confirmation', checkConfirmation);
     }, 700);
   });
   observer.observe(document.documentElement, {
@@ -261,20 +289,26 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     ui.destroy();
     panel?.destroy();
   });
-  const stopWatching = onChange(() => void refresh());
+  const stopWatching = onChange(() => launch('refreshing the page state', refresh));
   ctx.onInvalidated(stopWatching);
 
-  ui.onFill(() => void fill().catch(console.error));
+  ui.onFill(() => {
+    fill().catch((error) => {
+      console.error('Jobfill: could not fill the form:', error);
+      ui.toast('Couldn’t fill this page. Try again.');
+    });
+  });
   ui.onDismiss(() => {
     dismissed = true;
     ui.setButtonVisible(false);
   });
 
-  void refresh();
-  void checkConfirmation();
-  void warnIfApplied();
+  launch('refreshing the page state', refresh);
+  launch('checking for a confirmation', checkConfirmation);
+  launch('checking for an earlier application', warnIfApplied);
 
-  browser.runtime.onMessage.addListener((raw: unknown) => {
+  onRequest((raw) => {
+    if (!raw || typeof raw !== 'object' || !('type' in raw)) return undefined;
     const msg = raw as Message;
     switch (msg.type) {
       case 'fill':
@@ -312,7 +346,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
 interface ToastAction {
   label: string;
-  run: () => unknown;
+  // Not `unknown`: that would hide a dropped promise from the floating-promise rule.
+  run: () => Promise<unknown> | void;
 }
 
 /** Floating button and messages, in a shadow root so page styles can't reach them. */
@@ -409,7 +444,14 @@ function createUi() {
         btn.textContent = action.label;
         btn.addEventListener('click', () => {
           el.remove();
-          action.run();
+          launch('running a toast action', async () => {
+            try {
+              await action.run();
+            } catch (error) {
+              console.error('Jobfill: toast action failed:', error);
+              show(toastElement('Couldn’t complete that action. Try again.', []), 6_000);
+            }
+          });
         });
         row.append(btn);
       }

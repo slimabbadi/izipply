@@ -250,7 +250,9 @@ async function openActionPopup(context: BrowserContext, extensionId: string): Pr
       return targetInfos.some((target) => target.targetId === targetId);
     },
     async close() {
+      // eslint-disable-next-line jobfill/no-swallowed-rejection -- closing a target that is already gone is the goal
       await browserCdp.send('Target.closeTarget', { targetId }).catch(() => undefined);
+      // eslint-disable-next-line jobfill/no-swallowed-rejection -- a session whose browser already closed has nothing to detach
       await browserCdp.detach().catch(() => undefined);
     },
   };
@@ -501,7 +503,7 @@ test('restoring a backup file replaces answers and settings but keeps when this 
     settings: { dailyGoal: 9, lastBackupAt: 1 },
   };
 
-  dashboard.once('dialog', (dialog) => void dialog.accept());
+  dashboard.once('dialog', (dialog) => { dialog.accept().catch((error) => console.error('Could not accept the dialog:', error)); });
   await dashboard.getByLabel('Restore from backup').setInputFiles({
     name: 'jobfill-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
   });
@@ -620,6 +622,40 @@ test('a job shows its location and last activity, and copying its posting URL co
   await expect(posting).toHaveAttribute('target', '_blank');
   await drawer.getByRole('button', { name: 'Copy URL' }).click();
   await expect(drawer.getByRole('button', { name: 'Copied' })).toBeVisible();
+});
+
+test('a failed bulk move keeps Undo for an earlier successful delete', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await addJob(dashboard, { company: 'Undo test company', title: 'Engineer' });
+  await addJob(dashboard, { company: 'Move test company', title: 'Designer' });
+  await dashboard.getByRole('button', { name: 'List' }).click();
+  await dashboard.getByRole('checkbox', { name: 'Select Undo test company' }).check();
+  await Promise.all([
+    dashboard.waitForEvent('dialog').then((dialog) => dialog.accept()),
+    dashboard.getByRole('button', { name: 'Delete 1' }).click(),
+  ]);
+
+  const undo = dashboard.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await expect(dashboard.getByRole('row', { name: /Undo test company/ })).toHaveCount(0);
+
+  await dashboard.evaluate(() => {
+    chrome.runtime.sendMessage = new Proxy(chrome.runtime.sendMessage, {
+      apply(target, receiver, args: [message: { type?: string; edit?: { kind?: string } }, ...unknown[]]) {
+        if (args[0]?.type === 'edit-application' && args[0].edit?.kind === 'update') {
+          return Promise.reject(new Error('Simulated storage failure'));
+        }
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+  });
+  await dashboard.getByRole('checkbox', { name: 'Select Move test company' }).check();
+  await dashboard.getByLabel('Move selected jobs to').selectOption('interviewing');
+
+  await expect(dashboard.getByText('Couldn’t finish that change.', { exact: false })).toBeVisible();
+  await undo.click();
+  await expect(dashboard.getByRole('row', { name: /Undo test company/ })).toBeVisible();
 });
 
 test('the withdrawn fold keeps its columns aligned with the rows above', async ({ context, extensionId }) => {

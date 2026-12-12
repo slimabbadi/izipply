@@ -84,6 +84,7 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   gets through.
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in
   a row it sends nothing and says so, while automatic sync keeps retrying.
+- A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 

@@ -26,7 +26,7 @@ function fakePanel() {
 const deps = {
   describe: () => [] as FieldRow[],
   fill: async () => ({ filled: 0, needsYou: 0 }) as FillReport,
-  openDashboard: () => {},
+  openDashboard: async () => {},
 };
 
 afterEach(() => {
