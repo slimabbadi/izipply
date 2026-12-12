@@ -351,7 +351,7 @@ export interface SyncNowResult {
 function syncNowResult(run: SyncRun): SyncNowResult {
   switch (run.outcome) {
     case 'synced':
-      // A kept skipped-change notice is not a failed run; the outcome decides, not the stored error.
+      // A notice about a refused change is not a failed run; the outcome decides, not the status error.
       return { ok: true };
     case 'waiting':
       return { ok: false, waiting: true, ...(run.retryAt ? { retryAt: run.retryAt } : {}) };
