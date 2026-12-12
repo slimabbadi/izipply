@@ -5,7 +5,9 @@ import type { Application, Status } from '@/lib/types';
 import { STATUS_LABEL, STATUSES } from '@/lib/types';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { updateApplication } from '@/lib/store';
+import { launch } from '@/lib/tasks';
 import { applicationsCsv, downloadText } from '@/lib/backup';
+import { readStorage, writeStorage } from '@/lib/safe-storage';
 import { isUnreachable, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import {
@@ -39,10 +41,10 @@ function ServerJobs({ sync }: { sync: SyncStatus }) {
         <p>Track, move and review them there. This browser keeps a copy that works offline.</p>
       </div>
       <div className="setting-foot">
-        <button className="btn quiet" type="button" onClick={() => void browser.tabs.create({ url: today })}>
+        <button className="btn quiet" type="button" onClick={() => launch('opening Today', () => browser.tabs.create({ url: today }))}>
           Open Today
         </button>
-        <button className="btn primary" type="button" onClick={() => void browser.tabs.create({ url: board })}>
+        <button className="btn primary" type="button" onClick={() => launch('opening the jobs board', () => browser.tabs.create({ url: board }))}>
           Open jobs board
         </button>
       </div>
@@ -53,9 +55,10 @@ function ServerJobs({ sync }: { sync: SyncStatus }) {
 export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatus }) {
   const { applications, settings } = data;
   const { view: filters, update, failed } = useListView('applications');
-  const [view, setView] = useState<View>(() => (localStorage.getItem('jobfill:view') as View) || 'board');
+  const [view, setView] = useState<View>(() => (readStorage('local', 'jobfill:view') as View) || 'board');
   const [openId, setOpenId] = useState<string | 'new' | null>(null);
   const [exported, setExported] = useState('');
+  const [moveProblem, setMoveProblem] = useState('');
   const [withdrawnOpen, setWithdrawnOpen] = useState(readWithdrawnOpen);
 
   const week = sentSince(applications, startOfWeek());
@@ -76,10 +79,19 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
 
   const switchView = (v: View) => {
     setView(v);
-    localStorage.setItem('jobfill:view', v);
+    writeStorage('local', 'jobfill:view', v);
   };
 
   const open = openId === 'new' ? null : applications.find((a) => a.id === openId);
+
+  /** A status change from the board or the list. A rejected write leaves the job where it was. */
+  function moveJob(jobId: string, status: Status) {
+    setMoveProblem('');
+    updateApplication(jobId, { status }).catch((error) => {
+      console.error('Jobfill: could not move the job:', error);
+      setMoveProblem('Couldn’t move that job. It is still where it was. Try again.');
+    });
+  }
 
   // A new filter makes the old export note misleading.
   useEffect(() => setExported(''), [filters]);
@@ -125,6 +137,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
         </p>
       )}
       {exported && <p className="form-message" role="status">{exported}</p>}
+      {moveProblem && <p className="problem" role="status">{moveProblem}</p>}
       {failed && <p className="problem" role="status">Couldn’t save your list settings in this browser.</p>}
 
       {applications.length === 0 ? (
@@ -141,11 +154,12 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
           </button>
         </div>
       ) : visible.length === 0 ? null : view === 'board' ? (
-        <Board query={filters.query} filtered={hasFilters(filters)} apps={visible} onOpen={setOpenId} />
+        <Board query={filters.query} filtered={hasFilters(filters)} apps={visible} onOpen={setOpenId} onMove={moveJob} />
       ) : (
         <List
           query={filters.query}
           apps={visible}
+          onMove={moveJob}
           onOpen={setOpenId}
           picks={picks}
           withdrawnOpen={withdrawnOpen}
@@ -215,8 +229,8 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
   );
 }
 
-function Board({ apps, onOpen, query, filtered }: {
-  query: string; filtered: boolean; apps: Application[]; onOpen: (id: string) => void;
+function Board({ apps, onOpen, onMove, query, filtered }: {
+  query: string; filtered: boolean; apps: Application[]; onOpen: (id: string) => void; onMove: (id: string, status: Status) => void;
 }) {
   const [over, setOver] = useState<Status | null>(null);
   return (
@@ -237,7 +251,7 @@ function Board({ apps, onOpen, query, filtered }: {
             onDrop={(e) => {
               setOver(null);
               const id = e.dataTransfer.getData('text/plain');
-              if (id) void updateApplication(id, { status });
+              if (id) onMove(id, status);
             }}
           >
             <h2 className="column-head">
@@ -281,11 +295,12 @@ function Board({ apps, onOpen, query, filtered }: {
 }
 
 function List({
-  apps, onOpen, picks, query, withdrawnOpen, onWithdrawnOpen,
+  apps, onOpen, onMove, picks, query, withdrawnOpen, onWithdrawnOpen,
 }: {
   query: string;
   apps: Application[];
   onOpen: (id: string) => void;
+  onMove: (id: string, status: Status) => void;
   picks: Selection;
   withdrawnOpen: boolean;
   onWithdrawnOpen: (open: boolean) => void;
@@ -336,7 +351,7 @@ function List({
             <select
               aria-label={`Status for ${a.company}`}
               value={a.status}
-              onChange={(e) => void updateApplication(a.id, { status: e.target.value as Status })}
+              onChange={(e) => onMove(a.id, e.target.value as Status)}
             >
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -355,7 +370,7 @@ function List({
               <a href={url} target="_blank" rel="noreferrer noopener" aria-label={`Open posting for ${label}`}>
                 Open
               </a>
-              <button type="button" className="linklike" onClick={() => void copy(a.id, url)}
+              <button type="button" className="linklike" onClick={() => launch('copying the posting URL', () => copy(a.id, url))}
                 aria-label={`Copy posting URL for ${label}`}>
                 {copied === a.id ? 'Copied' : copyFailed === a.id ? 'Copy failed' : 'Copy'}
               </button>

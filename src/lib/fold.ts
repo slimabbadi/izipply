@@ -1,18 +1,12 @@
+import { readStorage, writeStorage } from './safe-storage';
+
 const FOLD_KEY = 'jobfill:withdrawn-folded';
 
-/** Whether the Withdrawn fold was left open. Storage can be unavailable (private mode, quota), so only then fall back closed. */
+/** Whether the Withdrawn fold was left open, or closed when storage is unavailable. */
 export function readWithdrawnOpen(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(FOLD_KEY) === 'open';
-  } catch {
-    return false;
-  }
+  return readStorage('local', FOLD_KEY) === 'open';
 }
 
 export function writeWithdrawnOpen(open: boolean): void {
-  try {
-    globalThis.localStorage?.setItem(FOLD_KEY, open ? 'open' : 'folded');
-  } catch {
-    // The fold still works for this view; not remembering it is the only loss.
-  }
+  writeStorage('local', FOLD_KEY, open ? 'open' : 'folded');
 }

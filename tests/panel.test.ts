@@ -194,7 +194,7 @@ function openPanel(rows: FieldRow[], fill: () => Promise<FillReport> = async () 
     shadow = root;
     return root;
   });
-  const panel = createPanel({ describe: () => rows, fill, openDashboard: () => {} });
+  const panel = createPanel({ describe: () => rows, fill, openDashboard: async () => {} });
   spy.mockRestore();
   panels.push(panel);
   panel.setVisible(true);

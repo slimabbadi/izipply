@@ -41,6 +41,8 @@ interface Credentials {
 let writes = Promise.resolve();
 function write<T>(fn: () => Promise<T>): Promise<T> {
   const result = writes.then(fn);
+  // The caller gets `result` and its failure. This tail only keeps the queue moving after one.
+  // eslint-disable-next-line jobfill/no-swallowed-rejection -- the rejection is delivered through `result`
   writes = result.then(() => undefined, () => undefined);
   return result;
 }
@@ -54,7 +56,7 @@ export async function editLocalApplication(edit: ApplicationEdit): Promise<Appli
     await browser.storage.local.set({ applications: apps, ...(state ? { syncState: state } : {}) });
     return job;
   });
-  kickSync();
+  syncSoon();
   return job;
 }
 
@@ -97,7 +99,7 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
     }
     await browser.storage.local.set({ ...data, applications: [...applications.values()], syncState: state });
   });
-  kickSync();
+  syncSoon();
   return { ok: true };
 }
 
@@ -145,6 +147,7 @@ async function request(config: Credentials, cursor: number, mutation?: SyncMutat
   // Only for pushes: a 404 on a pull or connection test means a wrong address, not a bad change.
   if (mutation && [400, 404, 413, 422].includes(response.status)) throw new Refused();
   if (!response.ok) throw new Error('The server couldn’t sync your jobs. Check that it is running the latest Jobfill version.');
+  // eslint-disable-next-line jobfill/no-swallowed-rejection -- an empty or non-JSON body is "no reply"; callers validate the reply with zod
   return response.json().catch(() => undefined);
 }
 
@@ -173,7 +176,7 @@ export async function configureSync(url: string, token: string): Promise<void> {
     }
     await browser.storage.local.set({ syncState: state });
   });
-  kickSync();
+  syncSoon();
 }
 
 export async function pauseSync(): Promise<void> {
@@ -404,6 +407,11 @@ export async function syncNow(): Promise<SyncNowResult> {
 let requested = false;
 let running: Promise<SyncRun | undefined> | undefined;
 const SEVERITY: Record<SyncOutcome, number> = { disabled: 0, synced: 1, waiting: 2, failed: 3 };
+
+/** Starts a sync pass after a local change without making the change wait for it. syncOnce records sync failures in the sync state, so only a failure of that bookkeeping is logged. */
+function syncSoon(): void {
+  kickSync().catch((error) => console.error('Jobfill sync failed:', error));
+}
 
 export function kickSync(): Promise<SyncRun | undefined> {
   requested = true;

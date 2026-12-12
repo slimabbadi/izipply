@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
-import { browser } from 'wxt/browser';
+import { sendToExtension } from '@/lib/messaging';
 import { Icon, Mark } from '@/ui/icons';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { isStale } from '@/lib/dates';
+import { launch } from '@/lib/tasks';
 import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
-import { backupFileName, backupJson, downloadText, markBackedUp } from '@/lib/backup';
 import { Applications } from './Applications';
 import { ProfilePage } from './ProfilePage';
 import { AnswersPage } from './AnswersPage';
 import { SettingsPage } from './SettingsPage';
 import { ToolsPage } from './ToolsPage';
+import { useBackupExport } from './useBackupExport';
 
 const PAGES = [
   { id: 'applications', label: 'Applications', icon: 'board' },
@@ -27,19 +28,15 @@ function pageFromHash(): PageId {
   return PAGES.some((p) => p.id === id) ? (id as PageId) : 'applications';
 }
 
-export async function exportBackup() {
-  downloadText(await backupJson(), backupFileName(), 'application/json');
-  await markBackedUp();
-}
-
 export function App() {
   const data = useStore();
   const sync = useSyncStatus();
+  const backup = useBackupExport();
   const [page, setPage] = useState<PageId>(pageFromHash);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
-    void browser.runtime.sendMessage({ type: 'sync-open' });
+    launch('starting sync', () => sendToExtension({ type: 'sync-open' }));
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
@@ -105,9 +102,10 @@ export function App() {
                 : 'You haven’t backed up yet.'}{' '}
               Uninstalling Jobfill deletes your local data.
             </p>
-            <button className="btn" type="button" onClick={exportBackup}>
+            <button className="btn" type="button" onClick={backup.run}>
               Export backup
             </button>
+            {backup.message && <p className="form-message" role="status">{backup.message}</p>}
           </div>
         )}
         {page === 'applications' && <Applications data={data} sync={sync} />}

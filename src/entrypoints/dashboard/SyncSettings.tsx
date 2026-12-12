@@ -1,6 +1,8 @@
+import { launch } from '@/lib/tasks';
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { SyncStatus } from '@/lib/sync-status';
+import { sendToExtension } from '@/lib/messaging';
 
 export function SyncSettings() {
   const [status, setStatus] = useState<SyncStatus>();
@@ -11,18 +13,18 @@ export function SyncSettings() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const load = (): Promise<SyncStatus> => browser.runtime.sendMessage({ type: 'sync-status' });
+    const load = () => sendToExtension<SyncStatus>({ type: 'sync-status' });
     const loadFailed = (error: unknown) => {
       console.error('Jobfill: could not load the sync status', error);
       setFailed(true);
       setMessage('Sync status couldn’t be loaded. Reload this page to try again.');
     };
-    void load().then((initial) => {
+    load().then((initial) => {
       setStatus(initial);
       setUrl(initial.url);
     }).catch(loadFailed);
     const onChange = (changes: Record<string, unknown>, area: string) => {
-      if (area === 'local' && 'syncState' in changes) void load().then(setStatus).catch(loadFailed);
+      if (area === 'local' && 'syncState' in changes) load().then(setStatus).catch(loadFailed);
     };
     browser.storage.onChanged.addListener(onChange);
     return () => browser.storage.onChanged.removeListener(onChange);
@@ -35,7 +37,7 @@ export function SyncSettings() {
     setFailed(false);
     setBusy(true);
     try {
-      const result = await browser.runtime.sendMessage({ type, url, token });
+      const result = await sendToExtension<{ ok: boolean; error?: string } | undefined>({ type, url, token });
       if (!result?.ok) {
         setFailed(true);
         setMessage(result?.error ?? 'Sync settings couldn’t be updated. Try again.');
@@ -57,7 +59,7 @@ export function SyncSettings() {
     setFailed(false);
     setBusy(true);
     try {
-      const result = await browser.runtime.sendMessage({ type: 'sync-now' });
+      const result = await sendToExtension<{ busy?: boolean; disabled?: boolean; waiting?: boolean; retryAt?: number; ok?: boolean; error?: string }>({ type: 'sync-now' });
       if (result?.busy) {
         setMessage('A sync is already running. It will finish on its own.');
       } else if (result?.disabled) {
@@ -86,7 +88,7 @@ export function SyncSettings() {
     <section className="setting sync-settings" aria-labelledby="sync-h">
       <form onSubmit={(event) => {
         event.preventDefault();
-        void act('sync-enable');
+        launch('turning on sync', () => act('sync-enable'));
       }}>
         <div className="setting-body">
           <h2 id="sync-h">Sync with your Jobfill server</h2>
@@ -112,9 +114,9 @@ export function SyncSettings() {
           {message && <p className="form-message" role={failed ? 'alert' : 'status'}>{message}</p>}
         </div>
         <div className="setting-foot">
-          {status?.enabled && <button className="btn quiet" type="button" disabled={busy} onClick={() => void act('sync-pause')}>Turn off sync</button>}
-          {status?.enabled && <button className="btn" type="button" disabled={busy} onClick={() => void syncNow()}>Sync now</button>}
-          <button className="btn" type="button" disabled={busy || !url} onClick={() => void act('sync-test')}>Test connection</button>
+          {status?.enabled && <button className="btn quiet" type="button" disabled={busy} onClick={() => launch('turning off sync', () => act('sync-pause'))}>Turn off sync</button>}
+          {status?.enabled && <button className="btn" type="button" disabled={busy} onClick={() => launch('syncing now', syncNow)}>Sync now</button>}
+          <button className="btn" type="button" disabled={busy || !url} onClick={() => launch('testing the connection', () => act('sync-test'))}>Test connection</button>
           <button className="btn primary" type="submit" disabled={busy || !status}>{status?.enabled ? 'Update sync' : 'Turn on sync'}</button>
         </div>
       </form>

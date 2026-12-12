@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Application, Status } from '@/lib/types';
 import { STATUS_LABEL, STATUSES } from '@/lib/types';
+import { launch } from '@/lib/tasks';
 import { addApplication, deleteApplication, id, updateApplication } from '@/lib/store';
 import { SelectionBar } from '@/ui/Bulk';
 import type { Selection } from '@/ui/useSelection';
@@ -14,6 +15,8 @@ const SHOWN_FOR = 10_000;
  */
 export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; picks: Selection; total: number }) {
   const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
+  // Separate from the notice, so a failed change can't take away the Undo of the one before it.
+  const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -22,12 +25,23 @@ export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; 
     return () => clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (!failure) return;
+    const timer = setTimeout(() => setFailure(''), SHOWN_FOR);
+    return () => clearTimeout(timer);
+  }, [failure]);
+
   const picked = apps.filter((a) => picks.has(a.id));
 
   async function run(task: () => Promise<void>) {
     setBusy(true);
+    setFailure('');
     try {
       await task();
+    } catch (error) {
+      // A partial run leaves some jobs changed; the list shows which, so only say the batch stopped.
+      console.error('Jobfill: bulk change failed:', error);
+      setFailure('Couldn’t finish that change. Some jobs may not have been updated. Try again.');
     } finally {
       setBusy(false);
     }
@@ -68,14 +82,15 @@ export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; 
     <>
       {picks.count > 0 && (
         <SelectionBar label="Selected jobs" count={picks.count} total={total} onSelectAll={picks.selectAll} onClear={picks.clear}>
-          <select aria-label="Move selected jobs to" value="" disabled={busy} onChange={(e) => void move(e.target.value as Status)}>
+          <select aria-label="Move selected jobs to" value="" disabled={busy} onChange={(e) => launch('moving jobs', () => move(e.target.value as Status))}>
             <option value="" disabled>Move to…</option>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
-          <button type="button" className="btn quiet danger" disabled={busy} onClick={() => void remove()}>Delete {picks.count}</button>
+          <button type="button" className="btn quiet danger" disabled={busy} onClick={() => launch('deleting jobs', remove)}>Delete {picks.count}</button>
         </SelectionBar>
       )}
       <div role="status" className="toast-area">
+        {failure && <div className="toast failed">{failure}</div>}
         {notice && (
           <div className="toast">
             {notice.text}
@@ -85,7 +100,7 @@ export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; 
                 onClick={() => {
                   const undo = notice.undo;
                   setNotice(null);
-                  void run(() => undo!());
+                  launch('undoing the change', () => run(() => undo!()));
                 }}
               >
                 Undo

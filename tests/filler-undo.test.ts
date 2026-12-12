@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  listener: null as null | ((msg: unknown) => unknown),
+  listener: null as null | ((msg: unknown, sender: unknown, respond: (reply: unknown) => void) => unknown),
   cleanups: [] as (() => void)[],
   fillPageWithUndo: vi.fn(async () => ({
     report: { filled: 1, needsYou: 0, fields: [] },
@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   })),
   restoreUndo: vi.fn(() => ({ restored: 1, skipped: [], notUndone: [] })),
   recordJob: vi.fn(async () => ({ title: 'Developer', company: 'Acme' })),
+  learnAnswers: vi.fn(async () => 0),
 }));
 
 vi.mock('wxt/utils/define-content-script', () => ({ defineContentScript: (config: unknown) => config }));
@@ -30,7 +31,7 @@ vi.mock('../src/lib/store', () => ({
   getApplications: async () => [],
   findApplication: () => undefined,
   recordJob: state.recordJob,
-  learnAnswers: vi.fn(async () => 0),
+  learnAnswers: state.learnAnswers,
   updateApplication: vi.fn(async () => undefined),
   onChange: () => () => {},
 }));
@@ -86,8 +87,14 @@ function undoButton(root: ShadowRoot): HTMLButtonElement {
   return button;
 }
 
+function send(type: 'fill' | 'mark-applied') {
+  return new Promise((resolve) => {
+    expect(state.listener?.({ type }, {}, resolve)).toBe(true);
+  });
+}
+
 async function fillOnce() {
-  await state.listener?.({ type: 'fill' });
+  await send('fill');
   expect(state.fillPageWithUndo).toHaveBeenCalledOnce();
 }
 
@@ -100,7 +107,7 @@ it('keeps the list of fields that were not undone until it is dismissed', async 
 
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   // A later message takes the toast slot, not the list's.
-  await state.listener?.({ type: 'mark-applied' });
+  await send('mark-applied');
   expect(root.textContent).toContain('Marked as applied');
   expect(root.textContent).toContain('Not undone, check these: Resume/CV.');
 
@@ -139,10 +146,23 @@ it('clears the undo on submit', async () => {
   await fillOnce();
   expect(undoButton(root).hidden).toBe(false);
 
-  await state.listener?.({ type: 'mark-applied' });
+  await send('mark-applied');
 
   expect(state.recordJob).toHaveBeenCalled();
   expect(undoButton(root).hidden).toBe(true);
+});
+
+it('confirms the application was saved when learning answers fails', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  state.learnAnswers.mockRejectedValueOnce(new Error('storage is full'));
+  const root = start();
+
+  await send('mark-applied');
+
+  expect(state.recordJob).toHaveBeenCalledOnce();
+  expect(root.textContent).toContain('Marked as applied: Developer at Acme.');
+  expect(root.textContent).toContain('Couldn’t save your new answers.');
+  expect(logged).toHaveBeenCalledOnce();
 });
 
 it('removes the navigation listener when the content script is invalidated', async () => {
@@ -158,12 +178,12 @@ it('removes the navigation listener when the content script is invalidated', asy
 
 it('a stale toast Undo cannot undo a newer fill', async () => {
   const root = start();
-  await state.listener?.({ type: 'fill' });
+  await send('fill');
   const stale = Array.from(root.querySelectorAll<HTMLButtonElement>('button.act'))
     .find((button) => button.textContent === 'Undo fill');
   if (!stale) throw new Error('the first fill offered no Undo toast action');
 
-  await state.listener?.({ type: 'fill' });
+  await send('fill');
   stale.click();
 
   expect(state.restoreUndo).not.toHaveBeenCalled();
@@ -176,7 +196,7 @@ it('a stale toast Undo cannot undo a newer fill', async () => {
 
 it.each<[string, () => unknown]>([
   ['the page navigates', () => history.pushState({}, '', '/next')],
-  ['the application is submitted', () => state.listener?.({ type: 'mark-applied' })],
+  ['the application is submitted', () => send('mark-applied')],
   ['the content script is invalidated', () => { for (const cleanup of state.cleanups.splice(0)) cleanup(); }],
 ])('installs no undo when %s while the fill is pending', async (_name, interrupt) => {
   Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
@@ -185,7 +205,7 @@ it.each<[string, () => unknown]>([
   let resolveFill!: (value: unknown) => void;
   state.fillPageWithUndo.mockImplementationOnce(() => new Promise((resolve) => { resolveFill = resolve; }) as never);
 
-  const filling = state.listener?.({ type: 'fill' });
+  const filling = send('fill');
   await vi.waitFor(() => expect(state.fillPageWithUndo).toHaveBeenCalled());
   await interrupt();
   resolveFill({
@@ -210,7 +230,7 @@ it('starts the URL poll only when an undo exists and stops it when cleared', asy
   await fillOnce();
   expect(polled()).toBe(true);
 
-  await state.listener?.({ type: 'mark-applied' });
+  await send('mark-applied');
   expect(clear).toHaveBeenCalled();
 });
 
