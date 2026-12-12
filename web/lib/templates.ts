@@ -65,45 +65,36 @@ export const DEFAULT_FOLLOW_UP_TEMPLATES: FollowUpTemplates = {
 
 const PLACEHOLDER = /\{(company|role|link)\}/g;
 
-/** Words that introduce a placeholder in the shipped templates, in both languages. */
-const PREPOSITIONS = 'als|bei|für|von|zu|at|for|of|to';
-
-/**
- * The subject is one line, so the body's line-dropping rule cannot apply. A missing value instead
- * takes the word that introduces it, so "… als {role} bei {company}" with no company reads
- * "… als Senior Engineer" and never "… als Senior Engineer bei ".
+/*
+ * Only the starter texts are tidied when a job lacks a value, because only their wording is known.
+ * In the owner's own wording a placeholder is replaced, by nothing if need be, and no word moves.
  */
-function fillSubject(subject: string, lookup: (name: string) => string): string {
-  let text = subject.replace(/\r\n?/g, ' ');
-  for (const name of TEMPLATE_PLACEHOLDERS) {
-    if (lookup(name)) continue;
-    text = text.replace(new RegExp(`\\s+(?:${PREPOSITIONS})\\s*\\{${name}\\}`, 'gi'), '');
-    text = text.replace(`{${name}}`, '');
-  }
-  return text
-    .replace(PLACEHOLDER, (_, name: string) => lookup(name))
-    .replace(new RegExp(`\\s+(?:${PREPOSITIONS})\\s*$`, 'i'), '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+const STARTERS = Object.values(DEFAULT_FOLLOW_UP_TEMPLATES);
+const STARTER_SUBJECTS = new Set(STARTERS.map((template) => template.subject));
+const STARTER_LINES = new Set(STARTERS.flatMap((template) => template.body.split('\n')));
+/** The optional parts of the starter subjects, such as " bei {company}". */
+const STARTER_FRAGMENT = / (?:als|bei|for|at) \{(company|role)\}/g;
 
 /**
- * Fills a template with the job's own words. A body line that names something this job doesn't have
- * — usually the posting link — is left out instead of leaving a dangling "here:" behind. Unknown
- * braces are the owner's text and stay as they are.
+ * Fills a template with the job's own words. A starter line that names something this job doesn't
+ * have — usually the posting link — is left out instead of leaving a dangling "here:" behind, and
+ * the starter subject drops the part naming it. Unknown braces are the owner's text and stay.
  */
 export function fillTemplate(template: FollowUpTemplate, values: Partial<TemplateValues>): FollowUpTemplate {
   const lookup = (name: string) => values[name as keyof TemplateValues]?.trim() ?? '';
   const fill = (text: string) => text.replace(PLACEHOLDER, (_, name: string) => lookup(name));
   const missing = (line: string) => [...line.matchAll(PLACEHOLDER)].some((match) => !lookup(match[1]));
+  const subject = STARTER_SUBJECTS.has(template.subject)
+    ? template.subject.replace(STARTER_FRAGMENT, (fragment, name: string) => (lookup(name) ? fragment : ''))
+    : template.subject.replace(/\r\n?/g, ' ');
   const body = template.body
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .filter((line) => !missing(line))
+    .filter((line) => !(STARTER_LINES.has(line) && missing(line)))
     .map(fill)
     .join('\n')
     .trim();
-  return { subject: fillSubject(template.subject, lookup), body };
+  return { subject: fill(subject).trim(), body };
 }
 
 /** What Copy puts on the clipboard: the subject, then the body. */
@@ -160,4 +151,3 @@ export function templatesOrDefaults(value: unknown): FollowUpTemplates {
 export type TemplatesSaveResult =
   | { ok: true; value: FollowUpTemplates }
   | { ok: false; message: string; issues: Record<string, string> };
-

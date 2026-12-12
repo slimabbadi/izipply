@@ -31,7 +31,6 @@ const interview: PrepInterview = {
   done: false,
   label: 'Interview at 14:30',
   when: 'Tue 15 Dec',
-  createdAt: Date.parse('2026-12-10T09:00:00Z'),
   updatedAt: Date.parse('2026-12-10T09:00:00Z'),
 };
 const note = (id: string, notes: string): PrepNoteView => ({ id, notes, questions: '', when: '12 Dec 2026, 10:00' });
@@ -60,6 +59,18 @@ const fieldFor = (container: HTMLElement, label: string) => {
   return element;
 };
 
+const buttonNamed = (container: HTMLElement, name: string) => buttons(container).find((button) => button.textContent === name)!;
+
+/** jsdom has no object URLs, and a real anchor click would try to navigate. */
+function stubDownload() {
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:interview') });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+}
+
+/** The file the last download was built from. */
+const downloaded = () => buildEventIcs.mock.results.at(-1)!.value as string;
+
 beforeEach(() => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   addAction.mockReset();
@@ -67,6 +78,9 @@ beforeEach(() => {
   deleteAction.mockReset();
   buildEventIcs.mockClear();
 });
+
+/** A save whose promise rejects, as a lost connection or a server error does. */
+const failure = new Error('connect ECONNREFUSED 10.0.0.5:5432');
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -85,37 +99,58 @@ describe('the prep view’s calendar export', () => {
   });
 
   it('carries the row’s revision into the file, not a number that resets on reload', async () => {
-    const edited = { ...interview, updatedAt: interview.createdAt + 42_000 };
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:interview') });
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const edited = { ...interview, updatedAt: Date.parse('2026-01-01T00:00:42Z') };
+    stubDownload();
     const { container } = await render({ interviews: [edited] });
 
-    await click(buttons(container).find((button) => button.textContent === 'Export .ics')!);
-    await click(buttons(container).find((button) => button.textContent === 'Download .ics')!);
+    await click(buttonNamed(container, 'Export .ics'));
+    await click(buttonNamed(container, 'Download .ics'));
 
     expect(buildEventIcs).toHaveBeenCalledWith(expect.objectContaining({ sequence: 42 }));
   });
 
-  it('seeds the export form from the schedule when the interview is rescheduled', async () => {
-    const moved = {
-      ...interview,
-      day: '2026-12-18',
-      time: '16:00',
-      label: 'Interview at 16:00',
-      when: 'Fri 18 Dec',
-      updatedAt: interview.updatedAt + 3_600_000,
-    };
+  const moved: PrepInterview = {
+    ...interview,
+    day: '2026-12-18',
+    time: '16:00',
+    notes: 'Ask for Sam at reception.',
+    label: 'Interview at 16:00',
+    when: 'Fri 18 Dec',
+    updatedAt: interview.updatedAt + 3_600_000,
+  };
+
+  it('keeps the owner’s title and description when a refresh brings a reschedule', async () => {
+    stubDownload();
     const { container, rerender } = await render({ interviews: [interview] });
-    await click(buttons(container).find((button) => button.textContent === 'Export .ics')!);
-    expect(fieldFor(container, 'Date')).toHaveProperty('value', '2026-12-15');
+    await click(buttonNamed(container, 'Export .ics'));
+    await type(fieldFor(container, 'Event title'), 'Acme: second round');
+    await type(fieldFor(container, 'Description'), 'Bring the portfolio.');
 
     await rerender(createElement(InterviewPrep, { ...props, interviews: [moved], notes: [] }));
-    await click(buttons(container).find((button) => button.textContent === 'Export .ics')!);
 
+    expect(fieldFor(container, 'Event title')).toHaveProperty('value', 'Acme: second round');
+    expect(fieldFor(container, 'Description')).toHaveProperty('value', 'Bring the portfolio.');
     expect(fieldFor(container, 'Date')).toHaveProperty('value', '2026-12-18');
     expect(fieldFor(container, 'Starts')).toHaveProperty('value', '16:00');
     expect(fieldFor(container, 'Ends')).toHaveProperty('value', '17:00');
+    await click(buttonNamed(container, 'Download .ics'));
+    expect(downloaded()).toContain('DTSTART:20261218T150000Z\r\n');
+    expect(downloaded()).toContain('SUMMARY:Acme: second round\r\n');
+    expect(downloaded()).toContain('DESCRIPTION:Bring the portfolio.\r\n');
+  });
+
+  it('shows new schedule notes in a description the owner has not touched', async () => {
+    stubDownload();
+    const before = { ...interview, notes: 'Room 2.' };
+    const { container, rerender } = await render({ interviews: [before] });
+    await click(buttonNamed(container, 'Export .ics'));
+    expect(fieldFor(container, 'Description')).toHaveProperty('value', 'Room 2.');
+
+    await rerender(createElement(InterviewPrep, { ...props, interviews: [{ ...before, notes: 'Room 5 instead.' }], notes: [] }));
+
+    expect(fieldFor(container, 'Description')).toHaveProperty('value', 'Room 5 instead.');
+    await click(buttonNamed(container, 'Download .ics'));
+    expect(downloaded()).toContain('DESCRIPTION:Room 5 instead.\r\n');
   });
 
   it('offers the editable event form once an interview exists', async () => {
@@ -229,6 +264,45 @@ describe('the prep view’s notes', () => {
     await click(buttons(container).find((button) => button.textContent === 'English')!);
     expect(fieldFor(container, 'Subject')).toHaveProperty('value', 'Following up on my application for Senior Engineer at Acme GmbH');
     expect(fieldFor(container, 'Message')).toHaveProperty('value', expect.stringContaining('Hello,'));
+  });
+
+  it('keeps a new note and its Save button when the save itself fails, and can send it again', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    addAction.mockRejectedValueOnce(failure);
+    const { container } = await render();
+    const form = container.querySelector('form')!;
+
+    await type(fieldFor(container, 'Notes'), 'Do not lose this');
+    await submit(form);
+
+    expect(container.textContent).toContain('That didn’t save. Check your connection and try again.');
+    expect(container.textContent).not.toContain('ECONNREFUSED');
+    expect(logged).toHaveBeenCalledWith(failure);
+    expect(fieldFor(container, 'Notes')).toHaveProperty('value', 'Do not lose this');
+    expect(buttonNamed(container, 'Save notes')).toHaveProperty('disabled', false);
+
+    addAction.mockResolvedValueOnce({ message: 'Saved.' });
+    await submit(form);
+    expect(addAction).toHaveBeenCalledTimes(2);
+    expect(fieldFor(container, 'Notes')).toHaveProperty('value', '');
+  });
+
+  it('keeps an edited note and its Save button when the save itself fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    saveAction.mockRejectedValueOnce(failure);
+    const { container } = await render({ notes: [note('n1', 'First round')] });
+
+    await click(buttonNamed(container, 'Edit'));
+    const editForm = [...container.querySelectorAll('form')].find((form) => form.textContent?.includes('Save changes'))!;
+    await type(editForm.querySelector('textarea')!, 'Rewritten round');
+    await submit(editForm);
+
+    expect(editForm.isConnected).toBe(true);
+    expect(editForm.querySelector('textarea')).toHaveProperty('value', 'Rewritten round');
+    expect(editForm.textContent).toContain('That didn’t save. Check your connection and try again.');
+    expect(container.textContent).not.toContain('ECONNREFUSED');
+    expect(logged).toHaveBeenCalledWith(failure);
+    expect(buttonNamed(container, 'Save changes')).toHaveProperty('disabled', false);
   });
 
   it('keeps an edited note when its save is refused', async () => {

@@ -67,6 +67,27 @@ describe('filling in a follow-up template', () => {
       .toBe('Following up on my application');
   });
 
+  it('leaves the owner’s own wording alone when a value is missing', () => {
+    const none = { company: '', role: '', link: '' };
+    expect(fillTemplate({ subject: 'Who I spoke to', body: 'Hello! Here it is: {link}' }, none)).toEqual({
+      subject: 'Who I spoke to',
+      body: 'Hello! Here it is:',
+    });
+    // A placeholder is replaced by nothing; the words around it are the owner's and stay.
+    expect(fillTemplate({ subject: 'Ich war bei {company} zu Gast', body: 'Danke an {company} für alles.' }, none)).toEqual({
+      subject: 'Ich war bei  zu Gast',
+      body: 'Danke an  für alles.',
+    });
+  });
+
+  it('keeps tidying a starter line the owner kept, inside an edited message', () => {
+    const body = DEFAULT_FOLLOW_UP_TEMPLATES.en.body.replace('Hello,', 'Hi Sam, see {link}');
+    const filled = fillTemplate({ subject: 'x', body }, { company: 'Acme', role: 'Engineer', link: '' });
+
+    expect(filled.body).toContain('Hi Sam, see');
+    expect(filled.body).not.toContain('The posting is here');
+  });
+
   it('keeps braces the owner wrote that are not placeholders', () => {
     const filled = fillTemplate(
       { subject: 'Frage zu {role}', body: 'Gehalt: {salary}\nBei {company}.' },

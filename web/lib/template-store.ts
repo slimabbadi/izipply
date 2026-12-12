@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { isNull } from 'drizzle-orm';
 import type { Db } from './db';
 import { appSettings } from './db/schema';
 import { parseFollowUpTemplates, templatesOrDefaults } from './templates';
@@ -43,9 +43,14 @@ export async function storeFollowUpTemplates(db: Db, input: unknown): Promise<Te
 export async function importFollowUpTemplates(db: Db, input: unknown): Promise<'imported' | 'kept' | 'invalid'> {
   const parsed = parseFollowUpTemplates(input);
   if (!parsed.ok) return 'invalid';
-  const [row] = await db.select({ templates: appSettings.followUpTemplates }).from(appSettings).limit(1);
-  if (row?.templates) return 'kept';
-  if (row) await db.update(appSettings).set({ followUpTemplates: parsed.value }).where(eq(appSettings.id, 'app'));
-  else await db.insert(appSettings).values({ id: 'app', followUpTemplates: parsed.value });
-  return 'imported';
+  // One statement: a save committed meanwhile is seen by it and left alone.
+  const written = await db.insert(appSettings)
+    .values({ id: 'app', followUpTemplates: parsed.value })
+    .onConflictDoUpdate({
+      target: appSettings.id,
+      set: { followUpTemplates: parsed.value },
+      setWhere: isNull(appSettings.followUpTemplates),
+    })
+    .returning({ id: appSettings.id });
+  return written.length ? 'imported' : 'kept';
 }

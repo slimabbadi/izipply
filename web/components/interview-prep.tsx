@@ -5,6 +5,7 @@ import type { FormResult } from '@/lib/actions';
 import { addPrepNoteAction, deletePrepNoteAction, savePrepNoteAction } from '@/lib/actions';
 import { buildEventIcs, eventSequence, icsFileName } from '@/lib/ics';
 import type { IcsTiming } from '@/lib/ics';
+import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { TEMPLATE_LABEL, TEMPLATE_LANGUAGES, fillTemplate, templateText } from '@/lib/templates';
 import type { FollowUpTemplate, FollowUpTemplates, TemplateLanguage } from '@/lib/templates';
 import { timedEnd } from '@/lib/zone';
@@ -22,8 +23,7 @@ export interface PrepInterview {
   label: string;
   /** "Tue 15 Dec". */
   when: string;
-  /** The row's saved moments, in milliseconds, for the file's revision. */
-  createdAt: number;
+  /** When the row last changed, in milliseconds, for the file's revision. */
   updatedAt: number;
 }
 
@@ -83,8 +83,7 @@ export function InterviewPrep({ jobId, company, role, link, location, posting, i
           {interviews.length > 0 ? (
             <ul className={styles.interviews}>
               {interviews.map((interview) => (
-                // Keyed on the schedule too: a rescheduled interview gets a form seeded from the new row.
-                <li key={`${interview.id}:${interview.day}:${interview.time ?? ''}`}>
+                <li key={interview.id}>
                   <InterviewExport
                     interview={interview}
                     company={company}
@@ -141,7 +140,7 @@ function PrepNoteForm({ jobId }: { jobId: string }) {
   const submitted = useRef({ notes: '', questions: '' });
   const [result, action, busy] = useActionState<FormResult | null, FormData>(async (previous, form) => {
     submitted.current = { notes: String(form.get('notes') ?? ''), questions: String(form.get('questions') ?? '') };
-    return addPrepNoteAction(jobId, previous, form);
+    return keepDraft(addPrepNoteAction(jobId, previous, form), { message: SAVE_FAILED });
   }, null);
   const problem = result?.message === 'Saved.' ? null : result?.message;
 
@@ -190,7 +189,7 @@ function PrepNoteRow({ jobId, note }: { jobId: string; note: PrepNoteView }) {
   const submitted = useRef({ notes: note.notes, questions: note.questions });
   const [result, action, busy] = useActionState<FormResult | null, FormData>(async (previous, form) => {
     submitted.current = { notes: String(form.get('notes') ?? ''), questions: String(form.get('questions') ?? '') };
-    return savePrepNoteAction(jobId, note.id, previous, form);
+    return keepDraft(savePrepNoteAction(jobId, note.id, previous, form), { message: SAVE_FAILED });
   }, null);
   const [working, start] = useTransition();
   const [failed, setFailed] = useState(false);
@@ -271,6 +270,17 @@ function anHourLater(time: string): string {
   return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
 }
 
+/** The event form's fields, as the owner sees them. */
+interface EventFields {
+  title: string;
+  day: string;
+  allDay: boolean;
+  start: string;
+  end: string;
+  place: string;
+  description: string;
+}
+
 function InterviewExport({ interview, company, role, location, timeZone }: {
   interview: PrepInterview;
   company: string;
@@ -280,20 +290,27 @@ function InterviewExport({ interview, company, role, location, timeZone }: {
 }) {
   const base = useId();
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [allDay, setAllDay] = useState(!interview.time);
-  const [day, setDay] = useState(interview.day);
-  const [start, setStart] = useState(interview.time ?? '09:00');
-  const [end, setEnd] = useState(anHourLater(interview.time ?? '09:00'));
-  const [place, setPlace] = useState(location);
-  const [description, setDescription] = useState(interview.notes);
+  // Only what the owner changed is held. Every other field follows the schedule, so a refresh that
+  // brings a new time or new notes shows through without dropping their edits.
+  const [edits, setEdits] = useState<Partial<EventFields>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const from = edits.start ?? interview.time ?? '09:00';
+  const { title, day, allDay, start, end, place, description }: EventFields = {
+    title: `Interview for ${role || 'this role'}${company ? ` at ${company}` : ''}`,
+    day: interview.day,
+    allDay: !interview.time,
+    start: from,
+    end: anHourLater(from),
+    place: location,
+    description: interview.notes,
+    ...edits,
+  };
+  const edit = (patch: Partial<EventFields>) => setEdits((current) => ({ ...current, ...patch }));
 
   const show = () => {
-    const what = role || 'this role';
-    // Anything the owner already typed stays; only the first open fills the fields in.
-    setTitle((value) => value || `Interview for ${what}${company ? ` at ${company}` : ''}`);
+    // An emptied title goes back to the suggested one.
+    setEdits(({ title, ...rest }) => (title ? { ...rest, title } : rest));
     setProblem(null);
     setSaved(false);
     setOpen(true);
@@ -327,7 +344,7 @@ function InterviewExport({ interview, company, role, location, timeZone }: {
       location: place,
       description,
       stamp: new Date(),
-      sequence: eventSequence(interview.createdAt, interview.updatedAt),
+      sequence: eventSequence(interview.updatedAt),
     });
     const url = URL.createObjectURL(new Blob([file], { type: 'text/calendar;charset=utf-8' }));
     const anchor = document.createElement('a');
@@ -356,16 +373,16 @@ function InterviewExport({ interview, company, role, location, timeZone }: {
           <div className={styles.exportFields}>
             <label className={`${styles.field} ${styles.wide}`}>
               <span>Event title</span>
-              <input type="text" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
+              <input type="text" value={title} maxLength={200} onChange={(event) => edit({ title: event.target.value })} />
             </label>
             <label className={styles.field}>
               <span>Date</span>
-              <input type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+              <input type="date" value={day} onChange={(event) => edit({ day: event.target.value })} />
             </label>
             <div className={`${styles.field} ${styles.allDay}`}>
               <span>When</span>
               <label className={styles.checkbox}>
-                <input type="checkbox" checked={allDay} onChange={(event) => setAllDay(event.target.checked)} />
+                <input type="checkbox" checked={allDay} onChange={(event) => edit({ allDay: event.target.checked })} />
                 All day, no time
               </label>
             </div>
@@ -373,21 +390,24 @@ function InterviewExport({ interview, company, role, location, timeZone }: {
               <>
                 <label className={styles.field}>
                   <span>Starts</span>
-                  <input type="time" value={start} onChange={(event) => { setStart(event.target.value); setEnd(anHourLater(event.target.value)); }} />
+                  <input type="time" value={start} onChange={(event) => {
+                    // A new start moves the end with it, as it did before the owner set one.
+                    setEdits(({ end, ...rest }) => ({ ...rest, start: event.target.value }));
+                  }} />
                 </label>
                 <label className={styles.field}>
                   <span>Ends</span>
-                  <input type="time" value={end} onChange={(event) => setEnd(event.target.value)} />
+                  <input type="time" value={end} onChange={(event) => edit({ end: event.target.value })} />
                 </label>
               </>
             )}
             <label className={`${styles.field} ${styles.wide}`}>
               <span>Location</span>
-              <input type="text" value={place} maxLength={300} onChange={(event) => setPlace(event.target.value)} />
+              <input type="text" value={place} maxLength={300} onChange={(event) => edit({ place: event.target.value })} />
             </label>
             <label className={`${styles.field} ${styles.wide}`}>
               <span>Description</span>
-              <textarea rows={3} value={description} maxLength={5_000} onChange={(event) => setDescription(event.target.value)} />
+              <textarea rows={3} value={description} maxLength={5_000} onChange={(event) => edit({ description: event.target.value })} />
             </label>
           </div>
           <div className={styles.formFoot}>

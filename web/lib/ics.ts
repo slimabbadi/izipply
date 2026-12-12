@@ -16,13 +16,17 @@ export function icsDate(day: string): string {
   return day.replace(/-/g, '');
 }
 
+const SEQUENCE_EPOCH = Date.UTC(2026, 0, 1);
+const SEQUENCE_MAX = 2_147_483_647;
+
 /**
- * RFC 5545's revision, as whole seconds since the interview was saved. It comes from the row, so a
- * download from a fresh page still carries a higher number than an earlier one and calendars
- * replace the event instead of keeping the old copy. A row that was never edited is 0.
+ * RFC 5545's revision: the schedule row's last change, as whole seconds since 2026. It comes from
+ * the row, so a download from a fresh page after a reschedule carries a higher number and calendars
+ * replace the event. It stays a signed 32-bit integer until 2094. Only the schedule is versioned:
+ * what the owner overrides in the export form belongs to that download and does not raise it.
  */
-export function eventSequence(createdAt: number, updatedAt: number): number {
-  return Math.max(0, Math.floor((updatedAt - createdAt) / 1000));
+export function eventSequence(updatedAt: number): number {
+  return Math.min(SEQUENCE_MAX, Math.max(0, Math.floor((updatedAt - SEQUENCE_EPOCH) / 1000)));
 }
 
 /**
@@ -79,7 +83,7 @@ export interface IcsEvent {
   description?: string;
   /** When the file was made, as DTSTAMP. */
   stamp: Date;
-  /** Revision, raised when the owner edits an event they already downloaded. */
+  /** The schedule row's revision, from `eventSequence`. */
   sequence?: number;
 }
 
@@ -101,7 +105,6 @@ export function buildEventIcs(event: IcsEvent): string {
     'VERSION:2.0',
     'PRODID:-//Jobfill//Jobfill//EN',
     'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
     'BEGIN:VEVENT',
     line('UID', escapeText(event.uid)),
     line('DTSTAMP', icsDateTime(event.stamp)),

@@ -120,7 +120,7 @@ describe('the calendar format’s escaping and time zones', () => {
     });
   });
 
-  it('rolls an end at or before the start into the next morning', () => {
+  it('rolls an end before the start into the next morning', () => {
     const evening = timedEnd('2026-12-15', '23:30', '00:30', 'Europe/Berlin')!;
     expect(evening.start.toISOString()).toBe('2026-12-15T22:30:00.000Z');
     // 00:30 on 16 December in Berlin is 23:30 UTC on the 15th.
@@ -148,23 +148,50 @@ describe('the calendar format’s escaping and time zones', () => {
     expect(timedEnd('2026-03-29', '02:30', '03:30', 'Europe/Berlin')).toBeNull();
   });
 
-  it('derives the calendar revision from the row, so it only goes up across reloads', () => {
-    const createdAt = Date.parse('2026-12-01T09:00:00Z');
-    expect(eventSequence(createdAt, createdAt)).toBe(0);
-    const first = eventSequence(createdAt, createdAt + 60_000);
-    expect(first).toBe(60);
-    expect(eventSequence(createdAt, createdAt + 120_000)).toBeGreaterThan(first);
-    // A row whose clock went backwards never carries a negative revision.
-    expect(eventSequence(createdAt, createdAt - 60_000)).toBe(0);
+  it('counts the revision in whole seconds since 2026, within a signed 32-bit integer', () => {
+    const epoch = Date.parse('2026-01-01T00:00:00Z');
+    const max = 2_147_483_647;
+    expect(eventSequence(epoch - 60_000)).toBe(0);
+    expect(eventSequence(epoch)).toBe(0);
+    expect(eventSequence(epoch + 999)).toBe(0);
+    expect(eventSequence(epoch + 1_000)).toBe(1);
+    expect(eventSequence(epoch + max * 1_000)).toBe(max);
+    expect(eventSequence(epoch + (max + 1) * 1_000)).toBe(max);
 
     const file = buildEventIcs({
       uid: 'jobfill-interview-5',
       title: 'Interview',
       timing: { kind: 'all-day', day: '2026-12-15' },
       stamp: new Date('2026-12-12T10:00:00Z'),
-      sequence: eventSequence(createdAt, createdAt + 120_000),
+      sequence: eventSequence(epoch + max * 1_000),
     });
-    expect(file).toContain('SEQUENCE:120\r\n');
+    expect(file).toContain('SEQUENCE:2147483647\r\n');
+  });
+
+  it('is a standalone event: no METHOD, which would require an organizer', () => {
+    const file = buildEventIcs({
+      uid: 'jobfill-interview-6',
+      title: 'Interview',
+      timing: { kind: 'all-day', day: '2026-12-15' },
+      stamp: new Date('2026-12-12T10:00:00Z'),
+    });
+
+    expect(lines(file)).toEqual([
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Jobfill//Jobfill//EN',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      'UID:jobfill-interview-6',
+      'DTSTAMP:20261212T100000Z',
+      'SEQUENCE:0',
+      'DTSTART;VALUE=DATE:20261215',
+      'DTEND;VALUE=DATE:20261216',
+      'SUMMARY:Interview',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ]);
   });
 
   it('names the downloaded file by its day, with nothing about the company in it', () => {

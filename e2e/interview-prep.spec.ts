@@ -100,6 +100,39 @@ test('preparation keeps every round, exports the interview locally, and offers n
   expect(file.endsWith('END:VCALENDAR\r\n')).toBe(true);
 });
 
+test('a rescheduled interview downloads with a higher SEQUENCE, also after a reload', async ({ page }) => {
+  const id = await seedJob('prep-sequence', 'Sequence Co');
+  await page.goto(`${server()}/jobs/${id}`);
+
+  await schedule(page).getByLabel('Kind').selectOption('interview');
+  await schedule(page).getByLabel('When').fill('2026-12-20');
+  await schedule(page).getByLabel('Time of day').fill('14:30');
+  await schedule(page).getByRole('button', { name: 'Schedule' }).click();
+
+  /** The revision in the file the freshly loaded page builds. */
+  const sequence = async () => {
+    await page.reload();
+    await prep(page).getByRole('button', { name: 'Export .ics' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      prep(page).getByRole('button', { name: 'Download .ics' }).click(),
+    ]);
+    const file = await readFile((await download.path())!, 'utf8');
+    return Number(/^SEQUENCE:(\d+)\r$/m.exec(file)?.[1]);
+  };
+  await expect(prep(page).getByRole('button', { name: 'Export .ics' })).toBeVisible();
+  const first = await sequence();
+
+  // The revision counts whole seconds, so the reschedule has to land in a later one.
+  await page.waitForTimeout(1_100);
+  await schedule(page).getByRole('button', { name: 'Edit' }).click();
+  await schedule(page).getByLabel('Day', { exact: true }).fill('2026-12-21');
+  await schedule(page).getByRole('button', { name: 'Save' }).click();
+  await expect(prep(page)).toContainText('21 Dec');
+
+  expect(await sequence()).toBeGreaterThan(first);
+});
+
 test('the templates saved on Settings fill the message on a job, with no send action', async ({ page }) => {
   const id = await seedJob('prep-templates', 'Template Co');
   await page.goto(`${server()}/settings`);

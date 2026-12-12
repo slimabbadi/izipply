@@ -78,6 +78,87 @@ it('sends and keeps the posting text the owner pasted', async () => {
   ]);
 });
 
+/** A server from before posting text existed: it drops the field from everything it answers with. */
+function olderServer(id: (sent: string) => string, pulled: object[] = []) {
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const sent: SyncMutation = JSON.parse(String(init.body));
+      if (sent.kind !== 'upsert') return Response.json(sent);
+      const { postingText: _, ...known } = sent.job;
+      return Response.json({ kind: 'upsert', job: { ...known, id: id(known.id) } });
+    }
+    return Response.json({ changes: pulled.splice(0), cursor: 1, more: false, epoch: originalEpoch });
+  });
+}
+
+const local: Application = {
+  ...job, id: 'local-job', status: 'saved', notes: '', createdAt: 1, updatedAt: 1, history: [{ status: 'saved', at: 1 }],
+  postingText: 'Pasted before the server knew the field',
+};
+
+it.each([
+  ['the same id', 'local-job'],
+  ['a remapped id', 'server-job'],
+])('keeps posting text when an older server acknowledges a push under %s', async (_, serverId) => {
+  const engine = await import('../src/lib/sync-client');
+  storage.set('applications', [local]);
+  olderServer(() => serverId);
+
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ id: serverId, postingText: local.postingText })]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+});
+
+it('keeps posting text when the new id already names a job in this browser', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const { postingText: _, ...twin } = { ...local, id: 'server-job', updatedAt: 2 };
+  storage.set('applications', [local, twin]);
+  olderServer(() => 'server-job');
+
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ id: 'server-job', postingText: local.postingText })]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+});
+
+it('keeps posting text through an older server’s pull, and still takes an explicit clear', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const { postingText: _, ...older } = local;
+  const pulled: object[] = [];
+  storage.set('applications', [local]);
+  olderServer((id) => id, pulled);
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  pulled.push({ kind: 'upsert', job: { ...older, company: 'Renamed on the server', updatedAt: 2 } });
+  await engine.kickSync();
+  expect(storage.get('applications')).toEqual([
+    expect.objectContaining({ company: 'Renamed on the server', postingText: local.postingText }),
+  ]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+
+  pulled.push({ kind: 'upsert', job: { ...older, postingText: '', updatedAt: 3 } });
+  await engine.kickSync();
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ postingText: '' })]);
+});
+
+it('lets the owner clear posting text while the server is still older', async () => {
+  const engine = await import('../src/lib/sync-client');
+  storage.set('applications', [local]);
+  olderServer((id) => id);
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  await engine.editLocalApplication({ kind: 'update', id: local.id, patch: { postingText: '' } });
+  await engine.kickSync();
+
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ postingText: '' })]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+});
+
 it('records a successful idle poll without reading the local application list', async () => {
   const engine = await import('../src/lib/sync-client');
   fetchServer.mockImplementation(async (url: URL) => Response.json({

@@ -77,8 +77,8 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
     id: a.id, day: a.day, time: a.time, notes: a.notes, done: !!a.completedAt,
     label: a.time ? `${ACTIVITY_LABEL[a.kind]} at ${a.time}` : ACTIVITY_LABEL[a.kind],
     when: dayLabel(a.day, now),
-    // The row's own moments, so the downloaded file's revision follows the schedule across reloads.
-    createdAt: a.createdAt.getTime(), updatedAt: a.updatedAt.getTime(),
+    // The row's own moment, so the downloaded file's revision follows the schedule across reloads.
+    updatedAt: a.updatedAt.getTime(),
   }));
   const notes = prepNotes.map((note) => ({
     id: note.id, notes: note.notes, questions: note.questions,

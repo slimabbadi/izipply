@@ -9,7 +9,7 @@ import type { Db } from './db';
 import { emails, jobAliases, jobActivities, jobPrepNotes, jobs, jobReferences, statusEvents, supersededStatusEvents } from './db/schema';
 import { dayMoment, dayOf } from './dates';
 import { hasJobReference, jobReferenceSchema, type JobReference } from './job-reference';
-import { PREP_LIMITS } from './prep';
+import { prepNoteInput } from './prep';
 import { POSTING_TEXT_LIMIT, sanitizePostingText } from './posting-text';
 
 const newId = () => crypto.randomUUID();
@@ -412,9 +412,13 @@ const time = z.number().transform((ms) => new Date(ms));
 /** One round of preparation as a file carries it. Its saved moment identifies it. */
 const prepNoteFile = z.object({
   // The same control-character cleaning as posting text; a hand-edited file cannot store a NUL.
-  notes: z.string().max(PREP_LIMITS.notes).default('').transform(sanitizePostingText),
-  questions: z.string().max(PREP_LIMITS.questions).default('').transform(sanitizePostingText),
+  notes: z.string().default('').transform(sanitizePostingText),
+  questions: z.string().default('').transform(sanitizePostingText),
   createdAt: time,
+}).superRefine((note, ctx) => {
+  // The prep form's own rules, on the cleaned text, so a file stores nothing the form would refuse.
+  const checked = prepNoteInput.safeParse(note);
+  if (!checked.success) ctx.addIssue({ code: 'custom', message: checked.error.issues[0].message });
 });
 
 export const backupJobs = z.array(
@@ -439,7 +443,8 @@ export const backupJobs = z.array(
     reference: jobReferenceSchema.optional(),
     activities: z.array(activityFile).max(500).default([]),
     // Version 3 files also carry each job's interview preparation.
-    prepNotes: z.array(prepNoteFile).max(500).default([]),
+    // No limit on the count: the app sets none, so every export must restore.
+    prepNotes: z.array(prepNoteFile).default([]),
   }),
 );
 
@@ -503,9 +508,9 @@ async function attachExtras(
     const existing = await db.select({
       notes: jobPrepNotes.notes, questions: jobPrepNotes.questions, createdAt: jobPrepNotes.createdAt,
     }).from(jobPrepNotes).where(eq(jobPrepNotes.jobId, jobId));
-    const seen = new Set(existing.map((note) => [note.notes, note.questions, note.createdAt.getTime()].join('\n')));
+    const seen = new Set(existing.map((note) => JSON.stringify([note.notes, note.questions, note.createdAt.getTime()])));
     const fresh = prepNotes.flatMap((note) => {
-      const key = [note.notes, note.questions, note.createdAt.getTime()].join('\n');
+      const key = JSON.stringify([note.notes, note.questions, note.createdAt.getTime()]);
       if (seen.has(key)) return [];
       seen.add(key);
       return [{ jobId, notes: note.notes, questions: note.questions, createdAt: note.createdAt, updatedAt: now }];

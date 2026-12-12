@@ -1718,6 +1718,74 @@ describe('saved posting text and contacts', () => {
     expect(await readFollowUpTemplates(db)).toEqual(DEFAULT_FOLLOW_UP_TEMPLATES);
   });
 
+  it('does not let an import overwrite templates saved while it runs', async ({ onTestFinished }) => {
+    const owner = { de: { subject: 'Meins', body: 'Text' }, en: { subject: 'Mine', body: 'Text' } };
+    const file = { de: { subject: 'Aus der Datei', body: 'Text' }, en: { subject: 'From the file', body: 'Text' } };
+    // The settings row exists without templates, as it does on a migrated install.
+    await chooseJudge(db, 'jev');
+    const query = db.$client.query.bind(db.$client);
+    let saved = false;
+    const spy = vi.spyOn(db.$client, 'query').mockImplementation(async (...args: Parameters<typeof query>) => {
+      // The owner's save commits between whatever the import read and its first write.
+      if (!saved && /^(insert|update)/i.test(args[0])) {
+        saved = true;
+        await saveFollowUpTemplates(db, owner);
+      }
+      return query(...args);
+    });
+    onTestFinished(() => spy.mockRestore());
+
+    expect(await importFollowUpTemplates(db, file)).toBe('kept');
+    expect(saved).toBe(true);
+    expect(await storedFollowUpTemplates(db)).toEqual(owner);
+  });
+
+  it('imports templates into a settings row that has none', async () => {
+    const file = { de: { subject: 'Hallo', body: 'Text' }, en: { subject: 'Hello', body: 'Text' } };
+    await chooseJudge(db, 'jev');
+
+    expect(await importFollowUpTemplates(db, file)).toBe('imported');
+    expect(await storedFollowUpTemplates(db)).toEqual(file);
+    expect(await chosenJudge(db)).toBe('jev');
+  });
+
+  it('restores every prep note an export holds, however many, and a second import changes nothing', async () => {
+    const id = await add('Acme');
+    const at = new Date('2026-12-10T09:00:00Z');
+    await db.insert(schema.jobPrepNotes).values([
+      ...Array.from({ length: 501 }, (_, i) => ({ jobId: id, notes: `Round ${i}`, questions: '', createdAt: at, updatedAt: at })),
+      // Two different entries that read the same when their parts are joined by line breaks.
+      { jobId: id, notes: 'a\nb', questions: 'c', createdAt: at, updatedAt: at },
+      { jobId: id, notes: 'a', questions: 'b\nc', createdAt: at, updatedAt: at },
+    ]);
+    const words = async (jobId: string) => (await listPrepNotes(db, jobId)).map((n) => JSON.stringify([n.notes, n.questions])).sort();
+    const before = await words(id);
+    const exported = JSON.parse(exportJson(await exportJobs(db), at)).applications;
+
+    // Onto the job that lost its notes: every one of them comes back, once.
+    await db.delete(schema.jobPrepNotes);
+    expect(await importJobs(db, backupJobs.parse(exported))).toEqual({ added: 0, skipped: 1, filled: 1 });
+    expect(await words(id)).toEqual(before);
+    expect(await importJobs(db, backupJobs.parse(exported))).toEqual({ added: 0, skipped: 1, filled: 0 });
+    expect(await words(id)).toEqual(before);
+
+    // And onto a server that has never seen the job.
+    await db.delete(schema.statusEvents);
+    await db.delete(schema.jobs);
+    expect(await importJobs(db, backupJobs.parse(exported))).toEqual({ added: 1, skipped: 0, filled: 0 });
+    expect(await importJobs(db, backupJobs.parse(exported))).toEqual({ added: 0, skipped: 1, filled: 0 });
+    expect(await words(id)).toEqual(before);
+  });
+
+  it('refuses a file whose prep note is empty once cleaned', () => {
+    const parsed = backupJobs.safeParse([
+      fileJob({ prepNotes: [{ notes: '\u0000\u0007', questions: '  ', createdAt: 1 }] }),
+    ]);
+
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) expect(parsed.error.issues[0].message).toBe('Write a note or a question first.');
+  });
+
   it('reads the job page’s job with its posting text in the same three queries', async () => {
     const id = await add('Acme');
     queries.length = 0;
