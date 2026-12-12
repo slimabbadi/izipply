@@ -15,13 +15,20 @@ const h = vi.hoisted(() => ({
   create: vi.fn(),
   onMessage: undefined as undefined | ((msg: unknown, sender: unknown) => unknown),
   page: undefined as unknown,
+  onAlarm: undefined as undefined | ((alarm: { name: string }) => void),
+  download: vi.fn(),
+  failSnapshot: false,
 }));
 vi.mock('wxt/utils/define-background', () => ({ defineBackground: (main: () => void) => ({ main }) }));
 vi.mock('wxt/browser', () => ({
   browser: {
     storage: {
       local: {
-        get: async (key: string) => ({ [key]: structuredClone(h.storage.get(key)) }),
+        get: async (keys: string | string[]) => {
+          // Only an export reads several keys at once.
+          if (Array.isArray(keys) && h.failSnapshot) throw new Error('Storage couldn’t be read.');
+          return Object.fromEntries([keys].flat().map((key) => [key, structuredClone(h.storage.get(key))]));
+        },
         set: async (items: Record<string, unknown>) => {
           for (const [key, value] of Object.entries(items)) h.storage.set(key, structuredClone(value));
         },
@@ -35,7 +42,8 @@ vi.mock('wxt/browser', () => ({
       onStartup: { addListener: () => {} },
       onMessage: { addListener: (fn: typeof h.onMessage) => { h.onMessage = fn; } },
     },
-    alarms: { create: async () => {}, get: async () => undefined, onAlarm: { addListener: () => {} } },
+    alarms: { create: async () => {}, get: async () => undefined, onAlarm: { addListener: (fn: typeof h.onAlarm) => { h.onAlarm = fn; } } },
+    downloads: { download: h.download },
     commands: { onCommand: { addListener: () => {} } },
   },
 }));
@@ -70,6 +78,9 @@ beforeEach(() => {
   h.storage.clear();
   h.create.mockReset();
   h.onMessage = undefined;
+  h.onAlarm = undefined;
+  h.download.mockReset();
+  h.failSnapshot = false;
   h.page = { job: { company: 'Acme', title: 'Developer', source: 'Greenhouse' }, hasForm: true, existing: app };
   h.storage.set('applications', [app]);
   h.storage.set('settings', { ...DEFAULT_SETTINGS, enabled: true });
@@ -181,4 +192,27 @@ it('background: Dashboard actions open the board with sync on, but the profile s
 it('background: Dashboard actions open the extension dashboard with sync off', async () => {
   await openFromBackground({ type: 'open-dashboard' });
   expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
+});
+
+it('background: a weekly backup that can’t read the store is logged and saves nothing', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const background = (await import('../src/entrypoints/background')).default as unknown as { main: () => void };
+  background.main();
+  h.failSnapshot = true;
+  h.onAlarm?.({ name: 'weekly-backup' });
+  await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringContaining('weekly backup'), expect.any(Error)));
+  expect(h.download).not.toHaveBeenCalled();
+});
+
+it('dashboard: a failed export says so, logs why, and doesn’t count as a backup', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const shown = vi.fn();
+  vi.stubGlobal('alert', shown);
+  h.failSnapshot = true;
+  const { exportBackup } = await import('../src/entrypoints/dashboard/App');
+  await exportBackup();
+  expect(shown).toHaveBeenCalledWith(expect.stringContaining('couldn’t export'));
+  expect(logged).toHaveBeenCalledWith(expect.stringContaining('export a backup'), expect.any(Error));
+  expect((h.storage.get('settings') as { lastBackupAt?: number }).lastBackupAt).toBeUndefined();
+  vi.unstubAllGlobals();
 });

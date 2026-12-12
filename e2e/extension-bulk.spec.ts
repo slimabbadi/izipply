@@ -51,6 +51,26 @@ test('jobs deleted together in the extension are deleted on the server, and undo
   for (const company of companies) await addJob(dashboard, company);
   await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': 'applied', 'Bulk Delete Two': 'applied' });
 
+  // Each job was sent with a résumé variant, one of them corrected since.
+  const variantId = '6f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
+  await dashboard.evaluate(async ({ names, id }) => {
+    const { applications } = await chrome.storage.local.get('applications') as { applications: { id: string; company: string }[] };
+    await chrome.storage.local.set({
+      variants: [{ id, name: 'Backend', fileName: 'cv.pdf', type: 'application/pdf', size: 0, createdAt: 1, updatedAt: 1 }],
+      variantLinks: Object.fromEntries(names.map((name, i) => [applications.find((job) => job.company === name)!.id, {
+        variantId: id, at: 100 + i, source: 'chosen', corrections: i ? [{ from: 'earlier', to: id, at: 200 }] : [],
+      }])),
+    });
+  }, { names: companies, id: variantId });
+  /** The stored link of each company's job, and how many links there are at all. */
+  const linksByCompany = () => dashboard.evaluate(async (names) => {
+    const { applications, variantLinks } = await chrome.storage.local.get(['applications', 'variantLinks']) as
+      { applications: { id: string; company: string }[]; variantLinks: Record<string, unknown> };
+    const ids = names.map((name) => applications.find((job) => job.company === name)?.id);
+    return { links: ids.map((id) => (id ? variantLinks[id] : undefined)), total: Object.keys(variantLinks).length, ids };
+  }, companies);
+  const before = await linksByCompany();
+
   await dashboard.getByLabel('Search applications').fill('Bulk Delete');
   await dashboard.getByLabel('Select all shown jobs').check();
   dashboard.once('dialog', (dialog) => void dialog.accept());
@@ -61,6 +81,11 @@ test('jobs deleted together in the extension are deleted on the server, and undo
   await dashboard.getByRole('button', { name: 'Undo' }).click();
   await expect(dashboard.getByText('Brought back 2 jobs.')).toBeVisible();
   await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': 'applied', 'Bulk Delete Two': 'applied' });
+  // The jobs come back under new ids, each with the link and corrections it had.
+  const after = await linksByCompany();
+  expect(after.links).toEqual(before.links);
+  expect(after.total).toBe(2);
+  expect(after.ids).not.toEqual(before.ids);
 });
 
 test('saved extension filters and sorting survive reload and select only matching applications', async ({ context, extensionId }) => {

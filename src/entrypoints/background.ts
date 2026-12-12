@@ -2,12 +2,12 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { backupFileName, backupJson } from '@/lib/backup';
 import { getApplications, getSettings } from '@/lib/store';
-import type { AnswerEdit, ApplicationEdit, Backup } from '@/lib/store';
+import type { AnswerEdit, ApplicationEdit, RestoreMessage } from '@/lib/store';
 import { isStale } from '@/lib/dates';
 import type { Settings } from '@/lib/types';
 import {
-  configureSync, correctVariantLink, editLocalAnswer, editLocalApplication, getSyncStatus, kickSync, pauseSync,
-  restoreLocalBackup, serverLink, SYNC_ALARM, SYNC_RETRY, testConnection, updateLocalProfile, updateLocalSettings,
+  cleanUpStorage, configureSync, editLocalAnswer, getSyncStatus, handleRestoreMessage, kickSync, pauseSync,
+  replyToApplicationEdit, serverLink, SYNC_ALARM, SYNC_RETRY, testConnection, updateLocalProfile, updateLocalSettings,
 } from '@/lib/sync-client';
 
 const BACKUP_ALARM = 'weekly-backup';
@@ -19,8 +19,7 @@ type BackgroundMessage =
   | { type: 'update-profile'; fields: unknown }
   | { type: 'edit-answer'; edit: AnswerEdit }
   | { type: 'update-settings'; patch: Partial<Settings> }
-  | { type: 'link-variant'; applicationId: string; variantId: string }
-  | { type: 'restore-backup'; data: Backup }
+  | RestoreMessage
   | { type: 'sync-open' | 'sync-status' | 'sync-pause' }
   | { type: 'sync-test' | 'sync-enable'; url: string; token: string };
 
@@ -72,15 +71,21 @@ async function openDashboard(tab?: string) {
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
+    await cleanUpStorage();
     await browser.alarms.create(BACKUP_ALARM, { periodInMinutes: 6 * 60, delayInMinutes: 1 });
     if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html#profile') });
     await startSync();
   });
 
-  browser.runtime.onStartup.addListener(() => void startSync());
+  browser.runtime.onStartup.addListener(() => {
+    void cleanUpStorage();
+    void startSync();
+  });
 
   browser.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === BACKUP_ALARM) void backupIfDue();
+    if (alarm.name === BACKUP_ALARM) {
+      backupIfDue().catch((error) => console.error('Jobfill couldn’t save the weekly backup.', error));
+    }
     if (alarm.name === SYNC_ALARM || alarm.name === SYNC_RETRY) void kickSync();
   });
 
@@ -103,16 +108,17 @@ export default defineBackground(() => {
         files: ['/content-scripts/panel.js'],
       }).then((results) => results.some((result) => result.result === true));
     }
-    if (msg.type === 'edit-application') return editLocalApplication(msg.edit);
+    if (msg.type === 'edit-application') return replyToApplicationEdit(msg.edit);
     if (msg.type === 'update-profile') return updateLocalProfile(msg.fields);
     if (msg.type === 'edit-answer') return editLocalAnswer(msg.edit);
     // Settings change only from the extension's own pages: the popup and the dashboard.
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) return undefined;
     if (msg.type === 'update-settings') return updateLocalSettings(msg.patch);
-    if (msg.type === 'link-variant') return correctVariantLink(msg.applicationId, msg.variantId);
     if (sender.url?.split('#')[0] !== browser.runtime.getURL('/dashboard.html')) return undefined;
     switch (msg.type) {
-      case 'restore-backup': return restoreLocalBackup(msg.data);
+      case 'restore-part':
+      case 'restore-commit':
+      case 'restore-abort': return handleRestoreMessage(msg);
       case 'sync-open': return startSync();
       case 'sync-status': return getSyncStatus();
       case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token));

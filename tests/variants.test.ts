@@ -33,11 +33,27 @@ it('bounds a file’s data URL by the bytes it may decode to, not by a round num
   expect(`data:application/pdf;base64,${fullFile}`.length).toBeLessThanOrEqual(MAX_VARIANT_DATA_URL);
 });
 
-it('measures a file from its base64 payload', () => {
-  expect(dataUrlBytes('data:application/pdf;base64,AAAA')).toBe(3);
-  expect(dataUrlBytes('data:application/pdf;base64,AAA=')).toBe(2);
-  expect(dataUrlBytes('data:application/pdf;base64,AA==')).toBe(1);
-  expect(dataUrlBytes('not a data url')).toBeUndefined();
+it('measures a file from its base64 payload, as Buffer decodes it', () => {
+  for (let bytes = 0; bytes <= 12; bytes++) {
+    const payload = Buffer.alloc(bytes, 0xfb).toString('base64');
+    expect(dataUrlBytes(`data:application/pdf;base64,${payload}`)).toBe(Buffer.from(payload, 'base64').byteLength);
+  }
+  expect(dataUrlBytes('data:text/plain;charset=utf-8;base64,aGk=')).toBe(2);
+});
+
+it.each([
+  'not a data url',
+  'data:text/plain,abc',
+  'data:application/pdf;base64,AB*=',
+  'data:application/pdf;base64,AAA',
+  'data:application/pdf;base64,AA==AAAA',
+  'data:application/pdf;base64,A===',
+  'data:application/pdf;base64,AB==',
+  'data:application/pdf;base64,AAB=',
+  'data:application/pdf;base64,AAAA\nAAAA',
+  'data:application/pdf;base64, AAA',
+])('doesn’t measure %j, which is not a canonical base64 data URL', (dataUrl) => {
+  expect(dataUrlBytes(dataUrl)).toBeUndefined();
 });
 
 it('defaults to the variant of the most recent link', () => {
@@ -106,6 +122,14 @@ it('never links a variant nothing knows, and keeps a deleted one linkable', () =
   expect(linkFor([variant()], {}, 'app-1', 'no-such-id', 500)).toBeUndefined();
   const deleted = variant({ deletedAt: 5 });
   expect(linkFor([deleted], {}, 'app-1', deleted.id, 500)).toMatchObject({ variantId: deleted.id, source: 'chosen' });
+});
+
+it('assumes nothing for a résumé that isn’t a variant, and keeps only what the owner chose', () => {
+  const only = variant();
+  expect(linkFor([only], {}, 'app-1', null, 500)).toBeUndefined();
+  expect(linkFor([only], { 'app-1': link(only.id, 100, { source: 'default' }) }, 'app-1', null, 500)).toBeUndefined();
+  const chosen = link(only.id, 100);
+  expect(linkFor([only], { 'app-1': chosen }, 'app-1', null, 500)).toBe(chosen);
 });
 
 it('moves the link on a correction and appends the trail, leaving when it was linked alone', () => {

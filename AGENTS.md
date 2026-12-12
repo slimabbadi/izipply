@@ -5,3 +5,4 @@
 - Use `writeJobs` before taking email row locks when one owner action writes both jobs and emails. Check rollback on a failing write so the board and inbox commit together.
 - Handle background promise failures where the work is launched. Release timers, listeners and connections on error, cancellation and abort to keep retries bounded.
 - Run the [extension size check](scripts/check-extension-size.mjs) after changing browser dependencies. Keep dev tooling and package manager caches out of the worker image. CI checks the bundle and the worker image.
+- Chromium caps an extension message at 64 MiB. Never send several stored files in one message; stage them one at a time, as `replaceAll` in [store.ts](src/lib/store.ts) does.

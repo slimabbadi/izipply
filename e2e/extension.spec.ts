@@ -794,6 +794,111 @@ test('Last fill lists the changed fields and sources, and keeps the report out o
   expect(sessionKeys).toEqual([]);
 });
 
+/** A file for storage whose bytes depend on its name, so a swapped or cut file can't compare equal. */
+const storedFile = (name: string, bytes: number) => {
+  const content = Buffer.alloc(bytes, name);
+  return { name, type: 'application/pdf', size: bytes, dataUrl: `data:application/pdf;base64,${content.toString('base64')}` };
+};
+
+test('a backup larger than one extension message restores through the dashboard, byte for byte', async ({ context, extensionId }) => {
+  test.setTimeout(180_000);
+  const MiB = 1024 * 1024;
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+
+  /** Six variants at the 30 MB cap, two 8 MB documents and 300 jobs with long notes. */
+  const library = (mark: string) => {
+    const sizes = [8, 8, 8, 2, 2, 2].map((size) => size * MiB);
+    const files = sizes.map((size, i) => storedFile(`${mark}-variant-${i}.pdf`, size));
+    const variants = files.map((file, i) => ({
+      id: `00000000-0000-4000-8000-00000000000${i}`, name: `Variant ${i}`, fileName: file.name, type: file.type,
+      size: file.size, createdAt: 1, updatedAt: 1,
+    }));
+    const applications = Array.from({ length: 300 }, (_, i) => ({
+      id: `job-${i}`, company: `Company ${i} 🚀`, title: 'Engineer', location: '', url: '', urlKey: '', source: 'e2e',
+      status: 'applied', appliedAt: 5, createdAt: 1, updatedAt: 5, notes: `${mark} ü `.repeat(20_000 / (mark.length + 3) | 0),
+      history: [{ status: 'applied', at: 5 }],
+    }));
+    return {
+      resume: storedFile(`${mark}-resume.pdf`, 8 * MiB),
+      coverLetter: storedFile(`${mark}-letter.pdf`, 8 * MiB),
+      variants,
+      applications,
+      variantLinks: { 'job-7': { variantId: variants[0]!.id, at: 5, source: 'chosen', corrections: [] } },
+      ...Object.fromEntries(variants.map((variant, i) => [`variant:${variant.id}`, files[i]])),
+    } as Record<string, unknown>;
+  };
+  const original = library('original');
+  const seed = (data: Record<string, unknown>) =>
+    dashboard.evaluate((items) => chrome.storage.local.set(items), data);
+  await seed(original);
+
+  const [download] = await Promise.all([
+    dashboard.waitForEvent('download', { timeout: 60_000 }),
+    dashboard.getByRole('button', { name: 'Export backup' }).first().click(),
+  ]);
+  const path = await download.path();
+  expect((await readFile(path)).byteLength).toBeGreaterThan(64 * MiB);
+
+  // Every file and note differs now, so the restore has to write all of them back.
+  await seed(library('replaced'));
+  dashboard.once('dialog', (dialog) => void dialog.accept());
+  await dashboard.getByLabel('Restore from backup').setInputFiles(path);
+  await expect(dashboard.getByText('Restored 300 applications and 0 saved answers.')).toBeVisible({ timeout: 60_000 });
+  // The open page hears about a change this large too, without a reload.
+  await expect(dashboard.getByText('original-resume.pdf')).toBeVisible();
+
+  // Compared inside the page: the bytes are too large to hand back.
+  const differing = await dashboard.evaluate(async (expected) => {
+    const stored = await chrome.storage.local.get(Object.keys(expected));
+    // Storage returns object keys in its own order, so compare with them sorted.
+    const stable = (value: unknown) => JSON.stringify(value, (_key, v) => (v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)))
+      : v));
+    return Object.keys(expected).filter((key) => stable(stored[key]) !== stable(expected[key]));
+  }, original);
+  expect(differing).toEqual([]);
+  const leftOver = await dashboard.evaluate(async () =>
+    Object.keys(await chrome.storage.local.get(null)).filter((key) => key.startsWith('restore:')));
+  expect(leftOver).toEqual([]);
+});
+
+test('a form filled after a restore attaches the saved résumé and claims no variant for it', async ({ context, extensionId }) => {
+  const legacy = storedFile('legacy.pdf', 64);
+  const variantFile = storedFile('variant.pdf', 96);
+  const variant = {
+    id: '6f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'Backend', fileName: variantFile.name, type: variantFile.type,
+    size: variantFile.size, createdAt: 1, updatedAt: 1,
+  };
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+  dashboard.once('dialog', (dialog) => void dialog.accept());
+  await dashboard.getByLabel('Restore from backup').setInputFiles({
+    name: 'jobfill-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      format: 'jobfill-backup', version: 2, profile, resume: legacy, coverLetter: null, answers: [], applications: [],
+      settings: {}, variants: [{ ...variant, deletedAt: null, file: variantFile }], variantLinks: {},
+    })),
+  });
+  await expect(dashboard.getByText('Restored 0 applications and 0 saved answers.')).toBeVisible();
+
+  const page = await openForm(context, extensionId, applicationForm, {});
+  const cdp = await context.newCDPSession(page);
+  await openPanel(context, extensionId, page);
+  await clickUi(page, cdp, { name: 'Fill empty fields' });
+  const stored = () => dashboard.evaluate(() => chrome.storage.local.get(['applications', 'variantLinks'])) as
+    Promise<{ applications?: { status: string }[]; variantLinks?: Record<string, unknown> }>;
+  await expect.poll(async () => (await stored()).applications?.map((job) => job.status)).toEqual(['filled']);
+  expect(await page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).map((file) => file.name)))
+    .toEqual(['legacy.pdf']);
+  expect((await stored()).variantLinks).toEqual({});
+
+  await page.getByRole('button', { name: 'Submit application' }).click();
+  await expect.poll(async () => (await stored()).applications?.map((job) => job.status)).toEqual(['applied']);
+  expect((await stored()).variantLinks).toEqual({});
+});
+
 test('an ambiguous upload stays empty until Attach, and Skip leaves it empty without submitting', async ({ context, extensionId }) => {
   const page = await openForm(context, extensionId, ambiguousUploadForm, {
     profile: { firstName: profile.firstName, lastName: profile.lastName, email: profile.email },

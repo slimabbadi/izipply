@@ -17,21 +17,30 @@ export const MAX_CORRECTIONS = 20;
 
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
+/** `data:<mime>;base64,` with optional `;name=value` parameters, the only form a file reader produces. */
+const DATA_URL_PREFIX = /^data:[\w!#$&^.+-]+\/[\w!#$&^.+-]+(?:;[\w-]+=[\w.-]+)*;base64,/;
+/** Padding only at the end, and no stray bits in the last character before it. */
+const BASE64 = /^[A-Za-z0-9+/]*(?:[AQgw]==|[AEIMQUYcgkosw048]=)?$/;
+
 /**
- * How many bytes a base64 data URL decodes to, measured from the string itself. A restore trusts this, never
- * the sizes claimed beside the file: a hand-edited backup can declare one byte and carry a megabyte.
+ * How many bytes a base64 data URL decodes to, or `undefined` when it isn't a canonical one. A restore trusts
+ * this, never the sizes claimed beside the file: a hand-edited backup can declare one byte and carry a megabyte.
  */
 export function dataUrlBytes(dataUrl: string): number | undefined {
-  const comma = dataUrl.indexOf(',');
-  if (comma < 0) return undefined;
-  const payload = dataUrl.slice(comma + 1);
+  const prefix = DATA_URL_PREFIX.exec(dataUrl)?.[0];
+  if (!prefix) return undefined;
+  const payload = dataUrl.slice(prefix.length);
+  if (payload.length % 4 || !BASE64.test(payload)) return undefined;
   const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0;
-  return Math.floor((payload.length * 3) / 4) - padding;
+  return (payload.length / 4) * 3 - padding;
 }
+
+/** The one test for a deleted variant: any recorded time counts, `0` included. */
+export const isTombstone = (variant: { deletedAt?: number | null }): boolean => variant.deletedAt != null;
 
 /** Tombstones stay in the list so a past link can still read its name, but they hold no bytes. */
 export const liveVariants = (variants: ResumeVariant[]): ResumeVariant[] =>
-  variants.filter((variant) => !variant.deletedAt);
+  variants.filter((variant) => !isTombstone(variant));
 
 /**
  * The variant a recorded application gets when the owner picked none: the variant of the most recent
@@ -53,21 +62,23 @@ export function lastVariant(
 }
 
 /**
- * The link to write when an application is recorded: the variant the owner picked, or the default above
- * when they picked none. A choice the owner made is never rewritten by a later fill, but an assumed link
- * is replaced when they pick one, and their pick then becomes the most recent choice. A variant that no
- * longer exists (not even as a tombstone) is never linked.
+ * The link an application should have once it is recorded. `variantId` says what the caller knows:
+ * an id is the variant the owner picked; `null` means the résumé sent is not a variant (the single saved
+ * résumé, or none attached), so nothing is assumed and an earlier assumption no longer holds; `undefined`
+ * means the caller doesn't know, and only then is the last choice assumed. A choice the owner made is never
+ * rewritten. A variant that no longer exists (not even as a tombstone) is never linked.
  */
 export function linkFor(
   variants: ResumeVariant[],
   links: Record<string, VariantLink>,
   applicationId: string,
-  variantId?: string,
+  variantId?: string | null,
   at = Date.now(),
 ): VariantLink | undefined {
   const existing = links[applicationId];
   if (existing?.source === 'chosen') return existing;
-  if (variantId) {
+  if (variantId === null) return undefined;
+  if (variantId !== undefined) {
     // Deleted variants keep their links, so a tombstone is a legitimate choice; an id nothing knows is not.
     const chosen = variants.find((variant) => variant.id === variantId);
     if (!chosen) return existing;

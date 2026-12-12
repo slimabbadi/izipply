@@ -7,15 +7,20 @@ const { storage, background, writes, state } = vi.hoisted(() => ({
   // Every storage write, so a test can see what landed together.
   writes: [] as Record<string, unknown>[],
   // Stand-ins for a full store and a failed cleanup, so both paths can be observed.
-  state: { failSet: false, failRemove: false },
+  state: { failSet: false, failRemove: false, failGet: false, beforeGet: undefined as undefined | ((keys: unknown) => Promise<void>) },
 }));
 vi.mock('wxt/browser', () => ({
   browser: {
     storage: { local: {
       // A restore must not scan the whole store: it would load every variant file at once.
-      get: async (key: string | null) => {
-        if (key === null) throw new Error('Reading every key at once is not allowed.');
-        return { [key]: structuredClone(storage.get(key)) };
+      get: async (keys: string | string[] | null) => {
+        if (keys === null) throw new Error('Reading every key at once is not allowed.');
+        await state.beforeGet?.(keys);
+        if (state.failGet) {
+          state.failGet = false;
+          throw new Error('Storage couldn’t be read.');
+        }
+        return Object.fromEntries((Array.isArray(keys) ? keys : [keys]).map((key) => [key, structuredClone(storage.get(key))]));
       },
       set: async (items: Record<string, unknown>) => {
         if (state.failSet) throw new Error('Storage is full.');
@@ -34,24 +39,27 @@ vi.mock('wxt/browser', () => ({
 }));
 import {
   addApplication, deleteApplication, editAnswer, getAll, getProfile, learnAnswers, recordJob, replaceAll,
-  updateProfile, updateSettings,
+  restoreParts, updateApplication, updateProfile, updateSettings,
 } from '../src/lib/store';
-import type { ApplicationEdit, Backup, Shape } from '../src/lib/store';
+import type { ApplicationEdit, RestoreMessage, Shape } from '../src/lib/store';
 import {
-  correctVariantLink, editLocalAnswer, editLocalApplication, restoreLocalBackup, updateLocalProfile,
-  updateLocalSettings,
+  cleanUpStorage, correctVariantLink, editLocalAnswer, handleRestoreMessage, replyToApplicationEdit,
+  updateLocalProfile, updateLocalSettings,
 } from '../src/lib/sync-client';
 import { profileValue } from '../src/lib/fields';
 import { backupJson, markBackedUp, restoreJson } from '../src/lib/backup';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import type { AnswerEdit } from '../src/lib/store';
-import { dataUrlBytes, lastVariant, MAX_VARIANT_DATA_URL, MAX_VARIANTS } from '../src/lib/variants';
+import {
+  dataUrlBytes, lastVariant, MAX_VARIANT_DATA_URL, MAX_VARIANTS, variantUsage,
+} from '../src/lib/variants';
 import type { Resume, ResumeVariant, VariantLink } from '../src/lib/types';
 
 background['update-profile'] = (message) => updateLocalProfile(message.fields);
-background['restore-backup'] = (message) => restoreLocalBackup(message.data as Backup);
-background['edit-application'] = (message) => editLocalApplication(message.edit as ApplicationEdit);
-background['link-variant'] = (message) => correctVariantLink(String(message.applicationId), String(message.variantId));
+for (const type of ['restore-part', 'restore-commit', 'restore-abort']) {
+  background[type] = (message) => handleRestoreMessage(message as unknown as RestoreMessage);
+}
+background['edit-application'] = (message) => replyToApplicationEdit(message.edit as ApplicationEdit);
 background['edit-answer'] = (message) => editLocalAnswer(message.edit as AnswerEdit);
 background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
 
@@ -60,6 +68,8 @@ beforeEach(() => {
   writes.length = 0;
   state.failSet = false;
   state.failRemove = false;
+  state.failGet = false;
+  state.beforeGet = undefined;
   vi.restoreAllMocks();
 });
 
@@ -94,7 +104,7 @@ it('applies a profile edit made during a backup restore on top of the restored p
     profile: { firstName: 'Lena', lastName: 'Kraus' }, resume: null, coverLetter: null,
     variants: [], variantLinks: {}, answers: [], applications: [], settings: DEFAULT_SETTINGS,
   };
-  await Promise.all([replaceAll(backup), updateProfile({ city: 'Berlin' })]);
+  await duringCommit(() => updateProfile({ city: 'Berlin' }), () => replaceAll(backup));
   expect(storage.get('profile')).toEqual({ firstName: 'Lena', lastName: 'Kraus', city: 'Berlin' });
 });
 
@@ -103,6 +113,26 @@ it('stores only text from a profile edit message', async () => {
   await updateLocalProfile({ city: 'Berlin', firstName: null, phone: 4915112345678, tags: ['x'] });
   expect(storage.get('profile')).toEqual({ firstName: 'Lena', city: 'Berlin', phone: '4915112345678' });
 });
+
+/**
+ * Runs `edit` while the restore's last message is being written: a restore takes effect there, so an edit
+ * sent from then on has to apply on top of it.
+ */
+async function duringCommit(edit: () => Promise<unknown>, restore: () => Promise<unknown>) {
+  const commit = background['restore-commit']!;
+  let edited: Promise<unknown> | undefined;
+  background['restore-commit'] = (message) => {
+    const reply = commit(message);
+    edited = edit();
+    return reply;
+  };
+  try {
+    await restore();
+    await edited;
+  } finally {
+    background['restore-commit'] = commit;
+  }
+}
 
 const backupFile = (applications: unknown) =>
   JSON.stringify({ format: 'jobfill-backup', version: 1, profile: { firstName: 'Lena' }, applications });
@@ -155,7 +185,10 @@ it('doesn’t bring back an answer deleted in the dashboard when another page ed
 it('applies an answer saved in the side panel during a backup restore on top of the restored answers', async () => {
   storage.set('answers', [saved('old', 'Old question', 'old')]);
   const backup = JSON.stringify({ format: 'jobfill-backup', version: 1, answers: [saved('r', 'Notice period', '1 month')] });
-  await Promise.all([restoreJson(backup), editAnswer({ kind: 'set', id: 'new', question: 'Salary', answer: '60k' })]);
+  await duringCommit(
+    () => editAnswer({ kind: 'set', id: 'new', question: 'Salary', answer: '60k' }),
+    () => restoreJson(backup),
+  );
   expect(storedAnswers()).toEqual([{ question: 'Salary', answer: '60k' }, { question: 'Notice period', answer: '1 month' }]);
 });
 
@@ -191,6 +224,17 @@ const variantRecord = (over: Partial<ResumeVariant> = {}): ResumeVariant => ({
 });
 
 const storedLinks = () => storage.get('variantLinks') as Record<string, VariantLink>;
+
+/** Every key removed from here on, so a test can see that a refused restore deleted no data. */
+function removals(): string[] {
+  const removed: string[] = [];
+  const drop = storage.delete.bind(storage);
+  vi.spyOn(storage, 'delete').mockImplementation((key) => {
+    removed.push(key);
+    return drop(key);
+  });
+  return removed;
+}
 
 const backupV2 = (data: Record<string, unknown>) => JSON.stringify({ format: 'jobfill-backup', version: 2, ...data });
 
@@ -311,7 +355,7 @@ it('moves a corrected link and keeps its trail without touching the job', async 
   const before = structuredClone(storage.get('applications'));
 
   vi.mocked(Date.now).mockReturnValue(2000);
-  await background['link-variant']!({ applicationId: app.id, variantId: second.id });
+  await correctVariantLink(app.id, second.id);
 
   expect(storedLinks()[app.id]).toEqual({
     variantId: second.id, at: 1000, source: 'chosen',
@@ -330,7 +374,7 @@ it('leaves another application’s link alone when one is corrected', async () =
   const bBefore = structuredClone(storedLinks()[b.id]);
 
   vi.spyOn(Date, 'now').mockReturnValue(9000);
-  await background['link-variant']!({ applicationId: a.id, variantId: second.id });
+  await correctVariantLink(a.id, second.id);
 
   expect(storedLinks()[a.id]).toMatchObject({ variantId: second.id });
   expect(storedLinks()[b.id]).toEqual(bBefore);
@@ -340,7 +384,7 @@ it('appends nothing when a correction repeats the variant already recorded', asy
   const variant = variantRecord();
   storage.set('variants', [variant]);
   const app = await recordJob(jobAt('Acme'), 'applied', variant.id);
-  await background['link-variant']!({ applicationId: app.id, variantId: variant.id });
+  await correctVariantLink(app.id, variant.id);
   expect(storedLinks()[app.id]).toEqual({
     variantId: variant.id, at: expect.any(Number), source: 'chosen', corrections: [],
   });
@@ -352,8 +396,8 @@ it('ignores a correction for an application or a variant that isn’t there', as
   const app = await recordJob(jobAt('Acme'), 'applied', variant.id);
   const before = structuredClone(storedLinks());
   writes.length = 0;
-  await background['link-variant']!({ applicationId: crypto.randomUUID(), variantId: variant.id });
-  await background['link-variant']!({ applicationId: app.id, variantId: crypto.randomUUID() });
+  await correctVariantLink(crypto.randomUUID(), variant.id);
+  await correctVariantLink(app.id, crypto.randomUUID());
   expect(storedLinks()).toEqual(before);
   expect(writes).toHaveLength(0);
 });
@@ -380,7 +424,7 @@ it('round-trips two résumé variants, their files and their links through a bac
   now.mockReturnValue(2000);
   const second = await recordJob(jobAt('Beta'), 'applied', frontend.id);
   now.mockReturnValue(3000);
-  await background['link-variant']!({ applicationId: second.id, variantId: backend.id });
+  await correctVariantLink(second.id, backend.id);
 
   const text = await backupJson();
   const exported = JSON.parse(text);
@@ -425,18 +469,71 @@ it('restores a v1 backup without inventing a variant, and drops bytes it didn’
   expect(storage.get('profile')).toEqual({ firstName: 'Lena' });
 });
 
-it('restores a file whose version is there but not a number, without refusing it', async () => {
-  // The design reads "1 or absent" as version 1; a legacy exporter writing "1" is the same file.
-  const text = JSON.stringify({ format: 'jobfill-backup', version: '1', profile: { firstName: 'Lena' } });
-  await expect(restoreJson(text)).resolves.toEqual({ applications: 0, answers: 0, variants: 0, links: 0 });
-  expect(storage.get('profile')).toEqual({ firstName: 'Lena' });
+/** A store with something in every place a restore could clear. */
+function populate() {
+  const variant = variantRecord({ name: 'Kept CV' });
+  storage.set('profile', { firstName: 'Old' });
+  storage.set('resume', pdfFile('legacy.pdf'));
+  storage.set('answers', [saved('a', 'Notice period', '1 month')]);
+  storage.set('applications', [{ id: 'job-1' }]);
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, pdfFile());
+  storage.set('variantLinks', { 'job-1': { variantId: variant.id, at: 1, source: 'chosen', corrections: [] } });
+  return structuredClone(Object.fromEntries(storage));
+}
+
+/** Staged restore parts are the only thing a refused restore may write, and it takes them away again. */
+function expectUntouched(before: Record<string, unknown>, removed: string[]) {
+  const now = Object.fromEntries(storage);
+  delete now.pendingRemovals;
+  expect(now).toEqual(before);
+  expect(writes.flatMap(Object.keys).filter((key) => !key.startsWith('restore:') && key !== 'pendingRemovals')).toEqual([]);
+  expect(removed.filter((key) => !key.startsWith('restore:'))).toEqual([]);
+}
+
+const refusedBackups: [string, Record<string, unknown>, RegExp][] = [
+  ['version null', { version: null }, /doesn’t recognise/],
+  ['version "1"', { version: '1' }, /doesn’t recognise/],
+  ['version "2"', { version: '2' }, /doesn’t recognise/],
+  ['version "3"', { version: '3' }, /doesn’t recognise/],
+  ['version 0', { version: 0 }, /doesn’t recognise/],
+  ['version 1.5', { version: 1.5 }, /doesn’t recognise/],
+  ['version true', { version: true }, /doesn’t recognise/],
+  ['version 3', { version: 3 }, /newer Jobfill/],
+  ['applications null', { version: 2, applications: null }, /nothing was changed/],
+  ['applications a number', { version: 2, applications: 5 }, /nothing was changed/],
+  ['answers null', { version: 2, answers: null }, /nothing was changed/],
+  ['answers an object', { version: 2, answers: {} }, /nothing was changed/],
+  ['variants null', { version: 2, variants: null }, /nothing was changed/],
+  ['variants an object', { version: 2, variants: {} }, /nothing was changed/],
+  ['variantLinks null', { version: 2, variantLinks: null }, /nothing was changed/],
+  ['variantLinks an array', { version: 2, variantLinks: [] }, /nothing was changed/],
+];
+
+it.each(refusedBackups)('refuses a backup with %s and neither writes nor removes anything', async (_name, data, message) => {
+  const before = populate();
+  writes.length = 0;
+  const removed = removals();
+  await expect(restoreJson(JSON.stringify({ format: 'jobfill-backup', ...data }))).rejects.toThrow(message);
+  expectUntouched(before, removed);
 });
 
-it('refuses a backup newer than it understands and writes nothing', async () => {
-  storage.set('profile', { firstName: 'Old' });
-  await expect(restoreJson(backupV2({ version: 3 }))).rejects.toThrow('newer Jobfill');
-  expect(storage.get('profile')).toEqual({ firstName: 'Old' });
-  expect(storage.has('applications')).toBe(false);
+it.each([
+  ['a plain data URL', 'data:text/plain,abc', 2],
+  ['a payload outside the alphabet', 'data:application/pdf;base64,AB*=', 2],
+  ['missing padding', 'data:application/pdf;base64,AAA', 2],
+  ['padding in the middle', 'data:application/pdf;base64,AA==AAAA', 4],
+  ['too much padding', 'data:application/pdf;base64,A===', 1],
+  ['stray bits before the padding', 'data:application/pdf;base64,AB==', 1],
+  ['whitespace', 'data:application/pdf;base64,AAAA AAAA', 6],
+  ['no media type', 'data:;base64,AAAA', 3],
+])('refuses a variant file with %s and leaves storage as it was', async (_name, dataUrl, size) => {
+  const before = populate();
+  writes.length = 0;
+  const removed = removals();
+  const variant = exportedVariant({ size, file: { name: 'cv.pdf', type: 'application/pdf', size, dataUrl } });
+  await expect(restoreJson(backupV2({ variants: [variant] }))).rejects.toThrow(/nothing was changed/i);
+  expectUntouched(before, removed);
 });
 
 it('refuses damaged variant data and writes nothing', async () => {
@@ -509,11 +606,16 @@ it('writes a restored backup in one set, jobs, variants, files and links togethe
   const link = { variantId: String(variant.id), at: 6, source: 'chosen', corrections: [] };
   await expect(restoreJson(backupV2({ applications: [app], variants: [variant], variantLinks: { [app.id]: link } })))
     .resolves.toEqual({ applications: 1, answers: 0, variants: 1, links: 1 });
-  expect(writes).toHaveLength(1);
-  expect(Object.keys(writes[0] ?? {}).sort()).toEqual([
-    'answers', 'applications', 'coverLetter', 'profile', 'resume', 'settings', 'variants', 'variantLinks',
-    `variant:${variant.id}`,
+  const commits = writes.filter((items) => 'applications' in items);
+  expect(commits).toHaveLength(1);
+  expect(Object.keys(commits[0] ?? {}).sort()).toEqual([
+    'answers', 'applications', 'coverLetter', 'pendingRemovals', 'profile', 'resume', 'settings', 'variants',
+    'variantLinks', `variant:${variant.id}`,
   ].sort());
+  // Everything else the restore wrote was a staged part or the list of keys still to delete.
+  expect(writes.filter((items) => items !== commits[0]).flatMap(Object.keys)
+    .filter((key) => !key.startsWith('restore:') && key !== 'pendingRemovals')).toEqual([]);
+  expect([...storage.keys()].filter((key) => key.startsWith('restore:'))).toEqual([]);
 });
 
 it('does not restore variants or links from a version 1 file', async () => {
@@ -548,7 +650,7 @@ it('exports a live variant whose bytes are gone as a tombstone, and restores it'
   expect(storage.has(`variant:${lost.id}`)).toBe(false);
 });
 
-it('keeps a restore that succeeded when the replaced files can’t be removed', async () => {
+it('keeps a restore that succeeded when the replaced files can’t be removed, and removes them next time', async () => {
   const old = variantRecord({ name: 'Old CV' });
   storage.set('variants', [old]);
   storage.set(`variant:${old.id}`, pdfFile());
@@ -558,5 +660,197 @@ it('keeps a restore that succeeded when the replaced files can’t be removed', 
   const fresh = exportedVariant({ name: 'New CV', file: freshFile, size: freshFile.size });
   await expect(restoreJson(backupV2({ variants: [fresh] }))).resolves.toMatchObject({ variants: 1 });
   expect(storage.has(`variant:${fresh.id}`)).toBe(true);
-  expect(logged).toHaveBeenCalledWith(expect.stringContaining('résumé variant files'), expect.anything());
+  expect(logged).toHaveBeenCalledWith(expect.stringContaining('try again'), expect.anything());
+  expect(storage.get('pendingRemovals')).toContain(`variant:${old.id}`);
+
+  state.failRemove = false;
+  await cleanUpStorage();
+  expect([...storage.keys()].filter((key) => key.startsWith('restore:'))).toEqual([]);
+  expect(storage.has(`variant:${old.id}`)).toBe(false);
+  expect(storage.has(`variant:${fresh.id}`)).toBe(true);
+  expect(storage.get('pendingRemovals')).toEqual([]);
+});
+
+it('never removes a file that is in use again by the time the removal is retried', async () => {
+  const file = pdfFile();
+  const variant = exportedVariant({ file });
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, file);
+  storage.set('pendingRemovals', [`variant:${variant.id}`]);
+  await cleanUpStorage();
+  expect(storage.get(`variant:${variant.id}`)).toEqual(file);
+  expect(storage.get('pendingRemovals')).toEqual([]);
+});
+
+it('clears the parts of an abandoned restore when the next one starts, or at startup', async () => {
+  const part = { kind: 'text', text: '{}' } as const;
+  const stage = (restoreId: string) => handleRestoreMessage({ type: 'restore-part', restoreId, index: 0, part });
+  storage.set('profile', { firstName: 'Old' });
+  await stage('first');
+  expect(storage.has('restore:first:0')).toBe(true);
+  await stage('second');
+  expect(storage.has('restore:first:0')).toBe(false);
+  await expect(handleRestoreMessage({ type: 'restore-commit', restoreId: 'first', parts: 1 }))
+    .resolves.toEqual({ ok: false, error: expect.stringContaining('interrupted') });
+  await cleanUpStorage();
+  expect(storage.has('restore:second:0')).toBe(false);
+  expect(storage.get('profile')).toEqual({ firstName: 'Old' });
+});
+
+it('leaves the data alone and discards the staged parts when the final write fails', async () => {
+  const before = populate();
+  writes.length = 0;
+  const removed = removals();
+  const commit = background['restore-commit']!;
+  background['restore-commit'] = (message) => {
+    state.failSet = true;
+    return commit(message);
+  };
+  try {
+    await expect(restoreJson(backupV2({ variants: [exportedVariant()] }))).rejects.toThrow('Storage is full');
+  } finally {
+    background['restore-commit'] = commit;
+    state.failSet = false;
+  }
+  expectUntouched(before, removed);
+  expect([...storage.keys()].filter((key) => key.startsWith('restore:'))).toEqual([]);
+});
+
+it('sends each file on its own and cuts the rest into slices that keep emoji whole', () => {
+  const file = pdfFile();
+  const data = {
+    profile: { firstName: '🙂'.repeat(20) }, resume: file, coverLetter: file, answers: [], applications: [],
+    settings: {}, variants: [exportedVariant({ file }), exportedVariant({ file })], variantLinks: {},
+  };
+  const parts = restoreParts(data, 7);
+  expect(parts.filter((part) => part.kind === 'file').map((part) => part.slot))
+    .toEqual(['resume', 'coverLetter', 0, 1]);
+  const slices = parts.flatMap((part) => (part.kind === 'text' ? [part.text] : []));
+  expect(slices.every((slice) => slice.length <= 7)).toBe(true);
+  // A slice that split a surrogate pair would not survive the trip as UTF-8.
+  expect(slices.every((slice) => Buffer.from(slice, 'utf8').toString('utf8') === slice)).toBe(true);
+  const rest = JSON.parse(slices.join(''));
+  expect(rest.profile).toEqual(data.profile);
+  expect(rest.variants.every((variant: object) => !('file' in variant))).toBe(true);
+});
+
+it('exports what was stored at one moment, even when a restore lands during the export', async () => {
+  const oldFile = pdfFile('old.pdf');
+  const newFile = pdfFile('new-and-longer.pdf');
+  const variant = variantRecord({ name: 'Old', size: oldFile.size });
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, oldFile);
+  const replacement = exportedVariant({ id: variant.id, name: 'New', size: newFile.size, file: newFile });
+  const added = exportedVariant({ name: 'Added' });
+
+  // The restore lands after the export read the list of variants and before it reads the rest.
+  let landed = false;
+  state.beforeGet = async (keys) => {
+    if (landed || !Array.isArray(keys) || !keys.includes('variants')) return;
+    landed = true;
+    await restoreJson(backupV2({ variants: [replacement, added] }));
+  };
+  const text = await backupJson();
+  expect(landed).toBe(true);
+  expect(JSON.parse(text).variants.map((v: { name: string; file: Resume }) => [v.name, v.file.dataUrl])).toEqual([
+    ['New', newFile.dataUrl], ['Added', pdfFile().dataUrl],
+  ]);
+
+  state.beforeGet = undefined;
+  storage.clear();
+  await expect(restoreJson(text)).resolves.toMatchObject({ variants: 2 });
+  expect(storage.get(`variant:${variant.id}`)).toEqual(newFile);
+});
+
+it('reports a failed read instead of exporting part of the store, and exports on the next try', async () => {
+  storage.set('variants', [variantRecord()]);
+  state.failGet = true;
+  await expect(backupJson()).rejects.toThrow('couldn’t be read');
+  await expect(backupJson()).resolves.toContain('"version": 2');
+});
+
+it('treats a deletion time of 0 as deleted, before and after a round trip', async () => {
+  const gone = variantRecord({ name: 'Gone', deletedAt: 0, size: 9 });
+  const kept = variantRecord({ name: 'Kept', size: pdfFile().size });
+  storage.set('variants', [gone, kept]);
+  storage.set(`variant:${gone.id}`, pdfFile());
+  storage.set(`variant:${kept.id}`, pdfFile());
+  const text = await backupJson();
+  storage.clear();
+  await restoreJson(text);
+  const variants = storage.get('variants') as ResumeVariant[];
+  expect(variants).toEqual([gone, kept]);
+  expect(storage.has(`variant:${gone.id}`)).toBe(false);
+  expect(variantUsage(variants)).toEqual({ count: 1, bytes: kept.size });
+  expect(lastVariant(variants, {})?.id).toBe(kept.id);
+});
+
+it('gives a deleted job’s link and corrections back to the job that replaces it, in one write', async () => {
+  const first = variantRecord({ name: 'Backend' });
+  const second = variantRecord({ name: 'Frontend' });
+  storage.set('variants', [first, second]);
+  const app = await recordJob(jobAt('Acme'), 'applied', first.id);
+  await correctVariantLink(app.id, second.id);
+  const link = structuredClone(storedLinks()[app.id]);
+
+  const dropped = await deleteApplication(app.id);
+  expect(dropped).toEqual(link);
+  writes.length = 0;
+  const back = await addApplication({ ...app, id: 'replacement' }, dropped);
+  expect(storedLinks()).toEqual({ [back.id]: link });
+  expect(writes).toHaveLength(1);
+  expect(Object.keys(writes[0] ?? {}).sort()).toEqual(['applications', 'variantLinks']);
+});
+
+it('writes no link when the job brought back is already there again', async () => {
+  const app = await recordJob(jobAt('Acme'), 'applied');
+  await addApplication({ ...app, id: 'duplicate' }, { variantId: 'v', at: 1, source: 'chosen', corrections: [] });
+  expect(storage.has('variantLinks')).toBe(false);
+});
+
+it('leaves links alone when a job is edited', async () => {
+  const variant = variantRecord();
+  storage.set('variants', [variant]);
+  const app = await recordJob(jobAt('Acme'), 'saved');
+  const link = structuredClone(storedLinks());
+  writes.length = 0;
+  await updateApplication(app.id, { status: 'applied', notes: 'sent' });
+  expect(storedLinks()).toEqual(link);
+  expect(writes.flatMap(Object.keys)).not.toContain('variantLinks');
+});
+
+it('assumes no variant for a résumé that isn’t one, and withdraws an earlier assumption', async () => {
+  const picked = variantRecord({ name: 'Backend' });
+  storage.set('variants', [picked]);
+  // The fill attached the single saved résumé.
+  await recordJob(jobAt('Acme'), 'filled', null);
+  expect(storage.has('variantLinks')).toBe(false);
+  // Submitted from another page, which doesn't know what was attached: the fill already settled it.
+  await recordJob(jobAt('Acme'), 'applied');
+  expect(storage.has('variantLinks')).toBe(false);
+
+  const later = await recordJob(jobAt('Beta'), 'saved');
+  expect(storedLinks()[later.id]).toMatchObject({ source: 'default' });
+  await recordJob(jobAt('Beta'), 'filled', null);
+  expect(storedLinks()).toEqual({});
+});
+
+it('keeps a chosen link when a fill attaches no variant, and a sent job’s link whatever is attached', async () => {
+  const picked = variantRecord({ name: 'Backend' });
+  storage.set('variants', [picked]);
+  const chosen = await recordJob(jobAt('Acme'), 'saved', picked.id);
+  await recordJob(jobAt('Acme'), 'filled', null);
+  expect(storedLinks()[chosen.id]).toMatchObject({ variantId: picked.id, source: 'chosen' });
+
+  const sent = await recordJob(jobAt('Beta'), 'applied');
+  await recordJob(jobAt('Beta'), 'filled', null);
+  expect(storedLinks()[sent.id]).toMatchObject({ source: 'default' });
+});
+
+it('links a variant picked on a later step of a form that is filled but not sent', async () => {
+  const picked = variantRecord({ name: 'Backend' });
+  storage.set('variants', [picked]);
+  const app = await recordJob(jobAt('Acme'), 'filled', null);
+  await recordJob(jobAt('Acme'), 'filled', picked.id);
+  expect(storedLinks()[app.id]).toMatchObject({ variantId: picked.id, source: 'chosen' });
 });

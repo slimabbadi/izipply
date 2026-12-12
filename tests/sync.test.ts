@@ -3,13 +3,14 @@ import type { SyncMutation } from '../src/lib/sync-protocol';
 import type { Application } from '../src/lib/types';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 
-const { storage, read, alarm, fetchServer, background } = vi.hoisted(() => {
+const { storage, writes, read, alarm, fetchServer, background } = vi.hoisted(() => {
   const storage = new Map<string, unknown>();
   return {
     storage,
-    read: vi.fn(async (key: string | null) => (key === null
+    writes: [] as Record<string, unknown>[],
+    read: vi.fn(async (keys: string | string[] | null) => (keys === null
       ? structuredClone(Object.fromEntries(storage))
-      : { [key]: structuredClone(storage.get(key)) })),
+      : Object.fromEntries((Array.isArray(keys) ? keys : [keys]).map((key) => [key, structuredClone(storage.get(key))])))),
     alarm: vi.fn(),
     fetchServer: vi.fn(),
     background: {} as Record<string, (message: Record<string, unknown>) => Promise<unknown>>,
@@ -20,6 +21,7 @@ vi.mock('wxt/browser', () => ({
     storage: { local: {
       get: read,
       set: async (items: Record<string, unknown>) => {
+        writes.push(structuredClone(items));
         for (const [key, value] of Object.entries(items)) storage.set(key, structuredClone(value));
       },
       remove: async (keys: string | string[]) => {
@@ -42,6 +44,7 @@ let now: number;
 
 beforeEach(() => {
   storage.clear();
+  writes.length = 0;
   read.mockClear();
   alarm.mockReset();
   fetchServer.mockReset();
@@ -444,10 +447,20 @@ it('drops a variant link when a pushed delete comes back under the server’s id
   expect(storage.get('variantLinks')).toEqual({});
 });
 
+/** Routes a restore's messages to the freshly imported background module. */
+function wireRestore(engine: typeof import('../src/lib/sync-client')) {
+  for (const type of ['restore-part', 'restore-commit', 'restore-abort']) {
+    background[type] = (message) => engine.handleRestoreMessage(message as never);
+  }
+}
+
+/** The writes that changed the data, leaving out staged parts and the list of keys to delete. */
+const commits = () => writes.filter((items) => 'applications' in items);
+
 it('restores variant files in the same write and keeps merging jobs when sync has state', async () => {
   const engine = await import('../src/lib/sync-client');
   const { restoreJson } = await import('../src/lib/backup');
-  background['restore-backup'] = (message) => engine.restoreLocalBackup(message.data as never);
+  wireRestore(engine);
   // Configure sync first: the restore then takes the merge path instead of replacing the job list.
   fetchServer.mockRejectedValue(new Error('offline'));
   await engine.configureSync(server, token);
@@ -458,6 +471,7 @@ it('restores variant files in the same write and keeps merging jobs when sync ha
   const newer: Application = { ...local, id: 'restored-job', company: 'Beta', updatedAt: 20 };
   const older: Application = { ...local, company: 'Older copy', updatedAt: 5 };
   storage.set('applications', [local]);
+  writes.length = 0;
 
   const variantId = '6f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
   const text = JSON.stringify({
@@ -479,7 +493,17 @@ it('restores variant files in the same write and keeps merging jobs when sync ha
   });
   expect(storage.get('variantLinks')).toEqual({ 'restored-job': { variantId, at: 300, source: 'chosen', corrections: [] } });
   expect(storage.get('syncState')).toMatchObject({ url: server, token });
+  // One write holds the merged jobs, links, variants, bytes and the queued pushes.
+  expect(commits()).toHaveLength(1);
+  expect(Object.keys(commits()[0]!)).toEqual(expect.arrayContaining([
+    'applications', 'variantLinks', 'variants', `variant:${variantId}`, 'syncState',
+  ]));
+  const elsewhere = writes.filter((items) => items !== commits()[0]).flatMap(Object.keys);
+  // Sync itself may record a failure while the server is offline; nothing else touches the data.
+  expect(elsewhere.filter((key) => !key.startsWith('restore:') && key !== 'pendingRemovals' && key !== 'syncState')).toEqual([]);
 });
+
+const variantBytes = { name: 'cv-en.pdf', type: 'application/pdf', size: 10, dataUrl: 'data:application/pdf;base64,AAAAAAAAAAAAAA==' };
 
 /** A version 2 backup file as Settings hands it to the background. */
 const backupTextV2 = (data: Record<string, unknown>) => JSON.stringify({ format: 'jobfill-backup', version: 2, ...data });
@@ -487,10 +511,11 @@ const backupTextV2 = (data: Record<string, unknown>) => JSON.stringify({ format:
 it('keeps the link of a local job the backup doesn’t contain', async () => {
   const engine = await import('../src/lib/sync-client');
   const { restoreJson } = await import('../src/lib/backup');
-  background['restore-backup'] = (message) => engine.restoreLocalBackup(message.data as never);
+  wireRestore(engine);
   fetchServer.mockRejectedValue(new Error('offline'));
   await engine.configureSync(server, token);
   storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, variantBytes);
   const local = await engine.editLocalApplication({ kind: 'record', job, status: 'applied', variantId: variant.id });
   if (!local) throw new Error('Expected the local job to be saved');
 
@@ -504,15 +529,19 @@ it('keeps the link of a local job the backup doesn’t contain', async () => {
   expect(storage.get('variantLinks')).toMatchObject({
     [local.id]: { variantId: variant.id, source: 'chosen', corrections: [] },
   });
+  // The backup doesn't know this résumé; the surviving link still needs it.
+  expect(storage.get('variants')).toEqual([variant]);
+  expect(storage.get(`variant:${variant.id}`)).toEqual(variantBytes);
 });
 
 it('keeps the local link of a job the backup would replace with an older copy', async () => {
   const engine = await import('../src/lib/sync-client');
   const { restoreJson } = await import('../src/lib/backup');
-  background['restore-backup'] = (message) => engine.restoreLocalBackup(message.data as never);
+  wireRestore(engine);
   fetchServer.mockRejectedValue(new Error('offline'));
   await engine.configureSync(server, token);
   storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, variantBytes);
   const local = await engine.editLocalApplication({ kind: 'record', job, status: 'applied', variantId: variant.id });
   if (!local) throw new Error('Expected the local job to be saved');
 
@@ -527,4 +556,72 @@ it('keeps the local link of a job the backup would replace with an older copy', 
   expect(storage.get('variantLinks')).toMatchObject({
     [local.id]: { variantId: variant.id, at: local.updatedAt, source: 'chosen' },
   });
+  expect(storage.get('variants')).toEqual([variant]);
+  expect(storage.get(`variant:${variant.id}`)).toEqual(variantBytes);
+});
+
+/** A live variant as a v2 backup nests it. */
+const nested = (id: string, size = 3) => {
+  const dataUrl = `data:application/pdf;base64,${Buffer.alloc(size).toString('base64')}`;
+  return { ...variant, id, size, deletedAt: null, file: { name: 'cv.pdf', type: 'application/pdf', size, dataUrl } };
+};
+const otherId = 'f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b';
+
+async function syncedEngine() {
+  const engine = await import('../src/lib/sync-client');
+  const { restoreJson } = await import('../src/lib/backup');
+  wireRestore(engine);
+  fetchServer.mockRejectedValue(new Error('offline'));
+  await engine.configureSync(server, token);
+  return { engine, restoreJson };
+}
+
+const synced: Application = {
+  id: 'synced-job', ...job, status: 'applied', appliedAt: 10, createdAt: 1, updatedAt: 10, notes: '', history: [],
+};
+
+it('recovers a missing link for a job pulled before the restore, and counts it', async () => {
+  const { restoreJson } = await syncedEngine();
+  storage.set('applications', [synced]);
+  const theirs = { variantId: otherId, at: 5, source: 'chosen', corrections: [] };
+  await expect(restoreJson(backupTextV2({
+    applications: [synced], variants: [nested(otherId)], variantLinks: { [synced.id]: theirs },
+  }))).resolves.toMatchObject({ links: 1 });
+  expect(storage.get('variantLinks')).toEqual({ [synced.id]: theirs });
+});
+
+it.each([
+  ['the same age', synced.updatedAt],
+  ['newer', synced.updatedAt + 5],
+])('keeps a correction made after the backup when the backup’s job is %s, and counts no link', async (_age, updatedAt) => {
+  const { restoreJson } = await syncedEngine();
+  storage.set('applications', [synced]);
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, variantBytes);
+  const corrected = {
+    variantId: variant.id, at: 5, source: 'chosen', corrections: [{ from: otherId, to: variant.id, at: 50 }],
+  };
+  storage.set('variantLinks', { [synced.id]: corrected });
+  await expect(restoreJson(backupTextV2({
+    applications: [{ ...synced, updatedAt }],
+    variants: [nested(otherId)],
+    variantLinks: { [synced.id]: { variantId: otherId, at: 5, source: 'chosen', corrections: [] } },
+  }))).resolves.toMatchObject({ links: 0 });
+  expect(storage.get('variantLinks')).toEqual({ [synced.id]: corrected });
+  expect(storage.get(`variant:${variant.id}`)).toEqual(variantBytes);
+});
+
+it('refuses a merge that would keep more variants than allowed, and changes nothing', async () => {
+  const { restoreJson } = await syncedEngine();
+  storage.set('applications', [synced]);
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, variantBytes);
+  storage.set('variantLinks', { [synced.id]: { variantId: variant.id, at: 5, source: 'chosen', corrections: [] } });
+  const before = structuredClone(Object.fromEntries(storage));
+  const six = Array.from({ length: 6 }, () => nested(crypto.randomUUID()));
+  await expect(restoreJson(backupTextV2({ variants: six }))).rejects.toThrow(/7 résumé variants/);
+  const after = Object.fromEntries(storage);
+  delete after.pendingRemovals;
+  expect(after).toEqual({ ...before, syncState: after.syncState });
+  expect(commits()).toHaveLength(0);
 });

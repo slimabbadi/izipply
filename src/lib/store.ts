@@ -5,6 +5,7 @@ import type {
 import { DEFAULT_SETTINGS, STATUSES } from './types';
 import type { SyncMutation } from './sync-protocol';
 import { norm } from './text';
+import { liveVariants } from './variants';
 
 /**
  * The local copy stays in this browser even when job sync is enabled.
@@ -45,12 +46,15 @@ function cleanProfile(value: unknown): Profile {
   }));
 }
 
-async function get<K extends keyof Shape>(key: K): Promise<Shape[K]> {
-  const result = await browser.storage.local.get(key);
-  const value = result[key] as Shape[K] | undefined;
+function withDefault<K extends keyof Shape>(key: K, stored: unknown): Shape[K] {
+  const value = stored as Shape[K] | undefined;
   if (key === 'profile') return cleanProfile(value) as Shape[K];
   if (key === 'settings') return { ...DEFAULT_SETTINGS, ...(value as Settings | undefined) } as Shape[K];
   return value ?? structuredClone(DEFAULTS[key]);
+}
+
+async function get<K extends keyof Shape>(key: K): Promise<Shape[K]> {
+  return withDefault(key, (await browser.storage.local.get(key))[key]);
 }
 
 async function set<K extends keyof Shape>(key: K, value: Shape[K]): Promise<void> {
@@ -113,6 +117,28 @@ export async function getAll(): Promise<Shape> {
 }
 
 /**
+ * Everything a backup holds, variant files included, as it was at one moment. One `get` call is one read
+ * of the store, so a restore or an edit landing meanwhile can't pair old metadata with new bytes. The file
+ * keys come from an earlier read of the list, so a list that changed in between is read again.
+ */
+export async function readSnapshot(): Promise<{ data: Shape; files: Map<string, Resume> }> {
+  const keys = Object.keys(DEFAULTS) as (keyof Shape)[];
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const wanted = new Set(liveVariants(await getVariants()).map((variant) => variant.id));
+    const stored = await browser.storage.local.get([...keys, ...[...wanted].map(variantFileKey)]);
+    const data = Object.fromEntries(keys.map((key) => [key, withDefault(key, stored[key])])) as unknown as Shape;
+    const live = liveVariants(data.variants);
+    if (live.some((variant) => !wanted.has(variant.id))) continue;
+    const files = new Map(live.flatMap((variant) => {
+      const file = stored[variantFileKey(variant.id)] as Resume | undefined;
+      return file ? [[variant.id, file] as const] : [];
+    }));
+    return { data, files };
+  }
+  throw new Error('Your résumé variants kept changing. Try again.');
+}
+
+/**
  * A backup as read from a file. The background checks its job list and its variant data before restoring
  * anything, and lays its settings over the current ones without changing when the last backup was made.
  * `variants` arrives with each variant's file nested; the background validates it and splits the bytes out.
@@ -132,12 +158,75 @@ export interface RestoreCounts {
   links: number;
 }
 
-type RestoreReply = { ok: true; counts: RestoreCounts } | { ok: false; error: string };
+export type RestoreReply = { ok: true; counts: RestoreCounts } | { ok: false; error: string };
 
+/**
+ * One piece of a restore. Extension messages are limited to 64 MiB in Chromium and a full backup is larger,
+ * so each file travels alone and everything else is cut into slices.
+ */
+export type RestorePart =
+  | { kind: 'file'; slot: 'resume' | 'coverLetter' | number; file: unknown }
+  | { kind: 'text'; text: string };
+
+export type RestoreMessage =
+  | { type: 'restore-part'; restoreId: string; index: number; part: RestorePart }
+  | { type: 'restore-commit'; restoreId: string; parts: number }
+  | { type: 'restore-abort'; restoreId: string };
+
+export const RESTORE_SLICE = 4 * 1024 * 1024;
+
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
+
+export function restoreParts(data: Backup, slice = RESTORE_SLICE): RestorePart[] {
+  const parts: RestorePart[] = [];
+  const rest: Record<string, unknown> = { ...data };
+  for (const slot of ['resume', 'coverLetter'] as const) {
+    if (!isObject(data[slot])) continue;
+    parts.push({ kind: 'file', slot, file: data[slot] });
+    rest[slot] = null;
+  }
+  if (Array.isArray(data.variants)) {
+    rest.variants = data.variants.map((variant, slot) => {
+      if (!isObject(variant) || !isObject(variant.file)) return variant;
+      const { file, ...metadata } = variant;
+      parts.push({ kind: 'file', slot, file });
+      return metadata;
+    });
+  }
+  const text = JSON.stringify(rest);
+  for (let from = 0; from < text.length;) {
+    let to = Math.min(from + slice, text.length);
+    // A cut between the two halves of an emoji would turn each half into a replacement character.
+    const last = text.charCodeAt(to - 1);
+    if (to < text.length && last >= 0xd800 && last <= 0xdbff) to--;
+    parts.push({ kind: 'text', text: text.slice(from, to) });
+    from = to;
+  }
+  return parts;
+}
+
+/**
+ * Sends a backup to the background, which stages the parts and then swaps everything in one write. Nothing
+ * stored changes unless that last step succeeds.
+ */
 export async function replaceAll(data: Backup): Promise<RestoreCounts> {
-  const result: RestoreReply | undefined = await browser.runtime.sendMessage({ type: 'restore-backup', data });
-  if (!result?.ok) throw new Error(result?.error ?? 'Your backup couldn’t be restored. Try again.');
-  return result.counts;
+  const restoreId = id();
+  const send = (message: RestoreMessage) => browser.runtime.sendMessage(message);
+  const parts = restoreParts(data);
+  try {
+    for (const [index, part] of parts.entries()) await send({ type: 'restore-part', restoreId, index, part });
+    const result: RestoreReply | undefined = await send({ type: 'restore-commit', restoreId, parts: parts.length });
+    if (!result?.ok) throw new Error(result?.error ?? 'Your backup couldn’t be restored. Try again.');
+    return result.counts;
+  } catch (error) {
+    try {
+      await send({ type: 'restore-abort', restoreId });
+    } catch (cleanup) {
+      // The background clears staged parts at the next restore or start, so only report it.
+      console.error('Jobfill couldn’t discard an unfinished restore.', cleanup);
+    }
+    throw error;
+  }
 }
 
 /** Re-run `fn` whenever any stored key changes (from this page, the popup, or a tab). */
@@ -158,33 +247,37 @@ export function findApplication(apps: Application[], job: Pick<JobInfo, 'urlKey'
   return apps.find((a) => sameJob(a, job));
 }
 
-const rank = (s: Status) => STATUSES.indexOf(s);
+export const rank = (s: Status) => STATUSES.indexOf(s);
 
 export type ApplicationEdit =
   /** `variantId` is the variant the owner picked for this application, if any; see `linkFor`. */
-  | { kind: 'record'; job: JobInfo; status: Status; variantId?: string }
-  | { kind: 'add'; job: Application }
+  | { kind: 'record'; job: JobInfo; status: Status; variantId?: string | null }
+  /** `link` is the attribution a deleted job had, when the owner brings it back. */
+  | { kind: 'add'; job: Application; link?: VariantLink }
   | { kind: 'update'; id: string; patch: Partial<Application> }
   | { kind: 'delete'; id: string };
 
-export const recordJob = (job: JobInfo, status: Status, variantId?: string): Promise<Application> =>
+/** See `linkFor` for what `variantId` says: a picked variant, `null` for a résumé that isn't one, or unknown. */
+export const recordJob = (job: JobInfo, status: Status, variantId?: string | null): Promise<Application> =>
   browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'record', job, status, variantId } });
 
-export const addApplication = (job: Application): Promise<Application> =>
-  browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'add', job } });
+export const addApplication = (job: Application, link?: VariantLink): Promise<Application> =>
+  browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'add', job, link } });
 
 export async function updateApplication(id: string, patch: Partial<Application>): Promise<void> {
   await browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'update', id, patch } });
 }
 
-export async function deleteApplication(id: string): Promise<void> {
-  await browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'delete', id } });
-}
+/** Resolves to the variant link the job had, so an undo can give it back. */
+export const deleteApplication = (id: string): Promise<VariantLink | undefined> =>
+  browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'delete', id } });
 
 export function editApplications(apps: Application[], edit: ApplicationEdit): {
   apps: Application[]; job?: Application; change?: SyncMutation;
   /** A record created this application or moved its status forward, so this is an application event now. */
   recorded?: boolean;
+  /** The application as it was before a record. */
+  previous?: Application;
 } {
   const existing = 'job' in edit
     ? findApplication(apps, edit.job)
@@ -243,6 +336,7 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
     job,
     change: { kind: 'upsert', job },
     recorded,
+    previous: existing,
   };
 }
 

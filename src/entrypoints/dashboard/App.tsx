@@ -26,8 +26,13 @@ function pageFromHash(): PageId {
 }
 
 export async function exportBackup() {
-  downloadText(await backupJson(), backupFileName(), 'application/json');
-  await markBackedUp();
+  try {
+    downloadText(await backupJson(), backupFileName(), 'application/json');
+    await markBackedUp();
+  } catch (error) {
+    console.error('Jobfill couldn’t export a backup.', error);
+    alert('Jobfill couldn’t export your backup. Try again.');
+  }
 }
 
 export function App() {

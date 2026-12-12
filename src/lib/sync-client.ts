@@ -4,15 +4,15 @@ import { syncApplication, syncChange, syncPull } from './sync-protocol';
 import type { SyncChange, SyncMutation } from './sync-protocol';
 import {
   editAnswers, editApplications, getAnswers, getApplications, getSettings, getVariantLinks, getVariants,
-  mergeProfile, saveAnswers, saveSettings, variantFileKey,
+  mergeProfile, rank, saveAnswers, saveSettings, variantFileKey,
 } from './store';
-import type { AnswerEdit, ApplicationEdit, Backup, RestoreCounts } from './store';
+import type { AnswerEdit, ApplicationEdit, Backup, RestoreMessage, RestorePart, RestoreReply } from './store';
 import type { Application, Resume, ResumeVariant, Settings, VariantLink } from './types';
 import { DOWN, jobId, readState, serverOrigin, UNREACHABLE } from './sync-status';
 import type { SyncState } from './sync-status';
 import {
-  applyLinkCorrection, dataUrlBytes, linkFor, MAX_CORRECTIONS, MAX_VARIANT_BYTES, MAX_VARIANT_DATA_URL,
-  variantCapProblem,
+  applyLinkCorrection, dataUrlBytes, linkFor, liveVariants, MAX_CORRECTIONS, MAX_VARIANT_BYTES,
+  MAX_VARIANT_DATA_URL, variantCapProblem,
 } from './variants';
 
 export { getSyncStatus, isUnreachable, serverJobLink, serverLink } from './sync-status';
@@ -35,24 +35,35 @@ function write<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * The variant link a write has to change, if any, built from the operation itself: a record that creates the
- * application or moves its status forward links it (the owner's choice, else the last choice), and a
- * deletion drops the link with the job. Recording a job you already sent never claims a résumé for it.
- * Returns undefined when no link key has to be written.
+ * The link map a write has to store, if it changes, built from the operation itself.
+ *
+ * A record may link an application that isn't sent yet: the owner's pick, or the last choice when the record
+ * creates the application or moves it forward and the caller doesn't know the résumé. A fill has settled
+ * that already, so nothing is assumed for an application that is `filled`. Recording a job you already sent
+ * never claims a résumé for it. Bringing a deleted job back gives it the link it had.
  */
 async function variantLinksFor(
   edit: ApplicationEdit,
   job: Application | undefined,
   recorded: boolean,
+  previous: Application | undefined,
 ): Promise<Record<string, VariantLink> | undefined> {
-  if (edit.kind === 'record' && job && recorded) {
+  if (edit.kind === 'record' && job) {
+    const applies = edit.variantId === undefined
+      ? recorded && previous?.status !== 'filled'
+      : !previous || rank(previous.status) < rank('applied');
+    if (!applies) return undefined;
     const links = await getVariantLinks();
     const existing = links[job.id];
-    if (existing?.source === 'chosen') return undefined;
     // `linkFor` hands back the same object when the link should stay, so identity says whether to write.
     const link = linkFor(await getVariants(), links, job.id, edit.variantId);
-    return link && link !== existing ? { ...links, [job.id]: link } : undefined;
+    if (link === existing) return undefined;
+    const next = { ...links };
+    if (link) next[job.id] = link;
+    else delete next[job.id];
+    return next;
   }
+  if (edit.kind === 'add' && job && edit.link) return { ...(await getVariantLinks()), [job.id]: edit.link };
   if (edit.kind === 'delete') {
     const links = await getVariantLinks();
     if (!links[edit.id]) return undefined;
@@ -63,13 +74,14 @@ async function variantLinksFor(
   return undefined;
 }
 
-export async function editLocalApplication(edit: ApplicationEdit): Promise<Application | undefined> {
-  const job = await write(async () => {
-    const { apps, job, change, recorded = false } = editApplications(await getApplications(), edit);
-    if (!change) return job;
+async function applyEdit(edit: ApplicationEdit) {
+  const result = await write(async () => {
+    const { apps, job, change, recorded = false, previous } = editApplications(await getApplications(), edit);
+    if (!change) return { job };
     // The link is written in the same set as the job it describes, so the board and the attribution can
     // never disagree: a failed job write takes the link with it.
-    const variantLinks = await variantLinksFor(edit, job, recorded);
+    const dropped = edit.kind === 'delete' ? (await getVariantLinks())[edit.id] : undefined;
+    const variantLinks = await variantLinksFor(edit, job, recorded, previous);
     const state = await readState();
     if (state) state.queue.push(change);
     await browser.storage.local.set({
@@ -77,10 +89,19 @@ export async function editLocalApplication(edit: ApplicationEdit): Promise<Appli
       ...(variantLinks ? { variantLinks } : {}),
       ...(state ? { syncState: state } : {}),
     });
-    return job;
+    return { job, dropped };
   });
   kickSync();
-  return job;
+  return result;
+}
+
+export const editLocalApplication = async (edit: ApplicationEdit): Promise<Application | undefined> =>
+  (await applyEdit(edit)).job;
+
+/** What a page's edit message gets back: the job, or for a deletion the link the job had. */
+export async function replyToApplicationEdit(edit: ApplicationEdit): Promise<Application | VariantLink | undefined> {
+  const { job, dropped } = await applyEdit(edit);
+  return edit.kind === 'delete' ? dropped : job;
 }
 
 /**
@@ -155,116 +176,204 @@ const restoredLinks = z.record(z.string().check(z.minLength(1), z.maxLength(200)
   })).check(z.maxLength(MAX_CORRECTIONS)),
 }));
 
-type RestoreReply = { ok: true; counts: RestoreCounts } | { ok: false; error: string };
+type Checked =
+  | { error: string }
+  | { jobs: Application[]; variants: ResumeVariant[]; files: Map<string, Resume>; links: Record<string, VariantLink> };
 
 /** Validated here rather than in the dashboard, so the pages don't load zod. */
-export async function restoreLocalBackup(backup: Backup): Promise<RestoreReply> {
-  const jobs = z.array(syncApplication).safeParse(backup.applications ?? []);
-  if (!jobs.success) return { ok: false, error: 'The backup’s application list is damaged, so nothing was changed.' };
-  const variants = z.array(restoredVariant).safeParse(backup.variants ?? []);
-  if (!variants.success) return { ok: false, error: 'The backup’s résumé variants are damaged, so nothing was changed.' };
-  const links = restoredLinks.safeParse(backup.variantLinks ?? {});
-  if (!links.success) return { ok: false, error: 'The backup’s résumé links are damaged, so nothing was changed.' };
+function checkedBackup(backup: Backup): Checked {
+  const jobs = z.array(syncApplication).safeParse(backup.applications);
+  if (!jobs.success) return { error: 'The backup’s application list is damaged, so nothing was changed.' };
+  const variants = z.array(restoredVariant).safeParse(backup.variants);
+  if (!variants.success) return { error: 'The backup’s résumé variants are damaged, so nothing was changed.' };
+  const links = restoredLinks.safeParse(backup.variantLinks);
+  if (!links.success) return { error: 'The backup’s résumé links are damaged, so nothing was changed.' };
 
   const restored: ResumeVariant[] = [];
-  const files: Record<string, Resume> = {};
+  const files = new Map<string, Resume>();
   const seen = new Set<string>();
   for (const { deletedAt, file, ...metadata } of variants.data) {
     if (seen.has(metadata.id)) {
-      return { ok: false, error: 'The backup lists the same résumé variant twice, so nothing was changed.' };
+      return { error: 'The backup lists the same résumé variant twice, so nothing was changed.' };
     }
     seen.add(metadata.id);
-    const tombstone = deletedAt != null;
-    if (tombstone) {
+    if (deletedAt != null) {
       // A tombstone's bytes are gone by definition; a file beside it would be bytes nothing can use.
       restored.push({ ...metadata, deletedAt });
       continue;
     }
     // A live variant without its bytes would restore a name that can never fill a form.
     if (!file) {
-      return { ok: false, error: `The backup is missing the file for “${metadata.name}”, so nothing was changed.` };
+      return { error: `The backup is missing the file for “${metadata.name}”, so nothing was changed.` };
     }
     // Measure the bytes instead of trusting the declared sizes: a hand-edited file can claim one byte and
     // carry a megabyte, which would slip past a cap that counts what the backup says.
     const bytes = dataUrlBytes(file.dataUrl);
     if (bytes === undefined || bytes !== file.size || bytes !== metadata.size) {
-      return {
-        ok: false,
-        error: `The backup’s file for “${metadata.name}” doesn’t match its recorded size, so nothing was changed.`,
-      };
+      return { error: `The backup’s file for “${metadata.name}” doesn’t match its recorded size, so nothing was changed.` };
     }
     restored.push({ ...metadata, size: bytes });
-    files[metadata.id] = file;
+    files.set(metadata.id, file);
   }
-  const over = variantCapProblem(restored);
+  return { jobs: jobs.data, variants: restored, files, links: links.data as Record<string, VariantLink> };
+}
+
+/** When the owner last did something to a link: recorded it, or corrected it. */
+const touchedAt = (link: VariantLink) => Math.max(link.at, link.corrections.at(-1)?.at ?? 0);
+
+/**
+ * Jobs and links after a backup is merged into a synced list. A job comes from the backup when it is new or
+ * newer, and takes the backup's link with it. A missing link is recovered whatever the job's age, and a
+ * correction made here after the backup's record stays.
+ */
+function mergeIntoLocal(
+  localJobs: Application[],
+  localLinks: Record<string, VariantLink>,
+  jobs: Application[],
+  links: Record<string, VariantLink>,
+) {
+  const applications = new Map(localJobs.map((job) => [job.id, job]));
+  const taken = new Set<string>();
+  for (const job of jobs) {
+    const current = applications.get(job.id);
+    if (current && job.updatedAt <= current.updatedAt) continue;
+    applications.set(job.id, job);
+    taken.add(job.id);
+  }
+  const merged = { ...localLinks };
+  for (const appId of new Set([...taken, ...Object.keys(links)])) {
+    if (!applications.has(appId)) continue;
+    const local = localLinks[appId];
+    const theirs = links[appId];
+    if (!local) {
+      if (theirs) merged[appId] = theirs;
+      continue;
+    }
+    const correctedSince = local.corrections.length > 0 && (!theirs || touchedAt(local) > touchedAt(theirs));
+    if (!taken.has(appId) || correctedSince) continue;
+    if (theirs) merged[appId] = theirs;
+    else delete merged[appId];
+  }
+  return { applications: [...applications.values()], links: merged };
+}
+
+// Keys the store still has to delete: staged restore parts, and files a restore replaced. Kept in the store,
+// so a failed removal or an abandoned restore is finished later.
+const PENDING = 'pendingRemovals';
+const readPending = async () => ((await browser.storage.local.get(PENDING))[PENDING] ?? []) as string[];
+const stageKey = (restoreId: string, index: number) => `restore:${restoreId}:${index}`;
+
+/** Inside the write queue only. A key a live variant still uses is never removed. */
+async function removePending(prefix = ''): Promise<void> {
+  try {
+    const pending = await readPending();
+    const due = pending.filter((key) => key.startsWith(prefix));
+    if (!due.length) return;
+    const used = new Set(liveVariants(await getVariants()).map((variant) => variantFileKey(variant.id)));
+    await browser.storage.local.remove(due.filter((key) => !used.has(key)));
+    await browser.storage.local.set({ [PENDING]: pending.filter((key) => !due.includes(key)) });
+  } catch (error) {
+    // Leftover bytes only cost storage, and the list still names them for the next try.
+    console.error('Jobfill couldn’t remove data a restore replaced. It will try again.', error);
+  }
+}
+
+/** At browser start and after an update, when no restore can be in progress. */
+export const cleanUpStorage = () => write(() => removePending());
+
+/** The restore's last step, inside the write queue: everything changes in one `set`, or nothing does. */
+async function commitBackup(backup: Backup, staged: string[]): Promise<RestoreReply> {
+  const checked = checkedBackup(backup);
+  if ('error' in checked) return { ok: false, error: checked.error };
+  const { jobs, variants: restored, files } = checked;
+
+  const { lastBackupAt, ...kept } = await getSettings();
+  // The backup's settings win, but when this browser last saved a backup stays this browser's.
+  const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
+  const state = await readState();
+  const local = await getVariants();
+  let applications = jobs;
+  let variantLinks = checked.links;
+  let variants = restored;
+  if (state) {
+    ({ applications, links: variantLinks } = mergeIntoLocal(
+      await getApplications(), await getVariantLinks(), jobs, checked.links,
+    ));
+    for (const job of jobs) state.queue.push({ kind: 'upsert', job });
+    // A link that survives the merge keeps its résumé, even one the backup doesn't know.
+    const linked = new Set(Object.values(variantLinks).map((link) => link.variantId));
+    const known = new Set(restored.map((variant) => variant.id));
+    variants = [...restored, ...local.filter((variant) => linked.has(variant.id) && !known.has(variant.id))];
+  }
+  const over = variantCapProblem(variants);
   if (over) return { ok: false, error: `That backup is over the limit: ${over} Nothing was changed.` };
 
-  await write(async () => {
-    const { lastBackupAt, ...kept } = await getSettings();
-    // The backup's settings win, but when this browser last saved a backup stays this browser's.
-    const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
-    const data = {
-      profile: backup.profile,
-      resume: backup.resume,
-      coverLetter: backup.coverLetter,
-      variants: restored,
-      variantLinks: links.data,
-      answers: backup.answers,
-      applications: jobs.data,
-      settings,
-    };
-    const items: Record<string, unknown> = { ...data };
-    for (const [id, file] of Object.entries(files)) items[variantFileKey(id)] = file;
-    // Files of variants this backup doesn't carry would sit in storage unread. The old metadata names them,
-    // so no scan of the whole store is needed.
-    const stale = (await getVariants())
-      .filter((variant) => !(variant.id in files))
-      .map((variant) => variantFileKey(variant.id));
-    const state = await readState();
-    if (!state) {
-      // Jobs, variants, their files and their links land in one write, so a stuck restore writes nothing.
-      await browser.storage.local.set(items);
-    } else {
-      const applications = new Map((await getApplications()).map((app) => [app.id, app]));
-      const mergedLinks = { ...(await getVariantLinks()) };
-      for (const job of data.applications) {
-        const current = applications.get(job.id);
-        if (!current || job.updatedAt > current.updatedAt) {
-          applications.set(job.id, job);
-          // A job taken from the backup takes the backup's link; a local job that survived keeps its own,
-          // including a variant chosen after the backup was made.
-          const restoredLink = links.data[job.id];
-          if (restoredLink) mergedLinks[job.id] = restoredLink;
-          else delete mergedLinks[job.id];
-        }
-        state.queue.push({ kind: 'upsert', job });
-      }
-      await browser.storage.local.set({
-        ...items,
-        applications: [...applications.values()],
-        variantLinks: mergedLinks,
-        syncState: state,
-      });
-    }
-    if (stale.length) {
-      try {
-        await browser.storage.local.remove(stale);
-      } catch (error) {
-        // The restore itself is done and correct; leftover bytes only cost storage.
-        console.error('Jobfill couldn’t remove résumé variant files the restore replaced.', error);
-      }
-    }
-  });
-  kickSync();
+  const items: Record<string, unknown> = {
+    profile: backup.profile,
+    resume: backup.resume,
+    coverLetter: backup.coverLetter,
+    answers: backup.answers,
+    applications,
+    variants,
+    variantLinks,
+    settings,
+    ...(state ? { syncState: state } : {}),
+  };
+  for (const [id, file] of files) items[variantFileKey(id)] = file;
+  // The old metadata names every file there is, so no scan of the whole store is needed.
+  const replaced = local.filter((variant) => !files.has(variant.id)).map((variant) => variantFileKey(variant.id));
+  items[PENDING] = [...await readPending(), ...replaced, ...staged];
+  await browser.storage.local.set(items);
+  await removePending();
   return {
     ok: true,
     counts: {
-      applications: jobs.data.length,
+      applications: jobs.length,
       answers: Array.isArray(backup.answers) ? backup.answers.length : 0,
       variants: restored.length,
-      links: Object.keys(links.data).length,
+      links: Object.entries(checked.links).filter(([appId, link]) => variantLinks[appId] === link).length,
     },
   };
+}
+
+/** Puts the parts back together. `undefined` when one is missing, which a newer restore or a restart causes. */
+async function stagedBackup(keys: string[]): Promise<Backup | undefined> {
+  const stored = await browser.storage.local.get(keys);
+  const parts = keys.map((key) => stored[key] as RestorePart | undefined);
+  if (!parts.length || !parts.every((part) => part !== undefined)) return undefined;
+  const text = parts.map((part) => (part.kind === 'text' ? part.text : '')).join('');
+  const backup = JSON.parse(text) as Backup & Record<string, unknown>;
+  for (const part of parts) {
+    if (part.kind !== 'file') continue;
+    if (typeof part.slot === 'number') (backup.variants as { file: unknown }[])[part.slot]!.file = part.file;
+    else backup[part.slot] = part.file as Resume;
+  }
+  return backup;
+}
+
+export async function handleRestoreMessage(message: RestoreMessage): Promise<RestoreReply | undefined> {
+  const { restoreId } = message;
+  if (message.type === 'restore-part') {
+    await write(async () => {
+      // A new restore discards whatever an abandoned one left behind.
+      if (message.index === 0) await removePending();
+      const key = stageKey(restoreId, message.index);
+      await browser.storage.local.set({ [key]: message.part, [PENDING]: [...await readPending(), key] });
+    });
+    return undefined;
+  }
+  if (message.type === 'restore-abort') {
+    await write(() => removePending(`restore:${restoreId}:`));
+    return undefined;
+  }
+  const reply = await write(async (): Promise<RestoreReply> => {
+    const keys = Array.from({ length: message.parts }, (_, index) => stageKey(restoreId, index));
+    const backup = await stagedBackup(keys);
+    if (!backup) return { ok: false, error: 'The restore was interrupted, so nothing was changed. Try again.' };
+    return commitBackup(backup, keys);
+  });
+  if (reply.ok) kickSync();
+  return reply;
 }
 
 function credentials(rawUrl: string, rawToken: string): Credentials {

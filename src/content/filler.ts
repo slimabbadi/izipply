@@ -83,7 +83,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     }, { confirmUpload: confirm });
     setLastFill(report);
     filledHere = true;
-    if (report.filled) await recordJob(job(), 'filled');
+    // The fill only ever attaches the single saved résumé, never a variant, so none may be assumed.
+    if (report.filled) await recordJob(job(), 'filled', null);
     const profileEmpty = !Object.values(data.profile).some((v) => v?.trim());
     if (profileEmpty) {
       ui.toast('Your profile is empty, so there was nothing to fill.', {
@@ -113,7 +114,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     // Read answers now; the page may navigate away as soon as the submit goes through.
     const answers = settings.learnAnswers ? captureAnswers(document) : [];
     const info = job();
-    const app = await recordJob(info, 'applied');
+    const app = await recordJob(info, 'applied', filledHere ? null : undefined);
     const learned = await learnAnswers(answers, info.company);
     const extra = learned ? ` Saved ${learned} new ${learned === 1 ? 'answer' : 'answers'} for next time.` : '';
     ui.toast(`${manual ? 'Marked' : 'Logged'} as applied: ${app.title || 'this job'} at ${app.company}.${extra}`);
