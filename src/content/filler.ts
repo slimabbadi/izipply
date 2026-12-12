@@ -94,7 +94,10 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     if (notUndone.length) {
       parts.push(`Not undone, check these: ${notUndone.join(', ')}.`);
     }
-    ui.toast(parts.join(' ') || 'Nothing to undo: the page already matches what was there before.');
+    const message = parts.join(' ') || 'Nothing to undo: the page already matches what was there before.';
+    // The list of fields to check exists nowhere else, so it waits for the owner.
+    if (notUndone.length) ui.keep(message);
+    else ui.toast(message);
   }
 
   // A SPA route change drops the undo: the fields it knew belong to the page it was captured on.
@@ -344,12 +347,14 @@ function createUi() {
       .act:focus-visible { outline: 2px solid #5c7cfa; outline-offset: 2px; border-radius: 4px; }
       .acts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
       .acts .act { margin-top: 0; }
+      .toast.stays { max-height: 50vh; overflow-y: auto; }
       .banner { max-width: 340px; background: rgb(245 181 68 / 0.12); border: 1px solid rgb(245 181 68 / 0.35);
         border-radius: 8px; padding: 10px 14px; }
       @media (prefers-reduced-motion: no-preference) { .toast { animation: rise 220ms cubic-bezier(0.16, 1, 0.3, 1); } }
       @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
     </style>
     <div class="stack">
+      <div class="kept"></div>
       <div class="msgs"></div>
       <button class="undo" type="button" hidden>Undo fill</button>
       <div class="fill" role="group" aria-label="Jobfill">
@@ -362,6 +367,8 @@ function createUi() {
     </div>`;
   const fillBox = root.querySelector('.fill')!;
   const msgs = root.querySelector('.msgs')!;
+  // Messages that wait for the owner live apart, so a later toast can't replace them.
+  const kept = root.querySelector('.kept')!;
   const undoBtn = root.querySelector<HTMLButtonElement>('.undo')!;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   // What had focus inside this shadow root, for returning it after a modal dialog.
@@ -387,10 +394,37 @@ function createUi() {
     timers.add(timer);
   }
 
+  function toastElement(text: string, actions: ToastAction[]) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    if (actions.length) {
+      const row = document.createElement('div');
+      row.className = 'acts';
+      for (const action of actions) {
+        const btn = document.createElement('button');
+        btn.className = 'act';
+        btn.type = 'button';
+        btn.textContent = action.label;
+        btn.addEventListener('click', () => {
+          el.remove();
+          action.run();
+        });
+        row.append(btn);
+      }
+      el.append(row);
+    }
+    return el;
+  }
+
   return {
     setEnabled(enabled: boolean) {
       host.hidden = !enabled;
-      if (!enabled) msgs.replaceChildren();
+      if (!enabled) {
+        msgs.replaceChildren();
+        kept.replaceChildren();
+      }
     },
     setButtonVisible(visible: boolean) {
       if (visible) mount();
@@ -420,27 +454,14 @@ function createUi() {
       root.querySelector('.x')!.addEventListener('click', fn);
     },
     toast(text: string, ...actions: ToastAction[]) {
-      const el = document.createElement('div');
-      el.className = 'toast';
-      el.setAttribute('role', 'status');
-      el.textContent = text;
-      if (actions.length) {
-        const row = document.createElement('div');
-        row.className = 'acts';
-        for (const action of actions) {
-          const btn = document.createElement('button');
-          btn.className = 'act';
-          btn.type = 'button';
-          btn.textContent = action.label;
-          btn.addEventListener('click', () => {
-            el.remove();
-            action.run();
-          });
-          row.append(btn);
-        }
-        el.append(row);
-      }
-      show(el, actions.length ? 12_000 : 6_000);
+      show(toastElement(text, actions), actions.length ? 12_000 : 6_000);
+    },
+    /** A message that stays until the owner dismisses it. */
+    keep(text: string) {
+      const el = toastElement(text, [{ label: 'Dismiss', run: () => {} }]);
+      el.classList.add('stays');
+      mount();
+      kept.append(el);
     },
     banner(text: string) {
       const el = document.createElement('div');

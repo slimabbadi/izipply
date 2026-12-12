@@ -68,6 +68,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const cleanup of state.cleanups.splice(0)) cleanup();
   Reflect.deleteProperty(window, 'navigation');
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   shadow = null;
@@ -89,6 +90,38 @@ async function fillOnce() {
   await state.listener?.({ type: 'fill' });
   expect(state.fillPageWithUndo).toHaveBeenCalledOnce();
 }
+
+it('keeps the list of fields that were not undone until it is dismissed', async () => {
+  vi.useFakeTimers();
+  state.restoreUndo.mockReturnValueOnce({ restored: 1, skipped: [], notUndone: ['Resume/CV'] } as never);
+  const root = start();
+  await fillOnce();
+  undoButton(root).click();
+
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  // A later message takes the toast slot, not the list's.
+  await state.listener?.({ type: 'mark-applied' });
+  expect(root.textContent).toContain('Marked as applied');
+  expect(root.textContent).toContain('Not undone, check these: Resume/CV.');
+
+  const dismiss = Array.from(root.querySelectorAll<HTMLButtonElement>('button.act'))
+    .find((button) => button.textContent === 'Dismiss');
+  if (!dismiss) throw new Error('the list offers no Dismiss button');
+  dismiss.click();
+  expect(root.textContent).not.toContain('Not undone');
+});
+
+it('closes a plain undo toast on its usual timer', async () => {
+  vi.useFakeTimers();
+  const root = start();
+  await fillOnce();
+  undoButton(root).click();
+
+  await vi.advanceTimersByTimeAsync(5_999);
+  expect(root.textContent).toContain('Put 1 field back');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(root.textContent).not.toContain('Put 1 field back');
+});
 
 it('clears the undo on a SPA navigation', async () => {
   const root = start();

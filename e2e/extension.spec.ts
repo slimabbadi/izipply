@@ -982,6 +982,8 @@ test('Undo fill never clicks a checkbox, so it cannot submit the application', a
   await expect(page.locator('#first_name')).toHaveValue('');
   await expect(page.locator('#email')).toHaveValue('');
   await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: Which office?.');
+  await clickUi(page, cdp, { name: 'Dismiss' });
+  await expect.poll(() => uiText(cdp)).not.toContain('Not undone');
   await expect(page.locator('[value="berlin"]')).toBeChecked();
   expect(await submits()).toBe(0);
   expect(await statuses()).toEqual(['filled']);
