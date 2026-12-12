@@ -8,7 +8,7 @@
  * the code that sends it is the bug. Test data only: no shipped code imports this file.
  */
 export const SYNC_JOB_KEYS = [
-  'appliedAt', 'company', 'createdAt', 'history', 'id', 'location', 'notes', 'source', 'status', 'title',
+  'appliedAt', 'company', 'createdAt', 'history', 'id', 'location', 'notes', 'postingText', 'source', 'status', 'title',
   'updatedAt', 'url', 'urlKey',
 ];
 export const SYNC_HISTORY_KEYS = ['at', 'status'];

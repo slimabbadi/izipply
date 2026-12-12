@@ -81,7 +81,7 @@ it('sends the extension only the pinned sync keys, whatever columns the jobs tab
   viewer.mockResolvedValue('owner');
   const job = {
     id: 'contract-job', company: 'Acme', title: 'Developer', location: '', url: '', urlKey: '', source: '', status: 'applied',
-    appliedAt: 2, createdAt: 1, updatedAt: 2, notes: '', history: [{ status: 'applied', at: 2 }],
+    appliedAt: 2, createdAt: 1, updatedAt: 2, notes: '', postingText: 'Pasted posting', history: [{ status: 'applied', at: 2 }],
   };
   expect((await send(undefined, { kind: 'upsert', job })).status).toBe(200);
 
@@ -102,6 +102,7 @@ it('gives back every synced value it was sent, through the database', async () =
     id: 'round-trip-job', company: 'Round Trip GmbH', title: 'Platform Engineer', location: 'Hamburg', url,
     urlKey: urlKey(url), source: 'Greenhouse', status: 'offer',
     appliedAt: 1_700_000_100_000, createdAt: 1_700_000_000_000, updatedAt: 1_700_000_300_000, notes: 'Ask about the team',
+    postingText: 'Senior Engineer\n\nWhat you will do.',
     history: [{ status: 'applied', at: 1_700_000_100_000 }, { status: 'offer', at: 1_700_000_200_000 }],
   };
   expect(Object.keys(job).sort()).toEqual(SYNC_JOB_KEYS);
