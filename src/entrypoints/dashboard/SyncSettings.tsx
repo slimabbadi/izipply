@@ -2,6 +2,7 @@ import { launch, logFailure } from '@/lib/tasks';
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { SyncStatus } from '@/lib/sync-status';
+import { sendToExtension } from '@/lib/messaging';
 
 export function SyncSettings() {
   const [status, setStatus] = useState<SyncStatus>();
@@ -12,7 +13,7 @@ export function SyncSettings() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const load = (): Promise<SyncStatus> => browser.runtime.sendMessage({ type: 'sync-status' });
+    const load = () => sendToExtension<SyncStatus>({ type: 'sync-status' });
     load().then((initial) => {
       setStatus(initial);
       setUrl(initial.url);
@@ -31,7 +32,7 @@ export function SyncSettings() {
     setFailed(false);
     setBusy(true);
     try {
-      const result = await browser.runtime.sendMessage({ type, url, token });
+      const result = await sendToExtension<{ ok: boolean; error?: string } | undefined>({ type, url, token });
       if (!result?.ok) {
         setFailed(true);
         setMessage(result?.error ?? 'Sync settings couldn’t be updated. Try again.');

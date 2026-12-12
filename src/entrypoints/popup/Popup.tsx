@@ -1,4 +1,5 @@
 import { launch } from '@/lib/tasks';
+import { sendToTab } from '@/lib/messaging';
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { FillReport, Message, PageInfo } from '@/lib/types';
@@ -28,10 +29,7 @@ async function activeTabId(): Promise<number | undefined> {
 async function send<T>(msg: unknown, frameId?: number): Promise<T | undefined> {
   const tabId = await activeTabId();
   if (tabId == null) return undefined;
-  const reply = frameId == null
-    ? await browser.tabs.sendMessage(tabId, msg)
-    : await browser.tabs.sendMessage(tabId, msg, { frameId });
-  return reply as T | undefined;
+  return sendToTab<T | undefined>(tabId, msg, frameId);
 }
 const sendTop = <T,>(msg: unknown) => send<T>(msg, 0);
 

@@ -448,6 +448,7 @@
   bottom: 24px;
   display: grid;
   justify-items: center;
+  gap: 8px;
   padding: 0 16px;
   pointer-events: none;
   z-index: 5;
@@ -464,6 +465,11 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
   font-size: 13px;
+}
+
+.toast.failed {
+  padding: 12px 16px;
+  color: var(--danger);
 }
 
 .toast button {

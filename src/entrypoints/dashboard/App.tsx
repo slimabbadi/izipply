@@ -34,7 +34,7 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
-    launch('starting sync', () => browser.runtime.sendMessage({ type: 'sync-open' }));
+    launch('starting sync', () => sendToExtension({ type: 'sync-open' }));
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);

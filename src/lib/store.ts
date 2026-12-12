@@ -56,7 +56,7 @@ export const getProfile = () => get('profile');
  * background merges them in its write queue, so two pages saving at once or a backup restore can't drop a field.
  */
 export async function updateProfile(fields: Profile): Promise<void> {
-  await browser.runtime.sendMessage({ type: 'update-profile', fields });
+  await sendToExtension({ type: 'update-profile', fields });
 }
 /** Background only: call it through the write queue (`updateLocalProfile`), never from a page. */
 export const mergeProfile = async (fields: unknown) => set('profile', { ...(await getProfile()), ...cleanProfile(fields) });
@@ -77,7 +77,7 @@ export const saveSettings = (s: Settings) => set('settings', s);
  * while the Settings page or the popup saves a switch keeps both.
  */
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
-  await browser.runtime.sendMessage({ type: 'update-settings', patch });
+  await sendToExtension({ type: 'update-settings', patch });
 }
 
 export async function getAll(): Promise<Shape> {
@@ -99,7 +99,7 @@ export async function getAll(): Promise<Shape> {
 export type Backup = Omit<Shape, 'applications' | 'settings'> & { applications: unknown; settings: unknown };
 
 export async function replaceAll(data: Backup): Promise<void> {
-  const result: { ok: boolean; error?: string } | undefined = await browser.runtime.sendMessage({ type: 'restore-backup', data });
+  const result = await sendToExtension<{ ok: boolean; error?: string } | undefined>({ type: 'restore-backup', data });
   if (!result?.ok) throw new Error(result?.error ?? 'Your backup couldn’t be restored. Try again.');
 }
 
@@ -130,17 +130,17 @@ export type ApplicationEdit =
   | { kind: 'delete'; id: string };
 
 export const recordJob = (job: JobInfo, status: Status): Promise<Application> =>
-  browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'record', job, status } });
+  sendToExtension({ type: 'edit-application', edit: { kind: 'record', job, status } });
 
 export const addApplication = (job: Application): Promise<Application> =>
-  browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'add', job } });
+  sendToExtension({ type: 'edit-application', edit: { kind: 'add', job } });
 
 export async function updateApplication(id: string, patch: Partial<Application>): Promise<void> {
-  await browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'update', id, patch } });
+  await sendToExtension({ type: 'edit-application', edit: { kind: 'update', id, patch } });
 }
 
 export async function deleteApplication(id: string): Promise<void> {
-  await browser.runtime.sendMessage({ type: 'edit-application', edit: { kind: 'delete', id } });
+  await sendToExtension({ type: 'edit-application', edit: { kind: 'delete', id } });
 }
 
 export function editApplications(apps: Application[], edit: ApplicationEdit): {
@@ -216,7 +216,7 @@ export type AnswerEdit =
  * answers changed.
  */
 export const editAnswer = (edit: AnswerEdit): Promise<number> =>
-  browser.runtime.sendMessage({ type: 'edit-answer', edit });
+  sendToExtension({ type: 'edit-answer', edit });
 
 export async function learnAnswers(found: { question: string; answer: string }[], company: string): Promise<number> {
   return found.length ? editAnswer({ kind: 'learn', found, company }) : 0;

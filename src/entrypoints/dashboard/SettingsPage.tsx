@@ -11,18 +11,21 @@ import { SyncSettings } from './SyncSettings';
 
 export function SettingsPage({ data }: { data: StoreData }) {
   const { settings } = data;
-  const [message, setMessage] = useState('');
   const backup = useBackupExport();
+  // One message per section, so a result or a failure shows where the owner acted and leaves the others alone.
+  const [message, setMessage] = useState('');
   const [documentMessage, setDocumentMessage] = useState('');
-  /** Runs an action the owner started. A failure is logged and shown, not dropped. */
-  const attempt = (what: string, work: () => Promise<unknown>) => {
-    setMessage('');
+  const [formsMessage, setFormsMessage] = useState('');
+  /** Runs an action the owner started. A failure is logged and shown in that section, not dropped. */
+  const attempt = (show: (text: string) => void, what: string, work: () => Promise<unknown>) => {
+    show('');
     work().catch((error) => {
       console.error(`Jobfill: could not ${what}:`, error);
-      setMessage(`Couldn’t ${what}. Try again.`);
+      show(`Couldn’t ${what}. Try again.`);
     });
   };
-  const set = (patch: Partial<Settings>) => attempt('save this setting', () => updateSettings(patch));
+  const set = (show: (text: string) => void, patch: Partial<Settings>) =>
+    attempt(show, 'save this setting', () => updateSettings(patch));
   const documents = storedDocuments(data);
 
   async function restore(file: File | undefined) {
@@ -115,7 +118,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
           </p>
         )}
         <label className="check">
-          <input type="checkbox" checked={settings.autoBackup} onChange={(e) => set({ autoBackup: e.target.checked })} />
+          <input type="checkbox" checked={settings.autoBackup} onChange={(e) => set(setMessage, { autoBackup: e.target.checked })} />
           <span>
             Save a backup every week automatically
             <br />
@@ -138,7 +141,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
                 <span className="doc-label">{label}</span>
                 <strong>{file.name}</strong> <span className="muted">({Math.max(1, Math.round(file.size / 1024))} KB)</span>
               </p>
-              <button className="btn" type="button" onClick={() => attempt('download this file', () => download(file, label))}>
+              <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download this file', () => download(file, label))}>
                 Download
               </button>
             </div>
@@ -146,7 +149,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
         )}
         {documents.length > 1 && (
           <div className="actions">
-            <button className="btn" type="button" onClick={() => attempt('download the files', downloadAll)}>
+            <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download the files', downloadAll)}>
               Download all ({documents.length})
             </button>
           </div>
@@ -164,7 +167,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
           <input
             type="checkbox"
             checked={settings.showFloatingButton}
-            onChange={(e) => set({ showFloatingButton: e.target.checked })}
+            onChange={(e) => set(setFormsMessage, { showFloatingButton: e.target.checked })}
           />
           <span>
             Show the Fill application button on application forms
@@ -176,7 +179,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
           <input
             type="checkbox"
             checked={settings.overwriteFilled}
-            onChange={(e) => set({ overwriteFilled: e.target.checked })}
+            onChange={(e) => set(setFormsMessage, { overwriteFilled: e.target.checked })}
           />
           <span>
             Replace answers already in a form
@@ -185,7 +188,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
           </span>
         </label>
         <label className="check">
-          <input type="checkbox" checked={settings.learnAnswers} onChange={(e) => set({ learnAnswers: e.target.checked })} />
+          <input type="checkbox" checked={settings.learnAnswers} onChange={(e) => set(setFormsMessage, { learnAnswers: e.target.checked })} />
           <span>
             Save new answers when I submit an application
             <br />
@@ -200,7 +203,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
               min={0}
               max={200}
               value={settings.dailyGoal}
-              onChange={(e) => set({ dailyGoal: Math.max(0, Number(e.target.value) || 0) })}
+              onChange={(e) => set(setFormsMessage, { dailyGoal: Math.max(0, Number(e.target.value) || 0) })}
             />
           </label>
         </div>
@@ -209,11 +212,16 @@ export function SettingsPage({ data }: { data: StoreData }) {
           <button
             className="btn quiet"
             type="button"
-            onClick={() => attempt('open the shortcuts page', () => browser.tabs.create({ url: 'chrome://extensions/shortcuts' }))}
+            onClick={() => attempt(setFormsMessage, 'open the shortcuts page', () => browser.tabs.create({ url: 'chrome://extensions/shortcuts' }))}
           >
             Change shortcut
           </button>
         </p>
+        {formsMessage && (
+          <p className="form-message" role="alert">
+            {formsMessage}
+          </p>
+        )}
       </section>
     </>
   );

@@ -4,7 +4,7 @@ import { backupFileName, backupJson } from '@/lib/backup';
 import { getApplications, getSettings } from '@/lib/store';
 import type { AnswerEdit, ApplicationEdit, Backup } from '@/lib/store';
 import { isStale } from '@/lib/dates';
-import { ignoreMissingReceiver } from '@/lib/messaging';
+import { ignoreMissingReceiver, onRequest, sendToTab } from '@/lib/messaging';
 import { launch } from '@/lib/tasks';
 import type { Settings } from '@/lib/types';
 import {
@@ -91,18 +91,18 @@ export default defineBackground(() => {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     // A tab with no content script (a browser page, or open since before install) has nothing to fill. A content
     // script that received the request and then failed is a real failure: it is rethrown for launch() to log.
-    if (tab?.id != null) await browser.tabs.sendMessage(tab.id, { type: 'fill' }).catch(ignoreMissingReceiver);
+    if (tab?.id != null) await sendToTab(tab.id, { type: 'fill' }).catch(ignoreMissingReceiver);
   }));
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the promise this listener returns is the reply to the sender
-  browser.runtime.onMessage.addListener((raw: unknown, sender) => {
+  onRequest((raw, sender) => {
     if (!raw || typeof raw !== 'object' || !('type' in raw)) return undefined;
     const msg = raw as BackgroundMessage;
-    if (msg.type === 'open-dashboard') launch('opening the dashboard', () => openDashboard(msg.tab));
+    // The reply tells the page whether the tab opened, so the control that asked can say when it didn't.
+    if (msg.type === 'open-dashboard') return openDashboard(msg.tab).then(() => true);
     // The page's filler asks for the panel only when it is opened; the panel's DOM and
     // styles are a separate content script, so pages that never open it never load them.
     if (msg.type === 'panel-script') {
-      if (sender.tab?.id == null || (sender.frameId ?? 0) !== 0) return false;
+      if (sender.tab?.id == null || (sender.frameId ?? 0) !== 0) return Promise.resolve(false);
       return browser.scripting.executeScript({
         target: { tabId: sender.tab.id, frameIds: [0] },
         files: ['/content-scripts/panel.js'],

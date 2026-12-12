@@ -6,6 +6,7 @@ import { createPanelLoader } from '@/content/panel-loader';
 import { hasLastFillOpener, openLastFill, setLastFill } from '@/content/last-fill';
 import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confirm';
 import { launch } from '@/lib/tasks';
+import { onRequest, sendToExtension } from '@/lib/messaging';
 import { extractJob, looksLikeConfirmation } from '@/lib/job';
 import {
   findApplication,
@@ -36,6 +37,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   let lastSubmitAt = 0;
   let dismissed = false;
   const ui = createUi();
+  /** Rejects when the background couldn't open the tab, so the control that asked can say so. */
+  const openDashboard = (tab?: string) => sendToExtension({ type: 'open-dashboard', tab });
   // The panel lives in the top page only; one per tab, not one per embedded frame. Its
   // script is injected the first time something opens it.
   const panel = isTop
@@ -49,12 +52,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
             overwrite: false,
           }),
         fill: () => fill(),
-        openDashboard: () => {
-          browser.runtime.sendMessage({ type: 'open-dashboard' }).catch((error) => {
-            console.error('Jobfill: could not open the dashboard:', error);
-            ui.toast('Couldn’t open the dashboard. Reload this page and try again.');
-          });
-        },
+        // The panel shows a failure in its own status line, next to the button.
+        openDashboard: () => openDashboard(),
       })
     : null;
 
@@ -89,12 +88,21 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     }, { confirmUpload: confirm });
     setLastFill(report);
     filledHere = true;
-    if (report.filled) await recordJob(job(), 'filled');
+    // The fields are filled whether or not the job can be tracked, so the two are reported separately.
+    let untracked = '';
+    if (report.filled) {
+      try {
+        await recordJob(job(), 'filled');
+      } catch (error) {
+        console.error('Jobfill: could not track the filled job:', error);
+        untracked = ' Couldn’t add this job to your tracker.';
+      }
+    }
     const profileEmpty = !Object.values(data.profile).some((v) => v?.trim());
     if (profileEmpty) {
-      ui.toast('Your profile is empty, so there was nothing to fill.', {
+      ui.toast(`Your profile is empty, so there was nothing to fill.${untracked}`, {
         label: 'Add your details',
-        run: () => browser.runtime.sendMessage({ type: 'open-dashboard', tab: 'profile' }),
+        run: () => openDashboard('profile'),
       });
     } else {
       const attention = report.needsYou ? ` ${report.needsYou} required ${report.needsYou === 1 ? 'field needs' : 'fields need'} you, outlined in amber.` : '';
@@ -102,7 +110,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       const review = hasLastFillOpener()
         ? [{ label: 'Review last fill', run: () => { if (!openLastFill()) return panel?.open(); } }]
         : [];
-      ui.toast(`Filled ${report.filled} ${report.filled === 1 ? 'field' : 'fields'}.${attention} Check them, then submit.`,
+      ui.toast(`Filled ${report.filled} ${report.filled === 1 ? 'field' : 'fields'}.${attention} Check them, then submit.${untracked}`,
         ...review,
         { label: 'Mark as applied', run: () => submitted(true) },
       );
@@ -120,8 +128,15 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     const answers = settings.learnAnswers ? captureAnswers(document) : [];
     const info = job();
     const app = await recordJob(info, 'applied');
-    const learned = await learnAnswers(answers, info.company);
-    const extra = learned ? ` Saved ${learned} new ${learned === 1 ? 'answer' : 'answers'} for next time.` : '';
+    // The job is logged by now: a failure to save answers must not say otherwise.
+    let extra = '';
+    try {
+      const learned = await learnAnswers(answers, info.company);
+      if (learned) extra = ` Saved ${learned} new ${learned === 1 ? 'answer' : 'answers'} for next time.`;
+    } catch (error) {
+      console.error('Jobfill: could not save the new answers:', error);
+      extra = ' Couldn’t save your new answers.';
+    }
     ui.toast(`${manual ? 'Marked' : 'Logged'} as applied: ${app.title || 'this job'} at ${app.company}.${extra}`);
   }
 
@@ -217,8 +232,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   launch('checking for a confirmation', checkConfirmation);
   launch('checking for an earlier application', warnIfApplied);
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the promise this listener returns is the reply to the sender
-  browser.runtime.onMessage.addListener((raw: unknown) => {
+  onRequest((raw) => {
     const msg = raw as Message;
     switch (msg.type) {
       case 'fill':

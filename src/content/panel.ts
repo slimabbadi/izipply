@@ -19,7 +19,7 @@ export interface PanelDeps {
   /** Describe the fields on the page with the latest saved data */
   describe: (data: Awaited<ReturnType<typeof getAll>>) => FieldRow[];
   fill: () => Promise<FillReport>;
-  openDashboard: () => void;
+  openDashboard: () => Promise<unknown>;
 }
 
 const SECTIONS: { status: RowStatus; title: string; note: string }[] = [
@@ -391,7 +391,7 @@ export function createPanel(deps: PanelDeps) {
     };
     fillBtn.addEventListener('click', () => launch('filling from the panel', fillFromPanel));
     const dash = h('button', { type: 'button', class: 'btn' }, 'Dashboard');
-    dash.addEventListener('click', deps.openDashboard);
+    dash.addEventListener('click', () => attempt('open the dashboard', deps.openDashboard));
 
     const waiting = count('confirm');
     const summary = rows.length

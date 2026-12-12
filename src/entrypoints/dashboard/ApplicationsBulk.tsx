@@ -15,6 +15,8 @@ const SHOWN_FOR = 10_000;
  */
 export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; picks: Selection; total: number }) {
   const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
+  // Separate from the notice, so a failed change can't take away the Undo of the one before it.
+  const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -23,16 +25,23 @@ export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; 
     return () => clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (!failure) return;
+    const timer = setTimeout(() => setFailure(''), SHOWN_FOR);
+    return () => clearTimeout(timer);
+  }, [failure]);
+
   const picked = apps.filter((a) => picks.has(a.id));
 
   async function run(task: () => Promise<void>) {
     setBusy(true);
+    setFailure('');
     try {
       await task();
     } catch (error) {
       // A partial run leaves some jobs changed; the list shows which, so only say the batch stopped.
       console.error('Jobfill: bulk change failed:', error);
-      setNotice({ text: 'Couldn’t finish that change. Some jobs may not have been updated. Try again.' });
+      setFailure('Couldn’t finish that change. Some jobs may not have been updated. Try again.');
     } finally {
       setBusy(false);
     }
@@ -81,6 +90,7 @@ export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; 
         </SelectionBar>
       )}
       <div role="status" className="toast-area">
+        {failure && <div className="toast failed">{failure}</div>}
         {notice && (
           <div className="toast">
             {notice.text}
