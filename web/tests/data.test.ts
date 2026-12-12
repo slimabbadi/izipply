@@ -25,6 +25,7 @@ import { exportJobs, exportJson } from '@/lib/export';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import { readFollowUpTemplates, importFollowUpTemplates, saveFollowUpTemplates, storedFollowUpTemplates } from '@/lib/template-store';
 import { DEFAULT_FOLLOW_UP_TEMPLATES } from '@/lib/templates';
+import { calendarDay } from '@shared/calendar-day';
 import type { Application } from '@shared/types';
 
 const queries: string[] = [];
@@ -349,7 +350,7 @@ describe('jobs', () => {
   it('lists one job’s prep notes newest first with one narrow query', async () => {
     const id = await add('Acme');
     const other = await add('Other');
-    const at = (day: string) => new Date(`${day}T09:00:00Z`);
+    const at = calendarDay;
     await db.insert(schema.jobPrepNotes).values([
       { jobId: id, notes: 'Oldest', questions: '', createdAt: at('2026-12-01'), updatedAt: at('2026-12-01') },
       { jobId: id, notes: 'Newest', questions: 'One question', createdAt: at('2026-12-03'), updatedAt: at('2026-12-03') },
@@ -1790,8 +1791,9 @@ describe('saved posting text and contacts', () => {
     expect(await importJobs(db, backupJobs.parse(exported))).toEqual({ added: 0, skipped: 1, filled: 0 });
     expect(await words(id)).toEqual(before);
 
-    // And onto a server that has never seen the job.
+    // Reset the isolated fixture to simulate restoring onto a server that has never seen the job.
     await db.delete(schema.statusEvents);
+    // eslint-disable-next-line jobfill/no-job-hard-delete -- test fixture reset before a full restore
     await db.delete(schema.jobs);
     expect(await importJobs(db, backupJobs.parse(exported))).toEqual({ added: 1, skipped: 0, filled: 0 });
     expect(await importJobs(db, backupJobs.parse(exported))).toEqual({ added: 0, skipped: 1, filled: 0 });

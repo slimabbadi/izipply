@@ -9,6 +9,7 @@ import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { TEMPLATE_LABEL, TEMPLATE_LANGUAGES, fillTemplate, templateText } from '@/lib/templates';
 import type { FollowUpTemplate, FollowUpTemplates, TemplateLanguage } from '@/lib/templates';
 import { timedEnd } from '@/lib/zone';
+import { launch } from '@shared/tasks';
 import styles from './interview-prep.module.css';
 
 /** One interview on the job's schedule, with the words the page already knows. */
@@ -490,7 +491,7 @@ function FollowUpMessage({ templates, values }: { templates: FollowUpTemplates; 
       <div className={styles.formFoot}>
         {copied && <p role="status" className={styles.saved}>Copied.</p>}
         {copyProblem && <p role="alert" className="problem">Couldn’t copy. Select the text and copy it yourself.</p>}
-        <button type="button" className="btn" disabled={!language || !templateText(draft)} onClick={copy}>Copy message</button>
+        <button type="button" className="btn" disabled={!language || !templateText(draft)} onClick={() => launch('copying the follow-up message', copy)}>Copy message</button>
       </div>
     </div>
   );

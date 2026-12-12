@@ -1,3 +1,5 @@
+import { calendarDay } from '@shared/calendar-day';
+
 /**
  * Wall clock and instant, without a database or the owner's environment. The job page and the
  * `.ics` builder both need "14:30 in Europe/Berlin" as a real moment, in the browser too, so this
@@ -31,7 +33,9 @@ export function dayTimeIn(at: Date, zone: string): { day: string; time: string }
 /** Minutes east of UTC at one moment, as that zone sees it. */
 export function zoneOffsetMinutes(at: Date, zone: string): number {
   const { day, time, second } = wallParts(at, zone);
-  return Math.round((Date.parse(`${day}T${time}:${second}Z`) - at.getTime()) / 60_000);
+  const [hour, minute] = time.split(':').map(Number);
+  const wall = calendarDay(day).setUTCHours(hour, minute, Number(second));
+  return Math.round((wall - at.getTime()) / 60_000);
 }
 
 /**
@@ -53,7 +57,7 @@ export function zonedMoment(day: string, time: string, zone: string): Date | nul
 
 /** A calendar day plus n days, counted in UTC so no time zone can shift it. */
 export function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  return new Date(calendarDay(day).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 }
 
 /**
