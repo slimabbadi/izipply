@@ -622,6 +622,29 @@ test('a job shows its location and last activity, and copying its posting URL co
   await expect(drawer.getByRole('button', { name: 'Copied' })).toBeVisible();
 });
 
+test('the withdrawn fold keeps its columns aligned with the rows above', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await addJob(dashboard, { company: 'Activeco', title: 'Frontend Engineer' });
+  await addJob(dashboard, { company: 'Withdrawnco', title: 'Data Engineer' });
+  await dashboard.getByRole('button', { name: 'List' }).click();
+  await dashboard.getByLabel('Status for Withdrawnco').selectOption('withdrawn');
+
+  const toggle = dashboard.getByRole('button', { name: /Withdrawn \(1\)/ });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  const cells = async (row: string) => dashboard.getByRole('row', { name: new RegExp(row) }).locator('td');
+  const active = await cells('Activeco');
+  const folded = await cells('Withdrawnco');
+  // Same table, so each column starts at the same x in both sections.
+  for (const column of [1, 2, 4, 5, 6, 7, 8]) {
+    const [a, b] = await Promise.all([active.nth(column).boundingBox(), folded.nth(column).boundingBox()]);
+    expect(Math.abs((a?.x ?? 0) - (b?.x ?? 0))).toBeLessThan(1);
+  }
+});
+
 test('Export CSV downloads exactly the filtered applications and names the active filter', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
@@ -861,4 +884,107 @@ test('an ambiguous upload stays empty until Attach, and Skip leaves it empty wit
   expect(await uploadedNames(page)).toEqual([]);
   expect(await submitted()).toBe(false);
   expect(page.url()).toBe(url);
+});
+
+test('the dashboard switches sections with Alt+Shift+Digit and keeps focus visible', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#applications`);
+  await expect(dashboard.getByRole('heading', { level: 1, name: 'Applications' })).toBeVisible();
+
+  await dashboard.keyboard.press('Alt+Shift+Digit2');
+
+  await expect(dashboard.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
+  expect(new URL(dashboard.url()).hash).toBe('#profile');
+  const profileLink = dashboard.getByRole('link', { name: /Profile/ });
+  await expect(profileLink).toBeFocused();
+  // The shared :focus-visible ring stays visible for keyboard users.
+  await expect.poll(() => profileLink.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+
+  // Plain Alt+digit is the browser's own tab switch and must not move sections.
+  await dashboard.keyboard.press('Alt+Digit3');
+  await expect(dashboard.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
+
+  await dashboard.keyboard.press('Alt+Shift+Digit5');
+  await expect(dashboard.getByRole('heading', { level: 1, name: 'Backup and settings' })).toBeVisible();
+});
+
+test('Undo fill restores the fields the fill changed and keeps a later hand edit', async ({ context, extensionId }) => {
+  const page = await openForm(context, extensionId, applicationForm, { profile, answers: [savedAnswer], resume });
+  const cdp = await context.newCDPSession(page);
+  await openPanel(context, extensionId, page);
+
+  await clickUi(page, cdp, { name: 'Fill empty fields' });
+  await expect(page.locator('#first_name')).toHaveValue('Ada');
+  await expect(page.locator('#email')).toHaveValue('ada@example.com');
+  await expect(page.locator('#heard')).toHaveValue('LinkedIn');
+  await expect.poll(() => page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).length)).toBe(1);
+
+  // The panel covers the floating Undo button; close it first.
+  await clickUi(page, cdp, { name: 'Close panel' });
+
+  // An edit made after the fill is the owner's; Undo must leave it alone.
+  await page.locator('#first_name').fill('Ada L.');
+
+  await clickUi(page, cdp, { name: 'Undo fill' });
+
+  await expect(page.locator('#last_name')).toHaveValue('');
+  await expect(page.locator('#email')).toHaveValue('');
+  await expect(page.locator('#heard')).toHaveValue('');
+  await expect(page.locator('#first_name')).toHaveValue('Ada L.');
+  // Undo never empties a file input; it names it instead.
+  await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: First name, Resume/CV.');
+  expect(await page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).length)).toBe(1);
+});
+
+/** Unticking the first office submits the application, as a page's own label handler can. */
+const submitOnUntickForm = `<!doctype html>
+<html lang="en"><body>
+<form id="application">
+  <div><label for="first_name">First name</label><input id="first_name" autocomplete="given-name"></div>
+  <div><label for="email">Email address</label><input id="email" type="email" autocomplete="email"></div>
+  <fieldset><legend>Which office?</legend>
+    <label id="berlin"><input type="checkbox" name="office" value="berlin"> Berlin</label>
+    <label><input type="checkbox" name="office" value="hamburg"> Hamburg</label>
+  </fieldset>
+  <div><label for="resume">Resume/CV</label><input id="resume" type="file"></div>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  window.__submits = 0;
+  const form = document.querySelector('#application');
+  const box = form.querySelector('[value="berlin"]');
+  form.addEventListener('submit', (event) => { event.preventDefault(); window.__submits++; });
+  document.querySelector('#berlin').addEventListener('click', () => { if (!box.checked) form.requestSubmit(); });
+</script>
+</body></html>`;
+
+test('Undo fill never clicks a checkbox, so it cannot submit the application', async ({ context, extensionId }) => {
+  const page = await openForm(context, extensionId, submitOnUntickForm, {
+    profile, answers: [{ id: 'office', question: 'Which office?', answer: 'Berlin', updatedAt: 0 }],
+  });
+  const cdp = await context.newCDPSession(page);
+  const worker = await extensionWorker(context, extensionId);
+  const tabId = await extensionTabId(context, extensionId, page);
+  const statuses = () => worker.evaluate(async () => {
+    const { applications } = await chrome.storage.local.get('applications');
+    return ((applications ?? []) as { status: string }[]).map((job) => job.status);
+  });
+  const submits = () => page.evaluate(() => (window as unknown as { __submits: number }).__submits);
+
+  await worker.evaluate(async (id) => { await chrome.tabs.sendMessage(id, { type: 'fill' }); }, tabId);
+  await expect(page.locator('#first_name')).toHaveValue('Ada');
+  await expect(page.locator('[value="berlin"]')).toBeChecked();
+  await expect.poll(statuses).toEqual(['filled']);
+  expect(await submits()).toBe(0);
+
+  await clickUi(page, cdp, { name: 'Undo fill' });
+
+  await expect(page.locator('#first_name')).toHaveValue('');
+  await expect(page.locator('#email')).toHaveValue('');
+  await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: Which office?.');
+  await clickUi(page, cdp, { name: 'Dismiss' });
+  await expect.poll(() => uiText(cdp)).not.toContain('Not undone');
+  await expect(page.locator('[value="berlin"]')).toBeChecked();
+  expect(await submits()).toBe(0);
+  expect(await statuses()).toEqual(['filled']);
 });

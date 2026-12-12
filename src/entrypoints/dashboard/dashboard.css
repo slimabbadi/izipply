@@ -191,6 +191,39 @@
   margin-top: 16px;
 }
 
+/* Withdrawn jobs fold into the same table, so their columns stay aligned with the rows above. */
+.fold-row td {
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.fold-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+  font: 500 13px/1.4 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fold-toggle:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.fold-toggle .icon {
+  transition: transform 120ms;
+}
+
+.fold-toggle[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
 .list-toolbar .btn.primary { margin-inline-start: auto; }
 
 /* The view switch, export and add-job sit together at the end of the toolbar instead of
@@ -675,6 +708,15 @@ body:has(.bulk-bar) .toast-area {
 
 .save-status {
   min-height: 1.5em;
+}
+
+/* The non-sensitive fields still blank on the profile, in two columns where room allows. */
+.gaps {
+  margin: 0;
+  padding-left: 18px;
+  columns: 2;
+  column-gap: 24px;
+  color: var(--text-2);
 }
 
 .actions {
