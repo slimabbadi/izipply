@@ -1,5 +1,7 @@
+import { browser } from 'wxt/browser';
 import { FIELD_BY_KEY, formatDate } from '@/lib/fields';
 import type { FieldRow, RowStatus } from '@/lib/fill';
+import { buildFormReport } from '@/lib/report';
 import { editAnswer, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
 import type { FillReport, Resume } from '@/lib/types';
 import { copyText } from './copy-text';
@@ -245,6 +247,23 @@ export function createPanel(deps: PanelDeps) {
     flash(which === 'resume' ? 'Resume saved' : 'Cover letter saved');
   }
 
+  /**
+   * The opt-in report for a page Jobfill can't read, shown in full. It never contains a field value
+   * or anything typed. Nothing can send it in this build.
+   */
+  function reportSection(): HTMLElement | null {
+    const report = buildFormReport(document, browser.runtime.getManifest().version);
+    if (!report.formControls) return null;
+    return h(
+      'section',
+      { class: 'report', 'aria-labelledby': 'jobfill-report' },
+      h('h3', { id: 'jobfill-report' }, 'Report preview'),
+      h('p', {}, 'Jobfill found no fields it recognises on this page. Sending reports isn’t available yet, so nothing leaves this browser.'),
+      h('p', {}, 'A report would contain exactly this, and never what you typed:'),
+      h('pre', {}, JSON.stringify(report, null, 2)),
+    );
+  }
+
   function editor(row: FieldRow, profile: Record<string, string>): HTMLElement {
     const label = `Your answer for ${row.question}`;
 
@@ -397,14 +416,18 @@ export function createPanel(deps: PanelDeps) {
     if (summary) body.append(summary);
     if (report) body.append(lastFillSection(report));
     if (!rows.length) {
-      body.append(
-        h(
-          'div',
-          { class: 'empty' },
-          h('p', {}, h('strong', {}, 'No form fields on this page.')),
-          h('p', { class: 'muted' }, 'Open a job application and its fields are listed here, with what Jobfill can fill and what’s missing.'),
-        ),
+      const empty = h(
+        'div',
+        { class: 'empty' },
+        h('p', {}, h('strong', {}, 'No form fields on this page.')),
+        h('p', { class: 'muted' }, 'Open a job application and its fields are listed here, with what Jobfill can fill and what’s missing.'),
       );
+      // Reporting is opt-in and off by default; when on, the payload is previewed.
+      if (data.settings.reportUnsupportedForms) {
+        const report = reportSection();
+        if (report) empty.append(report);
+      }
+      body.append(empty);
     } else {
       for (const section of SECTIONS) {
         const list = rows.filter((r) => r.status === section.status);

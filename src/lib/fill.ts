@@ -253,7 +253,11 @@ export function collectTargets(doc: Document, opts: EngineOptions = {}): Target[
         // Styled radios hide the real input; what matters is whether its label shows.
         const shown = !!flow || visible(el) || Array.from(el.labels ?? []).some(visible) || (el.parentElement && visible(el.parentElement));
         if (!shown) continue;
-        const key = (type === 'radio' && field) || `${type}:${el.name || el.closest('fieldset, [role="radiogroup"], [role="group"]')?.id || Math.random()}`;
+        // Two forms can each own a "role" radio; the form owner and name keep them apart.
+        const form = el.form ? Array.from(el.ownerDocument.forms).indexOf(el.form) : -1;
+        const groupName = el.name || el.closest('fieldset, [role="radiogroup"], [role="group"]')?.id
+          || String(Array.from(el.ownerDocument.querySelectorAll('input, select, textarea')).indexOf(el));
+        const key = (type === 'radio' && field) || `${type}:${form}:${groupName}`;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(el);
         continue;
@@ -406,6 +410,13 @@ export function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value
   focusEvents(el, 'blur');
 }
 
+/** Select an option the way the fill does, so Undo reaches the page through the same events. */
+function setSelectValue(select: HTMLSelectElement, value: string) {
+  select.value = value;
+  fire(select, 'input');
+  fire(select, 'change');
+}
+
 /** Input types that take free text, where typing key by key is safe. Date and number pickers aren't. */
 const TYPEABLE = new Set(['text', 'email', 'tel', 'url', '']);
 
@@ -524,6 +535,57 @@ function comboboxValue(el: HTMLElement): string {
     if (single?.textContent?.trim()) return single.textContent.trim();
   }
   return (el as HTMLInputElement).value?.trim() ?? '';
+}
+
+/** A value control the fill wrote, with the page's value at the moment it wrote. */
+export interface UndoWrite {
+  el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+  label: string;
+  before: string;
+  after: string;
+}
+
+/** What one fill wrote: value controls it can put back, and controls Undo will not touch. */
+export interface FillUndo {
+  writes: UndoWrite[];
+  /** Checkables, custom widgets, date parts and files the fill wrote; shown as "Not undone, check these". */
+  notUndone: string[];
+}
+
+export interface RestoreUndoResult {
+  restored: number;
+  skipped: string[];
+  notUndone: string[];
+}
+
+/**
+ * Put back the value controls this fill wrote. Only a control that is still connected and still
+ * holds exactly what the fill put there is restored; anything the owner touched is skipped.
+ * Checkables and custom widgets are never driven from here: touching them could submit a form.
+ */
+export function restoreUndo(undo: FillUndo): RestoreUndoResult {
+  let restored = 0;
+  const skipped: string[] = [];
+  for (const write of undo.writes) {
+    const { el } = write;
+    if (!el.isConnected || el.value !== write.after) {
+      skipped.push(write.label);
+      continue;
+    }
+    if (el instanceof HTMLSelectElement) {
+      // An option the page replaced since the fill cannot be put back.
+      if (!Array.from(el.options).some((option) => option.value === write.before)) {
+        skipped.push(write.label);
+        continue;
+      }
+      setSelectValue(el, write.before);
+    } else {
+      setNativeValue(el, write.before);
+    }
+    if (el.value === write.before) restored++;
+    else skipped.push(write.label);
+  }
+  return { restored, skipped, notUndone: [...undo.notUndone] };
 }
 
 const FILLED_STYLE = '2px solid #2F9461';
@@ -680,9 +742,7 @@ function fillSync(t: Target, r: Resolved, overwrite: boolean, flow: Flow | null,
       const labels = options.map((o) => flow && o.disabled ? '' : o.text);
       const index = flow ? flow.option(t, r, country, labels) : chooseOption(labels, r.value, r.matcher);
       if (index < 0) return false;
-      select.value = options[index]!.value;
-      fire(select, 'input');
-      fire(select, 'change');
+      setSelectValue(select, options[index]!.value);
       return true;
     }
     case 'radio':
@@ -717,7 +777,12 @@ function failReason(t: Target): string {
  * The report lists labels and sources for the panel's transient "Last fill" summary;
  * it never carries the values themselves.
  */
-export async function fillPage(doc: Document, data: FillData, opts: EngineOptions = {}): Promise<FillReport> {
+export function fillPage(doc: Document, data: FillData, opts: EngineOptions = {}): Promise<FillReport> {
+  return fillPageWithUndo(doc, data, opts).then(({ report }) => report);
+}
+
+/** As fillPage, plus the write-time records Undo uses. */
+export async function fillPageWithUndo(doc: Document, data: FillData, opts: EngineOptions = {}): Promise<{ report: FillReport; undo: FillUndo }> {
   let page = analyse(doc, opts);
   const flow = flowFor(doc);
   const visible = opts.isVisible ?? defaultIsVisible;
@@ -730,6 +795,9 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
   const comboboxes: [Target, Resolved][] = [];
   const results: { target: Target; field: FillFieldResult }[] = [];
   const noted = new Set<HTMLElement>();
+  // One record per control, so a second write keeps the value the page had before the first.
+  const writes = new Map<Element, UndoWrite>();
+  const notUndone = new Set<string>();
 
   function note(t: Target, outcome: FillOutcome, source: FillSource, reason?: string) {
     if (!active(t) || noted.has(t.el)) return;
@@ -759,13 +827,47 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
     mark(t, FILLED_STYLE);
   }
 
+  /**
+   * Call just before writing a control, then call the result with whether the write worked. A text
+   * box or single select keeps its value for Undo; anything else the write touched is only named.
+   */
+  function beforeWrite(t: Target): (ok: boolean) => void {
+    const el = t.el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    if ((t.kind === 'text' || t.kind === 'select') && !(el instanceof HTMLSelectElement && el.multiple)) {
+      const before = el.value;
+      return () => {
+        const after = el.value;
+        // A rejected write can still have changed the box, so the value decides, not `ok`. A write that
+        // changed nothing must not claim a value someone else put there since the last one.
+        if (after === before) return;
+        const earlier = writes.get(el);
+        if (earlier) earlier.after = after;
+        else writes.set(el, { el, label: labelOf(t), before, after });
+      };
+    }
+    const shown = () => t.kind === 'dateParts'
+      ? Array.from(t.el.querySelectorAll('input'), (part) => part.value).join('/')
+      : currentValue(t);
+    const before = shown();
+    // A widget the page re-rendered reads as unchanged, so a successful write is always named.
+    return (ok) => { if (ok || shown() !== before) notUndone.add(labelOf(t)); };
+  }
+
   const savedCountry = profileValue(data.profile, 'country');
-  const fillNative = (t: Target, r: Resolved) => fillSync(t, r, data.overwrite, flow, savedCountry);
-  function fillChoice(t: Target, r: Resolved) {
+  function fillNative(t: Target, r: Resolved): boolean {
+    const written = beforeWrite(t);
+    const ok = fillSync(t, r, data.overwrite, flow, savedCountry);
+    written(ok);
+    return ok;
+  }
+  async function fillChoice(t: Target, r: Resolved): Promise<boolean> {
     if (t.kind === 'select') return fillNative(t, r);
-    return flow
+    const written = beforeWrite(t);
+    const ok = await (flow
       ? flow.choose(t, r, savedCountry, timeoutMs, visible)
-      : fillCombobox(t, r, timeoutMs, visible);
+      : fillCombobox(t, r, timeoutMs, visible));
+    written(ok);
+    return ok;
   }
 
   const prep = flow && await flow.prepare(page, { analyse: () => analyse(doc, opts), record, choose: fillChoice }, data);
@@ -800,15 +902,18 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
           continue;
         }
       }
+      const written = beforeWrite(t);
       try {
         const dt = new DataTransfer();
         dt.items.add(dataUrlToFile(file.dataUrl, file.name, file.type));
         (t.el as HTMLInputElement).files = dt.files;
         fire(t.el, 'input');
         fire(t.el, 'change');
+        written(true);
         record(t, true, source);
       } catch {
         // DataTransfer is missing in some older engines; leave the upload to the user.
+        written(false);
         record(t, false, source);
       }
       continue;
@@ -845,7 +950,11 @@ export async function fillPage(doc: Document, data: FillData, opts: EngineOption
     mark(t, ATTENTION_STYLE);
   }
   results.sort((a, b) => byPagePosition(a.target, b.target));
-  return { filled, needsYou, fields: results.map((r) => r.field) };
+  const undo: FillUndo = {
+    writes: [...writes.values()].filter((write) => write.after !== write.before),
+    notUndone: [...notUndone],
+  };
+  return { report: { filled, needsYou, fields: results.map((r) => r.field) }, undo };
 }
 
 export type RowStatus = 'missing' | 'unknown' | 'ready' | 'confirm' | 'onPage';
