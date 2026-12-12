@@ -18,19 +18,20 @@ async function download(page: Page, link: string) {
 
 const APPLIED = Date.UTC(2026, 10, 3, 9);
 const ADDED = Date.UTC(2026, 10, 1, 9);
-const kept = {
-  id: 'export-kept', company: 'Müller & Söhne, GmbH', title: '=Engineer', location: 'Köln', url: 'https://jobs.example.com/export-kept',
-  urlKey: 'jobs.example.com/export-kept', source: 'e2e', status: 'interviewing', notes: 'Said "hi", then\nwaited',
-  appliedAt: APPLIED, createdAt: ADDED, updatedAt: APPLIED + 1000,
-  history: [{ status: 'applied', at: APPLIED }, { status: 'interviewing', at: APPLIED + 1000 }],
-};
-// Its own URL: the server merges jobs that share one, and deleting the merged job would delete `kept`.
-const removed = {
-  ...kept, id: 'export-removed', company: 'Removedco', url: 'https://jobs.example.com/export-removed',
-  urlKey: 'jobs.example.com/export-removed', history: [{ status: 'applied', at: APPLIED }],
-};
-
 test('Settings downloads the owner’s jobs as JSON and CSV, without deleted jobs or other data', async ({ page }) => {
+  const keptId = `export-kept-${crypto.randomUUID()}`;
+  const removedId = `export-removed-${crypto.randomUUID()}`;
+  const kept = {
+    id: keptId, company: 'Müller & Söhne, GmbH', title: '=Engineer', location: 'Köln',
+    url: `https://jobs.example.com/${keptId}`, urlKey: `jobs.example.com/${keptId}`,
+    source: 'e2e', status: 'interviewing', notes: 'Said "hi", then\nwaited',
+    appliedAt: APPLIED, createdAt: ADDED, updatedAt: APPLIED + 1000,
+    history: [{ status: 'applied', at: APPLIED }, { status: 'interviewing', at: APPLIED + 1000 }],
+  };
+  const removed = {
+    ...kept, id: removedId, company: 'Removedco', url: `https://jobs.example.com/${removedId}`,
+    urlKey: `jobs.example.com/${removedId}`, history: [{ status: 'applied', at: APPLIED }],
+  };
   await push({ kind: 'upsert', job: kept });
   await push({ kind: 'upsert', job: removed });
   await push({ kind: 'delete', id: removed.id, updatedAt: Date.now() + 60_000 });
@@ -46,7 +47,7 @@ test('Settings downloads the owner’s jobs as JSON and CSV, without deleted job
     expect(new Date(data.exportedAt).toISOString()).toBe(data.exportedAt);
     const jobs = data.applications as { id: string; company: string }[];
     // Other tests share this database, so look only at the jobs this one made.
-    expect(jobs.find((job) => job.id === kept.id)).toEqual({ ...kept, postingText: '' });
+    expect(jobs.find((job) => job.id === kept.id)).toEqual(kept);
     expect(jobs.map((job) => job.id)).not.toContain(removed.id);
     expect(json.text).not.toContain('Removedco');
 
@@ -55,7 +56,7 @@ test('Settings downloads the owner’s jobs as JSON and CSV, without deleted job
     expect(csv.text.startsWith('﻿Company,Title,Location,Status,Applied,Added,Source,URL,Notes\r\n')).toBe(true);
     // Umlauts survive, a leading = is neutralised, and commas, quotes and line breaks are quoted.
     expect(csv.text).toContain(
-      `"Müller & Söhne, GmbH",'=Engineer,Köln,Interviewing,2026-11-03,2026-11-01,e2e,https://jobs.example.com/export-kept,"Said ""hi"", then\nwaited"`,
+      `"Müller & Söhne, GmbH",'=Engineer,Köln,Interviewing,2026-11-03,2026-11-01,e2e,${kept.url},"Said ""hi"", then\nwaited"`,
     );
     expect(csv.text).not.toContain('Removedco');
   } finally {
