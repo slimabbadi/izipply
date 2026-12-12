@@ -795,7 +795,8 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
   const comboboxes: [Target, Resolved][] = [];
   const results: { target: Target; field: FillFieldResult }[] = [];
   const noted = new Set<HTMLElement>();
-  const undo: FillUndo = { writes: [], notUndone: [] };
+  // One record per control, so a second write keeps the value the page had before the first.
+  const writes = new Map<Element, UndoWrite>();
   const notUndone = new Set<string>();
 
   function note(t: Target, outcome: FillOutcome, source: FillSource, reason?: string) {
@@ -836,8 +837,12 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
       const before = el.value;
       return () => {
         const after = el.value;
-        // A rejected write can still have changed the box, so the value decides, not `ok`.
-        if (after !== before) undo.writes.push({ el, label: labelOf(t), before, after });
+        // A rejected write can still have changed the box, so the value decides, not `ok`. A write that
+        // changed nothing must not claim a value someone else put there since the last one.
+        if (after === before) return;
+        const earlier = writes.get(el);
+        if (earlier) earlier.after = after;
+        else writes.set(el, { el, label: labelOf(t), before, after });
       };
     }
     const shown = () => t.kind === 'dateParts'
@@ -945,7 +950,10 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
     mark(t, ATTENTION_STYLE);
   }
   results.sort((a, b) => byPagePosition(a.target, b.target));
-  undo.notUndone = [...notUndone];
+  const undo: FillUndo = {
+    writes: [...writes.values()].filter((write) => write.after !== write.before),
+    notUndone: [...notUndone],
+  };
   return { report: { filled, needsYou, fields: results.map((r) => r.field) }, undo };
 }
 

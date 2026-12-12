@@ -549,6 +549,56 @@ describe('Workday application wizard', () => {
     expect($<HTMLSelectElement>('#country').value).toBe('');
   });
 
+  /** Writes the country in the flow's prepare step and leaves it to the main pass to write it again. */
+  async function fillCountryTwice(first: string, { selected = '', between = () => {} }: { selected?: string; between?: () => void } = {}) {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = `
+      <main data-automation-id="applyFlowPage">
+        <ol data-automation-id="progressBar"><li>My Information</li></ol>
+        <select id="country" aria-label="Country">
+          <option value="">Select One</option><option value="DE">Germany</option><option value="FR">France</option><option value="ES">Spain</option>
+        </select>
+      </main>`;
+    $<HTMLSelectElement>('#country').value = selected;
+    useFlow({
+      ...workdayFlow,
+      prepare: async (page, run) => {
+        const country = page.targets[0]!;
+        run.record(country, await run.choose(country, { key: 'country', value: first }));
+        between();
+        return { page, skip: () => false, adjust: () => true };
+      },
+    });
+    try {
+      return await fillPageWithUndo(document, { profile: { country: 'Germany' }, answers: [], overwrite: true }, workdayOpts);
+    } finally {
+      useFlow(workdayFlow);
+    }
+  }
+
+  it('restores the original value of a control the fill wrote twice', async () => {
+    const { undo } = await fillCountryTwice('France');
+    expect($<HTMLSelectElement>('#country').value).toBe('DE');
+
+    expect(restoreUndo(undo)).toMatchObject({ restored: 1, skipped: [] });
+    expect($<HTMLSelectElement>('#country').value).toBe('');
+  });
+
+  it('claims nothing for a control the two writes left as it started', async () => {
+    const { undo } = await fillCountryTwice('France', { selected: 'DE' });
+    expect($<HTMLSelectElement>('#country').value).toBe('DE');
+
+    expect(restoreUndo(undo)).toMatchObject({ restored: 0, skipped: [] });
+    expect($<HTMLSelectElement>('#country').value).toBe('DE');
+  });
+
+  it('keeps a choice made between two writes when the second one changes nothing', async () => {
+    const { undo } = await fillCountryTwice('France', { between: () => { $<HTMLSelectElement>('#country').value = 'DE'; } });
+
+    expect(restoreUndo(undo)).toMatchObject({ restored: 0, skipped: ['Country'] });
+    expect($<HTMLSelectElement>('#country').value).toBe('DE');
+  });
+
   it('leaves the number blank when its international code is unavailable', async () => {
     loadWorkday('en');
     $('#phoneNumber--countryPhoneCode').dataset.options = 'India (+91)';
