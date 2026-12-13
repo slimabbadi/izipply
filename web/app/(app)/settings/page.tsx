@@ -2,14 +2,17 @@ import type { Metadata } from 'next';
 import { CreateDeviceToken } from '@/components/create-device-token';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { ImportBackup } from '@/components/import-backup';
-import { chooseJudgeAction, disconnectGmailAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
+import { SortingSettings } from '@/components/sorting-settings';
+import { SystemHealthCard } from '@/components/system-health';
+import { disconnectGmailAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
 import { requireOwner } from '@/lib/auth';
 import { agoInline, clockTime, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { listDeviceTokens } from '@/lib/device-tokens';
 import { getAccount } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
-import { availableJudges, chosenJudge } from '@/lib/judge';
+import { availableJudges, sortingSettings } from '@/lib/judge';
+import { getSystemHealth } from '@/lib/system-health';
 import { readFollowUpTemplates } from '@/lib/template-store';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -23,14 +26,15 @@ const RETURNED: Record<string, string> = {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   await requireOwner();
-  const [account, waiting, chosen, devices, templates, { gmail }] = await Promise.all([
+  const [account, waiting, sorting, devices, templates, { gmail }] = await Promise.all([
     getAccount(db),
     waitingCount(db),
-    chosenJudge(db),
+    sortingSettings(db),
     listDeviceTokens(db),
     readFollowUpTemplates(db),
     searchParams,
   ]);
+  const health = await getSystemHealth(db);
   const judges = availableJudges().map(({ name, label }) => ({ name, label }));
   const returned = gmail ? RETURNED[gmail] : undefined;
   // The worker renews the watch daily, so an expired one means it isn't running.
@@ -134,32 +138,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </div>
         </section>
         <section className="setting" aria-labelledby="judge-h">
-          <form action={chooseJudgeAction}>
-            <div className="setting-body">
-              <h2 id="judge-h">Sorting replies</h2>
-              <p>
-                A model reads each email that names a company on your list and decides what it is. Its text is sent to
-                the model’s provider. Word matching checks every answer, and flags the reply when it reads it
-                differently. If the model can’t be reached, word matching decides.
-              </p>
-              <label className="field">
-                <span>Sort with</span>
-                <select name="judge" defaultValue={judges.some((j) => j.name === chosen) ? chosen : 'words'}>
-                  {judges.map((j) => <option key={j.name} value={j.name}>{j.label}</option>)}
-                </select>
-              </label>
-              {judges.length === 1 && (
-                <p className="hint">To use Jev, add TYPESAFE_API_KEY to web/.env.local and restart.</p>
-              )}
-            </div>
-            <div className="setting-foot">
-              <button type="submit" className="btn">Save</button>
-            </div>
-          </form>
+          <SortingSettings initial={sorting} judges={judges} />
         </section>
         <section className="setting" aria-labelledby="templates-h">
           <FollowUpTemplatesForm initial={templates} />
         </section>
+        <SystemHealthCard health={health} />
         <section className="setting" aria-labelledby="account-h">
           <div className="setting-body">
             <h2 id="account-h">Account</h2>

@@ -1,0 +1,3 @@
+ALTER TABLE "app_settings" ADD COLUMN "word_matching_enabled" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "app_settings" ADD COLUMN "word_rules" jsonb DEFAULT '{"watch":{"rejection":[],"interview":[],"offer":[],"received":[]},"excludePhrases":[],"ignoreSenders":[]}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "app_settings" ADD CONSTRAINT "app_settings_one_sorter" CHECK ("app_settings"."judge" <> 'words' or "app_settings"."word_matching_enabled");

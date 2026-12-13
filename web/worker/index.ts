@@ -16,6 +16,7 @@ import { discoverCached } from '../lib/emails';
 import { syncGmail } from '../lib/gmail-sync';
 import { currentJudge } from '../lib/judge';
 import { CHANNEL, notify } from '../lib/live';
+import { logError, logInfo, pingHeartbeat, reportError } from '../lib/telemetry';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -56,23 +57,37 @@ async function checkOnce(reason: string): Promise<void> {
   if (!account) return;
   const gmail = gmailFor(account);
   // Without the watch, the hourly check still finds new mail, only later.
-  await keepWatching(account, gmail).catch((error) =>
-    console.error('Could not watch the inbox:', error instanceof Error ? error.message : error),
-  );
+  await keepWatching(account, gmail).catch((error) => {
+    logError('worker.watch_failed', { service: 'worker', error: error instanceof Error ? error.message : String(error) });
+    return reportError(error, { service: 'worker', event: 'worker.watch_failed' });
+  });
   // Read each time, so a change in Settings applies to the next email.
   const judge = await currentJudge(db);
   const result = await syncGmail(db, gmail, { judge });
   // Emails downloaded before discovery existed: checked once each, a few per check.
-  const past = result.state === 'done' ? await discoverCached(db, judge) : { checked: 0, found: 0, left: 0 };
-  console.log(
-    `${new Date().toISOString()} ${reason}: ${result.state}, ${result.listed} new, ` +
-      `${result.downloaded} read, ${result.filed} filed, ${result.waiting} waiting; ` +
-      `${past.checked} older checked, ${past.found} applications found, ${past.left} left`,
-  );
+  const past: Awaited<ReturnType<typeof discoverCached>> =
+    result.state === 'done' ? await discoverCached(db, judge) : { checked: 0, found: 0, left: 0 };
+  logInfo('worker.check', {
+    service: 'worker',
+    reason,
+    state: result.state,
+    listed: result.listed,
+    downloaded: result.downloaded,
+    filed: result.filed,
+    waiting: result.waiting,
+    olderChecked: past.checked,
+    olderFound: past.found,
+    olderLeft: past.left,
+  });
+  if (result.state !== 'problem') {
+    await pingHeartbeat(process.env.JOBFILL_WORKER_PING_URL);
+  }
   await notify(db, CHANNEL.changed);
   clearTimeout(backlog);
   // Older mail is read a few at a time, so Gmail sees a trickle.
-  if ((result.waiting > 0 || past.left > 0) && (result.state === 'done' || result.state === 'paused')) {
+  // A stalled check waits for the hourly run, so an unreachable model isn't asked every 2 minutes.
+  const more = result.waiting > 0 || (past.left > 0 && !past.stalled);
+  if (more && (result.state === 'done' || result.state === 'paused')) {
     backlog = setTimeout(() => check('backlog'), 2 * MINUTE);
   }
 }
@@ -87,7 +102,10 @@ function check(reason: string): void {
   }
   running = true;
   checkOnce(reason)
-    .catch((error) => console.error('Gmail check failed', error))
+    .catch((error) => {
+      logError('worker.check_failed', { service: 'worker', reason, error: error instanceof Error ? error.message : String(error) });
+      return reportError(error, { service: 'worker', event: 'worker.check_failed', tags: { reason } });
+    })
     .finally(() => {
       running = false;
       if (again) {

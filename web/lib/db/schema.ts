@@ -1,11 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, date, index, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, index, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { STATUSES } from '@shared/types';
 import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
 import type { TokenScope } from '../device-tokens';
 import type { JobContact } from '../job-reference';
 import type { FollowUpTemplates } from '../templates';
+import type { WordRules } from '../word-rules';
 
 export const EMAIL_KINDS = ['received', 'interview', 'offer', 'rejected', 'unsorted'] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
@@ -265,7 +266,15 @@ export const appSettings = pgTable('app_settings', {
   syncEpoch: uuid('sync_epoch').notNull().defaultRandom(),
   /** The owner's follow-up messages in German and English. Null until Settings saves them. */
   followUpTemplates: jsonb('follow_up_templates').$type<FollowUpTemplates>(),
-});
+  /** Whether the phrase lists read replies too. Always on when no model sorts them. Web-only. */
+  wordMatchingEnabled: boolean('word_matching_enabled').notNull().default(true),
+  /** The owner's watch phrases, excluded phrases and ignored senders. Web-only. */
+  wordRules: jsonb('word_rules').$type<WordRules>().notNull()
+    .default({ watch: { rejection: [], interview: [], offer: [], received: [] }, excludePhrases: [], ignoreSenders: [] }),
+}, (t) => [
+  // Something always sorts replies: with no model, the phrase lists can't be off.
+  check('app_settings_one_sorter', sql`${t.judge} <> 'words' or ${t.wordMatchingEnabled}`),
+]);
 
 export const WAITLIST_LOCALES = ['de', 'en'] as const;
 export type WaitlistLocale = (typeof WAITLIST_LOCALES)[number];

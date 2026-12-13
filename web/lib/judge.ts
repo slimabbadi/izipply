@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Db } from './db';
 import type { EmailKind, JudgeName } from './db/schema';
-import { appSettings } from './db/schema';
+import { appSettings, JUDGES } from './db/schema';
 import { findMeaning } from './keywords';
+import { postedWordRules, ruleIssues, sanitizeWordRules, type WordRules, type WordRuleIssues } from './word-rules';
 
 /** What an email is, as one judge sees it. */
 export interface Verdict {
@@ -25,9 +26,9 @@ export interface JudgedEmail {
 
 export type Judge = (email: JudgedEmail) => Promise<Verdict>;
 
-/** The phrase list in keywords.ts. Never calls out, so it's also the fallback. */
-export const byWords: Judge = async (email) => {
-  const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject);
+/** The phrase list in keywords.ts and the owner's additions. Never calls out, so it's also the fallback. */
+export const byWords = async (email: JudgedEmail, rules?: WordRules): Promise<Verdict> => {
+  const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, rules);
   return {
     kind: meaning?.meaning ?? 'unsorted',
     phrase: meaning?.phrase ?? '',
@@ -171,9 +172,31 @@ export function availableJudges(env: Record<string, string | undefined> = proces
   ];
 }
 
+/** How replies are sorted: the model chosen, whether the phrase lists run too, and the owner's rules. */
+export interface Sorting {
+  judge: JudgeName;
+  wordMatchingEnabled: boolean;
+  wordRules: WordRules;
+}
+
+export async function sortingSettings(db: Db): Promise<Sorting> {
+  const [row] = await db
+    .select({
+      judge: appSettings.judge,
+      wordMatchingEnabled: appSettings.wordMatchingEnabled,
+      wordRules: appSettings.wordRules,
+    })
+    .from(appSettings)
+    .limit(1);
+  return {
+    judge: row?.judge ?? 'words',
+    wordMatchingEnabled: row?.wordMatchingEnabled ?? true,
+    wordRules: sanitizeWordRules(row?.wordRules),
+  };
+}
+
 export async function chosenJudge(db: Db): Promise<JudgeName> {
-  const [settings] = await db.select().from(appSettings).limit(1);
-  return settings?.judge ?? 'words';
+  return (await sortingSettings(db)).judge;
 }
 
 /** The judge chosen in Settings, or word matching when its key is gone. */
@@ -183,5 +206,40 @@ export async function currentJudge(db: Db): Promise<Judge> {
 }
 
 export async function chooseJudge(db: Db, judge: JudgeName): Promise<void> {
-  await db.insert(appSettings).values({ id: 'app', judge }).onConflictDoUpdate({ target: appSettings.id, set: { judge } });
+  // Without a model, word matching is what sorts.
+  const set = { judge, ...(judge === 'words' && { wordMatchingEnabled: true }) };
+  await db.insert(appSettings).values({ id: 'app', ...set }).onConflictDoUpdate({ target: appSettings.id, set });
+}
+
+const sortingInput = z.object({
+  judge: z.enum(JUDGES),
+  wordMatchingEnabled: z.boolean(),
+  wordRules: postedWordRules,
+});
+
+export type SortingSaveResult =
+  | { ok: true; value: Sorting }
+  | { ok: false; message: string; issues?: WordRuleIssues };
+
+/** Checks everything before writing anything, so a refused save changes nothing. */
+export async function storeSortingSettings(
+  db: Db,
+  input: unknown,
+  env: Record<string, string | undefined> = process.env,
+): Promise<SortingSaveResult> {
+  const parsed = sortingInput.safeParse(input);
+  if (!parsed.success) return { ok: false, message: 'Those settings couldn’t be read. Reload the page and try again.' };
+  const { judge, wordMatchingEnabled, wordRules } = parsed.data;
+  if (judge === 'words' && !wordMatchingEnabled) {
+    return { ok: false, message: 'Keep word matching or an AI model on. Replies need one of them.' };
+  }
+  // Only a judge this install has a key for.
+  if (!availableJudges(env).some((j) => j.name === judge)) {
+    return { ok: false, message: 'That model isn’t set up on this server.' };
+  }
+  const issues = ruleIssues(wordRules);
+  if (Object.keys(issues).length) return { ok: false, message: 'Fix the lists marked below, then save again.', issues };
+  const value = { judge, wordMatchingEnabled, wordRules: sanitizeWordRules(wordRules) };
+  await db.insert(appSettings).values({ id: 'app', ...value }).onConflictDoUpdate({ target: appSettings.id, set: value });
+  return { ok: true, value };
 }

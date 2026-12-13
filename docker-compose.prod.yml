@@ -13,17 +13,26 @@ x-app-env: &app-env
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in .env}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET in .env}
   TIME_ZONE: ${TIME_ZONE:-Europe/Berlin}
+  JOBFILL_TAG: ${JOBFILL_TAG:-}
   TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
   JEV_MODEL: ${JEV_MODEL:-}
   OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
   AI_API_KEY: ${AI_API_KEY:-}
   AI_MODEL: ${AI_MODEL:-}
   AI_BASE_URL: ${AI_BASE_URL:-}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  JOBFILL_WORKER_PING_URL: ${JOBFILL_WORKER_PING_URL:-}
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: jobfill
       POSTGRES_USER: jobfill
@@ -53,10 +62,10 @@ services:
       context: .
       target: web
     restart: unless-stopped
+    logging: *default-logging
     environment:
       <<: *app-env
       OWNER_EMAIL: ${OWNER_EMAIL:?Set OWNER_EMAIL in .env}
-      JOBFILL_TAG: ${JOBFILL_TAG:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -71,6 +80,7 @@ services:
     image: *worker-image
     build: *worker-build
     restart: unless-stopped
+    logging: *default-logging
     environment:
       <<: *app-env
       GMAIL_TOPIC: ${GMAIL_TOPIC:?Set GMAIL_TOPIC in .env}
@@ -100,6 +110,7 @@ services:
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       web:
         condition: service_healthy
