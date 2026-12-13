@@ -16,6 +16,16 @@ async function push(mutation: unknown) {
   expect(response.ok).toBe(true);
 }
 
+const appDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: process.env.TIME_ZONE || 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/** Noon UTC on the calendar day `days` before today in the app's time zone, so DST never shifts a wait by a day. */
+function daysAgoMoment(days: number, now: number): number {
+  const [y, m, d] = appDay.format(new Date(now)).split('-').map(Number);
+  return Date.UTC(y, m - 1, d - days, 12);
+}
+
 /** Puts jobs on the server, as a device would, applied unless told otherwise. `daysAgo` backdates the application. Returns their ids. */
 async function seedJobs(prefix: string, companies: string[], status = 'applied', daysAgo: number[] = []) {
   const now = Date.now();
@@ -23,7 +33,7 @@ async function seedJobs(prefix: string, companies: string[], status = 'applied',
   for (const [i, company] of companies.entries()) {
     const job = {
       id: ids[i], company, title: 'Engineer', location: '', url: '', urlKey: '', source: '', status, notes: '',
-      appliedAt: now - (daysAgo[i] ?? 0) * 86_400_000, createdAt: now, updatedAt: now, history: [{ status, at: now }],
+      appliedAt: daysAgoMoment(daysAgo[i] ?? 0, now), createdAt: now, updatedAt: now, history: [{ status, at: now }],
     };
     await push({ kind: 'upsert', job });
   }
