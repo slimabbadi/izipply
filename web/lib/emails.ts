@@ -9,7 +9,7 @@ import { emails, gmailMessages, jobs } from './db/schema';
 import { shortDate } from './dates';
 import { guessCompany, guessRole } from './guess';
 import { addJob, isSent, setStatus, writeJobs } from './jobs';
-import { mentionsJob } from './keywords';
+import { isNoise, mentionsJob } from './keywords';
 import type { Judge, JudgedEmail, Verdict } from './judge';
 import { byWords } from './judge';
 import { isClosed } from './stages';
@@ -106,6 +106,8 @@ export async function fileEmail(
 async function fileAgainstCompanies(
   db: Db, email: IncomingEmail, companies: Company[], judge: Judge, discover: boolean,
 ): Promise<Outcome> {
+  // Automated noise is neither filed nor judged, so it costs no model call.
+  if (isNoise(email)) return 'no_match';
   const { found, isSender } = jobsMentioned(companies, email);
   if (!found.length) return discover ? discoverApplication(db, email, judge) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
@@ -224,7 +226,8 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   for (const email of await db.select().from(emails).where(eq(emails.state, 'found'))) {
     const mail = { ...email, text: `${email.company}\n${email.excerpt}` };
     const { found } = jobsMentioned(jobsNow, mail);
-    if (!found.length) continue;
+    // Noise found before this filter existed stays where it is.
+    if (!found.length || isNoise(mail)) continue;
     await db
       .update(emails)
       .set({ state: 'pending', jobId: pickJob(found, mail)?.id ?? null })

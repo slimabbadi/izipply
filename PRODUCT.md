@@ -44,7 +44,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   English, sign out), Google sign-in limited to the owner.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
-  by Jev (TypeSafe’s decision model) or another model. Rejections found in mail appear in the
+  by Jev (TypeSafe’s decision model) or another model. Automated mail recognised by sender and
+  subject (job alerts, unfinished-application reminders, codes, consent requests, surveys and
+  job-board nudges) is never filed or sent to a model. Rejections found in mail appear in the
   Rejected column.
 - The web app and worker can run on a VPS or a 64-bit Raspberry Pi. The browser uses the server’s
   HTTPS address to sync. Setup and releases (Docker Compose, Cloudflare Tunnel, tag-driven
