@@ -160,7 +160,12 @@ from `BETTER_AUTH_SECRET`. Changing that secret means connecting Gmail again.
 ### How emails are matched
 
 An email has to mention a company on your list, in the sender, subject or text. Then the sorter
-chosen in Settings decides whether it's a rejection, offer, interview or receipt:
+chosen in Settings decides whether it's a rejection, offer, interview or receipt.
+
+Automated mail is dropped first, whichever sorter is chosen: job alerts, digests and newsletters,
+unfinished-application reminders, sign-in and security codes, consent requests, surveys, LinkedIn's
+“your application was viewed” and job-board chat nudges. It is recognised by sender and subject
+(`isNoise` in [lib/keywords.ts](lib/keywords.ts)), so it never shows up in the app; Gmail still has it.
 
 - **Word matching** (default): the first phrase found in [lib/keywords.ts](lib/keywords.ts)
   decides. Add phrases there when one gets missed.

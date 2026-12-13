@@ -14,7 +14,7 @@ import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, syncGmail } from '@/lib/g
 import { gmailMessage, readGmail } from '@/lib/gmail';
 import type { Judge, Verdict } from '@/lib/judge';
 import { availableJudges, chooseJudge, chosenJudge } from '@/lib/judge';
-import { findMeaning } from '@/lib/keywords';
+import { findMeaning, isNoise } from '@/lib/keywords';
 import { dayMoment, dayOf } from '@/lib/dates';
 import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
@@ -851,6 +851,25 @@ describe('judging emails with a model', () => {
     expect(contradicts(email)).toBe(true);
   });
 
+  it('neither files automated mail nor asks the model about it', async () => {
+    await add('Acme');
+    const nudge = { ...rejection, from: 'notifications@app.instaffo.com', subject: 'Acme is still waiting for your reply' };
+    expect(await fileEmail(db, nudge, model({ kind: 'interview' }))).toBe('no_match');
+    expect(await fileEmail(db, { ...nudge, id: 'm2' }, model({ kind: 'interview' }), { discover: true })).toBe('no_match');
+    expect(asked).toEqual([]);
+    expect(await db.select().from(schema.emails)).toEqual([]);
+  });
+
+  it('does not file cached or earlier found noise as a reply when its company is added', async () => {
+    const noise = { from: 'digest@example.com', subject: 'Your application at Initech', receivedAt: new Date('2026-12-01') };
+    await db.insert(schema.gmailMessages).values({ ...noise, id: 'cached', text: 'Thank you for applying.', fetchedAt: noise.receivedAt });
+    await db.insert(schema.emails).values({ ...noise, id: 'old', excerpt: '', kind: 'received', phrase: '', company: 'Initech', state: 'found' });
+    await add('Initech');
+    expect(await rematchCached(db, new Date('2026-12-02'), model({}))).toBe(0);
+    expect(asked).toEqual([]);
+    expect(await pendingEmails(db)).toEqual([]);
+  });
+
   it('uses word matching when the model cannot be reached', async () => {
     await add('Acme');
     expect(await fileEmail(db, rejection, model(new Error('offline')))).toBe('needs_review');
@@ -1314,6 +1333,99 @@ describe('reading what an email means', () => {
     ['Our office moved to a new address.', undefined],
   ])('%s', (text, meaning) => {
     expect(findMeaning(text)?.meaning).toBe(meaning);
+  });
+
+  it.each([
+    ['Neue Jobs für dich: Sichere dir deine Zusage. Unbefristeter Arbeitsvertrag.', undefined],
+    ['Jobagent: passende Stellen mit unbefristetem Arbeitsvertrag', undefined],
+    ['Your profile stands out for this popular role. Arbeitsvertrag unbefristet.', undefined],
+    ['Unsere Empfehlung: Stelle mit schneller Zusage', undefined],
+    ['Discover roles where teams can invite you to interview.', undefined],
+    ['Create a profile and companies on Hired invite you to interview.', undefined],
+    ['LeetCode Weekly Digest: try this week’s coding challenge', undefined],
+    ['Take the daily coding challenge', undefined],
+    // The same words in a real reply.
+    ['Wir freuen uns, dir die Zusage für die Stelle zu geben.', 'offer'],
+    ['Our teams would like to invite you to interview.', 'interview'],
+    ['The hiring team was impressed and we invite you to an interview.', 'interview'],
+    ['Our teams reviewed your application and invite you to an interview.', 'interview'],
+    ['Please complete the coding challenge by Friday.', 'interview'],
+    ['I saw your application and would love to set up a call.', 'interview'],
+  ])('%s', (text, meaning) => {
+    expect(findMeaning(text)?.meaning).toBe(meaning);
+  });
+
+  it.each([
+    ['Complete our anonymous survey', 'Thank you for your application.', undefined],
+    ['Ihre Meinung zählt – Feedback zu Ihrem Bewerbungsprozess', 'Vielen Dank für Ihre Bewerbung.', undefined],
+    ['Fehlende Unterlagen', 'Vielen Dank für deine Bewerbung. Bitte sende uns dein Zeugnis.', undefined],
+    ['Weitere Unterlagen zu Ihrer Bewerbung benötigt', 'Danke für Ihre Bewerbung, Dank für Ihre Bewerbung.', undefined],
+    ['Rückfragen zu deiner Bewerbung', 'Thanks for applying.', undefined],
+    ['Your application as Senior Full-Stack Engineer at Buying Labs', 'Thank you for applying. Complete our anonymous survey.', 'received'],
+    ['Eingang deiner Bewerbung', 'Vielen Dank für deine Bewerbung. Fehlende Unterlagen kannst du nachreichen.', 'received'],
+  ])('reads "%s" by its subject', (subject, text, meaning) => {
+    expect(findMeaning(`${subject}\n${text}`, subject)?.meaning).toBe(meaning);
+  });
+});
+
+describe('filtering automated mail', () => {
+  const mail = (subject: string, from = 'Acme <careers@acme.de>') => ({ from, subject });
+
+  it.each([
+    mail('Neue Stellen für dich', 'Stepstone <info@jobagent.stepstone.de>'),
+    mail('3 new questions', 'LeetCode <no-reply@leetcode.com>'),
+    mail('This week in tech', 'A writer <writer@substack.com>'),
+    mail('Level up', 'Brilliant <hello@updates.whybrilliant.com>'),
+    mail('Stellen für dich', 'jobagent@example.de'),
+    mail('Today', 'Board <digest@example.com>'),
+    mail('Developer jobs', 'LinkedIn <jobalerts-noreply@linkedin.com>'),
+    mail('Weekly Digest: Acme and more'),
+    mail('our recommendation: Developer at Acme'),
+    mail('Your profile stands out for this popular role'),
+    mail('Your application was viewed by Acme', 'LinkedIn <jobs-noreply@linkedin.com>'),
+    mail('Complete your application'),
+    mail('Vervollständigen Sie Ihre Bewerbung'),
+    mail('Reminder: Submit your application'),
+    mail('Erinnerung: Schicken Sie Ihre Bewerbung ab'),
+    mail('You’re almost there! Complete your application'),
+    mail('Passwort erstellen'),
+    mail('Security code for your application to Acme'),
+    mail('Request for Consent to Process Your Personal Data'),
+    mail('Bitte bestätige kurz deine E-Mail Adresse'),
+    mail('Complete our anonymous survey'),
+    mail('Ihre Meinung zählt – Feedback zu Ihrem Bewerbungsprozess'),
+    mail('Your chat has gone quiet', 'Instaffo <notifications@app.instaffo.com>'),
+    mail('Acme: your process is currently stuck', 'notifications@app.instaffo.com'),
+    mail('Acme, dein Prozess hängt gerade fest', 'notifications@app.instaffo.com'),
+    mail('Acme is still waiting for your reply', 'notifications@app.instaffo.com'),
+    mail('One message away from talking to Acme', 'notifications@app.instaffo.com'),
+    mail('Still pending: Your reply', 'notifications@app.instaffo.com'),
+    mail('Heben Sie sich mit einer kurzen Nachricht ab', 'Indeed <donotreply@indeed.com>'),
+  ])('drops "$subject" from $from', (email) => {
+    expect(isNoise(email)).toBe(true);
+  });
+
+  it.each([
+    mail('Anna sent you a message about your application', 'Anna via LinkedIn <inmail-hit-reply@linkedin.com>'),
+    mail('Your application to Developer at Acme', 'LinkedIn <jobs-noreply@linkedin.com>'),
+    mail('Your application was viewed by Acme', 'Anna <anna@acme.de>'),
+    mail('Rückfragen zu deiner Bewerbung'),
+    mail('Fehlende Unterlagen'),
+    mail('Weitere Unterlagen zu Ihrer Bewerbung benötigt'),
+    mail('Complete your application: documents missing'),
+    mail('Re: Complete your application'),
+    mail('Your application as Senior Full-Stack Engineer at Buying Labs'),
+    mail('Ein kurzes Update von uns'),
+    mail('Thank you for your time!'),
+    mail('Einladung zum Vorstellungsgespräch'),
+    mail('Ihre Zusage und Ihr Arbeitsvertrag'),
+    mail('Anna is still waiting for your reply'),
+    mail('Your interview at Acme', 'Instaffo <notifications@app.instaffo.com>'),
+    mail('Your chat has gone quiet', 'Anna <anna@notinstaffo.com>'),
+    mail('Hello', 'Anna <anna@mysubstack.com>'),
+    mail('Hello', '"jobagent@example.de" <anna@acme.de>'),
+  ])('keeps "$subject" from $from', (email) => {
+    expect(isNoise(email)).toBe(false);
   });
 });
 
