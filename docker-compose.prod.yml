@@ -56,6 +56,7 @@ services:
     environment:
       <<: *app-env
       OWNER_EMAIL: ${OWNER_EMAIL:?Set OWNER_EMAIL in .env}
+      JOBFILL_TAG: ${JOBFILL_TAG:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

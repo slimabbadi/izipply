@@ -42,6 +42,7 @@ jobs:
           platforms: linux/${{ matrix.platform.arch }}
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/jobfill-${{ matrix.target }}:${{ github.ref_name }}-${{ matrix.platform.arch }}
+          build-args: JOBFILL_VERSION=${{ github.ref_name }}
           cache-from: type=gha,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
 
