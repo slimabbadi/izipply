@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -8,17 +8,30 @@ import { testDatabase } from './fixtures/database';
 import { DELETE, GET, POST } from '@/app/api/mcp/route';
 import { createMcpHttpHandler } from '@/mcp/http';
 import { createDeviceToken, listDeviceTokens, revokeDeviceToken } from '@/lib/device-tokens';
-import { addJob } from '@/lib/jobs';
+import { addJob, deleteJob, updateJob } from '@/lib/jobs';
+import {
+  acceptProposal,
+  acceptProposals,
+  dismissProposal,
+  dismissProposals,
+  pendingProposalCount,
+  pendingProposals,
+} from '@/lib/mcp/proposals';
 import * as schema from '@/lib/db/schema';
 
 // The route, the authentication, the SDK's HTTP transport and client, and the writes are real;
 // only Postgres is in memory and `fetch` calls the route handler instead of opening a socket.
-const { getDb, viewer } = vi.hoisted(() => ({ getDb: vi.fn(), viewer: vi.fn() }));
+const { getDb, viewer, requireOwner, revalidatePath, rematchCached } = vi.hoisted(() => ({
+  getDb: vi.fn(), viewer: vi.fn(), requireOwner: vi.fn(), revalidatePath: vi.fn(), rematchCached: vi.fn(),
+}));
 vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
-vi.mock('@/lib/auth', () => ({ viewer }));
+vi.mock('@/lib/auth', () => ({ viewer, requireOwner, getAuth: vi.fn() }));
+vi.mock('next/cache', () => ({ revalidatePath }));
+vi.mock('@/lib/emails', async (actual) => ({ ...(await actual<object>()), rematchCached }));
 
 const db = testDatabase();
 getDb.mockReturnValue(db);
+const { acceptProposalsAction, dismissProposalsAction } = await import('@/lib/actions');
 
 const endpoint = 'https://jobs.example.com/api/mcp';
 const blank = { company: '', title: '', location: '', url: '', notes: '', appliedAt: null };
@@ -242,95 +255,289 @@ describe('reading over Streamable HTTP', () => {
   });
 });
 
-describe('writing over Streamable HTTP', () => {
+describe('writing over Streamable HTTP queues for the owner', () => {
   async function writes(client: Client) {
     const id = (await seed()).id;
     const { revision } = (await call(client, 'get_job', { id })).job;
     return {
       id,
-      add: () => call(client, 'add_job', { company: 'Initech', title: 'Engineer' }),
-      edit: () => call(client, 'edit_job', { id, expectedRevision: revision, location: 'Munich' }),
-      remove: () => call(client, 'delete_job', { id, expectedRevision: revision }),
+      revision: revision as number,
+      add: (args: Record<string, unknown> = {}) => call(client, 'add_job', { company: 'Initech', title: 'Engineer', ...args }),
+      edit: (args: Record<string, unknown> = { location: 'Munich' }) =>
+        call(client, 'edit_job', { id, expectedRevision: revision, ...args }),
+      remove: (args: Record<string, unknown> = {}) => call(client, 'delete_job', { id, expectedRevision: revision, ...args }),
     };
   }
 
-  it('refuses every write from a client that cannot show the confirmation', async () => {
-    const { client } = await connect({ elicitation: false });
-    const { add, edit, remove } = await writes(client);
+  const proposals = () => db.select().from(schema.mcpProposals).orderBy(schema.mcpProposals.createdAt);
+  const job = async (id: string) => (await db.select().from(schema.jobs).where(eq(schema.jobs.id, id)))[0];
+  const ownerEdit = (id: string) => updateJob(db, id, { ...blank, company: 'Acme', title: 'Developer', notes: 'Mine' });
+
+  it.each([true, false])('queues add, edit and delete without a prompt or a change to jobs (elicitation: %s)', async (elicitation) => {
+    const { client } = await connect({ elicitation });
+    const { id, revision, add, edit, remove } = await writes(client);
     const before = await rows();
 
-    for (const write of [add, edit, remove]) expect((await write()).error.code).toBe('unsupported');
+    const results = [
+      await add({ reason: 'Seen on their careers page' }),
+      await edit({ location: 'Munich', reason: 'The posting says so', confirmed: true }),
+      await remove({ reason: 'Posting is gone' }),
+    ];
+
+    for (const result of results) {
+      expect(result).toMatchObject({ queued: true, status: 'pending', proposalId: expect.any(String) });
+    }
+    expect(await rows()).toEqual(before);
+    expect(prompts).toEqual([]);
+    expect(await proposals()).toMatchObject([
+      { id: results[0].proposalId, kind: 'add', jobId: null, status: 'pending', tokenName: 'MCP client', resolvedAt: null },
+      { id: results[1].proposalId, kind: 'edit', jobId: id, expectedRevision: revision, snapshot: { location: '' } },
+      { id: results[2].proposalId, kind: 'delete', jobId: id, expectedRevision: revision },
+    ]);
+    expect((await pendingProposals(db)).map((p) => [p.kind, p.company, p.reason, p.problem, p.changes]).reverse()).toEqual([
+      ['add', 'Initech', 'Seen on their careers page', null, [
+        { label: 'Status', before: null, after: 'saved' },
+        { label: 'Date sent', before: null, after: 'none' },
+      ]],
+      ['edit', 'Acme', 'The posting says so', null, [{ label: 'Location', before: '', after: 'Munich' }]],
+      ['delete', 'Acme', 'Posting is gone', null, []],
+    ]);
+  });
+
+  it('tells the client its writes wait for approval, not for a prompt', async () => {
+    const { client } = await connect();
+    const described = [client.getInstructions(), ...(await client.listTools()).tools.map((tool) => tool.description)].join(' ');
+    expect(described).toContain('queued');
+    expect(described).not.toMatch(/elicitation|confirmation prompt|after the owner confirms/i);
+  });
+
+  it('refuses a reason over 200 characters', async () => {
+    const { client } = await connect();
+    const { add } = await writes(client);
+    const response = await client.callTool({ name: 'add_job', arguments: { company: 'Initech', reason: 'x'.repeat(201) } });
+    expect(response.isError).toBe(true);
+    expect(await proposals()).toEqual([]);
+    expect((await add({ reason: 'x'.repeat(200) })).queued).toBe(true);
+  });
+
+  it('applies an accepted edit, soft delete and addition, each at a newer revision', async () => {
+    const { client } = await connect();
+    const { id, add, edit } = await writes(client);
+    const start = (await job(id)).revision;
+
+    expect(await acceptProposal(db, (await edit()).proposalId)).toMatchObject({ ok: true, kind: 'edit', jobId: id });
+    const edited = await job(id);
+    expect(edited.location).toBe('Munich');
+    expect(edited.revision).toBeGreaterThan(start);
+
+    const removal = await call(client, 'delete_job', { id, expectedRevision: edited.revision });
+    expect(await acceptProposal(db, removal.proposalId)).toMatchObject({ ok: true, kind: 'delete' });
+    const deleted = await job(id);
+    expect(deleted.deletedAt).toBeInstanceOf(Date);
+    expect(deleted.revision).toBeGreaterThan(edited.revision);
+
+    const added = await acceptProposal(db, (await add({ status: 'applied', appliedOn: '2026-12-01' })).proposalId);
+    expect(added).toMatchObject({ ok: true, kind: 'add' });
+    if (!added.ok) return;
+    expect((await call(client, 'get_job', { id: added.jobId })).job).toMatchObject({
+      company: 'Initech', status: 'applied', appliedOn: '2026-12-01',
+    });
+
+    expect(await pendingProposalCount(db)).toBe(0);
+    for (const row of await proposals()) {
+      expect(row.status).toBe('accepted');
+      expect(row.resolvedAt).toBeInstanceOf(Date);
+    }
+    // A second click on the same card changes nothing.
+    const before = await rows();
+    expect(await acceptProposal(db, removal.proposalId)).toMatchObject({ ok: false, reason: 'handled' });
     expect(await rows()).toEqual(before);
   });
 
-  it('leaves the database untouched when the owner declines', async () => {
+  it('leaves jobs untouched when dismissed, and a dismissed one can no longer be accepted', async () => {
     const { client } = await connect();
     const { add, edit, remove } = await writes(client);
+    const ids = [(await add()).proposalId, (await edit()).proposalId, (await remove()).proposalId];
     const before = await rows();
-    answer = { action: 'decline' };
 
-    for (const write of [add, edit, remove]) expect((await write()).error.code).toBe('declined');
-    expect(prompts).toHaveLength(3);
+    expect(await dismissProposal(db, ids[0])).toBe(true);
+    expect(await dismissProposals(db, ids)).toEqual(ids.slice(1));
+    expect(await acceptProposals(db, ids)).toEqual(ids.map((id) => ({ ok: false, id, reason: 'handled' })));
+
     expect(await rows()).toEqual(before);
+    for (const row of await proposals()) {
+      expect(row.status).toBe('dismissed');
+      expect(row.resolvedAt).toBeInstanceOf(Date);
+    }
   });
 
-  // Without a GET stream the prompt can only travel on the tool call's own response; a prompt that
-  // is not tied to the call is silently dropped there.
-  it.each([true, false])('writes after an explicit yes (GET stream: %s)', async (getStream) => {
-    const { client } = await connect({ getStream });
-    const { id, add, edit } = await writes(client);
+  it('refuses at approval what the owner has since changed, and keeps their edit', async () => {
+    const { client } = await connect();
+    const { id, edit, remove } = await writes(client);
+    const changed = (await edit({ notes: 'Agent notes' })).proposalId;
+    const removal = (await remove()).proposalId;
+    await ownerEdit(id);
+    const before = await rows();
 
-    expect((await add()).job).toMatchObject({ company: 'Initech' });
-    const edited = (await edit()).job;
-    expect(edited.location).toBe('Munich');
-    expect((await call(client, 'delete_job', { id, expectedRevision: edited.revision })).deleted).toBe(true);
-    expect(prompts).toHaveLength(3);
+    for (const proposal of [changed, removal]) {
+      expect(await acceptProposal(db, proposal)).toEqual({ ok: false, id: proposal, reason: 'stale' });
+    }
+    expect(await rows()).toEqual(before);
+    expect((await pendingProposals(db)).map((p) => p.problem)).toEqual(['changed', 'changed']);
 
-    const [row] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, id));
-    expect(row.deletedAt).toBeInstanceOf(Date);
-    expect(await rows()).toHaveLength(2);
+    await deleteJob(db, id);
+    expect(await acceptProposal(db, changed)).toMatchObject({ ok: false, reason: 'gone' });
+    expect((await pendingProposals(db)).map((p) => [p.problem, p.jobId, p.company])).toEqual([
+      ['gone', null, 'Acme'],
+      ['gone', null, 'Acme'],
+    ]);
+    expect(await pendingProposalCount(db)).toBe(2);
   });
 
-  it('writes nothing when the token is revoked while the confirmation is open', async () => {
+  it('queues nothing for a stale revision, a missing job, a duplicate or a change that changes nothing', async () => {
+    const { client } = await connect();
+    const { id, revision, add, edit, remove } = await writes(client);
+    expect((await edit({ notes: 'Referral' })).error.code).toBe('no_changes');
+    expect((await add({ company: 'Acme', title: 'Developer' })).error.code).toBe('duplicate');
+    expect((await call(client, 'delete_job', { id: 'nothing', expectedRevision: 1 })).error.code).toBe('not_found');
+    await ownerEdit(id);
+    for (const write of [edit, remove]) {
+      expect((await write()).error).toMatchObject({ code: 'stale', currentRevision: expect.any(Number) });
+      expect((await write()).error.currentRevision).not.toBe(revision);
+    }
+    expect(await proposals()).toEqual([]);
+  });
+
+  it('does not add a job twice when it arrived on the board after the suggestion', async () => {
+    const { client } = await connect();
+    const { add } = await writes(client);
+    const { proposalId } = await add();
+    await addJob(db, { ...blank, company: 'Initech', title: 'Engineer' }, 'saved');
+    const before = await rows();
+
+    expect(await acceptProposal(db, proposalId)).toEqual({ ok: false, id: proposalId, reason: 'duplicate' });
+    expect(await rows()).toEqual(before);
+    expect(await pendingProposalCount(db)).toBe(1);
+  });
+
+  it('never rewrites a waiting card: a repeat returns it, and a different one replaces it under a new id', async () => {
+    const { client } = await connect();
+    const { id, add, edit, remove } = await writes(client);
+
+    const first = (await edit()).proposalId;
+    expect((await edit()).proposalId).toBe(first);
+    const second = (await edit({ notes: 'Call back' })).proposalId;
+    expect(second).not.toBe(first);
+    const removal = (await remove()).proposalId;
+    expect((await remove()).proposalId).toBe(removal);
+    const addition = (await add()).proposalId;
+    expect((await add({ company: ' Initech ' })).proposalId).toBe(addition);
+    const reworded = (await add({ notes: 'Better notes' })).proposalId;
+    expect(reworded).not.toBe(addition);
+    expect((await proposals()).map((row) => row.id)).toEqual([second, removal, reworded]);
+
+    // The card the owner was looking at is gone, so approving it writes nothing.
+    const before = await rows();
+    expect(await acceptProposal(db, first)).toMatchObject({ ok: false, reason: 'handled' });
+    expect(await rows()).toEqual(before);
+    expect(await acceptProposal(db, second)).toMatchObject({ ok: true });
+    expect(await job(id)).toMatchObject({ location: 'Munich', notes: 'Call back' });
+  });
+
+  it('skips what an earlier approval in the same batch made stale', async () => {
+    const { client } = await connect();
+    const { id, edit, remove } = await writes(client);
+    const changed = (await edit()).proposalId;
+    const removal = (await remove()).proposalId;
+
+    expect(await acceptProposals(db, [removal, changed])).toEqual([
+      { ok: true, id: changed, kind: 'edit', jobId: id },
+      { ok: false, id: removal, reason: 'stale' },
+    ]);
+    expect(await job(id)).toMatchObject({ location: 'Munich', deletedAt: null });
+    expect((await proposals()).map((row) => row.status)).toEqual(['accepted', 'pending']);
+  });
+
+  it('keeps the job and the suggestion together when a write fails', async () => {
+    const { client } = await connect();
+    const { add, edit } = await writes(client);
+    const ids = [(await edit()).proposalId, (await add()).proposalId];
+    const before = await rows();
+    await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'no'; end $$`);
+    await db.execute(sql`create trigger refuse before update on mcp_proposals for each row execute function refuse()`);
+
+    for (const id of ids) await expect(acceptProposal(db, id)).rejects.toThrow();
+    await expect(acceptProposals(db, ids)).rejects.toThrow();
+
+    expect(await rows()).toEqual(before);
+    expect(await pendingProposalCount(db)).toBe(2);
+  });
+
+  it('stops at 200 waiting suggestions, while one already waiting can still be replaced', async () => {
+    const { client } = await connect();
+    const { add, edit, remove } = await writes(client);
+    const first = (await edit()).proposalId;
+    await db.insert(schema.mcpProposals).values(Array.from({ length: 199 }, (_, n) => ({
+      id: `filler-${n}`, kind: 'delete' as const, payload: {},
+    })));
+
+    expect((await add()).error.code).toBe('queue_full');
+    expect((await remove()).error.code).toBe('queue_full');
+    expect((await edit({ notes: 'Call back' })).proposalId).not.toBe(first);
+    expect(await pendingProposalCount(db)).toBe(200);
+
+    await dismissProposal(db, 'filler-0');
+    expect((await add()).queued).toBe(true);
+    expect(await pendingProposalCount(db)).toBe(200);
+  });
+
+  it('queues nothing for a token revoked after the session opened', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { client } = await connect();
     const [device] = await listDeviceTokens(db);
-    duringPrompt = () => revokeDeviceToken(db, device.id);
+    await revokeDeviceToken(db, device.id);
 
     await expect(call(client, 'add_job', { company: 'Acme', title: 'Developer' })).rejects.toThrow();
-    expect(prompts).toHaveLength(1);
-    expect(await rows()).toHaveLength(0);
+    expect(await proposals()).toEqual([]);
+  });
+});
+
+describe('approving from Today', () => {
+  beforeEach(() => {
+    requireOwner.mockReset().mockResolvedValue(undefined);
+    revalidatePath.mockReset();
+    rematchCached.mockReset().mockResolvedValue(undefined);
   });
 
-  it('cancels a pending write when its connection drops, even if a yes arrives afterwards', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const session = await openRaw();
-    const connection = new AbortController();
-    const response = await send(route, {
-      session,
-      signal: connection.signal,
-      body: {
-        jsonrpc: '2.0',
-        id: 7,
-        method: 'tools/call',
-        params: { name: 'add_job', arguments: { company: 'Acme', title: 'Developer' } },
-      },
-    });
-    const reader = response.body!.getReader();
-    const prompt = new TextDecoder().decode((await reader.read()).value);
-    expect(prompt).toContain('elicitation/create');
-    const elicitation = JSON.parse(/^data: (.*)$/m.exec(prompt)![1]);
+  async function queued() {
+    const { client } = await connect();
+    return (await call(client, 'add_job', { company: 'Initech', title: 'Engineer' })).proposalId as string;
+  }
 
-    connection.abort();
-    await reader.cancel();
-    const late = await send(route, {
-      session,
-      body: { jsonrpc: '2.0', id: elicitation.id, result: { action: 'accept', content: { confirm: true } } },
-    });
-    expect(late.status).toBe(202);
-    // Long enough for an uncancelled write to commit.
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(await rows()).toHaveLength(0);
+  it('stops a stranger before anything changes', async () => {
+    const id = await queued();
+    requireOwner.mockRejectedValue(new Error('NEXT_REDIRECT'));
+    await expect(acceptProposalsAction([id])).rejects.toThrow('NEXT_REDIRECT');
+    await expect(dismissProposalsAction([id])).rejects.toThrow('NEXT_REDIRECT');
+    expect(await rows()).toEqual([]);
+    expect(await pendingProposalCount(db)).toBe(1);
+  });
+
+  it('reports the saved job and refreshes even when matching mail afterwards fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    rematchCached.mockRejectedValue(new Error('secret connection detail'));
+    const id = await queued();
+
+    expect(await acceptProposalsAction([id, id])).toEqual([expect.objectContaining({ ok: true, id })]);
+    expect(await rows()).toHaveLength(1);
+    expect(revalidatePath).toHaveBeenCalledWith('/', 'layout');
+    expect(logged.mock.calls.flat().join(' ')).not.toContain('secret');
+  });
+
+  it('refreshes after a dismissal', async () => {
+    const id = await queued();
+    expect(await dismissProposalsAction([id])).toEqual([id]);
+    expect(revalidatePath).toHaveBeenCalledWith('/', 'layout');
   });
 });
 

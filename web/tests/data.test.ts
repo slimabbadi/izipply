@@ -4,6 +4,7 @@ import { eq, getTableColumns, is, sql } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import * as schema from '@/lib/db/schema';
+import { pendingProposalCount, pendingProposals, proposeDeleteJob } from '@/lib/mcp/proposals';
 import { acceptReplies, addFoundGroups, deleteJobs, ignoreEmails, moveJobs, restoreIgnored, restoreJobs, revertMoves, undoAcceptedReplies, undoAddedFound } from '@/lib/bulk';
 import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import { guessCompany, guessRole } from '@/lib/guess';
@@ -693,6 +694,22 @@ describe('job sync', () => {
     expect(change).toMatchObject({ kind: 'upsert', job: { id: 'known', postingText: 'Saved posting' } });
     expect((await getJob(db, 'known'))!.job.postingText).toBe('Saved posting');
     expect(await listJobs(db)).toHaveLength(1);
+  });
+});
+
+describe('agent suggestions', () => {
+  it('counts the queue in SQL and lists it in one query', async () => {
+    const id = await add('Acme');
+    const [{ revision }] = await db.select({ revision: schema.jobs.revision }).from(schema.jobs);
+    await proposeDeleteJob(db, id, revision, { tokenName: 'Laptop' });
+    queries.length = 0;
+
+    expect(await pendingProposalCount(db)).toBe(1);
+    expect(queries).toEqual([expect.stringMatching(/^select count\(\*\)/i)]);
+    queries.length = 0;
+    expect(await pendingProposals(db)).toMatchObject([{ kind: 'delete', jobId: id, company: 'Acme' }]);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).not.toMatch(/"jobs"\."(notes|url|posting_text|company_meta|requirements|tasks)"/);
   });
 });
 
@@ -2108,6 +2125,7 @@ describe('export completeness', () => {
     gmail_account: 'the connected Gmail account and its encrypted refresh token',
     app_settings: 'instance settings (the judge) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file',
     waitlist_signups: 'public sign-ups, not the owner’s job data',
+    mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
   };
   const COLUMNS_NOT_EXPORTED: Record<string, string> = {
     'jobs.deleted_at': 'deleted jobs stay out of the file; the column only marks them',

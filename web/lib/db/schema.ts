@@ -220,6 +220,35 @@ export const gmailAccount = pgTable('gmail_account', {
   problem: text('problem').notNull().default(''),
 });
 
+export const PROPOSAL_KINDS = ['add', 'edit', 'delete'] as const;
+export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
+
+/**
+ * A write a remote MCP client asked for, waiting for the owner to accept or dismiss it on Today.
+ * Web-only: never synced to the extension and not part of an export. A pending row is never
+ * rewritten, so what the owner accepts is what they were shown; a newer proposal replaces it.
+ */
+export const mcpProposals = pgTable(
+  'mcp_proposals',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: PROPOSAL_KINDS }).notNull(),
+    /** Null for an addition, which has no job yet. */
+    jobId: text('job_id').references(() => jobs.id, { onDelete: 'cascade' }),
+    /** The job's revision the agent read. A job that has moved on since refuses the proposal. */
+    expectedRevision: bigint('expected_revision', { mode: 'number' }),
+    /** The proposed fields and the agent's optional reason; read back through lib/mcp/proposals.ts. */
+    payload: jsonb('payload').notNull(),
+    /** The values the proposal would replace, as they were when it was made. */
+    snapshot: jsonb('snapshot'),
+    status: text('status', { enum: ['pending', 'accepted', 'dismissed'] }).notNull().default('pending'),
+    tokenName: text('token_name').notNull().default(''),
+    createdAt: at('created_at').notNull().defaultNow(),
+    resolvedAt: at('resolved_at'),
+  },
+  (t) => [index('mcp_proposals_pending').on(t.createdAt).where(sql`${t.status} = 'pending'`)],
+);
+
 export type Job = typeof jobs.$inferSelect;
 export type Email = typeof emails.$inferSelect;
 export type Activity = typeof jobActivities.$inferSelect;
