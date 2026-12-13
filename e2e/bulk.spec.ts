@@ -22,7 +22,7 @@ const appDay = new Intl.DateTimeFormat('en-CA', {
 
 /** Noon UTC on the calendar day `days` before today in the app's time zone, so DST never shifts a wait by a day. */
 function daysAgoMoment(days: number, now: number): number {
-  const [y, m, d] = appDay.format(new Date(now)).split('-').map(Number);
+  const [y = 0, m = 1, d = 1] = appDay.format(new Date(now)).split('-').map(Number);
   return Date.UTC(y, m - 1, d - days, 12);
 }
 
