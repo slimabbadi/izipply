@@ -45,3 +45,15 @@ export function createRateLimiter(options: { limit: number; windowMs: number; ma
     },
   };
 }
+
+/**
+ * The caller's IP, to key a limiter. Only the header the proxy in front sets can be trusted: Cloudflare
+ * overwrites cf-connecting-ip, while a proxy such as Caddy appends the caller to x-forwarded-for, so there
+ * the last entry is the real one.
+ */
+export function clientKey(requestHeaders: Headers): string {
+  const name = (process.env.CLIENT_IP_HEADER || 'cf-connecting-ip').toLowerCase();
+  const value = requestHeaders.get(name) ?? '';
+  const ip = name === 'x-forwarded-for' ? value.split(',').at(-1) : value;
+  return (ip?.trim() || 'unknown').slice(0, 64);
+}

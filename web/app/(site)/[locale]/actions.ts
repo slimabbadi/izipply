@@ -2,18 +2,10 @@
 
 import { headers } from 'next/headers';
 import { db } from '@/lib/db';
+import { clientKey } from '@/lib/rate-limit';
 import { joinWaitlist, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 
 // Anyone can call this, so it takes no session and reads no owner data.
-// Only the header the proxy in front sets can be trusted: Cloudflare overwrites cf-connecting-ip, while a
-// proxy such as Caddy appends the caller to x-forwarded-for, so there the last entry is the real one.
-function clientKey(requestHeaders: Headers): string {
-  const name = (process.env.CLIENT_IP_HEADER || 'cf-connecting-ip').toLowerCase();
-  const value = requestHeaders.get(name) ?? '';
-  const ip = name === 'x-forwarded-for' ? value.split(',').at(-1) : value;
-  return (ip?.trim() || 'unknown').slice(0, 64);
-}
-
 export async function joinWaitlistAction(_previous: WaitlistState, form: FormData): Promise<WaitlistState> {
   const email = String(form.get('email') ?? '').slice(0, 254);
   const consent = form.get('consent') === 'on';

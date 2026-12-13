@@ -3,6 +3,7 @@ import { bigint, check, date, index, jsonb, pgSequence, pgTable, primaryKey, rea
 import { STATUSES } from '@shared/types';
 import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
+import type { TokenScope } from '../device-tokens';
 import type { JobContact } from '../job-reference';
 import type { FollowUpTemplates } from '../templates';
 
@@ -54,6 +55,8 @@ export const deviceTokens = pgTable('device_tokens', {
   id: text('id').primaryKey(),
   hash: text('hash').notNull().unique(),
   name: text('name').notNull(),
+  // The default keeps every token issued before scopes existed working for the extension, and only for it.
+  scope: text('scope').$type<TokenScope>().notNull().default('sync'),
   createdAt: at('created_at').notNull().defaultNow(),
   lastUsedAt: at('last_used_at'),
 });

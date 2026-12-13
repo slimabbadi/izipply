@@ -15,7 +15,7 @@ import { prepNoteInput } from './prep';
 import { POSTING_TEXT_LIMIT, sanitizePostingText } from './posting-text';
 
 const newId = () => crypto.randomUUID();
-const isSent = (status: Status) => status !== 'saved' && status !== 'filled';
+export const isSent = (status: Status) => status !== 'saved' && status !== 'filled';
 
 export function writeJobs<T>(db: Db, write: (tx: Db) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {

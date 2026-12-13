@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { GET, POST } from '@/app/api/sync/route';
-import { createDeviceToken, listDeviceTokens, revokeDeviceToken } from '@/lib/device-tokens';
+import { createDeviceTokenAction } from '@/lib/actions';
+import { createDeviceToken, listDeviceTokens, revokeDeviceToken, verifyDeviceToken } from '@/lib/device-tokens';
 import * as schema from '@/lib/db/schema';
 import { syncPull } from '@shared/sync-protocol';
 import { urlKey } from '@shared/job';
@@ -11,7 +14,8 @@ import { SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_K
 
 const { getDb, viewer } = vi.hoisted(() => ({ getDb: vi.fn(), viewer: vi.fn() }));
 vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
-vi.mock('@/lib/auth', () => ({ viewer }));
+vi.mock('@/lib/auth', () => ({ viewer, requireOwner: vi.fn(), getAuth: vi.fn() }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 const memory = new PGlite();
 const db = drizzle(memory, { schema });
@@ -52,6 +56,60 @@ it('authenticates every request and stops accepting a revoked device token', asy
   await revokeDeviceToken(db, stored.id);
   expect((await send(auth)).status).toBe(401);
   expect((await send(auth, mutation)).status).toBe(401);
+});
+
+const named = async (name: string) => (await listDeviceTokens(db)).find((device) => device.name === name)!;
+
+it('refuses an MCP token, which would otherwise write without the confirmation', async () => {
+  // Even with the owner's session in the same browser: the header decides alone.
+  viewer.mockResolvedValue('owner');
+  const auth = `Bearer ${await createDeviceToken(db, 'Agent', 'mcp')}`;
+  const upsert = {
+    kind: 'upsert',
+    updatedAt: 1,
+    job: { id: 'mcp-bypass', company: 'Acme', title: 'Developer', location: '', url: '', status: 'saved', history: [], createdAt: 1, notes: '' },
+  };
+  const before = await db.select().from(schema.jobs);
+
+  for (const body of [undefined, upsert, { kind: 'delete', id: 'api-job', updatedAt: 2 }]) {
+    expect((await send(auth, body)).status).toBe(401);
+  }
+  expect(await db.select().from(schema.jobs)).toEqual(before);
+  expect(await named('Agent')).toMatchObject({ scope: 'mcp', lastUsedAt: null });
+
+  expect((await send(`Bearer ${await createDeviceToken(db, 'Extension', 'sync')}`)).status).toBe(200);
+});
+
+it('creates the scope the owner chose and nothing for a scope it does not know', async () => {
+  const create = (name: string, scope?: string) => {
+    const form = new FormData();
+    form.set('name', name);
+    if (scope !== undefined) form.set('scope', scope);
+    return createDeviceTokenAction(null, form);
+  };
+
+  for (const scope of [undefined, '', 'MCP', 'sync,mcp']) {
+    expect(await create('Refused', scope)).toEqual({ message: 'Choose a token type.' });
+  }
+  expect(await named('Refused')).toBeUndefined();
+
+  const created = await create('Chosen', 'mcp');
+  expect(created).toMatchObject({ scope: 'mcp' });
+  expect(await verifyDeviceToken(db, created.token!, 'sync')).toBe(false);
+  expect(await verifyDeviceToken(db, created.token!, 'mcp')).toBe(true);
+});
+
+it('migrates a token issued before scopes existed to sync only', async () => {
+  const token = await createDeviceToken(db, 'Before the migration');
+  const [{ hash }] = await db.select().from(schema.deviceTokens).where(eq(schema.deviceTokens.name, 'Before the migration'));
+  // Back to the old table shape, holding the row an installed extension already has.
+  await memory.exec('ALTER TABLE device_tokens DROP COLUMN scope');
+  await memory.exec(readFileSync('drizzle/0019_device_token_scope.sql', 'utf8'));
+
+  const [migrated] = await db.select().from(schema.deviceTokens).where(eq(schema.deviceTokens.hash, hash));
+  expect(migrated.scope).toBe('sync');
+  expect(await verifyDeviceToken(db, token, 'mcp')).toBe(false);
+  expect(await verifyDeviceToken(db, token, 'sync')).toBe(true);
 });
 
 it('also accepts an owner session and validates cursor and content type', async () => {

@@ -11,7 +11,7 @@ import { getAuth, requireOwner } from './auth';
 import { addActivity, completeActivity, deleteActivity, reopenActivity, updateActivity, readActivity } from './activities';
 import { dayMoment } from './dates';
 import { db } from './db';
-import { createDeviceToken, revokeDeviceToken } from './device-tokens';
+import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
 import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, ignoreEmail, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { JUDGES } from './db/schema';
@@ -249,13 +249,18 @@ export async function importAction(jobs: unknown, templates?: unknown): Promise<
   return message;
 }
 
-export async function createDeviceTokenAction(_: { token: string } | { message: string } | null, form: FormData) {
+export async function createDeviceTokenAction(
+  _: { token: string; scope: TokenScope } | { message: string } | null,
+  form: FormData,
+) {
   await requireOwner();
   const name = z.string().trim().min(1).max(80).safeParse(form.get('name'));
   if (!name.success) return { message: 'Enter a device name of up to 80 characters.' };
-  const token = await createDeviceToken(db, name.data);
+  const scope = z.enum(['sync', 'mcp']).safeParse(form.get('scope'));
+  if (!scope.success) return { message: 'Choose a token type.' };
+  const token = await createDeviceToken(db, name.data, scope.data);
   revalidatePath('/settings');
-  return { token };
+  return { token, scope: scope.data };
 }
 
 export async function revokeDeviceTokenAction(form: FormData): Promise<void> {

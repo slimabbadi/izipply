@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { ErrorCode, McpError, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, McpError, type ElicitResult, type RequestId } from '@modelcontextprotocol/sdk/types.js';
 
 export type ConfirmationFailure = 'unsupported' | 'declined' | 'cancelled' | 'invalid' | 'timeout' | 'error';
 
@@ -19,6 +19,8 @@ export async function confirmWithOwner(
   message: string,
   timeoutMs: number,
   signal?: AbortSignal,
+  /** The tool call being confirmed. Streamable HTTP sends the prompt on that call's own response stream. */
+  relatedRequestId?: RequestId,
 ): Promise<Confirmation> {
   const cancelled = {
     ok: false as const,
@@ -57,7 +59,7 @@ export async function confirmWithOwner(
           required: ['confirm'],
         },
       },
-      { timeout: timeoutMs, signal },
+      { timeout: timeoutMs, signal, relatedRequestId },
     );
   } catch (error) {
     if (signal?.aborted) return cancelled;

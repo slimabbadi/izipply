@@ -5,7 +5,7 @@ import { createDeviceTokenAction } from '@/lib/actions';
 
 export function CreateDeviceToken() {
   const [result, create, pending] = useActionState(createDeviceTokenAction, null);
-  const token = result && 'token' in result ? result.token : undefined;
+  const created = result && 'token' in result ? result : undefined;
   return (
     <form action={create}>
       <div className="setting-body">
@@ -13,14 +13,23 @@ export function CreateDeviceToken() {
           <span>Device name</span>
           <input type="text" name="name" placeholder="Work laptop" maxLength={80} required />
         </label>
-        {token && (
+        <label className="field">
+          <span>Token type</span>
+          <select name="scope" defaultValue="sync">
+            <option value="sync">Browser extension</option>
+            <option value="mcp">MCP client</option>
+          </select>
+        </label>
+        {created && (
           <label className="field">
             <span>Device token</span>
-            <input type="text" readOnly value={token} onFocus={(event) => event.currentTarget.select()} />
-            <small>Copy this token into the extension. You can only see it now.</small>
+            <input type="text" readOnly value={created.token} onFocus={(event) => event.currentTarget.select()} />
+            <small>
+              Copy this token into {created.scope === 'mcp' ? 'your MCP client' : 'the extension'}. You can only see it now.
+            </small>
           </label>
         )}
-        {result?.message && <p className="problem" role="alert">{result.message}</p>}
+        {result && 'message' in result && <p className="problem" role="alert">{result.message}</p>}
       </div>
       <div className="setting-foot">
         <button type="submit" className="btn" disabled={pending}>{pending ? 'Creating…' : 'Create device token'}</button>

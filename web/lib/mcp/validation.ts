@@ -1,5 +1,7 @@
+import { norm } from '@shared/text';
 import type { Status } from '@shared/types';
 import { calendarDay, dayOf } from '../dates';
+import { ARROW, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, plainText } from '../guess';
 
 /**
  * Issues the MCP server reports next to a job. They never block a change on their own: the owner
@@ -30,10 +32,22 @@ export interface ValidationDuplicate {
   id: string;
   company: string;
   title: string;
-  matches: 'link' | 'company and role';
+  /** `company` alone is only a hint: a second role at the same employer is a separate job. */
+  matches: 'link' | 'company and role' | 'company';
 }
 
 const DAY = 86_400_000;
+const EMAIL_SENTENCE = /submitted successfully|successfully submitted|has been received|will get back to you|interest in our services/i;
+
+/** A company that reads like something the mail reader picked up by mistake. */
+function looksWrong(company: string, title: string): boolean {
+  const name = plainText(company).trim();
+  return !!name && (
+    ARROW.test(name) || isNotCompany(name) || CONFIRMATION_LEAD.test(name) || CONFIRMATION_END.test(name)
+    // A name in another script normalizes to nothing, which would "equal" an empty role.
+    || (!!norm(name) && norm(name) === norm(title))
+  );
+}
 const isSent = (status: Status) => status !== 'saved' && status !== 'filled';
 
 /** Calendar days apart, counted from the stored dates rather than from the clock. */
@@ -64,6 +78,20 @@ export function jobIssues(
   } else {
     if (!company) issues.push({ code: 'missing_company', severity: 'notice', message: 'No company is recorded.' });
     if (!title) issues.push({ code: 'missing_title', severity: 'notice', message: 'No role is recorded.' });
+  }
+  if (looksWrong(company, title)) {
+    issues.push({
+      code: 'suspicious_company',
+      severity: 'warning',
+      message: 'The company looks like a job board, a mail fragment or the role, not an employer.',
+    });
+  }
+  if (EMAIL_SENTENCE.test(plainText(title))) {
+    issues.push({
+      code: 'title_is_email_text',
+      severity: 'warning',
+      message: 'The role reads like a sentence from a confirmation email.',
+    });
   }
   if (!job.url.trim()) {
     issues.push({ code: 'missing_url', severity: 'notice', message: 'No posting link is saved.' });

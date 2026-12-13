@@ -8,7 +8,7 @@ import type { EmailKind, Job } from './db/schema';
 import { emails, gmailMessages, jobs } from './db/schema';
 import { shortDate } from './dates';
 import { guessCompany, guessRole } from './guess';
-import { addJob, setStatus, writeJobs } from './jobs';
+import { addJob, isSent, setStatus, writeJobs } from './jobs';
 import { mentionsJob } from './keywords';
 import type { Judge, JudgedEmail, Verdict } from './judge';
 import { byWords } from './judge';
@@ -440,7 +440,20 @@ export function addFoundJob(db: Db, ids: string[], company: string, role: string
     // application at the same company must not undo a later one's stage.
     const advances = !!status && !!live && isLater(status, live.status)
       && (!live.appliedAt || last.receivedAt >= live.appliedAt);
-    if (advances) await setStatus(tx, id, status, last.receivedAt);
+    if (advances) {
+      let appliedAt = live.appliedAt;
+      // A job only saved until now was sent with the first of these emails, so its history starts there.
+      if (!isSent(live.status)) {
+        appliedAt = first.receivedAt;
+        await setStatus(tx, id, 'applied', appliedAt);
+      }
+      // One email can give both the application and its answer. Events at the same moment have no
+      // order, so the answer is stamped just after.
+      if (status !== 'applied') {
+        const at = appliedAt && last.receivedAt <= appliedAt ? new Date(appliedAt.getTime() + 1) : last.receivedAt;
+        await setStatus(tx, id, status, at);
+      }
+    }
     await tx
       .update(emails)
       .set({ state: 'accepted', jobId: id })
