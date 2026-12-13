@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
 import { expect, pullAllChanges, showLocalJobs, test, turnOnSync } from './fixtures';
 import { seedJob, seedMutation } from './seed';
+import { forget } from './sync';
 
 const formOrigin = 'https://apply.jobfill.test';
 
@@ -368,10 +369,9 @@ test('with sync on, the dashboard and popup open the jobs board on the server', 
   await turnOnSync(dashboard, server, token);
   await dashboard.getByRole('link', { name: /Applications/ }).click();
   await expect(dashboard.getByRole('button', { name: 'Open Today' })).toBeVisible();
-  // Park the pointer off the rail and let the 120ms nav colour finish fading before the capture.
+  // Park the pointer off the rail and disable CSS transitions so the capture is the settled surface.
   await dashboard.mouse.move(640, 500);
-  await dashboard.waitForTimeout(150);
-  await dashboard.screenshot({ path: 'e2e/output/extension/dashboard.png' });
+  await dashboard.screenshot({ path: 'e2e/output/extension/dashboard.png', animations: 'disabled' });
 
   const [fromDashboard] = await Promise.all([
     context.waitForEvent('page'),
@@ -402,10 +402,17 @@ test('a job added in the extension reaches the server', async ({ context, extens
   await drawer.getByRole('button', { name: 'Add job' }).click();
   await expect(drawer).toBeHidden();
 
-  await expect.poll(async () => {
-    const changes = await pullAllChanges(server, token);
-    return changes.find((change) => change.job?.company === 'Extension Company')?.job?.title;
-  }).toBe('Extension Engineer');
+  let syncedId: string | undefined;
+  try {
+    await expect.poll(async () => {
+      const changes = await pullAllChanges(server, token);
+      const match = changes.findLast((change) => change.job?.company === 'Extension Company');
+      syncedId = match?.job?.id;
+      return match?.job?.title;
+    }).toBe('Extension Engineer');
+  } finally {
+    if (syncedId) await forget([syncedId]);
+  }
 });
 
 test('a committed sync write reaches an open event stream', async ({ server, token }) => {
@@ -782,9 +789,8 @@ test('the panel opens from a worker message and no tab is painted on the page', 
   await expect.poll(() => findUi(cdp, { name: 'Close panel' })).toBeDefined();
   expect(await panelTabShown(cdp)).toBe(false);
   expect(await findUi(otherCdp, { name: 'Fill empty fields' })).toBeUndefined();
-  // Let the panel's 200ms entrance finish so the capture is the settled surface.
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: 'e2e/output/extension/panel.png' });
+  // Disable CSS animations so the capture is the settled surface.
+  await page.screenshot({ path: 'e2e/output/extension/panel.png', animations: 'disabled' });
 });
 
 test('the real toolbar popup opens the panel on the page and renders at 340px', async ({ context, extensionId }) => {

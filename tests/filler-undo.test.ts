@@ -273,13 +273,14 @@ it('starts the URL poll only when an undo exists and stops it when cleared', asy
 });
 
 it('falls back to watching the URL when the Navigation API is missing', async () => {
+  vi.useFakeTimers();
   Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
   const root = start();
   await fillOnce();
   expect(undoButton(root).hidden).toBe(false);
 
   history.pushState({}, '', '/next');
-  await new Promise((resolve) => setTimeout(resolve, 650));
+  await vi.advanceTimersByTimeAsync(500);
 
   expect(undoButton(root).hidden).toBe(true);
 });
