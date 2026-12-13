@@ -7,7 +7,7 @@ import { STATUS_LABEL } from '@shared/types';
 import { Fold, PickBox, SelectionBar } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useAddFound, useIgnore } from '@/components/use-bulk';
-import { addFoundAction, ignoreFoundAction, loadFoundEvidenceAction } from '@/lib/actions';
+import { addFoundAction, loadFoundEvidenceAction } from '@/lib/actions';
 import { READS_AS } from '@/lib/email-kinds';
 import type { FoundEmail } from '@/lib/emails';
 import { gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
@@ -222,13 +222,13 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
               <header>
                 <div className="lead">
                   <PickBox checked={picks.has(app.key)} label={`Select ${app.company || app.subject || 'application'}`} onPick={(range) => picks.toggle(app.key, range)} />
-                  <h4 className={`status s-${app.status}`}>{STAGE[app.status] ?? STATUS_LABEL[app.status]}</h4>
+                  <p className={`status s-${app.status}`}>{STAGE[app.status] ?? STATUS_LABEL[app.status]}</p>
                 </div>
                 <span className="when">
                   {emails} {emails === 1 ? 'email' : 'emails'}, last {app.last}
                 </span>
               </header>
-              <p className="subject"><Highlight text={app.subject || 'No subject'} query={view.query} /></p>
+              <h4 className="subject"><Highlight text={app.subject || 'No subject'} query={view.query} /></h4>
               {app.disputed && (
                 <p className="flag">Word matching reads one of these emails differently. Review them before adding.</p>
               )}
@@ -243,7 +243,7 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
                   <input name="role" value={edits[app.key]?.role ?? app.role} onChange={(e) => edit(app.key, { role: e.target.value })} maxLength={300} placeholder="Optional" />
                 </label>
                 <div className="decide-actions">
-                  <button type="submit" formAction={ignoreFoundAction} formNoValidate className="btn">Ignore</button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore(app.ids, 1)}>Ignore</button>
                   <button type="submit" className="btn primary">Add as {STATUS_LABEL[app.status].toLowerCase()}</button>
                 </div>
               </div>

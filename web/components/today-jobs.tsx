@@ -53,7 +53,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
                     </span>
                     {id === 'waiting' ? (
                       <>
-                        <span className="track" aria-hidden="true"><span style={{ width: `${scale.fill(days)}%` }} /></span>
+                        <span className="track" aria-hidden="true"><span style={{ '--fill': scale.fill(days) / 100 } as React.CSSProperties} /></span>
                         <span className="days">{days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'}`}</span>
                       </>
                     ) : <span className={`status s-${j.status}`}>{STATUS_LABEL[j.status]}</span>}

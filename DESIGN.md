@@ -10,7 +10,7 @@ colors:
   ground-input: "#0a0b0d"
   text: "#ececef"
   text-muted: "#a0a3ad"
-  text-faint: "#7d818c"
+  text-faint: "#888c97"
   accent: "#5c7cfa"
   accent-text: "#a5b6ff"
   accent-fill: "#4560e0"
@@ -182,8 +182,8 @@ Dot colours: saved #8b8f9a, filled #a48bfa, applied #5c9dfa, interviewing #4cc0d
 - **Hover Graphite** (#1b1c21): hover on rows, nav items, buttons.
 - **Active Graphite** (#22232a): selected nav item, pressed state, toast.
 - **Input Well** (#0a0b0d): form fields, darker than the canvas so they read as inset.
-- **Text** (#ececef), **Text Muted** (#a0a3ad), **Text Faint** (#7d818c): primary, secondary, tertiary copy. Faint is the floor for any readable text.
-- **Lines:** `--line` 7% white (hairlines), `--line-strong` 13% (control borders), `--line-focus` 24% (hover border).
+- **Text** (#ececef), **Text Muted** (#a0a3ad), **Text Faint** (#888c97): primary, secondary, tertiary copy. Faint is the floor for any readable text, and it holds 4.5:1 on every ground including hover graphite (4.65:1) and active graphite; `tests/tokens-contrast.test.ts` pins this.
+- **Lines:** `--line` 7% white (hairlines), `--line-strong` 13% (chip and divider borders), `--line-focus` 24% (hover border on buttons). Form controls are different: `--line-control` 40% white borders inputs, selects, textareas and the pick checkbox so their edge reaches 3:1 (WCAG 1.4.11); `--line-control-hover` 55% lifts it on hover.
 
 ### Named Rules
 **The One Blue Rule.** Blue means "you can act on this" or "this is selected". Never use it for decoration, status, or emphasis.
@@ -202,7 +202,7 @@ Dot colours: saved #8b8f9a, filled #a48bfa, applied #5c9dfa, interviewing #4cc0d
 ### Hierarchy
 - **Headline** (600, 24px, 1.25, -0.02em): the Today sentence and job-page title. One per screen. Sign-in and base `h1` use 22px.
 - **Title** (600, 15px, 1.25, -0.011em): section and setting headings, wordmark, reply subject.
-- **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch (reply excerpts 76ch).
+- **Body** (400, 14px, 1.5; the root is `0.875rem` so it follows the browser's font size): default text. Prose is capped at 70ch (reply excerpts 76ch).
 - **Label** (500, 13px): buttons, nav items, status labels, group headings (600, muted).
 - **Caption** (400, 12.5px): field labels (500, muted), hints, timestamps, sender lines.
 - **Stat** (Geist Mono 500, 22px, -0.02em, tabular): the four-cell stat strip values.
@@ -219,7 +219,7 @@ An app shell: a fixed 232px sidebar (sticky, full height) beside a fluid canvas.
 
 Spacing is a 4px-based rhythm (4, 8, 12, 16, 24, 36) used consistently; lists use 52px minimum row height, controls 32-34px. The Today page leads with one headline sentence and a four-cell stat strip, then the replies queue, then waiting and in-conversation lists in a two-up grid that collapses under 380px columns. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
 
-Responsive: at 1100px the board becomes two columns and the job page stacks. At 760px and below the sidebar becomes a sticky brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, 92% black with blur, safe-area aware), the board collapses to a single stage shown via a segmented tab control, stats become a 2x2 grid, and forms go single column. On coarse pointers, controls grow to 44px minimum (40px for in-card selects and chips). The extension popup is a fixed 340px column.
+Responsive: at 1100px the board becomes two columns and the job page stacks. At 760px and below the sidebar becomes a sticky brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, 92% black with blur, safe-area aware), the board collapses to a single stage shown via a segmented tab control, stats become a 2x2 grid, and forms go single column. On coarse pointers, controls grow to 44px minimum (40px for in-card selects and chips) and fields take 16px text so iOS doesn't zoom on focus. Hover backgrounds apply only where the pointer can hover. Focus and anchor jumps stop clear of the sticky bars through `scroll-padding` on the root (the bottom tab bar too on phones). The extension popup is a fixed 340px column.
 
 ## Elevation & Depth
 
@@ -248,8 +248,8 @@ Small, even radii, no pills except for deliberate chips. Controls and nav items 
 - **Motion:** 120ms background and border transitions.
 
 ### Inputs / Fields
-- **Style:** Input Well fill, strong hairline, 6px radius, 34px high, 10px padding; labels sit above at 12.5px weight 500 muted, 6px gap. Selects use a custom 16px chevron in faint text. Placeholder is faint.
-- **Focus:** border turns Signal Blue with a 3px soft-blue glow; hover lifts the border to focus-strength. Keyboard focus elsewhere is a 2px Signal Blue outline with 2px offset.
+- **Style:** Input Well fill, control border (`--line-control`), 6px radius, 34px high, 10px padding; labels sit above at 12.5px weight 500 muted, 6px gap. Selects use a custom 16px chevron in faint text. Placeholder is faint.
+- **Focus:** border turns Signal Blue with a 3px soft-blue glow; hover lifts the border to `--line-control-hover`. Keyboard focus elsewhere is a 2px Signal Blue outline with 2px offset.
 - **Error:** text in Danger Coral at 13px.
 
 ### Navigation
@@ -263,7 +263,7 @@ Small, even radii, no pills except for deliberate chips. Controls and nav items 
 - **Panel / Setting:** raised, 12px radius, 18-20px padding; settings add a faintly lighter footer bar for actions.
 
 ### Pick Box and Selection Bar
-A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, Signal Blue when checked or partly checked. On board cards it appears on hover, focus, once anything is picked, and always where there is no hover; on reply and found cards it is always there. A picked card gets a Signal Blue border and a 9% blue wash: blue means selected. While anything is picked, a floating bar (active graphite, strong hairline, Pop shadow, bottom-centred in the canvas) shows the count, an optional note about rows an action will leave alone, the actions, and Select all and Clear. The primary action carries its count ("Accept 5"). Shortcuts: Escape clears, Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
+A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, `--line-control` border at rest, Signal Blue when checked or partly checked. On board cards it appears on hover, focus, once anything is picked, and always where there is no hover; on reply and found cards it is always there. A picked card gets a Signal Blue border and a 9% blue wash: blue means selected. While anything is picked, a floating bar (active graphite, strong hairline, Pop shadow, bottom-centred in the canvas) shows the count, an optional note about rows an action will leave alone, the actions, and Select all and Clear. The primary action carries its count ("Accept 5"). Shortcuts: Escape clears, Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
 
 ### Fold
 A section heading is a button with a chevron that turns 90 degrees when open and `aria-expanded`; whether it is open is remembered per browser. Board columns fold to a 48px strip on wide screens only.
@@ -275,13 +275,13 @@ Dot (8px) and label (13px, 500, muted), coloured via a `--s` custom property per
 A single bordered raised container of four cells separated by hairlines. Value in mono 22px above a 12.5px faint label; a cell flips its value to amber when it signals something needing action.
 
 ### Reply Card
-Raised 12px card: meta row (source, time), subject at 600, quoted excerpt clamped to two lines, then a hairline-separated decision row with a field and accept actions inline. This is the primary action surface on Today.
+Raised 12px card: meta row (reading, time), subject at 600 (the card's heading), quoted excerpt clamped to two lines with an Open in Gmail link under it, then a hairline-separated decision row with a field and accept actions inline. This is the primary action surface on Today.
 
 ### Wait Track
-A 4px bar from translucent to full status-blue; a hairline tick marks the follow-up threshold. Quiet entries switch the bar and day count to amber.
+A 4px bar from translucent to full status-blue, drawn full width and scaled on its x axis (`--fill`, 0 to 1) so it animates on the compositor; a hairline tick marks the follow-up threshold. Quiet entries switch the bar and day count to amber.
 
 ### Toast
-Active graphite, strong hairline, 8px radius, Pop shadow, bottom-centred in the canvas; the action is accent text. Rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), disabled under reduced motion.
+Active graphite, strong hairline, 8px radius, Pop shadow, bottom-centred in the canvas; the action is accent text. A toast with Undo, and any failure, stays until used or dismissed; plain confirmations clear after 10 seconds. Rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), disabled under reduced motion.
 
 ### Timeline
 A vertical hairline joining 9px status-coloured dots; email entries use an empty (ring) dot. Dates are faint and tabular.

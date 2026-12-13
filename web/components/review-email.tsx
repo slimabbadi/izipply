@@ -7,7 +7,9 @@ import { Highlight } from '@shared-ui/ListControls';
 import { PickBox } from '@/components/bulk';
 import { duringListMutation } from '@/components/use-list-view';
 import { READS_AS } from '@/lib/email-kinds';
-import { acceptEmailAction, ignoreEmailAction } from '@/lib/actions';
+import { acceptEmailAction } from '@/lib/actions';
+import { gmailMessageUrl } from '@/lib/gmail-link';
+import { plural, useIgnore } from '@/components/use-bulk';
 import type { EmailKind } from '@/lib/db/schema';
 
 export interface Choice {
@@ -35,6 +37,8 @@ interface Props {
   };
   jobs: { id: string; label: string; status: Status }[];
   query: string;
+  /** The connected Gmail address, or '' when Gmail isn't connected. */
+  mailbox: string;
   pick: { selected: boolean; choice: Choice; onPick: (range: boolean) => void; onChoice: (choice: Choice) => void };
 }
 
@@ -48,10 +52,13 @@ export const SUGGESTED: Partial<Record<EmailKind, Status>> = {
 
 const OUTCOMES: Status[] = ['applied', 'interviewing', 'offer', 'rejected'];
 
-export function ReviewEmail({ email, jobs, pick, query }: Props) {
+export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
   const { jobId, status } = pick.choice;
   const [failed, setFailed] = useState(false);
-  const [busy, start] = useTransition();
+  const [accepting, start] = useTransition();
+  // Ignoring goes through the same Undo toast as ignoring several replies.
+  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), () => undefined);
+  const busy = accepting || ignoring.busy;
 
   const run = (action: () => Promise<void>) =>
     start(async () => {
@@ -72,14 +79,14 @@ export function ReviewEmail({ email, jobs, pick, query }: Props) {
       <header>
         <div className="lead">
           <PickBox checked={pick.selected} label={`Select reply: ${email.subject || 'No subject'}`} onPick={pick.onPick} />
-          <h4 className={suggested ? `status s-${suggested}` : 'status s-saved'}>
+          <p className={suggested ? `status s-${suggested}` : 'status s-saved'}>
             {READS_AS[email.kind]}
             {email.unsure && email.kind !== 'unsorted' ? ', probably' : ''}
-          </h4>
+          </p>
         </div>
         <span className="when">{email.when}</span>
       </header>
-      <p className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></p>
+      <h4 className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></h4>
       <p className="from">{email.from}</p>
       {email.contradicts && (
         <p className="flag">
@@ -89,6 +96,9 @@ export function ReviewEmail({ email, jobs, pick, query }: Props) {
       )}
       {email.reason && <p className="hint">{email.reason}</p>}
       <blockquote>{email.excerpt}</blockquote>
+      <a className="btn quiet open-mail" href={gmailMessageUrl(email.id, mailbox)} target="_blank" rel="noopener noreferrer">
+        Open in Gmail
+      </a>
       <div className="decide">
         <label className="field">
           <span>Job</span>
@@ -105,7 +115,7 @@ export function ReviewEmail({ email, jobs, pick, query }: Props) {
           </select>
         </label>
         <div className="decide-actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => run(() => ignoreEmailAction(email.id))}>
+          <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore([email.id], 1)}>
             Ignore
           </button>
           <button type="button" className="btn primary" disabled={busy || !jobId} onClick={() => run(() => acceptEmailAction(email.id, jobId, status || null))}>

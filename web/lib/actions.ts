@@ -12,7 +12,7 @@ import { addActivity, completeActivity, deleteActivity, reopenActivity, updateAc
 import { dayMoment } from './dates';
 import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
-import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, ignoreEmail, rematchCached } from './emails';
+import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { JUDGES } from './db/schema';
 import { availableJudges, chooseJudge, currentJudge } from './judge';
@@ -225,12 +225,6 @@ export async function saveTemplatesAction(_: TemplatesSaveResult | null, form: F
 export async function acceptEmailAction(emailId: string, jobId: string, next: Status | null): Promise<void> {
   await requireOwner();
   await acceptEmail(db, id.parse(emailId), id.parse(jobId), status.nullable().parse(next));
-  refresh();
-}
-
-export async function ignoreEmailAction(emailId: string): Promise<void> {
-  await requireOwner();
-  await ignoreEmail(db, id.parse(emailId));
   refresh();
 }
 

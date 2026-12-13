@@ -164,6 +164,7 @@ export default async function Today() {
             }))}
             jobs={choices}
             timeZone={timeZone}
+            mailbox={mailbox}
           />
         )}
 
