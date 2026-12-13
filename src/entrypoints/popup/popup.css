@@ -8,13 +8,13 @@ body {
   flex-direction: column;
 }
 
-/* Header: the wordmark, and one way out to the full list. */
+/* Header: the wordmark, today's goal and the switch. */
 .popup-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 8px 8px 14px;
+  padding: 10px 14px;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--line);
 }
@@ -33,13 +33,37 @@ body {
   height: 18px;
 }
 
-.popup-head .btn.quiet {
+.popup-meter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
   font-size: 12.5px;
   color: var(--text-3);
 }
 
-.popup-head .btn.quiet:hover {
+.popup-meter-count {
+  font: 500 12px var(--mono);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
+}
+
+.popup-meter-track {
+  width: 36px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--bg-active);
+}
+
+.popup-meter-track span {
+  display: block;
+  height: 100%;
+  background: var(--text-2);
+}
+
+.popup-meter[data-met] .popup-meter-track span {
+  background: var(--success);
 }
 
 .popup-body {
@@ -52,9 +76,8 @@ body {
 .popup-toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-2);
   cursor: pointer;
@@ -135,7 +158,7 @@ body {
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 9px;
-  padding-top: 9px;
+  padding-top: 7px;
   border-top: 1px solid var(--line);
   font-size: 12.5px;
   font-weight: 500;
@@ -149,6 +172,133 @@ body {
 
 .popup-job-state .btn {
   margin-left: auto;
+}
+
+.popup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.popup-chips li,
+.popup-keywords li {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* What stands between the owner and a filled form: one hairline-divided list. */
+.popup-ready {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+}
+
+.popup-ready > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 8px 4px 12px;
+}
+
+.popup-ready > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.popup-ready .dot {
+  border: 1px solid var(--text-3);
+}
+
+.popup-ready .dot.on {
+  border: 0;
+  background: var(--success);
+}
+
+.popup-ready .dot.todo {
+  border: 0;
+  background: var(--attention);
+}
+
+.popup-ready-label {
+  width: 52px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.popup-ready-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+/* The score leads its row in place of a dot. */
+.popup-ready > li:has(> .popup-fit) {
+  padding: 0;
+}
+
+.popup-fit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup-fit:hover {
+  background: var(--bg-hover);
+}
+
+.popup-fit .popup-ready-label {
+  width: auto;
+}
+
+.popup-score {
+  font: 500 15px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.popup-fit[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
+.popup-keywords {
+  width: 100%;
+  padding: 0 12px 10px;
+  color: var(--text-3);
+}
+
+.popup-keywords ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .popup-note {
@@ -196,22 +346,15 @@ body {
   gap: 8px;
 }
 
-.popup-actions .row-main {
-  display: flex;
-  gap: 8px;
-}
-
-.popup-actions .row-main .btn {
+.popup-actions .btn.primary {
   height: 36px;
 }
 
-.popup-actions .row-main .btn.primary {
-  flex: 1;
-  min-width: 0;
-}
-
-.popup-actions .row-main .btn:not(.primary) {
-  flex: none;
+.popup-actions kbd {
+  font: 500 11px var(--mono);
+  padding: 2px 5px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 4px;
 }
 
 .popup-actions .pair {
@@ -245,9 +388,13 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px 6px 14px;
+  padding: 6px 6px 6px 14px;
   border-top: 1px solid var(--line);
   background: var(--bg-sidebar);
   font-size: 12.5px;
   color: var(--text-3);
+}
+
+.popup-foot-links {
+  display: flex;
 }

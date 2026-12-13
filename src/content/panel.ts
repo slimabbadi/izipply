@@ -2,8 +2,9 @@ import { browser } from 'wxt/browser';
 import { FIELD_BY_KEY, formatDate } from '@/lib/fields';
 import type { FieldRow, RowStatus } from '@/lib/fill';
 import { buildFormReport } from '@/lib/report';
-import { editAnswer, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
-import type { FillReport, Resume } from '@/lib/types';
+import { editAnswer, findApplication, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
+import { STATUS_LABEL } from '@/lib/types';
+import type { Application, FillReport, JobInfo, Resume } from '@/lib/types';
 import { copyText } from './copy-text';
 import {
   clearLastFill,
@@ -21,15 +22,18 @@ export interface PanelDeps {
   /** Describe the fields on the page with the latest saved data */
   describe: (data: Awaited<ReturnType<typeof getAll>>) => FieldRow[];
   fill: () => Promise<FillReport>;
+  /** The job on this page, for the header */
+  job: () => JobInfo;
   openDashboard: () => Promise<unknown>;
 }
 
-const SECTIONS: { status: RowStatus; title: string; note: string }[] = [
-  { status: 'confirm', title: 'Needs your confirmation', note: 'Jobfill asks before attaching a saved document here.' },
-  { status: 'missing', title: 'Missing from your profile', note: 'Jobfill knows these fields but has nothing saved for them.' },
-  { status: 'unknown', title: 'No saved answer', note: 'Questions your profile doesn’t cover. Answers you add here are reused on later forms.' },
-  { status: 'ready', title: 'Ready to fill', note: '' },
-  { status: 'onPage', title: 'Already filled on the page', note: '' },
+// In the order they need the owner; `short` is the same group in the tally above the list.
+const SECTIONS: { status: RowStatus; title: string; short: string; note: string }[] = [
+  { status: 'confirm', title: 'Needs your confirmation', short: 'To confirm', note: 'Jobfill asks before attaching a saved document here.' },
+  { status: 'missing', title: 'Missing from your profile', short: 'Missing', note: 'Jobfill knows these fields but has nothing saved for them.' },
+  { status: 'unknown', title: 'No saved answer', short: 'No answer', note: 'Questions your profile doesn’t cover. Answers you add here are reused on later forms.' },
+  { status: 'ready', title: 'Ready to fill', short: 'Ready', note: '' },
+  { status: 'onPage', title: 'Already filled on the page', short: 'Filled', note: '' },
 ];
 
 const LAST_FILL_CAP = 8;
@@ -92,6 +96,24 @@ function copyValue(row: FieldRow): string {
     return formatDate(row.value, placeholder, pageIsGerman()).trim();
   }
   return shownValue(row).trim();
+}
+
+/** Which job this form belongs to, and where it stands in the tracker. */
+function jobHeader(job: JobInfo, applications: Application[]): HTMLElement | null {
+  if (!job.company && !job.title) return null;
+  const status = findApplication(applications, job)?.status;
+  return h(
+    'div',
+    { class: 'job' },
+    h('p', { class: 'company' }, job.company || job.title),
+    job.company && job.title ? h('p', { class: 'role' }, job.title) : null,
+    h(
+      'p',
+      { class: 'state' },
+      h('span', { class: `dot ${status ? `status-${status}` : 'untracked'}`, 'aria-hidden': 'true' }),
+      status ? STATUS_LABEL[status] : 'Not tracked yet',
+    ),
+  );
 }
 
 /** One capped group of the last fill, with "and N more" so a long form stays readable. */
@@ -412,18 +434,18 @@ export function createPanel(deps: PanelDeps) {
     const dash = h('button', { type: 'button', class: 'btn' }, 'Dashboard');
     dash.addEventListener('click', () => attempt('open the dashboard', deps.openDashboard));
 
-    const waiting = count('confirm');
     const summary = rows.length
       ? h(
-          'p',
+          'div',
           { class: 'summary' },
-          [
-            `${rows.length} ${rows.length === 1 ? 'field' : 'fields'} on this page`,
-            `${count('ready')} ready to fill`,
-            waiting ? `${waiting} waiting for your confirmation` : '',
-            `${count('missing') + count('unknown')} without an answer`,
-            `${count('onPage')} already filled`,
-          ].filter(Boolean).join(', ') + '.',
+          h('p', {}, `${rows.length} ${rows.length === 1 ? 'field' : 'fields'} on this page`),
+          h(
+            'ul',
+            {},
+            ...SECTIONS.filter((s) => count(s.status)).map((s) =>
+              h('li', {}, h('span', { class: `dot ${s.status}`, 'aria-hidden': 'true' }), s.short, h('span', { class: 'n' }, String(count(s.status)))),
+            ),
+          ),
         )
       : null;
 
@@ -462,9 +484,12 @@ export function createPanel(deps: PanelDeps) {
     // Pages re-render often; keep the reader's place in the list across rebuilds.
     const scrollTop = panel.querySelector('.body')?.scrollTop ?? 0;
     panel.replaceChildren(
-      h('header', { class: 'head' }, h('strong', { id: 'jobfill-panel-title' }, 'Jobfill'), h('span', { class: 'status', role: 'status' }, status), close),
-      h('div', { class: 'actions' }, fillBtn, dash),
-      body,
+      ...[
+        h('header', { class: 'head' }, h('strong', { id: 'jobfill-panel-title' }, 'Jobfill'), h('span', { class: 'status', role: 'status' }, status), close),
+        jobHeader(deps.job(), data.applications ?? []),
+        h('div', { class: 'actions' }, fillBtn, dash),
+        body,
+      ].filter((el): el is HTMLElement => el !== null),
     );
     body.scrollTop = scrollTop;
 

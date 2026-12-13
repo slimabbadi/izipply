@@ -17,7 +17,7 @@ import {
   recordJob,
   updateApplication,
 } from '@/lib/store';
-import type { FillReport, Message, PageInfo } from '@/lib/types';
+import type { FillReport, FormInfo, Message, PageInfo } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { norm } from '@/lib/text';
 
@@ -34,22 +34,24 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   let hasForm = false;
   let filledHere = false;
   let lastSubmitAt = 0;
-  let dismissed = false;
   const ui = createUi();
   /** Rejects when the background couldn't open the tab, so the control that asked can say so. */
   const openDashboard = (tab?: string) => sendToExtension({ type: 'open-dashboard', tab });
   // The panel lives in the top page only; one per tab, not one per embedded frame. Its
   // script is injected the first time something opens it.
+  const describe = (data: Awaited<ReturnType<typeof getAll>>) =>
+    describePage(document, {
+      profile: data.profile,
+      answers: data.answers,
+      resume: data.resume ?? undefined,
+      coverLetter: data.coverLetter ?? undefined,
+      overwrite: false,
+    });
   const panel = isTop
     ? createPanelLoader({
-        describe: (data) =>
-          describePage(document, {
-            profile: data.profile,
-            answers: data.answers,
-            resume: data.resume ?? undefined,
-            coverLetter: data.coverLetter ?? undefined,
-            overwrite: false,
-          }),
+        describe,
+        // The panel names the job being filled.
+        job: () => job(),
         fill: () => fill(),
         // The panel shows a failure in its own status line, next to the button.
         openDashboard: () => openDashboard(),
@@ -61,7 +63,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   async function refresh() {
     const settings = await getSettings();
     hasForm = settings.enabled && looksLikeApplication(document);
-    ui.setButtonVisible(hasForm && settings.showFloatingButton && !dismissed);
+    // Also puts the UI back, with its Undo and kept messages, after a site re-renders the page.
+    if (hasForm) ui.mount();
     panel?.setVisible(settings.enabled);
     ui.setEnabled(settings.enabled);
     if (settings.enabled && panel?.isOpen) panel.refresh();
@@ -292,17 +295,6 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   const stopWatching = onChange(() => launch('refreshing the page state', refresh));
   ctx.onInvalidated(stopWatching);
 
-  ui.onFill(() => {
-    fill().catch((error) => {
-      console.error('Jobfill: could not fill the form:', error);
-      ui.toast('Couldn’t fill this page. Try again.');
-    });
-  });
-  ui.onDismiss(() => {
-    dismissed = true;
-    ui.setButtonVisible(false);
-  });
-
   launch('refreshing the page state', refresh);
   launch('checking for a confirmation', checkConfirmation);
   launch('checking for an earlier application', warnIfApplied);
@@ -317,6 +309,13 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         // page: the popup only needs the counts.
         hasForm = looksLikeApplication(document);
         return hasForm ? fill().then(({ filled, needsYou }) => ({ filled, needsYou })) : undefined;
+      case 'form-info':
+        // Like fill: every frame gets it and only one with a form answers.
+        if (!looksLikeApplication(document)) return undefined;
+        return getAll().then((data): FormInfo => {
+          const rows = describe(data);
+          return { fields: rows.length, ready: rows.filter((r) => r.status === 'ready' || r.status === 'confirm').length };
+        });
       case 'page-info': {
         if (!isTop) return undefined;
         return getApplications().then((apps): PageInfo => {
@@ -350,7 +349,7 @@ interface ToastAction {
   run: () => Promise<unknown> | void;
 }
 
-/** Floating button and messages, in a shadow root so page styles can't reach them. */
+/** Messages and Undo fill, in a shadow root so page styles can't reach them. */
 function createUi() {
   const host = document.createElement('div');
   host.setAttribute('data-jobfill-ui', '');
@@ -360,17 +359,7 @@ function createUi() {
     <style>
       .stack, button { font: 13px/1.5 'Geist Variable', ui-sans-serif, system-ui, sans-serif; color: #ececef; }
       .stack { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-      .fill { display: none; align-items: center; gap: 2px; background: #4560e0; border: 1px solid #4560e0;
-        border-radius: 999px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
-      .fill.show { display: inline-flex; }
-      .fill:hover { background: #4a69e8; border-color: #4a69e8; }
-      .fill:active { background: #3f5bd9; border-color: #3f5bd9; }
       button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
-      .go { color: #fff; font-weight: 500; padding: 9px 6px 9px 14px; display: inline-flex; align-items: center; gap: 7px; }
-      .go svg { width: 16px; height: 16px; }
-      .x { color: rgb(255 255 255 / 0.72); padding: 9px 12px 9px 6px; font-size: 16px; line-height: 1; }
-      .x:hover { color: #fff; }
-      .go:focus-visible, .x:focus-visible { outline: 2px solid #a5b6ff; outline-offset: 2px; border-radius: 999px; }
       .undo { background: #22232a; color: #ececef; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 999px;
         padding: 7px 12px; font-weight: 500; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
       .undo:hover { background: #2a2b33; }
@@ -392,15 +381,7 @@ function createUi() {
       <div class="kept"></div>
       <div class="msgs"></div>
       <button class="undo" type="button" hidden>Undo fill</button>
-      <div class="fill" role="group" aria-label="Jobfill">
-        <button class="go" type="button" title="Fill this application (Alt+Shift+F)">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M3 4.5h10M3 8h7M3 11.5h4" stroke-linecap="round"/><path d="m10 12 1.6 1.6L15 10" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>Fill application</button>
-        <button class="x" type="button" aria-label="Hide on this page">×</button>
-      </div>
     </div>`;
-  const fillBox = root.querySelector('.fill')!;
   const msgs = root.querySelector('.msgs')!;
   // Messages that wait for the owner live apart, so a later toast can't replace them.
   const kept = root.querySelector('.kept')!;
@@ -468,32 +449,18 @@ function createUi() {
         kept.replaceChildren();
       }
     },
-    setButtonVisible(visible: boolean) {
-      if (visible) mount();
-      fillBox.classList.toggle('show', visible);
-    },
+    mount,
     /** A fill that changed something offers Undo here until the next fill or a navigation. */
     setUndo(run: (() => void) | null) {
       undoRun = run;
       undoBtn.hidden = !run;
       if (run) mount();
     },
-    onFill(fn: () => void) {
-      const go = root.querySelector<HTMLButtonElement>('.go')!;
-      go.addEventListener('click', () => {
-        // Firefox doesn't focus buttons on click, so remember it as the fill's start.
-        lastFocused = go;
-        fn();
-      });
-    },
-    /** The control that started the fill: our own button, or whatever the page had focused. */
+    /** What had focus when the fill started: one of our own buttons, or something on the page. */
     focusedControl(): HTMLElement | null {
       const active = document.activeElement;
       if (active === host) return lastFocused;
       return active instanceof HTMLElement ? active : null;
-    },
-    onDismiss(fn: () => void) {
-      root.querySelector('.x')!.addEventListener('click', fn);
     },
     toast(text: string, ...actions: ToastAction[]) {
       show(toastElement(text, actions), actions.length ? 12_000 : 6_000);

@@ -97,7 +97,7 @@ export function InterviewPrep({ jobId, company, role, link, location, posting, i
             </ul>
           ) : (
             <p className={styles.empty}>
-              No interview is scheduled. Add one under Schedule above; a job without one still keeps the notes below, and
+              No interview is scheduled. Add one under Schedule; a job without one still keeps the notes below, and
               there is nothing to export until an interview exists.
             </p>
           )}

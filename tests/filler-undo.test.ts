@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   restoreUndo: vi.fn(() => ({ restored: 1, skipped: [], notUndone: [] })),
   recordJob: vi.fn(async () => ({ title: 'Developer', company: 'Acme' })),
   learnAnswers: vi.fn(async () => 0),
+  hasForm: true,
+  rows: [] as { status: string }[],
 }));
 
 vi.mock('wxt/utils/define-content-script', () => ({ defineContentScript: (config: unknown) => config }));
@@ -36,11 +38,11 @@ vi.mock('../src/lib/store', () => ({
   onChange: () => () => {},
 }));
 vi.mock('../src/lib/fill', () => ({
-  looksLikeApplication: () => true,
+  looksLikeApplication: () => state.hasForm,
   fillPageWithUndo: state.fillPageWithUndo,
   captureAnswers: () => [],
   restoreUndo: state.restoreUndo,
-  describePage: () => [],
+  describePage: () => state.rows,
 }));
 vi.mock('../src/content/panel-loader', () => ({
   createPanelLoader: () => ({ setVisible: vi.fn(), refresh: vi.fn(), destroy: vi.fn(), isOpen: false, open: vi.fn(async () => {}) }),
@@ -54,6 +56,8 @@ let navigation: EventTarget;
 beforeEach(() => {
   vi.clearAllMocks();
   state.cleanups = [];
+  state.hasForm = true;
+  state.rows = [];
   document.body.replaceChildren();
   history.replaceState({}, '', '/start');
   navigation = new EventTarget();
@@ -97,6 +101,40 @@ async function fillOnce() {
   await send('fill');
   expect(state.fillPageWithUndo).toHaveBeenCalledOnce();
 }
+
+// The mocked settings keep `showFloatingButton: true`, as stored settings from an earlier version do.
+it('paints no Fill application button on an application form, and still fills, toasts and undoes', async () => {
+  const root = start();
+  // The host going onto the page is the sign that the form was detected.
+  await vi.waitFor(() => expect(document.querySelector('[data-jobfill-ui]')).not.toBeNull());
+  const buttons = () => Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim());
+  expect(root.querySelector('.fill, .go, .x')).toBeNull();
+  expect(buttons()).toEqual(['Undo fill']);
+  expect(undoButton(root).hidden).toBe(true);
+
+  await fillOnce();
+
+  expect(root.textContent).toContain('Filled 1 field.');
+  expect(buttons()).not.toContain('Fill application');
+  expect(undoButton(root).hidden).toBe(false);
+  undoButton(root).click();
+  expect(state.restoreUndo).toHaveBeenCalledOnce();
+});
+
+it('puts Undo fill back after the site throws the extension’s element away', async () => {
+  vi.useFakeTimers();
+  const root = start();
+  await fillOnce();
+  const host = document.querySelector('[data-jobfill-ui]');
+  if (!host) throw new Error('the filler did not mount its UI');
+
+  host.remove();
+  // The filler refreshes 700ms after the page changes.
+  await vi.advanceTimersByTimeAsync(700);
+
+  expect(host.isConnected).toBe(true);
+  expect(undoButton(root).hidden).toBe(false);
+});
 
 it('keeps the list of fields that were not undone until it is dismissed', async () => {
   vi.useFakeTimers();
@@ -244,4 +282,20 @@ it('falls back to watching the URL when the Navigation API is missing', async ()
   await new Promise((resolve) => setTimeout(resolve, 650));
 
   expect(undoButton(root).hidden).toBe(true);
+});
+
+it('counts the form’s fields and the ones it can fill for the popup', async () => {
+  state.rows = ['ready', 'confirm', 'missing', 'unknown', 'onPage'].map((status) => ({ status }));
+  start();
+  const reply = await new Promise((resolve) => {
+    expect(state.listener?.({ type: 'form-info' }, {}, resolve)).toBe(true);
+  });
+  expect(reply).toEqual({ fields: 5, ready: 2 });
+});
+
+it('leaves the form count unanswered in a frame without an application form', () => {
+  state.hasForm = false;
+  start();
+  // Returning nothing lets the frame that does hold the form answer the popup.
+  expect(state.listener?.({ type: 'form-info' }, {}, vi.fn())).toBeUndefined();
 });

@@ -30,7 +30,30 @@ export const STATUS_LABEL: Record<Status, string> = {
   withdrawn: 'Withdrawn',
 };
 
-export interface Application {
+/** What a posting says about the company and the terms. Every value is text read from the page. */
+export interface CompanyMeta {
+  website?: string;
+  industry?: string;
+  size?: string;
+  description?: string;
+  employmentType?: string;
+  salary?: string;
+  workMode?: string;
+}
+
+/**
+ * Posting details read from the page when the owner records a job. Absent means nothing was read,
+ * which is not the same as empty: sync leaves what the other side has when a field is absent.
+ */
+export interface PostingDetails {
+  companyMeta?: CompanyMeta;
+  /** Qualifications and must-haves, one per item. */
+  requirements?: string[];
+  /** Responsibilities and day-to-day duties, one per item. */
+  tasks?: string[];
+}
+
+export interface Application extends PostingDetails {
   id: string;
   company: string;
   title: string;
@@ -56,7 +79,8 @@ export interface Application {
 export interface Settings {
   enabled: boolean;
   dailyGoal: number;
-  showFloatingButton: boolean;
+  /** @deprecated The floating button is being removed; stored settings keep the key. */
+  showFloatingButton?: boolean;
   overwriteFilled: boolean;
   learnAnswers: boolean;
   autoBackup: boolean;
@@ -80,7 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reportUnsupportedForms: false,
 };
 
-export interface JobInfo {
+export interface JobInfo extends PostingDetails {
   company: string;
   title: string;
   location: string;
@@ -101,6 +125,8 @@ export interface FillData {
 export type Message =
   | { type: 'fill' }
   | { type: 'page-info' }
+  /** Popup to every frame: only one holding an application form answers, with a `FormInfo`. */
+  | { type: 'form-info' }
   | { type: 'mark-applied' }
   | { type: 'save-job' }
   | { type: 'open-panel' }
@@ -131,6 +157,12 @@ export interface FillReport {
   needsYou: number;
   /** One entry per field Jobfill had a value for, in page order. fillPage always sets it. */
   fields?: FillFieldResult[];
+}
+
+/** Fields on the page's form, and how many of them Jobfill has something to fill with. */
+export interface FormInfo {
+  fields: number;
+  ready: number;
 }
 
 export interface PageInfo {

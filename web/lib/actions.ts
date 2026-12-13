@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
+import type { PostingDetails } from '@shared/types';
 import { getAuth, requireOwner } from './auth';
 import { addActivity, completeActivity, deleteActivity, reopenActivity, updateActivity, readActivity } from './activities';
 import { dayMoment } from './dates';
@@ -153,6 +154,31 @@ export async function saveJobReferenceAction(jobId: string, value: unknown): Pro
   if (!saved) return { ok: false, message: 'This job is no longer on your list, so the details weren’t saved.' };
   refresh();
   return { ok: true, value: parsed.value };
+}
+
+export type JobDetailsResult =
+  /** `value` is what was stored, after cleaning. */
+  | { ok: true; value: PostingDetails }
+  | { ok: false; message: string };
+
+/** Saves company details, requirements or tasks the owner edited on the job page. */
+export async function saveJobDetailsAction(jobId: string, change: unknown, seen: unknown): Promise<JobDetailsResult> {
+  await requireOwner();
+  const next = store.jobDetailsInput.safeParse(change);
+  const before = store.jobDetailsInput.safeParse(seen);
+  if (!next.success || !before.success) return { ok: false, message: 'Those details couldn’t be read, so nothing was saved.' };
+  // Cleaning drops an address it can't keep. Say so rather than saving the rest without it.
+  const typed = z.object({ companyMeta: z.object({ website: z.string() }) }).safeParse(change);
+  if (typed.success && typed.data.companyMeta.website.trim() && !next.data.companyMeta?.website) {
+    return { ok: false, message: 'Check the website. It should start with https://' };
+  }
+  const saved = await store.updateJobDetails(db, id.parse(jobId), next.data, before.data);
+  if (saved === 'gone') return { ok: false, message: 'This job is no longer on your list, so nothing was saved.' };
+  refresh();
+  if (saved === 'stale') {
+    return { ok: false, message: 'These details changed somewhere else, so nothing was saved. Check them and try again.' };
+  }
+  return { ok: true, value: next.data };
 }
 
 /** Adds one round of interview preparation. Earlier rounds stay as they were. */

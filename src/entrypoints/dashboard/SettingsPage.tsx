@@ -166,18 +166,6 @@ export function SettingsPage({ data }: { data: StoreData }) {
         <label className="check">
           <input
             type="checkbox"
-            checked={settings.showFloatingButton}
-            onChange={(e) => set(setFormsMessage, { showFloatingButton: e.target.checked })}
-          />
-          <span>
-            Show the Fill application button on application forms
-            <br />
-            <span className="muted small">You can always fill from the toolbar icon or with the keyboard shortcut.</span>
-          </span>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
             checked={settings.overwriteFilled}
             onChange={(e) => set(setFormsMessage, { overwriteFilled: e.target.checked })}
           />

@@ -1,6 +1,7 @@
 import { asc, eq, gt, inArray } from 'drizzle-orm';
 import type { SyncChange, SyncMutation } from '@shared/sync-protocol';
 import type { Application } from '@shared/types';
+import { sanitizeCompanyMeta, sanitizeItems } from '@shared/job-details';
 import { urlKey } from '@shared/job';
 import type { Db } from './db';
 import { dayOf } from './dates';
@@ -14,12 +15,15 @@ type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
 
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
-  const { appliedAt, createdAt, updatedAt, deletedAt, revision, postingText, ...fields } = job;
+  const { appliedAt, createdAt, updatedAt, deletedAt, revision, postingText, companyMeta, requirements, tasks, ...fields } = job;
   return {
     kind: 'upsert',
     job: {
       ...fields,
       ...(postingText !== null && { postingText }),
+      ...(companyMeta !== null && { companyMeta }),
+      ...(requirements !== null && { requirements }),
+      ...(tasks !== null && { tasks }),
       appliedAt: appliedAt?.getTime(),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),
@@ -109,6 +113,14 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     postingText: incoming.postingText === undefined
       ? (previous?.postingText ?? null)
       : sanitizePostingText(incoming.postingText),
+    // Posting details follow the same rule.
+    companyMeta: incoming.companyMeta === undefined
+      ? (previous?.companyMeta ?? null)
+      : sanitizeCompanyMeta(incoming.companyMeta),
+    requirements: incoming.requirements === undefined
+      ? (previous?.requirements ?? null)
+      : sanitizeItems(incoming.requirements),
+    tasks: incoming.tasks === undefined ? (previous?.tasks ?? null) : sanitizeItems(incoming.tasks),
     appliedAt: incoming.appliedAt === undefined ? null : new Date(incoming.appliedAt),
     updatedAt: new Date(incoming.updatedAt),
     deletedAt: null,

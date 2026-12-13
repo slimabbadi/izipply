@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { z } from 'zod/mini';
+import { withCleanDetails } from './job-details';
 import { syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
 import type { SyncChange, SyncMutation } from './sync-protocol';
 import { editAnswers, editApplications, getAnswers, getApplications, getSettings, mergeProfile, saveAnswers, saveSettings } from './store';
@@ -85,7 +86,8 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
     const { lastBackupAt, ...kept } = await getSettings();
     // The backup's settings win, but when this browser last saved a backup stays this browser's.
     const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
-    const data: Shape = { ...backup, applications: jobs.data, settings };
+    // `resumeText` stays absent for an older backup, so the stored text is left alone.
+    const data: Omit<Shape, 'resumeText'> & { resumeText?: string } = { ...backup, applications: jobs.data.map(withCleanDetails), settings };
     const state = await readState();
     if (!state) {
       await browser.storage.local.set(data);
@@ -189,20 +191,29 @@ export async function pauseSync(): Promise<void> {
   });
 }
 
+/** Fields an older server leaves out of its answers. */
+const OPTIONAL_FIELDS = ['postingText', 'companyMeta', 'requirements', 'tasks'] as const;
+
+const hasContent = (value: string | object) => (typeof value === 'string' ? value !== '' : Object.keys(value).length > 0);
+
 /**
- * A server older than this extension answers without the posting text. Absent is not empty, so the
- * job keeps what this browser has; a server that sends '' is clearing it.
+ * A server older than this extension answers without the posting text or posting details. Absent is not
+ * empty, so the job keeps what this browser has; a server that sends an empty value is clearing it.
  */
-function keepPostingText(job: Application, ...local: (Application | undefined)[]): Application {
-  if (job.postingText !== undefined) return job;
-  const texts = local.map((item) => item?.postingText).filter((text) => text !== undefined);
-  const postingText = texts.find(Boolean) ?? texts[0];
-  return postingText === undefined ? job : { ...job, postingText };
+function keepOwnFields(job: Application, ...local: (Application | undefined)[]): Application {
+  let kept = job;
+  for (const field of OPTIONAL_FIELDS) {
+    if (job[field] !== undefined) continue;
+    const values = local.map((item) => item?.[field]).filter((value) => value !== undefined);
+    const value = values.find(hasContent) ?? values[0];
+    if (value !== undefined) kept = { ...kept, [field]: value };
+  }
+  return kept;
 }
 
 /** `moved` is the local job under the id this change replaces. */
 function applyChange(apps: Map<string, Application>, change: SyncChange, moved?: Application) {
-  if (change.kind === 'upsert') apps.set(change.job.id, keepPostingText(change.job, moved, apps.get(change.job.id)));
+  if (change.kind === 'upsert') apps.set(change.job.id, keepOwnFields(change.job, moved, apps.get(change.job.id)));
   else apps.delete(change.id);
 }
 
@@ -237,15 +248,15 @@ async function acceptPush(generation: string, sent: SyncMutation, change: SyncCh
     if (from !== to) {
       const pending = state.queue.some((item) => jobId(item) === from);
       if (pending) {
-        if (moved && moved.updatedAt >= (apps.get(to)?.updatedAt ?? 0)) apps.set(to, keepPostingText({ ...moved, id: to }, apps.get(to)));
+        if (moved && moved.updatedAt >= (apps.get(to)?.updatedAt ?? 0)) apps.set(to, keepOwnFields({ ...moved, id: to }, apps.get(to)));
         state.queue = state.queue.map((item) => {
           if (jobId(item) !== from) return item;
           return item.kind === 'upsert' ? { ...item, job: { ...item.job, id: to } } : { ...item, id: to };
         });
       }
-      // The pasted text outlives the old id even when a job already under the new one survives.
+      // The pasted text and posting details outlive the old id even when a job already under the new one survives.
       const kept = apps.get(to);
-      if (kept) apps.set(to, keepPostingText(kept, moved));
+      if (kept) apps.set(to, keepOwnFields(kept, moved));
       apps.delete(from);
     }
     const held = state.rejected?.some((item) => item.id === to);

@@ -127,6 +127,13 @@
       "when": 1797098597562,
       "tag": "0017_premium_dark_phoenix",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797192053741,
+      "tag": "0018_tired_power_man",
+      "breakpoints": true
     }
   ]
 }

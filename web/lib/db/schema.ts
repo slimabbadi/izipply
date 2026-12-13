@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, check, date, index, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { STATUSES } from '@shared/types';
+import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
 import type { JobContact } from '../job-reference';
 import type { FollowUpTemplates } from '../templates';
@@ -29,6 +30,13 @@ export const jobs = pgTable('jobs', {
    * push; the job's saved posting text stays in `job_references`.
    */
   postingText: text('posting_text'),
+  /**
+   * Company details, requirements and tasks, read from the posting when the owner recorded the job.
+   * Null when nothing was ever read; an empty value is a deliberate clear.
+   */
+  companyMeta: jsonb('company_meta').$type<CompanyMeta>(),
+  requirements: jsonb('requirements').$type<string[]>(),
+  tasks: jsonb('tasks').$type<string[]>(),
   appliedAt: at('applied_at'),
   createdAt: at('created_at').notNull(),
   updatedAt: at('updated_at').notNull(),

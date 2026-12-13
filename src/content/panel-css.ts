@@ -24,6 +24,13 @@ export const PANEL_CSS = `
   --attention: #f5b544;
   --danger: #f2727f;
   --success: #4cc38a;
+  --s-saved: #8b8f9a;
+  --s-filled: #a48bfa;
+  --s-applied: #5c9dfa;
+  --s-interviewing: #4cc0d9;
+  --s-offer: #4cc38a;
+  --s-rejected: #f2727f;
+  --s-withdrawn: #5d616b;
   --line: rgb(255 255 255 / 0.07);
   --line-strong: rgb(255 255 255 / 0.13);
   --line-focus: rgb(255 255 255 / 0.24);
@@ -71,7 +78,19 @@ export const PANEL_CSS = `
 .close:active { background: var(--ground-active); }
 
 .actions { display: flex; gap: 8px; padding: 12px 16px 0; }
-.summary { margin: 10px 0 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.4; }
+.job { padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.job p { margin: 0; line-height: 1.4; }
+.job .company { font-weight: 600; }
+.job .role { font-size: 13px; color: var(--text-muted); }
+.job .state { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
+.job .state .dot { transform: none; }
+
+.summary { margin-top: 10px; color: var(--text-muted); font-size: 12.5px; line-height: 1.4; }
+.summary p { margin: 0 0 4px; font-weight: 500; }
+.summary ul { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.summary li { display: flex; align-items: center; gap: 6px; }
+.summary .dot { transform: none; }
+.summary .n { font: 500 12px/1 'Geist Mono Variable', ui-monospace, 'SF Mono', monospace; color: var(--text); font-variant-numeric: tabular-nums; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -126,6 +145,14 @@ ul { list-style: none; margin: 0; padding: 0; }
 .dot.unknown { background: var(--text-faint); }
 .dot.ready { background: var(--accent); }
 .dot.onPage { background: var(--success); }
+.dot.untracked { border: 1px solid var(--text-faint); }
+.dot.status-saved { background: var(--s-saved); }
+.dot.status-filled { background: var(--s-filled); }
+.dot.status-applied { background: var(--s-applied); }
+.dot.status-interviewing { background: var(--s-interviewing); }
+.dot.status-offer { background: var(--s-offer); }
+.dot.status-rejected { background: var(--s-rejected); }
+.dot.status-withdrawn { background: var(--s-withdrawn); }
 
 .link {
   align-self: flex-start; padding: 0;

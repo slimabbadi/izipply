@@ -7,7 +7,7 @@ import { createDeviceToken, listDeviceTokens, revokeDeviceToken } from '@/lib/de
 import * as schema from '@/lib/db/schema';
 import { syncPull } from '@shared/sync-protocol';
 import { urlKey } from '@shared/job';
-import { SYNC_CHANGE_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_PULL_KEYS } from '@shared/sync-contract';
+import { SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_PULL_KEYS } from '@shared/sync-contract';
 
 const { getDb, viewer } = vi.hoisted(() => ({ getDb: vi.fn(), viewer: vi.fn() }));
 vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
@@ -82,6 +82,7 @@ it('sends the extension only the pinned sync keys, whatever columns the jobs tab
   const job = {
     id: 'contract-job', company: 'Acme', title: 'Developer', location: '', url: '', urlKey: '', source: '', status: 'applied',
     appliedAt: 2, createdAt: 1, updatedAt: 2, notes: '', postingText: 'Pasted posting', history: [{ status: 'applied', at: 2 }],
+    companyMeta: { industry: 'Logistics' }, requirements: ['Licence'], tasks: ['Deliver'],
   };
   expect((await send(undefined, { kind: 'upsert', job })).status).toBe(200);
 
@@ -103,9 +104,15 @@ it('gives back every synced value it was sent, through the database', async () =
     urlKey: urlKey(url), source: 'Greenhouse', status: 'offer',
     appliedAt: 1_700_000_100_000, createdAt: 1_700_000_000_000, updatedAt: 1_700_000_300_000, notes: 'Ask about the team',
     postingText: 'Senior Engineer\n\nWhat you will do.',
+    companyMeta: {
+      website: 'https://roundtrip.example/', industry: 'Software', size: '51–200', description: 'We build.',
+      employmentType: 'Full-time', salary: 'EUR 70,000', workMode: 'Hybrid',
+    },
+    requirements: ['TypeScript', 'SQL'], tasks: ['Ship'],
     history: [{ status: 'applied', at: 1_700_000_100_000 }, { status: 'offer', at: 1_700_000_200_000 }],
   };
   expect(Object.keys(job).sort()).toEqual(SYNC_JOB_KEYS);
+  expect(Object.keys(job.companyMeta).sort()).toEqual(SYNC_COMPANY_META_KEYS);
   expect((await send(undefined, { kind: 'upsert', job })).status).toBe(200);
 
   const pulled = syncPull.parse(await (await send()).json());

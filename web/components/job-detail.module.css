@@ -1,0 +1,96 @@
+/* One job: a reading column and a rail. Colours, type and shapes come from the shared tokens. */
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { max-width: 100%; padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.status { display: grid; gap: 8px; margin-top: 12px; }
+
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.column { display: grid; gap: 16px; align-content: start; min-width: 0; }
+/* The job form is two columns wide elsewhere; the rail has room for one. */
+.column .rail :global(.job-form) { grid-template-columns: minmax(0, 1fr); }
+
+.panel { display: grid; gap: 16px; min-width: 0; padding: 18px 20px 20px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 28px; }
+.head > .tool { height: 28px; margin-right: -4px; }
+
+.subtitle { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.empty { max-width: none; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--text-2); font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.actions > p { margin-right: auto; }
+
+/* Company and role */
+.about { max-width: 70ch; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px 16px; margin: 0; }
+.facts div { display: grid; gap: 1px; align-content: start; min-width: 0; }
+.facts dt { font-size: 12.5px; color: var(--text-3); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.wide { grid-column: 1 / -1; }
+
+/* Requirements and tasks */
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 20px 24px; align-items: start; }
+.list { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.items { display: grid; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+.item p { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.itemActions { display: flex; gap: 2px; margin-block: -3px; margin-right: -6px; }
+.iconButton { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-3); cursor: pointer; transition: background-color 120ms, color 120ms; }
+.iconButton:hover { background: var(--bg-hover); color: var(--text); }
+.iconButton[data-destructive]:hover { color: var(--danger); }
+.iconButton:disabled { opacity: 0.45; cursor: default; }
+.itemEdit { grid-column: 1 / -1; display: grid; gap: 8px; }
+.add { display: flex; gap: 8px; }
+.add input { flex: 1; }
+
+.parsed { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.parsed > p { font-size: 13px; color: var(--text-2); }
+.well { display: grid; gap: 10px; max-height: 220px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg-input); font-size: 13px; }
+.well ul { list-style: disc; padding-left: 18px; color: var(--text-2); }
+
+/* Resume fit */
+.privacy { font-size: 12.5px; color: var(--text-3); }
+.score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.score strong { font: 500 22px/1.2 var(--mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.score span { font-size: 13px; font-weight: 500; color: var(--text-2); }
+.bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 4px; background: var(--text-2); }
+.summary { color: var(--text-2); font-size: 13px; }
+.drawer { display: grid; gap: 10px; }
+.drawer textarea { min-height: 180px; }
+.keywords { display: grid; gap: 6px; }
+.keywords ul { display: flex; flex-wrap: wrap; gap: 6px; }
+.keywords li { padding: 1px 9px; border: 1px solid var(--line-strong); border-radius: 99px; font-size: 12.5px; }
+.keywords[data-missing] li { color: var(--text-2); }
+.coverage { display: grid; gap: 6px; }
+.coverage li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.coverage li::before { content: ''; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-3); }
+.coverage li[data-matched]::before { border-color: var(--success); background: var(--success); }
+.coverage p { overflow-wrap: anywhere; }
+.verdict { color: var(--text-2); font-size: 12.5px; white-space: nowrap; }
+.terms { grid-column: 2 / -1; color: var(--text-3); font-size: 12.5px; }
+
+/* The tucked-away editor */
+.foldToggle { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--text-2); font: 600 13px/1.25 var(--font); cursor: pointer; }
+.foldToggle:hover { color: var(--text); }
+.foldToggle :global(.icon) { transition: transform 120ms; }
+.foldToggle[aria-expanded='true'] :global(.icon) { transform: rotate(90deg); }
+.foldBody { display: grid; gap: 16px; }
+.foldBody[hidden] { display: none; }
+
+@media (max-width: 1100px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .column .rail :global(.job-form) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .panel { padding: 16px; }
+  .form { grid-template-columns: minmax(0, 1fr); }
+  .column .rail :global(.job-form) { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (pointer: coarse) {
+  .head > .tool { height: 44px; }
+  .iconButton { width: 44px; height: 44px; }
+  .itemActions { margin-block: -10px; }
+  .foldToggle { min-height: 44px; }
+}

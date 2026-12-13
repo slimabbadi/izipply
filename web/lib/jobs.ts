@@ -2,7 +2,9 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
+import type { PostingDetails } from '@shared/types';
 import { urlKey } from '@shared/job';
+import { sanitizeCompanyMeta, sanitizeItems, withCleanDetails } from '@shared/job-details';
 import { norm } from '@shared/text';
 import { activityFile, type ActivityFile } from './activities';
 import type { Db } from './db';
@@ -35,6 +37,17 @@ export async function findDuplicate(db: Db, key: string, company: string, title:
   );
 }
 
+const metaValue = z.string().optional();
+/** Posting details as a form or a file carries them, cleaned by the same rules as a sync push. */
+const details = {
+  companyMeta: z.object({
+    website: metaValue, industry: metaValue, size: metaValue, description: metaValue,
+    employmentType: metaValue, salary: metaValue, workMode: metaValue,
+  }).transform(sanitizeCompanyMeta).optional(),
+  requirements: z.array(z.string()).transform(sanitizeItems).optional(),
+  tasks: z.array(z.string()).transform(sanitizeItems).optional(),
+};
+
 export const jobInput = z.object({
   company: z.string().trim().max(200),
   title: z.string().trim().max(300),
@@ -43,8 +56,42 @@ export const jobInput = z.object({
   url: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]),
   notes: z.string().max(20_000),
   appliedAt: z.date().nullable(),
+  // Absent leaves a saved job's details alone.
+  ...details,
 });
 export type JobInput = z.infer<typeof jobInput>;
+
+/** The details the job page edits. A key that is present replaces that detail; an absent one is left alone. */
+export const jobDetailsInput = z.object(details);
+
+/**
+ * Saves what the job page changed. `seen` is what the page showed for the same keys: an edit drawn
+ * from details that have since changed (a sync push, another tab) is refused instead of overwriting
+ * them. The job is touched, so the extension pulls the change.
+ */
+export function updateJobDetails(
+  db: Db,
+  id: string,
+  change: PostingDetails,
+  seen: PostingDetails,
+): Promise<'saved' | 'gone' | 'stale'> {
+  return writeJobs(db, async (tx) => {
+    const [job] = await tx.select({ companyMeta: jobs.companyMeta, requirements: jobs.requirements, tasks: jobs.tasks })
+      .from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
+    if (!job) return 'gone';
+    const keys = Object.keys(change) as (keyof PostingDetails)[];
+    if (!keys.length) return 'saved';
+    // Cleaned on both sides, which also puts jsonb's reordered company keys back in one order.
+    const current = withCleanDetails({
+      companyMeta: job.companyMeta ?? {}, requirements: job.requirements ?? [], tasks: job.tasks ?? [],
+    });
+    if (keys.some((key) => JSON.stringify(current[key]) !== JSON.stringify(seen[key]))) return 'stale';
+    await tx.update(jobs)
+      .set({ ...change, updatedAt: sql`greatest(clock_timestamp(), ${jobs.updatedAt} + interval '1 millisecond')` })
+      .where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
+    return 'saved';
+  });
+}
 
 export function listJobs(db: Db) {
   return db.select().from(jobs).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt));
@@ -78,7 +125,8 @@ export function jobCard(row: Awaited<ReturnType<typeof listJobCards>>[number]) {
 export async function getJob(db: Db, id: string) {
   const [job] = await db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location, url: jobs.url,
-    notes: jobs.notes, postingText: jobs.postingText, status: jobs.status, createdAt: jobs.createdAt, appliedAt: jobs.appliedAt,
+    notes: jobs.notes, postingText: jobs.postingText, companyMeta: jobs.companyMeta, requirements: jobs.requirements,
+    tasks: jobs.tasks, status: jobs.status, createdAt: jobs.createdAt, appliedAt: jobs.appliedAt,
   }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
   if (!job) return undefined;
   const [events, mail] = await Promise.all([
@@ -86,7 +134,14 @@ export async function getJob(db: Db, id: string) {
     db.select({ id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt, receivedAt: emails.receivedAt })
       .from(emails).where(and(eq(emails.jobId, id), eq(emails.state, 'accepted'))),
   ]);
-  return { job: { ...job, postingText: job.postingText ?? '' }, events, emails: mail };
+  return {
+    job: {
+      ...job, postingText: job.postingText ?? '', companyMeta: job.companyMeta ?? {},
+      requirements: job.requirements ?? [], tasks: job.tasks ?? [],
+    },
+    events,
+    emails: mail,
+  };
 }
 
 /**
@@ -438,6 +493,7 @@ export const backupJobs = z.array(
     // Pasted in the extension; absent from older backups, which simply have none. The same cleaning
     // as a sync push, so a hand-edited file cannot put a NUL into Postgres.
     postingText: z.string().max(POSTING_TEXT_LIMIT).transform(sanitizePostingText).optional(),
+    ...details,
     history: z.array(z.object({ status: z.enum(STATUSES), at: time })).default([]),
     // Version 2 files also carry each job's posting text, contacts and schedule.
     reference: jobReferenceSchema.optional(),
@@ -448,10 +504,12 @@ export const backupJobs = z.array(
   }),
 );
 
+type FileDetails = Pick<z.infer<typeof backupJobs>[number], 'postingText' | 'companyMeta' | 'requirements' | 'tasks'>;
+
 /**
  * A backup can name a job this server already tracks, under this id, an alias or a duplicate link.
- * Its posting text, schedule and preparation still belong with that live job: the posting text and
- * reference fill in only when none is saved, and activities and prep notes are added only when no
+ * Its posting text and details, schedule and preparation still belong with that live job: the posting text,
+ * details and reference fill in only when none is saved, and activities and prep notes are added only when no
  * identical item exists. Nothing the owner already saved is overwritten, and importing the same
  * file twice changes nothing.
  */
@@ -460,17 +518,28 @@ async function attachExtras(
   jobId: string,
   reference: JobReference | undefined,
   activities: ActivityFile[],
-  postingText: string | undefined,
+  { postingText, companyMeta, requirements, tasks }: FileDetails,
   prepNotes: { notes: string; questions: string; createdAt: Date }[],
 ): Promise<boolean> {
-  if (!reference && !activities.length && !postingText && !prepNotes.length) return false;
-  const [job] = await db.select({ id: jobs.id, postingText: jobs.postingText }).from(jobs)
+  const hasMeta = !!companyMeta && Object.keys(companyMeta).length > 0;
+  if (!reference && !activities.length && !postingText && !hasMeta && !requirements?.length && !tasks?.length
+    && !prepNotes.length) return false;
+  const [job] = await db.select({
+    id: jobs.id, postingText: jobs.postingText, companyMeta: jobs.companyMeta, requirements: jobs.requirements,
+    tasks: jobs.tasks,
+  }).from(jobs)
     .where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
   if (!job) return false;
   let changed = false;
   const now = new Date();
-  if (postingText && !job.postingText?.trim()) {
-    await db.update(jobs).set({ postingText }).where(eq(jobs.id, jobId));
+  const missing = {
+    ...(postingText && !job.postingText?.trim() && { postingText }),
+    ...(hasMeta && !Object.keys(job.companyMeta ?? {}).length && { companyMeta }),
+    ...(requirements?.length && !job.requirements?.length && { requirements }),
+    ...(tasks?.length && !job.tasks?.length && { tasks }),
+  };
+  if (Object.keys(missing).length) {
+    await db.update(jobs).set(missing).where(eq(jobs.id, jobId));
     changed = true;
   }
   // An empty reference in the file is nothing to fill in; storing it would claim the row
@@ -536,18 +605,18 @@ export async function importJobs(
       const key = safeUrl ? urlKey(safeUrl) : '';
       const knownId = await resolveJobId(tx, job.id);
       if (knownId !== job.id) {
-        if (await attachExtras(tx, knownId, reference, activities, job.postingText, prepNotes)) filled++;
+        if (await attachExtras(tx, knownId, reference, activities, job, prepNotes)) filled++;
         continue;
       }
       const [existing] = await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, job.id));
       if (existing) {
-        if (await attachExtras(tx, job.id, reference, activities, job.postingText, prepNotes)) filled++;
+        if (await attachExtras(tx, job.id, reference, activities, job, prepNotes)) filled++;
         continue;
       }
       const twin = await findDuplicate(tx, key, job.company, job.title);
       if (twin) {
         await tx.insert(jobAliases).values({ id: job.id, jobId: twin.id });
-        if (await attachExtras(tx, twin.id, reference, activities, job.postingText, prepNotes)) filled++;
+        if (await attachExtras(tx, twin.id, reference, activities, job, prepNotes)) filled++;
         continue;
       }
       const inserted = await tx

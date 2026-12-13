@@ -1,11 +1,17 @@
 import { launch } from '@/lib/tasks';
 import { useEffect, useRef, useState } from 'react';
-import type { Application, Status } from '@/lib/types';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
+import type { Application, CompanyMeta, Status } from '@/lib/types';
 import { STATUS_LABEL, STATUSES } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { extractJob, urlKey } from '@/lib/job';
 import { lastActivityAt, safePostingUrl } from '@/lib/list-view';
 import { addApplication, deleteApplication, id, updateApplication } from '@/lib/store';
+import { sanitizeCompanyMeta, sanitizeItems } from '@/lib/job-details';
+import { parsePostingSections } from '@/lib/posting-sections';
+import { statusColor } from '@/ui/status';
+import { AtsFitView, CompanyCard, ItemList } from './JobDetails';
 
 interface Draft {
   url: string;
@@ -17,7 +23,19 @@ interface Draft {
   notes: string;
   postingText: string;
   source: string;
+  companyMeta: CompanyMeta;
+  requirements: string[];
+  tasks: string[];
 }
+
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'requirements', label: 'Requirements' },
+  { id: 'fit', label: 'ATS fit' },
+  { id: 'notes', label: 'Notes & posting' },
+  { id: 'history', label: 'History' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
 
 const toDateInput = (t?: number) => {
   if (!t) return '';
@@ -39,11 +57,45 @@ function draftOf(app: Application | null): Draft {
     notes: app?.notes ?? '',
     postingText: app?.postingText ?? '',
     source: app?.source ?? '',
+    companyMeta: app?.companyMeta ?? {},
+    requirements: app?.requirements ?? [],
+    tasks: app?.tasks ?? [],
   };
 }
 
-export function AppDrawer({ app, onClose }: { app: Application | null; onClose: () => void }) {
+/** What a save should write for the posting details: only what was edited here, cleaned. */
+function changedDetails(draft: Draft, initial: Draft) {
+  const next = {
+    companyMeta: sanitizeCompanyMeta(draft.companyMeta),
+    requirements: sanitizeItems(draft.requirements),
+    tasks: sanitizeItems(draft.tasks),
+  };
+  const before = {
+    companyMeta: sanitizeCompanyMeta(initial.companyMeta),
+    requirements: sanitizeItems(initial.requirements),
+    tasks: sanitizeItems(initial.tasks),
+  };
+  // An untouched detail stays out of the patch, so one that synced in meanwhile is kept.
+  return {
+    ...(JSON.stringify(next.companyMeta) !== JSON.stringify(before.companyMeta) && { companyMeta: next.companyMeta }),
+    ...(JSON.stringify(next.requirements) !== JSON.stringify(before.requirements) && { requirements: next.requirements }),
+    ...(JSON.stringify(next.tasks) !== JSON.stringify(before.tasks) && { tasks: next.tasks }),
+  };
+}
+
+/** Page details fill the gaps only; what is already typed stays. */
+const fillGaps = (typed: CompanyMeta, found: Partial<CompanyMeta> = {}): CompanyMeta => ({
+  ...found,
+  ...Object.fromEntries(Object.entries(typed).filter(([, value]) => value.trim())),
+});
+
+const count = (n: number, noun: string) => `${n} ${n === 1 ? noun : `${noun}s`}`;
+
+export function AppDrawer({ app, resumeText, onClose }: { app: Application | null; resumeText: string; onClose: () => void }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(app));
+  const initial = useRef(draft);
+  const [tab, setTab] = useState<TabId>('overview');
+  const [parseMessage, setParseMessage] = useState('');
   const [reading, setReading] = useState(false);
   const [urlMessage, setUrlMessage] = useState('');
   const [formMessage, setFormMessage] = useState('');
@@ -61,7 +113,8 @@ export function AppDrawer({ app, onClose }: { app: Application | null; onClose: 
       if (e.key === 'Escape') return close.current();
       if (e.key !== 'Tab' || !panel.current) return;
       // The drawer is modal: Tab cycles inside it instead of reaching the page behind.
-      const stops = [...panel.current.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea')].filter((el) => !el.hasAttribute('disabled'));
+      const stops = [...panel.current.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea')]
+        .filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0 && !el.closest('[hidden]'));
       const [first, last] = [stops[0], stops[stops.length - 1]];
       if (!first || !last) return;
       const wrapTo = e.shiftKey && document.activeElement === first ? last : !e.shiftKey && document.activeElement === last ? first : null;
@@ -119,14 +172,51 @@ export function AppDrawer({ app, onClose }: { app: Application | null; onClose: 
         title: job.title || d.title,
         location: job.location || d.location,
         source: job.source,
+        companyMeta: fillGaps(d.companyMeta, job.companyMeta),
+        requirements: d.requirements.some((item) => item.trim()) ? d.requirements : job.requirements ?? d.requirements,
+        tasks: d.tasks.some((item) => item.trim()) ? d.tasks : job.tasks ?? d.tasks,
       }));
-      setUrlMessage(job.title ? 'Filled in from the posting. Check it before saving.' : 'The page didn’t say much. Fill in the rest yourself.');
+      const lists = [
+        job.requirements && count(job.requirements.length, 'requirement'),
+        job.tasks && count(job.tasks.length, 'task'),
+      ].filter(Boolean).join(' and ');
+      setUrlMessage(job.title
+        ? `Filled in from the posting${lists ? `, with ${lists}` : ''}. Check it before saving.`
+        : 'The page didn’t say much. Fill in the rest yourself.');
     } catch {
       setUrlMessage('Couldn’t load that page. Fill in the details yourself.');
     } finally {
       setReading(false);
     }
   }
+
+  function parsePosting() {
+    const found = parsePostingSections(draft.postingText);
+    const requirements = sanitizeItems([...draft.requirements, ...found.requirements]);
+    const tasks = sanitizeItems([...draft.tasks, ...found.tasks]);
+    const newRequirements = requirements.length - sanitizeItems(draft.requirements).length;
+    const newTasks = tasks.length - sanitizeItems(draft.tasks).length;
+    setDraft((d) => ({ ...d, requirements, tasks, companyMeta: fillGaps(d.companyMeta, found.companyMeta) }));
+    setParseMessage(newRequirements || newTasks
+      ? `Added ${count(newRequirements, 'requirement')} and ${count(newTasks, 'task')}. Check them before saving.`
+      : 'Nothing new found. Jobfill looks for headings such as Requirements, Your tasks, Dein Profil or Aufgaben.');
+  }
+
+  function onTabKey(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const at = tabs.findIndex((t) => t.id === tab);
+    const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? -1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length]!.id;
+    setTab(next);
+    panel.current?.querySelector<HTMLElement>(`#drawer-tab-${next}`)?.focus();
+  }
+
+  const tabs = isNew ? TABS.filter((t) => t.id !== 'history') : TABS;
+  const tabPanel = (name: TabId) => ({
+    role: 'tabpanel', id: `drawer-panel-${name}`, 'aria-labelledby': `drawer-tab-${name}`,
+    className: 'drawer-section', 'data-tab': name, hidden: tab !== name,
+  });
 
   const report = (action: string) => (error: unknown) => {
     console.error(`Could not ${action}:`, error);
@@ -148,6 +238,7 @@ export function AppDrawer({ app, onClose }: { app: Application | null; onClose: 
       source: draft.source,
       // Not sent yet means no applied date, or it would count toward this week's tally.
       appliedAt: draft.status === 'saved' || draft.status === 'filled' ? undefined : appliedAt,
+      ...changedDetails(draft, initial.current),
     };
     if (app) {
       await updateApplication(app.id, fields);
@@ -155,6 +246,7 @@ export function AppDrawer({ app, onClose }: { app: Application | null; onClose: 
       return;
     }
     if (!fields.company && !fields.title) {
+      setTab('overview');
       setFormMessage('Add at least a company or a role.');
       return;
     }
@@ -188,128 +280,187 @@ export function AppDrawer({ app, onClose }: { app: Application | null; onClose: 
             Close
           </button>
         </div>
+        <div className="drawer-tabs" role="tablist" aria-label="Job sections" onKeyDown={onTabKey}>
+          {tabs.map((t) => (
+            <button key={t.id} type="button" role="tab" id={`drawer-tab-${t.id}`} aria-controls={`drawer-panel-${t.id}`}
+              aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
         <form
-          className="drawer-body"
+          className="drawer-form"
           onSubmit={(e) => {
             e.preventDefault();
             save().catch(report('save this job'));
           }}
+          // A field on another tab can't show its error, so its tab is opened first.
+          onInvalidCapture={(e) => {
+            const name = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as TabId | undefined;
+            if (name && name !== tab) flushSync(() => setTab(name));
+          }}
         >
-          <label className="field">
-            <span>Link to the posting</span>
-            <div className="row">
-              <input type="url" value={draft.url} placeholder="https://"
-                onChange={(e) => {
-                  set('url', e.target.value);
-                  setUrlMessage('');
-                  setCopied(false);
-                }} />
-              <button className="btn" type="button" onClick={() => launch('reading the posting', readLink)} disabled={!draft.url || reading}>
-                {reading ? 'Reading…' : 'Read details'}
-              </button>
+          <div className="drawer-body">
+            <div {...tabPanel('overview')}>
+              <label className="field">
+                <span>Link to the posting</span>
+                <div className="row">
+                  <input type="url" value={draft.url} placeholder="https://"
+                    onChange={(e) => {
+                      set('url', e.target.value);
+                      setUrlMessage('');
+                      setCopied(false);
+                    }} />
+                  <button className="btn" type="button" onClick={() => launch('reading the posting', readLink)} disabled={!draft.url || reading}>
+                    {reading ? 'Reading…' : 'Read details'}
+                  </button>
+                </div>
+              </label>
+              {postingUrl && (
+                <div className="actions">
+                  <a className="btn" href={postingUrl} target="_blank" rel="noreferrer noopener">
+                    Open posting
+                  </a>
+                  <button className="btn" type="button" onClick={() => launch('copying the link', copyPosting)}>
+                    {copied ? 'Copied' : 'Copy URL'}
+                  </button>
+                </div>
+              )}
+              {urlMessage && (
+                <p className="form-message" role="status">
+                  {urlMessage}
+                </p>
+              )}
+              <label className="field">
+                <span>Company</span>
+                <input type="text" value={draft.company} onChange={(e) => set('company', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Role</span>
+                <input type="text" value={draft.title} onChange={(e) => set('title', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Location</span>
+                <input type="text" value={draft.location} onChange={(e) => set('location', e.target.value)} />
+              </label>
+              <div className="row">
+                <label className="field">
+                  <span>Status</span>
+                  <select value={draft.status} onChange={(e) => set('status', e.target.value as Status)}>
+                    {STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {STATUS_LABEL[s]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Applied on</span>
+                  <input type="date" min="2000-01-01" value={draft.appliedDate} onChange={(e) => set('appliedDate', e.target.value)} />
+                </label>
+              </div>
+              <CompanyCard meta={draft.companyMeta}
+                onChange={(key, value) => setDraft((d) => ({ ...d, companyMeta: { ...d.companyMeta, [key]: value } }))} />
+              {app && (
+                <p className="hint">
+                  Last activity {relativeDay(lastActivityAt(app) ?? app.createdAt).toLowerCase()}. It changes when you save this
+                  job or move it to another status here. Email replies aren’t kept in this browser, so they don’t count.
+                </p>
+              )}
             </div>
-          </label>
-          {postingUrl && (
-            <div className="actions">
-              <a className="btn" href={postingUrl} target="_blank" rel="noreferrer noopener">
-                Open posting
-              </a>
-              <button className="btn" type="button" onClick={() => launch('copying the link', copyPosting)}>
-                {copied ? 'Copied' : 'Copy URL'}
-              </button>
+
+            <div {...tabPanel('requirements')}>
+              <div className="parse">
+                <button className="btn" type="button" onClick={parsePosting} disabled={!draft.postingText.trim()}>
+                  Parse from posting text
+                </button>
+                {!draft.postingText.trim() && (
+                  <p className="hint">
+                    Paste the posting under{' '}
+                    <button type="button" className="linklike" onClick={() => setTab('notes')}>Notes &amp; posting</button>{' '}
+                    to use this.
+                  </p>
+                )}
+              </div>
+              {parseMessage && <p className="form-message" role="status">{parseMessage}</p>}
+              <ItemList title="Requirements" noun="requirement" items={draft.requirements} onChange={(items) => set('requirements', items)} />
+              <ItemList title="Tasks" noun="task" items={draft.tasks} onChange={(items) => set('tasks', items)} />
             </div>
-          )}
-          {urlMessage && (
-            <p className="form-message" role="status">
-              {urlMessage}
-            </p>
-          )}
-          <label className="field">
-            <span>Company</span>
-            <input type="text" value={draft.company} onChange={(e) => set('company', e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Role</span>
-            <input type="text" value={draft.title} onChange={(e) => set('title', e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Location</span>
-            <input type="text" value={draft.location} onChange={(e) => set('location', e.target.value)} />
-          </label>
-          <div className="row">
-            <label className="field">
-              <span>Status</span>
-              <select value={draft.status} onChange={(e) => set('status', e.target.value as Status)}>
-                {STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {STATUS_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Applied on</span>
-              <input type="date" min="2000-01-01" value={draft.appliedDate} onChange={(e) => set('appliedDate', e.target.value)} />
-            </label>
-          </div>
-          <label className="field">
-            <span>Notes</span>
-            <textarea
-              rows={5}
-              value={draft.notes}
-              onChange={(e) => set('notes', e.target.value)}
-              placeholder="Recruiter name, salary range, follow-up dates"
-            />
-          </label>
-          <label className="field">
-            <span>Posting text</span>
-            <textarea
-              rows={6}
-              value={draft.postingText}
-              maxLength={20_000}
-              onChange={(e) => set('postingText', e.target.value)}
-              placeholder="Paste the posting here to read it again on your server"
-            />
-            <small>Pasted by you. Jobfill never reads it from the page.</small>
-          </label>
 
-          {formMessage && (
-            <p className="form-message" role="status">
-              {formMessage}
-            </p>
-          )}
+            <div {...tabPanel('fit')}>
+              {tab === 'fit' && (
+                <AtsFitView resumeText={resumeText} title={draft.title} postingText={draft.postingText}
+                  requirements={draft.requirements} tasks={draft.tasks} onAddRequirements={() => setTab('requirements')} />
+              )}
+            </div>
 
-          <div className="drawer-actions">
-            <button className="btn primary" type="submit">
-              {isNew ? 'Add job' : 'Save changes'}
-            </button>
+            <div {...tabPanel('notes')}>
+              <label className="field">
+                <span>Notes</span>
+                <textarea
+                  rows={6}
+                  value={draft.notes}
+                  onChange={(e) => set('notes', e.target.value)}
+                  placeholder="Recruiter name, salary range, follow-up dates"
+                />
+              </label>
+              <label className="field">
+                <span>Posting text</span>
+                <textarea
+                  rows={12}
+                  value={draft.postingText}
+                  maxLength={20_000}
+                  aria-describedby="drawer-posting-help"
+                  onChange={(e) => {
+                    set('postingText', e.target.value);
+                    setParseMessage('');
+                  }}
+                  placeholder="Paste the posting here to read it again on your server"
+                />
+              </label>
+              <p className="hint" id="drawer-posting-help">
+                Pasted by you; Jobfill doesn’t copy posting text from pages. It reads company details, requirements and tasks
+                when you record a job or choose Read details.
+              </p>
+            </div>
+
             {app && (
-              <button className="btn quiet danger" type="button" onClick={() => void remove().catch(report('delete this job'))}>
-                Delete
-              </button>
+              <div {...tabPanel('history')}>
+                {app.history.length > 0 ? (
+                  <section className="history" aria-label="Status history">
+                    <ol>
+                      {[...app.history].reverse().map((h, i) => (
+                        <li key={i} style={{ '--s': statusColor(h.status) } as CSSProperties}>
+                          <span>{STATUS_LABEL[h.status]}</span>
+                          <time className="muted">{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                ) : (
+                  <p className="muted">No status changes recorded yet.</p>
+                )}
+              </div>
             )}
           </div>
 
-          {app && app.history.length > 0 && (
-            <section className="history">
-              <h3>History</h3>
-              <ol>
-                {[...app.history].reverse().map((h, i) => (
-                  <li key={i}>
-                    <span>{STATUS_LABEL[h.status]}</span>
-                    <time className="muted">{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-
-          {app && (
-            <p className="hint">
-              Last activity {relativeDay(lastActivityAt(app) ?? app.createdAt).toLowerCase()}. It changes when you save this
-              job or move it to another status here. Email replies aren’t kept in this browser, so they don’t count.
-            </p>
-          )}
+          <div className="drawer-foot">
+            {formMessage && (
+              <p className="form-message" role="status">
+                {formMessage}
+              </p>
+            )}
+            <div className="drawer-actions">
+              <button className="btn primary" type="submit">
+                {isNew ? 'Add job' : 'Save changes'}
+              </button>
+              {app && (
+                <button className="btn quiet danger" type="button" onClick={() => void remove().catch(report('delete this job'))}>
+                  Delete
+                </button>
+              )}
+            </div>
+          </div>
         </form>
       </div>
     </div>

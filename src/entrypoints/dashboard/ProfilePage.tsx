@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { launch, logFailure } from '@/lib/tasks';
 import { PROFILE_FIELDS, profileCompleteness } from '@/lib/fields';
 import type { Profile, Resume } from '@/lib/types';
-import { getProfile, onChange, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
+import { getProfile, getResumeText, onChange, saveCoverLetter, saveResume, saveResumeText, updateProfile } from '@/lib/store';
+import { extractResumeText } from '@/lib/resume-text';
 import type { StoreData } from '@/ui/useStore';
 
 const GROUPS = [...new Set(PROFILE_FIELDS.map((f) => f.group))];
@@ -15,6 +16,86 @@ function readAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+}
+
+/**
+ * The resume's plain text, for the ATS fit. Typing saves after a pause and when the page goes away. Text the owner
+ * typed or changed is never replaced by an upload; only the button does that.
+ */
+function useResumeText() {
+  const [text, setText] = useState('');
+  const [ready, setReady] = useState(false);
+  const [note, setNote] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Typed here and not written yet */
+  const pending = useRef<string>(undefined);
+
+  function flush() {
+    clearTimeout(timer.current);
+    const value = pending.current;
+    if (value === undefined) return;
+    pending.current = undefined;
+    saveResumeText(value).then(
+      () => { if (pending.current === undefined) setNote('Saved'); },
+      (error) => {
+        console.error('Jobfill: could not save the resume text:', error);
+        pending.current ??= value;
+        setNote('Couldn’t save the resume text. Edit it to try again.');
+      },
+    );
+  }
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      getResumeText().then(
+        (saved) => alive && setText(pending.current ?? saved),
+        (error) => console.error('Could not read the resume text:', error),
+      );
+    load().finally(() => alive && setReady(true)).catch(logFailure('reading the resume text'));
+    const stop = onChange(() => launch('reading the resume text', load));
+    window.addEventListener('pagehide', flush);
+    return () => {
+      alive = false;
+      stop();
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
+  function type(value: string) {
+    setText(value);
+    setNote('Saving…');
+    clearTimeout(timer.current);
+    pending.current = value;
+    timer.current = setTimeout(flush, 400);
+  }
+
+  /** `previous` is the file being replaced: text still exactly as read from it is safe to replace. */
+  async function read(file: Resume, previous?: Resume | null, replace = false) {
+    setNote('Reading your resume…');
+    try {
+      const found = await extractResumeText(file);
+      if (!found.text) return setNote(found.warning ?? 'No text found in that file.');
+      const old = !replace && previous ? (await extractResumeText(previous)).text : '';
+      const stored = await getResumeText();
+      const current = pending.current ?? stored;
+      if (!replace && current.trim() && current !== old) {
+        return setNote('Your resume text is unchanged, so your edits are kept.');
+      }
+      clearTimeout(timer.current);
+      pending.current = undefined;
+      await saveResumeText(found.text);
+      // Typed while that was being written: the box keeps it, and it is saved next.
+      setText(pending.current ?? found.text);
+      setNote(found.warning ?? `Read from ${file.name}. Check it below.`);
+    } catch (error) {
+      console.error('Jobfill: could not read the resume text:', error);
+      setNote('Couldn’t read the resume text. Paste it below instead.');
+    }
+  }
+
+  return { text, ready, note, type, read };
 }
 
 export function ProfilePage({ data }: { data: StoreData }) {
@@ -77,6 +158,14 @@ export function ProfilePage({ data }: { data: StoreData }) {
   }
 
   const completeness = profileCompleteness(profile);
+  const resumeText = useResumeText();
+
+  async function saveResumeAndRead(next: Resume | null) {
+    const previous = data.resume;
+    await saveResume(next);
+    // The file is stored by now; a text that can't be read is reported beside the text box, not as a failed upload.
+    if (next) await resumeText.read(next, previous);
+  }
 
   return (
     <>
@@ -117,8 +206,29 @@ export function ProfilePage({ data }: { data: StoreData }) {
       <section className="panel">
         <h2>Documents</h2>
         <p className="muted small">Attached to the matching upload field of each form you fill.</p>
-        <DocumentSlot label="Resume (Lebenslauf)" file={data.resume} onSave={saveResume} />
+        <DocumentSlot label="Resume (Lebenslauf)" file={data.resume} onSave={saveResumeAndRead} />
         <DocumentSlot label="Cover letter (Anschreiben)" file={data.coverLetter} onSave={saveCoverLetter} />
+      </section>
+
+      <section className="panel">
+        <h2 id="resume-text-h">Resume text for ATS Fit</h2>
+        <p className="muted small" id="resume-text-help">
+          Jobfill compares this with a job’s requirements to show what your resume doesn’t mention. It stays in this
+          browser and is never synced or sent anywhere; backups you export include it.
+        </p>
+        <textarea rows={12} value={resumeText.text} disabled={!resumeText.ready}
+          aria-labelledby="resume-text-h" aria-describedby="resume-text-help"
+          placeholder="Paste your resume as plain text, or add the file above."
+          onChange={(e) => resumeText.type(e.target.value)} />
+        <div className="resume">
+          <p className="small muted" role="status">{resumeText.note}</p>
+          {data.resume && (
+            <button className="btn" type="button"
+              onClick={() => launch('reading the resume', () => resumeText.read(data.resume!, null, true))}>
+              {resumeText.text.trim() ? 'Replace with' : 'Read'} text from {data.resume.name}
+            </button>
+          )}
+        </div>
       </section>
 
       {GROUPS.map((group) => (

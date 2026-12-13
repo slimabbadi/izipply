@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { analytics, defaultRange, rangeLabel, resolveRange, weekLabel } from '@/lib/analytics';
+import { WeeklyChart } from '@/components/AnalyticsCharts';
+import { analytics, rangeLabel, rangePresets, resolveRange, weekDays, weekLabel } from '@/lib/analytics';
 import { requireOwner } from '@/lib/auth';
 import { dayOf, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -9,6 +10,17 @@ import styles from './analytics.module.css';
 export const metadata: Metadata = { title: 'Analytics' };
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
+/** A share as a whole percentage, never rounding a real count down to nothing. */
+const percent = (count: number, total: number) => {
+  if (!total) return '0%';
+  const value = Math.round((count / total) * 100);
+  return count > 0 && value === 0 ? '<1%' : `${value}%`;
+};
+/** A bar's width; a real count always keeps a visible sliver. */
+const width = (count: number, total: number) => (count && total ? `${Math.max((count / total) * 100, 1.5)}%` : '0%');
+const oneDecimal = (value: number) => String(Math.round(value * 10) / 10);
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export default async function Analytics({
   searchParams,
@@ -19,29 +31,44 @@ export default async function Analytics({
   const now = new Date();
   const params = await searchParams;
   const range = resolveRange(one(params.from), one(params.to), now);
-  const standard = defaultRange(now);
   const data = await analytics(db, range);
 
   const today = dayOf(now);
   const zone = timeZone.replace(/_/g, ' ');
   const endYear = Number(range.to.slice(0, 4));
-  const max = Math.max(1, ...data.weeks.map((week) => week.count));
-  const custom = range.from !== standard.from || range.to !== standard.to;
+  const presets = rangePresets(now).map((preset) => ({
+    ...preset,
+    current: preset.from === range.from && preset.to === range.to,
+    // Twelve weeks is the default, so its address stays clean.
+    href: preset.label === '12 weeks' ? '/analytics' : `/analytics?from=${preset.from}&to=${preset.to}`,
+  }));
 
-  const percent = (count: number) => (data.sent ? Math.round((count / data.sent) * 100) : 0);
-  const percentLabel = (count: number) => {
-    const value = percent(count);
-    return count > 0 && value === 0 ? '<1' : String(value);
-  };
-  const width = (count: number) => (count ? Math.max(percent(count), 2) : 0);
+  const weeks = data.weeks.map((week) => ({
+    ...week,
+    label: weekLabel(week.week, endYear),
+    days: rangeLabel(weekDays(week.week, range)),
+  }));
+  const chartLabel = `Applications sent each week from ${rangeLabel(range)}`;
 
-  // Sent is the denominator; every later row counts a job once, however far it got.
+  // Sent is the denominator; every later stage counts a job once, however far it got.
   const steps = [
-    { key: 'sent', label: 'Sent', count: data.sent, tone: 'sent' },
-    { key: 'heard', label: 'Heard back', count: data.heard, tone: 'neutral' },
-    { key: 'interviewing', label: 'Interviewed', count: data.interviewing, tone: 'interviewing' },
-    { key: 'offers', label: 'Offers', count: data.offers, tone: 'offer' },
+    { key: 'sent', label: 'Sent', count: data.sent, tone: 's-applied', from: null },
+    { key: 'heard', label: 'Heard back', count: data.heard, tone: styles.neutral, from: { label: 'sent', count: data.sent, missing: 'without a reply' } },
+    { key: 'interviewing', label: 'Interviewed', count: data.interviewing, tone: 's-interviewing', from: { label: 'heard back', count: data.heard, missing: 'without an interview' } },
+    { key: 'offers', label: 'Offer', count: data.offers, tone: 's-offer', from: { label: 'interviewed', count: data.interviewing, missing: 'without an offer' } },
   ];
+  const outcomes = [
+    { key: 'offer', label: 'Offer', tone: 's-offer', count: data.outcomes.offer },
+    { key: 'interviewing', label: 'Interviewing', tone: 's-interviewing', count: data.outcomes.interviewing },
+    { key: 'waiting', label: 'Still waiting', tone: 's-applied', count: data.outcomes.waiting },
+    { key: 'rejected', label: 'Rejected', tone: 's-rejected', count: data.outcomes.rejected },
+    // Only worth a line when it happened.
+    ...(data.outcomes.withdrawn
+      ? [{ key: 'withdrawn', label: 'Withdrawn', tone: 's-withdrawn', count: data.outcomes.withdrawn }]
+      : []),
+  ];
+  const mostSent = Math.max(1, ...data.sources.map((source) => source.sent));
+  const { count: replies, medianDays, averageDays } = data.firstResponse;
 
   return (
     <>
@@ -49,106 +76,233 @@ export default async function Analytics({
         <h1 className="crumb">Analytics</h1>
       </div>
 
-      <div className="content">
+      <div className={`content ${styles.page}`}>
         <header className={styles.lede}>
-          <form className={styles.range} method="get" action="/analytics" aria-label="Date range">
-            <label className={`field ${styles.dateField}`}>
-              <span>From</span>
-              <input type="date" name="from" defaultValue={range.from} max={today} />
-            </label>
-            <label className={`field ${styles.dateField}`}>
-              <span>To</span>
-              <input type="date" name="to" defaultValue={range.to} max={today} />
-            </label>
-            <button type="submit" className="btn">Show</button>
-            {custom && <Link className="btn quiet" href="/analytics">Last 12 weeks</Link>}
-          </form>
+          <div className={styles.controls}>
+            <nav className={styles.presets} aria-label="Quick ranges">
+              {presets.map((preset) => (
+                <Link key={preset.label} href={preset.href} aria-current={preset.current ? 'true' : undefined}>
+                  {preset.label}
+                </Link>
+              ))}
+            </nav>
+            {/* Keyed by the range: a preset is a client navigation, which would keep the old input values. */}
+            <form
+              key={`${range.from}:${range.to}`}
+              className={styles.range}
+              method="get"
+              action="/analytics"
+              aria-label="Date range"
+            >
+              <label className={`field ${styles.dateField}`}>
+                <span>From</span>
+                <input type="date" name="from" defaultValue={range.from} max={today} />
+              </label>
+              <label className={`field ${styles.dateField}`}>
+                <span>To</span>
+                <input type="date" name="to" defaultValue={range.to} max={today} />
+              </label>
+              <button type="submit" className="btn">Show</button>
+            </form>
+          </div>
           <p className={styles.rangeNote}>
-            {rangeLabel(range)} · {data.weeks.length} {data.weeks.length === 1 ? 'week' : 'weeks'} ·
-            weeks start Monday in {zone}.
+            {rangeLabel(range)} · {plural(data.weeks.length, 'week')} · weeks start Monday in {zone}.
           </p>
         </header>
 
         {data.sent === 0 ? (
           <section className={styles.empty} aria-labelledby="analytics-empty-h">
             <h2 id="analytics-empty-h">No applications sent in this range</h2>
-            <p>Widen the dates above to include earlier applications. Jobs you saved but haven’t sent stay out of the count.</p>
+            <p>Pick a longer range above to include earlier applications. Jobs you saved but haven’t sent stay out of the count.</p>
             <div className="row">
               <Link href="/board" className="btn">Open the board</Link>
               <Link href="/jobs/new" className="btn primary">Add job</Link>
             </div>
           </section>
         ) : (
-          <div className={styles.grid}>
+          <>
+            <dl className="stats">
+              <div className="stat">
+                <dt>Sent</dt>
+                <dd>{data.sent}<span>{data.summary.active} still open</span></dd>
+              </div>
+              <div className="stat">
+                <dt>Response rate</dt>
+                <dd>{percent(data.heard, data.sent)}<span>{data.heard} of {data.sent}</span></dd>
+              </div>
+              <div className="stat">
+                <dt>Interview rate</dt>
+                <dd>{percent(data.interviewing, data.sent)}<span>{data.interviewing} of {data.sent}</span></dd>
+              </div>
+              <div className="stat">
+                <dt>Avg / week</dt>
+                <dd>{oneDecimal(data.summary.perWeek)}<span>over {plural(data.weeks.length, 'week')}</span></dd>
+              </div>
+            </dl>
+
             <section className={styles.panel} aria-labelledby="weekly-h">
               <div className={styles.panelHead}>
-                <h2 id="weekly-h">Weekly applications</h2>
-                <p>When you sent them. Weeks start Monday, so a week at either edge only counts the days inside the range.</p>
+                <h2 id="weekly-h">Weekly activity</h2>
+                <p>
+                  What you sent each week, and how far those applications have got. Recent weeks have
+                  had less time to hear back.
+                </p>
               </div>
-              <table className={styles.chart}>
-                <caption className={styles.srOnly}>
-                  Applications sent each week from {rangeLabel(range)}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Week</th>
-                    <th scope="col">Sent</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.weeks.map((week) => (
-                    <tr key={week.week} data-week={week.week}>
-                      <th scope="row">{weekLabel(week.week, endYear)}</th>
-                      <td>
-                        <span className={styles.barRow}>
-                          <span className={styles.track} aria-hidden="true">
-                            <span
-                              className={styles.bar}
-                              data-zero={week.count === 0 || undefined}
-                              style={{ width: `${(week.count / max) * 100}%` }}
-                            />
-                          </span>
-                          <span className={styles.weekCount}>{week.count}</span>
-                        </span>
-                      </td>
+              <ul className={styles.legend} aria-label="Chart key">
+                <li><span className={`${styles.key} s-interviewing`} />Interviewed</li>
+                <li><span className={`${styles.key} ${styles.neutral}`} />Heard back, no interview</li>
+                <li><span className={`${styles.key} ${styles.quiet}`} />No reply yet</li>
+                <li><span className={styles.averageKey} />Average {oneDecimal(data.summary.perWeek)} sent a week</li>
+              </ul>
+              <WeeklyChart
+                key={`${range.from}:${range.to}`}
+                weeks={weeks}
+                average={data.summary.perWeek}
+                label={chartLabel}
+              />
+              <details className={styles.numbers}>
+                <summary>Show weekly numbers</summary>
+                <table>
+                  <caption className={styles.srOnly}>{chartLabel}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Week</th>
+                      <th scope="col">Sent</th>
+                      <th scope="col">Heard back</th>
+                      <th scope="col">Interviewed</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {weeks.map((week) => (
+                      <tr key={week.week} data-week={week.week}>
+                        <th scope="row">{week.label}</th>
+                        <td>{week.count}</td>
+                        <td>{week.heard}</td>
+                        <td>{week.interviewing}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
             </section>
 
-            <section className={styles.panel} aria-labelledby="outcomes-h" aria-describedby="outcomes-note">
-              <div className={styles.panelHead}>
-                <h2 id="outcomes-h">What came back</h2>
-                <p>Of the {data.sent} {data.sent === 1 ? 'application' : 'applications'} sent in this range.</p>
-              </div>
-              <ul className={styles.funnel}>
-                {steps.map((step) => (
-                  <li key={step.key} className={styles.step} data-step={step.key} data-tone={step.tone}>
-                    <div className={styles.stepHead}>
-                      <span className={styles.stepLabel}>{step.label}</span>
-                      <span className={styles.stepValue}>
-                        <strong>{step.count}</strong>
-                        <span>
-                          {percentLabel(step.count)}%
-                          <span className={styles.srOnly}> of {data.sent} sent</span>
+            <div className={styles.grid}>
+              <section className={styles.panel} aria-labelledby="outcomes-h" aria-describedby="outcomes-note">
+                <div className={styles.panelHead}>
+                  <h2 id="outcomes-h">What came back</h2>
+                  <p>Of the {plural(data.sent, 'application')} sent in this range.</p>
+                </div>
+
+                <ol className={styles.funnel}>
+                  {steps.map((step) => (
+                    <li key={step.key} className={`${styles.step} ${step.tone}`} data-step={step.key}>
+                      <div className={styles.stepHead}>
+                        <span className="status">{step.label}</span>
+                        <span className={styles.stepValue}>
+                          <strong>{step.count}</strong>
+                          <span>
+                            {percent(step.count, data.sent)}
+                            <span className={styles.srOnly}> of {data.sent} sent</span>
+                          </span>
                         </span>
+                      </div>
+                      {/* The faint part is the stage before: what it holds beyond the bar got no further. */}
+                      <span className={styles.funnelTrack} aria-hidden="true">
+                        {step.from && <span className={styles.ghost} style={{ width: width(step.from.count, data.sent) }} />}
+                        <span className={styles.fill} style={{ width: width(step.count, data.sent) }} />
                       </span>
-                    </div>
-                    <span className={styles.funnelTrack} aria-hidden="true">
-                      <span style={{ width: `${width(step.count)}%` }} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className={styles.note} id="outcomes-note">
-                Heard back is counted from the status changes you confirmed — a job that ever reached
-                interviewing, offer or rejected — not from every email reply. A rejection alone
-                doesn’t count as an interview; interviewed includes offers. Each job counts once,
-                and deleted jobs and jobs you never sent stay out.
-              </p>
-            </section>
-          </div>
+                      {step.from && step.from.count > 0 && (
+                        <p className={styles.drop}>
+                          {percent(step.count, step.from.count)} of {step.from.label}, {step.from.count - step.count} {step.from.missing}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+
+                <div className={styles.block}>
+                  <h3>Where they stand now</h3>
+                  <div className={styles.segments} aria-hidden="true">
+                    {outcomes.filter((outcome) => outcome.count).map((outcome) => (
+                      <span key={outcome.key} className={outcome.tone} style={{ flexGrow: outcome.count }} />
+                    ))}
+                  </div>
+                  <ul className={styles.outcomes}>
+                    {outcomes.map((outcome) => (
+                      <li key={outcome.key} data-outcome={outcome.key}>
+                        <span className={`status ${outcome.tone}`}>{outcome.label}</span>
+                        <span className={styles.stepValue}>
+                          <strong>{outcome.count}</strong>
+                          <span>{percent(outcome.count, data.sent)}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className={styles.block}>
+                  <h3>Time to first response</h3>
+                  {medianDays === null || averageDays === null ? (
+                    <p className={styles.response}>No replies to these applications yet.</p>
+                  ) : (
+                    <p className={styles.response}>
+                      <strong>{oneDecimal(medianDays)} {medianDays === 1 ? 'day' : 'days'}</strong> median,{' '}
+                      {oneDecimal(averageDays)} on average, across {replies} {replies === 1 ? 'reply' : 'replies'}.
+                    </p>
+                  )}
+                </div>
+
+                <p className={styles.note} id="outcomes-note">
+                  Heard back is counted from the status changes you confirmed — a job that ever reached
+                  interviewing, offer or rejected — not from every email reply. A rejection alone
+                  doesn’t count as an interview; interviewed includes offers. Each job counts once,
+                  and deleted jobs and jobs you never sent stay out.
+                </p>
+              </section>
+
+              <section className={styles.panel} aria-labelledby="sources-h">
+                <div className={styles.panelHead}>
+                  <h2 id="sources-h">Sources</h2>
+                  <p>Where you applied, and how often each one wrote back.</p>
+                </div>
+                <table className={styles.sources}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Source</th>
+                      <th scope="col">Applications</th>
+                      <th scope="col">Heard back</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.sources.map((source) => (
+                      <tr key={source.source} data-source={source.source}>
+                        <th scope="row">{source.source}</th>
+                        <td>
+                          <span className={styles.barCell}>
+                            <span className={styles.track} aria-hidden="true">
+                              <span className={styles.volume} style={{ width: width(source.sent, mostSent) }} />
+                            </span>
+                            <span className={styles.number}>{source.sent}</span>
+                          </span>
+                        </td>
+                        <td>
+                          <span className={styles.barCell}>
+                            <span className={styles.track} aria-hidden="true">
+                              <span className={styles.rate} style={{ width: width(source.heard, source.sent) }} />
+                            </span>
+                            <span className={styles.number}>
+                              {percent(source.heard, source.sent)}
+                              <span className={styles.srOnly}>, {source.heard} of {source.sent}</span>
+                            </span>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            </div>
+          </>
         )}
       </div>
     </>

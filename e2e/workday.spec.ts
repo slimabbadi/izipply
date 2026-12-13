@@ -49,6 +49,17 @@ test('fills and follows the current Workday step in the built extension', async 
     }
     await page.mouse.click((left + right) / 2, (top + bottom) / 2);
   }
+  /** Sends the tab the same message the toolbar popup's "Fill this form" does. */
+  async function fillFromPopup() {
+    // The UI host goes onto the page once the filler has seen the form.
+    await expect(page.locator('[data-jobfill-ui]').first()).toBeAttached();
+    await worker.evaluate(async (target) => {
+      const tabs = await chrome.tabs.query({});
+      const tab = tabs.find((candidate) => candidate.url === target || candidate.pendingUrl === target);
+      if (tab?.id == null) throw new Error(`The extension has no tab for ${target}`);
+      await chrome.tabs.sendMessage(tab.id, { type: 'fill' });
+    }, url);
+  }
   async function panelHtml() {
     const nodeId = await jobfillNode('aside:not([hidden])');
     return nodeId ? (await cdp.send('DOM.getOuterHTML', { nodeId })).outerHTML : '';
@@ -58,7 +69,7 @@ test('fills and follows the current Workday step in the built extension', async 
     return (await panelHtml()).replace(/<section class="last-fill"[\s\S]*?<\/section>/, '');
   }
 
-  await clickJobfill('.fill.show .go');
+  await fillFromPopup();
   await expect(page.locator('#first')).toHaveValue('Ada');
   await expect(page.locator('#first')).toHaveAttribute('data-react-value', 'Ada');
   await expect(page.locator('#country')).toHaveText('Deutschland');
@@ -82,7 +93,7 @@ test('fills and follows the current Workday step in the built extension', async 
   await expect.poll(panelSectionsHtml).not.toContain('Vorname');
   await clickJobfill('[aria-label="Close panel"]');
 
-  await clickJobfill('.fill.show .go');
+  await fillFromPopup();
   await expect(page.locator('#authorized-yes')).toBeChecked();
   await expect(page.locator('#sponsorship')).toHaveText('Nein');
   await expect(page.locator('#start-dateSectionMonth-input')).toHaveValue('06');

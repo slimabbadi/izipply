@@ -25,19 +25,19 @@ server’s HTTPS address and device token, test the connection, and choose **Tur
 ## On/off switch
 
 Use the **Fill and track on all sites** switch in the toolbar popup to pause autofill, the
-keyboard shortcut, automatic tracking, saved-answer learning, and the page's fill button and
+keyboard shortcut, automatic tracking, saved-answer learning, and the page's messages and
 panel across all tabs. The setting persists across browser restarts. Your dashboard and saved
 data remain available, and scheduled backups continue. Turn it on again to resume without
 reloading.
 
 ## Using it
 
-- **Fill:** on an application form, click **Fill application** at the bottom right, press
-  `Alt+Shift+F`, or click **Fill this form** in the toolbar popup. Filled fields get a green
+- **Fill:** on an application form, press `Alt+Shift+F`, click **Fill this form** in the
+  toolbar popup, or open the panel and use **Fill empty fields**. Filled fields get a green
   outline. Required fields it couldn't answer get an amber one. When a form has a single file
   field with a generic label, Jobfill asks **Attach** or **Skip** before putting your résumé
   there; a field labelled résumé or cover letter is filled directly. It never submits for you.
-- **Panel:** **Open panel** in the toolbar popup lists the page's fields: needs your
+- **Panel:** **Open field panel** in the toolbar popup names the job and lists the page's fields: needs your
   confirmation, missing from your profile, no saved answer, ready to fill, and already filled
   on the page. Edit values in place (profile values, saved answers, résumé and cover letter),
   use **Go to field** or **Show** to scroll to the field and focus it, or **Copy** a saved value
@@ -48,6 +48,9 @@ reloading.
   of that fill: what changed, what it left alone and why, what it couldn't fill, and what waits
   for your confirmation, each with its source (profile, saved answer, résumé or cover letter).
   It shows labels and sources, never the values, and is dropped when the panel closes.
+- **ATS fit:** add your resume on the Profile page (or paste its text there) to see, in the popup
+  and on each job, which requirements and keywords it doesn't mention. It is keyword matching done
+  in the browser; the text is never synced.
 - **LinkedIn:** turn on **LinkedIn job highlighter** under Tools in the dashboard to mark
   LinkedIn jobs you've applied to or been rejected from, plus possible matches by title or
   company. With sync on, the badge can open the job in the web app.

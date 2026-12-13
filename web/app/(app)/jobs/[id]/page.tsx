@@ -2,12 +2,18 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { sanitizeCompanyMeta } from '@shared/job-details';
 import { Icon } from '@shared-ui/icons';
 import { GmailPrompt } from '@/components/gmail-prompt';
 import { InterviewPrep } from '@/components/interview-prep';
+import { JobAtsFit } from '@/components/job-ats-fit';
+import { JobCompany } from '@/components/job-company';
+import styles from '@/components/job-detail.module.css';
+import { JobFold } from '@/components/job-fold';
 import { JobReferencePanel } from '@/components/job-reference';
 import { JobTimeline } from '@/components/job-timeline';
 import { JobForm } from '@/components/job-form';
+import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { DeleteJob, StatusPicker } from '@/components/job-status';
 import { requireOwner } from '@/lib/auth';
@@ -19,6 +25,7 @@ import { connectedMailbox } from '@/lib/gmail-account';
 import { gmailJobSearchUrl, gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
 import { getJob, importedAppliedEvent } from '@/lib/jobs';
 import { listPrepNotes } from '@/lib/prep';
+import { postingFor } from '@/lib/job-reference';
 import { readJobReference } from '@/lib/references';
 import { readFollowUpTemplates } from '@/lib/template-store';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
@@ -84,6 +91,9 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
     id: note.id, notes: note.notes, questions: note.questions,
     when: `${shortDate(note.createdAt)}, ${clockTime(note.createdAt)}`,
   }));
+  const meta = sanitizeCompanyMeta(job.companyMeta);
+  const terms = [meta.workMode, meta.employmentType, meta.salary].filter((term) => term !== undefined);
+  const posting = postingFor(reference, job.postingText);
   const footer = !mailbox
     ? <GmailPrompt>Connect Gmail to see this job’s replies here.</GmailPrompt>
     : search && (
@@ -112,48 +122,63 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
         <header className="job-head">
           <h1>{job.title || 'Untitled role'}</h1>
           <p>{[job.company, job.location].filter(Boolean).join(', ')}</p>
+          {terms.length > 0 && (
+            <ul className={styles.chips} aria-label="Terms">
+              {terms.map((term, index) => <li key={index} className={styles.chip}>{term}</li>)}
+            </ul>
+          )}
           {waited !== null && (
             <p className="job-wait" data-quiet={quiet || undefined}>
               {waited === 0 ? 'Applied today.' : `Applied ${sentOn}, ${waited === 1 ? 'yesterday' : `${waited} days ago`}.`}
               {quiet && ' Worth a follow-up.'}
             </p>
           )}
+          <div className={styles.status}>
+            <StatusPicker jobId={job.id} status={job.status} />
+          </div>
         </header>
-        <StatusPicker jobId={job.id} status={job.status} />
-        <JobSchedule
-          jobId={job.id}
-          closed={isClosed(job.status)}
-          today={today}
-          items={schedule}
-        />
-        <JobReferencePanel
-          key={job.id}
-          jobId={job.id}
-          initialValue={reference}
-          syncedPostingText={job.postingText}
-          save={saveJobReferenceAction}
-        />
-        <InterviewPrep
-          jobId={job.id}
-          company={job.company}
-          role={job.title}
-          link={job.url}
-          location={job.location}
-          posting={reference?.description ?? ''}
-          interviews={interviews}
-          notes={notes}
-          templates={templates}
-          timeZone={timeZone}
-        />
-        <div className="job">
-          <JobTimeline jobId={job.id} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} />
-          <section className="panel" aria-labelledby="details-h">
-            <h2 id="details-h" className="panel-title">Details</h2>
-            <JobForm job={{ id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, notes: job.notes, appliedOn: job.appliedAt ? dayOf(job.appliedAt) : '' }} />
-            <div className="panel-foot">
-              <DeleteJob jobId={job.id} name={job.title || job.company} />
-            </div>
-          </section>
+
+        <div className={styles.workspace}>
+          <div className={styles.column}>
+            <JobCompany key={`company-${job.id}`} jobId={job.id} companyMeta={meta} />
+            <JobRequirements key={`lists-${job.id}`} jobId={job.id} requirements={job.requirements} tasks={job.tasks} posting={posting} />
+            <JobAtsFit key={`fit-${job.id}`} title={job.title} requirements={job.requirements} tasks={job.tasks} posting={posting} />
+            <JobReferencePanel
+              key={job.id}
+              jobId={job.id}
+              initialValue={reference}
+              syncedPostingText={job.postingText}
+              save={saveJobReferenceAction}
+            />
+            <InterviewPrep
+              jobId={job.id}
+              company={job.company}
+              role={job.title}
+              link={job.url}
+              location={job.location}
+              posting={posting}
+              interviews={interviews}
+              notes={notes}
+              templates={templates}
+              timeZone={timeZone}
+            />
+          </div>
+
+          <div className={styles.column}>
+            <JobSchedule
+              jobId={job.id}
+              closed={isClosed(job.status)}
+              today={today}
+              items={schedule}
+            />
+            <JobTimeline jobId={job.id} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} />
+            <JobFold key={`fold-${job.id}`} name="details" title="Edit details">
+              <JobForm job={{ id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, notes: job.notes, appliedOn: job.appliedAt ? dayOf(job.appliedAt) : '' }} />
+              <div className="panel-foot">
+                <DeleteJob jobId={job.id} name={job.title || job.company} />
+              </div>
+            </JobFold>
+          </div>
         </div>
       </div>
     </>

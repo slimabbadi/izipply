@@ -1,9 +1,26 @@
 import { z } from 'zod/mini';
+import { DETAIL_LIMITS } from './job-details';
 import { STATUSES } from './types';
 
 export const syncId = z.string().check(z.minLength(1), z.maxLength(200));
 const time = z.int().check(z.minimum(0), z.maximum(8_640_000_000_000_000));
 const status = z.enum(STATUSES);
+
+const metaText = (key: keyof typeof DETAIL_LIMITS.companyMeta) =>
+  z.optional(z.string().check(z.maxLength(DETAIL_LIMITS.companyMeta[key])));
+const items = z.optional(
+  z.array(z.string().check(z.maxLength(DETAIL_LIMITS.item))).check(z.maxLength(DETAIL_LIMITS.items)),
+);
+
+export const syncCompanyMeta = z.object({
+  website: metaText('website'),
+  industry: metaText('industry'),
+  size: metaText('size'),
+  description: metaText('description'),
+  employmentType: metaText('employmentType'),
+  salary: metaText('salary'),
+  workMode: metaText('workMode'),
+});
 
 export const syncApplication = z.object({
   id: syncId,
@@ -21,6 +38,10 @@ export const syncApplication = z.object({
   notes: z.string().check(z.maxLength(20_000)),
   // Pasted by the owner, never scraped. Older devices simply have none.
   postingText: z.optional(z.string().check(z.maxLength(20_000))),
+  // Read from the posting when the owner records the job. Older devices send none.
+  companyMeta: z.optional(syncCompanyMeta),
+  requirements: items,
+  tasks: items,
   history: z.array(z.object({ status, at: time })),
 });
 

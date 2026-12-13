@@ -118,6 +118,11 @@ export function hasJobReference(value: JobReference | null | undefined): value i
   return !!value && (value.description.trim() !== '' || value.contacts.length > 0);
 }
 
+/** The posting to read: what the owner saved on the web, else the text the extension synced. */
+export function postingFor(reference: JobReference | null, syncedPostingText: string): string {
+  return reference?.description.trim() ? reference.description : syncedPostingText;
+}
+
 /**
  * The only link a contact produces. The address is validated here and encoded, so a click opens a
  * mail draft and nothing else; the panel never scrapes, sends or prefetches anything.

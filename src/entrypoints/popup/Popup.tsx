@@ -1,14 +1,17 @@
 import { launch } from '@/lib/tasks';
 import { sendToTab } from '@/lib/messaging';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { browser } from 'wxt/browser';
-import type { FillReport, Message, PageInfo } from '@/lib/types';
-import { STATUS_LABEL } from '@/lib/types';
+import type { Application, FillReport, FormInfo, Message, PageInfo, Status } from '@/lib/types';
+import { STATUSES, STATUS_LABEL } from '@/lib/types';
+import { scoreAtsFit } from '@/lib/ats-fit';
+import type { AtsFitResult } from '@/lib/ats-fit';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { useStore } from '@/ui/useStore';
-import { Mark } from '@/ui/icons';
+import { Icon, Mark } from '@/ui/icons';
 import { statusColor } from '@/ui/status';
-import { updateSettings } from '@/lib/store';
+import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 
@@ -39,10 +42,43 @@ const openTab = (url: string) => {
 };
 const openDashboard = (hash = '') => openTab(browser.runtime.getURL(`/dashboard.html#${hash}`));
 
+/** The keywords a resume lacks are what the owner can act on, so they open under the score. */
+function AtsRow({ fit }: { fit: AtsFitResult }) {
+  const [open, setOpen] = useState(false);
+  const missing = fit.missingKeywords.slice(0, 8);
+  return (
+    <li>
+      <button type="button" className="popup-fit" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="popup-ready-label">ATS fit</span>
+        <span className="popup-score">{fit.score}</span>
+        <span className="popup-ready-value">
+          {fit.matchedKeywords.length} matched, {fit.missingKeywords.length} missing
+        </span>
+        <Icon name="chevron" />
+      </button>
+      {open && (
+        <div className="popup-keywords">
+          {missing.length ? (
+            <>
+              <p>Not in your resume text:</p>
+              <ul aria-label="Missing keywords">
+                {missing.map((word) => <li key={word}>{word}</li>)}
+              </ul>
+            </>
+          ) : (
+            <p>Your resume text covers every keyword found.</p>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
 export function Popup() {
   const data = useStore();
   const sync = useSyncStatus();
   const [page, setPage] = useState<PageInfo | null>(null);
+  const [form, setForm] = useState<FormInfo | null>(null);
   const [unreachable, setUnreachable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -65,8 +101,16 @@ export function Popup() {
         setLoading(false);
       });
 
+  // The form may sit in an embedded frame, so this goes to all of them. Without an answer the row is left out.
+  const loadForm = () =>
+    send<FormInfo>({ type: 'form-info' }).then(
+      (info) => setForm(typeof info?.fields === 'number' ? info : null),
+      (error) => console.warn('Jobfill: couldn’t count the form fields', error),
+    );
+
   useEffect(() => {
     launch('reading the page', loadPage);
+    launch('reading the form', loadForm);
   }, []);
 
   // At most once per local day, and only when the owner left the prompt on. Recording the day as
@@ -94,7 +138,16 @@ export function Popup() {
     } finally {
       setBusy(false);
       launch('reading the page', loadPage);
+      launch('reading the form', loadForm);
     }
+  }
+
+  function changeStatus(job: Application, status: Status) {
+    setNotice(null);
+    updateApplication(job.id, { status }).catch((error) => {
+      console.error('Jobfill: could not change the status:', error);
+      say('Couldn’t change the status. Try again.', true);
+    });
   }
 
   async function act(type: 'mark-applied' | 'save-job', done: string) {
@@ -136,15 +189,33 @@ export function Popup() {
 
   const enabled = data?.settings.enabled !== false;
   const apps = data?.applications ?? [];
-  const existing = page?.existing;
   const boardLink = sync && serverLink(sync, '/board');
-  // `existing` was read when the popup opened; sync may have changed the job's id since.
-  const synced = existing && apps.find((app) => app.id === existing.id);
-  const jobLink = sync && synced && serverJobLink(sync, synced.id);
-  const tracked = existing ? `${STATUS_LABEL[existing.status]}${existing.appliedAt ? `, ${relativeDay(existing.appliedAt).toLowerCase()}` : ''}` : '';
-  const place = [page?.job.location, page?.job.source].filter(Boolean).join(', ');
+  // The stored job stays live while the popup is open; `page.existing` was read once, when it opened.
+  const tracked = page
+    ? data
+      ? findApplication(apps, page.job) ?? apps.find((app) => app.id === page.existing?.id)
+      : page.existing
+    : undefined;
+  const jobLink = sync && tracked && data && serverJobLink(sync, tracked.id);
+  const company = page?.job.company || tracked?.company;
+  const title = page?.job.title || tracked?.title;
+  const place = [page?.job.location || tracked?.location, page?.job.source].filter(Boolean).join(', ');
+  // Details kept with the job win over what the page says now: the owner may have corrected them.
+  const details = { ...page?.job.companyMeta, ...tracked?.companyMeta };
+  const chips = [details.workMode, details.employmentType, details.salary].filter((chip): chip is string => !!chip);
+  const requirements = tracked?.requirements ?? page?.job.requirements;
+  const tasks = tracked?.tasks ?? page?.job.tasks;
+  const postingText = tracked?.postingText;
+  const hasPosting = !!(requirements?.length || tasks?.length || postingText?.trim());
+  const resumeText = data?.resumeText.trim() ?? '';
+  const fit = useMemo(
+    () => (hasPosting && resumeText ? scoreAtsFit({ resumeText, title, postingText, requirements, tasks }) : undefined),
+    [hasPosting, resumeText, title, postingText, requirements, tasks],
+  );
   const canAct = !!page && !unreachable;
   const locked = busy || opening;
+  const sentToday = sentSince(apps, startOfDay());
+  const target = data?.settings.dailyGoal ?? 0;
 
   return (
     <div className="popup">
@@ -153,19 +224,26 @@ export function Popup() {
           <Mark />
           Jobfill
         </span>
-        <button className="btn quiet" type="button" onClick={() => (boardLink ? openTab(boardLink) : openDashboard())}>
-          {boardLink ? 'Open jobs board' : 'Open dashboard'}
-        </button>
-      </div>
-
-      <div className="popup-body">
-        <label className="popup-toggle">
-          <span>Fill and track on all sites</span>
-          <input type="checkbox" role="switch" checked={data?.settings.enabled ?? true}
+        {target > 0 && (
+          <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
+            aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(sentToday, target)}
+            aria-valuetext={`${sentToday} of ${target}`} data-met={sentToday >= target || undefined}>
+            <span aria-hidden="true">Today</span>
+            <span className="popup-meter-count" aria-hidden="true">{sentToday}/{target}</span>
+            <span className="popup-meter-track" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, (100 * sentToday) / target)}%` }} />
+            </span>
+          </span>
+        )}
+        <label className="popup-toggle" title="Fill and track on all sites">
+          <span aria-hidden="true">{enabled ? 'Active' : 'Paused'}</span>
+          <input type="checkbox" role="switch" aria-label="Fill and track on all sites" checked={data?.settings.enabled ?? true}
             disabled={!data || busy}
             onChange={(e) => launch('switching Jobfill', () => toggleEnabled(e.target.checked))} />
         </label>
+      </div>
 
+      <div className="popup-body">
         {!enabled && (
           <p className="popup-note" role="status">
             Filling and tracking are paused on every site. Turn Jobfill back on to fill applications and save jobs.
@@ -199,14 +277,24 @@ export function Popup() {
               <p className="popup-note">Looking at this page…</p>
             ) : page ? (
               <div className="popup-job">
-                <span className="popup-job-company">{page.job.company || page.job.title || 'This page'}</span>
-                {page.job.company && page.job.title && <span className="popup-job-role">{page.job.title}</span>}
+                <span className="popup-job-company">{company || title || 'This page'}</span>
+                {company && title && <span className="popup-job-role">{title}</span>}
                 {place && <span className="popup-job-meta">{place}</span>}
-                <span className="popup-job-state">
-                  {existing ? (
+                {chips.length > 0 && (
+                  <ul className="popup-chips" aria-label="Posting details">
+                    {chips.map((chip) => <li key={chip}>{chip}</li>)}
+                  </ul>
+                )}
+                <div className="popup-job-state">
+                  {tracked ? (
                     <>
-                      <span className="dot" style={{ background: statusColor(existing.status) }} />
-                      {tracked}
+                      <span className="status-select" style={{ '--s': statusColor(tracked.status) } as CSSProperties}>
+                        <select aria-label="Status" value={tracked.status}
+                          onChange={(e) => changeStatus(tracked, e.target.value as Status)}>
+                          {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+                        </select>
+                      </span>
+                      {tracked.appliedAt && <span className="untracked">{relativeDay(tracked.appliedAt)}</span>}
                     </>
                   ) : (
                     <span className="untracked">Not tracked yet</span>
@@ -216,29 +304,61 @@ export function Popup() {
                       Open on your server
                     </button>
                   )}
-                </span>
+                </div>
               </div>
             ) : (
               <p className="popup-note">No job details on this page. Open the panel to see what Jobfill can fill.</p>
             )}
 
+            {canAct && data && (
+              <ul className="popup-ready" aria-label="Readiness">
+                <li>
+                  <span className={`dot ${form?.ready ? 'on' : ''}`} aria-hidden="true" />
+                  <span className="popup-ready-label">Form</span>
+                  <span className="popup-ready-value">
+                    {form
+                      ? `${form.ready} of ${form.fields} ${form.fields === 1 ? 'field' : 'fields'} ready to fill`
+                      : page.hasForm ? 'Application form found' : 'No application form found'}
+                  </span>
+                </li>
+                <li>
+                  <span className={`dot ${data.resume ? 'on' : 'todo'}`} aria-hidden="true" />
+                  <span className="popup-ready-label">Resume</span>
+                  <span className="popup-ready-value" title={data.resume?.name}>{data.resume?.name ?? 'Not added'}</span>
+                  {!data.resume && (
+                    <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add</button>
+                  )}
+                </li>
+                {fit ? (
+                  <AtsRow fit={fit} />
+                ) : hasPosting && (
+                  <li>
+                    <span className="dot todo" aria-hidden="true" />
+                    <span className="popup-ready-label">ATS fit</span>
+                    <span className="popup-ready-value">Needs your resume text</span>
+                    <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add text</button>
+                  </li>
+                )}
+              </ul>
+            )}
+
             <div className="popup-actions">
-              <div className="row-main">
-                <button className="btn primary" type="button" onClick={() => launch('filling the form', fill)} disabled={locked || !canAct}>
-                  {busy ? 'Filling…' : 'Fill this form'}
-                </button>
-                <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)} disabled={locked || !canAct}>
-                  {opening ? 'Opening…' : 'Open panel'}
-                </button>
-              </div>
+              <button className="btn primary" type="button" aria-keyshortcuts="Alt+Shift+F"
+                onClick={() => launch('filling the form', fill)} disabled={locked || !canAct}>
+                {busy ? 'Filling…' : 'Fill this form'}
+                <kbd aria-hidden="true">Alt+Shift+F</kbd>
+              </button>
+              <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)} disabled={locked || !canAct}>
+                {opening ? 'Opening…' : 'Open field panel'}
+              </button>
               <div className="pair">
                 <button className="btn" type="button" onClick={() => launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'))}
                   disabled={locked || !canAct}>
                   Mark as applied
                 </button>
                 <button className="btn" type="button" onClick={() => launch('saving the job', () => act('save-job', 'Saved for later.'))}
-                  disabled={locked || !canAct || !!existing}
-                  title={existing ? 'This job is already tracked' : undefined}>
+                  disabled={locked || !canAct || !!tracked}
+                  title={tracked ? 'This job is already tracked' : undefined}>
                   Save for later
                 </button>
               </div>
@@ -254,12 +374,15 @@ export function Popup() {
       </div>
 
       <div className="popup-foot">
-        <span>
-          {sentSince(apps, startOfWeek())} sent this week, {sentSince(apps, startOfDay())} today
+        <span>{sentSince(apps, startOfWeek())} sent this week</span>
+        <span className="popup-foot-links">
+          <button className="btn quiet small" type="button" onClick={() => (boardLink ? openTab(boardLink) : openDashboard())}>
+            {boardLink ? 'Open jobs board' : 'Open dashboard'}
+          </button>
+          <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>
+            Edit profile
+          </button>
         </span>
-        <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>
-          Edit profile
-        </button>
       </div>
     </div>
   );

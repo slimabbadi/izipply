@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest';
 import type { z } from 'zod/mini';
-import { syncApplication, syncChange, syncMutation, syncPull } from '../src/lib/sync-protocol';
+import { syncApplication, syncChange, syncCompanyMeta, syncMutation, syncPull } from '../src/lib/sync-protocol';
 import type { SyncMutation } from '../src/lib/sync-protocol';
 import type { Application } from '../src/lib/types';
 import {
-  SYNC_CHANGE_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_MUTATION_KEYS, SYNC_PULL_KEYS,
+  SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_MUTATION_KEYS, SYNC_PULL_KEYS,
 } from '../src/lib/sync-contract';
 
 const { storage, read, alarm, fetchServer } = vi.hoisted(() => {
@@ -451,6 +451,7 @@ it('pins the keys the sync protocol sends and accepts, so a new field needs PROD
   expect(variants(syncMutation)).toEqual(SYNC_MUTATION_KEYS);
   expect(variants(syncChange)).toEqual(SYNC_CHANGE_KEYS);
   expect(keysOf(syncPull.shape)).toEqual(SYNC_PULL_KEYS);
+  expect(keysOf(syncCompanyMeta.shape)).toEqual(SYNC_COMPANY_META_KEYS);
 });
 
 it('sends only the pinned keys over the wire, for a saved job, a status change and a delete', async () => {
@@ -478,8 +479,10 @@ it('sends only the pinned keys over the wire, for a saved job, a status change a
   for (const body of bodies) {
     expect(keysOf(body)).toEqual(SYNC_MUTATION_KEYS[body.kind as keyof typeof SYNC_MUTATION_KEYS]);
     if (!body.job) continue;
-    // JSON drops an undefined value: a job never applied has no appliedAt, one never pasted into no postingText.
-    expect(keysOf(body.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !['appliedAt', 'postingText'].includes(key) || key in body.job));
+    // JSON drops an undefined value: a job never applied has no appliedAt, one never pasted into no postingText, and
+    // one recorded without posting details none of those.
+    const optional = ['appliedAt', 'postingText', 'companyMeta', 'requirements', 'tasks'];
+    expect(keysOf(body.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !optional.includes(key) || key in body.job));
     for (const event of body.job.history) expect(keysOf(event)).toEqual(SYNC_HISTORY_KEYS);
   }
   expect(bodies[1]!.job.postingText).toBe('Pasted posting');
@@ -547,7 +550,7 @@ it('strips keys outside the protocol from a pushed job, whether stored or added 
   expect(bodies).toHaveLength(3);
   for (const body of bodies) expect(body).not.toMatch(/typedText|SECRET/);
   const [, edited] = bodies.map((body) => JSON.parse(body));
-  expect(keysOf(edited.job)).toEqual(SYNC_JOB_KEYS.filter((key) => key !== 'appliedAt' && key !== 'postingText'));
+  expect(keysOf(edited.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !['appliedAt', 'postingText', 'companyMeta', 'requirements', 'tasks'].includes(key)));
   expect(edited.job.notes).toBe('kept');
 });
 
@@ -813,4 +816,59 @@ it('reports the backoff as waiting with the next try time, not a failure', async
   await expect(engine.syncNow()).resolves.toEqual({ ok: false, waiting: true, retryAt: now + 60_000 });
   expect(fetchServer).not.toHaveBeenCalled();
   expect(alarm).toHaveBeenCalledWith('job-sync-retry', { when: now + 60_000 });
+});
+
+const details = { companyMeta: { industry: 'Logistics' }, requirements: ['Licence'], tasks: ['Deliver'] };
+
+it('sends the details read when a job is recorded, and a later page only fills the ones it never had', async () => {
+  fetchServer.mockRejectedValue(new Error('offline'));
+  const engine = await import('../src/lib/sync-client');
+  await engine.configureSync(server, token);
+  const posted = { ...job, url: 'https://example.com/job', urlKey: 'example.com/job' };
+  await engine.editLocalApplication({ kind: 'record', job: { ...posted, requirements: ['Licence'] }, status: 'saved' });
+  const again = await engine.editLocalApplication({
+    kind: 'record', job: { ...posted, requirements: ['From the form page'], tasks: ['Deliver', 'Deliver'] }, status: 'applied',
+  });
+  await engine.kickSync();
+
+  expect(again).toMatchObject({ requirements: ['Licence'], tasks: ['Deliver'] });
+  expect(again).not.toHaveProperty('companyMeta');
+  expect(storage.get('syncState')).toMatchObject({
+    queue: [{ job: { requirements: ['Licence'] } }, { job: { requirements: ['Licence'], tasks: ['Deliver'] } }],
+  });
+});
+
+it('keeps posting details through an older server’s answers, and takes an explicit clear', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const pulled: object[] = [];
+  storage.set('applications', [{ ...local, ...details }]);
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method !== 'POST') return Response.json({ changes: pulled.splice(0), cursor: 1, more: false, epoch: originalEpoch });
+    const sent = JSON.parse(String(init.body));
+    const { companyMeta: _, requirements: __, tasks: ___, ...known } = sent.job;
+    return Response.json({ kind: 'upsert', job: { ...known, id: 'server-job' } });
+  });
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ id: 'server-job', ...details })]);
+
+  const { postingText: _, ...older } = local;
+  pulled.push({ kind: 'upsert', job: { ...older, id: 'server-job', updatedAt: 2 } });
+  await engine.kickSync();
+  expect(storage.get('applications')).toEqual([expect.objectContaining(details)]);
+
+  const cleared = { companyMeta: {}, requirements: [], tasks: [] };
+  pulled.push({ kind: 'upsert', job: { ...older, id: 'server-job', ...cleared, updatedAt: 3 } });
+  await engine.kickSync();
+  expect(storage.get('applications')).toEqual([expect.objectContaining(cleared)]);
+});
+
+it('cleans a restored backup’s details before they are stored or pushed', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const backup = {
+    profile: {}, resume: null, coverLetter: null, answers: [], settings: {},
+    applications: [{ ...local, companyMeta: { website: 'javascript:alert(1)', salary: 'a\u0000b' }, requirements: [' x ', 'x', ''] }],
+  };
+  expect(await engine.restoreLocalBackup(backup)).toEqual({ ok: true });
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ companyMeta: { salary: 'ab' }, requirements: ['x'] })]);
 });
