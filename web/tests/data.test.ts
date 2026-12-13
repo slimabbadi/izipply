@@ -13,7 +13,8 @@ import type { GmailClient } from '@/lib/gmail-sync';
 import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, syncGmail } from '@/lib/gmail-sync';
 import { gmailMessage, readGmail } from '@/lib/gmail';
 import type { Judge, Verdict } from '@/lib/judge';
-import { availableJudges, chooseJudge, chosenJudge } from '@/lib/judge';
+import { availableJudges, byWords, chooseJudge, chosenJudge, sortingSettings, storeSortingSettings } from '@/lib/judge';
+import { emptyWordRules, ruleIssues, sanitizeWordRules, type WordRules } from '@/lib/word-rules';
 import { findMeaning, isNoise } from '@/lib/keywords';
 import { dayMoment, dayOf } from '@/lib/dates';
 import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
@@ -890,6 +891,216 @@ describe('judging emails with a model', () => {
     await chooseJudge(db, 'jev');
     expect(await chosenJudge(db)).toBe('jev');
   });
+
+  const keys = { TYPESAFE_API_KEY: 'k' };
+  const rules = (change: Partial<Omit<WordRules, 'watch'>> & { watch?: Partial<WordRules['watch']> } = {}): WordRules => {
+    const empty = emptyWordRules();
+    return { ...empty, ...change, watch: { ...empty.watch, ...change.watch } };
+  };
+  const save = (change: { judge?: string; wordMatchingEnabled?: boolean; wordRules?: WordRules }) =>
+    storeSortingSettings(db, { judge: 'jev', wordMatchingEnabled: true, wordRules: rules(), ...change }, keys);
+  const aiOnly = () => save({ wordMatchingEnabled: false });
+
+  it('starts with word matching on and no rules of the owner’s', async () => {
+    const defaults = { judge: 'words', wordMatchingEnabled: true, wordRules: emptyWordRules() };
+    // The row an earlier migration made, which the new columns were added to.
+    expect(await db.$count(schema.appSettings)).toBe(1);
+    expect(await sortingSettings(db)).toEqual(defaults);
+    await db.delete(schema.appSettings);
+    expect(await sortingSettings(db)).toEqual(defaults);
+  });
+
+  it('refuses to turn both sorters off, and keeps what was saved', async () => {
+    await save({ wordRules: rules({ excludePhrases: ['Zusage'] }) });
+    const before = await sortingSettings(db);
+    expect(await save({ judge: 'words', wordMatchingEnabled: false })).toMatchObject({ ok: false, message: expect.stringContaining('Keep word matching') });
+    expect(await sortingSettings(db)).toEqual(before);
+  });
+
+  it('has the database refuse both sorters off too', async () => {
+    const violation = { cause: { constraint: 'app_settings_one_sorter' } };
+    await expect(db.update(schema.appSettings).set({ wordMatchingEnabled: false })).rejects.toMatchObject(violation);
+    await aiOnly();
+    await expect(db.update(schema.appSettings).set({ judge: 'words' })).rejects.toMatchObject(violation);
+    // Choosing no model turns word matching back on rather than leaving nothing.
+    await chooseJudge(db, 'words');
+    expect(await sortingSettings(db)).toMatchObject({ judge: 'words', wordMatchingEnabled: true });
+  });
+
+  it('refuses a model this server has no key for', async () => {
+    const result = await storeSortingSettings(db, { judge: 'chat', wordMatchingEnabled: false, wordRules: rules() }, keys);
+    expect(result).toMatchObject({ ok: false });
+    expect(await chosenJudge(db)).toBe('words');
+  });
+
+  it('lets the model sort alone: no word reading and no dispute', async () => {
+    await aiOnly();
+    await add('Acme');
+    expect(await fileEmail(db, rejection, model({ kind: 'received' }))).toBe('linked');
+    const [email] = await db.select().from(schema.emails);
+    expect(email).toMatchObject({ kind: 'received', phrase: '', wordsKind: null, state: 'accepted' });
+    expect(contradicts(email)).toBe(false);
+  });
+
+  it('leaves a reply unsorted when the model sorting alone fails, even one only mentioning the company', async () => {
+    await aiOnly();
+    await add('Acme');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const viaAts = { ...rejection, from: 'noreply@ats.example', text: `Acme: ${rejection.text}` };
+    expect(await fileEmail(db, viaAts, model(new Error('offline')))).toBe('needs_review');
+    expect(log).toHaveBeenCalledWith('The AI judge failed, leaving the email unsorted:', 'offline');
+    log.mockRestore();
+    expect((await pendingEmails(db))[0]).toMatchObject({
+      kind: 'unsorted', phrase: '', wordsKind: null, reason: 'The AI model couldn’t be reached, so this wasn’t sorted.',
+    });
+  });
+
+  it('asks again later about a past application the model sorting alone couldn’t read', async () => {
+    await aiOnly();
+    const at = new Date('2026-12-01');
+    await db.insert(schema.gmailMessages).values(['a', 'b'].map((id) => ({
+      id, from: 'jobs@initech.de', subject: 'Your application', text: 'Thank you for applying.', receivedAt: at, fetchedAt: at,
+    })));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await discoverCached(db, model(new Error('offline')), 40, new Date('2026-12-02')))
+      .toEqual({ checked: 0, found: 0, left: 2, stalled: true });
+    // One failure ends the run.
+    expect(asked).toHaveLength(1);
+    log.mockRestore();
+    expect(await discoverCached(db, model({ kind: 'received' }), 40, new Date('2026-12-02')))
+      .toEqual({ checked: 2, found: 2, left: 0 });
+  });
+
+  it('keeps word matching on when the model chosen to sort alone has lost its key', async () => {
+    await aiOnly();
+    await add('Acme');
+    expect(await fileEmail(db, rejection, byWords)).toBe('needs_review');
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'rejected', wordsKind: 'rejected' });
+  });
+
+  it('lets the owner’s phrases decide when the model fails', async () => {
+    await save({ wordRules: rules({ watch: { offer: ['welcome aboard'] } }) });
+    await add('Acme');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await fileEmail(db, { ...rejection, text: 'Welcome aboard!' }, model(new Error('offline')));
+    log.mockRestore();
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'offer', phrase: 'welcome aboard' });
+  });
+
+  it.each([
+    ['C++', 'We picked a C++ expert.', true],
+    ['C++', 'We picked a C expert.', false],
+    ['C#', 'We need C# here.', true],
+    ['C#', 'We need C++ here.', false],
+    ['(m/w/d)', 'Entwickler (m/w/d) gesucht', true],
+    ['[brackets]', 'see brackets below', true],
+    ['.*', 'anything at all', false],
+    ['a|b', 'b', false],
+    ['(unclosed', 'still unclosed', true],
+    ['Zuschlag', 'Du bekommst den ZUSCHLAG!', true],
+    ['hire', 'hired yesterday', false],
+  ])('matches the watch phrase %s literally in “%s”: %s', (phrase, text, hit) => {
+    expect(!!findMeaning(text, '', rules({ watch: { offer: [phrase] } }))).toBe(hit);
+  });
+
+  it('checks the owner’s phrases in the same order: rejections first', () => {
+    const own = rules({ watch: { offer: ['good news'], rejection: ['position closed'] } });
+    expect(findMeaning('Good news: position closed.', '', own)).toEqual({ meaning: 'rejected', phrase: 'position closed' });
+    expect(findMeaning('Vertragsangebot. Position closed.', '', own)?.meaning).toBe('rejected');
+  });
+
+  it.each([
+    ['Zusage', 'Du erhältst deine Zusage.', undefined],
+    ['coding challenge', 'Here is your coding challenge.', undefined],
+    ['leider * absagen', 'Leider müssen wir dir absagen.', undefined],
+    // Only the excluded words are silenced, not a longer phrase that says something else.
+    ['Zusage', 'Wir können dir leider keine Zusage geben.', 'rejected'],
+    ['schnelle Zusage', 'Bei uns gibt es eine schnelle Zusage.', undefined],
+    ['schnelle Zusage', 'Eine schnelle Zusage versprachen wir. Hier ist deine Zusage.', 'offer'],
+    ['teams schedule a call', 'Our teams schedule a call.', undefined],
+  ])('excluding %s reads “%s” as %s', (phrase, text, meaning) => {
+    expect(findMeaning(text, '', rules({ excludePhrases: [phrase] }))?.meaning).toBe(meaning);
+  });
+
+  it('excludes the owner’s own watch phrases too', () => {
+    const own = rules({ watch: { offer: ['welcome'] }, excludePhrases: ['welcome to our newsletter'] });
+    expect(findMeaning('Welcome to our newsletter', '', own)).toBeUndefined();
+    expect(findMeaning('Welcome!', '', own)?.meaning).toBe('offer');
+  });
+
+  it.each([
+    ['news@acme.de', 'Acme <News@ACME.de>', true],
+    ['news@acme.de', 'jobs@acme.de', false],
+    ['acme.de', 'jobs@acme.de', true],
+    ['acme.de', 'jobs@mail.acme.de', true],
+    ['acme.de', 'jobs@notacme.de', false],
+    ['acme.de', 'jobs@acme.de.evil.example', false],
+  ])('ignoring %s drops mail from %s: %s', (entry, from, dropped) => {
+    expect(isNoise({ from, subject: 'Ihre Bewerbung' }, rules({ ignoreSenders: [entry] }))).toBe(dropped);
+  });
+
+  it('neither files nor asks the model about mail from an ignored sender, on any path', async () => {
+    await add('Acme');
+    await fileEmail(db, rejection, model({}));
+    await save({ wordRules: rules({ ignoreSenders: ['@acme.de'] }) });
+    asked.length = 0;
+    expect(await fileEmail(db, { ...rejection, id: 'm2' }, model({}), { discover: true })).toBe('no_match');
+    expect(await rejudgePending(db, model({ kind: 'offer' }))).toEqual([]);
+    const at = new Date('2026-12-01');
+    await db.insert(schema.gmailMessages).values({ ...rejection, id: 'm3', fetchedAt: at, receivedAt: at });
+    expect(await rematchCached(db, new Date('2026-12-02'), model({}))).toBe(0);
+    await discoverCached(db, model({}), 40, new Date('2026-12-02'));
+    expect(asked).toEqual([]);
+    expect(await db.$count(schema.emails)).toBe(1);
+  });
+
+  it('applies the owner’s saved rules to cached mail', async () => {
+    await save({ judge: 'words', wordRules: rules({ watch: { interview: ['pick a slot'] } }) });
+    const at = new Date('2026-12-01');
+    await db.insert(schema.gmailMessages).values({
+      id: 'slot', from: 'bot@ats.example', subject: 'Acme', text: 'Please pick a slot.', fetchedAt: at, receivedAt: at,
+    });
+    await add('Acme');
+    expect(await rematchCached(db, new Date('2026-12-02'))).toBe(1);
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'interview', phrase: 'pick a slot' });
+  });
+
+  it('asks the model alone again about waiting replies, clearing the old word reading', async () => {
+    await add('Acme');
+    await fileEmail(db, rejection);
+    await aiOnly();
+    await rejudgePending(db, model({ kind: 'interview' }));
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'interview', phrase: '', wordsKind: null });
+  });
+
+  it('cleans the rules before storing them', async () => {
+    const messy = rules({
+      watch: { offer: ['  Welcome\u0000 aboard ', 'welcome ABOARD', '', '+++', 'Zu\u00adsage'] },
+      ignoreSenders: ['Jobs <News@Acme.de>', '@Example.ORG', 'com', 'not an address', 'news@acme.de'],
+    });
+    expect(sanitizeWordRules(messy)).toEqual(rules({
+      watch: { offer: ['Welcome aboard', 'Zusage'] },
+      ignoreSenders: ['news@acme.de', 'example.org'],
+    }));
+    const many = Array.from({ length: 60 }, (_, i) => `phrase ${i}`);
+    const bounded = sanitizeWordRules({ excludePhrases: [...many, 7], watch: { offer: ['x'.repeat(500)] } });
+    expect(bounded.excludePhrases).toHaveLength(50);
+    expect(bounded.watch.offer).toEqual(['x'.repeat(120)]);
+    for (const damaged of [null, 'text', { watch: 'no', ignoreSenders: {} }]) {
+      expect(sanitizeWordRules(damaged)).toEqual(emptyWordRules());
+    }
+  });
+
+  it('refuses a save that would have to drop something the owner typed', async () => {
+    const tooMany = Array.from({ length: 51 }, (_, i) => `phrase ${i}`);
+    const bad = rules({ watch: { offer: tooMany, received: ['x'.repeat(121)] }, excludePhrases: ['???'], ignoreSenders: ['com'] });
+    expect(Object.keys(ruleIssues(bad)).sort()).toEqual(['excludePhrases', 'ignoreSenders', 'offer', 'received']);
+    expect(await save({ wordRules: bad })).toMatchObject({ ok: false, issues: { ignoreSenders: expect.stringContaining('“com”') } });
+    expect(await sortingSettings(db)).toMatchObject({ judge: 'words', wordRules: emptyWordRules() });
+    // Blank lines and repeats are not worth refusing.
+    expect(await save({ wordRules: rules({ excludePhrases: ['', 'Zusage', 'zusage'] }) })).toMatchObject({ ok: true });
+    expect((await sortingSettings(db)).wordRules.excludePhrases).toEqual(['Zusage']);
+  });
 });
 
 describe('syncing Gmail', () => {
@@ -953,6 +1164,27 @@ describe('syncing Gmail', () => {
 
   beforeEach(async () => {
     await saveAccount(db, 'me@example.com', 'refresh-token');
+  });
+
+  it('sorts with the saved settings: an ignored sender is never asked about', async () => {
+    await saveAccount(db, 'me@gmail.com', 'token');
+    await add('Acme');
+    await db.update(schema.appSettings).set({ wordRules: { ...emptyWordRules(), ignoreSenders: ['acme.de'] } });
+    const judge = vi.fn<Judge>();
+    await syncGmail(db, fakeGmail(['a']).client, { now: start, judge, ...quick });
+    expect(judge).not.toHaveBeenCalled();
+    expect(await db.$count(schema.emails)).toBe(0);
+  });
+
+  it('leaves mail unjudged when the model sorting alone can’t be reached', async () => {
+    await saveAccount(db, 'me@gmail.com', 'token');
+    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled: false });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await syncGmail(db, fakeGmail(['a']).client, {
+      now: start, judge: () => Promise.reject(new Error('offline')), ...quick,
+    });
+    log.mockRestore();
+    expect(await db.select().from(schema.gmailMessages)).toMatchObject([{ judgedAt: null, text: rejection.text }]);
   });
 
   it('downloads each email once', async () => {
@@ -2235,7 +2467,7 @@ describe('export completeness', () => {
     emails: 'mail stays out by design; Gmail is the source and replies are found again',
     gmail_messages: 'cache of mail read from Gmail, refilled by the worker',
     gmail_account: 'the connected Gmail account and its encrypted refresh token',
-    app_settings: 'instance settings (the judge) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file',
+    app_settings: 'instance settings (the sorters and their word rules) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file',
     waitlist_signups: 'public sign-ups, not the owner’s job data',
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
   };

@@ -4,7 +4,7 @@ import { gmailAccount, gmailMessages } from './db/schema';
 import { fileEmail } from './emails';
 import { gmailMessage, readGmail } from './gmail';
 import type { Judge } from './judge';
-import { byWords } from './judge';
+import { byWords, sortingSettings } from './judge';
 import { JOB_WORDS, mentionsJob } from './keywords';
 
 /** What the sync needs from Gmail. Tests pass a fake. */
@@ -146,6 +146,7 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
       // Newest first, so mail that just arrived doesn't wait behind the backlog.
       .orderBy(desc(gmailMessages.queuedAt))
       .limit(DOWNLOADS_PER_RUN);
+    const sorting = await sortingSettings(db);
     for (const [i, { id }] of waiting.entries()) {
       if (i) await pause();
       const parsed = gmailMessage.safeParse(await gmail.get(id));
@@ -157,12 +158,18 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
       const email = readGmail(parsed.data);
       const cached = { from: email.from, subject: email.subject, text: email.text.slice(0, TEXT_CHARS) };
       // Filed first: if the run stops in between, the email is read again and filing it twice is harmless.
-      const outcome = await fileEmail(db, { ...email, ...cached }, judge, { discover: true });
+      const outcome = await fileEmail(db, { ...email, ...cached }, judge, { discover: true, sorting });
       // Other mail is remembered by id only, so it's never downloaded twice and never kept.
-      const keep = outcome !== 'no_match' || mentionsJob(cached);
+      const keep = outcome !== 'no_match' || mentionsJob(cached, sorting.wordRules);
       await db
         .update(gmailMessages)
-        .set({ ...(keep ? cached : {}), receivedAt: email.receivedAt, fetchedAt: now, judgedAt: now })
+        .set({
+          ...(keep ? cached : {}),
+          receivedAt: email.receivedAt,
+          fetchedAt: now,
+          // Left unjudged when the model couldn't be reached, so discovery asks again.
+          judgedAt: outcome === 'unjudged' ? null : now,
+        })
         .where(eq(gmailMessages.id, id));
       result.downloaded++;
       if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') result.filed++;

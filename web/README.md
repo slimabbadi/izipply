@@ -159,21 +159,31 @@ from `BETTER_AUTH_SECRET`. Changing that secret means connecting Gmail again.
 
 ### How emails are matched
 
-An email has to mention a company on your list, in the sender, subject or text. Then the sorter
-chosen in Settings decides whether it's a rejection, offer, interview or receipt.
+An email has to mention a company on your list, in the sender, subject or text. Then the sorters
+chosen in Settings decide whether it's a rejection, offer, interview or receipt.
 
 Automated mail is dropped first, whichever sorter is chosen: job alerts, digests and newsletters,
 unfinished-application reminders, sign-in and security codes, consent requests, surveys, LinkedIn's
 “your application was viewed” and job-board chat nudges. It is recognised by sender and subject
 (`isNoise` in [lib/keywords.ts](lib/keywords.ts)), so it never shows up in the app; Gmail still has it.
+Senders and domains you list under **Ignore senders or domains** are dropped the same way.
 
-- **Word matching** (default): the first phrase found in [lib/keywords.ts](lib/keywords.ts)
-  decides. Add phrases there when one gets missed.
+- **Word matching** (default): the first phrase found in [lib/keywords.ts](lib/keywords.ts) or your
+  own watch phrases decides. Add yours in Settings when one gets missed.
 - **Jev**, [TypeSafe's](https://docs.typesafe.ai) decision model: picks one kind and says how
   sure it is. Set `TYPESAFE_API_KEY`. An `OPENCODE_API_KEY` from OpenCode Go works too.
 - **A chat model** from any OpenAI-compatible API: set `AI_MODEL`, and `AI_BASE_URL` and
   `AI_API_KEY` unless you use OpenCode Go.
 
 A model also sets aside emails that only mention the company, such as newsletters. Those are
-kept as ignored, so they aren't sent to the model again. When the model can't be reached, word
-matching takes over for that email. Only emails naming a company on your list are sent to it.
+kept as ignored, so they aren't sent to the model again. Only emails that name a company on your
+list, or look like they're about an application, are sent to it.
+
+**Sorting replies** in Settings has the model and a **Word matching** switch, and at least one is
+always on. With both on, word matching checks the model's answer and takes over when the model can't
+be reached. With word matching off, such a reply waits unsorted. Your rules live in the same place,
+one phrase per line, at most 50 lines of 120 characters per list. They are matched as plain words,
+ignoring case, umlauts and punctuation (`+` and `#` count, so `C++` stays `C++`). An **excluded
+phrase** silences word matching only where the whole match lies inside it: excluding `Zusage` still
+reads `leider keine Zusage` as a rejection. Changes apply to emails sorted after you save.
+[lib/word-rules.ts](lib/word-rules.ts) holds the limits.

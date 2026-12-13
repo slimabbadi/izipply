@@ -1,4 +1,5 @@
 import { norm } from '@shared/text';
+import { phraseKey, type WatchKind, type WordRules } from './word-rules';
 
 /**
  * Phrases that give away what an email means, in German and English. Upper case, umlauts and
@@ -183,21 +184,75 @@ const MARKETING_INVITE =
 const NOT_A_RECEIPT =
   /\b(?:survey|umfrage|meinung zaehlt|feedback|fehlende[n]? (?:unterlagen|dokumente)|weitere[n]? unterlagen|unterlagen (?:[a-z0-9]+ ){0,6}benoetigt|rueckfragen|missing documents?|additional documents?)\b/;
 
+const WATCH_MEANING: Record<WatchKind, Meaning> = {
+  rejection: 'rejected',
+  offer: 'offer',
+  interview: 'interview',
+  received: 'received',
+};
+/** The order meanings are checked in, which is the order of KEYWORDS: rejections first. */
+const WATCH_ORDER: WatchKind[] = ['rejection', 'offer', 'interview', 'received'];
+
+const global = (pattern: RegExp) => new RegExp(pattern.source, 'g');
+/** The same whole-word pattern for the owner's phrases. A key holds only letters, digits and spaces. */
+const keyPattern = (key: string) => new RegExp(`(?:^| )${key}(?= |$)`, 'g');
+
+type Span = [start: number, end: number];
+
+function spans(words: string, pattern: RegExp): Span[] {
+  return Array.from(words.matchAll(pattern), (hit) => [
+    hit.index + (hit[0].startsWith(' ') ? 1 : 0),
+    hit.index + hit[0].length,
+  ]);
+}
+
+/**
+ * Whether the pattern is in the words somewhere the owner didn't exclude. A match is silenced only
+ * when it lies wholly inside an excluded phrase: excluding "Zusage" leaves "leider keine Zusage",
+ * a rejection, alone.
+ */
+function found(words: string, pattern: RegExp, hidden: Span[]): boolean {
+  return spans(words, pattern).some(([start, end]) => !hidden.some(([from, to]) => from <= start && end <= to));
+}
+
 /**
  * What an email means, and the phrase that says so. Undefined when no phrase is in it.
  * Pass the subject too, so a survey or a document request isn't read as a receipt.
+ * The owner's `rules` add phrases to watch for and take phrases out.
  */
-export function findMeaning(text: string, subject = ''): { meaning: Meaning; phrase: string } | undefined {
+export function findMeaning(
+  text: string,
+  subject = '',
+  rules?: WordRules,
+): { meaning: Meaning; phrase: string } | undefined {
   const words = norm(text).replace(MARKETING_INVITE, ' ');
+  const own = phraseKey(text);
+  const excluded = (rules?.excludePhrases ?? []).map(phraseKey).filter(Boolean);
+  const hiddenWords = (rules?.excludePhrases ?? []).map(norm).filter(Boolean).flatMap((key) => spans(words, keyPattern(key)));
+  const hiddenOwn = excluded.flatMap((key) => spans(own, keyPattern(key)));
   const isAd = JOB_AD.test(words);
   const isPractice = PRACTICE.test(words);
   const isNotReceipt = NOT_A_RECEIPT.test(norm(subject));
-  return RULES.find((r) => {
-    if (isAd && AD_PRONE.has(norm(r.phrase))) return false;
-    if (isPractice && r.phrase === 'coding challenge') return false;
-    if (isNotReceipt && r.meaning === 'received') return false;
-    return r.pattern.test(words);
-  });
+  // Within a meaning the owner's phrases come first, and skip the built-in guards: they asked for them.
+  for (const kind of WATCH_ORDER) {
+    const meaning = WATCH_MEANING[kind];
+    const custom = rules?.watch[kind].find((phrase) => {
+      const key = phraseKey(phrase);
+      return !!key && found(own, keyPattern(key), hiddenOwn);
+    });
+    if (custom) return { meaning, phrase: custom };
+    const builtIn = RULES.find((r) => {
+      if (r.meaning !== meaning) return false;
+      // The owner can name a built-in phrase as it is listed, wildcard and all.
+      if (excluded.includes(phraseKey(r.phrase))) return false;
+      if (isAd && AD_PRONE.has(norm(r.phrase))) return false;
+      if (isPractice && r.phrase === 'coding challenge') return false;
+      if (isNotReceipt && r.meaning === 'received') return false;
+      return found(words, global(r.pattern), hiddenWords);
+    });
+    if (builtIn) return { meaning: builtIn.meaning, phrase: builtIn.phrase };
+  }
+  return undefined;
 }
 
 /** Senders that only send job alerts, digests and newsletters. */
@@ -234,17 +289,25 @@ const NUDGES: { domain: string; subject: RegExp }[] = [
   { domain: 'indeedemail.com', subject: /\bheben sie sich mit einer kurzen nachricht\b/ },
 ];
 
+/** An entry with a name before the @ is one address; otherwise it's a domain, subdomains included. */
+function isFrom(address: string, entry: string): boolean {
+  if (entry.includes('@')) return address === entry;
+  const domain = address.slice(address.lastIndexOf('@') + 1);
+  return domain === entry || domain.endsWith(`.${entry}`);
+}
+
 /** Asking for documents is a person or employer waiting on the owner, whatever else the subject says. */
 const ASKS_FOR_DOCUMENTS = /\b(?:unterlagen|dokumente|documents?|rueckfragen)\b/;
 
 /**
  * Whether an email is automated noise rather than a reply: a job alert or digest, an unfinished
  * application reminder, a sign-in code, consent request, survey or job-board nudge. It errs towards
- * showing: anything not listed here goes on to the judge.
+ * showing: anything not listed here, or in the owner's ignored senders, goes on to the judge.
  */
-export function isNoise(email: { from: string; subject: string }): boolean {
+export function isNoise(email: { from: string; subject: string }, rules?: WordRules): boolean {
   const address = (/<([^<>]+)>[^<>]*$/.exec(email.from)?.[1] ?? email.from).trim().toLowerCase();
   if (BULK_SENDER.test(address)) return true;
+  if (rules?.ignoreSenders.some((entry) => isFrom(address, entry))) return true;
   const subject = norm(email.subject);
   const domain = address.slice(address.lastIndexOf('@') + 1);
   const from = (root: string) => domain === root || domain.endsWith(`.${root}`);
@@ -259,7 +322,10 @@ export const JOB_WORDS =
 const JOB_WORD_LIST = JOB_WORDS.split(' ').map(norm);
 
 /** Whether an email is about applying for jobs, judged on this machine. */
-export function mentionsJob(email: { subject: string; text: string }): boolean {
+export function mentionsJob(email: { subject: string; text: string }, rules?: WordRules): boolean {
   const words = ` ${norm(`${email.subject} ${email.text}`)} `;
-  return JOB_WORD_LIST.some((word) => words.includes(` ${word} `)) || !!findMeaning(`${email.subject}\n${email.text}`, email.subject);
+  return (
+    JOB_WORD_LIST.some((word) => words.includes(` ${word} `)) ||
+    !!findMeaning(`${email.subject}\n${email.text}`, email.subject, rules)
+  );
 }

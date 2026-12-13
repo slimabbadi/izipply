@@ -44,16 +44,24 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   English, sign out), Google sign-in limited to the owner.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
-  by Jev (TypeSafe’s decision model) or another model. Automated mail recognised by sender and
-  subject (job alerts, unfinished-application reminders, codes, consent requests, surveys and
-  job-board nudges) is never filed or sent to a model. Rejections found in mail appear in the
+  by Jev (TypeSafe’s decision model) or another model, with word matching checking its answers. The
+  owner may turn that check off and let the model sort alone; one of the two is always on. The owner
+  can add watch phrases, excluded phrases and ignored senders or domains. Automated mail recognised by
+  sender and subject (job alerts, unfinished-application reminders, codes, consent requests, surveys
+  and job-board nudges), and mail from an ignored sender, is never filed or sent to a model. Rejections found in mail appear in the
   Rejected column.
 - The web app and worker can run on a VPS or a 64-bit Raspberry Pi. The browser uses the server’s
   HTTPS address to sync. Setup and releases (Docker Compose, Cloudflare Tunnel, tag-driven
-  images on GHCR) are in [web/DEPLOY.md](web/DEPLOY.md).
+  images on GHCR) are in [web/DEPLOY.md](web/DEPLOY.md). Optional post-production monitoring
+  (Settings → System health, worker dead-man’s-switch via `JOBFILL_WORKER_PING_URL`, and optional
+  Sentry error reporting via `SENTRY_DSN`, off unless set) is documented in [docs/MONITORING.md](docs/MONITORING.md).
 
 ## Capabilities and Constraints
 
+- Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
+  be reached for waits unsorted, and a possible past application waits to be read again. A local
+  check still picks which mail about companies not on the board is worth reading, so turning word
+  matching off doesn't send the model more of the inbox.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
