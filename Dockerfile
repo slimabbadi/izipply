@@ -18,7 +18,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN mkdir -p web/public && JOBFILL_STANDALONE=1 pnpm --dir web build
 
 FROM node-base AS web
-ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3400
+ARG JOBFILL_VERSION=dev
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3400 JOBFILL_VERSION=${JOBFILL_VERSION}
 COPY --from=web-build --chown=node:node /jobfill/web/.next/standalone ./
 COPY --from=web-build --chown=node:node /jobfill/web/.next/static ./web/.next/static
 COPY --from=web-build --chown=node:node /jobfill/web/public ./web/public
