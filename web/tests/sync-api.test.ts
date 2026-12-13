@@ -95,8 +95,8 @@ it('creates the scope the owner chose and nothing for a scope it does not know',
 
   const created = await create('Chosen', 'mcp');
   expect(created).toMatchObject({ scope: 'mcp' });
-  expect(await verifyDeviceToken(db, created.token!, 'sync')).toBe(false);
-  expect(await verifyDeviceToken(db, created.token!, 'mcp')).toBe(true);
+  expect(await verifyDeviceToken(db, created.token!, 'sync')).toBeUndefined();
+  expect(await verifyDeviceToken(db, created.token!, 'mcp')).toBeDefined();
 });
 
 it('migrates a token issued before scopes existed to sync only', async () => {
@@ -108,8 +108,8 @@ it('migrates a token issued before scopes existed to sync only', async () => {
 
   const [migrated] = await db.select().from(schema.deviceTokens).where(eq(schema.deviceTokens.hash, hash));
   expect(migrated.scope).toBe('sync');
-  expect(await verifyDeviceToken(db, token, 'mcp')).toBe(false);
-  expect(await verifyDeviceToken(db, token, 'sync')).toBe(true);
+  expect(await verifyDeviceToken(db, token, 'mcp')).toBeUndefined();
+  expect(await verifyDeviceToken(db, token, 'sync')).toBeDefined();
 });
 
 it('also accepts an owner session and validates cursor and content type', async () => {

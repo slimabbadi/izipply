@@ -7,7 +7,7 @@ const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
 /**
  * The one endpoint a token opens. `/api/sync` (`sync`) writes jobs without asking; `/api/mcp` (`mcp`)
- * confirms every write with the owner, so a token held by an MCP client must never work on the former.
+ * only queues writes for the owner to approve, so a token held by an MCP client must never work on the former.
  */
 export type TokenScope = 'sync' | 'mcp';
 
@@ -29,18 +29,18 @@ export async function revokeDeviceToken(db: Db, id: string) {
 /** The token in an `Authorization: Bearer` header, if it has the shape of one of ours. */
 export const bearerToken = (authorization: string) => /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1];
 
-/** True only for a live token of exactly this scope. A refused token is not marked as used. */
+/** The live token of exactly this scope, or undefined. A refused token is not marked as used. */
 export async function verifyDeviceToken(db: Db, token: string, requiredScope: TokenScope) {
   const [device] = await db.update(deviceTokens)
     .set({ lastUsedAt: new Date() })
     .where(and(eq(deviceTokens.hash, hash(token)), eq(deviceTokens.scope, requiredScope)))
-    .returning({ id: deviceTokens.id });
-  return !!device;
+    .returning({ name: deviceTokens.name });
+  return device;
 }
 
 /** A request that sends an Authorization header is judged by it alone, never by the browser session. */
 export async function canSync(db: Db, authorization: string | null, hasOwnerSession: () => Promise<boolean>) {
   if (authorization === null) return hasOwnerSession();
   const token = bearerToken(authorization);
-  return !!token && verifyDeviceToken(db, token, 'sync');
+  return !!token && !!(await verifyDeviceToken(db, token, 'sync'));
 }

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { readRequestBody } from '@modelcontextprotocol/sdk/server/requestBody.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { isInitializeRequest, isJSONRPCRequest } from '@modelcontextprotocol/sdk/types.js';
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { Db } from '../lib/db';
 import { bearerToken, verifyDeviceToken } from '../lib/device-tokens';
 import { errorLabel } from '../lib/mcp/errors';
@@ -24,7 +24,6 @@ interface Session {
 export interface McpHttpOptions {
   /** Read on each request, so importing the route opens no database. */
   database: () => Db;
-  confirmationTimeoutMs?: number;
   maxSessions?: number;
 }
 
@@ -56,20 +55,19 @@ function end(session: Session): void {
 }
 
 /**
- * MCP over Streamable HTTP, authenticated by an `mcp` device token on every request.
+ * MCP over Streamable HTTP, authenticated by an `mcp` device token on every request. No write here
+ * changes a job: each is queued for the owner to approve on Today.
  *
- * Sessions are kept in memory, which matches the single web container. They have to be stateful: the
- * server learns at initialize whether the client can show a confirmation, and the owner's answer
- * arrives in a later POST that must reach the same server.
+ * Sessions are kept in memory, which matches the single web container.
  */
-export function createMcpHttpHandler({ database, confirmationTimeoutMs, maxSessions = MAX_SESSIONS }: McpHttpOptions) {
+export function createMcpHttpHandler({ database, maxSessions = MAX_SESSIONS }: McpHttpOptions) {
   // In insertion order, oldest use first.
   const sessions = new Map<string, Session>();
   const failures = createRateLimiter({ limit: 20, windowMs: 10 * 60_000, maxKeys: 5000 });
   const requests = createRateLimiter({ limit: 300, windowMs: 60_000, maxKeys: 1000 });
 
-  async function open(token: string): Promise<Session> {
-    const server = createJobfillMcpServer({ db: database(), confirmationTimeoutMs });
+  async function open(token: string, tokenName: string): Promise<Session> {
+    const server = createJobfillMcpServer({ db: database(), writeMode: 'queue', tokenName });
     server.server.onerror = (error) => console.error('Jobfill MCP connection error:', errorLabel(error));
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
@@ -91,26 +89,6 @@ export function createMcpHttpHandler({ database, confirmationTimeoutMs, maxSessi
     return session;
   }
 
-  /**
-   * A dropped connection is not a cancellation in MCP, but here nobody is left to see the outcome, so
-   * a write still waiting for its confirmation is cancelled and fails closed.
-   */
-  function cancelOnDisconnect(request: Request, { transport }: Session, body: unknown): void {
-    const pending = [body].flat().filter(isJSONRPCRequest);
-    if (!pending.length) return;
-    const cancel = () => {
-      for (const { id } of pending) {
-        transport.onmessage?.({
-          jsonrpc: '2.0',
-          method: 'notifications/cancelled',
-          params: { requestId: id, reason: 'The client disconnected.' },
-        });
-      }
-    };
-    if (request.signal.aborted) cancel();
-    else request.signal.addEventListener('abort', cancel, { once: true });
-  }
-
   async function respond(request: Request): Promise<Response> {
     if (foreignOrigin(request.headers.get('origin'))) return refuse(403, 'This origin is not allowed.');
 
@@ -118,8 +96,9 @@ export function createMcpHttpHandler({ database, confirmationTimeoutMs, maxSessi
     const authorization = request.headers.get('authorization');
     const token = createHash('sha256').update(authorization ?? '').digest('hex');
     const bearer = bearerToken(authorization ?? '');
-    if (!bearer || !(await verifyDeviceToken(database(), bearer, 'mcp'))) {
-      // A revoked token takes its sessions, and any confirmation they are waiting on, with it.
+    const device = bearer ? await verifyDeviceToken(database(), bearer, 'mcp') : undefined;
+    if (!device) {
+      // A revoked token takes its sessions with it.
       for (const session of sessions.values()) if (session.token === token) end(session);
       return failures.allow(clientKey(request.headers))
         ? refuse(401, 'Provide a valid device token.')
@@ -147,7 +126,7 @@ export function createMcpHttpHandler({ database, confirmationTimeoutMs, maxSessi
     }
 
     const opening = !session;
-    session ??= await open(token);
+    session ??= await open(token, device.name);
     let response: Response;
     try {
       response = await session.transport.handleRequest(request, { parsedBody: body });
@@ -160,7 +139,6 @@ export function createMcpHttpHandler({ database, confirmationTimeoutMs, maxSessi
       await response.body?.cancel();
       return refuse(response.status, 'The MCP request was refused.');
     }
-    cancelOnDisconnect(request, session, body);
     return response;
   }
 

@@ -23,8 +23,9 @@ pnpm worker        # in a second terminal, for Gmail
 A local-only MCP server over stdio can search and read jobs, and add, edit or soft-delete one after
 you confirm the exact change in your MCP client. It writes through the same transactions, revision
 checks and duplicate rules as the app. It has no network listener, returns no Gmail, profile or
-resume data, and refuses every write when the client cannot ask you first. Setup, tools and the
-client configuration are in [MCP.md](MCP.md).
+resume data, and refuses every write when the client cannot ask you first. The same tools are served
+remotely at `/api/mcp`, where every write instead waits on Today for you to accept it. Setup, tools and
+the client configuration are in [MCP.md](MCP.md).
 
 `pnpm e2e` in the repository root loads the built extension into Chromium and runs it against this app. It starts a
 throwaway Postgres (`postgres:17-alpine`) and `next dev` on free ports, so it needs Docker, leaves your dev database

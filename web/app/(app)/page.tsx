@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Icon } from '@shared-ui/icons';
 import { FoldAll } from '@/components/bulk';
 import { GmailPrompt } from '@/components/gmail-prompt';
+import { McpProposals } from '@/components/mcp-proposals';
 import { FoundApplications } from '@/components/found-applications';
 import { TodayJobs } from '@/components/today-jobs';
 import { ReplyList } from '@/components/reply-list';
@@ -15,6 +16,7 @@ import { db } from '@/lib/db';
 import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
 import { connectedMailbox } from '@/lib/gmail-account';
 import { jobCard, listJobCards } from '@/lib/jobs';
+import { pendingProposals } from '@/lib/mcp/proposals';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
 import { TodaySchedule } from '@/components/today-schedule';
 
@@ -22,12 +24,13 @@ export const metadata: Metadata = { title: 'Today' };
 
 export default async function Today() {
   await requireOwner();
-  const [jobs, emails, found, mailbox, due] = await Promise.all([
+  const [jobs, emails, found, mailbox, due, proposals] = await Promise.all([
     listJobCards(db),
     pendingEmails(db),
     foundApplications(db),
     connectedMailbox(db),
     dueActivities(db),
+    pendingProposals(db),
   ]);
   const now = new Date();
   const todayDay = dayOf(now);
@@ -66,6 +69,7 @@ export default async function Today() {
   // The sections on the page, for folding them all at once.
   const sections = [
     emails.length && 'replies',
+    proposals.length && 'suggestions',
     found.length && 'found',
     due.length && 'schedule',
     waiting.length && 'waiting',
@@ -76,13 +80,15 @@ export default async function Today() {
   const allClosed = jobs.length > 0 && jobs.every((j) => isClosed(j.status));
   const headline = emails.length
     ? `${emails.length} ${emails.length === 1 ? 'reply' : 'replies'} to check`
-    : quiet
-      ? `${quiet} ${quiet === 1 ? 'application has' : 'applications have'} gone quiet`
-      : found.length
-        ? `${found.length} ${found.length === 1 ? 'application' : 'applications'} found in your email to review`
-        : jobs.length
-          ? 'You’re all caught up'
-          : 'Start your job list';
+    : proposals.length
+      ? `${proposals.length} agent ${proposals.length === 1 ? 'suggestion' : 'suggestions'} to review`
+      : quiet
+        ? `${quiet} ${quiet === 1 ? 'application has' : 'applications have'} gone quiet`
+        : found.length
+          ? `${found.length} ${found.length === 1 ? 'application' : 'applications'} found in your email to review`
+          : jobs.length
+            ? 'You’re all caught up'
+            : 'Start your job list';
 
   const stats = [
     { label: 'In conversation', value: interviewing.length, href: '#talking' },
@@ -131,7 +137,7 @@ export default async function Today() {
           </section>
         )}
 
-        {allClosed && !emails.length && !found.length && (
+        {allClosed && !emails.length && !found.length && !proposals.length && (
           <section className="empty">
             <p>Every job on your list is closed. Add the next one, or look back at the board.</p>
             <div className="row">
@@ -159,6 +165,10 @@ export default async function Today() {
             jobs={choices}
             timeZone={timeZone}
           />
+        )}
+
+        {proposals.length > 0 && (
+          <McpProposals proposals={proposals.map(({ createdAt, ...p }) => ({ ...p, when: ago(createdAt) }))} />
         )}
 
         {found.length > 0 && (

@@ -17,19 +17,41 @@ import {
   type JobPatch,
 } from '../lib/mcp/jobs';
 import { errorLabel } from '../lib/mcp/errors';
+import {
+  MAX_PENDING_PROPOSALS,
+  MAX_REASON,
+  proposeAddJob,
+  proposeDeleteJob,
+  proposeEditJob,
+  type ProposeChangeOutcome,
+} from '../lib/mcp/proposals';
 import { confirmWithOwner } from './confirm';
 
 const VERSION = '0.1.0';
 const DEFAULT_CONFIRM_TIMEOUT_MS = 5 * 60_000;
 
-const instructions = [
+/** `elicit` asks the owner in the client and writes at once; `queue` leaves the write for Jobfill to approve. */
+export type WriteMode = 'elicit' | 'queue';
+
+const instructions = (writes: string[]) => [
   'Jobfill is a single-owner job board. This server reads and writes that owner’s jobs.',
   'Reads return job fields, a short status history and checks for missing data, date inconsistencies and duplicate jobs.',
   'They never return Gmail messages, posting text, recruiter contacts, credentials, profile or resume data.',
-  'Every write requires a fresh confirmation from the owner through MCP elicitation and the job’s current revision.',
-  'A client that cannot show the confirmation, or any answer other than an explicit yes, leaves the database untouched.',
-  'After a write, read the job again to get its new revision.',
+  ...writes,
 ].join(' ');
+
+const WRITE_RULES: Record<WriteMode, string[]> = {
+  elicit: [
+    'Every write requires a fresh confirmation from the owner through MCP elicitation and the job’s current revision.',
+    'A client that cannot show the confirmation, or any answer other than an explicit yes, leaves the database untouched.',
+    'After a write, read the job again to get its new revision.',
+  ],
+  queue: [
+    'No write changes a job here. It is queued as a suggestion that the owner accepts or dismisses in Jobfill, on Today.',
+    'Edits and deletes need the job’s current revision, and are refused at approval if the job has changed by then.',
+    'A queued result is not a completed change: tell the owner it is waiting for them, and read the job later to see whether it happened.',
+  ],
+};
 
 const id = z.string().min(1).max(200);
 const company = z.string().trim().max(200);
@@ -39,6 +61,8 @@ const url = z.union([z.literal(''), z.url({ protocol: /^https?$/ })]);
 const notes = z.string().max(20_000);
 const status = z.enum(STATUSES);
 const revision = z.number().int().nonnegative();
+const reason = z.string().trim().max(MAX_REASON).optional()
+  .describe('Why you propose this change. Shown to the owner with a queued suggestion.');
 
 const appliedOn = z
   .string()
@@ -146,8 +170,43 @@ function editChanges(current: JobDetail, patch: JobPatch): string[] {
   return changes;
 }
 
+const queueFull = () => failure(
+  'queue_full',
+  `${MAX_PENDING_PROPOSALS} suggestions are already waiting for the owner, so this one was not queued.`,
+);
+
+const queued = (proposalId: string) => ok({
+  queued: true,
+  proposalId,
+  status: 'pending',
+  message: 'Queued for the owner to approve in Jobfill, on Today. Nothing has changed yet.',
+});
+
+const notFound = (jobId: string) => failure('not_found', `No job with id ${jobId} is on the board.`);
+const stale = (jobId: string, expected: number, current: number) => failure(
+  'stale',
+  `Job ${jobId} changed since revision ${expected} (now ${current}). Read it again.`,
+  { currentRevision: current },
+);
+const noChanges = () => failure('no_changes', 'Those values already match the job.');
+const duplicate = (duplicates: { id: string }[]) => failure(
+  'duplicate',
+  `This job is already on the board as ${duplicates[0].id}. Edit that job instead of adding a second one.`,
+  { duplicateCandidates: duplicates },
+);
+
+function queuedChange(outcome: ProposeChangeOutcome, jobId: string, expectedRevision: number): CallToolResult {
+  if (outcome.ok) return queued(outcome.proposalId);
+  if (outcome.reason === 'not_found') return notFound(jobId);
+  if (outcome.reason === 'stale') return stale(jobId, expectedRevision, outcome.currentRevision);
+  return outcome.reason === 'no_changes' ? noChanges() : queueFull();
+}
+
 export interface JobfillMcpOptions {
   db: Db;
+  writeMode?: WriteMode;
+  /** Name of the token behind this session, recorded on each queued suggestion. */
+  tokenName?: string;
   /** How long the owner has to answer a confirmation prompt. */
   confirmationTimeoutMs?: number;
 }
@@ -155,9 +214,13 @@ export interface JobfillMcpOptions {
 /** The Jobfill MCP server, with the database injected so tests can use an isolated one. */
 export function createJobfillMcpServer({
   db,
+  writeMode = 'elicit',
+  tokenName = '',
   confirmationTimeoutMs = DEFAULT_CONFIRM_TIMEOUT_MS,
 }: JobfillMcpOptions): McpServer {
-  const server = new McpServer({ name: 'jobfill', version: VERSION }, { instructions });
+  const server = new McpServer({ name: 'jobfill', version: VERSION }, { instructions: instructions(WRITE_RULES[writeMode]) });
+  const queue = writeMode === 'queue';
+  const cancelled = () => failure('cancelled', 'The request was cancelled, so nothing was changed.');
 
   server.registerTool(
     'search_jobs',
@@ -190,7 +253,7 @@ export function createJobfillMcpServer({
     async ({ id: jobId }) =>
       safely(async () => {
         const job = await readJob(db, jobId);
-        if (!job) return failure('not_found', `No job with id ${jobId} is on the board.`);
+        if (!job) return notFound(jobId);
         return ok({ job });
       }),
   );
@@ -199,10 +262,12 @@ export function createJobfillMcpServer({
     'add_job',
     {
       title: 'Add a job',
-      description:
-        'Add a job after the owner confirms it. The input is checked against the app’s rules and ' +
-        'existing jobs; a duplicate link or company and role is refused. The owner answers a ' +
-        'confirmation prompt from the client; no tool argument can confirm it.',
+      description: queue
+        ? 'Suggest a new job. It is added only when the owner accepts the suggestion in Jobfill. A duplicate ' +
+          'link or company and role is refused.'
+        : 'Add a job after the owner confirms it. The input is checked against the app’s rules and ' +
+          'existing jobs; a duplicate link or company and role is refused. The owner answers a ' +
+          'confirmation prompt from the client; no tool argument can confirm it.',
       inputSchema: {
         company: company.default('').describe('Company name.'),
         title: title.default('').describe('Role title.'),
@@ -211,6 +276,7 @@ export function createJobfillMcpServer({
         notes: notes.default('').describe('Notes about the job.'),
         appliedOn: appliedOn.nullable().optional().describe('Date the application was sent, as YYYY-MM-DD.'),
         status: status.default('saved').describe('Starting status.'),
+        reason,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -238,20 +304,21 @@ export function createJobfillMcpServer({
         const appliedAt = input.appliedAt ?? (sent(args.status) ? new Date() : null);
         const stored = { ...input, appliedAt };
 
+        if (queue) {
+          if (extra.signal.aborted) return cancelled();
+          const outcome = await proposeAddJob(db, stored, args.status, { tokenName, reason: args.reason });
+          if (outcome.ok) return queued(outcome.proposalId);
+          return outcome.reason === 'duplicate' ? duplicate(outcome.duplicates) : queueFull();
+        }
+
         // A twin would make addJob a no-op, so the owner is never asked to confirm one.
         const duplicates = await addDuplicates(db, stored);
-        if (duplicates.length) {
-          return failure(
-            'duplicate',
-            `This job is already on the board as ${duplicates[0].id}. Edit that job instead of adding a second one.`,
-            { duplicateCandidates: duplicates },
-          );
-        }
+        if (duplicates.length) return duplicate(duplicates);
 
         const confirmation = await confirmWithOwner(server, addSummary(stored, args.status), confirmationTimeoutMs, extra.signal, extra.requestId);
         if (!confirmation.ok) return failure(confirmation.reason, confirmation.message);
         // A cancellation that lands between the answer and the write still leaves nothing behind.
-        if (extra.signal.aborted) return failure('cancelled', 'The request was cancelled, so nothing was changed.');
+        if (extra.signal.aborted) return cancelled();
 
         const added = await createJob(db, stored, args.status);
         if (added.existed) {
@@ -270,9 +337,11 @@ export function createJobfillMcpServer({
     {
       title: 'Edit a job',
       description:
-        'Change details of one live job after the owner confirms them. Supply the revision from ' +
-        'get_job; if the job changed since then, the edit is refused. Only the fields you supply ' +
-        'change, and the status is not edited here.',
+        (queue
+          ? 'Suggest a change to one live job. It applies only when the owner accepts the suggestion in Jobfill. '
+          : 'Change details of one live job after the owner confirms them. ') +
+        'Supply the revision from get_job; if the job changed since then, the edit is refused. Only the ' +
+        'fields you supply change, and the status is not edited here.',
       inputSchema: {
         id: id.describe('The job id.'),
         expectedRevision: revision.describe('The revision returned by get_job; refused when the job has moved on.'),
@@ -285,6 +354,7 @@ export function createJobfillMcpServer({
           .nullable()
           .optional()
           .describe('New date the application was sent, as YYYY-MM-DD; null clears it.'),
+        reason,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -299,22 +369,22 @@ export function createJobfillMcpServer({
         if (args.appliedOn !== undefined) patch.appliedAt = args.appliedOn === null ? null : dayToDate(args.appliedOn);
         if (!Object.keys(patch).length) return failure('no_changes', 'Supply at least one field to edit.');
 
-        const current = await readJob(db, args.id);
-        if (!current) return failure('not_found', `No job with id ${args.id} is on the board.`);
-        if (current.revision !== args.expectedRevision) {
-          return failure(
-            'stale',
-            `Job ${args.id} changed since revision ${args.expectedRevision} (now ${current.revision}). Read it again.`,
-            { currentRevision: current.revision },
-          );
+        if (queue) {
+          if (extra.signal.aborted) return cancelled();
+          const outcome = await proposeEditJob(db, args.id, args.expectedRevision, patch, { tokenName, reason: args.reason });
+          return queuedChange(outcome, args.id, args.expectedRevision);
         }
 
+        const current = await readJob(db, args.id);
+        if (!current) return notFound(args.id);
+        if (current.revision !== args.expectedRevision) return stale(args.id, args.expectedRevision, current.revision);
+
         const changes = editChanges(current, patch);
-        if (!changes.length) return failure('no_changes', 'Those values already match the job.');
+        if (!changes.length) return noChanges();
 
         const confirmation = await confirmWithOwner(server, editSummary(current, changes), confirmationTimeoutMs, extra.signal, extra.requestId);
         if (!confirmation.ok) return failure(confirmation.reason, confirmation.message);
-        if (extra.signal.aborted) return failure('cancelled', 'The request was cancelled, so nothing was changed.');
+        if (extra.signal.aborted) return cancelled();
 
         const outcome = await editJob(db, args.id, args.expectedRevision, patch);
         if (!outcome.ok && outcome.reason === 'stale') {
@@ -324,7 +394,7 @@ export function createJobfillMcpServer({
             { currentRevision: outcome.currentRevision },
           );
         }
-        if (!outcome.ok) return failure('not_found', `No job with id ${args.id} is on the board.`);
+        if (!outcome.ok) return notFound(args.id);
         return ok({ job: outcome.job });
       }),
   );
@@ -334,26 +404,29 @@ export function createJobfillMcpServer({
     {
       title: 'Delete a job',
       description:
-        'Soft-delete one live job after the owner confirms it. Supply the revision from get_job; ' +
-        'if the job changed since then, the deletion is refused. The row and its history stay in ' +
-        'the database and the deletion syncs to the extension.',
+        (queue
+          ? 'Suggest soft-deleting one live job. It is deleted only when the owner accepts the suggestion in Jobfill. '
+          : 'Soft-delete one live job after the owner confirms it. ') +
+        'Supply the revision from get_job; if the job changed since then, the deletion is refused. The row ' +
+        'and its history stay in the database and the deletion syncs to the extension.',
       inputSchema: {
         id: id.describe('The job id.'),
         expectedRevision: revision.describe('The revision returned by get_job; refused when the job has moved on.'),
+        reason,
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async ({ id: jobId, expectedRevision }, extra) =>
+    async ({ id: jobId, expectedRevision, reason: why }, extra) =>
       safely(async () => {
-        const current = await readJob(db, jobId);
-        if (!current) return failure('not_found', `No job with id ${jobId} is on the board.`);
-        if (current.revision !== expectedRevision) {
-          return failure(
-            'stale',
-            `Job ${jobId} changed since revision ${expectedRevision} (now ${current.revision}). Read it again.`,
-            { currentRevision: current.revision },
-          );
+        if (queue) {
+          if (extra.signal.aborted) return cancelled();
+          const outcome = await proposeDeleteJob(db, jobId, expectedRevision, { tokenName, reason: why });
+          return queuedChange(outcome, jobId, expectedRevision);
         }
+
+        const current = await readJob(db, jobId);
+        if (!current) return notFound(jobId);
+        if (current.revision !== expectedRevision) return stale(jobId, expectedRevision, current.revision);
 
         const confirmation = await confirmWithOwner(
           server,
@@ -368,7 +441,7 @@ export function createJobfillMcpServer({
           extra.requestId,
         );
         if (!confirmation.ok) return failure(confirmation.reason, confirmation.message);
-        if (extra.signal.aborted) return failure('cancelled', 'The request was cancelled, so nothing was changed.');
+        if (extra.signal.aborted) return cancelled();
 
         const outcome = await softDeleteJob(db, jobId, expectedRevision);
         if (!outcome.ok && outcome.reason === 'stale') {
@@ -378,7 +451,7 @@ export function createJobfillMcpServer({
             { currentRevision: outcome.currentRevision },
           );
         }
-        if (!outcome.ok) return failure('not_found', `No job with id ${jobId} is on the board.`);
+        if (!outcome.ok) return notFound(jobId);
         return ok({ deleted: true, id: jobId, deletedAt: outcome.deletedAt });
       }),
   );

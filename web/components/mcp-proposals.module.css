@@ -1,0 +1,20 @@
+/* Agent suggestions on Today. The card, header, flag and decision row are the shared reply styles. */
+
+.reason { margin-top: 2px; max-width: 76ch; font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+
+.changes { display: grid; gap: 8px; margin: 10px 0 0; }
+.change { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; font-size: 13px; }
+.change dt { color: var(--text-3); }
+/* Every value shows whole: a clipped tail would be text the owner approves without seeing. */
+.change dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; min-width: 0; }
+.value { white-space: pre-wrap; min-width: 0; font-variant-numeric: tabular-nums; }
+.value del, .value ins { text-decoration: none; }
+.value del { color: var(--text-3); }
+.value ins { color: var(--text); }
+.empty, .arrow { color: var(--text-3); }
+
+.foot { margin-top: 12px; }
+
+@media (max-width: 760px) {
+  .change { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

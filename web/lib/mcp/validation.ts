@@ -5,7 +5,7 @@ import { ARROW, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, plainText } f
 
 /**
  * Issues the MCP server reports next to a job. They never block a change on their own: the owner
- * confirms every write, and a warning here is something to look at before confirming.
+ * approves every write, and a warning here is something to look at before approving.
  */
 export type IssueSeverity = 'warning' | 'notice';
 

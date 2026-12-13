@@ -2,12 +2,15 @@
 
 An [MCP](https://modelcontextprotocol.io) server that lets an MCP client search and read jobs, and
 add, edit or soft-delete one, through the same domain functions, transactions and revision checks as
-the web app. It runs two ways, with the same five tools:
+the web app. It runs two ways, with the same five tools but different approval:
 
 - **Remote**, over Streamable HTTP at `/api/mcp` on your Jobfill web app, authenticated by a device
-  token. See [Remote access](#remote-access-apimcp).
-- **Local**, over **stdio**, described next. It opens no network listener and has no authentication
-  of its own: it runs on your machine with the database credentials, so keep it local.
+  token. No write changes a job: it waits under **Agent suggestions** on Today until you accept it.
+  See [Remote access](#remote-access-apimcp) and [Approval queue](#approval-queue-remote).
+- **Local**, over **stdio**, described next. It asks you in the MCP client and writes at once. See
+  [Confirmation in the client](#confirmation-in-the-client-stdio). It opens no network listener and
+  has no authentication of its own: it runs on your machine with the database credentials, so keep it
+  local.
 
 > **Use a local database with stdio.** The stdio server writes to whatever `DATABASE_URL` names.
 > Pointing it at a shared or production database would let a model read and change that data after
@@ -91,11 +94,11 @@ Every device token has one scope, chosen when it is created, and opens one endpo
 
 | Token type | Scope | `/api/mcp` | `/api/sync` |
 | --- | --- | --- | --- |
-| MCP client | `mcp` | yes, every write confirmed | `401` |
+| MCP client | `mcp` | yes, every write queued for your approval | `401` |
 | Browser extension | `sync` | `401` | yes, writes without confirmation |
 
-So an agent that reads its own client configuration and sends HTTP requests cannot skip the
-confirmation through the sync API. Do not give an MCP client, or anything else a model controls, an
+So an agent that reads its own client configuration and sends HTTP requests cannot skip your
+approval through the sync API. Do not give an MCP client, or anything else a model controls, an
 extension token: that one reads every synced job and writes or deletes jobs **without any
 confirmation**. Use a separate token per client, so you can revoke one alone. Tokens created before
 scopes existed are extension tokens; create a new **MCP client** token for MCP.
@@ -104,11 +107,12 @@ scopes existed are extension tokens; create a new **MCP client** token for MCP.
   [DEPLOY.md](DEPLOY.md)). The proxy that ends TLS can read the traffic.
 - **Authentication.** Every request needs `Authorization: Bearer <token>` with an `mcp` token. A
   signed-in browser session is not accepted, and a request from another web origin is refused. Revoking the token in
-  Settings refuses its next request and cancels any confirmation it was waiting for.
+  Settings refuses its next request. Suggestions it already queued stay on Today, under its name, until you
+  accept or dismiss them.
 - **Bounded tools.** The five tools below and nothing else, with the same column limits.
-- **Every write is confirmed**, through MCP elicitation, and fails closed: a client without form
-  elicitation can read but not write. The client is what shows you the prompt, so only use a client
-  you trust to ask you and not to answer for itself.
+- **No write reaches your jobs from here.** The client is not trusted to ask you or to report your
+  answer: `add_job`, `edit_job` and `delete_job` only queue a suggestion, and only the signed-in web app
+  can accept one.
 - **No silent overwrites or hard deletes.** Edits and deletes require the current revision, and
   delete is a soft delete that syncs to the extension.
 - **Limits.** 20 failed sign-ins per address in 10 minutes, then `429` (a valid token is not locked
@@ -118,12 +122,10 @@ scopes existed are extension tokens; create a new **MCP client** token for MCP.
 
 ### Sessions
 
-The endpoint is stateful, because your answer to a confirmation arrives as a second request. A
-session belongs to the token that opened it. It is held in the web process's memory, at most 20 at a
-time, and the least recently used one is dropped to make room. After a restart or an update the
-client gets `404` and has to reconnect. If the connection carrying a write drops before you answer,
-the write is cancelled. You have five minutes to answer; a client with a shorter request timeout
-gives up sooner, and nothing changes. The endpoint needs a single web process, which is what
+The endpoint is stateful. A session belongs to the token that opened it. It is held in the web
+process's memory, at most 20 at a time, and the least recently used one is dropped to make room. After
+a restart or an update the client gets `404` and has to reconnect. Queued suggestions are stored in the
+database, so they survive both. The endpoint needs a single web process, which is what
 `docker-compose.prod.yml` runs.
 
 ## Tools
@@ -132,9 +134,12 @@ gives up sooner, and nothing changes. The endpoint needs a single web process, w
 | --- | --- | --- |
 | `search_jobs` | read | Find live jobs by company, role or location, optionally by status. At most 50 compact rows, newest first, with `hasMore`. Notes are not included. |
 | `get_job` | read | One live job with its notes, up to 100 status events, its current `revision`, duplicate candidates and validation issues. |
-| `add_job` | write | Adds a job after confirmation. Company or role is required; a duplicate link or company-and-role is refused. |
-| `edit_job` | write | Changes only the details supplied (company, role, location, link, notes, date sent) after confirmation. Requires the current `revision`; the status is not edited here. |
-| `delete_job` | write | Soft-deletes after confirmation. Requires the current `revision`; the row, history and matched emails stay in the database, and the deletion syncs to the extension. |
+| `add_job` | write | Adds a job once approved. Company or role is required; a duplicate link or company-and-role is refused. |
+| `edit_job` | write | Changes only the details supplied (company, role, location, link, notes, date sent) once approved. Requires the current `revision`; the status is not edited here. |
+| `delete_job` | write | Soft-deletes once approved. Requires the current `revision`; the row, history and matched emails stay in the database, and the deletion syncs to the extension. |
+
+Each write tool also takes an optional `reason` of up to 200 characters. It is shown with a queued
+suggestion; the stdio prompt does not include it.
 
 Reads never touch Gmail, posting text, recruiter contacts, credentials, the profile or the resume.
 There is no raw SQL tool and no way to widen the columns or tables a tool returns.
@@ -163,10 +168,30 @@ arrives without a date. `edit_job` changes details and the date sent, never the 
 Warnings do not block a write by themselves. They are what the owner should look at before
 confirming.
 
-## Confirmation and stale writes
+## Approval queue (remote)
 
-Every write calls MCP **elicitation**, so the client shows the exact change to the owner and asks
-for an explicit yes:
+Over `/api/mcp`, a write tool checks its input and returns
+`{ "queued": true, "proposalId": "…", "status": "pending" }`. Nothing has changed yet. The suggestion
+appears under **Agent suggestions** on Today with the token's name, the reason, and every old and new
+value. **Accept** applies it through the same functions the app uses; **Dismiss** discards it. You can
+do either for several at once. There is no tool to accept, dismiss or list suggestions, so an agent
+finds out by reading the job.
+
+- A duplicate addition, a stale `revision`, a missing job or a change that changes nothing is refused
+  at once and not queued.
+- An edit or delete is checked against its `revision` again when you accept it, under the row lock. If
+  the job changed in between, it is marked out of date and cannot be accepted, so your newer edit
+  stays. An addition that has since appeared on the board is refused.
+- A waiting suggestion is never rewritten. The same request again returns it; a different one for the
+  same job and kind replaces it under a new id, so an Accept on the old card applies nothing. A second
+  edit drawn from the same revision keeps the fields of the first.
+- At most 200 suggestions wait at a time. Beyond that, a new one is refused with `queue_full`.
+- Suggestions stay in the web app: they are not synced to the extension and not part of an export.
+
+## Confirmation in the client (stdio)
+
+Over stdio, every write calls MCP **elicitation**, so the client shows the exact change to the owner
+and asks for an explicit yes:
 
 - The client must advertise form elicitation support. If it does not (including a client that only
   supports URL elicitation), the write is refused with `unsupported` and nothing changes.
@@ -195,7 +220,7 @@ refused without asking.
 - **No Gmail.** The server never reads Gmail or runs reply matching. New mail is the worker's job;
   after adding or editing a job here, open and save it once in Jobfill if you want cached replies
   matched to it.
-- **No bulk work.** One job per call; there are no posting-text, contact, schedule, import,
+- **No bulk writes by tools.** One job per call; there are no posting-text, contact, schedule, import,
   analytics or settings tools.
 
 ## Testing
@@ -213,14 +238,15 @@ checks that a logged failure carries no SQL, parameters or credentials. One smok
 server as a real child process over stdio and performs a full add/edit/delete with confirmation.
 
 `tests/mcp-http.test.ts` runs the SDK's Streamable HTTP client against the `/api/mcp` route handlers:
-authentication, token scope and revocation, rate limits, session ownership and cleanup, reads, and confirmed,
-declined and unsupported writes, including a dropped connection.
+authentication, token scope and revocation, rate limits, session ownership and cleanup, reads, and the
+approval queue: queued writes, accepting, dismissing, stale and duplicate refusal, the cap and rollback.
 
 ## Notes for maintainers
 
 - `mcp/main.ts` is the stdio entry point; `mcp/http.ts` handles Streamable HTTP for
-  `app/api/mcp/route.ts`; `mcp/server.ts` registers the tools and owns the
-  confirmation prompts; `lib/mcp/jobs.ts` holds the bounded reads and revision-checked writes;
+  `app/api/mcp/route.ts`; `mcp/server.ts` registers the tools, owns the confirmation prompts and
+  picks `elicit` or `queue` mode; `lib/mcp/proposals.ts` holds the approval queue;
+  `lib/mcp/jobs.ts` holds the bounded reads and revision-checked writes;
   `lib/mcp/validation.ts` holds the checks; `lib/mcp/errors.ts` turns a failure into a log label
   with no query text or parameters.
 - The MCP SDK is a dependency of the web app, which bundles it for `/api/mcp`. The worker image
