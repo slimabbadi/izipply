@@ -60,3 +60,47 @@ test('posting text and contacts save, survive a reload, and clear back to nothin
   await expect(card).toContainText('Paste the posting and add the people you talk to.');
   await expect(card.locator('a[href^="mailto:"]')).toHaveCount(0);
 });
+
+test('requirements parse from the synced posting and persist, and the resume never leaves the browser', async ({ page }) => {
+  const id = `details-fit-${Date.now()}`;
+  const now = Date.now();
+  const response = await fetch(`${server()}/api/sync`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({
+      kind: 'upsert',
+      job: {
+        id, company: 'Fit Co', title: 'Platform Engineer', location: 'Berlin', url: '', urlKey: '', source: '', status: 'saved',
+        notes: '', createdAt: now, updatedAt: now, history: [{ status: 'saved', at: now }],
+        postingText: 'Requirements:\n- TypeScript and React\n- Kubernetes in production\n\nYour tasks:\n- Maintain our Terraform setup',
+        companyMeta: { workMode: 'Hybrid', salary: '€70k' },
+      },
+    }),
+  });
+  expect(response.ok).toBe(true);
+
+  const sent: string[] = [];
+  page.on('request', (request) => sent.push(`${request.url()} ${request.postData() ?? ''} ${JSON.stringify(request.headers())}`));
+  await page.goto(`${server()}/jobs/${id}`);
+  await expect(page.getByRole('list', { name: 'Terms' })).toContainText('Hybrid');
+
+  const lists = page.getByRole('region', { name: 'Requirements and tasks' });
+  await lists.getByRole('button', { name: 'Parse from posting text' }).click();
+  await expect(lists.getByRole('list', { name: /^Requirements/ })).toContainText('Kubernetes in production');
+  await lists.getByLabel('New task').fill('Review changes');
+  await lists.getByRole('button', { name: 'Add task' }).click();
+  await expect(lists.getByRole('list', { name: /^Tasks/ })).toContainText('Review changes');
+
+  const fit = page.getByRole('region', { name: 'Resume fit' });
+  await fit.getByRole('button', { name: 'Add resume text' }).click();
+  await fit.getByLabel('Resume text').fill('TypeScript, React and Kubernetes. PRIVATE-RESUME-MARKER');
+  await expect(fit.getByRole('meter', { name: 'Resume fit score' })).toBeVisible();
+
+  // A reload reads the lists from the server and the resume from this browser.
+  await page.reload();
+  await expect(lists.getByRole('list', { name: /^Tasks/ })).toContainText('Maintain our Terraform setup');
+  await expect(lists.getByRole('list', { name: /^Tasks/ })).toContainText('Review changes');
+  await expect(fit.getByRole('meter', { name: 'Resume fit score' })).toBeVisible();
+  expect(sent.length).toBeGreaterThan(0);
+  expect(sent.filter((request) => request.includes('PRIVATE-RESUME-MARKER'))).toEqual([]);
+});

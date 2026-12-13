@@ -70,6 +70,7 @@ export async function restoreJson(text: string): Promise<{ applications: number;
     profile: (parsed.profile as Backup['profile']) ?? {},
     resume: (parsed.resume as Backup['resume']) ?? null,
     coverLetter: (parsed.coverLetter as Backup['coverLetter']) ?? null,
+    ...(typeof parsed.resumeText === 'string' && { resumeText: parsed.resumeText }),
     answers,
     applications,
     settings: parsed.settings,

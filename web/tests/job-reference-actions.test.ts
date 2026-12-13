@@ -6,6 +6,7 @@ import { dayOf } from '@/lib/dates';
 import { parseJobReference } from '@/lib/job-reference';
 import { readJobReference } from '@/lib/references';
 import * as schema from '@/lib/db/schema';
+import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 
 // The boundaries are mocked (who is signed in, Next's cache); the database and the action are real.
 const requireOwner = vi.hoisted(() => vi.fn());
@@ -86,6 +87,104 @@ describe('saving posting text and contacts is owner-only and validates what it i
     const [after] = await db.select({ revision: schema.jobs.revision }).from(schema.jobs);
     expect(after.revision).toBe(before.revision);
     expect(await listJobs(db)).toHaveLength(1);
+  });
+});
+
+describe('editing company details, requirements and tasks is owner-only and never overwrites a newer value', () => {
+  beforeEach(() => {
+    requireOwner.mockReset();
+    requireOwner.mockResolvedValue(undefined);
+  });
+
+  const acme = async () => (await addJob(db, { ...blank, company: 'Acme' }, 'applied')).id;
+  const details = async (id: string) => (await getJob(db, id))!.job;
+  const revision = async () => (await db.select({ revision: schema.jobs.revision }).from(schema.jobs))[0].revision;
+
+  it('stops a stranger before anything changes', async () => {
+    const id = await acme();
+    requireOwner.mockRejectedValue(new Error('NEXT_REDIRECT'));
+    await expect(actions.saveJobDetailsAction(id, { tasks: ['Ship'] }, { tasks: [] })).rejects.toThrow('NEXT_REDIRECT');
+    expect((await details(id)).tasks).toEqual([]);
+  });
+
+  it('cleans what it is sent, returns what it stored, and leaves the other details alone', async () => {
+    const id = await acme();
+    await db.update(schema.jobs).set({ requirements: ['Licence'] }).where(eq(schema.jobs.id, id));
+
+    const result = await actions.saveJobDetailsAction(id, {
+      tasks: ['  Ship\u0000 it ', 'Ship it.', '---', 'x'.repeat(600)],
+      companyMeta: { industry: ' Logistics\n', website: 'https://acme.example', extra: 'dropped' },
+    }, { tasks: [], companyMeta: {} });
+
+    const stored = { tasks: ['Ship it', 'x'.repeat(500)], companyMeta: { website: 'https://acme.example', industry: 'Logistics' } };
+    expect(result).toEqual({ ok: true, value: stored });
+    expect(await details(id)).toMatchObject({ ...stored, requirements: ['Licence'] });
+  });
+
+  it('keeps at most forty items', async () => {
+    const id = await acme();
+    await actions.saveJobDetailsAction(id, { requirements: Array.from({ length: 45 }, (_, i) => `Item ${i}`) }, { requirements: [] });
+    expect((await details(id)).requirements).toHaveLength(40);
+  });
+
+  it('refuses a website it would have to drop, and saves none of the rest', async () => {
+    const id = await acme();
+    for (const website of ['javascript:alert(1)', 'acme.example', `https://acme.example/${'a'.repeat(2000)}`]) {
+      const result = await actions.saveJobDetailsAction(id, { companyMeta: { website, industry: 'Logistics' } }, { companyMeta: {} });
+      expect(result).toEqual({ ok: false, message: 'Check the website. It should start with https://' });
+    }
+    expect((await details(id)).companyMeta).toEqual({});
+  });
+
+  it('refuses input it cannot read, without throwing', async () => {
+    const id = await acme();
+    for (const bad of [null, 'text', { tasks: 'Ship' }, { tasks: [5] }, { companyMeta: { salary: 5 } }]) {
+      expect(await actions.saveJobDetailsAction(id, bad, {})).toMatchObject({ ok: false });
+      expect(await actions.saveJobDetailsAction(id, {}, bad)).toMatchObject({ ok: false });
+    }
+  });
+
+  it('refuses an edit drawn from a value that has since changed', async () => {
+    const id = await acme();
+    await actions.saveJobDetailsAction(id, { tasks: ['Ship'] }, { tasks: [] });
+    // A second page, still showing the empty list.
+    expect(await actions.saveJobDetailsAction(id, { tasks: ['Review'] }, { tasks: [] }))
+      .toMatchObject({ ok: false, message: expect.stringContaining('changed somewhere else') });
+    // And one that sends no record of what it showed.
+    expect(await actions.saveJobDetailsAction(id, { tasks: [] }, {})).toMatchObject({ ok: false });
+    expect((await details(id)).tasks).toEqual(['Ship']);
+  });
+
+  it('matches company details whatever order the database gives their keys back in', async () => {
+    const id = await acme();
+    const seen = { website: 'https://acme.example', industry: 'Logistics', size: '10', workMode: 'Remote', salary: '€1' };
+    await actions.saveJobDetailsAction(id, { companyMeta: seen }, { companyMeta: {} });
+    expect(await actions.saveJobDetailsAction(id, { companyMeta: {} }, { companyMeta: seen })).toEqual({ ok: true, value: { companyMeta: {} } });
+    expect((await details(id)).companyMeta).toEqual({});
+  });
+
+  it('says when the job is gone, and leaves its tombstone as it was', async () => {
+    const id = await acme();
+    await deleteJob(db, id);
+    const before = await revision();
+    expect(await actions.saveJobDetailsAction(id, { tasks: ['Ship'] }, { tasks: [] }))
+      .toMatchObject({ ok: false, message: expect.stringContaining('no longer on your list') });
+    expect(await revision()).toBe(before);
+    expect((await pullChanges(db, 0)).changes).toEqual([{ kind: 'delete', id }]);
+  });
+
+  it('sends the edit to the extension, and an older copy pushed afterwards does not undo it', async () => {
+    const id = await acme();
+    const [change] = (await pullChanges(db, 0)).changes;
+    if (change.kind !== 'upsert') throw new Error('Expected the new job.');
+    const cursor = (await pullChanges(db, 0)).cursor;
+
+    await actions.saveJobDetailsAction(id, { requirements: ['Licence'], tasks: [] }, { requirements: [], tasks: [] });
+    const pulled = (await pullChanges(db, cursor)).changes;
+    expect(pulled).toEqual([expect.objectContaining({ job: expect.objectContaining({ id, requirements: ['Licence'], tasks: [] }) })]);
+
+    await mutateJob(db, { kind: 'upsert', job: { ...change.job, requirements: ['Stale'] } });
+    expect((await details(id)).requirements).toEqual(['Licence']);
   });
 });
 

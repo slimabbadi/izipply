@@ -1,5 +1,9 @@
-import type { JobInfo } from './types';
+import type { CompanyMeta, JobInfo, PostingDetails } from './types';
+import { sanitizeCompanyMeta, sanitizeItems } from './job-details';
+import { listItems, parsePostingSections, textCues } from './posting-sections';
 import { cleanLabel, norm } from './text';
+
+export { parsePostingSections } from './posting-sections';
 
 interface Ats {
   name: string;
@@ -60,6 +64,9 @@ const ATS: Ats[] = [
   { name: 'Workwise', host: /(^|\.)workwise\.io$/ },
   { name: 'Arbeitsagentur', host: /arbeitsagentur\.de$/ },
 ];
+
+/** Each ATS or job board as a source name and its host pattern, for grouping stored sources in SQL. */
+export const ATS_HOSTS = ATS.map(({ name, host }) => ({ name, pattern: host.source }));
 
 /** The ATS behind a page: by its address, or by what the page loads from where. */
 export function detectAts(url: URL, doc?: Document): { ats: Ats; byHost: boolean } | undefined {
@@ -133,22 +140,225 @@ function jsonLdLocation(job: Json): string {
   return str(required?.name);
 }
 
-function fromJsonLd(doc: Document): Partial<JobInfo> {
+/** The page's first JSON-LD JobPosting. */
+function jsonLdPosting(doc: Document): Json | undefined {
   for (const script of Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))) {
     try {
       const job = findJobPosting(JSON.parse(script.textContent ?? ''));
-      if (!job) continue;
-      const org = job.hiringOrganization as Json | string | undefined;
-      return {
-        title: str(job.title),
-        company: typeof org === 'string' ? cleanLabel(org) : str(org?.name),
-        location: jsonLdLocation(job),
-      };
+      if (job) return job;
     } catch {
       // Malformed JSON-LD is common; fall through to other signals.
     }
   }
-  return {};
+  return undefined;
+}
+
+function fromJsonLd(job: Json | undefined): Partial<JobInfo> {
+  if (!job) return {};
+  const org = job.hiringOrganization as Json | string | undefined;
+  return {
+    title: str(job.title),
+    company: typeof org === 'string' ? cleanLabel(org) : str(org?.name),
+    location: jsonLdLocation(job),
+  };
+}
+
+/** Never posting text: scripts, controls, form labels and site chrome. */
+const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'nav', 'footer', 'button', 'input', 'select', 'textarea', 'label', 'fieldset']);
+const BLOCKS = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'header', 'main', 'ol', 'p', 'section', 'table', 'td', 'th', 'tr', 'ul']);
+
+/** The element's text with one line per block, "- " before list items and "# " before headings. */
+function htmlToText(root: Element): string {
+  const out: string[] = [];
+  let length = 0;
+  const push = (text: string) => {
+    out.push(text);
+    length += text.length;
+  };
+  const walk = (node: Node, inItem: boolean, depth: number) => {
+    if (length > 100_000 || depth > 100) return;
+    if (node.nodeType === 3) {
+      push((node.textContent ?? '').replace(/\s+/g, ' '));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = (node as Element).localName;
+    if (SKIPPED.has(tag)) return;
+    const item = tag === 'li';
+    const heading = /^h[1-6]$/.test(tag);
+    // Paragraphs inside a list item stay on its line; a nested list still breaks.
+    const block = BLOCKS.has(tag) && (!inItem || tag === 'ul' || tag === 'ol' || tag === 'br');
+    if (item) push('\n- ');
+    else if (heading) push('\n# ');
+    else if (block) push('\n');
+    for (const child of Array.from(node.childNodes)) walk(child, inItem || item, depth + 1);
+    if (item || heading || block) push('\n');
+  };
+  walk(root, false, 0);
+  return out.join('');
+}
+
+/** A JSON-LD string as plain text. It is often HTML, sometimes escaped twice, and always untrusted. */
+function plainText(value: string): string {
+  let text = value.slice(0, 100_000);
+  for (let pass = 0; pass < 2 && /(<|&lt;)\/?(p|br|ul|ol|li|div|h[1-6]|strong|b|em|span|a|img|script)\b/i.test(text); pass++) {
+    // A parsed document is inert: nothing in it runs or loads.
+    text = htmlToText(new DOMParser().parseFromString(text, 'text/html').body);
+  }
+  return text;
+}
+
+const list = (v: unknown): unknown[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
+const record = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+
+/** Text from a JSON-LD value: a string, or an object that names itself. */
+function textsOf(v: unknown): string[] {
+  return list(v).flatMap((item) => {
+    if (typeof item === 'string') return [plainText(item)];
+    const { name, description, monthsOfExperience } = record(item);
+    const text = [name, description].find((x): x is string => typeof x === 'string');
+    if (text) return [plainText(text)];
+    return typeof monthsOfExperience === 'number' && monthsOfExperience > 0 ? [`${monthsOfExperience} months of experience`] : [];
+  });
+}
+
+const fieldItems = (v: unknown) => textsOf(v).flatMap(listItems);
+
+/** `skills` is often one comma-separated line of short names. */
+function skillItems(v: unknown): string[] {
+  return fieldItems(v).flatMap((item) => {
+    const parts = item.split(/[,;]/).map((part) => part.trim());
+    return parts.length > 1 && parts.every((part) => part.length <= 40) ? parts : [item];
+  });
+}
+
+const EMPLOYMENT: Record<string, string> = {
+  FULL_TIME: 'Full-time', PART_TIME: 'Part-time', CONTRACTOR: 'Contract', TEMPORARY: 'Temporary',
+  INTERN: 'Internship', VOLUNTEER: 'Volunteer', PER_DIEM: 'Per diem', OTHER: '',
+};
+
+const UNITS: Record<string, string> = { HOUR: 'per hour', DAY: 'per day', WEEK: 'per week', MONTH: 'per month', YEAR: 'per year' };
+
+const amount = (v: unknown): string => {
+  const n = typeof v === 'string' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n.toLocaleString('en-US') : '';
+};
+
+/** `baseSalary` or `estimatedSalary`: a MonetaryAmount, a distribution, or plain text. */
+function salaryText(v: unknown): string {
+  for (const item of list(v)) {
+    if (typeof item === 'string' && /\d/.test(item)) return item;
+    const salary = record(item);
+    const value = salary.value && typeof salary.value === 'object' ? record(salary.value) : salary;
+    const min = amount(value.minValue ?? value.percentile10);
+    const max = amount(value.maxValue ?? value.percentile90);
+    const range = min && max && min !== max ? `${min}–${max}` : amount(value.value) || amount(value.median) || min || max;
+    if (!range) continue;
+    const unit = UNITS[str(value.unitText ?? salary.unitText).toUpperCase()];
+    return [str(salary.currency), range, unit].filter(Boolean).join(' ');
+  }
+  return '';
+}
+
+/** `numberOfEmployees`: a number, text, or a QuantitativeValue. */
+function sizeText(v: unknown): string {
+  if (typeof v === 'string') return v;
+  const value = record(v);
+  const min = amount(value.minValue);
+  const max = amount(value.maxValue);
+  if (min && max) return `${min}–${max}`;
+  return amount(v) || amount(value.value) || (min ? `${min}+` : max ? `up to ${max}` : '');
+}
+
+const SOCIAL = /(^|\.)(linkedin|facebook|twitter|x|instagram|youtube|xing|kununu|glassdoor|tiktok|wikipedia)\.(com|de|org)$/;
+const COMPANY_LINK = /^(company website|visit (our |the )?website|unternehmenswebsite|zur (unternehmens)?website|zur homepage)$/i;
+
+function companyWebsite(doc: Document, org: Json, pageUrl: URL): string {
+  const parse = (v: unknown) => (typeof v === 'string' && /^https?:\/\//i.test(v.trim()) && URL.canParse(v.trim()) ? new URL(v.trim()) : undefined);
+  const stated = [...list(org.sameAs), ...list(org.url)].map(parse).find((u) => u && !SOCIAL.test(u.hostname));
+  if (stated) return stated.href;
+  for (const link of Array.from(doc.querySelectorAll('a[href]'))) {
+    if (!COMPANY_LINK.test(cleanLabel(link.textContent ?? ''))) continue;
+    const target = parse(link.getAttribute('href'));
+    if (target && target.hostname !== pageUrl.hostname) return target.href;
+  }
+  return '';
+}
+
+/** Where postings keep their description, most specific first: by ATS, then by common naming. */
+const DESCRIPTIONS = [
+  '[data-automation-id="jobPostingDescription"]',
+  '#job-details, .jobs-description__content, .show-more-less-html__markup, .description__text',
+  '.job__description, .job-post',
+  '.posting-page, .section-wrapper',
+  '[class*="_descriptionText"], #overview',
+  '[data-at="job-ad-content"], [data-at^="section-text"], .js-app-ld-ContentBlock',
+  '[class*="description" i], [class*="posting" i], #content',
+  'main, article',
+];
+
+/** The text of each group of description containers, without elements nested in another match. */
+function* descriptionTexts(doc: Document): Generator<string> {
+  for (const selector of DESCRIPTIONS) {
+    const matches = Array.from(doc.querySelectorAll(selector)).slice(0, 30);
+    const outer = matches.filter((el) => !matches.some((other) => other !== el && other.contains(el)));
+    // The bare "#" ends a section, so one container's list can't run into the next.
+    if (outer.length) yield outer.map(htmlToText).join('\n#\n');
+  }
+}
+
+function postingDetails(doc: Document, url: URL, job: Json | undefined, title: string, location: string): PostingDetails {
+  const description = textsOf(job?.description).join('\n');
+  const fromDescription = parsePostingSections(description);
+  let requirements = sanitizeItems([
+    ...fieldItems(job?.qualifications),
+    ...fieldItems(job?.experienceRequirements),
+    ...skillItems(job?.skills),
+    ...fromDescription.requirements,
+  ]);
+  let tasks = sanitizeItems([...fieldItems(job?.responsibilities), ...fromDescription.tasks]);
+
+  let pageText = '';
+  if (!requirements.length || !tasks.length || !description) {
+    const needRequirements = !requirements.length;
+    const needTasks = !tasks.length;
+    for (const text of descriptionTexts(doc)) {
+      const found = parsePostingSections(text);
+      if (needRequirements && !requirements.length) requirements = found.requirements;
+      if (needTasks && !tasks.length) tasks = found.tasks;
+      // The first container with a list is the posting; its wording gives the terms.
+      if (!pageText && (found.requirements.length || found.tasks.length)) pageText = text;
+      if (requirements.length && tasks.length) break;
+    }
+  }
+
+  const org = record(job?.hiringOrganization);
+  const cues = textCues(description || pageText);
+  // A title says it in brackets or at the end ("Remote Sensing Engineer" is no work mode); a location just says it.
+  const marked = [...title.matchAll(/\(([^)]*)\)|[-–|,]\s*((?:100 ?% )?(?:remote|hybrid))\s*$/gi)].map((m) => m[1] ?? m[2]);
+  const stated = [...marked, location].join(' ');
+  const titled = /\bhybrid\b/i.test(stated) ? 'Hybrid' : /\bremote\b/i.test(stated) ? 'Remote' : '';
+  const telecommute = list(job?.jobLocationType).includes('TELECOMMUTE') ? 'Remote' : '';
+  const workMode = [titled, cues.workMode].includes('Hybrid') ? 'Hybrid' : telecommute || titled || cues.workMode;
+  const companyMeta: CompanyMeta = sanitizeCompanyMeta({
+    website: companyWebsite(doc, org, url),
+    industry: [...textsOf(org.industry), ...textsOf(job?.industry)][0],
+    size: sizeText(org.numberOfEmployees),
+    description: textsOf(org.description)[0] || meta(doc, 'og:description') || meta(doc, 'description'),
+    employmentType: list(job?.employmentType)
+      .flatMap((type) => (typeof type === 'string' ? [EMPLOYMENT[type.toUpperCase()] ?? type] : []))
+      .filter(Boolean)
+      .join(', ') || cues.employmentType,
+    salary: salaryText(job?.baseSalary) || salaryText(job?.estimatedSalary) || cues.salary,
+    workMode,
+  });
+
+  // Nothing read means no key at all: an empty value would clear what sync already holds.
+  return {
+    ...(Object.keys(companyMeta).length && { companyMeta }),
+    ...(requirements.length && { requirements }),
+    ...(tasks.length && { tasks }),
+  };
 }
 
 /** Titles like "Job Application for Backend Engineer at Stripe", "Stripe - Backend Engineer" or "Entwickler bei DEMV". */
@@ -194,7 +404,8 @@ export function extractJob(doc: Document, href: string): JobInfo {
   const url = new URL(href);
   const detected = detectAts(url, doc);
   const ats = detected?.ats;
-  const ld = fromJsonLd(doc);
+  const posting = jsonLdPosting(doc);
+  const ld = fromJsonLd(posting);
   const fromTitle = fromDocumentTitle(doc.title);
   // On a company's own domain the URL says nothing about the ATS's slug scheme.
   const slug = detected?.byHost ? (ats?.company?.(url) ?? '') : '';
@@ -224,6 +435,7 @@ export function extractJob(doc: Document, href: string): JobInfo {
     url: href,
     urlKey: urlKey(href),
     source: ats?.name ?? url.hostname.replace(/^www\./, ''),
+    ...postingDetails(doc, url, posting, title, location),
   };
 }
 

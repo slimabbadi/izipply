@@ -9,9 +9,14 @@ import type { FieldRow, Target } from '../src/lib/fill';
 import { describePage } from '../src/lib/fill';
 import type { FillData, FillReport } from '../src/lib/types';
 
-const stored = vi.hoisted(() => ({ settings: { reportUnsupportedForms: false } }));
+const stored = vi.hoisted(() => ({
+  settings: { reportUnsupportedForms: false },
+  applications: [] as { company: string; status: string }[],
+}));
+const job = { company: 'DEMV', title: 'Developer', location: '', url: '', urlKey: '', source: 'Recruitee' };
 vi.mock('@/lib/store', () => ({
-  getAll: async () => ({ profile: {}, answers: [], settings: stored.settings }),
+  getAll: async () => ({ profile: {}, answers: [], applications: stored.applications, settings: stored.settings }),
+  findApplication: (apps: { company: string }[], job: { company: string }) => apps.find((a) => a.company === job.company),
   editAnswer: vi.fn(),
   id: () => 'test-id',
   saveCoverLetter: vi.fn(),
@@ -194,7 +199,7 @@ function openPanel(rows: FieldRow[], fill: () => Promise<FillReport> = async () 
     shadow = root;
     return root;
   });
-  const panel = createPanel({ describe: () => rows, fill, openDashboard: async () => {} });
+  const panel = createPanel({ describe: () => rows, fill, openDashboard: async () => {}, job: () => job });
   spy.mockRestore();
   panels.push(panel);
   panel.setVisible(true);
@@ -652,5 +657,34 @@ describe('revealField', () => {
     vi.advanceTimersByTime(1700);
     expect(second.style.getPropertyValue('outline')).toBe('');
     expect(second.style.getPropertyValue('scroll-margin-top')).toBe('');
+  });
+});
+
+describe('panel job header', () => {
+  afterEach(() => {
+    stored.applications = [];
+  });
+  const header = async (root: ShadowRoot) => {
+    await rowsShown(root, 1);
+    return root.querySelector('.job')?.textContent;
+  };
+
+  it('names the job being filled and says it is not tracked', async () => {
+    const { root } = openPanel([emailRow().row]);
+    expect(await header(root)).toBe('DEMVDeveloperNot tracked yet');
+  });
+
+  it('shows where a tracked job stands', async () => {
+    stored.applications = [{ company: 'DEMV', status: 'interviewing' }];
+    const { root } = openPanel([emailRow().row]);
+    expect(await header(root)).toBe('DEMVDeveloperInterviewing');
+    expect(root.querySelector('.job .dot')?.classList).toContain('status-interviewing');
+  });
+
+  it('tallies the fields by what they need', async () => {
+    const { root } = openPanel([emailRow().row, genderRow().row, hiddenPhoneRow().row]);
+    await rowsShown(root, 3);
+    expect(root.querySelector('.summary p')?.textContent).toBe('3 fields on this page');
+    expect(Array.from(root.querySelectorAll('.summary li'), (li) => li.textContent)).toEqual(['Missing1', 'Ready2']);
   });
 });

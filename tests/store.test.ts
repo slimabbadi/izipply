@@ -22,7 +22,7 @@ import { editAnswer, getAll, getProfile, learnAnswers, replaceAll, updateProfile
 import type { Shape } from '../src/lib/store';
 import { editLocalAnswer, restoreLocalBackup, updateLocalProfile, updateLocalSettings } from '../src/lib/sync-client';
 import { profileValue } from '../src/lib/fields';
-import { markBackedUp, restoreJson } from '../src/lib/backup';
+import { backupJson, markBackedUp, restoreJson } from '../src/lib/backup';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import type { AnswerEdit } from '../src/lib/store';
 
@@ -64,7 +64,7 @@ it('keeps both fields when the dashboard and the side panel save the profile at 
 it('applies a profile edit made during a backup restore on top of the restored profile', async () => {
   storage.set('profile', { firstName: 'Old', city: 'Hamburg' });
   const backup: Shape = {
-    profile: { firstName: 'Lena', lastName: 'Kraus' }, resume: null, coverLetter: null,
+    profile: { firstName: 'Lena', lastName: 'Kraus' }, resume: null, coverLetter: null, resumeText: '',
     answers: [], applications: [], settings: DEFAULT_SETTINGS,
   };
   await Promise.all([replaceAll(backup), updateProfile({ city: 'Berlin' })]);
@@ -149,4 +149,28 @@ it('restores a backup’s settings but keeps when this browser last saved a back
   vi.mocked(Date.now).mockReturnValue(6000);
   await Promise.all([markBackedUp(), restoreJson(backup)]);
   expect(storage.get('settings')).toEqual({ ...DEFAULT_SETTINGS, dailyGoal: 9, lastBackupAt: 6000 });
+});
+
+it('keeps the resume text in a backup and restores it, without queueing it for sync', async () => {
+  storage.set('resumeText', 'TypeScript and React');
+  storage.set('syncState', { url: 'https://jobs.example.com', generation: 'g', cursor: 0, queue: [] });
+  const exported = await backupJson();
+  storage.set('resumeText', 'Something newer');
+  await restoreJson(exported);
+  expect(storage.get('resumeText')).toBe('TypeScript and React');
+  expect(JSON.stringify(storage.get('syncState'))).not.toContain('TypeScript');
+});
+
+it.each([
+  ['an older backup without one', {}],
+  ['a backup holding something that is not text', { resumeText: { nested: 'x' } }],
+])('leaves the stored resume text alone when restoring %s', async (_name, extra) => {
+  storage.set('resumeText', 'Typed by hand');
+  await restoreJson(JSON.stringify({ format: 'jobfill-backup', version: 1, ...extra }));
+  expect(storage.get('resumeText')).toBe('Typed by hand');
+});
+
+it('reads a damaged stored resume text as empty', async () => {
+  storage.set('resumeText', 42);
+  expect((await getAll()).resumeText).toBe('');
 });

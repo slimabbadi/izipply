@@ -29,6 +29,16 @@ type View = 'board' | 'list';
 
 const sortKey = (a: Application) => a.appliedAt ?? a.updatedAt;
 
+/** The terms and the requirement count, when the posting gave them. */
+function cues(app: Application): string {
+  const requirements = app.requirements?.length;
+  return [
+    app.companyMeta?.workMode,
+    app.companyMeta?.salary,
+    requirements ? `${requirements} ${requirements === 1 ? 'requirement' : 'requirements'}` : '',
+  ].filter(Boolean).join(', ');
+}
+
 /** With sync on, the web app is the dashboard for jobs; the local list below is the offline fallback. */
 function ServerJobs({ sync }: { sync: SyncStatus }) {
   const board = serverLink(sync, '/board');
@@ -147,7 +157,8 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
             {!Object.values(data.profile).some((value) => value.trim()) && (
               <><a href="#profile">Set up your profile</a> to fill forms faster. </>
             )}
-            Click <strong>Fill application</strong> on a job site. When you submit, Jobfill logs the application here.
+            Press <kbd>Alt+Shift+F</kbd> on an application form, or use <strong>Fill this form</strong> in the toolbar popup.
+            When you submit, Jobfill logs the application here.
           </p>
           <button className="btn" type="button" onClick={() => setOpenId('new')}>
             Add a job by link
@@ -224,7 +235,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
         list
       )}
 
-      {(openId === 'new' || open) && <AppDrawer key={openId} app={open ?? null} onClose={() => setOpenId(null)} />}
+      {(openId === 'new' || open) && <AppDrawer key={openId} app={open ?? null} resumeText={data.resumeText} onClose={() => setOpenId(null)} />}
     </>
   );
 }
@@ -279,6 +290,7 @@ function Board({ apps, onOpen, onMove, query, filtered }: {
                           <Highlight text={[a.location, a.source].filter(Boolean).join(', ')} query={query} />
                         </span>
                       )}
+                      {cues(a) && <span className="card-cues">{cues(a)}</span>}
                       <span className="card-when">
                         last activity {relativeDay(lastActivityAt(a) ?? a.createdAt).toLowerCase()}
                       </span>
@@ -344,7 +356,10 @@ function List({
             <Highlight text={a.company || 'Unknown company'} query={query} />
           </button>
         </td>
-        <td><Highlight text={a.title} query={query} /></td>
+        <td>
+          <Highlight text={a.title} query={query} />
+          {cues(a) && <span className="card-cues">{cues(a)}</span>}
+        </td>
         <td><Highlight text={a.location} query={query} /></td>
         <td>
           <span className="status-select" style={{ '--s': statusColor(a.status) } as CSSProperties}>

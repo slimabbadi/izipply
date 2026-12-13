@@ -34,10 +34,10 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   follow-up threshold, in conversation, not sent yet, and Found in your email: past applications
   discovered in the last 12 months of mail, added to the board when the owner confirms), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
-  job page (status, schedule, timeline of status changes and emails, editable details, posting text and
-  contacts, interview preparation with notes and questions over time, and a local `.ics` download for
+  job page (status, schedule, timeline of status changes and emails, editable details, company details,
+  requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
-  (applications per week and what came back, for a chosen range), Add job, Settings
+  (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
   (browser device tokens, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
@@ -58,13 +58,28 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   not synced to the extension.
 - Analytics counts the applications sent inside a range the owner picks (the last 12 weeks by
   default) and how far those jobs got, from the status changes the owner confirmed, not from email.
-  Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out.
+  Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out. Quick ranges cover
+  4 weeks to 1 year. It shows response and interview rates, where those jobs stand now, the days to a
+  first response, and compares sources by known job board or applicant tracking system, with every
+  other address under Direct / Other.
+- When the owner records a job in the extension (filling the form, marking it applied, saving it for
+  later or submitting it), Jobfill reads company details (website, industry, size, description,
+  employment type, salary, work mode), requirements and tasks from the open page and keeps them with
+  the job. Nothing extra is fetched, browsing alone stores nothing, and recording the job again only
+  adds details it doesn't have yet. They are matched from the page's own wording, so they can be
+  incomplete or wrong. The owner can correct them on the job page, or parse requirements and tasks
+  from the saved posting text there. The extension’s job drawer does the same, and its Read details button
+  also fills missing details from the linked posting. The popup reads the current page to show the job;
+  that alone stores nothing.
+- Resume fit (on the web job page, and in the extension’s popup and job drawer) is keyword matching done in
+  the browser. The web app and the extension each keep their own copy of the resume text in their own
+  browser storage; neither sends it to the server.
 - Posting text and recruiter contacts are typed or pasted by the owner and kept with the job;
-  nothing is scraped, and no contact is ever messaged automatically. Posting text may also be
-  pasted in the extension with a job and carried by sync. Interview preparation adds notes and
+  neither is read from a page, and no contact is ever messaged automatically. Posting text may also
+  be pasted in the extension with a job and carried by sync. Interview preparation adds notes and
   questions over time; a scheduled interview downloads as a local `.ics` file, with no calendar
   account connected.
-- Extension backups include the profile and resume. Sync and web imports send only the job list.
+- Extension backups include the profile, resume and resume text. Sync and web imports send only the job list.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page
   and drops them when the panel closes; it never holds values and is not stored or synced.
@@ -76,10 +91,13 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
 ## What syncs
 
 - Sync carries, per job, only: id, company, title, location, url, urlKey, source, status, appliedAt, createdAt,
-  updatedAt, notes, the posting text the owner pasted in the extension, and the status history (status and
-  time), plus deletes. Profile, resume, saved answers, settings and the values filled into a job page never
+  updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
+  tasks read from the posting when the job was recorded or edited on the job page, and the status history
+  (status and time), plus deletes. Profile, resume, resume text, saved answers, settings and the values filled into a job page never
   sync, and the posting text saved on the web, contacts, the schedule, preparation notes and email stay
   web-only.
+- A device or server from before these details existed sends none, which leaves the other side's saved values
+  in place.
 - A change that can't be sent stays in this browser, and sync settings name its job until a later change to it
   gets through.
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in

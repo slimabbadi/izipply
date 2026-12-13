@@ -385,6 +385,21 @@
   color: var(--text-3);
 }
 
+.card-cues {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.table .card-cues {
+  max-width: 32ch;
+}
+
 .card-when {
   margin-top: 5px;
   font-size: 12px;
@@ -554,7 +569,7 @@ body:has(.bulk-bar) .toast-area {
 }
 
 .drawer {
-  width: min(460px, 100vw);
+  width: min(520px, 100vw);
   height: 100%;
   background: var(--bg-raised);
   border-left: 1px solid var(--line-strong);
@@ -584,12 +599,214 @@ body:has(.bulk-bar) .toast-area {
   border-bottom: 1px solid var(--line);
 }
 
+.drawer-tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.drawer-tabs button {
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-2);
+  font: 500 13px var(--font);
+  cursor: pointer;
+}
+
+.drawer-tabs button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.drawer-tabs button[aria-selected='true'] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.drawer-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .drawer-body {
-  padding: 18px 20px 32px;
+  flex: 1;
+  min-height: 0;
+  padding: 18px 20px 24px;
+  overflow-y: auto;
+}
+
+.drawer-section {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  overflow-y: auto;
+}
+
+.drawer-section[hidden] {
+  display: none;
+}
+
+.drawer-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.drawer-section h3 {
+  font-size: 13px;
+}
+
+.drawer-section .count {
+  margin-inline-start: 4px;
+  font: 500 12px var(--mono);
+  color: var(--text-3);
+}
+
+.company-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.company-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 10px;
+}
+
+.parse {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.items ul {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items li {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.items textarea {
+  flex: 1;
+  min-height: 34px;
+  field-sizing: content;
+  resize: none;
+  padding-block: 6px;
+}
+
+.fit-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fit-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.fit-score strong {
+  font: 500 22px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fit-score span {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.fit-score em {
+  margin-inline-start: auto;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keywords li {
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.matches {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.matches li {
+  padding: 8px 12px;
+}
+
+.matches li + li {
+  border-top: 1px solid var(--line);
+}
+
+.match-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.match-state .dot {
+  border: 1px solid var(--text-3);
+}
+
+.match-state .dot.match {
+  border: 0;
+  background: var(--success);
 }
 
 .row {
@@ -633,7 +850,7 @@ body:has(.bulk-bar) .toast-area {
 .history ol {
   list-style: none;
   padding: 0;
-  margin: 8px 0 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
   font-size: 13px;
@@ -655,7 +872,7 @@ body:has(.bulk-bar) .toast-area {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--text-3);
+  background: var(--s);
 }
 
 .history li:not(:last-child)::after {

@@ -1,0 +1,300 @@
+// @vitest-environment jsdom
+// The job page's detail panels. job-reference.test.ts covers the posting panel; these need the actions
+// and the toast mocked, which that file does not.
+import { act, createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JobAtsFit } from '@/components/job-ats-fit';
+import { JobCompany } from '@/components/job-company';
+import { JobFold } from '@/components/job-fold';
+import { JobRequirements } from '@/components/job-requirements';
+import { postingFor } from '@/lib/job-reference';
+import { readStorage, writeStorage } from '@shared/safe-storage';
+import { buttons, click, mount, settle, submit, type } from './fixtures/dom';
+
+const save = vi.hoisted(() => vi.fn());
+const show = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/actions', () => ({ saveJobDetailsAction: save }));
+vi.mock('@/components/notice', () => ({ useNotice: () => show }));
+
+const RESUME_KEY = 'jobfill:resume-text';
+const fetched = vi.fn();
+let mounted: Awaited<ReturnType<typeof mount>>[] = [];
+
+const open = async (element: Parameters<typeof mount>[0]) => {
+  const view = await mount(element);
+  mounted.push(view);
+  return view;
+};
+const button = (container: ParentNode, name: string) => {
+  const found = buttons(container).find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name);
+  if (!found) throw new Error(`No button named ${name}.`);
+  return found;
+};
+const field = (container: ParentNode, label: string) =>
+  container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+
+beforeEach(() => {
+  writeStorage('local', RESUME_KEY, '');
+  save.mockReset();
+  save.mockImplementation((_: string, change: object) => Promise.resolve({ ok: true, value: change }));
+  show.mockReset();
+  fetched.mockReset();
+  vi.stubGlobal('fetch', fetched);
+});
+
+afterEach(async () => {
+  for (const view of mounted) await view.unmount();
+  mounted = [];
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('resume fit', () => {
+  const job = {
+    title: 'Engineer', posting: '',
+    requirements: ['Strong experience with TypeScript and React', '---', 'Kubernetes in production'],
+    tasks: ['Maintain our Terraform setup'],
+  };
+  const paste = async (container: ParentNode, text: string) => {
+    await click(button(container, 'Add resume text'));
+    await type(container.querySelector('textarea')!, text);
+  };
+  const choose = async (container: ParentNode, file: File) => {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+  };
+
+  it('shows what to do rather than a zero before there is a resume', async () => {
+    const { container } = await open(createElement(JobAtsFit, job));
+    expect(container.textContent).toContain('Add your resume text to see how well it fits this job.');
+    expect(container.textContent).not.toContain('%');
+    expect(container.textContent).toContain('Stored only in this browser, never sent to the server.');
+  });
+
+  it('gives no score from a title alone', async () => {
+    writeStorage('local', RESUME_KEY, 'Engineer with TypeScript');
+    const { container } = await open(createElement(JobAtsFit, { title: 'Engineer', requirements: [], tasks: [], posting: '' }));
+    expect(container.textContent).toContain('Add the posting text or requirements to score the fit.');
+    expect(container.textContent).not.toContain('%');
+  });
+
+  it('scores in the browser, keeps the text there, and sends it nowhere', async () => {
+    const beacon = vi.fn();
+    Object.defineProperty(navigator, 'sendBeacon', { value: beacon, configurable: true });
+    const xhr = vi.spyOn(XMLHttpRequest.prototype, 'send');
+    const view = await open(createElement(JobAtsFit, job));
+    await paste(view.container, 'Built React apps in TypeScript. PRIVATE-MARKER');
+
+    expect(view.container.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).not.toBe('0');
+    expect(readStorage('local', RESUME_KEY)).toContain('PRIVATE-MARKER');
+    for (const spy of [save, fetched, beacon, xhr]) expect(spy).not.toHaveBeenCalled();
+    expect(view.container.querySelector('form')).toBeNull();
+
+    // Another job's page reads the same text back.
+    const again = await open(createElement(JobAtsFit, job));
+    await click(button(again.container, 'Edit resume text'));
+    expect(again.container.querySelector('textarea')!.value).toContain('PRIVATE-MARKER');
+  });
+
+  it('labels each covered line with its own text when a line has nothing to match', async () => {
+    writeStorage('local', RESUME_KEY, 'Kubernetes');
+    const { container } = await open(createElement(JobAtsFit, job));
+    const lines = [...container.querySelectorAll('li p:first-child')].map((line) => [line.textContent, line.parentElement!.hasAttribute('data-matched')]);
+    expect(lines).toEqual([
+      ['Strong experience with TypeScript and React', false],
+      ['Kubernetes in production', true],
+      ['Maintain our Terraform setup', false],
+    ]);
+  });
+
+  it('says so when this browser will not store the text', async () => {
+    const { container } = await open(createElement(JobAtsFit, job));
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    await paste(container, 'TypeScript');
+    expect(container.textContent).toContain('This browser is blocking storage');
+    expect(container.querySelector('textarea')!.value).toBe('TypeScript');
+  });
+
+  it('reads a text file, and replaces typed text only with a yes', async () => {
+    const confirmed = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirmed);
+    const { container } = await open(createElement(JobAtsFit, job));
+    await click(button(container, 'Add resume text'));
+
+    await choose(container, new File(['From the file: React'], 'cv.txt', { type: 'text/plain' }));
+    expect(container.querySelector('textarea')!.value).toBe('From the file: React');
+    expect(confirmed).not.toHaveBeenCalled();
+
+    await type(container.querySelector('textarea')!, 'Typed by hand');
+    await choose(container, new File(['Another file'], 'cv.txt', { type: 'text/plain' }));
+    expect(container.querySelector('textarea')!.value).toBe('Typed by hand');
+    expect(readStorage('local', RESUME_KEY)).toBe('Typed by hand');
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('keeps the text and asks for a paste when a PDF has nothing to read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    writeStorage('local', RESUME_KEY, 'Typed by hand');
+    const { container } = await open(createElement(JobAtsFit, job));
+    await click(button(container, 'Edit resume text'));
+    await choose(container, new File(['%PDF-1.4\n%%EOF'], 'cv.pdf', { type: 'application/pdf' }));
+    expect(container.textContent).toContain('This PDF has little readable text. Paste your resume text for best ATS accuracy.');
+    expect(container.querySelector('textarea')!.value).toBe('Typed by hand');
+    expect(document.activeElement).toBe(container.querySelector('textarea'));
+  });
+});
+
+describe('requirements and tasks', () => {
+  const posting = 'Requirements:\n- TypeScript\n- SQL\n\nWhat we offer:\n- Lunch';
+  const render = (over: Partial<{ requirements: string[]; tasks: string[]; posting: string }> = {}) =>
+    open(createElement(JobRequirements, { jobId: 'job-1', requirements: [], tasks: [], posting, ...over }));
+
+  it('fills empty lists from the posting in one click, leaving a list it found nothing for unsaved', async () => {
+    const { container } = await render();
+    await click(button(container, 'Parse from posting text'));
+    await settle();
+    expect(save).toHaveBeenCalledExactlyOnceWith('job-1', { requirements: ['TypeScript', 'SQL'] }, { requirements: [] });
+  });
+
+  it('shows what it found before touching a list the owner has, then adds only what is new', async () => {
+    const { container } = await render({ requirements: ['Licence', 'sql'] });
+    await click(button(container, 'Parse from posting text'));
+    expect(save).not.toHaveBeenCalled();
+    await click(button(container, 'Add new ones'));
+    await settle();
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      'job-1', { requirements: ['Licence', 'sql', 'TypeScript'] }, { requirements: ['Licence', 'sql'] },
+    );
+  });
+
+  it('replaces only the lists it found, and can put them back', async () => {
+    const { container } = await render({ requirements: ['Licence'], tasks: ['Deliver'] });
+    await click(button(container, 'Parse from posting text'));
+    await click(button(container, 'Replace lists'));
+    await settle();
+    expect(save).toHaveBeenCalledExactlyOnceWith('job-1', { requirements: ['TypeScript', 'SQL'] }, { requirements: ['Licence'] });
+
+    const undo = show.mock.calls[0][1] as () => void;
+    await act(async () => undo());
+    await settle();
+    expect(save).toHaveBeenLastCalledWith('job-1', { requirements: ['Licence'] }, { requirements: ['TypeScript', 'SQL'] });
+  });
+
+  it('says when the posting has no such headings, and offers no parse without a posting', async () => {
+    const { container } = await render({ posting: 'We make things.' });
+    await click(button(container, 'Parse from posting text'));
+    expect(container.textContent).toContain('No requirements or tasks headings were found');
+    expect(save).not.toHaveBeenCalled();
+    const bare = await render({ posting: '  ' });
+    expect(bare.container.textContent).not.toContain('Parse from posting text');
+  });
+
+  it('adds, edits and removes one item, each against what the page showed', async () => {
+    const { container } = await render({ tasks: ['Deliver', 'Review'] });
+    await type(field(container, 'New task'), 'Ship');
+    await submit(field(container, 'New task').closest('form')!);
+    expect(save).toHaveBeenLastCalledWith('job-1', { tasks: ['Deliver', 'Review', 'Ship'] }, { tasks: ['Deliver', 'Review'] });
+    expect(field(container, 'New task').value).toBe('');
+
+    await click(button(container, 'Edit task 2'));
+    await type(container.querySelector('textarea')!, 'Review code');
+    await click(button(container, 'Save task'));
+    await settle();
+    expect(save).toHaveBeenLastCalledWith('job-1', { tasks: ['Deliver', 'Review code'] }, { tasks: ['Deliver', 'Review'] });
+
+    await click(button(container, 'Remove task 1'));
+    await settle();
+    expect(save).toHaveBeenLastCalledWith('job-1', { tasks: ['Review'] }, { tasks: ['Deliver', 'Review'] });
+    expect(show).toHaveBeenLastCalledWith('Removed a task.', expect.any(Function));
+  });
+
+  it('gives focus back to the item after an edit is cancelled or a line is removed', async () => {
+    const { container } = await render({ tasks: ['Deliver', 'Review'] });
+    await click(button(container, 'Edit task 2'));
+    expect(document.activeElement).toBe(container.querySelector('textarea'));
+    await click(button(container, 'Cancel'));
+    expect(document.activeElement).toBe(button(container, 'Edit task 2'));
+    await click(button(container, 'Remove task 1'));
+    await settle();
+    expect(document.activeElement).toBe(button(container, 'Edit task 1'));
+  });
+
+  it('refuses an edit or addition the cleaning would silently drop', async () => {
+    const { container } = await render({ tasks: ['Deliver', 'Review'] });
+    await type(field(container, 'New task'), 'deliver.');
+    await submit(field(container, 'New task').closest('form')!);
+    await click(button(container, 'Edit task 2'));
+    await type(container.querySelector('textarea')!, 'Deliver');
+    await click(button(container, 'Save task'));
+    expect(container.textContent).toContain('That task is already listed, or has no words in it.');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps what was typed when a save fails, and says why', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    save.mockRejectedValue(new Error('secret database detail'));
+    const { container } = await render({ tasks: ['Deliver'] });
+    await type(field(container, 'New task'), 'Ship');
+    await submit(field(container, 'New task').closest('form')!);
+    await settle();
+    expect(field(container, 'New task').value).toBe('Ship');
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe('That didn’t save. Check your connection and try again.');
+  });
+});
+
+describe('company and role', () => {
+  const meta = { website: 'https://www.acme.example/about', industry: 'Logistics' };
+
+  it('links the website and offers to add details when there are none', async () => {
+    const { container } = await open(createElement(JobCompany, { jobId: 'job-1', companyMeta: meta }));
+    expect(container.querySelector('a')!.textContent).toBe('acme.example');
+    const bare = await open(createElement(JobCompany, { jobId: 'job-1', companyMeta: {} }));
+    expect(button(bare.container, 'Add company info')).toBeTruthy();
+  });
+
+  it('never links an address that is not a web page', async () => {
+    const { container } = await open(createElement(JobCompany, { jobId: 'job-1', companyMeta: { website: 'javascript:alert(1)', industry: 'Logistics' } }));
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.textContent).toContain('Logistics');
+  });
+
+  it('saves against what the form was opened on, and stays open with the text when refused', async () => {
+    save.mockResolvedValue({ ok: false, message: 'These details changed somewhere else.' });
+    const view = await open(createElement(JobCompany, { jobId: 'job-1', companyMeta: meta }));
+    await click(button(view.container, 'Edit company info'));
+    const industry = view.container.querySelectorAll('input')[1];
+    await type(industry, 'Freight');
+    // A sync lands while the form is open: the save still says what the owner was looking at.
+    await view.rerender(createElement(JobCompany, { jobId: 'job-1', companyMeta: { ...meta, size: '10' } }));
+    await submit(view.container.querySelector('form')!);
+    await settle();
+    expect(save).toHaveBeenCalledExactlyOnceWith('job-1', { companyMeta: { ...meta, industry: 'Freight' } }, { companyMeta: meta });
+    expect(industry.value).toBe('Freight');
+    expect(view.container.querySelector('[role="alert"]')!.textContent).toBe('These details changed somewhere else.');
+  });
+});
+
+describe('the rest of the job page', () => {
+  it('reads the posting saved on the web, and the synced one when the web has none', () => {
+    expect(postingFor({ description: 'Web', contacts: [] }, 'Synced')).toBe('Web');
+    expect(postingFor({ description: '  ', contacts: [] }, 'Synced')).toBe('Synced');
+    expect(postingFor(null, 'Synced')).toBe('Synced');
+  });
+
+  it('keeps the editor closed until asked, without unmounting its fields', async () => {
+    const { container } = await open(createElement(JobFold, { name: 'details', title: 'Edit details', children: createElement('input') }));
+    const toggle = button(container, 'Edit details');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('input')!.closest('[hidden]')).not.toBeNull();
+    await click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('input')!.closest('[hidden]')).toBeNull();
+  });
+});

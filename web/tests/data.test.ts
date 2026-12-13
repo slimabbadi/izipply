@@ -23,6 +23,7 @@ import { parseJobReference } from '@/lib/job-reference';
 import type { JobReference } from '@/lib/job-reference';
 import { exportJobs, exportJson } from '@/lib/export';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
+import { syncMutation } from '@shared/sync-protocol';
 import { readFollowUpTemplates, importFollowUpTemplates, saveFollowUpTemplates, storedFollowUpTemplates } from '@/lib/template-store';
 import { DEFAULT_FOLLOW_UP_TEMPLATES } from '@/lib/templates';
 import { calendarDay } from '@shared/calendar-day';
@@ -59,7 +60,7 @@ describe('jobs', () => {
     });
     expect(cards.find((job) => job.id === otherId)).toMatchObject({ text: [], hasReplies: false, disputed: false });
     expect(queries).toHaveLength(1);
-    expect(queries[0]).not.toMatch(/"(excerpt|revision|url_key|posting_text)"/);
+    expect(queries[0]).not.toMatch(/"(excerpt|revision|url_key|posting_text|company_meta|requirements|tasks)"/);
   });
 
   it('does not add the same posting twice', async () => {
@@ -622,6 +623,65 @@ describe('job sync', () => {
     // An explicit empty value is the owner clearing it, which does clear.
     await upsert({ ...posting, id: 'with-posting', postingText: '', updatedAt: Date.now() + 180_000 });
     expect((await getJob(db, 'with-posting'))!.job.postingText).toBe('');
+  });
+
+  it('keeps posting details an older device does not send, cleans what one does, and takes a clear', async () => {
+    const details = { companyMeta: { industry: 'Logistics' }, requirements: ['Licence'], tasks: ['Deliver'] };
+    await upsert({ ...posting, id: 'detailed', ...details });
+    await upsert({ ...posting, id: 'detailed', notes: 'From an older extension', updatedAt: Date.now() + 60_000 });
+    expect((await getJob(db, 'detailed'))!.job).toMatchObject(details);
+    expect((await pullChanges(db, 0)).changes).toEqual([expect.objectContaining({ job: expect.objectContaining(details) })]);
+
+    await upsert({
+      ...posting, id: 'detailed', updatedAt: Date.now() + 120_000,
+      companyMeta: { website: 'javascript:alert(1)', description: '<b>one</b>\u0000\r\ntwo\ud800' },
+      requirements: ['  <script>alert(1)</script> ', '<script>alert(1)</script>', '\u0000', 'NUL\u0000 free'], tasks: [],
+    });
+    expect((await getJob(db, 'detailed'))!.job).toMatchObject({
+      // Markup is only ever text: React escapes it, so it is stored as written.
+      companyMeta: { description: '<b>one</b> two' }, requirements: ['<script>alert(1)</script>', 'NUL free'], tasks: [],
+    });
+  });
+
+  it('refuses a push whose details exceed the protocol limits', () => {
+    const push = (extra: object) => syncMutation.safeParse({ kind: 'upsert', job: { ...posting, id: 'x', ...extra } }).success;
+    expect(push({ requirements: ['ok'] })).toBe(true);
+    expect(push({ requirements: Array(41).fill('x') })).toBe(false);
+    expect(push({ tasks: ['x'.repeat(501)] })).toBe(false);
+    expect(push({ companyMeta: { description: 'x'.repeat(2001) } })).toBe(false);
+    expect(push({ companyMeta: { salary: 5 } })).toBe(false);
+  });
+
+  it('does not send details for a job that never had any, and never pushes them to a deleted job’s pull', async () => {
+    const id = await add('No details');
+    expect((await pullChanges(db, 0)).changes[0]).not.toHaveProperty('job.companyMeta');
+    expect((await getJob(db, id))!.job).toMatchObject({ companyMeta: {}, requirements: [], tasks: [] });
+    await upsert({ ...posting, id, requirements: ['Secret'], updatedAt: Date.now() + 60_000 });
+    await deleteJob(db, id);
+    expect((await pullChanges(db, 0)).changes).toEqual([{ kind: 'delete', id }]);
+  });
+
+  it('leaves details alone on a web edit that carries none, and cleans one that does', async () => {
+    const id = await add('Acme');
+    await db.update(schema.jobs).set({ requirements: ['Licence'] }).where(eq(schema.jobs.id, id));
+    await updateJob(db, id, jobInput.parse({ ...blank, company: 'Acme', title: 'Developer' }));
+    expect((await getJob(db, id))!.job.requirements).toEqual(['Licence']);
+    await updateJob(db, id, jobInput.parse({ ...blank, company: 'Acme', title: 'Developer', tasks: [' Ship\u0000 ', 'Ship'] }));
+    expect((await getJob(db, id))!.job).toMatchObject({ requirements: ['Licence'], tasks: ['Ship'] });
+  });
+
+  it('fills missing details from a backup of a known job without overwriting saved ones', async () => {
+    const id = await add('Acme');
+    await db.update(schema.jobs).set({ requirements: ['Saved here'] }).where(eq(schema.jobs.id, id));
+    const file = backupJobs.parse([{
+      id, company: 'Acme', title: 'Developer', status: 'applied', createdAt: 1, updatedAt: 1,
+      companyMeta: { industry: 'Logistics', website: 'javascript:x' }, requirements: ['From the file'], tasks: ['Deliver'],
+    }]);
+    expect(await importJobs(db, file)).toEqual({ added: 0, skipped: 1, filled: 1 });
+    expect((await getJob(db, id))!.job).toMatchObject({
+      companyMeta: { industry: 'Logistics' }, requirements: ['Saved here'], tasks: ['Deliver'],
+    });
+    expect(await importJobs(db, file)).toEqual({ added: 0, skipped: 1, filled: 0 });
   });
 
   it('keeps the saved posting text when an older device sends a new id for a known job', async () => {
@@ -1992,6 +2052,9 @@ describe('export completeness', () => {
   const VALID: Record<string, unknown> = {
     'jobs.url': 'https://sentinel.example/job',
     'jobs.url_key': 'sentinel.example/job',
+    'jobs.company_meta': { website: 'https://sentinel.example/' },
+    'jobs.requirements': ['Sentinel requirement'],
+    'jobs.tasks': ['Sentinel task'],
     'job_activities.kind': 'interview',
     'job_activities.time': '14:30',
     'job_references.contacts': [{ name: 'Sentinel Contact', role: 'Recruiter', email: 'sentinel@example.de' }],

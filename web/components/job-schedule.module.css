@@ -41,7 +41,7 @@
 
 /* The add and edit forms. Flex, so a hidden time of day gives its room to the notes. */
 .form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.formField { flex: 1 1 150px; max-width: 240px; }
+.formField { flex: 1 1 150px; }
 .timeField { flex: 0 1 130px; }
 .timeField:not([data-time]) { display: none; }
 .formActions { flex-basis: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }

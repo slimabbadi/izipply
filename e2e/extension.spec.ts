@@ -164,7 +164,10 @@ async function addJob(
   await drawer.getByLabel('Company').fill(job.company);
   await drawer.getByLabel('Role').fill(job.title);
   if (job.location) await drawer.getByLabel('Location').fill(job.location);
-  if (job.notes) await drawer.getByLabel('Notes').fill(job.notes);
+  if (job.notes) {
+    await drawer.getByRole('tab', { name: 'Notes & posting' }).click();
+    await drawer.getByRole('textbox', { name: 'Notes', exact: true }).fill(job.notes);
+  }
   await drawer.getByRole('button', { name: 'Add job' }).click();
   await expect(drawer).toBeHidden();
 }
@@ -791,7 +794,7 @@ test('the real toolbar popup opens the panel on the page and renders at 340px', 
   const popup = await openActionPopup(context, extensionId);
   try {
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
-      .toContain('Open panel');
+      .toContain('Open field panel');
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
       .toContain('apply.jobfill.test');
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
@@ -807,7 +810,7 @@ test('the real toolbar popup opens the panel on the page and renders at 340px', 
     expect(png.readUInt32BE(16)).toBe(340);
 
     // The popup asks the page's top frame to open the panel, then closes itself.
-    await popup.click('Open panel');
+    await popup.click('Open field panel');
     await expect.poll(() => findUi(cdp, { name: 'Close panel' })).toBeDefined();
     await expect.poll(() => uiText(cdp)).toContain('Email address');
     await expect.poll(() => popup.isOpen()).toBe(false);

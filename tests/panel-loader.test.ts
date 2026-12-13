@@ -27,6 +27,7 @@ const deps = {
   describe: () => [] as FieldRow[],
   fill: async () => ({ filled: 0, needsYou: 0 }) as FillReport,
   openDashboard: async () => {},
+  job: () => ({ company: '', title: '', location: '', url: '', urlKey: '', source: '' }),
 };
 
 afterEach(() => {

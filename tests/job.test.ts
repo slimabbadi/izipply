@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { detectAts, extractJob, looksLikeConfirmation, urlKey } from '../src/lib/job';
+import { detectAts, extractJob, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
+import { DETAIL_LIMITS } from '../src/lib/job-details';
+import { syncApplication } from '../src/lib/sync-protocol';
 import { WORKDAY_MATCHES } from '../src/lib/workday-hosts';
 import { createLinkedInMatcher, isLinkedInJobsPage, linkedInJobId, LINKEDIN_HOST } from '../src/lib/linkedin-match';
 
@@ -189,5 +191,153 @@ describe('matching a LinkedIn posting', () => {
     const saved = { ...job, status: 'saved' as const };
     const filled = { ...job, status: 'filled' as const, updatedAt: 1 };
     expect(createLinkedInMatcher([saved, filled])(posting)).toBeUndefined();
+  });
+});
+
+const ldScript = (data: unknown) =>
+  `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+const posting = (extra: object) => ldScript({ '@type': 'JobPosting', title: 'Backend Engineer', hiringOrganization: { name: 'Acme' }, ...extra });
+const ACME = 'https://careers.acme.example/jobs/1';
+
+describe('parsePostingSections', () => {
+  it('splits an English posting and stops at the benefits', () => {
+    const found = parsePostingSections([
+      'About the role', 'We build payments.',
+      'What you’ll do:', '• Design APIs', '• Review code', '• design apis.',
+      'What you bring', '- 5 years of TypeScript', '- SQL experience', 'Nice to have', '- Kafka',
+      'Benefits', '- Free lunch',
+      'Equal opportunity employer', 'Everyone is welcome.',
+    ].join('\n'));
+    expect(found).toEqual({
+      tasks: ['Design APIs', 'Review code'],
+      requirements: ['5 years of TypeScript', 'SQL experience', 'Kafka'],
+    });
+  });
+
+  it('reads German headings, unbulleted lists, inline bullets and wrapped lines', () => {
+    const found = parsePostingSections([
+      'Deine Aufgaben (m/w/d):', 'Schnittstellen entwickeln', 'Code Reviews',
+      'Dein Profil', '• Java • SQL',
+      '• Sehr gute', 'deutsche Sprachkenntnisse',
+      'Wir bieten dir', '• Obstkorb',
+    ].join('\r\n'));
+    expect(found).toEqual({
+      tasks: ['Schnittstellen entwickeln', 'Code Reviews'],
+      requirements: ['Java', 'SQL', 'Sehr gute deutsche Sprachkenntnisse'],
+    });
+  });
+
+  it.each(['Requirements / Qualifications', 'Skills & Experience', 'Anforderungen', 'Das bringst du mit', 'Who you are'])(
+    'knows "%s" as requirements', (heading) => {
+      expect(parsePostingSections(`${heading}\n- Kotlin`).requirements).toEqual(['Kotlin']);
+    });
+
+  it('takes an inline heading, and ends a list at prose or an unknown heading', () => {
+    expect(parsePostingSections('Requirements: a driving licence\nResponsibilities\n- Deliver\nApply before Friday.\n- Not a task')).toMatchObject({
+      requirements: ['a driving licence'], tasks: ['Deliver'],
+    });
+    expect(parsePostingSections('Tasks\n- Deliver\nFun facts:\n- We have a dog').tasks).toEqual(['Deliver']);
+  });
+
+  it('finds nothing in text without known headings', () => {
+    expect(parsePostingSections('We are hiring.\n- Come join us')).toEqual({ requirements: [], tasks: [] });
+  });
+
+  it('caps the count and length of items', () => {
+    const many = Array.from({ length: 100 }, (_, i) => `- Item ${i} ${'x'.repeat(900)}`).join('\n');
+    const { requirements } = parsePostingSections(`Requirements\n${many}`);
+    expect(requirements).toHaveLength(DETAIL_LIMITS.items);
+    expect(requirements[0]).toHaveLength(DETAIL_LIMITS.item);
+  });
+
+  it('reads terms only from explicit wording', () => {
+    expect(parsePostingSections('Full-time, hybrid working. Salary: €60,000 - €75,000.').companyMeta).toEqual({
+      workMode: 'Hybrid', employmentType: 'Full-time', salary: '€60,000 - €75,000',
+    });
+    expect(parsePostingSections('We run a hybrid cloud. This is not a remote position. Salary: 3 reviews a year.').companyMeta).toBeUndefined();
+  });
+});
+
+describe('extractJob posting details', () => {
+  it('reads company details, requirements and tasks from JSON-LD', () => {
+    const d = doc(posting({
+      hiringOrganization: {
+        name: 'Acme', sameAs: ['https://www.linkedin.com/company/acme', 'https://acme.example'], industry: 'Logistics',
+        numberOfEmployees: { '@type': 'QuantitativeValue', minValue: 51, maxValue: 200 }, description: '<p>We move <b>boxes</b>.</p>',
+      },
+      employmentType: ['FULL_TIME', 'CONTRACTOR'],
+      baseSalary: { currency: 'EUR', value: { minValue: 60000, maxValue: 75000, unitText: 'YEAR' } },
+      jobLocationType: 'TELECOMMUTE',
+      qualifications: '<ul><li>TypeScript</li><li><p>SQL</p></li></ul>',
+      skills: 'Kafka, Docker',
+      responsibilities: ['Ship features', 'Mentor others'],
+      description: '&lt;h3&gt;Your tasks&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Run on-call&lt;/li&gt;&lt;/ul&gt;',
+    }));
+    expect(extractJob(d, ACME)).toMatchObject({
+      companyMeta: {
+        website: 'https://acme.example/', industry: 'Logistics', size: '51–200', description: 'We move boxes.',
+        employmentType: 'Full-time, Contract', salary: 'EUR 60,000–75,000 per year', workMode: 'Remote',
+      },
+      requirements: ['TypeScript', 'SQL', 'Kafka', 'Docker'],
+      tasks: ['Ship features', 'Mentor others', 'Run on-call'],
+    });
+  });
+
+  it.each([
+    ['Greenhouse', 'job__description'],
+    ['Workday', 'x" data-automation-id="jobPostingDescription'],
+    ['LinkedIn', 'jobs-description__content'],
+    ['Ashby', '_descriptionText_abc'],
+  ])('reads the %s description from the page', (_, name) => {
+    const d = doc(`<meta name="description" content="Acme ships parcels.">
+      <div class="${name}"><h2>Responsibilities</h2><ul><li>Deliver</li></ul>
+      <p><strong>Requirements</strong></p><ul><li>Licence</li></ul></div>
+      <a href="https://acme.example">Company website</a>`);
+    expect(extractJob(d, 'https://boards.greenhouse.io/acme/jobs/1')).toMatchObject({
+      tasks: ['Deliver'], requirements: ['Licence'],
+      companyMeta: { description: 'Acme ships parcels.', website: 'https://acme.example/' },
+    });
+  });
+
+  it('never reads form labels or controls as requirements', () => {
+    const d = doc(`<main><h2>Your profile</h2><form><label>First name</label><select><option>Germany</option></select>
+      <button>Submit</button></form></main>`);
+    expect(extractJob(d, ACME)).not.toHaveProperty('requirements');
+  });
+
+  it('leaves every detail out when the page says nothing, so nothing already saved is cleared', () => {
+    const job = extractJob(doc('<h1>Developer</h1>'), ACME);
+    for (const key of ['companyMeta', 'requirements', 'tasks']) expect(job).not.toHaveProperty(key);
+  });
+
+  it.each([
+    ['broken JSON', '<script type="application/ld+json">{"@type": "JobPosting",</script>'],
+    ['wrong types everywhere', posting({
+      hiringOrganization: null, employmentType: 7, baseSalary: { value: { minValue: 'lots' } }, qualifications: 12,
+      responsibilities: { nested: { deep: true } }, skills: [null, [], {}], description: 42, jobLocationType: {},
+    })],
+  ])('survives %s', (_, html) => {
+    const job = extractJob(doc(`${html}<h1>Developer</h1>`), ACME);
+    expect(job.title).toBeTruthy();
+    for (const key of ['companyMeta', 'requirements', 'tasks']) expect(job).not.toHaveProperty(key);
+  });
+
+  it('keeps hostile markup inert and drops scripts, script addresses and characters Postgres refuses', () => {
+    const d = doc(posting({
+      hiringOrganization: { name: 'Acme', sameAs: 'javascript:alert(1)', url: 'data:text/html,x', industry: 'A\u0000B\ud800C' },
+      description: '<h3>Requirements</h3><ul><li><img src=x onerror="globalThis.pwned=1">Java<script>globalThis.pwned=2</script></li></ul>',
+      responsibilities: ['x'.repeat(5000)],
+    }));
+    const job = extractJob(d, ACME);
+    expect(job.requirements).toEqual(['Java']);
+    expect(job.tasks).toEqual(['x'.repeat(DETAIL_LIMITS.item)]);
+    expect(job.companyMeta).toEqual({ industry: 'ABC' });
+    expect(globalThis).not.toHaveProperty('pwned');
+    expect(syncApplication.safeParse({ ...job, id: 'a', status: 'saved', notes: '', createdAt: 1, updatedAt: 1, history: [] }).success).toBe(true);
+  });
+
+  it('does not take a work mode from a title that only contains the word', () => {
+    expect(extractJob(doc('<h1>Remote Sensing Engineer</h1>'), ACME)).not.toHaveProperty('companyMeta');
+    expect(extractJob(doc('<h1>Engineer (Hybrid)</h1>'), ACME).companyMeta).toEqual({ workMode: 'Hybrid' });
   });
 });

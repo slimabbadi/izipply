@@ -44,8 +44,8 @@ export type ExportedApplication = Application & {
 };
 
 /**
- * Every live job on the board with its notes, status history, posting text, contacts, schedule and
- * interview preparation. Deleted jobs, emails and everything the extension owns stay out.
+ * Every live job on the board with its notes, status history, posting text and details, contacts,
+ * schedule and interview preparation. Deleted jobs, emails and everything the extension owns stay out.
  */
 export function exportJobs(db: Db): Promise<ExportedApplication[]> {
   return db.transaction(async (tx) => {
@@ -60,6 +60,9 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
       status: jobs.status,
       notes: jobs.notes,
       postingText: jobs.postingText,
+      companyMeta: jobs.companyMeta,
+      requirements: jobs.requirements,
+      tasks: jobs.tasks,
       appliedAt: jobs.appliedAt,
       createdAt: jobs.createdAt,
       updatedAt: jobs.updatedAt,
@@ -94,9 +97,12 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
     const byJobReference = new Map(references.filter(hasJobReference).map((row) => [row.jobId, row]));
     const byJobActivities = Map.groupBy(activities, (activity) => activity.jobId);
     const byJobPrepNotes = Map.groupBy(prepNotes, (note) => note.jobId);
-    return rows.map(({ appliedAt, createdAt, updatedAt, postingText, ...job }) => ({
+    return rows.map(({ appliedAt, createdAt, updatedAt, postingText, companyMeta, requirements, tasks, ...job }) => ({
       ...job,
       ...(postingText !== null && { postingText }),
+      ...(companyMeta !== null && { companyMeta }),
+      ...(requirements !== null && { requirements }),
+      ...(tasks !== null && { tasks }),
       ...(appliedAt && { appliedAt: appliedAt.getTime() }),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),

@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { sendToExtension } from './messaging';
+import { withCleanDetails } from './job-details';
 import type { Application, JobInfo, Profile, Resume, SavedAnswer, Settings, Status } from './types';
 import { DEFAULT_SETTINGS, STATUSES } from './types';
 import type { SyncMutation } from './sync-protocol';
@@ -14,6 +15,8 @@ export interface Shape {
   resume: Resume | null;
   /** Anschreiben: German applications often require one as a separate upload */
   coverLetter: Resume | null;
+  /** Plain text of the resume, for the local ATS fit. Never synced; backups include it. */
+  resumeText: string;
   answers: SavedAnswer[];
   applications: Application[];
   settings: Settings;
@@ -23,6 +26,7 @@ const DEFAULTS: Shape = {
   profile: {},
   resume: null,
   coverLetter: null,
+  resumeText: '',
   answers: [],
   applications: [],
   settings: DEFAULT_SETTINGS,
@@ -41,6 +45,7 @@ async function get<K extends keyof Shape>(key: K): Promise<Shape[K]> {
   const result = await browser.storage.local.get(key);
   const value = result[key] as Shape[K] | undefined;
   if (key === 'profile') return cleanProfile(value) as Shape[K];
+  if (key === 'resumeText') return (typeof value === 'string' ? value : '') as Shape[K];
   if (key === 'settings') return { ...DEFAULT_SETTINGS, ...(value as Settings | undefined) } as Shape[K];
   return value ?? structuredClone(DEFAULTS[key]);
 }
@@ -65,6 +70,8 @@ export const getResume = () => get('resume');
 export const saveResume = (r: Resume | null) => set('resume', r);
 export const getCoverLetter = () => get('coverLetter');
 export const saveCoverLetter = (r: Resume | null) => set('coverLetter', r);
+export const getResumeText = () => get('resumeText');
+export const saveResumeText = (text: string) => set('resumeText', text);
 export const getAnswers = () => get('answers');
 /** Background only: pages change answers with `editAnswer`, so the write queue can merge them. */
 export const saveAnswers = (a: SavedAnswer[]) => set('answers', a);
@@ -82,22 +89,28 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
 }
 
 export async function getAll(): Promise<Shape> {
-  const [profile, resume, coverLetter, answers, applications, settings] = await Promise.all([
+  const [profile, resume, coverLetter, resumeText, answers, applications, settings] = await Promise.all([
     getProfile(),
     getResume(),
     getCoverLetter(),
+    getResumeText(),
     getAnswers(),
     getApplications(),
     getSettings(),
   ]);
-  return { profile, resume, coverLetter, answers, applications, settings };
+  return { profile, resume, coverLetter, resumeText, answers, applications, settings };
 }
 
 /**
  * A backup as read from a file. The background checks its job list before restoring anything, and lays its
  * settings over the current ones without changing when the last backup was made.
  */
-export type Backup = Omit<Shape, 'applications' | 'settings'> & { applications: unknown; settings: unknown };
+export type Backup = Omit<Shape, 'applications' | 'settings' | 'resumeText'> & {
+  applications: unknown;
+  settings: unknown;
+  /** Absent in older backups, which then leave the stored text as it is. */
+  resumeText?: string;
+};
 
 export async function replaceAll(data: Backup): Promise<void> {
   const result = await sendToExtension<{ ok: boolean; error?: string } | undefined>({ type: 'restore-backup', data });
@@ -181,6 +194,10 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
         company: existing.company || edit.job.company,
         title: existing.title || edit.job.title,
         location: existing.location || edit.job.location,
+        // Details already on the job stay; a page seen later only fills the ones it never had.
+        ...(!existing.companyMeta && edit.job.companyMeta && { companyMeta: edit.job.companyMeta }),
+        ...(!existing.requirements && edit.job.requirements && { requirements: edit.job.requirements }),
+        ...(!existing.tasks && edit.job.tasks && { tasks: edit.job.tasks }),
         status: forward ? edit.status : existing.status,
         history: forward ? [...existing.history, { status: edit.status, at: now }] : existing.history,
         appliedAt: forward && edit.status === 'applied' ? now : existing.appliedAt,
@@ -196,6 +213,8 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
   } else {
     return { apps };
   }
+  // Stored and pushed within the protocol's limits, whichever page the edit came from.
+  job = withCleanDetails(job);
   return {
     apps: existing ? apps.map((item) => item.id === existing.id ? job : item) : [job, ...apps],
     job,

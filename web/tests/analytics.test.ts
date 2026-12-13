@@ -1,6 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { ATS_HOSTS } from '@shared/job';
 import { addJob, deleteJob, getJob, setStatus } from '@/lib/jobs';
-import { analytics, defaultRange, rangeLabel, resolveRange, weekLabel, weekStarts } from '@/lib/analytics';
+import {
+  analytics, defaultRange, OTHER_SOURCE, rangeLabel, rangePresets, resolveRange, weekDays, weekLabel, weekStarts,
+} from '@/lib/analytics';
 import * as schema from '@/lib/db/schema';
 import { testDatabase } from './fixtures/database';
 
@@ -10,6 +14,13 @@ const db = testDatabase(queries);
 const blank = { company: '', title: '', location: '', url: '', notes: '', appliedAt: null };
 const add = async (company: string, appliedAt: Date | null, status: 'applied' | 'saved' = appliedAt ? 'applied' : 'saved') =>
   (await addJob(db, { ...blank, company, appliedAt }, status)).id;
+/** An application sent on 2 Dec with the source exactly as sync or the web form stores it. */
+const addFrom = async (source: string, company: string, appliedAt = new Date('2026-12-02T09:00:00Z')) => {
+  const id = await add(company, appliedAt);
+  await db.update(schema.jobs).set({ source }).where(eq(schema.jobs.id, id));
+  return id;
+};
+const december = { from: '2026-12-01', to: '2026-12-31' };
 
 describe('analytics range', () => {
   const now = new Date('2026-12-13T10:00:00Z');
@@ -31,6 +42,23 @@ describe('analytics range', () => {
     ['the dates reversed', '2026-12-10', '2026-12-01'],
   ])('falls back to the default for %s', (_, from, to) => {
     expect(resolveRange(from, to, now)).toEqual({ from: '2026-09-21', to: '2026-12-13' });
+  });
+
+  it('offers quick ranges of whole weeks ending today, none long enough to be shortened', () => {
+    expect(rangePresets(now)).toEqual([
+      { label: '4 weeks', from: '2026-11-16', to: '2026-12-13' },
+      { label: '12 weeks', ...defaultRange(now) },
+      { label: '6 months', from: '2026-06-15', to: '2026-12-13' },
+      { label: '1 year', from: '2025-12-15', to: '2026-12-13' },
+    ]);
+    for (const { from, to } of rangePresets(now)) expect(resolveRange(from, to, now)).toEqual({ from, to });
+  });
+
+  it('cuts an edge week to the days inside the range', () => {
+    const range = { from: '2026-12-02', to: '2026-12-16' };
+    expect(weekDays('2026-11-30', range)).toEqual({ from: '2026-12-02', to: '2026-12-06' });
+    expect(weekDays('2026-12-07', range)).toEqual({ from: '2026-12-07', to: '2026-12-13' });
+    expect(weekDays('2026-12-14', range)).toEqual({ from: '2026-12-14', to: '2026-12-16' });
   });
 
   it('draws every week between the first and last, including empty ones', () => {
@@ -61,8 +89,8 @@ describe('analytics data', () => {
     const result = await analytics(db, { from: '2026-12-07', to: '2026-12-20' });
 
     expect(result.weeks).toEqual([
-      { week: '2026-12-07', count: 1 },
-      { week: '2026-12-14', count: 1 },
+      { week: '2026-12-07', count: 1, heard: 0, interviewing: 0 },
+      { week: '2026-12-14', count: 1, heard: 0, interviewing: 0 },
     ]);
     expect(result.sent).toBe(2);
   });
@@ -74,7 +102,7 @@ describe('analytics data', () => {
 
     const result = await analytics(db, { from: '2026-10-19', to: '2026-11-01' });
 
-    expect(result.weeks).toEqual([
+    expect(result.weeks).toMatchObject([
       { week: '2026-10-19', count: 1 },
       { week: '2026-10-26', count: 1 },
     ]);
@@ -106,6 +134,107 @@ describe('analytics data', () => {
     const result = await analytics(db, { from: '2026-12-01', to: '2026-12-31' });
 
     expect(result).toMatchObject({ sent: 3, heard: 2, interviewing: 2, offers: 1 });
+    // Where the same three stand now, not how far they ever got.
+    expect(result.outcomes).toEqual({ waiting: 1, interviewing: 0, offer: 1, rejected: 1, withdrawn: 0 });
+    expect(result.summary).toEqual({ responseRate: 2 / 3, interviewRate: 2 / 3, active: 1, perWeek: 3 / result.weeks.length });
+  });
+
+  it('puts each week\'s replies with the applications sent that week', async () => {
+    const early = await add('Early', new Date('2026-12-01T09:00:00Z'));
+    // The reply arrives two weeks later and still belongs to the week the application went out.
+    await setStatus(db, early, 'interviewing', new Date('2026-12-16T09:00:00Z'));
+    const turnedDown = await add('Turned down', new Date('2026-12-02T09:00:00Z'));
+    await setStatus(db, turnedDown, 'rejected', new Date('2026-12-03T09:00:00Z'));
+    await add('Silent', new Date('2026-12-09T09:00:00Z'));
+
+    const result = await analytics(db, { from: '2026-11-30', to: '2026-12-20' });
+
+    expect(result.weeks).toEqual([
+      { week: '2026-11-30', count: 2, heard: 2, interviewing: 1 },
+      { week: '2026-12-07', count: 1, heard: 0, interviewing: 0 },
+      { week: '2026-12-14', count: 0, heard: 0, interviewing: 0 },
+    ]);
+    expect(result.summary.perWeek).toBe(1);
+  });
+
+  it('splits current standing so that the parts add up to what was sent', async () => {
+    const stands = ['applied', 'applied', 'interviewing', 'offer', 'rejected', 'withdrawn'] as const;
+    for (const [index, status] of stands.entries()) {
+      const id = await add(`Job ${index}`, new Date('2026-12-02T09:00:00Z'));
+      if (status !== 'applied') await setStatus(db, id, status, new Date('2026-12-04T09:00:00Z'));
+    }
+
+    const result = await analytics(db, december);
+
+    expect(result.outcomes).toEqual({ waiting: 2, interviewing: 1, offer: 1, rejected: 1, withdrawn: 1 });
+    expect(Object.values(result.outcomes).reduce((sum, count) => sum + count, 0)).toBe(result.sent);
+    expect(result.summary.active).toBe(3);
+  });
+
+  it('groups sources by job board or ATS, from a stored name or a hostname', async () => {
+    const offered = await addFrom('Greenhouse', 'Extension Greenhouse');
+    await setStatus(db, offered, 'offer', new Date('2026-12-05T09:00:00Z'));
+    await addFrom('boards.greenhouse.io', 'Web Greenhouse');
+    await addFrom('job-boards.eu.greenhouse.io', 'EU Greenhouse');
+    await addFrom('LinkedIn', 'Extension LinkedIn');
+    const rejected = await addFrom('de.linkedin.com', 'Web LinkedIn');
+    await setStatus(db, rejected, 'rejected', new Date('2026-12-05T09:00:00Z'));
+    await addFrom('jobs.lever.co', 'Web Lever');
+    await addFrom('careers.acme.example', 'Company page');
+    await addFrom('', 'By hand');
+    // A lookalike domain is not the job board.
+    await addFrom('notlever.co', 'Lookalike');
+    const deleted = await addFrom('Lever', 'Deleted Lever');
+    await deleteJob(db, deleted);
+    await addFrom('Lever', 'Out of range', new Date('2026-11-02T09:00:00Z'));
+
+    const result = await analytics(db, december);
+
+    expect(result.sources).toEqual([
+      { source: OTHER_SOURCE, sent: 3, heard: 0, interviewing: 0 },
+      { source: 'Greenhouse', sent: 3, heard: 1, interviewing: 1 },
+      { source: 'LinkedIn', sent: 2, heard: 1, interviewing: 0 },
+      { source: 'Lever', sent: 1, heard: 0, interviewing: 0 },
+    ].sort((a, b) => b.sent - a.sent || a.source.localeCompare(b.source)));
+  });
+
+  it('keeps every job board and ATS the extension can name as its own source', async () => {
+    for (const [index, { name }] of ATS_HOSTS.entries()) await addFrom(name, `Company ${index}`);
+
+    const result = await analytics(db, december);
+
+    expect(result.sources.map((source) => source.source).sort()).toEqual(ATS_HOSTS.map(({ name }) => name).sort());
+  });
+
+  it('measures local calendar days to the first confirmed response', async () => {
+    const reply = async (company: string, sent: string, ...events: [status: 'interviewing' | 'offer' | 'rejected', at: string][]) => {
+      const id = await add(company, new Date(sent));
+      for (const [status, at] of events) await setStatus(db, id, status, new Date(at));
+      return id;
+    };
+    // 23:30 to 00:30 in Berlin is one calendar day, though only an hour passed.
+    await reply('Overnight', '2026-12-01T22:30:00Z', ['rejected', '2026-12-01T23:30:00Z']);
+    // The first response counts, not the later offer.
+    await reply('Two stages', '2026-12-02T09:00:00Z', ['interviewing', '2026-12-05T09:00:00Z'], ['offer', '2026-12-20T09:00:00Z']);
+    await reply('Slow', '2026-12-02T09:00:00Z', ['rejected', '2026-12-12T09:00:00Z']);
+    // Dated before the application: no wait can be read from it.
+    await reply('Backdated', '2026-12-10T09:00:00Z', ['interviewing', '2026-12-04T09:00:00Z']);
+    await add('Silent', new Date('2026-12-03T09:00:00Z'));
+    const deleted = await reply('Deleted', '2026-12-02T09:00:00Z', ['rejected', '2026-12-30T09:00:00Z']);
+    await deleteJob(db, deleted);
+
+    const result = await analytics(db, december);
+
+    expect(result.firstResponse).toEqual({ count: 3, medianDays: 3, averageDays: 14 / 3 });
+  });
+
+  it('takes the middle of an even number of waits', async () => {
+    for (const [index, at] of ['2026-12-04T09:00:00Z', '2026-12-09T09:00:00Z'].entries()) {
+      const id = await add(`Job ${index}`, new Date('2026-12-02T09:00:00Z'));
+      await setStatus(db, id, 'rejected', new Date(at));
+    }
+
+    expect((await analytics(db, december)).firstResponse).toEqual({ count: 2, medianDays: 4.5, averageDays: 4.5 });
   });
 
   it('drops a job moved back to unsent, as Today does', async () => {
@@ -119,27 +248,37 @@ describe('analytics data', () => {
   it('answers an empty range with zero weeks and no conversions', async () => {
     const result = await analytics(db, { from: '2026-12-07', to: '2026-12-20' });
     expect(result).toEqual({
-      weeks: [{ week: '2026-12-07', count: 0 }, { week: '2026-12-14', count: 0 }],
+      weeks: [
+        { week: '2026-12-07', count: 0, heard: 0, interviewing: 0 },
+        { week: '2026-12-14', count: 0, heard: 0, interviewing: 0 },
+      ],
       sent: 0, heard: 0, interviewing: 0, offers: 0,
+      outcomes: { waiting: 0, interviewing: 0, offer: 0, rejected: 0, withdrawn: 0 },
+      sources: [],
+      firstResponse: { count: 0, medianDays: null, averageDays: null },
+      summary: { responseRate: 0, interviewRate: 0, active: 0, perWeek: 0 },
     });
   });
 
-  it('reads the page in two aggregate queries without job prose or email columns', async () => {
+  it('reads the page in one aggregate query without job prose or email columns', async () => {
     const id = await add('Acme', new Date('2026-12-08T09:00:00Z'));
     await setStatus(db, id, 'interviewing', new Date('2026-12-09T09:00:00Z'));
     queries.length = 0;
 
     await analytics(db, { from: '2026-12-07', to: '2026-12-13' });
 
-    expect(queries).toHaveLength(2);
-    expect(queries.join('\n')).not.toMatch(/"(notes|url|location|excerpt|subject|revision|company|title)"/);
-    expect(queries[0]).toMatch(/^select .*count\(\*\)/i);
-    expect(queries[1]).toMatch(/^select .*count\(\*\)/i);
+    expect(queries).toHaveLength(1);
+    const [query] = queries;
+    expect(query).not.toMatch(/"(notes|url|url_key|location|excerpt|subject|revision|company|title|posting_text)"/);
+    // Stored sources are named once per distinct value, in SQL, and only the name is selected.
+    // Naming every row instead took 1.6s on 20k seeded Postgres.
+    expect(query).toMatch(/^select to_char\(.*?, "source_name", count\(\*\)::int/s);
+    expect(query).toMatch(/then \$\d+::text\s+else \$\d+::text end as "source_name" from "jobs" where .*? group by "jobs"\."source"\) "named"/s);
+    expect(query).toMatch(/group by grouping sets \(\(1\), \(2\), \(\)\)$/);
     // Conversions come from one grouped pass over the status history joined to the cohort,
     // not an EXISTS probe per job per conversion (13x slower on 20k seeded Postgres).
-    const totals = queries.find((query) => query.includes('status_events'))!;
-    expect(totals).toMatch(/left join \(select "job_id", bool_or\("status" in \(\$\d+(, \$\d+)*\)\) as "heard"/);
-    expect(totals).toMatch(/group by "status_events"\."job_id"/);
-    expect(totals).not.toMatch(/exists \(/i);
+    expect(query).toMatch(/left join \(select "job_id", bool_or\("status_events"\."status" in \(\$\d+(, \$\d+)*\)\) as "heard"/);
+    expect(query).toMatch(/group by "status_events"\."job_id"/);
+    expect(query).not.toMatch(/exists \(/i);
   });
 });

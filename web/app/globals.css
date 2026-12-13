@@ -220,13 +220,12 @@ option { background: var(--bg-raised); color: var(--text); }
 .job-head p { color: var(--text-2); }
 .job-head .job-wait { margin-top: 6px; font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .job-head .job-wait[data-quiet] { color: var(--attention); }
-.picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -16px; }
+.picker { display: flex; flex-wrap: wrap; gap: 6px; }
 .picker button { font: inherit; font-size: 13px; font-weight: 500; height: 30px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 8px; border-radius: 99px; border: 1px solid var(--line-strong); background: none; color: var(--text-2); cursor: pointer; transition: background-color 120ms, border-color 120ms, color 120ms; }
 .picker button::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--s); opacity: 0.55; }
 .picker button:hover { background: var(--bg-hover); color: var(--text); }
 .picker button[aria-pressed='true'] { color: var(--text); border-color: color-mix(in srgb, var(--s) 55%, transparent); background: color-mix(in srgb, var(--s) 14%, transparent); }
 .picker button[aria-pressed='true']::before { opacity: 1; }
-.job { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
 .panel { padding: 18px 20px 20px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); gap: 16px; }
 .panel-title { font-size: 13px; font-weight: 600; color: var(--text-2); }
 .panel-foot { padding-top: 14px; margin: 4px -20px -6px; padding-inline: 12px; border-top: 1px solid var(--line); }
@@ -274,7 +273,6 @@ option { background: var(--bg-raised); color: var(--text); }
 
 @media (max-width: 1100px) {
   .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .job { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 760px) {
@@ -308,7 +306,6 @@ option { background: var(--bg-raised); color: var(--text); }
   .board > section > h2 { display: none; }
   .toast-area { left: 0; bottom: 88px; }
   .job-form { grid-template-columns: minmax(0, 1fr); }
-  .picker { margin-top: -12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .add-job[aria-current] { background: var(--bg-active); border-color: var(--line-focus); }
