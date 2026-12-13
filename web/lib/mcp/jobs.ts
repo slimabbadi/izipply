@@ -1,6 +1,6 @@
-import { and, desc, eq, ilike, isNull, ne, or, sql } from 'drizzle-orm';
-import { urlKey } from '@shared/job';
-import { norm } from '@shared/text';
+import { and, desc, eq, ilike, isNull, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { cleanTitle, urlKey } from '@shared/job';
+import { norm, similarity } from '@shared/text';
 import type { Status } from '@shared/types';
 import type { Db } from '../db';
 import { jobs, statusEvents } from '../db/schema';
@@ -13,6 +13,12 @@ export const MAX_SEARCH_LIMIT = 50;
 /** Status events kept per job. A job with more than this has a story longer than the tool needs. */
 const MAX_HISTORY = 100;
 const MAX_DUPLICATES = 5;
+/** Jobs at one company read to find the few whose role is close. */
+const MAX_COMPANY_MATCHES = 50;
+/** "Senior Developer" and "Developer" are close; "Frontend Developer" and "Backend Developer" are not. */
+const SIMILAR_TITLE = 0.5;
+/** Legal forms and filler at the end of a name: "Pixida Group" is "Pixida". */
+const COMPANY_SUFFIXES = '( (gmbh|mbh|ag|se|kg|kgaa|ug|co|ev|inc|ltd|llc|corp|group|gruppe|holding|technologies))+$';
 
 export interface JobSummary {
   id: string;
@@ -156,27 +162,39 @@ interface DuplicateSubject {
   exceptId?: string;
 }
 
+/** A company name without case, punctuation, umlaut spelling or legal form, computed by Postgres for both sides. */
+const companyKey = (name: SQLWrapper | string) => sql`regexp_replace(btrim(regexp_replace(
+  replace(replace(replace(replace(lower(${name}), 'ä', 'ae'), 'ö', 'oe'), 'ü', 'ue'), 'ß', 'ss'),
+  '[^[:alnum:]]+', ' ', 'g')), ${COMPANY_SUFFIXES}, '')`;
+
+/** Too little to tell two postings apart, or roles worded nearly alike. */
+function mayBeSame(subject: DuplicateSubject, row: { urlKey: string; title: string }): boolean {
+  const [one, other] = [subject.title.trim(), row.title.trim()];
+  if (!subject.urlKey || !row.urlKey || !one || !other) return true;
+  return similarity(cleanTitle(one), cleanTitle(other)) >= SIMILAR_TITLE;
+}
+
 /**
- * The same posting by link, or the same company and role. The app itself treats either as one job,
- * so this is a warning rather than a way to add a second row.
+ * The same posting by link, or the same company and role: the app itself treats either as one job.
+ * Also the same company under another spelling when the roles can't rule it out, as a hint only.
  */
 async function duplicateCandidates(db: Db, subject: DuplicateSubject): Promise<ValidationDuplicate[]> {
   const company = subject.company.trim();
   const title = subject.title.trim();
-  const filters = [];
-  if (subject.urlKey) filters.push(eq(jobs.urlKey, subject.urlKey));
+  const exact = [];
+  if (subject.urlKey) exact.push(eq(jobs.urlKey, subject.urlKey));
   if (company && title) {
-    filters.push(
+    exact.push(
       and(
         sql`lower(btrim(${jobs.company})) = ${company.toLowerCase()}`,
         sql`lower(btrim(${jobs.title})) = ${title.toLowerCase()}`,
       ),
     );
   }
-  if (!filters.length) return [];
+  const sameCompany = norm(company) ? sql`${companyKey(jobs.company)} = ${companyKey(company)}` : undefined;
+  if (!exact.length && !sameCompany) return [];
 
-  // Every row this query can return matches by link or by company and role, so the read stops at
-  // the number the caller can use instead of gathering a wider page to filter.
+  // Exact matches come first, so a busy employer's other roles can't push them out of the page.
   const rows = await db
     .select({ id: jobs.id, company: jobs.company, title: jobs.title, urlKey: jobs.urlKey })
     .from(jobs)
@@ -184,23 +202,24 @@ async function duplicateCandidates(db: Db, subject: DuplicateSubject): Promise<V
       and(
         isNull(jobs.deletedAt),
         subject.exceptId ? ne(jobs.id, subject.exceptId) : undefined,
-        or(...filters),
+        or(...exact, sameCompany),
       ),
     )
-    .limit(MAX_DUPLICATES);
+    .orderBy(...(exact.length ? [sql`coalesce(${or(...exact)}, false) desc`] : []), desc(jobs.updatedAt), jobs.id)
+    .limit(MAX_COMPANY_MATCHES);
 
   return rows.flatMap((row) => {
     const link = !!subject.urlKey && row.urlKey === subject.urlKey;
     const identity =
       !!company && !!title && norm(row.company) === norm(company) && norm(row.title) === norm(title);
-    if (!link && !identity) return [];
+    if (!link && !identity && !(sameCompany && mayBeSame(subject, row))) return [];
     return [{
       id: row.id,
       company: row.company,
       title: row.title,
-      matches: link ? ('link' as const) : ('company and role' as const),
+      matches: link ? ('link' as const) : identity ? ('company and role' as const) : ('company' as const),
     }];
-  });
+  }).slice(0, MAX_DUPLICATES);
 }
 
 export interface JobPatch {
@@ -292,15 +311,17 @@ export function softDeleteJob(db: Db, id: string, expectedRevision: number): Pro
 }
 
 /** Duplicate check before asking the owner, so a no-op add is never confirmed. */
-export function addDuplicates(
+export async function addDuplicates(
   db: Db,
   input: Pick<JobInput, 'company' | 'title' | 'url'>,
 ): Promise<ValidationDuplicate[]> {
-  return duplicateCandidates(db, {
+  const found = await duplicateCandidates(db, {
     urlKey: input.url ? urlKey(input.url) : '',
     company: input.company,
     title: input.title,
   });
+  // These refuse the add, so another role at the same company must not be among them.
+  return found.filter((job) => job.matches !== 'company');
 }
 
 /** Adds through the app's own path, which checks for a twin again under the write lock. */

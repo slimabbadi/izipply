@@ -85,8 +85,8 @@ Google account and document recovery. Add app-enforced revocation if the single-
 
 Authorization is concentrated in shared helpers and manual per-action calls. There is no automated
 matrix proving every page, action, route, and SSE endpoint rejects strangers, nor tests for
-cross-user access in a future multi-user deployment. Device tokens have no application-level expiry
-or per-token scope; revocation is immediate database deletion.
+cross-user access in a future multi-user deployment. Device tokens have no application-level expiry;
+each is scoped to sync or MCP, and revocation is immediate database deletion.
 
 **Fix**
 

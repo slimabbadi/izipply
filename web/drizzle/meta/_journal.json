@@ -134,6 +134,13 @@
       "when": 1797192053741,
       "tag": "0018_tired_power_man",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797198275697,
+      "tag": "0019_device_token_scope",
+      "breakpoints": true
     }
   ]
 }

@@ -1186,6 +1186,47 @@ describe('syncing Gmail', () => {
     expect(emails.map((email) => email.id).sort()).toEqual(['kake-nov', 'kake-sep']);
   });
 
+  it.each(['rejected', 'interview', 'offer'] as const)(
+    'dates a single found %s email after the application, so the history ends where the job stands',
+    async (kind) => {
+      const receivedAt = new Date('2026-09-05T09:00:00Z');
+      await db.insert(schema.emails).values({
+        id: 'only', from: 'jobs@tieco.example', subject: 'Re', excerpt: '', receivedAt, kind, phrase: '', company: 'Tieco', state: 'found',
+      });
+
+      const jobId = await addFound(db, ['only'], 'Tieco', 'Developer');
+      const { job, events } = (await getJob(db, jobId!))!;
+      const applied = events.find((event) => event.status === 'applied')!;
+      const response = events.find((event) => event.status === job.status)!;
+      expect(job.appliedAt).toEqual(receivedAt);
+      expect(applied.at).toEqual(receivedAt);
+      expect(response.at.getTime()).toBeGreaterThan(applied.at.getTime());
+    },
+  );
+
+  it.each(['received', 'rejected'] as const)(
+    'starts a saved job’s application on the first found email’s day when the latest is %s',
+    async (kind) => {
+      const first = new Date('2026-09-05T09:00:00Z');
+      const last = new Date('2026-09-20T09:00:00Z');
+      const saved = (await addJob(db, { ...blank, company: 'Tieco', title: 'Developer' }, 'saved', new Date('2026-09-01T09:00:00Z'))).id;
+      const base = { from: 'jobs@tieco.example', excerpt: '', phrase: '', company: 'Tieco', role: 'Developer', state: 'found' as const };
+      await db.insert(schema.emails).values([
+        { ...base, id: 'a', subject: 'Thanks', kind: 'received', receivedAt: first },
+        { ...base, id: 'b', subject: 'Again', kind, receivedAt: last },
+      ]);
+
+      expect(await addFound(db, ['a', 'b'], 'Tieco', 'Developer')).toBe(saved);
+      const { job, events } = (await getJob(db, saved))!;
+      expect(job.appliedAt).toEqual(first);
+      expect(job.status).toBe(kind === 'received' ? 'applied' : 'rejected');
+      expect(events).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'applied', at: first })]));
+      if (kind === 'rejected') {
+        expect(events).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'rejected', at: last })]));
+      }
+    },
+  );
+
   it('lets the same email decide a found card when two arrive at once', async () => {
     const receivedAt = new Date('2026-11-10T09:00:00Z');
     const base = { from: 'jobs@tieco.example', excerpt: '', receivedAt, phrase: '', company: 'Tieco', role: '' };
@@ -1275,6 +1316,41 @@ describe('guessing the company an application email is about', () => {
     [mail('Ann <ann@initech.de>', 'AW: Bewerbung auf die Stellenanzeige "Developer"'), 'Initech'],
   ])('%o', (email, company) => {
     expect(guessCompany(email)).toBe(company);
+  });
+
+  it.each([
+    [mail('Jobs <noreply@greenhouse-mail.io>', 'Your application was sent to -> indeed'), ''],
+    [mail('-> stepstone <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('-> Initech Team <noreply@greenhouse-mail.io>', 'Thanks'), 'Initech'],
+    [mail('Jobs <no-reply@mail.recruitee-mail.com>', 'Thanks'), ''],
+    [mail('Jobs <no-reply@recruitee-mailbox.com>', 'Thanks'), ''],
+    [mail('Recruitee-mailbox Team <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('Personio Recruiting <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('Workday Careers <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('Greenhouse Hiring <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('Lever Team <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('Ashby Team <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('SmartRecruiters Jobs <noreply@greenhouse-mail.io>', 'Thanks'), ''],
+    [mail('Jobs <noreply@greenhouse-mail.io>', 'Deine Bewerbung: wir werden uns bei Dir melden'), ''],
+    [mail('Jobs <noreply@greenhouse-mail.io>', 'Deine Bewerbung bei Dir'), ''],
+    [mail('Jobs <noreply@greenhouse-mail.io>', 'Deine Bewerbung bei Coopers Group AG erhalten'), 'Coopers Group AG'],
+    [mail('Deine Bewerbung mgm technology partners gmbh <noreply@greenhouse-mail.io>', 'Thanks'), 'mgm technology partners gmbh'],
+    [mail('Jobs <noreply@greenhouse-mail.io>', 'Your application to Hawk has been received'), 'Hawk'],
+    [mail('Jobs <noreply@greenhouse-mail.io>', 'Thank you for applying to Initech Labs!'), 'Initech Labs'],
+    // A company whose legal name carries a board's name is still an employer.
+    [mail('Personio SE <jobs@ats.example>', 'Thanks'), 'Personio SE'],
+  ])('cleans junk out of %o', (email, company) => {
+    expect(guessCompany(email)).toBe(company);
+  });
+
+  it.each([
+    ['Your application for Software Engineer job was submitted successfully', 'Software Engineer'],
+    ['Your application for the Founding Full‑Stack Engineer and will get back to you within a few days', 'Founding Full-Stack Engineer'],
+    ['Your application for Hawk has been received', ''],
+    ['Your application for Product Engineer and your interest in our services', 'Product Engineer'],
+    ['Ihre Bewerbung als Product Engineer', 'Product Engineer'],
+  ])('keeps confirmation prose out of the role: %s', (subject, role) => {
+    expect(guessRole(mail('x@initech.example', subject))).toBe(role);
   });
 
   it('reads the role, and not the company, from the subject', () => {

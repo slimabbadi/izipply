@@ -23,7 +23,7 @@ const VERSION = '0.1.0';
 const DEFAULT_CONFIRM_TIMEOUT_MS = 5 * 60_000;
 
 const instructions = [
-  'Jobfill is a single-owner job board. This server reads and writes that owner’s local jobs over stdio.',
+  'Jobfill is a single-owner job board. This server reads and writes that owner’s jobs.',
   'Reads return job fields, a short status history and checks for missing data, date inconsistencies and duplicate jobs.',
   'They never return Gmail messages, posting text, recruiter contacts, credentials, profile or resume data.',
   'Every write requires a fresh confirmation from the owner through MCP elicitation and the job’s current revision.',
@@ -106,7 +106,7 @@ function addSummary(input: { company: string; title: string; location: string; u
   lines.push(`Date sent: ${input.appliedAt ? dayOf(input.appliedAt) : 'none'}`);
   // Notes are shown whole: a clipped tail is text the owner was never asked to approve.
   if (input.notes.trim()) lines.push(`Notes: ${quoted(input.notes)}`);
-  lines.push('', 'This writes a new job to your local Jobfill database.');
+  lines.push('', 'This writes a new job to your Jobfill database.');
   return lines.join('\n');
 }
 
@@ -248,7 +248,7 @@ export function createJobfillMcpServer({
           );
         }
 
-        const confirmation = await confirmWithOwner(server, addSummary(stored, args.status), confirmationTimeoutMs, extra.signal);
+        const confirmation = await confirmWithOwner(server, addSummary(stored, args.status), confirmationTimeoutMs, extra.signal, extra.requestId);
         if (!confirmation.ok) return failure(confirmation.reason, confirmation.message);
         // A cancellation that lands between the answer and the write still leaves nothing behind.
         if (extra.signal.aborted) return failure('cancelled', 'The request was cancelled, so nothing was changed.');
@@ -312,7 +312,7 @@ export function createJobfillMcpServer({
         const changes = editChanges(current, patch);
         if (!changes.length) return failure('no_changes', 'Those values already match the job.');
 
-        const confirmation = await confirmWithOwner(server, editSummary(current, changes), confirmationTimeoutMs, extra.signal);
+        const confirmation = await confirmWithOwner(server, editSummary(current, changes), confirmationTimeoutMs, extra.signal, extra.requestId);
         if (!confirmation.ok) return failure(confirmation.reason, confirmation.message);
         if (extra.signal.aborted) return failure('cancelled', 'The request was cancelled, so nothing was changed.');
 
@@ -365,6 +365,7 @@ export function createJobfillMcpServer({
           ].join('\n'),
           confirmationTimeoutMs,
           extra.signal,
+          extra.requestId,
         );
         if (!confirmation.ok) return failure(confirmation.reason, confirmation.message);
         if (extra.signal.aborted) return failure('cancelled', 'The request was cancelled, so nothing was changed.');

@@ -43,12 +43,15 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <div className="content narrow">
         <section className="setting" aria-labelledby="devices-h">
           <div className="setting-body">
-            <h2 id="devices-h">Browser extension</h2>
-            <p>Create a token for each browser you want to sync. Paste the token and this site’s URL into the extension’s settings.</p>
+            <h2 id="devices-h">Device tokens</h2>
+            <p>
+              Create a token for each browser you want to sync and each MCP client you connect. A token works only for
+              the type you choose. For the extension, paste it and this site’s URL into the extension’s settings.
+            </p>
             {devices.map((device) => (
               <div className="row device" key={device.id}>
                 <div>
-                  <strong>{device.name}</strong>
+                  <strong>{device.name}</strong> <span className="hint">{device.scope === 'mcp' ? 'MCP client' : 'Browser extension'}</span>
                   <p className="hint">
                     Created {shortDate(device.createdAt)}. {device.lastUsedAt ? `Last used ${shortDate(device.lastUsedAt)}.` : 'Never used.'}
                   </p>

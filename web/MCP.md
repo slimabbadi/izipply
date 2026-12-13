@@ -1,20 +1,24 @@
 # Jobfill MCP server
 
-A local-only [MCP](https://modelcontextprotocol.io) server over **stdio**. It lets an MCP client
-search and read jobs, and add, edit or soft-delete one, through the same domain functions,
-transactions and revision checks as the web app. It opens no network listener and has no
-authentication of its own: it runs on the owner's machine with the database credentials, so keep it
-local.
+An [MCP](https://modelcontextprotocol.io) server that lets an MCP client search and read jobs, and
+add, edit or soft-delete one, through the same domain functions, transactions and revision checks as
+the web app. It runs two ways, with the same five tools:
 
-> **Use a local database.** The server writes to whatever `DATABASE_URL` names. Pointing it at a
-> shared or production database would let a model read and change that data after an in-app
-> confirmation. There is no second owner check.
+- **Remote**, over Streamable HTTP at `/api/mcp` on your Jobfill web app, authenticated by a device
+  token. See [Remote access](#remote-access-apimcp).
+- **Local**, over **stdio**, described next. It opens no network listener and has no authentication
+  of its own: it runs on your machine with the database credentials, so keep it local.
 
-## Run it
+> **Use a local database with stdio.** The stdio server writes to whatever `DATABASE_URL` names.
+> Pointing it at a shared or production database would let a model read and change that data after
+> an in-app confirmation. There is no second owner check. To reach your deployed jobs, use the remote
+> endpoint instead of exposing the database.
+
+## Run it locally (stdio)
 
 ```sh
 cd web
-pnpm install            # the MCP SDK is a dev dependency
+pnpm install
 pnpm db:up              # Postgres on 127.0.0.1:5434, if it is not running
 pnpm db:migrate
 pnpm mcp                # speaks MCP on stdin/stdout; status goes to stderr
@@ -46,6 +50,81 @@ stdout, which belongs to the MCP protocol.
 
 Run `pnpm dev` in `web/` alongside it if you want to see changes on the board. Writes bump the same
 job revision the extension sync reads, so normal sync applies.
+
+## Remote access (`/api/mcp`)
+
+The web app serves the same server over
+[Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports), so a
+client connects to your published address and needs no checkout or database access.
+
+### Connect a client
+
+1. In Jobfill, open **Settings** → **Device tokens**, enter a name for this client, for example
+   "MCP on laptop", set **Token type** to **MCP client**, and create it. Copy it while it is visible.
+2. Point the client at `https://<your-domain>/api/mcp` and send the token as a bearer header. With
+   Claude Code:
+
+   ```sh
+   claude mcp add --transport http jobfill https://<your-domain>/api/mcp \
+     --header "Authorization: Bearer <token>"
+   ```
+
+   Clients configured by file usually take the same two values:
+
+   ```json
+   {
+     "mcpServers": {
+       "jobfill": {
+         "type": "http",
+         "url": "https://<your-domain>/api/mcp",
+         "headers": { "Authorization": "Bearer <token>" }
+       }
+     }
+   }
+   ```
+
+Use the `https://` address. Over plain HTTP the token and your jobs cross the network readable.
+
+### Security model
+
+Every device token has one scope, chosen when it is created, and opens one endpoint:
+
+| Token type | Scope | `/api/mcp` | `/api/sync` |
+| --- | --- | --- | --- |
+| MCP client | `mcp` | yes, every write confirmed | `401` |
+| Browser extension | `sync` | `401` | yes, writes without confirmation |
+
+So an agent that reads its own client configuration and sends HTTP requests cannot skip the
+confirmation through the sync API. Do not give an MCP client, or anything else a model controls, an
+extension token: that one reads every synced job and writes or deletes jobs **without any
+confirmation**. Use a separate token per client, so you can revoke one alone. Tokens created before
+scopes existed are extension tokens; create a new **MCP client** token for MCP.
+
+- **Transport.** HTTPS through your Cloudflare Tunnel (or the proxy described in
+  [DEPLOY.md](DEPLOY.md)). The proxy that ends TLS can read the traffic.
+- **Authentication.** Every request needs `Authorization: Bearer <token>` with an `mcp` token. A
+  signed-in browser session is not accepted, and a request from another web origin is refused. Revoking the token in
+  Settings refuses its next request and cancels any confirmation it was waiting for.
+- **Bounded tools.** The five tools below and nothing else, with the same column limits.
+- **Every write is confirmed**, through MCP elicitation, and fails closed: a client without form
+  elicitation can read but not write. The client is what shows you the prompt, so only use a client
+  you trust to ask you and not to answer for itself.
+- **No silent overwrites or hard deletes.** Edits and deletes require the current revision, and
+  delete is a soft delete that syncs to the extension.
+- **Limits.** 20 failed sign-ins per address in 10 minutes, then `429` (a valid token is not locked
+  out); 300 requests per token per minute; 1 MiB per message. The address comes from the header
+  named by `CLIENT_IP_HEADER`, as for the waitlist.
+- **Errors** carry a status and a generic sentence, never exception or database text.
+
+### Sessions
+
+The endpoint is stateful, because your answer to a confirmation arrives as a second request. A
+session belongs to the token that opened it. It is held in the web process's memory, at most 20 at a
+time, and the least recently used one is dropped to make room. After a restart or an update the
+client gets `404` and has to reconnect. If the connection carrying a write drops before you answer,
+the write is cancelled. You have five minutes to answer; a client with a shorter request timeout
+gives up sooner, and nothing changes. The endpoint needs a single web process, which is what
+`docker-compose.prod.yml` runs.
 
 ## Tools
 
@@ -123,7 +202,7 @@ refused without asking.
 
 ```sh
 cd web
-pnpm vitest run tests/mcp.test.ts
+pnpm vitest run tests/mcp.test.ts tests/mcp-http.test.ts
 ```
 
 The suite runs the real MCP client and server over an in-memory transport against an isolated
@@ -133,11 +212,16 @@ the exact prompt text, duplicate refusal, stale revisions, add/edit/delete and r
 checks that a logged failure carries no SQL, parameters or credentials. One smoke test starts the
 server as a real child process over stdio and performs a full add/edit/delete with confirmation.
 
+`tests/mcp-http.test.ts` runs the SDK's Streamable HTTP client against the `/api/mcp` route handlers:
+authentication, token scope and revocation, rate limits, session ownership and cleanup, reads, and confirmed,
+declined and unsupported writes, including a dropped connection.
+
 ## Notes for maintainers
 
-- `mcp/main.ts` is the stdio entry point; `mcp/server.ts` registers the tools and owns the
+- `mcp/main.ts` is the stdio entry point; `mcp/http.ts` handles Streamable HTTP for
+  `app/api/mcp/route.ts`; `mcp/server.ts` registers the tools and owns the
   confirmation prompts; `lib/mcp/jobs.ts` holds the bounded reads and revision-checked writes;
   `lib/mcp/validation.ts` holds the checks; `lib/mcp/errors.ts` turns a failure into a log label
   with no query text or parameters.
-- The dependency is in `web/devDependencies` and is imported only by `web/mcp`, so it stays out of
-  the Next.js production image and the worker image. Do not import it from app routes.
+- The MCP SDK is a dependency of the web app, which bundles it for `/api/mcp`. The worker image
+  does not include it: keep it out of `web/worker` and `worker-runtime`.

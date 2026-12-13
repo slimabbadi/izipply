@@ -19,8 +19,9 @@ Firefox: `pnpm build:firefox`, then load `dist/firefox-mv2/manifest.json` from
 ## Sync your jobs
 
 Run your own Jobfill server using the [deployment guide](web/DEPLOY.md). In the web app’s Settings,
-create a token under **Browser extension**. In the extension’s **Backup and settings**, enter the
-server’s HTTPS address and device token, test the connection, and choose **Turn on sync**.
+create a **Browser extension** token under **Device tokens**. In the extension’s **Backup and
+settings**, enter the server’s HTTPS address and device token, test the connection, and choose
+**Turn on sync**.
 
 ## On/off switch
 

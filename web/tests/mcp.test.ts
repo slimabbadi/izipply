@@ -363,11 +363,99 @@ describe('reading jobs', () => {
 
     // The duplicate read is a bounded, narrow query: no page wide enough to scan the board and no
     // notes or mail columns fetched just to throw them away.
-    const duplicateRead = queries.find((query) => query.includes('"url_key"') && /\blimit\b/i.test(query));
+    const duplicateRead = queries.find((query) => query.includes('regexp_replace'));
     expect(duplicateRead).toBeDefined();
     expect(duplicateRead).toContain('select "id", "company", "title", "url_key" from "jobs"');
+    expect(duplicateRead).not.toContain('"posting_text"');
     expect(duplicateRead).toMatch(/limit \$\d+/i);
     expect(duplicateRead).not.toContain('"notes"');
+  });
+});
+
+describe('the same company under another name', () => {
+  const put = async (company: string, title = '', url = '') =>
+    (await addJob(db, { ...blank, company, title, url }, 'saved')).id;
+  const candidates = async (id: string) =>
+    (await call('get_job', { id })).data!.job.duplicateCandidates as { id: string; matches: string }[];
+
+  it.each([
+    ['scaile', 'SCAILE TECHNOLOGIES GmbH'],
+    ['Pixida', 'Pixida Group'],
+    ['develop', 'develop'],
+    ['Müller & Co. KG', 'Mueller'],
+    ['Initech, Inc.', '  initech   ltd '],
+  ])('flags %s and %s when a role or link is missing', async (one, other) => {
+    const first = await put(one, 'Developer');
+    const second = await put(other);
+    expect(await candidates(second)).toEqual([expect.objectContaining({ id: first, matches: 'company' })]);
+    expect(await candidates(first)).toEqual([expect.objectContaining({ id: second, matches: 'company' })]);
+  });
+
+  it('flags a slightly different role, but not another posting or another company', async () => {
+    const first = await put('Pixida', 'Software Engineer (m/w/d)', 'https://acme.test/jobs/1');
+    const close = await put('Pixida Group', 'Senior Software Engineer', 'https://acme.test/jobs/2');
+    await put('Pixida GmbH', 'Account Manager', 'https://acme.test/jobs/3');
+    await put('Pixida Labs');
+    await put('SE Pixida');
+
+    expect((await candidates(first)).map((job) => job.id)).toEqual([close]);
+  });
+
+  it('finds a close role behind more other roles than a page of candidates, without a deleted one', async () => {
+    const first = await put('Acme', 'Developer', 'https://acme.test/jobs/0');
+    const match = await put('Acme GmbH');
+    const gone = await put('Acme AG');
+    await db.update(schema.jobs).set({ deletedAt: new Date() }).where(eq(schema.jobs.id, gone));
+    const others = ['Designer', 'Recruiter', 'Accountant', 'Writer', 'Buyer', 'Nurse', 'Chef'];
+    for (const [index, title] of others.entries()) await put('Acme SE', title, `https://acme.test/jobs/${index + 1}`);
+
+    expect((await candidates(first)).map((job) => job.id)).toEqual([match]);
+  });
+
+  it('still adds another role at a company already on the board', async () => {
+    await put('Pixida Group');
+    const { data } = await call('add_job', { company: 'Pixida', title: 'Developer' });
+    expect(data?.job).toMatchObject({ company: 'Pixida', title: 'Developer' });
+    expect(data?.job.issues.map((issue: { code: string }) => issue.code)).toContain('duplicate_candidate');
+  });
+});
+
+describe('junk the mail reader can leave in a job', () => {
+  const codes = async (company: string, title: string) => {
+    const id = (await addJob(db, { ...blank, company, title }, 'saved')).id;
+    const { data } = await call('get_job', { id });
+    return (data!.job.issues as { code: string; severity: string }[])
+      .filter((issue) => issue.severity === 'warning')
+      .map((issue) => issue.code);
+  };
+
+  it.each([
+    '-> indeed', 'Acme -> stepstone', 'Coopers Group AG erhalten', 'Recruitee-mail', 'Recruitee-mailbox', 'Personio',
+    'Indeed', 'StepStone', 'LinkedIn', 'Workday', 'Dir', 'Dir melden', 'Deine Bewerbung mgm technology partners gmbh',
+  ])('warns about the company %s', async (company) => {
+    expect(await codes(company, 'Developer')).toContain('suspicious_company');
+  });
+
+  it('warns when the company repeats the role', async () => {
+    expect(await codes('Software Engineer', 'software engineer')).toContain('suspicious_company');
+  });
+
+  it.each([
+    'Software Engineer job was submitted successfully',
+    'Hawk has been received',
+    'Engineer and will get back to you within a few days',
+    'Engineer and your interest in our services',
+    'Engineer job was submitted\u202fsuccessfully',
+  ])('warns about the role %s', async (title) => {
+    expect(await codes('Acme', title)).toContain('title_is_email_text');
+  });
+
+  it('does not call a name in another script the same as an empty role', async () => {
+    expect(await codes('株式会社', '')).toEqual([]);
+  });
+
+  it.each(['Acme', 'Personio SE', 'Direct Line', 'Coopers Group AG'])('accepts the company %s', async (company) => {
+    expect(await codes(company, 'Developer')).toEqual([]);
   });
 });
 

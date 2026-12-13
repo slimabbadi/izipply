@@ -80,7 +80,7 @@ and whether the Gmail watch is active. The tunnel health check indicates whether
 to Cloudflare.
 
 Open your public HTTPS address, sign in, and click **Connect Gmail** in Settings. In the web
-app’s **Browser extension** section, create a device token and copy it while it is visible.
+app’s **Device tokens** section, create a **Browser extension** token and copy it while it is visible.
 In the extension, open **Backup and settings** → **Sync with your Jobfill server**. Paste the
 same HTTPS address and the token, click **Test connection**, then **Turn on sync**. Repeat with
 a separate token on each browser. Revoke a device’s token from the web app when you stop using it.

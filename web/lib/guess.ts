@@ -32,6 +32,47 @@ const tidy = (name: string) =>
     .replace(/^the\s+/i, '')
     .trim();
 
+/** Mail pads words with non-breaking hyphens and narrow or non-breaking spaces, which no pattern expects. */
+export const plainText = (text: string) => text.replace(/[\u2010\u2011]/g, '-').replace(/[\u00a0\u202f]/g, ' ');
+
+/** The rest of a confirmation sentence that a capture ran into: "… has been received", "… and will get back to you". */
+const PROSE_TAIL = new RegExp(
+  `(?:${[
+    String.raw`\s+(?:(?:job|position|role|application)\s+)?(?:has been|have been|was)\s+(?:successfully\s+)?(?:received|submitted|sent)\b`,
+    String.raw`\s+(?:and\s+)?(?:(?:we\s+)?will|we['’]ll)\s+(?:get back|be in touch)\b`,
+    String.raw`\s+and\s+(?:for\s+)?your\s+interest\b`,
+  ].join('|')}).*$`,
+  'i',
+);
+
+/** An arrow from a redirect or a job board: "-> indeed". */
+export const ARROW = /(?:->|=>|[→➔])/;
+/** A job board or applicant tracking system by its bare name, or a scrap of a German sentence ("bei Dir melden"). */
+const NOT_A_COMPANY =
+  /^(?:(?:indeed|stepstone|linkedin|xing|glassdoor|monster|personio|workday|greenhouse|lever|ashby|smartrecruiters|recruitee)(?:[- ]?mail(?:box)?)?|(?:dir|euch|ihnen)(?:\s+melden)?)$/i;
+/** "Deine Bewerbung mgm technology …" and "… AG erhalten" wrap the name in the confirmation's own words. */
+export const CONFIRMATION_LEAD = /^(?:deine|ihre|your)\s+(?:bewerbung|application)\b\s*(?:(?:bei|an|at|to|with)\b)?\s*/i;
+export const CONFIRMATION_END = /(?:\s+(?:wurde|erfolgreich|erhalten|eingegangen|übermittelt|gesendet|versendet))+$/i;
+
+export const isNotCompany = (name: string) => NOT_A_COMPANY.test(name.trim());
+
+/** The company in a captured name, or nothing when only a board, a system or a fragment is left. */
+function cleanCompany(raw: string): string {
+  const parts = raw.split(ARROW).map((part) =>
+    tidy(tidy(part).replace(CONFIRMATION_LEAD, '').replace(PROSE_TAIL, '').replace(CONFIRMATION_END, '')),
+  );
+  return parts.find((part) => part && !isNotCompany(part)) ?? '';
+}
+
+/** Words that say a phrase is a job title and not, say, a company name in "Hawk has been received". */
+const JOB_TITLE =
+  /engineer|developer|entwickler|manager|designer|consultant|analyst|scientist|architect|specialist|executive|assistant|officer|director|owner|berater|ingenieur|werkstudent|praktik|trainee|devops|\b(?:lead|intern)\b/i;
+
+function cleanRole(raw: string): string {
+  const role = raw.replace(PROSE_TAIL, '');
+  return tidy(role === raw || JOB_TITLE.test(role) ? role : '');
+}
+
 /** "buying-labs-gmbh" -> "Buying Labs GmbH" */
 const fromSlug = (slug: string) =>
   slug
@@ -68,7 +109,7 @@ function fromPhrases(mail: Mail): string {
   for (const place of [withoutReplyPrefix(mail.subject), mail.text.slice(0, 1500)]) {
     for (const phrase of PHRASES) {
       const found = phrase.exec(place)?.[1];
-      const name = found ? tidy(found) : '';
+      const name = found ? cleanCompany(found) : '';
       if (looksLikeName(name)) return name;
     }
   }
@@ -83,11 +124,12 @@ function fromSender(from: string): string {
 
   // Personio sends from <company>-jobs@...personio.de, often with a recruiter's name shown.
   const slug = /^(.+?)(?:-\d+)?-jobs$/.exec(local)?.[1];
-  if (slug && domain.includes('personio')) return fromSlug(slug);
+  const fromPersonio = slug && domain.includes('personio') ? cleanCompany(fromSlug(slug)) : '';
+  if (fromPersonio) return fromPersonio;
 
   // A sender name that is clearly a company: "Acme GmbH", "Acme Hiring Team".
   if (display && (LEGAL_FORM.test(display) || new RegExp(SENDER_NOISE.source, 'i').test(display))) {
-    const name = tidy(display.replace(/\bvia\b.*$/i, '').replace(/\b(at|bei|from)\b/gi, ' ').replace(SENDER_NOISE, ' ').replace(/\s+/g, ' '));
+    const name = cleanCompany(display.replace(/\bvia\b.*$/i, '').replace(/\b(at|bei|from)\b/gi, ' ').replace(SENDER_NOISE, ' ').replace(/\s+/g, ' '));
     if (name.length >= 2) return name;
   }
 
@@ -95,13 +137,16 @@ function fromSender(from: string): string {
   const labels = domain.split('.');
   const label = labels.length >= 2 ? labels[labels.length - 2] : '';
   if (label && !NOT_EMPLOYERS.has(label) && !labels.some((l) => NOT_EMPLOYERS.has(l))) {
-    return label[0].toUpperCase() + label.slice(1);
+    return cleanCompany(label[0].toUpperCase() + label.slice(1));
   }
   return '';
 }
 
+const plainMail = ({ from, subject, text }: Mail): Mail => ({ from: plainText(from), subject: plainText(subject), text: plainText(text) });
+
 export function guessCompany(mail: Mail): string {
-  return fromPhrases(mail) || fromSender(mail.from);
+  const plain = plainMail(mail);
+  return fromPhrases(plain) || fromSender(plain.from);
 }
 
 const ROLE: RegExp[] = [
@@ -112,10 +157,11 @@ const ROLE: RegExp[] = [
 ];
 
 export function guessRole(mail: Mail, company = ''): string {
-  for (const place of [mail.subject, mail.text.slice(0, 1500)]) {
+  const { subject, text } = plainMail(mail);
+  for (const place of [subject, text.slice(0, 1500)]) {
     for (const pattern of ROLE) {
       const found = pattern.exec(place)?.[1];
-      const role = found ? tidy(found) : '';
+      const role = found ? cleanRole(found) : '';
       if (role.length >= 2 && role.length <= 80 && /^[\p{Lu}\d(]/u.test(role) && role !== company) return role;
     }
   }

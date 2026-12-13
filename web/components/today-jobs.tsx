@@ -31,7 +31,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
   const groupList = ({ id, title, includes }: (typeof groups)[number]) => {
     if (!relevant.some(includes)) return null;
     const rows = visible.filter(includes);
-    if (id === 'waiting' && !view.sort) rows.sort((a, b) => daysWaiting(b) - daysWaiting(a));
+    if (id === 'waiting' && !view.sort) rows.sort((a, b) => (b.appliedAt ?? 0) - (a.appliedAt ?? 0));
     const shown = rows.slice(0, expansion.limit(id));
     // Scale to the lines on screen, so the longest wait you can see fills the track.
     const scale = waitScale(id === 'waiting' ? shown.map(daysWaiting) : [], QUIET_DAYS);
@@ -74,7 +74,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
         count={visible.length} total={relevant.length} noun="jobs" dates={['applied', 'activity']}
         statuses={STATUSES.filter((s) => relevant.some((j) => j.status === s))}
         sources={listOptions(relevant.map((j) => sourceLabel(j.source)))} companies={listOptions(relevant.map((j) => j.company))}
-        sorts={JOB_SORTS} flags={['replies', 'disputed', 'unnamed']} />
+        sorts={JOB_SORTS.filter((s) => s !== 'applied')} defaultSort="Newest applied" flags={['replies', 'disputed', 'unnamed']} />
       {groupList(groups[0])}
       <div className="split">{groups.slice(1).map(groupList)}</div>
     </section>
