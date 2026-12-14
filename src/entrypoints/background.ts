@@ -91,7 +91,7 @@ export default defineBackground(() => {
       try {
         await openDashboard('applications');
       } catch (error) {
-        console.error('Jobfill: couldn’t open the dashboard from its shortcut', error);
+        console.error('izipply: couldn’t open the dashboard from its shortcut', error);
       }
       return;
     }

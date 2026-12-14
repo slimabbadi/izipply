@@ -405,7 +405,7 @@ every deployed image, generate SBOMs, and make alert triage/remediation SLAs exp
       owner/editor and support contacts.
 - [ ] Verify ownership of **every** authorized domain through Search Console, including the homepage,
       privacy policy, and redirect-URI domains.
-- [ ] Publish a public homepage on that verified domain. It must describe Jobfill and link to the exact
+- [ ] Publish a public homepage on that verified domain. It must describe izipply and link to the exact
       privacy-policy URL configured in the OAuth consent screen. The current public pages exist at
       `/en` and `/de`, but no privacy-policy link was found in
       [the landing page](../web/app/%28site%29/[locale]/page.tsx).
@@ -426,20 +426,20 @@ every deployed image, generate SBOMs, and make alert triage/remediation SLAs exp
 
 ## Draft `gmail.readonly` scope justification
 
-> Jobfill is a personal job-application tracker. After the owner explicitly connects Gmail, it uses
+> izipply is a personal job-application tracker. After the owner explicitly connects Gmail, it uses
 > `https://www.googleapis.com/auth/gmail.readonly` to read incoming job-related messages so it can find
 > application receipts, interview invitations, offers, and rejections, suggest missing applications, and
 > show replies on the owner's job list. The initial sync searches the previous 12 months, and subsequent
-> syncs use Gmail history and inbox notifications. Results are suggestions: Jobfill never sends,
+> syncs use Gmail history and inbox notifications. Results are suggestions: izipply never sends,
 > modifies, or deletes Gmail messages, and a job or job-status change requires the owner's confirmation.
 >
 > We request `gmail.readonly` because the required user-facing features depend on discovering and reading
-> message content across the owner's existing mailbox, including threads started before Jobfill was
+> message content across the owner's existing mailbox, including threads started before izipply was
 > installed. Narrower Gmail scopes do not provide the message list/history/content access needed for this
-> functionality; metadata-only access would not let Jobfill identify the application, company, role, or
+> functionality; metadata-only access would not let izipply identify the application, company, role, or
 > reply status. We do not request write, send, delete, or administrative Gmail scopes.
 >
-> Jobfill filters out sent mail, chats, promotions, and social categories. Non-matching mail is not stored
+> izipply filters out sent mail, chats, promotions, and social categories. Non-matching mail is not stored
 > as message content; its cache row keeps the message ID and sync timestamps. Job-related message content
 > is cached to support matching and review and deleted after 12 months, as are email excerpts not filed
 > under a job. The refresh token is encrypted at rest. Disconnecting stops the Gmail watch, revokes the
@@ -447,7 +447,7 @@ every deployed image, generate SBOMs, and make alert triage/remediation SLAs exp
 > job stay with it, as disclosed in the privacy policy. Classification defaults to local word
 > matching. If the owner opts into a model provider, only job-related message content is sent to that
 > provider for classification, as disclosed before the choice. Google user data is not sold, used for
-> advertising, or used to train Jobfill models, and use/transfer follows the Google API Services User Data
+> advertising, or used to train izipply models, and use/transfer follows the Google API Services User Data
 > Policy, including Limited Use.
 
 Before submitting, check the retention sentences against the gaps in section 6 and add the

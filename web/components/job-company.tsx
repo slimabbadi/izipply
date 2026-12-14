@@ -115,7 +115,7 @@ export function JobCompany({ jobId, companyMeta }: { jobId: string; companyMeta:
         </>
       ) : (
         <p className={styles.empty}>
-          Nothing about this company yet. Jobfill reads it when you record a job in the extension, or you can add it here.
+          Nothing about this company yet. izipply reads it when you record a job in the extension, or you can add it here.
         </p>
       )}
     </section>

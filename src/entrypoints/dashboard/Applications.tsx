@@ -47,7 +47,7 @@ function ServerJobs({ sync }: { sync: SyncStatus }) {
   return (
     <section className="setting" aria-labelledby="server-jobs-h">
       <div className="setting-body">
-        <h2 id="server-jobs-h">Your jobs live on your Jobfill server</h2>
+        <h2 id="server-jobs-h">Your jobs live on your izipply server</h2>
         <p>Track, move and review them there. This browser keeps a copy that works offline.</p>
       </div>
       <div className="setting-foot">
@@ -98,7 +98,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
   function moveJob(jobId: string, status: Status) {
     setMoveProblem('');
     updateApplication(jobId, { status }).catch((error) => {
-      console.error('Jobfill: could not move the job:', error);
+      console.error('izipply: could not move the job:', error);
       setMoveProblem('Couldn’t move that job. It is still where it was. Try again.');
     });
   }
@@ -158,7 +158,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
               <><a href="#profile">Set up your profile</a> to fill forms faster. </>
             )}
             Press <kbd>Alt+Shift+F</kbd> on an application form, or use <strong>Fill this form</strong> in the toolbar popup.
-            When you submit, Jobfill logs the application here.
+            When you submit, izipply logs the application here.
           </p>
           <button className="btn" type="button" onClick={() => setOpenId('new')}>
             Add a job by link

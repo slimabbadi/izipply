@@ -36,24 +36,24 @@ const PORTALS = ['Personio', 'softgarden', 'JOIN', 'Recruitee', 'onlyfy', 'd.vin
 export const COPY: Record<WaitlistLocale, Copy> = {
   en: {
     meta: {
-      title: 'Jobfill Cloud waitlist',
+      title: 'izipply Cloud: job application autofill waitlist',
       description:
-        'Jobfill fills in German and English application forms, keeps a board of every application and sorts your Gmail replies onto the right job. Join the waitlist for Jobfill Cloud.',
+        'izipply fills in German and English job application forms, tracks every application on one board and sorts your Gmail replies onto the right job. Join the izipply Cloud waitlist.',
     },
     other: { locale: 'de', name: 'Deutsch', label: 'Diese Seite auf Deutsch' },
-    home: 'Jobfill home',
+    home: 'izipply home',
     hero: {
       title: 'Fill in applications faster and never lose track of one.',
-      lede: 'Jobfill fills in application forms in German and English from details you save once. It keeps a board of every application and sorts the replies in your Gmail onto the right job. Jobfill Cloud is the hosted version. Join the waitlist and we’ll tell you when it opens.',
+      lede: 'izipply fills in application forms in German and English from details you save once. It keeps a board of every application and sorts the replies in your Gmail onto the right job. izipply Cloud is the hosted version. Join the waitlist and we’ll tell you when it opens.',
     },
     form: {
       heading: 'Join the waitlist',
       email: 'Email address',
       placeholder: 'you@example.com',
-      consent: 'Email me about the Jobfill Cloud launch.',
+      consent: 'Email me about the izipply Cloud launch.',
       noticeTitle: 'What we do with your data',
       notice:
-        'We store your email address, the language of this page and the time you signed up. We use them only to send you news about the Jobfill Cloud launch. We don’t share them, show ads or train AI on them. Your consent is the legal basis, and you can withdraw it at any time. To be deleted, just ask: reply to any email from us and we’ll remove your entry.',
+        'We store your email address, the language of this page and the time you signed up. We use them only to send you news about the izipply Cloud launch. We don’t share them, show ads or train AI on them. Your consent is the legal basis, and you can withdraw it at any time. To be deleted, just ask: reply to any email from us and we’ll remove your entry.',
       confirmation: 'We’ll email you once to confirm your address before we send anything else.',
       submit: 'Join the waitlist',
       pending: 'Joining…',
@@ -76,13 +76,13 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       suggestion: 'Move Frontend Developer at Example Ltd to Rejected?',
       accept: 'Accept',
       ignore: 'Ignore',
-      caption: 'An example of a reply Jobfill finds in Gmail. The job only moves when you accept.',
+      caption: 'An example of a reply izipply finds in Gmail. The job only moves when you accept.',
     },
-    featuresTitle: 'What Jobfill does',
+    featuresTitle: 'What izipply does',
     features: [
       {
         title: 'Fills in the form',
-        text: 'Save your details, resume and standard answers once. Jobfill enters them into German and English application forms, including those from:',
+        text: 'Save your details, resume and standard answers once. izipply enters them into German and English application forms, including those from:',
       },
       {
         title: 'One board for every application',
@@ -90,37 +90,37 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       },
       {
         title: 'Replies land on the right job',
-        text: 'Jobfill reads your Gmail for receipts, interview invitations and rejections, and suggests which job each one belongs to. Nothing changes until you confirm it.',
+        text: 'izipply reads your Gmail for receipts, interview invitations and rejections, and suggests which job each one belongs to. Nothing changes until you confirm it.',
       },
     ],
     portals: PORTALS,
     freeTitle: 'The extension stays free',
     free: [
       'The browser extension works without an account and keeps your details in your browser. It stays free. You can also run the web app yourself: it is open source under the AGPL and free to self-host.',
-      'Jobfill Cloud is the web app hosted for you in the EU, so you don’t have to run a server. Jobfill Cloud will be a paid service.',
+      'izipply Cloud is the web app hosted for you in the EU, so you don’t have to run a server. izipply Cloud will be a paid service.',
     ],
     legal: 'Legal notice: details follow before launch',
   },
   de: {
     meta: {
-      title: 'Jobfill Cloud: Warteliste',
+      title: 'izipply Cloud: Bewerbungsformulare automatisch ausfüllen',
       description:
-        'Jobfill füllt deutsche und englische Bewerbungsformulare aus, führt ein Board für jede Bewerbung und ordnet Antworten aus Gmail dem richtigen Job zu. Trag dich auf die Warteliste für Jobfill Cloud ein.',
+        'izipply füllt deutsche und englische Bewerbungsformulare aus, führt ein Board für jede Bewerbung und ordnet Antworten aus Gmail dem richtigen Job zu. Trag dich auf die Warteliste für izipply Cloud ein.',
     },
     other: { locale: 'en', name: 'English', label: 'This page in English' },
-    home: 'Jobfill Startseite',
+    home: 'izipply Startseite',
     hero: {
       title: 'Bewerbungen schneller ausfüllen und keine aus den Augen verlieren.',
-      lede: 'Jobfill füllt Bewerbungsformulare auf Deutsch und Englisch mit Angaben aus, die du einmal speicherst. Du siehst jede Bewerbung auf einem Board, und Antworten aus deinem Gmail landen beim passenden Job. Jobfill Cloud ist die gehostete Version. Trag dich auf die Warteliste ein, dann sagen wir dir Bescheid, sobald sie startet.',
+      lede: 'izipply füllt Bewerbungsformulare auf Deutsch und Englisch mit Angaben aus, die du einmal speicherst. Du siehst jede Bewerbung auf einem Board, und Antworten aus deinem Gmail landen beim passenden Job. izipply Cloud ist die gehostete Version. Trag dich auf die Warteliste ein, dann sagen wir dir Bescheid, sobald sie startet.',
     },
     form: {
       heading: 'Auf die Warteliste',
       email: 'E-Mail-Adresse',
       placeholder: 'du@example.com',
-      consent: 'Ich möchte E-Mails zum Start von Jobfill Cloud bekommen.',
+      consent: 'Ich möchte E-Mails zum Start von izipply Cloud bekommen.',
       noticeTitle: 'Was wir mit deinen Daten machen',
       notice:
-        'Wir speichern deine E-Mail-Adresse, die Sprache dieser Seite und den Zeitpunkt deiner Anmeldung. Wir nutzen sie nur, um dir Neuigkeiten zum Start von Jobfill Cloud zu schicken. Wir geben sie nicht weiter, zeigen keine Werbung und trainieren keine KI damit. Rechtsgrundlage ist deine Einwilligung, die du jederzeit widerrufen kannst. Zum Löschen genügt eine Nachricht: Antworte auf eine beliebige E-Mail von uns, dann entfernen wir deinen Eintrag.',
+        'Wir speichern deine E-Mail-Adresse, die Sprache dieser Seite und den Zeitpunkt deiner Anmeldung. Wir nutzen sie nur, um dir Neuigkeiten zum Start von izipply Cloud zu schicken. Wir geben sie nicht weiter, zeigen keine Werbung und trainieren keine KI damit. Rechtsgrundlage ist deine Einwilligung, die du jederzeit widerrufen kannst. Zum Löschen genügt eine Nachricht: Antworte auf eine beliebige E-Mail von uns, dann entfernen wir deinen Eintrag.',
       confirmation: 'Wir schicken dir einmal eine E-Mail, um deine Adresse zu bestätigen, bevor wir dir etwas anderes senden.',
       submit: 'Auf die Warteliste',
       pending: 'Einen Moment …',
@@ -143,13 +143,13 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       suggestion: 'Frontend-Entwickler bei Beispiel GmbH auf „Absage“ setzen?',
       accept: 'Übernehmen',
       ignore: 'Ignorieren',
-      caption: 'Ein Beispiel für eine Antwort, die Jobfill in Gmail findet. Der Job wechselt erst, wenn du übernimmst.',
+      caption: 'Ein Beispiel für eine Antwort, die izipply in Gmail findet. Der Job wechselt erst, wenn du übernimmst.',
     },
-    featuresTitle: 'Was Jobfill macht',
+    featuresTitle: 'Was izipply macht',
     features: [
       {
         title: 'Füllt das Formular aus',
-        text: 'Speichere deine Angaben, deinen Lebenslauf und deine Standardantworten einmal. Jobfill trägt sie in deutsche und englische Bewerbungsformulare ein, auch bei:',
+        text: 'Speichere deine Angaben, deinen Lebenslauf und deine Standardantworten einmal. izipply trägt sie in deutsche und englische Bewerbungsformulare ein, auch bei:',
       },
       {
         title: 'Ein Board für jede Bewerbung',
@@ -157,14 +157,14 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       },
       {
         title: 'Antworten landen beim richtigen Job',
-        text: 'Jobfill sucht in deinem Gmail nach Eingangsbestätigungen, Einladungen und Absagen und schlägt vor, zu welchem Job sie gehören. Es ändert sich nichts, bevor du es bestätigst.',
+        text: 'izipply sucht in deinem Gmail nach Eingangsbestätigungen, Einladungen und Absagen und schlägt vor, zu welchem Job sie gehören. Es ändert sich nichts, bevor du es bestätigst.',
       },
     ],
     portals: PORTALS,
     freeTitle: 'Die Erweiterung bleibt kostenlos',
     free: [
       'Die Browser-Erweiterung funktioniert ohne Konto und behält deine Daten in deinem Browser. Sie bleibt kostenlos. Die Web-App kannst du auch selbst betreiben: Sie ist Open Source unter der AGPL und kostenlos zum Selbst-Hosten.',
-      'Jobfill Cloud ist die Web-App, die wir für dich in der EU hosten, damit du keinen Server betreiben musst. Jobfill Cloud wird ein kostenpflichtiger Dienst.',
+      'izipply Cloud ist die Web-App, die wir für dich in der EU hosten, damit du keinen Server betreiben musst. izipply Cloud wird ein kostenpflichtiger Dienst.',
     ],
     legal: 'Impressum: Angaben folgen vor dem Start',
   },
