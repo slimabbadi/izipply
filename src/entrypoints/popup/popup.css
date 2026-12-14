@@ -8,15 +8,24 @@ body {
   flex-direction: column;
 }
 
-/* Header: the wordmark, today's goal and the switch. */
+/* Header: the wordmark and the switch, then the sync pill and today's goal. Two rows, because the pill's longest
+   words and the goal don't fit beside the wordmark and switch in 340px. */
 .popup-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 10px 14px;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--line);
+}
+
+.popup-wordmark { grid-area: 1 / 1; }
+.popup-toggle { grid-area: 1 / 2; }
+
+.popup-head .sync-pill {
+  grid-area: 2 / 1;
+  justify-self: start;
 }
 
 .popup-wordmark {
@@ -37,7 +46,8 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-inline-start: auto;
+  grid-area: 2 / 2;
+  justify-self: end;
   font-size: 12.5px;
   color: var(--text-3);
 }

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { DETAIL_LIMITS, sanitizeCompanyMeta } from '@shared/job-details';
 import type { CompanyMeta } from '@shared/types';
+import { ExtensionLink } from '@/components/extension-link';
 import { useSaveDetails } from '@/components/use-save-details';
 import styles from './job-detail.module.css';
 
@@ -115,7 +116,7 @@ export function JobCompany({ jobId, companyMeta }: { jobId: string; companyMeta:
         </>
       ) : (
         <p className={styles.empty}>
-          Nothing about this company yet. izipply reads it when you record a job in the extension, or you can add it here.
+          Nothing about this company yet. izipply reads it when you record a job <ExtensionLink>in the extension</ExtensionLink>, or you can add it here.
         </p>
       )}
     </section>

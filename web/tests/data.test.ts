@@ -26,6 +26,7 @@ import type { JobReference } from '@/lib/job-reference';
 import { exportJobs, exportJson } from '@/lib/export';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import { syncMutation } from '@shared/sync-protocol';
+import { createDeviceToken, lastBrowserSync, verifyDeviceToken } from '@/lib/device-tokens';
 import { readFollowUpTemplates, importFollowUpTemplates, saveFollowUpTemplates, storedFollowUpTemplates } from '@/lib/template-store';
 import { DEFAULT_FOLLOW_UP_TEMPLATES } from '@/lib/templates';
 import { calendarDay } from '@shared/calendar-day';
@@ -711,6 +712,33 @@ describe('agent suggestions', () => {
     expect(await pendingProposals(db)).toMatchObject([{ kind: 'delete', jobId: id, company: 'Acme' }]);
     expect(queries).toHaveLength(1);
     expect(queries[0]).not.toMatch(/"jobs"\."(notes|url|posting_text|company_meta|requirements|tasks)"/);
+  });
+});
+
+describe('browser connection', () => {
+  it('reads the newest sync-token use in one aggregate query', async () => {
+    expect(await lastBrowserSync(db)).toBeNull();
+
+    const laptop = await createDeviceToken(db, 'Laptop');
+    const work = await createDeviceToken(db, 'Work');
+    await createDeviceToken(db, 'Agent', 'mcp');
+    // A token that was made but never used is not a connected browser.
+    expect(await lastBrowserSync(db)).toBeNull();
+
+    await verifyDeviceToken(db, laptop, 'sync');
+    const first = await lastBrowserSync(db);
+    expect(first).toBeInstanceOf(Date);
+    await verifyDeviceToken(db, work, 'sync');
+    expect((await lastBrowserSync(db))!.getTime()).toBeGreaterThanOrEqual(first!.getTime());
+
+    // An MCP client is not a browser, however recently it was used.
+    await db.update(schema.deviceTokens).set({ lastUsedAt: new Date('2030-01-01T00:00:00Z') }).where(eq(schema.deviceTokens.name, 'Agent'));
+    expect((await lastBrowserSync(db))!.getFullYear()).toBeLessThan(2030);
+
+    queries.length = 0;
+    await lastBrowserSync(db);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/^select max\("last_used_at"\) from "device_tokens" where "device_tokens"\."scope" = \$1$/);
   });
 });
 

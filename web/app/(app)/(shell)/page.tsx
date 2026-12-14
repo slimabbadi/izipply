@@ -18,6 +18,7 @@ import { connectedMailbox } from '@/lib/gmail-account';
 import { jobCard, listJobCards } from '@/lib/jobs';
 import { pendingProposals } from '@/lib/mcp/proposals';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
+import { ExtensionLink } from '@/components/extension-link';
 import { TodaySchedule } from '@/components/today-schedule';
 
 export const metadata: Metadata = { title: 'Today' };
@@ -131,7 +132,7 @@ export default async function Today() {
 
         {jobs.length === 0 && !found.length && (
           <section className="empty">
-            <p>Bring over the jobs you track in the extension, or add your first one.</p>
+            <p>Bring over the jobs you track <ExtensionLink>in the extension</ExtensionLink>, or add your first one.</p>
             <div className="row">
               <Link href="/settings" className="btn primary"><Icon name="upload" />Import a backup</Link>
               <Link href="/jobs/new" className="btn"><Icon name="plus" />Add job</Link>

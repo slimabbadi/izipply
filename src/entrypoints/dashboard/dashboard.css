@@ -79,6 +79,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rail-status {
+  margin-top: auto;
+  padding: 0 8px;
+}
+
+/* The pill is a link, so it must not take the rail links' full-width row. */
+.rail .sync-pill {
+  display: inline-flex;
+  height: auto;
+  padding: 2px 8px;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.rail .sync-pill:hover {
+  background: color-mix(in srgb, var(--dot) 20%, transparent);
+}
+
+.rail-status + .rail-note {
+  margin-top: 0;
+}
+
 .rail-note {
   margin-top: auto;
   color: var(--text-3);

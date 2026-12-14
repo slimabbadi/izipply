@@ -14,6 +14,7 @@ import { statusColor } from '@/ui/status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
 import { useSyncStatus } from '@/ui/useSyncStatus';
+import { SyncPill } from '@/ui/SyncPill';
 
 /** The injected panel answers this in the page's top frame. */
 const OPEN_PANEL: Message = { type: 'open-panel' };
@@ -224,6 +225,7 @@ export function Popup() {
           <Mark />
           izipply
         </span>
+        {sync && <SyncPill status={sync} onClick={() => openDashboard('settings')} />}
         {target > 0 && (
           <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
             aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(sentToday, target)}

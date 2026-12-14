@@ -3,6 +3,7 @@ import { sendToExtension } from '@/lib/messaging';
 import { Icon, Mark } from '@/ui/icons';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
+import { SyncPill } from '@/ui/SyncPill';
 import { isStale } from '@/lib/dates';
 import { launch } from '@/lib/tasks';
 import { sectionShortcutIndex } from '@/lib/keyboard';
@@ -91,6 +92,11 @@ export function App() {
             </li>
           ))}
         </ul>
+        {sync && (
+          <div className="rail-status">
+            <SyncPill status={sync} href="#settings" />
+          </div>
+        )}
         <p className="rail-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </nav>
       <main className="main">
