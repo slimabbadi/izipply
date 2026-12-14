@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import stylelint from 'stylelint';
 import { expect, test } from 'vitest';
@@ -38,4 +39,10 @@ test('a disable needs a reason, and must still suppress something', async () => 
   expect((await lint(withoutReason, 'web/app/globals.css')).join('\n')).toContain('missing a description');
   const needless = '/* stylelint-disable-next-line izipply/no-raw-colour -- stale */\na { color: var(--text); }';
   expect((await lint(needless, 'web/app/globals.css')).join('\n')).toContain('needless');
+});
+
+test('CI runs the CSS guard in the lint job', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  const lint = workflow.slice(workflow.indexOf('  lint:'), workflow.indexOf('\n  test-extension:'));
+  expect(lint).toMatch(/- name: Lint CSS\n\s+run: pnpm lint:css/);
 });

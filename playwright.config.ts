@@ -3,6 +3,8 @@ import { defineConfig } from '@playwright/test';
 // One shared server and database per run, one browser profile per test. Tests run one at a time.
 export default defineConfig({
   testDir: 'e2e',
+  // Screenshot baselines come from Ubuntu 24.04 / CI's Chromium. Outside CI, only `pnpm e2e:visual` (Docker) runs them.
+  testIgnore: process.env.CI || process.env.JOBFILL_E2E_VISUAL === '1' ? [] : ['**/00-visual.spec.ts'],
   outputDir: 'e2e/output/results',
   globalSetup: './e2e/global-setup.ts',
   workers: 1,

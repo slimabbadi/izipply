@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -18,18 +19,38 @@ const rows = (markdown: string) =>
 const links = (cell: string) => [...cell.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]!);
 const ticks = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]!);
 
-/** PascalCase components exported from a shared folder: `export function X`, `export const X`, `export { X } from`. */
-function exportedComponents(dir: string) {
-  const found: { name: string; file: string }[] = [];
-  for (const entry of readdirSync(join(root, dir)).filter((name) => name.endsWith('.tsx'))) {
-    const source = read(`${dir}/${entry}`);
-    const names = [
-      ...[...source.matchAll(/^export (?:default )?(?:async )?function ([A-Za-z0-9_]+)/gm)].map((match) => match[1]!),
-      ...[...source.matchAll(/^export const ([A-Za-z0-9_]+)\b/gm)].map((match) => match[1]!),
-      ...[...source.matchAll(/^export \{([^}]+)\} from/gm)].flatMap((match) => match[1]!.split(',').map((name) => name.trim().split(/\s+as\s+/).pop()!)),
-    ];
-    for (const name of names) if (/^[A-Z][a-z0-9]/.test(name) && /[a-z]/.test(name) && !/^[A-Z0-9_]+$/.test(name)) found.push({ name, file: `${dir}/${entry}` });
+const isComponentName = (name: string) => /^[A-Z][a-z0-9]/.test(name) && /[a-z]/.test(name) && !/^[A-Z0-9_]+$/.test(name);
+const exportNames = (source: string, file: string) => {
+  const names = [
+    ...[...source.matchAll(/^export (?:default )?(?:async )?function ([A-Za-z0-9_]+)/gm)].map((match) => match[1]!),
+    ...[...source.matchAll(/^export (?:default )?(?:async )?class ([A-Za-z0-9_]+)/gm)].map((match) => match[1]!),
+    ...[...source.matchAll(/^export (?:const|let|var) ([A-Za-z0-9_]+)\b/gm)].map((match) => match[1]!),
+    // Both local lists (`export { Foo }`) and re-exports (`export { Foo } from ...`).
+    ...[...source.matchAll(/^export \{([^}]+)\}/gm)].flatMap((match) => match[1]!.split(',').map((item) => item.trim().split(/\s+as\s+/).pop()!)),
+    // `export default Foo` (a named default export); anonymous default exports take the file's name.
+    ...[...source.matchAll(/^export default ([A-Za-z_$][\w$]*)\s*(?:;|$)/gm)].map((match) => match[1]!),
+  ];
+  if (/^export default (?:async )?(?:function|class)\s*\(/m.test(source) || /^export default (?:async )?function\s*$/m.test(source)) {
+    const base = file.split('/').pop()!.replace(/\.tsx$/, '');
+    names.push(base.split(/[^A-Za-z0-9]+/).filter(Boolean).map((part) => part[0]!.toUpperCase() + part.slice(1)).join(''));
   }
+  return names.filter(isComponentName);
+};
+
+/** PascalCase components exported from a shared folder and its subfolders, whatever the export syntax. */
+function exportedComponents(dir: string, base = root) {
+  const found: { name: string; file: string }[] = [];
+  const walk = (current: string) => {
+    for (const entry of readdirSync(join(base, current), { withFileTypes: true })) {
+      const path = `${current}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.tsx')) {
+        const source = readFileSync(join(base, path), 'utf8');
+        for (const name of new Set(exportNames(source, path))) found.push({ name, file: path });
+      }
+    }
+  };
+  walk(dir);
   return found;
 }
 
@@ -42,7 +63,7 @@ describe('DESIGN.md inventory', () => {
 
   it('lists every component exported from src/ui and web/components', () => {
     const listed = new Set(rows(section('Components')).flatMap(([name]) => ticks(name!)));
-    const missing = ['src/ui', 'web/components'].flatMap(exportedComponents).filter(({ name }) => !listed.has(name)).map(({ name, file }) => `${name} (${file})`);
+    const missing = ['src/ui', 'web/components'].flatMap((dir) => exportedComponents(dir)).filter(({ name }) => !listed.has(name)).map(({ name, file }) => `${name} (${file})`);
     expect(missing, 'Add each to the Components table in DESIGN.md "Inventory", in the same PR that adds it.').toEqual([]);
   });
 
@@ -69,5 +90,29 @@ describe('DESIGN.md inventory', () => {
     const agents = read('AGENTS.md');
     expect(agents).toContain('DESIGN.md');
     expect(agents).toMatch(/Inventory/);
+  });
+
+  it('scans subfolders and catches local, default and re-exported components', () => {
+    const temp = mkdtempSync(join(tmpdir(), 'inventory-'));
+    try {
+      const ui = join(temp, 'src/ui');
+      mkdirSync(join(ui, 'nested/deeper'), { recursive: true });
+      writeFileSync(join(ui, 'nested/deeper/Folder.tsx'), 'export function Folder() { return null; }\n');
+      writeFileSync(join(ui, 'Local.tsx'), 'function Inner() { return null; }\nexport { Inner };\n');
+      writeFileSync(join(ui, 'DefaultNamed.tsx'), 'export default function DefaultNamed() { return null; }\n');
+      writeFileSync(join(ui, 'DefaultRef.tsx'), 'function DefaultRef() { return null; }\nexport default DefaultRef;\n');
+      writeFileSync(join(ui, 'AnonDefault.tsx'), 'export default function () { return null; }\n');
+      writeFileSync(join(ui, 'Reexport.tsx'), "export { Card } from './Card';\n");
+      expect(exportedComponents('src/ui', temp).map(({ name, file }) => `${name} ${file}`).sort()).toEqual([
+        'AnonDefault src/ui/AnonDefault.tsx',
+        'Card src/ui/Reexport.tsx',
+        'DefaultNamed src/ui/DefaultNamed.tsx',
+        'DefaultRef src/ui/DefaultRef.tsx',
+        'Folder src/ui/nested/deeper/Folder.tsx',
+        'Inner src/ui/Local.tsx',
+      ]);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
   });
 });

@@ -44,10 +44,13 @@ const rule = (primary, secondary) => (root_, result) => {
   root_.walkDecls((decl) => {
     valueParser(decl.value).walk((node) => {
       if (node.type !== 'function' || node.value.toLowerCase() !== 'var') return;
-      const [name, ...rest] = node.nodes.filter((n) => n.type === 'word' || n.type === 'div');
-      if (!name || rest.length > 0 || !name.value.startsWith('--')) return;
-      if (names.has(name.value) || repo.has(name.value)) return;
-      stylelint.utils.report({ ruleName, result, node: decl, word: name.value, message: messages.undefinedToken(name.value) });
+      const name = node.nodes.find((n) => n.type === 'word' && n.value.startsWith('--'));
+      if (!name) return;
+      if (!names.has(name.value) && !repo.has(name.value)) {
+        stylelint.utils.report({ ruleName, result, node: decl, word: name.value, message: messages.undefinedToken(name.value) });
+      }
+      // Keep walking so a var() inside the fallback is checked too.
+      return undefined;
     });
   });
 };

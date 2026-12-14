@@ -30,5 +30,5 @@ if ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
   exit 1
 fi
 
-PW_TEST_CONNECT_WS_ENDPOINT="ws://127.0.0.1:${port}/" JOBFILL_E2E_SKIP_BUILD="${JOBFILL_E2E_SKIP_BUILD:-1}" \
+PW_TEST_CONNECT_WS_ENDPOINT="ws://127.0.0.1:${port}/" JOBFILL_E2E_SKIP_BUILD="${JOBFILL_E2E_SKIP_BUILD:-1}" JOBFILL_E2E_VISUAL=1 \
   pnpm exec playwright test e2e/00-visual.spec.ts "$@"

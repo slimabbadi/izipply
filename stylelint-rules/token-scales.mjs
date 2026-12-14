@@ -36,14 +36,23 @@ export const radiusToken = plugin('radius-token', url('shape-and-icons'), (decl,
   if (!RADIUS_PROP.test(decl.prop)) return [];
   const allowed = new Set([...SHAPES, ...CSS_WIDE, ...(Array.isArray(extra) ? extra : [])]);
   const problems = [];
-  valueParser(decl.value).walk((node) => {
+  const check = (node) => {
     if (node.type === 'function') {
-      if (!isVar(node, (name) => RADIUS_TOKEN.test(name))) problems.push({ word: valueParser.stringify(node), message: `Unexpected radius "${valueParser.stringify(node)}": use var(--radius-xxs | -xs | -s | --radius | -l).` });
-      return false;
+      if (node.value.toLowerCase() === 'var') {
+        if (!RADIUS_TOKEN.test(node.nodes[0]?.value ?? '')) {
+          problems.push({ word: valueParser.stringify(node), message: `Unexpected radius "${valueParser.stringify(node)}": use var(--radius-xxs | -xs | -s | --radius | -l).` });
+        }
+        // A fallback is rendered when the token is absent, so it has to obey the radius rule too.
+        const comma = node.nodes.findIndex((child) => child.type === 'div' && child.value === ',');
+        if (comma >= 0) for (const child of node.nodes.slice(comma + 1)) check(child);
+        return;
+      }
+      problems.push({ word: valueParser.stringify(node), message: `Unexpected radius "${valueParser.stringify(node)}": use var(--radius-xxs | -xs | -s | --radius | -l).` });
+      return;
     }
     if (node.type === 'word' && !allowed.has(node.value)) problems.push({ word: node.value, message: `Unexpected radius "${node.value}": use var(--radius-xxs | -xs | -s | --radius | -l), or 50% / 99px for a shape.` });
-    return undefined;
-  });
+  };
+  for (const node of valueParser(decl.value).nodes) check(node);
   return problems;
 }, (value) => value === true || stringsOf(value));
 
@@ -53,15 +62,23 @@ export const radiusToken = plugin('radius-token', url('shape-and-icons'), (decl,
 export const shadowToken = plugin('shadow-token', url('elevation-and-depth'), (decl) => {
   if (decl.prop !== 'box-shadow') return [];
   const problems = [];
-  for (const layer of splitCommas(valueParser(decl.value).nodes)) {
-    const parts = layer.filter((node) => node.type !== 'space');
-    if (parts.length === 1 && (isVar(parts[0]) || parts[0].value === 'none' || CSS_WIDE.has(parts[0].value))) continue;
-    const lengths = parts.filter((node) => node.type === 'word').map((node) => dimension(node.value)).filter(Boolean);
-    if (lengths[2] && lengths[2].number !== 0) {
-      const text = valueParser.stringify(layer).trim();
-      problems.push({ word: text, message: `Unexpected blurred shadow "${text}": use var(--shadow-pop), var(--shadow-lift) or var(--shadow-accent).` });
+  const checkValue = (value) => {
+    for (const layer of splitCommas(valueParser(value).nodes)) {
+      const parts = layer.filter((node) => node.type !== 'space');
+      if (parts.length === 1 && isVar(parts[0])) {
+        const comma = parts[0].nodes.findIndex((child) => child.type === 'div' && child.value === ',');
+        if (comma >= 0) checkValue(valueParser.stringify(parts[0].nodes.slice(comma + 1)).trim());
+        continue;
+      }
+      if (parts.length === 1 && (parts[0].value === 'none' || CSS_WIDE.has(parts[0].value))) continue;
+      const lengths = parts.filter((node) => node.type === 'word').map((node) => dimension(node.value)).filter(Boolean);
+      if (lengths[2] && lengths[2].number !== 0) {
+        const text = valueParser.stringify(layer).trim();
+        problems.push({ word: text, message: `Unexpected blurred shadow "${text}": use var(--shadow-pop), var(--shadow-lift) or var(--shadow-accent).` });
+      }
     }
-  }
+  };
+  checkValue(decl.value);
   return problems;
 }, (value) => value === true);
 
@@ -80,7 +97,7 @@ export const fontSizeScale = plugin('font-size-scale', url('typography'), (decl,
   if (decl.prop === 'font-size') size = nodes[0];
   else {
     // font: [style weight ...] size[/line-height] family. The size is the first dimension, or the word before `/`.
-    size = nodes.find((node, i) => node.type === 'function' && FLUID.has(node.value.toLowerCase()) ? true : node.type === 'word' && (nodes[i + 1]?.type === 'div' && nodes[i + 1].value === '/' || /^[\d.]+(px|em|rem|pt|%)$/i.test(node.value)));
+    size = nodes.find((node, i) => node.type === 'function' && FLUID.has(node.value.toLowerCase()) ? true : node.type === 'word' && (nodes[i + 1]?.type === 'div' && nodes[i + 1].value === '/' || /^[\d.]+[a-z%]+$/i.test(node.value)));
   }
   if (!size) return [];
   if (size.type === 'function') {
@@ -91,8 +108,13 @@ export const fontSizeScale = plugin('font-size-scale', url('typography'), (decl,
   }
   if (FONT_KEYWORDS.has(size.value)) return [];
   const parsed = dimension(size.value);
-  if (!parsed || parsed.unit !== 'px') return [];
-  if (sizes.has(parsed.number)) return [];
+  if (!parsed) return [];
+  // Relative units follow the element, so they are not on a fixed scale. rem and pt are absolute: compare their px value.
+  if (parsed.unit === 'em' || parsed.unit === '%') return [];
+  if (parsed.unit === '' && parsed.number === 0) return [];
+  const PX_PER = { px: 1, rem: 16, pt: 96 / 72 };
+  if (!(parsed.unit in PX_PER)) return [{ word: size.value, message: `Unexpected font size unit in "${size.value}": use px, rem, pt, em or %.` }];
+  if (sizes.has(parsed.number * PX_PER[parsed.unit])) return [];
   return [{ word: size.value, message: `Unexpected font size "${size.value}": the scale is ${[...sizes].join(', ')}px (DESIGN.md Typography).` }];
 }, (value) => value && typeof value === 'object' && Array.isArray(value.sizes) && value.sizes.every((n) => typeof n === 'number'));
 

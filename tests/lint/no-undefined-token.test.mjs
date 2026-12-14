@@ -8,24 +8,30 @@ runStylelintRule('izipply/no-undefined-token', true, {
   valid: [
     'a { color: var(--text); }',
     'a { background: var(--bg); border-radius: var(--radius-s); }',
-    // A fallback is the author saying the name may be absent.
-    'a { color: var(--maybe, red); }',
+    // A defined token with a fallback is fine.
+    'a { color: var(--text, red); }',
     // Defined in the same file, whatever order they come in.
     'a { color: var(--mine); }\nb { --mine: 1px; }',
     'a { --mine: 1px; padding: var(--mine); }',
     'a { padding: 4px; }',
   ],
-  invalid: [['a { color: var(--nope); }', ['--nope']]],
+  invalid: [
+    ['a { color: var(--nope); }', ['--nope']],
+    // A fallback does not hide an undefined name.
+    ['a { color: var(--maybe, red); }', ['--maybe']],
+  ],
 });
 
 runStylelintRule('izipply/no-undefined-token', [true, defined], {
   valid: [
     'a { color: var(--text); background: var(--bg); }',
-    'a { color: var(--maybe, red); }',
+    'a { color: var(--text, var(--bg)); }',
     'a { --mine: 1px; padding: var(--mine); }',
   ],
   invalid: [
     ['a { background: var(--surface); }', ['--surface']],
+    ['a { background: var(--surface, #fff); }', ['--surface']],
+    ['a { color: var(--text, var(--missing)); }', ['--missing']],
     ['a { color: var(--text-muted); }', ['--text-muted']],
     ['a { border: 1px solid var(--border); }', ['--border']],
     ['a { margin: calc(var(--gap) * 2); }', ['--gap']],

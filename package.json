@@ -20,8 +20,8 @@
     "check": "pnpm -r --include-workspace-root run typecheck && eslint . && pnpm lint:css && node scripts/check-workflows.mjs && bash deploy/tests/pi-update.test.sh && pnpm -r --include-workspace-root run test",
     "check:full": "pnpm check && pnpm e2e && node scripts/check-extension-size.mjs",
     "e2e": "playwright test",
-    "e2e:visual": "bash scripts/visual-baselines.sh",
-    "e2e:visual:update": "bash scripts/visual-baselines.sh --update-snapshots"
+    "e2e:visual": "JOBFILL_E2E_VISUAL=1 bash scripts/visual-baselines.sh",
+    "e2e:visual:update": "JOBFILL_E2E_VISUAL=1 bash scripts/visual-baselines.sh --update-snapshots"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

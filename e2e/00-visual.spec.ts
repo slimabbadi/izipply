@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
 import { seedJob } from './seed';
 
@@ -42,6 +42,7 @@ const seeds: Omit<Seed, 'id'>[] = [
 /** The job page the screenshot is taken of. */
 const detailIndex = 3;
 let jobs: Seed[] = [];
+let seededAt = 0;
 
 async function push(mutation: unknown) {
   const response = await fetch(`${server()}/api/sync`, {
@@ -69,6 +70,7 @@ function upsert(job: Seed, now: number) {
 
 test.beforeAll(async () => {
   const now = Date.now();
+  seededAt = now;
   jobs = seeds.map((seed, index) => ({ ...seed, id: `visual-${now.toString(36)}-${index}` }));
   for (const job of jobs) await push(upsert(job, now));
   // The only jobs on the server are the global seed and ours; anything else would end up in the screenshots.
@@ -101,9 +103,65 @@ test.afterAll(async ({ browser }) => {
   }
 });
 
+/** Fixed text for every server-rendered date, relative time and live value that would otherwise move between runs. */
+const FIXED_TEXT = {
+  pageMeta: 'Monday, 1 January',
+  time: '1 Jan 2026',
+  when: '2 days ago',
+  days: '15 days',
+  jobBasics: 'Applied 1 Jan 2026 · 2 weeks ago',
+  connection: 'Last sync just now',
+  device: 'Created 1 Jan 2026. Last used 1 Jan 2026.',
+  dateInput: '2026-01-01',
+};
+
 /** The page is still while webfonts, images and the settled layout are in: nothing animates or loads after this. */
 async function settle(page: Page) {
-  await page.evaluate(async () => {
+  await page.evaluate(async (fixed) => {
+    let applying = false;
+    const setText = (selector: string, text: string) => {
+      for (const element of document.querySelectorAll(selector)) {
+        // Keep any child elements (the connection dot) and replace the text beside them.
+        const textNodes = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+        const [first, ...rest] = textNodes;
+        if (first) {
+          if (first.nodeValue !== text) first.nodeValue = text;
+          for (const extra of rest) if (extra.nodeValue !== '') extra.nodeValue = '';
+        } else if (element.textContent !== text) {
+          element.textContent = text;
+        }
+      }
+    };
+    const apply = () => {
+      // Dates come from the server's clock, so replace their text rather than masking: a mask box grows and shrinks with
+      // "Monday, 14 December", which makes the screenshot depend on the day it runs.
+      setText('.page-meta', fixed.pageMeta);
+      setText('time', fixed.time);
+      setText('.when', fixed.when);
+      setText('.days', fixed.days);
+      setText('.job-basics-meta', fixed.jobBasics);
+      setText('.ext-conn-state', fixed.connection);
+      setText('.device p.hint', fixed.device);
+      for (const [index, value] of ['1.0.0', '1h 0m', '1 ms', '1.0 MB', '7', '0', '0'].entries()) {
+        const figure = document.querySelectorAll('section[aria-labelledby="health-h"] dd')[index];
+        if (figure && figure.textContent !== value) figure.textContent = value;
+      }
+      for (const input of document.querySelectorAll('input[type="date"]')) {
+        if (input instanceof HTMLInputElement && input.value !== fixed.dateInput) {
+          input.value = fixed.dateInput;
+          input.setAttribute('value', fixed.dateInput);
+        }
+      }
+    };
+    apply();
+    // Hydration can replace a text node once after it first appears; keep the fixed text in place until the screenshot.
+    const observer = new MutationObserver(() => {
+      if (applying) return;
+      applying = true;
+      apply();
+      applying = false;
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     // Geist Mono is only drawn in a few places (<code>), so ask for it rather than waiting for a page to use it.
     await document.fonts.load('14px "Geist Mono Variable"');
     await document.fonts.ready;
@@ -113,66 +171,52 @@ async function settle(page: Page) {
       return bottom > 0 && top < innerHeight;
     });
     await Promise.all(onScreen.map((image) => image.decode().catch((error: unknown) => console.error('izipply: could not decode an image for the visual check', error))));
-  });
+  }, FIXED_TEXT);
   expect(await page.evaluate(() => document.fonts.check('14px "Geist Variable"')), 'Geist did not load').toBe(true);
   expect(await page.evaluate(() => document.fonts.check('14px "Geist Mono Variable"')), 'Geist Mono did not load').toBe(true);
 }
-
-/** Dates and times depend on the day the test runs, so they are painted over; layout around them still counts. */
-const dates = (page: Page): Locator[] => [
-  page.locator('.page-meta'), page.locator('time'), page.locator('.when'), page.locator('.days'), page.locator('.job-basics-meta'),
-  page.locator('input[type="date"]'),
-];
-
-/** Marks the sync token used so the connection row reads "just now" when the page renders, whatever the run takes. */
-async function touchSync() {
+/** Marks the sync token used so the connection row stays recent, and freezes Date inside the page to the same run. */
+async function open(page: Page, path: string) {
+  await page.clock.setFixedTime(seededAt);
   const response = await fetch(`${server()}/api/sync?cursor=0`, { headers: { authorization: `Bearer ${token()}` } });
   expect(response.ok, `sync touch failed: ${response.status}`).toBe(true);
+  await page.goto(`${server()}${path}`);
 }
 
-const shot = (page: Page, name: string, options: { mask?: Locator[]; fullPage?: boolean } = {}) =>
-  expect(page).toHaveScreenshot(`${name}.png`, { fullPage: options.fullPage, mask: options.mask, maskColor: '#ff00ff', stylePath: 'e2e/visual.css' });
+const shot = (page: Page, name: string, options: { fullPage?: boolean } = {}) =>
+  expect(page).toHaveScreenshot(`${name}.png`, { fullPage: options.fullPage, stylePath: 'e2e/visual.css' });
 
 test('Today', async ({ page }) => {
-  await touchSync();
-  await page.goto(`${server()}/`);
+  await open(page, '/');
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
   await settle(page);
-  await shot(page, 'today', { mask: dates(page), fullPage: true });
+  await shot(page, 'today', { fullPage: true });
 });
 
 test('the board', async ({ page }) => {
-  await touchSync();
-  await page.goto(`${server()}/board`);
+  await open(page, '/board');
   await expect(page.getByText('Harbor Analytics')).toBeVisible();
   await settle(page);
-  await shot(page, 'board', { mask: dates(page), fullPage: true });
+  await shot(page, 'board', { fullPage: true });
 });
 
 test('a job page', async ({ page }) => {
   const detail = jobs[detailIndex]!;
-  await touchSync();
-  await page.goto(`${server()}/jobs/${detail.id}`);
+  await open(page, `/jobs/${detail.id}`);
   await expect(page.getByRole('heading', { name: detail.title })).toBeVisible();
   await settle(page);
-  await shot(page, 'job', { mask: dates(page), fullPage: true });
+  await shot(page, 'job', { fullPage: true });
 });
 
 test('Settings', async ({ page }) => {
-  await touchSync();
-  await page.goto(`${server()}/settings`);
+  await open(page, '/settings');
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await settle(page);
-  // Token dates, uptime, latency and database size change from run to run: the device row and the health card are painted over.
-  await shot(page, 'settings', {
-    mask: [...dates(page), page.locator('.device'), page.locator('section.setting', { hasText: 'System health' })],
-    fullPage: true,
-  });
+  await shot(page, 'settings', { fullPage: true });
 });
 
 test('the landing hero', async ({ page }) => {
-  await touchSync();
-  await page.goto(`${server()}/en`);
+  await open(page, '/en');
   await expect(page.locator('h1')).toBeVisible();
   await settle(page);
   // The first screen only: the page below it is long, and the hero is where the brand and the accent show.
