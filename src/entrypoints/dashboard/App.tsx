@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { sendToExtension } from '@/lib/messaging';
-import { Icon, Mark } from '@/ui/icons';
+import { Lockup } from '@/ui/brand';
+import { Icon } from '@/ui/icons';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { isStale } from '@/lib/dates';
@@ -72,8 +73,8 @@ export function App() {
     <div className="shell">
       <nav className="rail" aria-label="Sections">
         <div className="wordmark">
-          <Mark />
-          izipply
+          <Lockup />
+          <span className="sr-only">izipply</span>
         </div>
         <ul>
           {PAGES.map((p, index) => (
