@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>izipply design kit</title>
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/geist/index.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  :root {
+    --sp-bg: var(--iz-bg-sidebar);
+    --sp-panel: var(--iz-surface-solid);
+    --sp-stage: var(--iz-bg);
+    --sp-line: var(--iz-line);
+    --sp-text: var(--iz-text);
+    --sp-text-2: var(--iz-text-2);
+    --sp-text-3: var(--iz-text-3);
+    --sp-font: var(--iz-font-text);
+    --sp-font-display: var(--iz-font-display);
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark light; }
+  body { margin: 0; background: var(--sp-bg); color: var(--sp-text); font: 400 14px/1.6 var(--sp-font); }
+  a { color: var(--sp-text); text-underline-offset: 3px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 0 16px 96px; }
+  main h2 { margin: 88px 0 8px; font: 500 clamp(26px, 4vw, 38px)/1.1 var(--sp-font-display); }
+  main h3 { margin: 32px 0 10px; font-size: 12px; font-weight: 500; color: var(--sp-text-2); }
+  main p { max-width: 68ch; margin: 8px 0; color: var(--sp-text-2); }
+  code { font-family: ui-monospace, monospace; color: var(--sp-text); background: var(--sp-panel); padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+  pre { margin: 12px 0; padding: 16px; background: var(--sp-panel); border: 1px solid var(--sp-line); border-radius: 12px; overflow: auto; font-size: 12.5px; color: var(--sp-text-2); }
+
+  /* Hero: the reference's world, with the kit's signature module in it. */
+  .hero { padding: 56px 16px 72px; }
+  .hero-in { max-width: 1180px; margin: 0 auto; }
+  .wall { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); margin-top: 40px; }
+
+  /* Component demos */
+  .stage { padding: 28px; background: var(--sp-stage); border: 1px solid var(--sp-line); border-radius: 16px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .states { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .states figure, .stage figure { margin: 0; display: grid; justify-items: center; gap: 8px; }
+  figcaption { font-size: 11px; color: var(--sp-text-3); }
+
+  /* Provenance table */
+  .tbl { overflow-x: auto; margin-top: 12px; border: 1px solid var(--sp-line); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
+  th, td { text-align: left; vertical-align: top; padding: 12px 16px; border-top: 1px solid var(--sp-line); }
+  thead th { border-top: 0; font-weight: 500; color: var(--sp-text-2); font-size: 12px; }
+  td:nth-child(4) { white-space: nowrap; color: var(--sp-text-3); }
+
+  .sp-title { margin: 0; font: var(--iz-weight-strong) clamp(36px, 6vw, 52px)/1.05 var(--sp-font-display); letter-spacing: -0.035em; }
+  .sp-lede { max-width: 62ch; margin: 12px 0 0; color: var(--sp-text-2); font-size: 15px; }
+  .hero-in { max-width: 1440px; }
+  .sp-frame { margin-top: 40px; border: 1px solid var(--iz-line-strong); border-radius: 20px; overflow: hidden; background: var(--iz-bg); box-shadow: 0 0 0 6px rgb(255 255 255 / 0.03); }
+  .stage .sp-frame { margin: 0; width: 100%; border: 0; box-shadow: none; border-radius: 0; background: transparent; }
+  .stage.iz-app { color: var(--sp-text); }
+  @media (max-width: 760px) { .hero { padding: 32px 12px 48px; } .sp-frame { border-radius: 14px; } .stage { padding: 16px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></symbol>
+  <symbol id="i-jobs" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="8.5" rx="1.5"/><path d="M6 5V3.8c0-.4.4-.8.8-.8h2.4c.4 0 .8.4.8.8V5M2 9h12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 16 16"><path d="M3 2.5v11h10.5M6 10.5V8M9 10.5V5M12 10.5V7"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="m2.5 4.5 5.5 4 5.5-4"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 6.5h11M5 4.5h.01"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><circle cx="8" cy="8" r="4.6"/><path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M3.5 12.5l1.3-1.3M11.2 4.8l1.3-1.3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></symbol>
+  <symbol id="i-help" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.6c-.5.2-.8.6-.8 1.1v.3M8 11.2v.1"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3ZM6.5 14h3"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 16 16"><path d="m5 6 3-3 3 3M5 10l3 3 3-3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 16 16"><path d="M5 11 11 5M6 5h5v5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 16 16"><path d="M8 2.5 14 5.5 8 8.5 2 5.5ZM2 8.5l6 3 6-3M2 11.5l6 3 6-3"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.6-2.4 2.6-4 5-4s4.4 1.6 5 4"/></symbol>
+  <symbol id="i-building" viewBox="0 0 16 16"><path d="M3 13.5v-11h7v11M10 6.5h3v7M2 13.5h12M5.5 5h2M5.5 7.5h2M5.5 10h2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3 3 7-7"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 16 16"><path d="M2.5 8.6V3.5a1 1 0 0 1 1-1h5.1l5 5-6.1 6.1ZM5.5 5.5h.01"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.7.7M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.7-.7"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4ZM9 2.5v3h3M6 9h4M6 11h3"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6"/><circle cx="10" cy="5" r="1.5"/><circle cx="6" cy="11" r="1.5"/></symbol>
+</svg>
+
+<header class="hero">
+  <div class="hero-in">
+    <h1 class="sp-title">izipply</h1>
+    <p class="sp-lede">Design kit taken from the FleetOS reference: a dense graphite desk for one job search, yellow for the next thing to do, tinted dot chips for where each application stands. Parallel to the app’s current tokens; nothing in the app reads it yet.</p>
+<div class="sp-frame iz-app">
+  <div class="iz-shell">
+    <nav class="iz-sidebar" aria-label="Main">
+      <div class="iz-brand"><span class="iz-brand-mark" aria-hidden="true">iz</span><span><span class="iz-brand-name">izipply</span><span class="iz-brand-sub">Private workspace</span></span></div>
+      <label class="iz-search" style="flex:none"><span class="iz-sr">Search jobs</span><svg class="iz-ico" aria-hidden="true"><use href="#i-search"/></svg><input class="iz-input" type="search" placeholder="Search"><span class="iz-kbd" aria-hidden="true"><kbd>⌘</kbd><kbd>K</kbd></span></label>
+      <div class="iz-nav">
+        <p class="iz-nav-label">Daily</p>
+        <a class="iz-nav-item" href="#today"><svg class="iz-ico" aria-hidden="true"><use href="#i-today"/></svg>Today<span class="iz-count iz-count--attention" aria-label="3 replies to check">3</span></a>
+        <a class="iz-nav-item" href="#jobs" aria-current="page"><svg class="iz-ico" aria-hidden="true"><use href="#i-jobs"/></svg>Jobs<span class="iz-count">46</span></a>
+        <a class="iz-nav-item" href="#add"><svg class="iz-ico" aria-hidden="true"><use href="#i-plus"/></svg>Add job</a>
+        <p class="iz-nav-label">Review</p>
+        <a class="iz-nav-item" href="#found"><svg class="iz-ico" aria-hidden="true"><use href="#i-mail"/></svg>Found in your email<span class="iz-count">4</span></a>
+        <a class="iz-nav-item" href="#analytics"><svg class="iz-ico" aria-hidden="true"><use href="#i-chart"/></svg>Analytics</a>
+        <p class="iz-nav-label">Workspace</p>
+        <a class="iz-nav-item" href="#extension"><svg class="iz-ico" aria-hidden="true"><use href="#i-ext"/></svg>Browser extension</a>
+        <a class="iz-nav-item" href="#settings"><svg class="iz-ico" aria-hidden="true"><use href="#i-cog"/></svg>Settings</a>
+      </div>
+      <div class="iz-sidebar-foot"><span class="iz-person"><span class="iz-avatar iz-avatar--l" aria-hidden="true">LH</span><span><span class="iz-brand-name">Lena Hoffmann</span><span class="iz-brand-sub">Owner</span></span></span></div>
+    </nav>
+    <div class="iz-main">
+      <header class="iz-topbar">
+        <ol class="iz-crumbs"><li><a href="#jobs">Jobs</a></li><li><span aria-current="page">All jobs</span></li></ol>
+        <div class="iz-topbar-end">
+          <span class="iz-live">Synced · 14:20</span>
+          <button class="iz-icon-btn" type="button" aria-label="Help"><svg class="iz-ico" aria-hidden="true"><use href="#i-help"/></svg></button>
+          <button class="iz-icon-btn iz-ping" type="button" aria-label="Notifications, 3 new"><svg class="iz-ico" aria-hidden="true"><use href="#i-bell"/></svg></button>
+        </div>
+      </header>
+      <div class="iz-page">
+        <div class="iz-page-head">
+          <div><h2 class="iz-title">Jobs</h2><p class="iz-meta">46 jobs · 29 waiting to hear · 3 replies to check</p></div>
+          <div class="iz-actions"><button class="iz-btn" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-download"/></svg>Export</button><button class="iz-btn iz-btn--primary" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-plus"/></svg>Add job</button></div>
+        </div>
+        <div class="iz-grid">
+          <section class="iz-card" aria-labelledby="pipe-title">
+            <h3 class="iz-card-title" id="pipe-title">Where applications stand</h3>
+            <p class="iz-card-sub">35 open jobs, 29 of them sent and waiting on a company</p>
+            <div class="iz-summary">
+              <div>
+                <div class="iz-split" aria-hidden="true"><span style="--v:6;--s:var(--iz-s-saved)"></span><span style="--v:23;--s:var(--iz-s-applied)"></span><span style="--v:5;--s:var(--iz-s-interviewing)"></span><span style="--v:1;--s:var(--iz-s-offer)"></span></div>
+                <dl class="iz-legend">
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-saved)"></span>To send</dt><dd><span class="iz-stat-value">6</span><span class="iz-stat-sub">2 forms filled</span></dd></div>
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-applied)"></span>Applied</dt><dd><span class="iz-stat-value">23</span><span class="iz-stat-sub">8 overdue</span></dd></div>
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-interviewing)"></span>Interviewing</dt><dd><span class="iz-stat-value">5</span><span class="iz-stat-sub">3 this week</span></dd></div>
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-offer)"></span>Offer</dt><dd><span class="iz-stat-value">1</span><span class="iz-stat-sub">Due 22 Dec</span></dd></div>
+                </dl>
+              </div>
+              <dl class="iz-side-stat"><dt>First reply, median</dt><dd>9 days</dd><dd class="iz-delta iz-delta--good" style="font-size:var(--iz-fs-small);font-weight:400">−2 days vs last quarter</dd></dl>
+            </div>
+          </section>
+          <section class="iz-card" aria-labelledby="sent-title">
+            <h3 class="iz-card-title" id="sent-title">Sent per week</h3>
+            <p class="iz-card-sub">14 this week, calendar weeks 42 to 50</p>
+            <ol class="iz-bars" aria-label="Applications sent per calendar week">
+          <li class="iz-bar" style="--v:0.36"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">42</span></li>
+          <li class="iz-bar" style="--v:0.5"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">43</span></li>
+          <li class="iz-bar" style="--v:0.07"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">44</span></li>
+          <li class="iz-bar" style="--v:0.21"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">45</span></li>
+          <li class="iz-bar" style="--v:0.57"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">46</span></li>
+          <li class="iz-bar" style="--v:0.5"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">47</span></li>
+          <li class="iz-bar" style="--v:0.43"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">48</span></li>
+          <li class="iz-bar" style="--v:0.79"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">49</span></li>
+          <li class="iz-bar" style="--v:1" aria-current="date"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">50</span></li>
+            </ol>
+          </section>
+        </div>
+        <div class="iz-tabs" role="tablist" aria-label="Filter by status">
+          <button class="iz-tab" role="tab" type="button" aria-selected="true">All <span class="iz-count">46</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">To send <span class="iz-count">6</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Applied <span class="iz-count">23</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Interviewing <span class="iz-count">5</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Offer <span class="iz-count">1</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Rejected <span class="iz-count">9</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Withdrawn <span class="iz-count">2</span></button>
+        </div>
+        <div class="iz-table-card">
+          <div class="iz-toolbar">
+            <label class="iz-search"><span class="iz-sr">Search jobs</span><svg class="iz-ico" aria-hidden="true"><use href="#i-search"/></svg><input class="iz-input" type="search" placeholder="Search company, role or contact"></label>
+            <button class="iz-btn iz-filter" type="button" aria-haspopup="menu"><b>Source</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <button class="iz-btn iz-filter" type="button" aria-haspopup="menu" aria-pressed="true"><b>Language</b><span>German</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <button class="iz-btn iz-filter" type="button" aria-haspopup="menu"><b>Follow-up</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <div class="iz-toolbar-end">
+              <span class="iz-seg" role="group" aria-label="View"><button type="button" aria-pressed="true">List</button><button type="button" aria-pressed="false">Board</button></span>
+              <button class="iz-icon-btn iz-icon-btn--framed" type="button" aria-label="Columns"><svg class="iz-ico" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+            </div>
+          </div>
+          <div class="iz-table-scroll"><table class="iz-table">
+        <thead><tr>
+          <th scope="col"><input class="iz-check" type="checkbox" aria-label="Select all jobs" id="pick-all"></th>
+          <th scope="col">Job</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Resume fit</th>
+          <th scope="col" aria-sort="descending">Last activity</th><th scope="col">Next</th><th scope="col"><span class="iz-sr">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          <tr aria-selected="true">
+            <td><input class="iz-check" type="checkbox" aria-label="Select Software Engineer, Growth at Personio" checked></td>
+            <td><span class="iz-cell-main">Software Engineer, Growth</span><span class="iz-cell-sub">Personio · München · hybrid</span></td>
+            <td>Greenhouse</td>
+            <td><span class="iz-chip" data-s="applied">Applied</span></td>
+            <td><span class="iz-meter" style="--v:0.81"><i aria-hidden="true"></i>81%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Reply to check</span><span class="iz-cell-sub">today 11:42</span></td>
+            <td><span class="iz-delta iz-delta--due">Read the reply</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">Review<span class="iz-sr"> Personio</span></button></td>
+          </tr>
+          <tr>
+            <td><input class="iz-check" type="checkbox" aria-label="Select Senior Frontend Engineer at Zalando SE"></td>
+            <td><span class="iz-cell-main">Senior Frontend Engineer</span><span class="iz-cell-sub">Zalando SE · Berlin · hybrid</span></td>
+            <td>LinkedIn</td>
+            <td><span class="iz-chip" data-s="interviewing">Interviewing</span></td>
+            <td><span class="iz-meter" style="--v:0.86"><i aria-hidden="true"></i>86%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Interview invite</span><span class="iz-cell-sub">today 09:14</span></td>
+            <td><span class="iz-cell-num">Thu 18 Dec</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">Open<span class="iz-sr"> Zalando SE</span></button></td>
+          </tr>
+          <tr>
+            <td><input class="iz-check" type="checkbox" aria-label="Select Product Engineer (m/w/d) at N26"></td>
+            <td><span class="iz-cell-main">Product Engineer (m/w/d)</span><span class="iz-cell-sub">N26 · Berlin</span></td>
+            <td>StepStone</td>
+            <td><span class="iz-chip" data-s="applied">Applied</span></td>
+            <td><span class="iz-meter" style="--v:0.78"><i aria-hidden="true"></i>78%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Applied</span><span class="iz-cell-sub">12 days ago</span></td>
+            <td><span class="iz-delta iz-delta--due">Follow up</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">Follow up<span class="iz-sr"> N26</span></button></td>
+          </tr>
+          <tr>
+            <td><input class="iz-check" type="checkbox" aria-label="Select Full-Stack Engineer at GetYourGuide"></td>
+            <td><span class="iz-cell-main">Full-Stack Engineer</span><span class="iz-cell-sub">GetYourGuide · Zürich</span></td>
+            <td>Ashby</td>
+            <td><span class="iz-chip" data-s="offer">Offer</span></td>
+            <td><span class="iz-meter" style="--v:0.88"><i aria-hidden="true"></i>88%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Offer letter</span><span class="iz-cell-sub">Mon 8 Dec</span></td>
+            <td><span class="iz-delta iz-delta--due">Decide by 22 Dec</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">Open<span class="iz-sr"> GetYourGuide</span></button></td>
+          </tr>
+          <tr>
+            <td><input class="iz-check" type="checkbox" aria-label="Select Frontend Developer at Celonis"></td>
+            <td><span class="iz-cell-main">Frontend Developer</span><span class="iz-cell-sub">Celonis · München · remote</span></td>
+            <td>Direct</td>
+            <td><span class="iz-chip" data-s="filled">Filled</span></td>
+            <td><span class="iz-meter" style="--v:0.69"><i aria-hidden="true"></i>69%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Form filled</span><span class="iz-cell-sub">yesterday</span></td>
+            <td><span class="iz-cell-num">Deadline 19 Dec</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">Send<span class="iz-sr"> Celonis</span></button></td>
+          </tr>
+          <tr>
+            <td><input class="iz-check" type="checkbox" aria-label="Select Backend Engineer (Kotlin) at Trade Republic"></td>
+            <td><span class="iz-cell-main">Backend Engineer (Kotlin)</span><span class="iz-cell-sub">Trade Republic · Berlin</span></td>
+            <td>Workday</td>
+            <td><span class="iz-chip" data-s="saved">Saved</span></td>
+            <td><span class="iz-meter" style="--v:0.58"><i aria-hidden="true"></i>58%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Saved</span><span class="iz-cell-sub">Fri 5 Dec</span></td>
+            <td><span class="iz-cell-num">Apply by 31 Dec</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">Open<span class="iz-sr"> Trade Republic</span></button></td>
+          </tr>
+          <tr>
+            <td><input class="iz-check" type="checkbox" aria-label="Select Senior Software Engineer at Delivery Hero"></td>
+            <td><span class="iz-cell-main">Senior Software Engineer</span><span class="iz-cell-sub">Delivery Hero · Berlin</span></td>
+            <td>LinkedIn</td>
+            <td><span class="iz-chip" data-s="rejected">Rejected</span></td>
+            <td><span class="iz-meter iz-meter--low" style="--v:0.41"><i aria-hidden="true"></i>41%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Rejection</span><span class="iz-cell-sub">Wed 3 Dec</span></td>
+            <td><span class="iz-cell-sub" style="margin:0">None</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">View<span class="iz-sr"> Delivery Hero</span></button></td>
+          </tr>
+          <tr>
+            <td><input class="iz-check" type="checkbox" aria-label="Select Developer Associate at SAP"></td>
+            <td><span class="iz-cell-main">Developer Associate</span><span class="iz-cell-sub">SAP · Walldorf</span></td>
+            <td>XING</td>
+            <td><span class="iz-chip" data-s="withdrawn">Withdrawn</span></td>
+            <td><span class="iz-meter" style="--v:0.63"><i aria-hidden="true"></i>63%</span></td>
+            <td><span class="iz-cell-main" style="font-weight:400">Withdrawn</span><span class="iz-cell-sub">Fri 28 Nov</span></td>
+            <td><span class="iz-cell-sub" style="margin:0">None</span></td>
+            <td><button class="iz-btn iz-btn--sm" type="button">View<span class="iz-sr"> SAP</span></button></td>
+          </tr>
+        </tbody>
+          </table></div>
+          <div class="iz-table-foot"><span>Showing 1 to 8 of 46 jobs</span><ol class="iz-pager" aria-label="Pages">
+              <li><button type="button" aria-label="Previous page" disabled><svg class="iz-ico" aria-hidden="true"><use href="#i-left"/></svg></button></li>
+              <li><button type="button" aria-current="page">1</button></li>
+              <li><button type="button">2</button></li>
+              <li><button type="button">3</button></li>
+              <li><button type="button">4</button></li>
+              <li><button type="button">5</button></li>
+              <li><button type="button">6</button></li>
+              <li><button type="button" aria-label="Next page"><svg class="iz-ico" aria-hidden="true"><use href="#i-right"/></svg></button></li>
+            </ol></div>
+        </div>
+      </div>
+      <nav class="iz-tabbar" aria-label="Main">
+        <a href="#today"><svg class="iz-ico" aria-hidden="true"><use href="#i-today"/></svg>Today<span class="iz-count iz-count--attention" aria-label="3 replies to check">3</span></a>
+        <a href="#jobs" aria-current="page"><svg class="iz-ico" aria-hidden="true"><use href="#i-jobs"/></svg>Jobs</a>
+        <a href="#add"><svg class="iz-ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</a>
+        <a href="#analytics"><svg class="iz-ico" aria-hidden="true"><use href="#i-chart"/></svg>Analytics</a>
+        <a href="#settings"><svg class="iz-ico" aria-hidden="true"><use href="#i-cog"/></svg>Settings</a>
+      </nav>
+    </div>
+  </div>
+</div>
+  </div>
+</header>
+
+<main>
+<!-- tokens:start -->
+<!-- Generated by kit.py tokens from the token file. Edit the token file, then rerun; hand edits here are overwritten. -->
+<style>.tk-sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}.tk-sw div{border:1px solid var(--sp-line);border-radius:12px;overflow:hidden;background:var(--sp-panel)}.tk-sw i{display:block;height:56px}.tk-sw b{display:block;padding:10px 12px 0;font-size:13px;font-weight:500;overflow-wrap:anywhere}.tk-sw span,.tk-row span{display:block;padding:2px 12px 12px;font-size:11.5px;color:var(--sp-text-3);overflow-wrap:anywhere}.tk-rows{border:1px solid var(--sp-line);border-radius:12px;overflow:hidden;margin-top:12px}.tk-row{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:16px;align-items:center;padding:14px 16px;border-top:1px solid var(--sp-line)}.tk-row:first-child{border-top:0}.tk-row b{font-size:12.5px;font-weight:500;overflow-wrap:anywhere}.tk-row span{padding:2px 0 0}.tk-row .demo{min-width:0;overflow:hidden}.tk-bar{display:block;height:10px;background:var(--sp-text);border-radius:2px;max-width:100%}.tk-box{display:block;width:140px;height:64px;border-radius:12px;background:var(--sp-panel)}@media (max-width:640px){.tk-row{grid-template-columns:1fr}}</style>
+<h2 id="colour">Colour</h2><div class="tk-sw">
+<div><i style="background:var(--iz-graphite-950)"></i><b>--iz-graphite-950</b><span>#0d0c0f · sidebar ground</span></div>
+<div><i style="background:var(--iz-graphite-925)"></i><b>--iz-graphite-925</b><span>#0e0d12 · canvas ground</span></div>
+<div><i style="background:var(--iz-graphite-900)"></i><b>--iz-graphite-900</b><span>#141318 · card surface</span></div>
+<div><i style="background:var(--iz-graphite-850)"></i><b>--iz-graphite-850</b><span>#1c1b20 · default button face</span></div>
+<div><i style="background:var(--iz-graphite-800)"></i><b>--iz-graphite-800</b><span>#212329 · row hover and selected row</span></div>
+<div><i style="background:var(--iz-graphite-750)"></i><b>--iz-graphite-750</b><span>#26272e · active nav item, pressed</span></div>
+<div><i style="background:var(--iz-yellow-300)"></i><b>--iz-yellow-300</b><span>#fee346 · the one accent</span></div>
+<div><i style="background:var(--iz-orange-400)"></i><b>--iz-orange-400</b><span>#f49d3a · attention</span></div>
+<div><i style="background:var(--iz-red-400)"></i><b>--iz-red-400</b><span>#f0625b · danger, rejected</span></div>
+<div><i style="background:var(--iz-blue-400)"></i><b>--iz-blue-400</b><span>#5a9df7 · applied, info</span></div>
+<div><i style="background:var(--iz-green-400)"></i><b>--iz-green-400</b><span>#58b58e · offer, positive change</span></div>
+<div><i style="background:var(--iz-violet-400)"></i><b>--iz-violet-400</b><span>#a48bfa · filled, carried over from the house palette</span></div>
+<div><i style="background:var(--iz-teal-400)"></i><b>--iz-teal-400</b><span>#4cc0d9 · interviewing, carried over from the house palette</span></div>
+<div><i style="background:var(--iz-grey-400)"></i><b>--iz-grey-400</b><span>#8f8e94 · saved, low</span></div>
+<div><i style="background:var(--iz-bg)"></i><b>--iz-bg</b><span>var(--iz-graphite-925) · page canvas</span></div>
+<div><i style="background:var(--iz-bg-sidebar)"></i><b>--iz-bg-sidebar</b><span>var(--iz-graphite-950) · sidebar, phone tab bar</span></div>
+<div><i style="background:var(--iz-surface)"></i><b>--iz-surface</b><span>var(--iz-graphite-900) · cards, tables, panels</span></div>
+<div><i style="background:var(--iz-surface-solid)"></i><b>--iz-surface-solid</b><span>var(--iz-graphite-900) · opaque surface for menus and the specimen chrome</span></div>
+<div><i style="background:var(--iz-surface-2)"></i><b>--iz-surface-2</b><span>var(--iz-graphite-850) · default buttons, chips at rest</span></div>
+<div><i style="background:var(--iz-hover)"></i><b>--iz-hover</b><span>var(--iz-graphite-800) · row and control hover, selected row</span></div>
+<div><i style="background:var(--iz-active)"></i><b>--iz-active</b><span>var(--iz-graphite-750) · current nav item, pressed control</span></div>
+<div><i style="background:var(--iz-input)"></i><b>--iz-input</b><span>var(--iz-graphite-925) · fields: one step below the card they sit in</span></div>
+<div><i style="background:var(--iz-line)"></i><b>--iz-line</b><span>rgb(255 255 255 / 0.07) · hairlines between rows and around cards (#202024 on surface)</span></div>
+<div><i style="background:var(--iz-line-strong)"></i><b>--iz-line-strong</b><span>rgb(255 255 255 / 0.12) · control borders</span></div>
+<div><i style="background:var(--iz-line-hover)"></i><b>--iz-line-hover</b><span>rgb(255 255 255 / 0.22) · control border on hover</span></div>
+<div><i style="background:var(--iz-text)"></i><b>--iz-text</b><span>#f9f9fa · primary · 17.57:1 on surface, 14.13:1 worst</span></div>
+<div><i style="background:var(--iz-text-2)"></i><b>--iz-text-2</b><span>#99989c · secondary, meta lines, nav items · 6.45:1 on surface, 5.19:1 worst</span></div>
+<div><i style="background:var(--iz-text-3)"></i><b>--iz-text-3</b><span>#8f8e94 · tertiary, table heads, sub-lines · lifted from sampled #76757a (4.05:1) · 5.60:1 on surface, 4.58:1 worst</span></div>
+<div><i style="background:var(--iz-accent)"></i><b>--iz-accent</b><span>var(--iz-yellow-300) · primary fill, current bar, unread dot, focus ring · 14.34:1 on surface</span></div>
+<div><i style="background:var(--iz-accent-hover)"></i><b>--iz-accent-hover</b><span>#fff06e · primary hover, lighter step of the same hue · 16.54:1 with on-accent</span></div>
+<div><i style="background:var(--iz-accent-active)"></i><b>--iz-accent-active</b><span>#ecd03a · primary pressed · 12.58:1 with on-accent</span></div>
+<div><i style="background:var(--iz-accent-soft)"></i><b>--iz-accent-soft</b><span>rgb(254 227 70 / 0.14) · selected checkbox row wash, focus halo</span></div>
+<div><i style="background:var(--iz-accent-text)"></i><b>--iz-accent-text</b><span>var(--iz-yellow-300) · accent as text: passes as small text, so no separate step · 11.54:1 worst</span></div>
+<div><i style="background:var(--iz-on-accent)"></i><b>--iz-on-accent</b><span>#0e0d12 · text on the yellow fill · 15.01:1</span></div>
+<div><i style="background:var(--iz-focus)"></i><b>--iz-focus</b><span>var(--iz-yellow-300) · 2px focus outline · 11.54:1 against the lightest ground</span></div>
+<div><i style="background:var(--iz-attention)"></i><b>--iz-attention</b><span>var(--iz-orange-400) · needs the owner: unanswered reply, follow-up due · 7.98:1 on surface</span></div>
+<div><i style="background:var(--iz-attention-text)"></i><b>--iz-attention-text</b><span>#e19c4e · attention as chip label · 5.43:1 on its tint over hover</span></div>
+<div><i style="background:var(--iz-danger)"></i><b>--iz-danger</b><span>var(--iz-red-400) · destructive, errors · 5.81:1 on surface</span></div>
+<div><i style="background:var(--iz-danger-text)"></i><b>--iz-danger-text</b><span>#f07a76 · danger as chip label · lifted from sampled #e36667 (4.06:1) · 4.72:1 on its tint over active</span></div>
+<div><i style="background:var(--iz-success)"></i><b>--iz-success</b><span>var(--iz-green-400) · positive change, confirmation · 7.41:1 on surface</span></div>
+<div><i style="background:var(--iz-s-saved)"></i><b>--iz-s-saved</b><span>var(--iz-grey-400) · saved</span></div>
+<div><i style="background:var(--iz-s-saved-text)"></i><b>--iz-s-saved-text</b><span>#a4a3a9 · · 5.27:1 on its tint over hover</span></div>
+<div><i style="background:var(--iz-s-filled)"></i><b>--iz-s-filled</b><span>var(--iz-violet-400) · filled, not sent</span></div>
+<div><i style="background:var(--iz-s-filled-text)"></i><b>--iz-s-filled-text</b><span>#b3a0fb · · 5.78:1 on its tint over hover, 5.45:1 over active</span></div>
+<div><i style="background:var(--iz-s-applied)"></i><b>--iz-s-applied</b><span>var(--iz-blue-400) · applied</span></div>
+<div><i style="background:var(--iz-s-applied-text)"></i><b>--iz-s-applied-text</b><span>#6aa6f5 · lifted from sampled #6297df · 5.16:1 on its tint over hover</span></div>
+<div><i style="background:var(--iz-s-interviewing)"></i><b>--iz-s-interviewing</b><span>var(--iz-teal-400) · interviewing</span></div>
+<div><i style="background:var(--iz-s-interviewing-text)"></i><b>--iz-s-interviewing-text</b><span>#5ac8df · · 6.41:1 on its tint over hover, 6.08:1 over active</span></div>
+<div><i style="background:var(--iz-s-offer)"></i><b>--iz-s-offer</b><span>var(--iz-green-400) · offer</span></div>
+<div><i style="background:var(--iz-s-offer-text)"></i><b>--iz-s-offer-text</b><span>#62bd97 · · 5.60:1 on its tint over hover, 5.33:1 over active</span></div>
+<div><i style="background:var(--iz-s-rejected)"></i><b>--iz-s-rejected</b><span>var(--iz-red-400) · rejected</span></div>
+<div><i style="background:var(--iz-s-rejected-text)"></i><b>--iz-s-rejected-text</b><span>var(--iz-danger-text) · · 4.72:1 on its tint over active</span></div>
+<div><i style="background:var(--iz-s-withdrawn)"></i><b>--iz-s-withdrawn</b><span>#5d5c63 · withdrawn: dot only goes dim</span></div>
+<div><i style="background:var(--iz-s-withdrawn-text)"></i><b>--iz-s-withdrawn-text</b><span>#99989c · · 5.07:1 on its tint over hover, 4.85:1 over active</span></div>
+</div>
+<h2 id="type">Type</h2><div class="tk-rows">
+<div class="tk-row"><div><b>--iz-font-text</b><span>&#x27;Geist Variable&#x27;, &#x27;Inter Variable&#x27;, ui-sans-serif, system-ui, sans-serif · substitute for the reference&#x27;s Inter-like grotesque</span></div><div class="demo"><span style="padding:0;font-family:var(--iz-font-text);font-size:20px;color:var(--sp-text)">Survey 0123456789</span></div></div>
+<div class="tk-row"><div><b>--iz-font-display</b><span>var(--iz-font-text) · headings use the same family at 600</span></div><div class="demo"><span style="padding:0;font-family:var(--iz-font-display);font-size:20px;color:var(--sp-text)">Survey 0123456789</span></div></div>
+<div class="tk-row"><div><b>--iz-fs-title</b><span>24px · page title</span></div><div class="demo"><span style="padding:0;font-size:var(--iz-fs-title);line-height:1.1;color:var(--sp-text)">Sample 128</span></div></div>
+<div class="tk-row"><div><b>--iz-fs-stat</b><span>30px · summary values</span></div><div class="demo"><span style="padding:0;font-size:var(--iz-fs-stat);line-height:1.1;color:var(--sp-text)">Sample 128</span></div></div>
+<div class="tk-row"><div><b>--iz-fs-stat-s</b><span>20px · side stat, impact values</span></div><div class="demo"><span style="padding:0;font-size:var(--iz-fs-stat-s);line-height:1.1;color:var(--sp-text)">Sample 128</span></div></div>
+<div class="tk-row"><div><b>--iz-fs-card</b><span>15px · card title</span></div><div class="demo"><span style="padding:0;font-size:var(--iz-fs-card);line-height:1.1;color:var(--sp-text)">Sample 128</span></div></div>
+<div class="tk-row"><div><b>--iz-fs-body</b><span>14px · body, table main line</span></div><div class="demo"><span style="padding:0;font-size:var(--iz-fs-body);line-height:1.1;color:var(--sp-text)">Sample 128</span></div></div>
+<div class="tk-row"><div><b>--iz-fs-meta</b><span>13px · meta line, buttons, chips at 12.5</span></div><div class="demo"><span style="padding:0;font-size:var(--iz-fs-meta);line-height:1.1;color:var(--sp-text)">Sample 128</span></div></div>
+<div class="tk-row"><div><b>--iz-fs-small</b><span>12px · sub-lines, table heads, axis</span></div><div class="demo"><span style="padding:0;font-size:var(--iz-fs-small);line-height:1.1;color:var(--sp-text)">Sample 128</span></div></div>
+</div>
+<h2 id="space">Space, shape, depth</h2><div class="tk-rows">
+<div class="tk-row"><div><b>--iz-space-1</b><span>4px</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-space-1)"></i></div></div>
+<div class="tk-row"><div><b>--iz-space-2</b><span>8px</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-space-2)"></i></div></div>
+<div class="tk-row"><div><b>--iz-space-3</b><span>12px</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-space-3)"></i></div></div>
+<div class="tk-row"><div><b>--iz-space-4</b><span>16px</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-space-4)"></i></div></div>
+<div class="tk-row"><div><b>--iz-space-5</b><span>20px · card padding</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-space-5)"></i></div></div>
+<div class="tk-row"><div><b>--iz-space-6</b><span>24px · gap between cards</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-space-6)"></i></div></div>
+<div class="tk-row"><div><b>--iz-space-8</b><span>32px · page padding</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-space-8)"></i></div></div>
+<div class="tk-row"><div><b>--iz-control</b><span>36px · buttons, filters, search (sampled ~37px) · responsive</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-control)"></i></div></div>
+<div class="tk-row"><div><b>--iz-control-s</b><span>30px · row actions · responsive</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-control-s)"></i></div></div>
+<div class="tk-row"><div><b>--iz-hit</b><span>44px · coarse-pointer minimum</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-hit)"></i></div></div>
+<div class="tk-row"><div><b>--iz-row</b><span>60px · two-line table row</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-row)"></i></div></div>
+<div class="tk-row"><div><b>--iz-sidebar</b><span>248px</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-sidebar)"></i></div></div>
+<div class="tk-row"><div><b>--iz-topbar</b><span>56px</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-topbar)"></i></div></div>
+<div class="tk-row"><div><b>--iz-radius-xs</b><span>5px · chips, count badges</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-radius-xs)"></i></div></div>
+<div class="tk-row"><div><b>--iz-radius-s</b><span>8px · buttons, fields, nav items</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-radius-s)"></i></div></div>
+<div class="tk-row"><div><b>--iz-radius</b><span>14px · cards and the table container</span></div><div class="demo"><i class="tk-bar" style="width:var(--iz-radius)"></i></div></div>
+<div class="tk-row"><div><b>--iz-shadow-accent</b><span>0 0 0 1px rgb(254 227 70 / 0.35), 0 4px 18px -4px rgb(254 227 70 / 0.35) · primary button halo</span></div><div class="demo"><i class="tk-box" style="box-shadow:var(--iz-shadow-accent)"></i></div></div>
+<div class="tk-row"><div><b>--iz-shadow-pop</b><span>0 16px 40px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4) · menus, toast, selection bar</span></div><div class="demo"><i class="tk-box" style="box-shadow:var(--iz-shadow-pop)"></i></div></div>
+</div>
+<h2 id="other">Weights, motion, other</h2><div class="tk-rows">
+<div class="tk-row"><div><b>--iz-weight-regular</b><span>400</span></div><div class="demo"></div></div>
+<div class="tk-row"><div><b>--iz-weight-medium</b><span>500</span></div><div class="demo"></div></div>
+<div class="tk-row"><div><b>--iz-weight-strong</b><span>600</span></div><div class="demo"></div></div>
+<div class="tk-row"><div><b>--iz-ease</b><span>cubic-bezier(0.2, 0, 0, 1)</span></div><div class="demo"></div></div>
+<div class="tk-row"><div><b>--iz-dur</b><span>120ms · hover, press · responsive</span></div><div class="demo"></div></div>
+<div class="tk-row"><div><b>--iz-dur-in</b><span>220ms · toast rise, menu open · responsive</span></div><div class="demo"></div></div>
+</div>
+<!-- tokens:end -->
+
+  <h2 id="components">Components</h2>
+  <p>Each component in use, then every state. Hover, pressed and focus are forced with the kit’s <code>is-hover</code>, <code>is-active</code> and <code>is-focus</code> classes so they show without a pointer.</p>
+  <h3>Buttons</h3>
+  <div class="stage iz-app">
+    <div class="iz-actions"><button class="iz-btn" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-download"/></svg>Export</button><button class="iz-btn" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-today"/></svg>Add follow-up</button><button class="iz-btn iz-btn--primary" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-plus"/></svg>Add job</button></div>
+    <div class="states"><figure><button class="iz-btn iz-btn--primary" type="button">Add job</button><figcaption>primary</figcaption></figure><figure><button class="iz-btn iz-btn--primary is-hover" type="button">Add job</button><figcaption>primary hover</figcaption></figure><figure><button class="iz-btn iz-btn--primary is-active" type="button">Add job</button><figcaption>primary pressed</figcaption></figure><figure><button class="iz-btn iz-btn--primary is-focus" type="button">Add job</button><figcaption>primary focus</figcaption></figure><figure><button class="iz-btn iz-btn--primary" type="button" disabled>Add job</button><figcaption>primary disabled</figcaption></figure><figure><button class="iz-btn" type="button">Export</button><figcaption>default</figcaption></figure><figure><button class="iz-btn is-hover" type="button">Export</button><figcaption>hover</figcaption></figure><figure><button class="iz-btn is-active" type="button">Export</button><figcaption>pressed</figcaption></figure><figure><button class="iz-btn is-focus" type="button">Export</button><figcaption>focus</figcaption></figure><figure><button class="iz-btn" type="button" disabled>Export</button><figcaption>disabled</figcaption></figure><figure><button class="iz-btn iz-btn--quiet" type="button">Dismiss</button><figcaption>quiet</figcaption></figure><figure><button class="iz-btn iz-btn--quiet is-hover" type="button">Dismiss</button><figcaption>quiet hover</figcaption></figure><figure><button class="iz-btn iz-btn--danger" type="button">Delete job</button><figcaption>danger</figcaption></figure><figure><button class="iz-btn iz-btn--danger is-hover" type="button">Delete job</button><figcaption>danger hover</figcaption></figure><figure><button class="iz-btn iz-btn--sm" type="button">Review</button><figcaption>row action</figcaption></figure></div>
+  </div>
+  <h3>Icon buttons</h3>
+  <div class="stage iz-app">
+    <div class="iz-actions"><button class="iz-icon-btn" type="button" aria-label="Help"><svg class="iz-ico" aria-hidden="true"><use href="#i-help"/></svg></button><button class="iz-icon-btn iz-ping" type="button" aria-label="Notifications, 3 new"><svg class="iz-ico" aria-hidden="true"><use href="#i-bell"/></svg></button><button class="iz-icon-btn iz-icon-btn--framed" type="button" aria-label="Columns"><svg class="iz-ico" aria-hidden="true"><use href="#i-sliders"/></svg></button></div>
+    <div class="states"><figure><button class="iz-icon-btn" type="button" aria-label="More"><svg class="iz-ico" aria-hidden="true"><use href="#i-more"/></svg></button><figcaption>default</figcaption></figure><figure><button class="iz-icon-btn is-hover" type="button" aria-label="More"><svg class="iz-ico" aria-hidden="true"><use href="#i-more"/></svg></button><figcaption>hover</figcaption></figure><figure><button class="iz-icon-btn is-active" type="button" aria-label="More"><svg class="iz-ico" aria-hidden="true"><use href="#i-more"/></svg></button><figcaption>pressed</figcaption></figure><figure><button class="iz-icon-btn is-focus" type="button" aria-label="More"><svg class="iz-ico" aria-hidden="true"><use href="#i-more"/></svg></button><figcaption>focus</figcaption></figure><figure><button class="iz-icon-btn" type="button" aria-label="More" disabled><svg class="iz-ico" aria-hidden="true"><use href="#i-more"/></svg></button><figcaption>disabled</figcaption></figure></div>
+  </div>
+  <h3>Status chips</h3>
+  <div class="stage iz-app">
+    <div class="iz-actions"><span class="iz-chip" data-s="saved">Saved</span><span class="iz-chip" data-s="filled">Filled</span><span class="iz-chip" data-s="applied">Applied</span><span class="iz-chip" data-s="interviewing">Interviewing</span><span class="iz-chip" data-s="offer">Offer</span><span class="iz-chip" data-s="rejected">Rejected</span><span class="iz-chip" data-s="withdrawn">Withdrawn</span></div>
+    <div class="states"><figure><span class="iz-chip" data-s="attention">Reply to check</span><figcaption>needs you</figcaption></figure><figure><span class="iz-chip" data-s="interviewing">Interview invite</span><figcaption>reply kind</figcaption></figure><figure><span class="iz-chip" data-s="rejected">Rejection</span><figcaption>reply kind</figcaption></figure><figure><span class="iz-chip" data-s="offer">Offer letter</span><figcaption>reply kind</figcaption></figure><figure><span class="iz-chip iz-chip--plain" data-s="attention">Unsorted</span><figcaption>no dot: not a status</figcaption></figure><figure><span class="iz-table-card" style="display:inline-flex;gap:8px;padding:12px;background:var(--iz-hover)"><span class="iz-chip" data-s="applied">Applied</span><span class="iz-chip" data-s="rejected">Rejected</span></span><figcaption>on a hovered row</figcaption></figure></div>
+  </div>
+  <h3>Counts</h3>
+  <div class="stage iz-app">
+    <div class="iz-actions"><span class="iz-count">46</span><span class="iz-count iz-count--attention">3</span></div>
+    <div class="states"><figure><span class="iz-count">23</span><figcaption>neutral</figcaption></figure><figure><span class="iz-count iz-count--attention">3</span><figcaption>needs you</figcaption></figure></div>
+  </div>
+  <h3>Sidebar navigation</h3>
+  <div class="stage iz-app">
+    <div class="iz-nav" style="width:248px;padding:12px;background:var(--iz-bg-sidebar);border-radius:var(--iz-radius)"><p class="iz-nav-label">Daily</p><a class="iz-nav-item" href="#t"><svg class="iz-ico" aria-hidden="true"><use href="#i-today"/></svg>Today<span class="iz-count iz-count--attention">3</span></a><a class="iz-nav-item is-hover" href="#j"><svg class="iz-ico" aria-hidden="true"><use href="#i-jobs"/></svg>Jobs (hover)<span class="iz-count">46</span></a><a class="iz-nav-item" href="#a" aria-current="page"><svg class="iz-ico" aria-hidden="true"><use href="#i-chart"/></svg>Analytics (current)</a><a class="iz-nav-item is-focus" href="#s"><svg class="iz-ico" aria-hidden="true"><use href="#i-cog"/></svg>Settings (focus)</a></div>
+  </div>
+  <h3>Tabs with counts</h3>
+  <div class="stage iz-app">
+    <div class="iz-tabs" role="tablist" aria-label="Filter by status">
+          <button class="iz-tab" role="tab" type="button" aria-selected="true">All <span class="iz-count">46</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">To send <span class="iz-count">6</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Applied <span class="iz-count">23</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Interviewing <span class="iz-count">5</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Offer <span class="iz-count">1</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Rejected <span class="iz-count">9</span></button>
+          <button class="iz-tab" role="tab" type="button" aria-selected="false">Withdrawn <span class="iz-count">2</span></button>
+        </div>
+    <div class="states"><figure><span class="iz-tabs" style="border:0"><button class="iz-tab" role="tab" type="button" aria-selected="false">Offer <span class="iz-count">1</span></button></span><figcaption>default</figcaption></figure><figure><span class="iz-tabs" style="border:0"><button class="iz-tab is-hover" role="tab" type="button" aria-selected="false">Offer <span class="iz-count">1</span></button></span><figcaption>hover</figcaption></figure><figure><span class="iz-tabs" style="border:0"><button class="iz-tab" role="tab" type="button" aria-selected="true">Offer <span class="iz-count">1</span></button></span><figcaption>selected</figcaption></figure><figure><span class="iz-tabs" style="border:0;overflow:visible"><button class="iz-tab is-focus" role="tab" type="button" aria-selected="false">Offer <span class="iz-count">1</span></button></span><figcaption>focus</figcaption></figure></div>
+  </div>
+  <h3>Search, filters and view toggle</h3>
+  <div class="stage iz-app">
+    <div class="iz-table-card" style="width:100%"><div class="iz-toolbar">
+            <label class="iz-search"><span class="iz-sr">Search jobs</span><svg class="iz-ico" aria-hidden="true"><use href="#i-search"/></svg><input class="iz-input" type="search" placeholder="Search company, role or contact"></label>
+            <button class="iz-btn iz-filter" type="button" aria-haspopup="menu"><b>Source</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <button class="iz-btn iz-filter" type="button" aria-haspopup="menu" aria-pressed="true"><b>Language</b><span>German</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <button class="iz-btn iz-filter" type="button" aria-haspopup="menu"><b>Follow-up</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <div class="iz-toolbar-end">
+              <span class="iz-seg" role="group" aria-label="View"><button type="button" aria-pressed="true">List</button><button type="button" aria-pressed="false">Board</button></span>
+              <button class="iz-icon-btn iz-icon-btn--framed" type="button" aria-label="Columns"><svg class="iz-ico" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+            </div>
+          </div></div>
+    <div class="states"><figure><button class="iz-btn iz-filter" type="button"><b>Source</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button><figcaption>filter off</figcaption></figure><figure><button class="iz-btn iz-filter is-hover" type="button"><b>Source</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button><figcaption>hover</figcaption></figure><figure><button class="iz-btn iz-filter" type="button" aria-pressed="true"><b>Source</b><span>LinkedIn</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button><figcaption>filter on</figcaption></figure><figure><button class="iz-btn iz-filter is-focus" type="button"><b>Source</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button><figcaption>focus</figcaption></figure><figure><button class="iz-btn iz-filter" type="button" disabled><b>Source</b><span>Any</span><svg class="iz-ico" aria-hidden="true"><use href="#i-down"/></svg></button><figcaption>disabled</figcaption></figure></div>
+  </div>
+  <h3>Fields</h3>
+  <div class="stage iz-app">
+    <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));width:100%">
+      <div><label class="iz-label" for="f-co">Company</label><input class="iz-input" id="f-co" value="Personio"></div>
+      <div><label class="iz-label" for="f-st">Status</label><select class="iz-select" id="f-st"><option>Applied</option><option>Interviewing</option></select></div>
+      <div><label class="iz-label" for="f-url">Posting link</label><input class="iz-input" id="f-url" aria-invalid="true" aria-describedby="f-url-e" value="personio.de/jobs/"><p class="iz-error" id="f-url-e">Enter the full address, starting with https://</p></div>
+    </div>
+    <div class="states"><figure><input class="iz-input" aria-label="Default" placeholder="Search company, role or contact" style="width:240px"><figcaption>default</figcaption></figure><figure><input class="iz-input is-hover" aria-label="Hover" placeholder="Search" style="width:200px"><figcaption>hover</figcaption></figure><figure><input class="iz-input is-focus" aria-label="Focus" value="Zalando" style="width:200px"><figcaption>focus</figcaption></figure><figure><input class="iz-input" aria-label="Disabled" value="Synced from extension" disabled style="width:200px"><figcaption>disabled</figcaption></figure></div>
+  </div>
+  <h3>Checkbox</h3>
+  <div class="stage iz-app">
+    <label class="iz-person"><input class="iz-check" type="checkbox" checked>Select Personio, Software Engineer</label>
+    <div class="states"><figure><input class="iz-check" type="checkbox" aria-label="Off"><figcaption>off</figcaption></figure><figure><input class="iz-check" type="checkbox" aria-label="On" checked><figcaption>on</figcaption></figure><figure><input class="iz-check" type="checkbox" aria-label="Some" id="pick-some"><figcaption>some</figcaption></figure><figure><input class="iz-check is-focus" type="checkbox" aria-label="Focus"><figcaption>focus</figcaption></figure><figure><input class="iz-check" type="checkbox" aria-label="Disabled" disabled><figcaption>disabled</figcaption></figure></div>
+  </div>
+  <h3>Resume fit meter</h3>
+  <div class="stage iz-app">
+    <div class="iz-actions" style="gap:24px"><span class="iz-meter" style="--v:0.88"><i aria-hidden="true"></i>88%</span><span class="iz-meter" style="--v:0.63"><i aria-hidden="true"></i>63%</span><span class="iz-meter iz-meter--low" style="--v:0.41"><i aria-hidden="true"></i>41%</span></div>
+  </div>
+  <h3>Table rows</h3>
+  <div class="stage iz-app">
+    <div class="iz-table-card" style="width:100%"><div class="iz-table-scroll"><table class="iz-table">
+        <thead><tr>
+          <th scope="col"><input class="iz-check" type="checkbox" aria-label="Select all jobs" id="pick-all"></th>
+          <th scope="col">Job</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Resume fit</th>
+          <th scope="col" aria-sort="descending">Last activity</th><th scope="col">Next</th><th scope="col"><span class="iz-sr">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          <tr><td><input class="iz-check" type="checkbox" aria-label="Select N26"></td><td><span class="iz-cell-main">Product Engineer</span><span class="iz-cell-sub">N26 · default row</span></td><td>StepStone</td><td><span class="iz-chip" data-s="applied">Applied</span></td><td><span class="iz-meter" style="--v:0.78"><i aria-hidden="true"></i>78%</span></td><td><span class="iz-cell-main" style="font-weight:400">Applied</span><span class="iz-cell-sub">12 days ago</span></td><td><span class="iz-delta iz-delta--due">Follow up today</span></td><td><button class="iz-btn iz-btn--sm" type="button">Follow up</button></td></tr>
+          <tr class="is-hover"><td><input class="iz-check" type="checkbox" aria-label="Select Zalando"></td><td><span class="iz-cell-main">Senior Frontend Engineer</span><span class="iz-cell-sub">Zalando SE · hover</span></td><td>LinkedIn</td><td><span class="iz-chip" data-s="interviewing">Interviewing</span></td><td><span class="iz-meter" style="--v:0.86"><i aria-hidden="true"></i>86%</span></td><td><span class="iz-cell-main" style="font-weight:400">Interview invite</span><span class="iz-cell-sub">today 09:14</span></td><td><span class="iz-cell-num">Interview Thu 14:00</span></td><td><span class="iz-row-actions"><button class="iz-btn iz-btn--sm" type="button">Open</button><button class="iz-icon-btn" type="button" aria-label="More for Zalando SE"><svg class="iz-ico" aria-hidden="true"><use href="#i-more"/></svg></button></span></td></tr>
+          <tr aria-selected="true"><td><input class="iz-check" type="checkbox" aria-label="Select Personio" checked></td><td><span class="iz-cell-main">Software Engineer, Growth</span><span class="iz-cell-sub">Personio · selected</span></td><td>Greenhouse</td><td><span class="iz-chip" data-s="applied">Applied</span></td><td><span class="iz-meter" style="--v:0.81"><i aria-hidden="true"></i>81%</span></td><td><span class="iz-cell-main" style="font-weight:400">Reply to check</span><span class="iz-cell-sub">today 11:42</span></td><td><span class="iz-delta iz-delta--due">Read the reply</span></td><td><button class="iz-btn iz-btn--sm" type="button">Review</button></td></tr>
+        </tbody>
+      </table></div><div class="iz-table-foot"><span>Showing 1 to 3 of 46 jobs</span><ol class="iz-pager" aria-label="Pages">
+              <li><button type="button" aria-label="Previous page" disabled><svg class="iz-ico" aria-hidden="true"><use href="#i-left"/></svg></button></li>
+              <li><button type="button" aria-current="page">1</button></li>
+              <li><button type="button">2</button></li>
+              <li><button type="button">3</button></li>
+              <li><button type="button">4</button></li>
+              <li><button type="button">5</button></li>
+              <li><button type="button">6</button></li>
+              <li><button type="button" aria-label="Next page"><svg class="iz-ico" aria-hidden="true"><use href="#i-right"/></svg></button></li>
+            </ol></div></div>
+  </div>
+  <h3>Pipeline summary and weekly bars</h3>
+  <div class="stage iz-app">
+    <div class="iz-grid" style="width:100%"><section class="iz-card" aria-labelledby="pipe-title">
+            <h3 class="iz-card-title" id="pipe-title">Where applications stand</h3>
+            <p class="iz-card-sub">35 open jobs, 29 of them sent and waiting on a company</p>
+            <div class="iz-summary">
+              <div>
+                <div class="iz-split" aria-hidden="true"><span style="--v:6;--s:var(--iz-s-saved)"></span><span style="--v:23;--s:var(--iz-s-applied)"></span><span style="--v:5;--s:var(--iz-s-interviewing)"></span><span style="--v:1;--s:var(--iz-s-offer)"></span></div>
+                <dl class="iz-legend">
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-saved)"></span>To send</dt><dd><span class="iz-stat-value">6</span><span class="iz-stat-sub">2 forms filled</span></dd></div>
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-applied)"></span>Applied</dt><dd><span class="iz-stat-value">23</span><span class="iz-stat-sub">8 overdue</span></dd></div>
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-interviewing)"></span>Interviewing</dt><dd><span class="iz-stat-value">5</span><span class="iz-stat-sub">3 this week</span></dd></div>
+                  <div><dt><span class="iz-dot" style="--s:var(--iz-s-offer)"></span>Offer</dt><dd><span class="iz-stat-value">1</span><span class="iz-stat-sub">Due 22 Dec</span></dd></div>
+                </dl>
+              </div>
+              <dl class="iz-side-stat"><dt>First reply, median</dt><dd>9 days</dd><dd class="iz-delta iz-delta--good" style="font-size:var(--iz-fs-small);font-weight:400">−2 days vs last quarter</dd></dl>
+            </div>
+          </section><section class="iz-card" aria-labelledby="sent-title">
+            <h3 class="iz-card-title" id="sent-title">Sent per week</h3>
+            <p class="iz-card-sub">14 this week, calendar weeks 42 to 50</p>
+            <ol class="iz-bars" aria-label="Applications sent per calendar week">
+          <li class="iz-bar" style="--v:0.36"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">42</span></li>
+          <li class="iz-bar" style="--v:0.5"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">43</span></li>
+          <li class="iz-bar" style="--v:0.07"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">44</span></li>
+          <li class="iz-bar" style="--v:0.21"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">45</span></li>
+          <li class="iz-bar" style="--v:0.57"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">46</span></li>
+          <li class="iz-bar" style="--v:0.5"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">47</span></li>
+          <li class="iz-bar" style="--v:0.43"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">48</span></li>
+          <li class="iz-bar" style="--v:0.79"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">49</span></li>
+          <li class="iz-bar" style="--v:1" aria-current="date"><span class="iz-bar-track"><span class="iz-bar-fill"></span></span><span class="iz-bar-label">50</span></li>
+            </ol>
+          </section></div>
+  </div>
+  <h3>Job page: evidence, at a glance, details, linked records, timeline</h3>
+  <div class="stage iz-app">
+    <div class="sp-frame">
+  <div class="iz-page" style="padding:0">
+    <ol class="iz-crumbs"><li><a href="#jobs">Jobs</a></li><li><a href="#personio">Personio</a></li><li><span aria-current="page">Software Engineer, Growth</span></li></ol>
+    <div class="iz-page-head">
+      <div>
+        <h2 class="iz-title">Software Engineer, Growth <span class="iz-chip" data-s="applied">Applied</span> <span class="iz-chip" data-s="attention">Reply to check</span></h2>
+        <p class="iz-subtitle">Personio · München · hybrid</p>
+        <p class="iz-meta">Applied 28 Nov via Greenhouse · waiting 16 days · reply today 11:42</p>
+      </div>
+      <div class="iz-actions">
+        <button class="iz-btn" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-out"/></svg>Open posting</button>
+        <button class="iz-btn" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-today"/></svg>Add follow-up</button>
+        <button class="iz-btn iz-btn--primary" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-check"/></svg>Mark interviewing</button>
+      </div>
+    </div>
+    <div class="iz-grid">
+      <div class="iz-stack">
+        <section class="iz-card" aria-labelledby="jp-reply">
+          <h3 class="iz-card-title" id="jp-reply">Reply to check</h3>
+          <p class="iz-card-sub">What the email says, and why izipply filed it here</p>
+          <p class="iz-prose">Jana Wolf from Personio’s talent team thanks you for applying and asks for a first 30 minute call. She offers slots Tuesday to Thursday next week and wants to talk about your growth experiments at your last job. The status stays Applied until you confirm.</p>
+          <ul class="iz-list">
+            <li><a class="iz-list-row" href="#email"><span class="iz-list-icon"><svg class="iz-ico" aria-hidden="true"><use href="#i-mail"/></svg></span><span><span class="iz-list-title">Nächste Schritte: Software Engineer, Growth</span><span class="iz-list-sub">Jana Wolf · today 11:42 · German</span></span><span class="iz-list-end"><svg class="iz-ico" aria-hidden="true"><use href="#i-out"/></svg></span></a></li>
+            <li><a class="iz-list-row" href="#rule"><span class="iz-list-icon"><svg class="iz-ico" aria-hidden="true"><use href="#i-tag"/></svg></span><span><span class="iz-list-title">Sorted as interview invite</span><span class="iz-list-sub">Word matching · “Kennenlerngespräch”, “next steps”</span></span><span class="iz-list-end"><svg class="iz-ico" aria-hidden="true"><use href="#i-out"/></svg></span></a></li>
+            <li><a class="iz-list-row" href="#slots"><span class="iz-list-icon"><svg class="iz-ico" aria-hidden="true"><use href="#i-link"/></svg></span><span><span class="iz-list-title">Booking link in the email</span><span class="iz-list-sub">30 minute slots, Tue 23 to Thu 25 Dec</span></span><span class="iz-list-end"><svg class="iz-ico" aria-hidden="true"><use href="#i-out"/></svg></span></a></li>
+          </ul>
+        </section>
+        <section class="iz-card" aria-labelledby="jp-glance">
+          <h3 class="iz-card-title" id="jp-glance">At a glance</h3>
+          <p class="iz-card-sub">From the posting and your confirmed status changes</p>
+          <div class="iz-kpis">
+            <dl><dt>Waiting</dt><dd>16 days</dd><dd class="iz-delta--due">Follow-up was due 12 Dec</dd></dl>
+            <dl><dt>Resume fit</dt><dd>81%</dd><dd>3 of 4 must-haves</dd></dl>
+            <dl><dt>Salary range</dt><dd>€72–85k</dd><dd>From the posting</dd></dl>
+            <dl><dt>Interview</dt><dd>Not booked</dd><dd class="iz-delta--due">Pick a slot by Fri</dd></dl>
+          </div>
+        </section>
+        <section class="iz-card" aria-labelledby="jp-time">
+          <h3 class="iz-card-title" id="jp-time">Timeline</h3>
+          <ol class="iz-timeline">
+            <li><span class="iz-dot iz-dot--ring" style="--s:var(--iz-attention)"></span><span>Reply from Jana Wolf: Nächste Schritte</span><time>today 11:42</time></li>
+            <li><span class="iz-dot iz-dot--ring"></span><span>Bewerbungseingang bestätigt</span><time>28 Nov 18:03</time></li>
+            <li><span class="iz-dot" style="--s:var(--iz-s-applied)"></span><span>Applied</span><time>28 Nov 17:55</time></li>
+            <li><span class="iz-dot" style="--s:var(--iz-s-saved)"></span><span>Saved from the extension</span><time>20 Nov</time></li>
+          </ol>
+        </section>
+      </div>
+      <div class="iz-stack">
+        <section class="iz-card" aria-labelledby="jp-details">
+          <h3 class="iz-card-title" id="jp-details">Details</h3>
+          <p class="iz-card-sub">Where this job stands</p>
+          <dl class="iz-kv">
+            <dt><label for="jp-status">Status</label></dt><dd><select class="iz-select" id="jp-status"><option>Applied</option><option>Interviewing</option><option>Offer</option><option>Rejected</option><option>Withdrawn</option></select></dd>
+            <dt>Reply</dt><dd><span class="iz-chip" data-s="interviewing">Interview invite</span></dd>
+            <dt>Follow up by</dt><dd>12 Dec · <span class="iz-delta--due">overdue</span></dd>
+            <dt>Contacts</dt><dd><span class="iz-avatars"><span class="iz-avatar" title="Jana Wolf">JW</span><span class="iz-avatar" title="Tobias Brandt">TB</span></span></dd>
+          </dl>
+        </section>
+        <section class="iz-card" aria-labelledby="jp-linked">
+          <h3 class="iz-card-title" id="jp-linked">Linked emails and contacts</h3>
+          <p class="iz-card-sub">Everything filed under this job</p>
+          <ul class="iz-list">
+            <li><a class="iz-list-row" href="#e1"><span class="iz-list-icon"><svg class="iz-ico" aria-hidden="true"><use href="#i-mail"/></svg></span><span><span class="iz-list-title">Nächste Schritte</span><span class="iz-list-sub">Jana Wolf · today</span></span><span class="iz-list-end"><span class="iz-chip" data-s="attention">New</span><svg class="iz-ico" aria-hidden="true"><use href="#i-right"/></svg></span></a></li>
+            <li><a class="iz-list-row" href="#e2"><span class="iz-list-icon"><svg class="iz-ico" aria-hidden="true"><use href="#i-doc"/></svg></span><span><span class="iz-list-title">Bewerbungseingang bestätigt</span><span class="iz-list-sub">no-reply@greenhouse.io · 28 Nov</span></span><span class="iz-list-end"><svg class="iz-ico" aria-hidden="true"><use href="#i-right"/></svg></span></a></li>
+            <li><a class="iz-list-row" href="#c1"><span class="iz-list-icon"><svg class="iz-ico" aria-hidden="true"><use href="#i-user"/></svg></span><span><span class="iz-list-title">Jana Wolf</span><span class="iz-list-sub">Talent Acquisition Partner</span></span><span class="iz-list-end"><svg class="iz-ico" aria-hidden="true"><use href="#i-right"/></svg></span></a></li>
+            <li><a class="iz-list-row" href="#co"><span class="iz-list-icon"><svg class="iz-ico" aria-hidden="true"><use href="#i-building"/></svg></span><span><span class="iz-list-title">Personio SE &amp; Co. KG</span><span class="iz-list-sub">HR software · 1,800 people · München</span></span><span class="iz-list-end"><svg class="iz-ico" aria-hidden="true"><use href="#i-right"/></svg></span></a></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+  </div>
+  <h3>Selection bar and toast</h3>
+  <div class="stage iz-app">
+    <div style="display:grid;gap:16px;justify-items:start">
+      <div class="iz-selbar" role="region" aria-label="Selection"><span><b>3</b> picked</span><span style="color:var(--iz-text-3)">1 already rejected stays as it is</span><button class="iz-btn iz-btn--sm" type="button">Withdraw 2</button><button class="iz-btn iz-btn--sm iz-btn--primary" type="button">Mark applied 2</button><button class="iz-btn iz-btn--sm iz-btn--quiet" type="button">Clear</button></div>
+      <div class="iz-toast" role="status">Marked Zalando SE as interviewing<button class="iz-btn iz-btn--sm iz-btn--quiet" type="button" style="color:var(--iz-accent-text)">Undo</button></div>
+    </div>
+  </div>
+  <h3>Empty state</h3>
+  <div class="stage iz-app">
+    <div class="iz-empty" style="width:min(460px,100%)"><strong>No replies to check</strong><span>New mail about your jobs lands here first. Nothing changes on the board until you confirm it.</span><button class="iz-btn" type="button"><svg class="iz-ico" aria-hidden="true"><use href="#i-cog"/></svg>Email sorting settings</button></div>
+  </div>
+  <h3>Phone tab bar</h3>
+  <div class="stage iz-app">
+    <div style="width:min(375px,100%);border:1px solid var(--iz-line);border-radius:var(--iz-radius);overflow:hidden"><nav class="iz-tabbar is-demo" aria-label="Main">
+        <a href="#today"><svg class="iz-ico" aria-hidden="true"><use href="#i-today"/></svg>Today<span class="iz-count iz-count--attention" aria-label="3 replies to check">3</span></a>
+        <a href="#jobs" aria-current="page"><svg class="iz-ico" aria-hidden="true"><use href="#i-jobs"/></svg>Jobs</a>
+        <a href="#add"><svg class="iz-ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</a>
+        <a href="#analytics"><svg class="iz-ico" aria-hidden="true"><use href="#i-chart"/></svg>Analytics</a>
+        <a href="#settings"><svg class="iz-ico" aria-hidden="true"><use href="#i-cog"/></svg>Settings</a>
+      </nav></div>
+  </div>
+
+  <h2 id="provenance">What came from the reference</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Element</th><th>In the reference</th><th>In this kit</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Page ground</td><td>near-black canvas, violet cast</td><td>#0e0d12 (--iz-bg)</td><td>sampled</td></tr>
+      <tr><td>Sidebar ground</td><td>one step darker than the canvas, hairline edge</td><td>#0d0c0f (--iz-bg-sidebar)</td><td>sampled</td></tr>
+      <tr><td>Card surface</td><td>raised graphite with a 1px hairline</td><td>#141318, line 7% white (#202024 measured)</td><td>sampled</td></tr>
+      <tr><td>Default button face</td><td>graphite one step above the card</td><td>#1c1b20 (--iz-surface-2)</td><td>sampled</td></tr>
+      <tr><td>Row hover, selected row</td><td>cooler graphite band</td><td>#212329 (--iz-hover)</td><td>sampled</td></tr>
+      <tr><td>Current nav item</td><td>lighter band</td><td>#26272e (--iz-active)</td><td>sampled</td></tr>
+      <tr><td>Presentation backdrop</td><td>black stage around the device frame</td><td>not a product surface</td><td>dropped: presentation only</td></tr>
+      <tr><td>Primary text</td><td>white titles and row names</td><td>#f9f9fa</td><td>sampled</td></tr>
+      <tr><td>Secondary text</td><td>meta line, nav items, prose</td><td>#99989c</td><td>sampled</td></tr>
+      <tr><td>Tertiary text</td><td>table heads, sub-lines, group labels, #76757a</td><td>#8f8e94: 4.05:1 failed on the card, now 5.60:1 (4.58:1 on the lightest ground)</td><td>sampled, lightened for AA</td></tr>
+      <tr><td>Accent</td><td>yellow primary button, current hour bar, unread dot, logo tile</td><td>#fee346; text on it #0e0d12 at 15.01:1</td><td>sampled. Replaces DESIGN.md’s Signal Blue (One Blue Rule): kit only</td></tr>
+      <tr><td>Primary button glow</td><td>soft yellow halo around the primary button</td><td>--iz-shadow-accent</td><td>inferred. Departs from DESIGN.md Flat At Rest for this one control</td></tr>
+      <tr><td>Focus ring</td><td>not shown</td><td>2px yellow outline, 2px offset</td><td>derived from the accent</td></tr>
+      <tr><td>Severity red</td><td>critical, open, delayed</td><td>#f0625b dot; chip label #f07a76 (was #e36667, 4.06:1 on tint over hover, now 4.72:1 over active)</td><td>sampled, label lightened</td></tr>
+      <tr><td>Severity orange</td><td>high, unassigned, in workshop</td><td>#f49d3a dot, #e19c4e label: attention (“needs you”)</td><td>sampled. Takes over DESIGN.md amber</td></tr>
+      <tr><td>Severity blue</td><td>medium, on route</td><td>#5a9df7: applied; label #6aa6f5 (sampled #6297df)</td><td>sampled, label lightened</td></tr>
+      <tr><td>Green</td><td>resolved, available, “−11 min vs last week”</td><td>#58b58e: offer and positive change</td><td>sampled</td></tr>
+      <tr><td>Grey</td><td>low, none open</td><td>#8f8e94: saved</td><td>sampled</td></tr>
+      <tr><td>Violet, teal</td><td>not in the reference</td><td>filled #a48bfa, interviewing #4cc0d9</td><td>derived: carried from the house palette, statuses the reference lacks</td></tr>
+      <tr><td>Tinted dot chip</td><td>tinted fill, tinted 1px edge, dot, coloured label, ~5px radius</td><td>.iz-chip: 12% fill, 30% edge, 6px dot, 24px high</td><td>sampled. Fits DESIGN.md dot-and-label; overrides “never a filled badge” with a 12% tint</td></tr>
+      <tr><td>Typeface</td><td>neutral grotesque, Inter-like</td><td>Geist Variable, Inter in the fallback stack</td><td>inferred, substitute (Geist already ships with the app, OFL)</td></tr>
+      <tr><td>Numerals</td><td>stats and IDs in the sans, tabular</td><td>tabular-nums in Geist; no mono</td><td>inferred. Departs from DESIGN.md Mono Is For Numbers</td></tr>
+      <tr><td>Type scale</td><td>title ~24, card title ~15, body ~14, sub ~12</td><td>24 / 30 stat / 20 / 15 / 14 / 13 / 12px</td><td>inferred from 2000px shots at 1.25x</td></tr>
+      <tr><td>Weights</td><td>regular, medium, semibold</td><td>400, 500, 600</td><td>inferred</td></tr>
+      <tr><td>Radius</td><td>cards ~14, buttons ~8, chips ~5</td><td>14 / 8 / 5px</td><td>inferred</td></tr>
+      <tr><td>Spacing</td><td>20px card padding, 24px gaps, 32px page padding</td><td>4px rhythm: 4 to 32px</td><td>inferred</td></tr>
+      <tr><td>Control height</td><td>buttons and filters ~37px, row actions ~30px</td><td>36px and 30px; 44px on coarse pointers</td><td>inferred; coarse rule from DESIGN.md</td></tr>
+      <tr><td>Table row</td><td>two-line cells, ~60px rows</td><td>60px rows, main 14px medium, sub 12px tertiary</td><td>inferred</td></tr>
+      <tr><td>Icons</td><td>outline icons, ~16px, round joins</td><td>16px grid, 1.5 stroke, round caps, currentColor</td><td>inferred, drawn for the kit</td></tr>
+      <tr><td>Sidebar groups and count badge</td><td>sentence-case group labels, red tinted count</td><td>groups Daily, Review, Workspace; count tinted orange for “needs you”</td><td>sampled shape; colour derived (attention, not danger)</td></tr>
+      <tr><td>Search with ⌘K</td><td>sidebar search with key hints</td><td>.iz-search + .iz-kbd</td><td>sampled</td></tr>
+      <tr><td>Live pill</td><td>“Live · 14:20 WIB” with green dot</td><td>.iz-live: “Synced · 14:20”, sync state</td><td>sampled, remapped to sync</td></tr>
+      <tr><td>Page head</td><td>title, meta line joined by middle dots, actions right</td><td>.iz-page-head, .iz-meta</td><td>sampled</td></tr>
+      <tr><td>Severity summary</td><td>split bar + four legend stats + median side stat</td><td>Pipeline summary: To send, Applied, Interviewing, Offer; median days to first reply</td><td>sampled, remapped</td></tr>
+      <tr><td>Hourly bar chart</td><td>rounded idle bars, dashed gridlines, current hour yellow</td><td>Sent per week, current week yellow</td><td>sampled, remapped</td></tr>
+      <tr><td>Tabs with counts</td><td>underline tab, count badge</td><td>.iz-tabs: status filters</td><td>sampled</td></tr>
+      <tr><td>Filter chips</td><td>“Depot All ⌄” buttons, active one filled</td><td>.iz-filter with aria-pressed</td><td>sampled</td></tr>
+      <tr><td>List / Cards toggle</td><td>segmented control</td><td>.iz-seg: List / Board</td><td>sampled</td></tr>
+      <tr><td>Checkbox column</td><td>square boxes on every row</td><td>.iz-check, yellow when picked</td><td>sampled; checked state derived</td></tr>
+      <tr><td>Utilisation meter</td><td>ten ticks, orange when low</td><td>.iz-meter: resume fit, orange under 50%</td><td>sampled, remapped</td></tr>
+      <tr><td>Row actions</td><td>“Review / Assign” buttons and ⋯</td><td>.iz-btn--sm + ⋯ icon button</td><td>sampled</td></tr>
+      <tr><td>Pagination</td><td>numbered pages, current boxed</td><td>.iz-pager</td><td>sampled</td></tr>
+      <tr><td>Breadcrumb</td><td>muted trail, current in white</td><td>.iz-crumbs</td><td>sampled</td></tr>
+      <tr><td>“What happened” card</td><td>summary prose, evidence rows with icon box and ↗</td><td>Reply to check: email, sorting reason, booking link</td><td>sampled, remapped</td></tr>
+      <tr><td>Impact stat row</td><td>four values with coloured sub-lines</td><td>At a glance: waiting, resume fit, salary, interview</td><td>sampled, remapped</td></tr>
+      <tr><td>Ownership card</td><td>key / value with select, chip, avatars</td><td>Details: status select, reply kind, follow-up, contacts</td><td>sampled, remapped</td></tr>
+      <tr><td>Related records</td><td>icon box rows with chevrons</td><td>Linked emails and contacts</td><td>sampled, remapped</td></tr>
+      <tr><td>Avatars</td><td>photos</td><td>initials on graphite</td><td>derived: no contact photos are stored</td></tr>
+      <tr><td>Map</td><td>route map under resolution options</td><td>none</td><td>dropped: no geographic data in the product</td></tr>
+      <tr><td>Timeline, selection bar, toast, empty state, phone tab bar</td><td>not shown</td><td>built in the reference’s language</td><td>derived: the product needs them (DESIGN.md)</td></tr>
+      <tr><td>Maestro (image 1)</td><td>lime accent, icon rail, striped bars</td><td>nothing taken</td><td>dropped by owner decision: context only</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="use">Use it</h2>
+  <p>The kit is not wired into the app. To try it on a page, load the font, the tokens and the components, then put <code>iz-app</code> on the root so the base type and focus rules apply.</p>
+<pre>&lt;link rel="stylesheet" href="@fontsource-variable/geist/index.css"&gt;
+&lt;link rel="stylesheet" href="design-kit/tokens.css"&gt;
+&lt;link rel="stylesheet" href="design-kit/components.css"&gt;
+
+&lt;body class="iz-app"&gt;</pre>
+  <h3>Status chip</h3>
+<pre>&lt;span class="iz-chip" data-s="interviewing"&gt;Interviewing&lt;/span&gt;
+&lt;!-- data-s: saved, filled, applied, interviewing, offer, rejected, withdrawn, attention, danger --&gt;</pre>
+  <h3>Weekly bars</h3>
+<pre>&lt;ol class="iz-bars" aria-label="Applications sent per calendar week"&gt;
+  &lt;li class="iz-bar" style="--v:.5"&gt;&lt;span class="iz-bar-track"&gt;&lt;span class="iz-bar-fill"&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="iz-bar-label"&gt;49&lt;/span&gt;&lt;/li&gt;
+  &lt;li class="iz-bar" style="--v:1" aria-current="date"&gt;…&lt;/li&gt;
+&lt;/ol&gt;   &lt;!-- --v: 0 to 1, the bar's share of the tallest week --&gt;</pre>
+  <h3>Pipeline split and meter</h3>
+<pre>&lt;div class="iz-split"&gt;&lt;span style="--v:23;--s:var(--iz-s-applied)"&gt;&lt;/span&gt;…&lt;/div&gt;   &lt;!-- --v: count --&gt;
+&lt;span class="iz-meter" style="--v:.81"&gt;&lt;i aria-hidden="true"&gt;&lt;/i&gt;81%&lt;/span&gt;   &lt;!-- iz-meter--low under 50% --&gt;</pre>
+  <h3>Table row</h3>
+<pre>&lt;tr aria-selected="true"&gt;
+  &lt;td&gt;&lt;input class="iz-check" type="checkbox" aria-label="Select Personio" checked&gt;&lt;/td&gt;
+  &lt;td&gt;&lt;span class="iz-cell-main"&gt;Personio · Software Engineer&lt;/span&gt;&lt;span class="iz-cell-sub"&gt;München&lt;/span&gt;&lt;/td&gt;
+  …
+&lt;/tr&gt;</pre>
+  <h3>Evidence or linked record row</h3>
+<pre>&lt;ul class="iz-list"&gt;&lt;li&gt;&lt;a class="iz-list-row" href="…"&gt;
+  &lt;span class="iz-list-icon"&gt;&lt;svg class="iz-ico"&gt;…&lt;/svg&gt;&lt;/span&gt;
+  &lt;span&gt;&lt;span class="iz-list-title"&gt;…&lt;/span&gt;&lt;span class="iz-list-sub"&gt;…&lt;/span&gt;&lt;/span&gt;
+  &lt;span class="iz-list-end"&gt;…&lt;/span&gt;
+&lt;/a&gt;&lt;/li&gt;&lt;/ul&gt;</pre>
+</main>
+
+<script>
+  // Checkbox "some" state has no HTML attribute.
+  document.getElementById("pick-some").indeterminate = true;
+</script>
+</body>
+</html>
