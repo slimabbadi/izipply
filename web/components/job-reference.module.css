@@ -63,7 +63,7 @@
 /* Pulling the posting text the extension saved with this job. */
 .shortcutRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .shortcutRow .btn { flex: none; }
-.shortcut { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: rgb(255 255 255 / 0.015); }
+.shortcut { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--wash-faint); }
 .shortcut p { margin: 0; font-size: 13px; color: var(--text-2); }
 .shortcut .hint { color: var(--text-3); }
 .preview {
@@ -98,7 +98,7 @@
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: rgb(255 255 255 / 0.015);
+  background: var(--wash-faint);
 }
 
 .cellName { grid-area: name; }

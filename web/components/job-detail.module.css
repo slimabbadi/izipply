@@ -52,8 +52,8 @@
 .score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .score strong { font: 500 30px/1.1 var(--font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .score span { font-size: 13px; font-weight: 500; color: var(--text-2); }
-.bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.bar span { display: block; height: 100%; border-radius: 4px; background: var(--text-2); }
+.bar { height: 4px; border-radius: var(--radius-xxs); background: var(--line); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: var(--radius-xxs); background: var(--text-2); }
 .summary { color: var(--text-2); font-size: 13px; }
 .drawer { display: grid; gap: 10px; }
 .drawer textarea { min-height: 180px; }

@@ -104,7 +104,11 @@ describe('the Nest brand assets', () => {
   it('keeps every SVG brand fill at 3:1 or better against its ground', () => {
     const darkLockup = svgFills(read('src/ui/brand/lockup.svg'));
     const lightLockup = svgFills(read('src/ui/brand/lockup-light-ui.svg'));
-    const darkUiGround = /--iz-bg:\s*(#[0-9a-f]{6})/i.exec(read('web/app/(site)/[locale]/site.css'))?.[1];
+    const siteCss = read('web/app/(site)/[locale]/site.css');
+    const token = /--iz-bg:\s*var\((--[\w-]+)\)/i.exec(siteCss)?.[1];
+    const darkUiGround = token
+      ? new RegExp(`${token}:\\s*(#[0-9a-f]{6})`, 'i').exec(read('src/ui/tokens.css'))?.[1]
+      : /--iz-bg:\s*(#[0-9a-f]{6})/i.exec(siteCss)?.[1];
     expect(darkUiGround).toBeTruthy();
     expect(darkLockup.length).toBeGreaterThan(0);
     for (const fill of darkLockup) expect(contrast(fill, darkUiGround!), `lockup ${fill}`).toBeGreaterThanOrEqual(3);
