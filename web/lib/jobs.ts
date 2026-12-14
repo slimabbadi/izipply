@@ -17,6 +17,17 @@ import { POSTING_TEXT_LIMIT, sanitizePostingText } from './posting-text';
 const newId = () => crypto.randomUUID();
 export const isSent = (status: Status) => status !== 'saved' && status !== 'filled';
 
+/**
+ * Runs a write that touches jobs. The advisory lock is held to commit, so these writes run one at a time.
+ *
+ * Lock order: this lock, then the Gmail connection (whileConnected), then job rows, then downloaded mail
+ * (gmail_messages), then emails, then the tables that hang off a job.
+ *
+ * Because writers holding this lock never run side by side, the order in which one of them takes rows can't
+ * deadlock it against another: addFoundJob, acceptReplies and undoAcceptedReplies take emails before the job,
+ * safely. A transaction that locks a job and changes existing mail must hold this lock too (linkFound). The one
+ * that locks both without it, storeEmail (emails.ts), follows the order above and only inserts an email.
+ */
 export function writeJobs<T>(db: Db, write: (tx: Db) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     // Keep revision order equal to commit order, so a pull cannot skip an uncommitted write.
