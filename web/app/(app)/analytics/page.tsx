@@ -72,8 +72,13 @@ export default async function Analytics({
 
   return (
     <>
-      <div className="topbar">
-        <h1 className="crumb">Analytics</h1>
+      <div className="topbar page-head">
+        <div>
+          <h1 className="crumb">Analytics</h1>
+          <p className="page-meta">
+            {rangeLabel(range)} · {plural(data.weeks.length, 'week')} · weeks start Monday in {zone}.
+          </p>
+        </div>
       </div>
 
       <div className={`content ${styles.page}`}>
@@ -105,9 +110,6 @@ export default async function Analytics({
               <button type="submit" className="btn">Show</button>
             </form>
           </div>
-          <p className={styles.rangeNote}>
-            {rangeLabel(range)} · {plural(data.weeks.length, 'week')} · weeks start Monday in {zone}.
-          </p>
         </header>
 
         {data.sent === 0 ? (

@@ -1,7 +1,7 @@
 /* One job: a reading column and a rail. Colours, type and shapes come from the shared tokens. */
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.chip { max-width: 100%; padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.chip { max-width: 100%; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-xs); background: var(--bg-control); color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
 .status { display: grid; gap: 8px; margin-top: 12px; }
 
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
@@ -9,7 +9,7 @@
 /* The job form is two columns wide elsewhere; the rail has room for one. */
 .column .rail :global(.job-form) { grid-template-columns: minmax(0, 1fr); }
 
-.panel { display: grid; gap: 16px; min-width: 0; padding: 18px 20px 20px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.panel { display: grid; gap: 16px; min-width: 0; padding: 20px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 28px; }
 .head > .tool { height: 28px; margin-right: -4px; }
 
@@ -50,7 +50,7 @@
 /* Resume fit */
 .privacy { font-size: 12.5px; color: var(--text-3); }
 .score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.score strong { font: 500 22px/1.2 var(--mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.score strong { font: 500 30px/1.1 var(--font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .score span { font-size: 13px; font-weight: 500; color: var(--text-2); }
 .bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .bar span { display: block; height: 100%; border-radius: 4px; background: var(--text-2); }
@@ -59,7 +59,7 @@
 .drawer textarea { min-height: 180px; }
 .keywords { display: grid; gap: 6px; }
 .keywords ul { display: flex; flex-wrap: wrap; gap: 6px; }
-.keywords li { padding: 1px 9px; border: 1px solid var(--line-strong); border-radius: 99px; font-size: 12.5px; }
+.keywords li { padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-xs); font-size: 12.5px; }
 .keywords[data-missing] li { color: var(--text-2); }
 .coverage { display: grid; gap: 6px; }
 .coverage li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }

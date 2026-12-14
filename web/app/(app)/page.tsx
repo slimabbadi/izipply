@@ -99,10 +99,12 @@ export default async function Today() {
 
   return (
     <>
-      <div className="topbar">
-        <h1 className="crumb">Today</h1>
+      <div className="topbar page-head">
+        <div>
+          <h1 className="crumb">Today</h1>
+          <p className="page-meta">{longDate(now)}</p>
+        </div>
         <div className="topbar-actions">
-          <span className="topbar-meta">{longDate(new Date())}</span>
           <FoldAll scope="today" ids={sections} />
         </div>
       </div>
