@@ -277,9 +277,28 @@ test('Today’s stat strip links to its sections through valid list markup', asy
     const cell = await waiting.locator('xpath=ancestor::div[contains(@class,"stat")]').boundingBox();
     await page.mouse.click(cell!.x + cell!.width - 8, cell!.y + 8);
     await expect(page).toHaveURL(/#waiting$/);
+    // The jump lands the section's heading below the sticky bar, not under it.
+    await expect.poll(() => page.evaluate(() => {
+      const heading = document.querySelector('#waiting')!.getBoundingClientRect().top;
+      return heading >= document.querySelector('.topbar')!.getBoundingClientRect().bottom;
+    })).toBe(true);
   } finally {
     await forget(ids);
   }
+});
+
+test('the phone tab bar keeps each label on one line inside its tab on a 300px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 300, height: 640 });
+  await page.goto(server());
+  const tabs = await page.locator('.sidebar nav a').evaluateAll((links) => links.map((link) => {
+    const tab = link.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(link.querySelector('span:not(.badge)')!);
+    const text = range.getBoundingClientRect();
+    return { name: link.textContent!.trim(), lines: range.getClientRects().length, inside: text.bottom <= tab.bottom && text.left >= tab.left && text.right <= tab.right };
+  }));
+  expect(tabs.length).toBeGreaterThan(3);
+  for (const tab of tabs) expect(tab, tab.name).toMatchObject({ lines: 1, inside: true });
 });
 
 test('picks jobs on the board, moves them together, and undoes the move', async ({ page }) => {
@@ -374,6 +393,95 @@ test('accepts every reply that has a job, together, and undoes it', async ({ pag
     await forget(ids);
   }
 });
+
+/** Files or removes mail rows for a test, which are not tied to any job's lifetime. */
+const mailRows = (args: string[]) =>
+  run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
+    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+  });
+
+test('ignores one reply or found application with an Undo, and every reply opens its email in Gmail', async ({ page }) => {
+  const mail = [
+    { id: 'solo-mail-0', subject: 'Soloco interview', kind: 'interview' },
+    { id: 'solo-mail-1', subject: 'Soloco offer', kind: 'offer' },
+    { id: 'solo-found-0', company: 'Soloco', role: 'Engineer', subject: 'Soloco application', kind: 'received', state: 'found', from: 'Careers <jobs@soloco.example>' },
+  ];
+  await mailRows([JSON.stringify(mail)]);
+  try {
+    await page.goto(server());
+    const reply = (subject: string) => page.locator('article.reply').filter({ has: page.getByRole('heading', { name: subject }) });
+    await expect(reply('Soloco interview')).toBeVisible();
+
+    // The excerpt is clamped, so each card says where to read the whole email.
+    for (const row of mail.filter((m) => !m.state)) {
+      await expect(reply(row.subject).getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute(
+        'href', `https://mail.google.com/mail/#all/${row.id}`,
+      );
+    }
+    await expect(reply('Soloco interview').getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute('target', '_blank');
+
+    await reply('Soloco interview').getByRole('button', { name: 'Ignore' }).click();
+    await expect(page.getByText('1 reply ignored.')).toBeVisible();
+    await expect(reply('Soloco interview')).toHaveCount(0);
+    // An Undo stays up until it is used or dismissed (WCAG 2.2.1), so the 10 seconds of a plain toast don't apply.
+    await page.waitForTimeout(10_500);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Brought them back.')).toBeVisible();
+    await expect(reply('Soloco interview')).toBeVisible();
+
+    const found = page.locator('form.reply').filter({ has: page.getByRole('heading', { name: 'Soloco application' }) });
+    await found.getByRole('button', { name: 'Ignore' }).click();
+    await expect(page.getByText('1 application ignored.')).toBeVisible();
+    await expect(found).toHaveCount(0);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(found).toBeVisible();
+  } finally {
+    await mailRows(['--delete', JSON.stringify(mail.map((m) => m.id))]);
+  }
+});
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`keyboard focus never lands under the sticky chrome at ${viewport.width}px`, async ({ page }) => {
+    const mail = Array.from({ length: 6 }, (_, i) => ({ id: `focus-mail-${i}`, subject: `Focusco ${i}`, kind: 'interview' }));
+    await mailRows([JSON.stringify(mail)]);
+    try {
+      await page.setViewportSize(viewport);
+      await page.goto(server());
+      await expect(page.getByRole('heading', { name: 'Focusco 0' })).toBeVisible();
+      await page.getByRole('heading', { name: 'Focusco 0' }).scrollIntoViewIfNeeded();
+      // WCAG 2.4.11: a focused control may overlap the sticky bars, but never sit entirely under them.
+      // Start at the bottom of the page and walk back up through the cards.
+      await page.keyboard.press('End');
+      const last = page.locator('article.reply').last().getByRole('button', { name: 'Ignore' });
+      await last.focus();
+      let walked = 0;
+      for (let i = 0; i < 40; i++) {
+        const hidden = await page.evaluate(async () => {
+          // Focus can scroll with an animation: measure once the page has stopped moving.
+          for (let still = 0, last = -1; still < 5; ) {
+            await new Promise((done) => requestAnimationFrame(done));
+            still = scrollY === last ? still + 1 : 0;
+            last = scrollY;
+          }
+          const el = document.activeElement!;
+          if (!el.closest('.content')) return null;
+          const box = el.getBoundingClientRect();
+          const bar = document.querySelector('.topbar')!.getBoundingClientRect();
+          const tabs = document.querySelector('.sidebar nav');
+          const tabsTop = tabs && getComputedStyle(tabs).position === 'fixed' ? tabs.getBoundingClientRect().top : innerHeight;
+          return { y: scrollY, under: box.bottom <= bar.bottom || box.top >= tabsTop, box: [box.top, box.bottom], bar: bar.bottom, tabsTop, text: el.textContent?.slice(0, 20) };
+        });
+        if (!hidden) break;
+        expect(hidden.under, JSON.stringify({ step: i, ...hidden })).toBe(false);
+        walked++;
+        await page.keyboard.press('Shift+Tab');
+      }
+      expect(walked).toBeGreaterThan(10);
+    } finally {
+      await mailRows(['--delete', JSON.stringify(mail.map((m) => m.id))]);
+    }
+  });
+}
 
 test('a reply card opens its whole saved excerpt in place, links to the message, and keeps its selection', async ({ page }) => {
   const ids = await seedJobs('reply-excerpt', ['Excerptco Long', 'Excerptco Other', 'Excerptco Short', 'Excerptco Medium']);
