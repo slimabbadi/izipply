@@ -41,7 +41,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const live = !!account?.watchExpiresAt && account.watchExpiresAt > new Date();
   return (
     <>
-      <div className="topbar">
+      <div className="topbar page-head narrow">
         <h1 className="crumb">Settings</h1>
       </div>
       <div className="content narrow">
