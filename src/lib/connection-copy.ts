@@ -3,7 +3,7 @@
 // vocabulary module is planned; when it lands on master, move these strings into it.
 
 export const CONNECTION_COPY = {
-  /** The web row's name for the other half, and the extension pill's accessible name. */
+  /** The web row's name for the other half. */
   extension: 'Browser extension',
   connected: 'Connected',
   waiting: (count: number) => `${count} waiting`,
