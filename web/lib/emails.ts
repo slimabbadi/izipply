@@ -94,7 +94,8 @@ export async function deleteUnfiledEmails(db: Db, receivedBefore?: Date): Promis
  * an email from it, so the second delete sees that email too.
  */
 export async function deleteMail(db: Db): Promise<void> {
-  await db.delete(gmailMessages);
+  // The ids of erased emails stay, with nothing else, so reconnecting doesn't bring them back.
+  await db.delete(gmailMessages).where(isNull(gmailMessages.erasedAt));
   await deleteUnfiledEmails(db);
 }
 
@@ -121,6 +122,11 @@ function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connectio
       const [message] = await tx.select({ id: gmailMessages.id }).from(gmailMessages)
         .where(eq(gmailMessages.id, row.id)).for('share');
       if (!message) return false;
+    }
+    // The job can be erased while the email is being judged. Nothing is stored under it then.
+    if (row.jobId) {
+      const [job] = await tx.select({ purgedAt: jobs.purgedAt }).from(jobs).where(eq(jobs.id, row.jobId)).for('share');
+      if (job?.purgedAt) return false;
     }
     const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
     return inserted.length > 0;
@@ -554,6 +560,8 @@ export function pendingEmailCount(db: Db): Promise<number> {
 /** Files an email under a job and applies the status the user confirmed. Null keeps the status. */
 export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<void> {
   await writeJobs(db, async (tx) => {
+    // A page drawn before the job was erased can still offer it. The email stays waiting.
+    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.purgedAt)))) return;
     const [email] = await tx
       .update(emails)
       .set({ state: 'accepted', jobId })

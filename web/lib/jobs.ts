@@ -458,7 +458,10 @@ export async function deleteJob(db: Db, id: string): Promise<void> {
 }
 
 export async function markDeleted(db: Db, id: string, at: Date) {
-  const [deleted] = await db.update(jobs).set({ deletedAt: at, updatedAt: at }).where(eq(jobs.id, id)).returning();
+  const [deleted] = await db.update(jobs)
+    // Trash counts from the first delete: another device deleting it later must not restart the 90 days.
+    .set({ deletedAt: sql`coalesce(${jobs.deletedAt}, ${sql.param(at, jobs.deletedAt)})`, updatedAt: at })
+    .where(eq(jobs.id, id)).returning();
   return deleted;
 }
 

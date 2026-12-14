@@ -14,6 +14,7 @@ import { discoverCached } from '../lib/emails';
 import { pruneExpired, syncGmail } from '../lib/gmail-sync';
 import { currentJudge } from '../lib/judge';
 import { CHANNEL, notify } from '../lib/live';
+import { purgeExpiredJobs } from '../lib/purge-jobs';
 import { logError, logInfo, pingHeartbeat, reportError } from '../lib/telemetry';
 
 const MINUTE = 60_000;
@@ -51,6 +52,11 @@ async function keepWatching(account: Account, gmail: LiveGmailClient): Promise<v
 let backlog: NodeJS.Timeout | undefined;
 
 async function checkOnce(reason: string): Promise<void> {
+  // Trash empties with or without Gmail, and a failure there doesn't hold up mail. The next check retries.
+  await purgeExpiredJobs(db).catch((error) => {
+    logError('worker.purge_failed', { service: 'worker', error: error instanceof Error ? error.message : String(error) });
+    return reportError(error, { service: 'worker', event: 'worker.purge_failed' });
+  });
   const account = await getAccount(db);
   // With no mailbox there is nothing to read, but old mail still has to go.
   if (!account) return pruneExpired(db);

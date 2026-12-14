@@ -15,7 +15,9 @@ type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
 
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
-  const { appliedAt, createdAt, updatedAt, deletedAt, revision, postingText, companyMeta, requirements, tasks, ...fields } = job;
+  const {
+    appliedAt, createdAt, updatedAt, deletedAt, purgedAt, revision, postingText, companyMeta, requirements, tasks, ...fields
+  } = job;
   return {
     kind: 'upsert',
     job: {
@@ -161,6 +163,9 @@ export function mutateJob(db: Db, mutation: SyncMutation): Promise<SyncChange | 
   return writeJobs(db, async (tx) => {
     const id = await resolveJobId(tx, mutation.kind === 'upsert' ? mutation.job.id : mutation.id);
     let [job] = await tx.select().from(jobs).where(eq(jobs.id, id));
+    // An erased job takes no change from any device, however new: no undelete, no history, no new date.
+    // The answer tells the sender to drop its copy.
+    if (job?.purgedAt) return toChange(job, []);
 
     if (mutation.kind === 'upsert') {
       job = await upsert(tx, id, job, mutation.job);

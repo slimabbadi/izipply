@@ -155,6 +155,13 @@
       "when": 1797204422211,
       "tag": "0021_sorting_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797269394890,
+      "tag": "0022_trash_purge",
+      "breakpoints": true
     }
   ]
 }

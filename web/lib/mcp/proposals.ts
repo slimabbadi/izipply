@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { urlKey } from '@shared/job';
 import { norm } from '@shared/text';
@@ -197,6 +197,28 @@ export function proposeDeleteJob(db: Db, id: string, expectedRevision: number, s
   });
 }
 
+/**
+ * Deletes the answered additions that carried an erased job's details. One accepted from now on links to
+ * its job and goes with it; an older or dismissed one is recognised by its link, or its company and role.
+ * Suggestions still waiting are the owner's to answer, so they stay.
+ */
+export async function deleteAdditionsOf(
+  tx: Db,
+  erased: { company: string; title: string; urlKey: string }[],
+): Promise<void> {
+  const answered = await tx
+    .select({ id: mcpProposals.id, payload: mcpProposals.payload })
+    .from(mcpProposals)
+    .where(and(eq(mcpProposals.kind, 'add'), isNull(mcpProposals.jobId), ne(mcpProposals.status, 'pending')));
+  const ids = answered.filter((row) => {
+    const job = PAYLOAD.add.safeParse(row.payload).data?.job;
+    return !!job && erased.some((gone) =>
+      (!!gone.urlKey && !!job.url && urlKey(job.url) === gone.urlKey) ||
+      (!!(gone.company || gone.title) && norm(job.company) === norm(gone.company) && norm(job.title) === norm(gone.title)));
+  }).map((row) => row.id);
+  if (ids.length) await tx.delete(mcpProposals).where(inArray(mcpProposals.id, ids));
+}
+
 export function pendingProposalCount(db: Db): Promise<number> {
   return db.$count(mcpProposals, pending);
 }
@@ -355,9 +377,10 @@ function acceptIn(tx: Db, id: string): Promise<AcceptOutcome> {
     if (!row) return { ok: false, id, reason: 'handled' };
     const result = await apply(inner, row);
     if ('refused' in result) return { ok: false, id, reason: result.refused };
+    // An addition gets its job's id, so erasing that job takes the suggestion with it.
     await inner
       .update(mcpProposals)
-      .set({ status: 'accepted', resolvedAt: sql`now()` })
+      .set({ status: 'accepted', jobId: result.jobId, resolvedAt: sql`now()` })
       .where(eq(mcpProposals.id, id));
     await notify(inner, CHANNEL.changed);
     return { ok: true, id, kind: row.kind, jobId: result.jobId };
