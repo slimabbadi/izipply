@@ -1,0 +1,10 @@
+/* Status: a tinted chip holding a dot and a label, shared by the web app and the extension. */
+.s-saved { --s: var(--s-saved); }
+.s-filled { --s: var(--s-filled); }
+.s-applied { --s: var(--s-applied); }
+.s-interviewing { --s: var(--s-interviewing); }
+.s-offer { --s: var(--s-offer); }
+.s-rejected { --s: var(--s-rejected); }
+.s-withdrawn { --s: var(--s-withdrawn); }
+.status { --chip: var(--s, var(--text-3)); display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 8px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--chip) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip) 30%, transparent); color: color-mix(in srgb, var(--chip) 65%, var(--text)); font-size: 13px; font-weight: 500; line-height: 1.25; justify-self: start; }
+.status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--chip); }
