@@ -30,7 +30,7 @@ import { listPrepNotes } from '@/lib/prep';
 import { postingFor } from '@/lib/job-reference';
 import { readJobReference } from '@/lib/references';
 import { readFollowUpTemplates } from '@/lib/template-store';
-import { canFill } from '@/lib/job-fill';
+import { canFill, safeJobUrl } from '@/lib/job-fill';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
 import { saveJobReferenceAction } from '@/lib/actions';
 
@@ -74,6 +74,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
   const sentOn = job.appliedAt ? shortDate(job.appliedAt) : '';
 
   // Opening the posting is all the web can do; the extension fills it from there. A closed job has nothing left to send.
+  const postingUrl = safeJobUrl(job.url);
   const fillable = canFill(job);
   const search = mailbox && !emails.length ? gmailJobSearchUrl(job, mailbox) : null;
   // An older add wrote its own date as the first status. The owner can put the job's own date
@@ -120,9 +121,9 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           <Icon name="chevron" />
           <span aria-current="page">{job.company || job.title || 'Job'}</span>
         </nav>
-        {job.url && (
+        {postingUrl && (
           <div className="topbar-actions">
-            <a className="btn" href={job.url} target="_blank" rel="noreferrer">Open posting<Icon name="external" /></a>
+            <a className="btn" href={postingUrl} target="_blank" rel="noreferrer">Open posting<Icon name="external" /></a>
           </div>
         )}
       </div>
@@ -145,9 +146,9 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           <div className={styles.status}>
             <StatusPicker jobId={job.id} status={job.status} />
           </div>
-          {fillable && (
+          {fillable && postingUrl && (
             <div className="job-fill">
-              <a className="btn primary" href={job.url} target="_blank" rel="noreferrer" aria-describedby="job-fill-hint">
+              <a className="btn primary" href={postingUrl} target="_blank" rel="noopener noreferrer" aria-describedby="job-fill-hint">
                 {FILL_COPY.button}<Icon name="external" />
               </a>
               <p className="hint" id="job-fill-hint">{FILL_COPY.hint}</p>

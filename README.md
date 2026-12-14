@@ -24,9 +24,11 @@ Firefox: `pnpm build:firefox`, then load `dist/firefox-mv2/manifest.json` from
 ## Sync your jobs
 
 Run your own izipply server using the [deployment guide](web/DEPLOY.md). In the web app’s Settings,
-create a **Browser extension** token under **Device tokens**. In the extension’s **Backup and
-settings**, enter the server’s HTTPS address and device token, test the connection, and choose
-**Turn on sync**.
+choose **Connect a browser** to see the server address and a one-time code. A new install of the
+extension opens a welcome page with **Connect your server**; enter the address and the code there,
+or later under **Backup and settings**. The code works once and expires after 10 minutes. To use a
+device token instead, create a **Browser extension** token under **Device tokens**, paste it with the
+address in **Backup and settings**, test the connection, and choose **Turn on sync**.
 
 ## On/off switch
 

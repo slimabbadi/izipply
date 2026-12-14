@@ -14,6 +14,7 @@ import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
 import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
+import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
 import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
@@ -256,6 +257,38 @@ export async function createDeviceTokenAction(
   const token = await createDeviceToken(db, name.data, scope.data);
   revalidatePath('/settings');
   return { token, scope: scope.data };
+}
+
+/** The address the owner is looking at, which is the one the extension must reach. */
+async function ownAddress(): Promise<string> {
+  const origin = (await headers()).get('origin');
+  const configured = process.env.BETTER_AUTH_URL;
+  return URL.parse(origin ?? '')?.origin ?? (configured && URL.parse(configured)?.origin) ?? '';
+}
+
+export type PairingResult =
+  | { id: string; code: string; expiresAt: number; address: string; deviceName: string }
+  | { message: string }
+  | null;
+
+/** Makes a one-time code for the extension. A code made earlier and not used stops working. */
+export async function createPairingCodeAction(_: PairingResult, form: FormData): Promise<PairingResult> {
+  await requireOwner();
+  const name = z.string().trim().min(1).max(DEVICE_NAME_MAX).safeParse(form.get('name'));
+  if (!name.success) return { message: `Enter a device name of up to ${DEVICE_NAME_MAX} characters.` };
+  const { id, code, expiresAt } = await createPairingCode(db, name.data);
+  return { id, code, expiresAt: expiresAt.getTime(), address: await ownAddress(), deviceName: name.data };
+}
+
+export type PairingView = { state: 'waiting' | 'expired' | 'locked' } | { state: 'connected'; deviceName: string };
+
+/** Whether the browser has used the code yet. Polled while the code is on screen. */
+export async function pairingStatusAction(id: string): Promise<PairingView> {
+  await requireOwner();
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return { state: 'expired' };
+  const status = await pairingStatus(db, parsed.data);
+  return status.state === 'connected' ? status : { state: status.state };
 }
 
 export async function revokeDeviceTokenAction(form: FormData): Promise<void> {

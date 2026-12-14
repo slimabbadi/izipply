@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AppearanceSettings } from '@/components/appearance-settings';
+import { ConnectBrowser } from '@/components/connect-browser';
 import { CreateDeviceToken } from '@/components/create-device-token';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
@@ -53,12 +54,16 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <section className="setting" aria-labelledby="appearance-h">
           <AppearanceSettings />
         </section>
+        <section className="setting" aria-labelledby="connect-h">
+          <ConnectBrowser />
+        </section>
         <section className="setting" aria-labelledby="devices-h">
           <div className="setting-body">
             <h2 id="devices-h">Device tokens</h2>
             <p>
-              Create a token for each browser you want to sync and each MCP client you connect. A token works only for
-              the type you choose. For the extension, paste it and this site’s URL into the extension’s settings.
+              Connecting a browser above makes its token for you. Create one by hand for an MCP client, or for an
+              extension that can’t use a code. A token works only for the type you choose. To use one in the
+              extension, paste it and this site’s URL into the extension’s settings.
             </p>
             {devices.map((device) => (
               <div className="row device" key={device.id}>

@@ -1,9 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { BrowserConnected, ExtensionLink } from '@/components/extension-link';
-import { canFill } from '@/lib/job-fill';
+import { canFill, safeJobUrl } from '@/lib/job-fill';
 import { CONNECT_PATH, CONNECTION_COPY } from '@shared/connection-copy';
 import type { Status } from '@shared/types';
 
@@ -75,5 +75,84 @@ describe('Fill this application', () => {
 
   it.each(['', 'javascript:alert(1)', 'acme.test/jobs', 'ftp://acme.test/1'])('is not offered without a web address: %j', (url) => {
     expect(canFill({ url, status: 'saved' })).toBe(false);
+  });
+});
+
+describe('safe job URLs', () => {
+  it.each([
+    ['javascript:alert(1)', null],
+    ['JavaScript:alert(1)', null],
+    [' javascript:alert(1)', null],
+    ['data:text/html,hello', null],
+    ['https://', null],
+    ['/relative/path', null],
+    ['http://jobs.acme.test/1', 'http://jobs.acme.test/1'],
+    ['https://jobs.acme.test/1', 'https://jobs.acme.test/1'],
+  ])('%j is %s', (url, expected) => {
+    expect(safeJobUrl(url)).toBe(expected);
+  });
+
+  it.each(['https://', ' javascript:alert(1)'])('is never offered to fill: %j', (url) => {
+    expect(canFill({ url, status: 'saved' })).toBe(false);
+  });
+});
+
+const pageJob = vi.hoisted(() => ({
+  id: 'job-js',
+  company: 'Acme',
+  title: 'Engineer',
+  location: '',
+  url: 'javascript:alert(1)',
+  notes: '',
+  status: 'saved',
+  appliedAt: null as Date | null,
+  createdAt: new Date('2026-12-14T12:00:00Z'),
+  updatedAt: new Date('2026-12-14T12:00:00Z'),
+  postingText: '',
+  companyMeta: {},
+  requirements: [] as string[],
+  tasks: [] as string[],
+}));
+
+vi.mock('@/lib/auth', () => ({ requireOwner: async () => undefined }));
+vi.mock('@/lib/db', () => ({ db: {} }));
+vi.mock('@/lib/activities', () => ({ listJobActivities: async () => [] }));
+vi.mock('@/lib/gmail-account', () => ({ connectedMailbox: async () => null }));
+vi.mock('@/lib/jobs', () => ({
+  getJob: async () => ({ job: { ...pageJob }, events: [], emails: [] }),
+  importedAppliedEvent: () => null,
+}));
+vi.mock('@/lib/prep', () => ({ listPrepNotes: async () => [] }));
+vi.mock('@/lib/references', () => ({ readJobReference: async () => null }));
+vi.mock('@/lib/template-store', () => ({ readFollowUpTemplates: async () => ({}) }));
+vi.mock('@/lib/actions', () => ({ saveJobReferenceAction: async () => ({}) }));
+vi.mock('@/components/gmail-prompt', () => ({ GmailPrompt: () => null }));
+vi.mock('@/components/interview-prep', () => ({ InterviewPrep: () => null }));
+vi.mock('@/components/job-ats-fit', () => ({ JobAtsFit: () => null }));
+vi.mock('@/components/job-company', () => ({ JobCompany: () => null }));
+vi.mock('@/components/job-fold', () => ({ JobFold: () => null }));
+vi.mock('@/components/job-form', () => ({ JobForm: () => null }));
+vi.mock('@/components/job-reference', () => ({ JobReferencePanel: () => null }));
+vi.mock('@/components/job-requirements', () => ({ JobRequirements: () => null }));
+vi.mock('@/components/job-schedule', () => ({ JobSchedule: () => null }));
+vi.mock('@/components/job-status', () => ({ DeleteJob: () => null, StatusPicker: () => null }));
+vi.mock('@/components/job-timeline', () => ({ JobTimeline: () => null }));
+
+describe('job page posting links', () => {
+  it('shows no Open posting or Fill link for a javascript: URL, and uses the safe href otherwise', async () => {
+    const { default: JobPage } = await import('@/app/(app)/(shell)/jobs/[id]/page');
+
+    const unsafe = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: pageJob.id }) } as never));
+    expect(unsafe).not.toContain('Open posting');
+    expect(unsafe).not.toContain('Fill this application');
+    expect(unsafe).not.toContain('javascript:');
+
+    pageJob.id = 'job-safe';
+    pageJob.url = 'https://jobs.acme.test/1';
+    const safe = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: pageJob.id }) } as never));
+    expect(safe).toContain('href="https://jobs.acme.test/1"');
+    expect(safe).toContain('Open posting');
+    expect(safe).toContain('Fill this application');
+    expect(safe).toContain('rel="noopener noreferrer"');
   });
 });
