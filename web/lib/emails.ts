@@ -109,7 +109,7 @@ interface Origin {
 
 /** Whether the downloaded mail is still here. Disconnecting removes it, and erasing its job blanks it. */
 async function isCached(db: Db, id: string): Promise<boolean> {
-  return (await db.$count(gmailMessages, and(eq(gmailMessages.id, id), isNull(gmailMessages.erasedAt)))) > 0;
+  return (await db.$count(gmailMessages, eq(gmailMessages.id, id))) > 0;
 }
 
 /**

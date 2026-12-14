@@ -35,3 +35,11 @@ describe('the unprintable-character rule', () => {
     }
   });
 });
+
+describe('the worker’s erase of Trash', () => {
+  it('goes through the function that logs how many jobs it erased', () => {
+    const worker = readFileSync(join(web, 'worker', 'index.ts'), 'utf8');
+    expect(worker).toMatch(/purgeDueJobs\(db\)/);
+    expect(worker).not.toMatch(/purgeExpiredJobs/);
+  });
+});

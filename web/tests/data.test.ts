@@ -3101,7 +3101,10 @@ describe('trash', () => {
     });
 
     expect(await fileEmail(db, { ...rejection, id: 'erased' }, byWords, { cached: true })).toBe('duplicate');
-    expect(await rematchCached(db, rejection.receivedAt)).toBe(0);
+    const judge = vi.fn<Judge>(async (input) => byWords(input));
+    expect(await rematchCached(db, rejection.receivedAt, judge)).toBe(0);
+    expect(await discoverCached(db, judge, 40, rejection.receivedAt)).toMatchObject({ checked: 0 });
+    expect(judge).not.toHaveBeenCalled();
     expect(await discoverCached(db, byWords, 40, rejection.receivedAt)).toEqual({ checked: 0, found: 0, left: 0 });
     expect(await db.$count(schema.emails)).toBe(0);
   });
