@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { JOB_SORTS, filterItems, sortItems, sourceLabel } from '@shared/list-view';
+import { useMemo } from 'react';
+import { JOB_SORT_CHOICES, filterItems, jobListView, jobSort, sortItems, sourceLabel } from '@shared/list-view';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
 import { Fold } from '@/components/bulk';
@@ -20,9 +21,10 @@ const groups = [
 ];
 
 export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string }) {
-  const { view, update, busy: viewBusy } = useListView('jobs-');
+  const { view: chosen, update, busy: viewBusy } = useListView('jobs-');
+  const view = useMemo(() => jobListView(chosen), [chosen]);
   const relevant = jobs.filter((job) => groups.some((group) => group.includes(job)));
-  const visible = sortItems(filterItems(relevant, view, { timeZone }), view.sort);
+  const visible = sortItems(filterItems(relevant, view, { timeZone }), jobSort(view));
   const expansion = useListExpansion();
   const format = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   const today = Date.parse(format.format(new Date()));
@@ -31,7 +33,6 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
   const groupList = ({ id, title, includes }: (typeof groups)[number]) => {
     if (!relevant.some(includes)) return null;
     const rows = visible.filter(includes);
-    if (id === 'waiting' && !view.sort) rows.sort((a, b) => (b.appliedAt ?? 0) - (a.appliedAt ?? 0));
     const shown = rows.slice(0, expansion.limit(id));
     // Scale to the lines on screen, so the longest wait you can see fills the track.
     const scale = waitScale(id === 'waiting' ? shown.map(daysWaiting) : [], QUIET_DAYS);
@@ -53,7 +54,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
                     </span>
                     {id === 'waiting' ? (
                       <>
-                        <span className="track" aria-hidden="true"><span style={{ width: `${scale.fill(days)}%` }} /></span>
+                        <span className="track" aria-hidden="true"><span style={{ '--fill': scale.fill(days) / 100 } as React.CSSProperties} /></span>
                         <span className="days">{days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'}`}</span>
                       </>
                     ) : <span className={`status s-${j.status}`}>{STATUS_LABEL[j.status]}</span>}
@@ -74,7 +75,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
         count={visible.length} total={relevant.length} noun="jobs" dates={['applied', 'activity']}
         statuses={STATUSES.filter((s) => relevant.some((j) => j.status === s))}
         sources={listOptions(relevant.map((j) => sourceLabel(j.source)))} companies={listOptions(relevant.map((j) => j.company))}
-        sorts={JOB_SORTS.filter((s) => s !== 'applied')} defaultSort="Newest applied" flags={['replies', 'disputed', 'unnamed']} />
+        sorts={JOB_SORT_CHOICES} defaultSort="Newest applied" flags={['replies', 'disputed', 'unnamed']} />
       {groupList(groups[0])}
       <div className="split">{groups.slice(1).map(groupList)}</div>
     </section>

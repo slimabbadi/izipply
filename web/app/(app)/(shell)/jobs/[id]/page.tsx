@@ -17,6 +17,7 @@ import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { DeleteJob, StatusPicker } from '@/components/job-status';
 import { requireOwner } from '@/lib/auth';
+import { FILL_COPY } from '@shared/connection-copy';
 import { ACTIVITY_LABEL } from '@/lib/activity-kind';
 import { listJobActivities } from '@/lib/activities';
 import { dayOf, dayLabel, daysSince, clockTime, shortDate, timeZone } from '@/lib/dates';
@@ -24,10 +25,12 @@ import { db } from '@/lib/db';
 import { connectedMailbox } from '@/lib/gmail-account';
 import { gmailJobSearchUrl, gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
 import { getJob, importedAppliedEvent } from '@/lib/jobs';
+import { jobBasics } from '@/lib/job-basics';
 import { listPrepNotes } from '@/lib/prep';
 import { postingFor } from '@/lib/job-reference';
 import { readJobReference } from '@/lib/references';
 import { readFollowUpTemplates } from '@/lib/template-store';
+import { canFill, safeJobUrl } from '@/lib/job-fill';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
 import { saveJobReferenceAction } from '@/lib/actions';
 
@@ -61,11 +64,18 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
     ...emails.map((e) => ({ id: e.id, updatedAt: e.receivedAt.getTime(), receivedAt: e.receivedAt.getTime(), when: shortDate(e.receivedAt), status: null, email: { from: e.from, excerpt: e.excerpt, open: gmailMessageUrl(e.id, mailbox), search: gmailSearchUrl(e, mailbox) }, subject: e.subject, source: 'Email' })),
   ];
 
+  const basics = jobBasics({
+    company: job.company, title: job.title, status: job.status, appliedAt: job.appliedAt,
+  }, now);
+
   // How long an application has gone unanswered, so the page says whether it needs a nudge.
   const waited = job.status === 'applied' && job.appliedAt ? daysSince(job.appliedAt) : null;
   const quiet = waited !== null && waited >= QUIET_DAYS;
   const sentOn = job.appliedAt ? shortDate(job.appliedAt) : '';
 
+  // Opening the posting is all the web can do; the extension fills it from there. A closed job has nothing left to send.
+  const postingUrl = safeJobUrl(job.url);
+  const fillable = canFill(job);
   const search = mailbox && !emails.length ? gmailJobSearchUrl(job, mailbox) : null;
   // An older add wrote its own date as the first status. The owner can put the job's own date
   // back, one job at a time.
@@ -111,9 +121,9 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           <Icon name="chevron" />
           <span aria-current="page">{job.company || job.title || 'Job'}</span>
         </nav>
-        {job.url && (
+        {postingUrl && (
           <div className="topbar-actions">
-            <a className="btn" href={job.url} target="_blank" rel="noreferrer">Open posting<Icon name="external" /></a>
+            <a className="btn" href={postingUrl} target="_blank" rel="noreferrer">Open posting<Icon name="external" /></a>
           </div>
         )}
       </div>
@@ -136,6 +146,14 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           <div className={styles.status}>
             <StatusPicker jobId={job.id} status={job.status} />
           </div>
+          {fillable && postingUrl && (
+            <div className="job-fill">
+              <a className="btn primary" href={postingUrl} target="_blank" rel="noopener noreferrer" aria-describedby="job-fill-hint">
+                {FILL_COPY.button}<Icon name="external" />
+              </a>
+              <p className="hint" id="job-fill-hint">{FILL_COPY.hint}</p>
+            </div>
+          )}
         </header>
 
         <div className={styles.workspace}>
@@ -171,7 +189,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
               today={today}
               items={schedule}
             />
-            <JobTimeline jobId={job.id} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} />
+            <JobTimeline jobId={job.id} basics={basics} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} />
             <JobFold key={`fold-${job.id}`} name="details" title="Edit details">
               <JobForm job={{ id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, notes: job.notes, appliedOn: job.appliedAt ? dayOf(job.appliedAt) : '' }} />
               <div className="panel-foot">

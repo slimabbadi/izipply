@@ -1,16 +1,17 @@
 'use client';
 
-import Link from 'next/link';
 import { Fold, PickBox, SelectionBar } from '@/components/bulk';
+import { JobBasics } from '@/components/job-basics';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useBulkTask } from '@/components/use-bulk';
 import { acceptProposalsAction, dismissProposalsAction } from '@/lib/actions';
 import { bulkRestoreJobsAction } from '@/lib/bulk-actions';
+import type { JobBasicsData } from '@/lib/job-basics';
 import type { AcceptOutcome, PendingProposal, Refusal } from '@/lib/mcp/proposals';
 import { useSelection } from '@shared-ui/useSelection';
 import styles from './mcp-proposals.module.css';
 
-export type ProposalCard = Omit<PendingProposal, 'createdAt'> & { when: string };
+export type ProposalCard = Omit<PendingProposal, 'createdAt'> & { when: string; basics: JobBasicsData };
 
 const KIND: Record<ProposalCard['kind'], string> = { add: 'Add', edit: 'Edit', delete: 'Soft-delete' };
 
@@ -109,7 +110,11 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
                 </div>
                 <span className="when">{p.tokenName ? `${p.tokenName}, ` : ''}{p.when}</span>
               </header>
-              <p className="subject">{p.jobId ? <Link href={`/jobs/${p.jobId}`}>{name}</Link> : name}</p>
+              {p.basics.company || p.basics.title || p.basics.status || p.basics.applied || p.basics.reply ? (
+                <JobBasics {...p.basics} href={p.jobId ? `/jobs/${p.jobId}` : undefined} />
+              ) : (
+                <p className="subject">Unnamed job</p>
+              )}
               {p.reason && <p className={styles.reason}>Agent’s reason: “{p.reason}”</p>}
               {p.changes.length > 0 && (
                 <dl className={styles.changes}>

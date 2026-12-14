@@ -95,20 +95,28 @@ async function settle(page: Page) {
       const { top, bottom } = image.getBoundingClientRect();
       return bottom > 0 && top < innerHeight;
     });
-    await Promise.all(onScreen.map((image) => image.decode().catch(() => undefined)));
+    await Promise.all(onScreen.map((image) => image.decode().catch((error: unknown) => console.error('izipply: could not decode an image for the visual check', error))));
   });
   expect(await page.evaluate(() => document.fonts.check('14px "Geist Variable"')), 'Geist did not load').toBe(true);
 }
 
 /** Dates and times depend on the day the test runs, so they are painted over; layout around them still counts. */
 const dates = (page: Page): Locator[] => [
-  page.locator('.page-meta'), page.locator('time'), page.locator('.when'), page.locator('.days'), page.locator('input[type="date"]'),
+  page.locator('.page-meta'), page.locator('time'), page.locator('.when'), page.locator('.days'), page.locator('.job-basics-meta'),
+  page.locator('input[type="date"]'),
 ];
+
+/** Marks the sync token used so the connection row reads "just now" when the page renders, whatever the run takes. */
+async function touchSync() {
+  const response = await fetch(`${server()}/api/sync?cursor=0`, { headers: { authorization: `Bearer ${token()}` } });
+  expect(response.ok, `sync touch failed: ${response.status}`).toBe(true);
+}
 
 const shot = (page: Page, name: string, options: { mask?: Locator[]; fullPage?: boolean } = {}) =>
   expect(page).toHaveScreenshot(`${name}.png`, { fullPage: options.fullPage, mask: options.mask, maskColor: '#ff00ff', stylePath: 'e2e/visual.css' });
 
 test('Today', async ({ page }) => {
+  await touchSync();
   await page.goto(`${server()}/`);
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
   await settle(page);
@@ -116,6 +124,7 @@ test('Today', async ({ page }) => {
 });
 
 test('the board', async ({ page }) => {
+  await touchSync();
   await page.goto(`${server()}/board`);
   await expect(page.getByText('Harbor Analytics')).toBeVisible();
   await settle(page);
@@ -124,6 +133,7 @@ test('the board', async ({ page }) => {
 
 test('a job page', async ({ page }) => {
   const detail = jobs[detailIndex]!;
+  await touchSync();
   await page.goto(`${server()}/jobs/${detail.id}`);
   await expect(page.getByRole('heading', { name: detail.title })).toBeVisible();
   await settle(page);
@@ -131,6 +141,7 @@ test('a job page', async ({ page }) => {
 });
 
 test('Settings', async ({ page }) => {
+  await touchSync();
   await page.goto(`${server()}/settings`);
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await settle(page);
@@ -142,6 +153,7 @@ test('Settings', async ({ page }) => {
 });
 
 test('the landing hero', async ({ page }) => {
+  await touchSync();
   await page.goto(`${server()}/en`);
   await expect(page.locator('h1')).toBeVisible();
   await settle(page);

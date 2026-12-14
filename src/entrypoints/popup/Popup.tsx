@@ -9,11 +9,13 @@ import { scoreAtsFit } from '@/lib/ats-fit';
 import type { AtsFitResult } from '@/lib/ats-fit';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { useStore } from '@/ui/useStore';
-import { Icon, Mark } from '@/ui/icons';
+import { Lockup } from '@/ui/brand';
+import { Icon } from '@/ui/icons';
 import { statusColor } from '@/ui/status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
 import { useSyncStatus } from '@/ui/useSyncStatus';
+import { SyncPill } from '@/ui/SyncPill';
 
 /** The injected panel answers this in the page's top frame. */
 const OPEN_PANEL: Message = { type: 'open-panel' };
@@ -221,9 +223,10 @@ export function Popup() {
     <div className="popup">
       <div className="popup-head">
         <span className="popup-wordmark">
-          <Mark />
-          izipply
+          <Lockup />
+          <span className="sr-only">izipply</span>
         </span>
+        {sync && <SyncPill status={sync} onClick={() => openDashboard('settings')} />}
         {target > 0 && (
           <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
             aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(sentToday, target)}

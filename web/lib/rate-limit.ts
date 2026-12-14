@@ -1,6 +1,8 @@
 export interface RateLimiter {
   /** True when this key may go ahead; counts the attempt either way. */
   allow(key: string, now?: number): boolean;
+  /** True when this key has already used up its window. Counts nothing, so a caller can refuse before the work and count only failures. */
+  exhausted(key: string, now?: number): boolean;
   reset(): void;
   /** How many keys are held right now. */
   readonly size: number;
@@ -38,6 +40,10 @@ export function createRateLimiter(options: { limit: number; windowMs: number; ma
       }
       window.count += 1;
       return window.count <= limit;
+    },
+    exhausted(key, now = Date.now()) {
+      const window = windows.get(key);
+      return !!window && window.resetAt > now && window.count >= limit;
     },
     reset: () => windows.clear(),
     get size() {

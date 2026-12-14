@@ -8,7 +8,9 @@ import type { Status } from '@shared/types';
 import { Icon } from '@shared-ui/icons';
 import { Highlight, ListControls } from '@shared-ui/ListControls';
 import { ExpandEmails } from '@/components/expand-emails';
+import { JobBasics } from '@/components/job-basics';
 import { useNotice } from '@/components/notice';
+import type { JobBasicsData } from '@/lib/job-basics';
 import { useListView } from '@/components/use-list-view';
 import { correctAppliedDateAction, setEventDateAction } from '@/lib/actions';
 
@@ -35,8 +37,9 @@ export interface AppliedDateCorrection {
   sent: string;
 }
 
-export function JobTimeline({ jobId, timeline, added, timeZone, correction, footer }: {
+export function JobTimeline({ jobId, basics, timeline, added, timeZone, correction, footer }: {
   jobId: string;
+  basics: JobBasicsData;
   timeline: Event[];
   added: string;
   timeZone: string;
@@ -82,6 +85,7 @@ export function JobTimeline({ jobId, timeline, added, timeZone, correction, foot
         <h2 id="history-h" className="panel-title">What’s happened</h2>
         {visible.filter((event) => event.email).length > 1 && <ExpandEmails target="timeline" />}
       </div>
+      <JobBasics {...basics} />
       {correction && (
         <div className="prompt" role="note">
           <span>

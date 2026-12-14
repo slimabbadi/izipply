@@ -1,0 +1,11 @@
+/* The sync pill, in the extension's popup and dashboard. A dot and a word, so the state never rests on colour alone. */
+.sync-pill { --dot: var(--text-3); display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 8px; border: 0; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--dot) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dot) 28%, transparent); color: var(--text-2); font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.25; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color 120ms, color 120ms; }
+.sync-pill:hover { background: color-mix(in srgb, var(--dot) 20%, transparent); color: var(--text); }
+.sync-pill::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+.sync-pill[data-state='connected'] { --dot: var(--success); }
+.sync-pill[data-state='waiting'] { --dot: var(--s-applied); }
+.sync-pill[data-state='unreachable'] { --dot: var(--danger); }
+.sync-pill[data-state='problem'] { --dot: var(--attention); }
+/* Off is hollow: nothing is running. */
+.sync-pill[data-state='off']::before { background: none; box-shadow: inset 0 0 0 1.5px var(--dot); }
+.sync-pill:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

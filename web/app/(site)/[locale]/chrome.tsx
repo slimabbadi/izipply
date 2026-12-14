@@ -1,15 +1,16 @@
 import Link from 'next/link';
-import { REPO_URL, SITE_NAME } from '@/lib/site';
+import { Lockup } from '@shared-ui/brand';
+import { REPO_URL } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { COPY } from './copy';
 import { legalPath } from './legal-paths';
 
 /**
- * The wordmark, set in Geist until the logo is final. Everything that shows the brand renders
- * this, so the real logo replaces it here and nowhere else.
+ * The approved Nest lockup, used wherever the public site shows the brand (header, footer and
+ * product picture).
  */
 export function Wordmark() {
-  return <span className="lp-wordmark">{SITE_NAME}</span>;
+  return <Lockup className="lp-lockup" />;
 }
 
 /** The repository link styled as the page's one primary action. */

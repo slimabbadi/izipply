@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
 import { expect, pullAllChanges, showLocalJobs, test, turnOnSync } from './fixtures';
 import { seedJob, seedMutation } from './seed';
+import { forget } from './sync';
 
 const formOrigin = 'https://apply.jobfill.test';
 
@@ -338,6 +339,24 @@ function uploadedNames(page: Page) {
   return page.locator('#upload').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).map((file) => file.name));
 }
 
+test('the extension manifest wires the Nest tile at 16/32/48/128', async ({ context, extensionId }) => {
+  const worker = await extensionWorker(context, extensionId);
+  const result = await worker.evaluate(async () => {
+    const icons = chrome.runtime.getManifest().icons ?? {};
+    const sizes: Record<string, { width: number; height: number }> = {};
+    for (const [size, path] of Object.entries(icons)) {
+      const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(path))).arrayBuffer());
+      const view = new DataView(bytes.buffer);
+      sizes[size] = { width: view.getUint32(16), height: view.getUint32(20) };
+    }
+    return { icons, sizes };
+  });
+  expect(result.icons).toEqual({ 16: 'icon/16.png', 32: 'icon/32.png', 48: 'icon/48.png', 128: 'icon/128.png' });
+  for (const size of [16, 32, 48, 128]) {
+    expect(result.sizes[String(size)], `${size}px`).toEqual({ width: size, height: size });
+  }
+});
+
 test('with sync off, the dashboard has no links to a server', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
@@ -368,10 +387,9 @@ test('with sync on, the dashboard and popup open the jobs board on the server', 
   await turnOnSync(dashboard, server, token);
   await dashboard.getByRole('link', { name: /Applications/ }).click();
   await expect(dashboard.getByRole('button', { name: 'Open Today' })).toBeVisible();
-  // Park the pointer off the rail and let the 120ms nav colour finish fading before the capture.
+  // Park the pointer off the rail and disable CSS transitions so the capture is the settled surface.
   await dashboard.mouse.move(640, 500);
-  await dashboard.waitForTimeout(150);
-  await dashboard.screenshot({ path: 'e2e/output/extension/dashboard.png' });
+  await dashboard.screenshot({ path: 'e2e/output/extension/dashboard.png', animations: 'disabled' });
 
   const [fromDashboard] = await Promise.all([
     context.waitForEvent('page'),
@@ -402,10 +420,17 @@ test('a job added in the extension reaches the server', async ({ context, extens
   await drawer.getByRole('button', { name: 'Add job' }).click();
   await expect(drawer).toBeHidden();
 
-  await expect.poll(async () => {
-    const changes = await pullAllChanges(server, token);
-    return changes.find((change) => change.job?.company === 'Extension Company')?.job?.title;
-  }).toBe('Extension Engineer');
+  let syncedId: string | undefined;
+  try {
+    await expect.poll(async () => {
+      const changes = await pullAllChanges(server, token);
+      const match = changes.findLast((change) => change.job?.company === 'Extension Company');
+      syncedId = match?.job?.id;
+      return match?.job?.title;
+    }).toBe('Extension Engineer');
+  } finally {
+    if (syncedId) await forget([syncedId]);
+  }
 });
 
 test('a committed sync write reaches an open event stream', async ({ server, token }) => {
@@ -782,9 +807,8 @@ test('the panel opens from a worker message and no tab is painted on the page', 
   await expect.poll(() => findUi(cdp, { name: 'Close panel' })).toBeDefined();
   expect(await panelTabShown(cdp)).toBe(false);
   expect(await findUi(otherCdp, { name: 'Fill empty fields' })).toBeUndefined();
-  // Let the panel's 200ms entrance finish so the capture is the settled surface.
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: 'e2e/output/extension/panel.png' });
+  // Disable CSS animations so the capture is the settled surface.
+  await page.screenshot({ path: 'e2e/output/extension/panel.png', animations: 'disabled' });
 });
 
 test('the real toolbar popup opens the panel on the page and renders at 340px', async ({ context, extensionId }) => {
@@ -1034,11 +1058,16 @@ test('an accent picked in the dashboard settings reaches the popup, survives a r
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   const radio = (name: string) => dashboard.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
+  const fill = (page: Page) => page.locator('.brand-lockup-mark').first().evaluate((node) => getComputedStyle(node).fill);
   await expect(radio('Teal')).toBeChecked();
+  expect(await fill(dashboard)).toBe('rgb(86, 206, 183)');
+  expect(await fill(popup)).toBe('rgb(86, 206, 183)');
 
   await radio('Indigo').check();
   await expect(dashboard.locator('html')).toHaveAttribute('data-accent', 'indigo');
   await expect(popup.locator('html')).toHaveAttribute('data-accent', 'indigo');
+  expect(await fill(dashboard)).toBe('rgb(140, 156, 248)');
+  expect(await fill(popup)).toBe('rgb(140, 156, 248)');
   await radio('Indigo').press('ArrowRight');
   await expect(radio('Orchid')).toBeChecked();
   await expect(popup.locator('html')).toHaveAttribute('data-accent', 'orchid');

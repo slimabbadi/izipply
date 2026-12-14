@@ -1,12 +1,3 @@
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
@@ -30,12 +21,17 @@
 .wordmark {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.01em;
   color: var(--text);
   padding: 4px 8px;
+}
+
+.wordmark .brand-lockup {
+  width: auto;
+  height: 26px;
+}
+
+.wordmark .brand-lockup-mark {
+  fill: var(--accent);
 }
 
 .rail ul {
@@ -77,6 +73,28 @@
   font: 500 12px var(--mono);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
+}
+
+.rail-status {
+  margin-top: auto;
+  padding: 0 8px;
+}
+
+/* The pill is a link, so it must not take the rail links' full-width row. */
+.rail .sync-pill {
+  display: inline-flex;
+  height: auto;
+  padding: 2px 8px;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.rail .sync-pill:hover {
+  background: color-mix(in srgb, var(--dot) 20%, transparent);
+}
+
+.rail-status + .rail-note {
+  margin-top: 0;
 }
 
 .rail-note {
@@ -240,37 +258,6 @@
 
 .toolbar-actions .btn.primary {
   margin-inline-start: 0;
-}
-
-.segmented {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-s);
-  background: var(--bg-input);
-}
-
-.segmented button {
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  border: 0;
-  border-radius: var(--radius-xxs);
-  background: none;
-  height: 28px;
-  padding: 0 12px;
-  cursor: pointer;
-  color: var(--text-2);
-}
-
-.segmented button:hover {
-  color: var(--text);
-}
-
-.segmented button[aria-pressed='true'] {
-  background: var(--bg-active);
-  color: var(--text);
 }
 
 .empty {
@@ -1075,4 +1062,35 @@ kbd {
   body:has(.bulk-bar) .toast-area {
     bottom: 150px;
   }
+}
+
+/* Welcome: shown once after install, a single column of two choices. */
+
+.welcome {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 64px 24px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.welcome .wordmark {
+  padding-inline: 0;
+  margin-bottom: 16px;
+}
+
+.welcome h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.welcome > p {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  max-width: 70ch;
 }

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [master]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -15,61 +15,198 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  changes:
+    name: Detect changed paths
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      worker_image: ${{ steps.filter.outputs.worker_image }}
+    steps:
+      - name: Classify changed files
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            echo "worker_image=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename'); then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            echo "worker_image=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          e2e=false
+          worker_image=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$) ]]; then
+              code=true
+            fi
+            if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$|inbound/|deploy/) ]]; then
+              e2e=true
+            fi
+            if [[ "$f" =~ ^(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmfile\.cjs|src/lib/|web/|worker-runtime/|\.github/workflows/ci\.yml$) ]]; then
+              worker_image=true
+            fi
+          done <<< "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "worker_image=$worker_image" >> "$GITHUB_OUTPUT"
+
+  lint:
+    name: Typecheck & lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
         with:
           version: 11.11.0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - name: Typecheck workspaces
+        run: pnpm -r --include-workspace-root run typecheck
+      - name: Lint
+        run: pnpm exec eslint .
+      - name: Check CI workflows guard
+        run: node scripts/check-workflows.mjs
+      - name: Check Pi update script
+        run: bash deploy/tests/pi-update.test.sh
+      - name: Build extension and check JS budgets
+        run: |
+          pnpm build
+          node scripts/check-extension-size.mjs
+
+  test-extension:
+    name: Unit tests (extension & inbound)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # lint-probes.test.mjs requires generated workspace types to verify typed ESLint rules.
+      - name: Generate workspace types
+        run: pnpm --filter jobfill-web --filter jobfill-inbound run types
+      - name: Run extension and inbound unit tests
+        run: |
+          pnpm run test
+          pnpm --filter jobfill-inbound run test
+
+  test-web:
+    name: Unit tests (web)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run web unit tests
+        run: pnpm --filter jobfill-web run test
 
   e2e:
     # The real extension in a real browser against the real web app, so a change to the sync
-    # protocol can't pass on either side alone.
+    # protocol can't pass on either side alone. Sharded across 3 runners for wall-time speed.
+    name: E2E (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
         with:
           version: 11.11.0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
       # Playwright's Chromium, because branded Chrome 137+ ignores --load-extension.
+      # ubuntu-24.04 already ships Chromium's shared libraries, so skipping --with-deps avoids a ~28s apt install.
       - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium
       - run: pnpm build
-      - name: Check extension JavaScript budgets
-        run: node scripts/check-extension-size.mjs
       - name: Extension and web app end to end
         env:
           JOBFILL_E2E_SKIP_BUILD: "1"
-        run: pnpm e2e
+        run: pnpm exec playwright test --shard=${{ matrix.shard }}/3
       - name: Upload traces and screenshots
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-failure
+          name: e2e-failure-shard-${{ matrix.shard }}
           path: e2e/output
           retention-days: 7
 
   worker-image:
+    name: Worker image
+    needs: changes
+    if: needs.changes.outputs.worker_image == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build worker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: worker
+          load: true
+          tags: jobfill-ci-worker:${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha,scope=ci-worker
+          cache-to: type=gha,mode=max,scope=ci-worker
       - name: Check worker image size and migration tooling
         run: |
           image="jobfill-ci-worker:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           trap 'docker image rm "$image" >/dev/null 2>&1 || true' EXIT
-          docker build --target worker --tag "$image" .
           bytes=$(docker image inspect --format '{{.Size}}' "$image")
           echo "Worker image: $bytes / 600000000 bytes"
           test "$bytes" -le 600000000
@@ -84,3 +221,31 @@ jobs:
           output=$(docker run --rm "$image" node dist/migrate.mjs 2>&1 || true)
           echo "$output"
           grep -q 'DATABASE_URL is not set' <<<"$output"
+
+  ci-summary:
+    name: CI timing summary
+    if: always()
+    needs: [changes, lint, test-extension, test-web, e2e, worker-image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Write job timing summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### CI job timings"
+            echo ""
+            echo "| Job | Status | Duration |"
+            echo "| --- | --- | --- |"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name != "CI timing summary") | [
+                .name,
+                (.conclusion // .status),
+                (if .started_at and .completed_at then
+                  (((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) | tostring) + "s"
+                else "—" end)
+              ] | "| \(.[0]) | \(.[1]) | \(.[2]) |"' || true
+          } >> "$GITHUB_STEP_SUMMARY"

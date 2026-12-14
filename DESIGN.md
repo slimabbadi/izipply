@@ -179,7 +179,8 @@ A restrained graphite palette, one accent the owner picks, and a single warm sig
 | `--bg-active` | #26272e | current nav item, pressed state, toast, selection bar |
 | `--bg-input` | #0e0d12 | form fields |
 | `--text` / `--text-2` / `--text-3` | #f9f9fa / #99989c / #8f8e94 | primary, secondary, tertiary copy; tertiary is the floor for readable text |
-| `--line` / `--line-strong` / `--line-focus` | 7% / 12% / 22% white | hairlines, control borders, hover borders |
+| `--line` / `--line-strong` / `--line-focus` | 7% / 12% / 22% white | hairlines, default borders, stronger borders |
+| `--line-control` / `--line-control-hover` | 40% / 55% white | input and checkbox borders, with at least 3:1 contrast |
 
 ### Accent themes
 
@@ -193,7 +194,7 @@ The accent is a theme, chosen under Appearance in the web app's Settings or the 
 | Orchid | #d689e3 | #e6a0f1 | 5.89 | 6.05 | 7.88 / 9.80 / 6.28 |
 | Rose | #f77aa9 | #ff97bc | 5.83 | 5.89 | 7.66 / 9.59 / 6.10 |
 
-- `--accent`: selection borders, checkboxes, switches, field focus, drag-over states, the wordmark tile. `--accent-soft` (14%) backs focus glows and drop targets.
+- `--accent`: selection borders, checkboxes, switches, field focus, drag-over states, the Nest mark in the app lockup. `--accent-soft` (14%) backs focus glows and drop targets.
 - `--accent-text`: links and the toast action.
 - `--accent-fill`, `-hover`, `-active`: filled primary buttons, always with `--on-accent` (the dark ground), never white.
 - `--shadow-accent`: the soft halo under a resting primary button.
@@ -226,7 +227,7 @@ Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewin
 A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough.
 
 ### Named rules
-**The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The wordmark tile is its one brand use.
+**The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The Nest mark in the app lockup is its one brand use.
 
 **The Orange Is Attention Rule.** If the owner does not have to do something, it is not orange.
 
@@ -243,7 +244,7 @@ One neutral family does the work; weight and the three text colours carry hierar
 - **Page title** (600, 24px, -0.02em): Today, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
 - **Stat** (500, 30px, tabular): the four values of the Today stat strip. The label sits above the value.
 - **Headline** (500, 17px): the Today sentence.
-- **Title** (600, 15px): section, group and setting headings, the wordmark, a reply's subject.
+- **Title** (600, 15px): section, group and setting headings, a reply's subject.
 - **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
 - **Label** (500, 13px): buttons, status chips, fields' values in chips.
 - **Caption** (400, 12.5px): field labels (500, muted), hints, timestamps, sender lines.
@@ -264,6 +265,8 @@ Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px
 
 Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
 
+**Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
+
 **Responsive.** At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control, stats become a 2×2 grid and forms one column. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
 
 ## Elevation and depth
@@ -283,7 +286,7 @@ Tonal. Depth comes from stepping the ground and from hairline borders, not from 
 - 14px (`--radius-l`): panels, lists, reply cards, the stat strip, board columns.
 - 99px: switches, progress bars and small extension tags only.
 
-Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`; the wordmark is drawn on a 24px grid at 2.2.
+Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`. The brand is the Nest lockup (`src/ui/brand/`): in the app its mark follows `--accent` and the wordmark uses `--text`; the fixed brand assets (landing lockups, share card, favicons and app icons) keep the teal palette.
 
 ## Components
 
@@ -300,6 +303,12 @@ Input ground, strong hairline, 8px radius, 36px high (34px in the extension). La
 ### Accent picker
 A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
+### One-time code
+Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A status chip under them holds a dot and a label: quiet while waiting, green once the browser connected, orange when the code ended and the owner has to make a new one. The extension's welcome page is a single 560px column of two settings panels, Use locally and Connect your server; the primary button is Use locally until the server form is open, then Connect.
+
+### Segmented control
+Two or three buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List), not what is shown.
+
 ### Navigation
 The web sidebar groups its links under quiet labels (Daily, Review, Workspace). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Today count is the orange badge. On phones the current tab's icon takes the accent.
 
@@ -307,6 +316,7 @@ The web sidebar groups its links under quiet labels (Daily, Review, Workspace). 
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
 - **Board card:** raised, 10px, company over role, a foot with the status select and the date. Hover lifts it.
 - **List:** one raised container, 14px, rows divided by hairlines.
+- **Job table:** a list container holding a table: company (the row's link, stretched over the whole row), role with its place beneath, the status select, applied, last activity, source. 52px rows, hairline-divided, a header row in caption weight and faint text. A reply is marked by a small count-style chip beside the company; a wait past the follow-up threshold is orange. Withdrawn rows sit below a fold row. On phones the role moves under the company and the role, last activity and source columns drop out; at 1100px and below source drops out.
 - **Panel and setting:** raised, 14px, 20px padding; settings add a faintly lighter footer for actions.
 - **Reply card:** source and time, subject, two-line excerpt, then a hairline-divided row with the decision. This is the primary action surface on Today.
 - **Wait track:** a 4px bar from clear to applied blue, with a tick at the follow-up threshold; quiet entries turn the bar and day count orange.
@@ -358,7 +368,11 @@ Plain classes in the shared stylesheets. `web/app/globals.css` serves the web ap
 | Toast | `.toast` `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
 | Drawer | `.scrim` `.drawer` `.drawer-head` `.drawer-tabs` `.drawer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
-| List toolbar | `.list-toolbar` `.list-search` `.list-tools` `.list-filter-panel` `.list-chips` `.list-count` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, in both apps. |
+| List toolbar | `.list-toolbar` `.list-search` `.list-tools` `.list-filter-panel` `.list-chips` `.list-count` `.segmented` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| Sync pill | `.sync-pill` | [src/ui/sync-pill.css](src/ui/sync-pill.css) | The extension's connection state pill. Set `data-state`; off is hollow. |
+| Extension connection | `.ext-conn` `.ext-conn-label` `.ext-conn-state` `.ext-conn-dot` `.ext-conn-link` `.ext-link` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Job basics | `.job-basics` `.job-basics-name` `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
+| Brand lockup | `.brand-lockup` `.brand-lockup-mark` `.mark` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
 | Selection | `.bulk-bar` `.bulk-count` `.bulk-actions` `.bulk-note` `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Fold | `.fold` `.fold-body` `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Accent picker | `.accents` `.accent-choice` `.accent-swatch` | [src/ui/accent-picker.css](src/ui/accent-picker.css) | The theme radio group. |
@@ -372,27 +386,46 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 
 | Component | File | Use for |
 | --- | --- | --- |
-| `Icon`, `Mark` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`) and the wordmark glyph. Add a path there; never inline an `<svg>`. |
+| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`). Add a path there; never inline an `<svg>`. |
+| `Mark`, `Lockup` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
 | `PickBox`, `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `ListControls`, `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
 | `AccentPicker` | [src/ui/AccentPicker.tsx](src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
+| `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup header and dashboard sidebar: a dot and a word for the sync state. |
 | `Fold`, `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
 | `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar and phone tab bar. |
+| `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
+| `ExtensionLink`, `BrowserConnected` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
+| `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
 | `LiveRefresh` | [web/components/live-refresh.tsx](web/components/live-refresh.tsx) | Refreshes the page when mail is filed. Renders nothing. |
 | `StatusPicker`, `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
 | `JobForm` | [web/components/job-form.tsx](web/components/job-form.tsx) | Adding and editing a job. |
+| `JobBasics` | [web/components/job-basics.tsx](web/components/job-basics.tsx) | One line of company, role, status, applied and reply facts for a job or found application. |
 | `JobFold` | [web/components/job-fold.tsx](web/components/job-fold.tsx) | A job page panel that stays closed until asked for. |
 | `JobTimeline`, `JobSchedule`, `JobCompany`, `JobRequirements`, `JobAtsFit`, `JobReferencePanel`, `InterviewPrep` | [web/components/job-timeline.tsx](web/components/job-timeline.tsx), [web/components/job-schedule.tsx](web/components/job-schedule.tsx), [web/components/job-company.tsx](web/components/job-company.tsx), [web/components/job-requirements.tsx](web/components/job-requirements.tsx), [web/components/job-ats-fit.tsx](web/components/job-ats-fit.tsx), [web/components/job-reference.tsx](web/components/job-reference.tsx), [web/components/interview-prep.tsx](web/components/interview-prep.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
 | `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
 | `Board` | [web/components/board.tsx](web/components/board.tsx) | The Jobs board. |
+| `JobList`, `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
+| `LayoutToggle` | [web/components/layout-toggle.tsx](web/components/layout-toggle.tsx) | The Board / List segmented control for the jobs lists. |
+| `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
 | `TodayJobs`, `TodaySchedule`, `WhatsNew` | [web/components/today-jobs.tsx](web/components/today-jobs.tsx), [web/components/today-schedule.tsx](web/components/today-schedule.tsx), [web/components/whats-new.tsx](web/components/whats-new.tsx) | Today's job lists, schedule and arrivals. |
 | `ReplyList`, `ReviewEmail`, `FoundApplications` | [web/components/reply-list.tsx](web/components/reply-list.tsx), [web/components/review-email.tsx](web/components/review-email.tsx), [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | The weekly bar chart on Analytics. |
 | `AppearanceSettings`, `SortingSettings`, `FollowUpTemplatesForm`, `CreateDeviceToken`, `ImportBackup`, `McpProposals`, `SystemHealthCard` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx), [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx), [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx), [web/components/create-device-token.tsx](web/components/create-device-token.tsx), [web/components/import-backup.tsx](web/components/import-backup.tsx), [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx), [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
+
+#### Token exceptions
+
+Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and depth use the scales in this file. The places that cannot, each also carrying a `stylelint-disable` with the same reason on its line:
+
+- **Third-party pages** — `src/content/linkedin-highlights.css` draws its status colours and 4px corner on linkedin.com, which cannot read our tokens. The in-page stylesheets in TypeScript strings (`src/content/panel-css.ts`, `src/content/upload-confirm.ts`, `src/content/filler.ts`, `src/content/reveal-field.ts`, `src/content/fill.ts`) are recorded under Not canonized and outside Stylelint.
+- **Public landing page** — `web/app/(site)/[locale]/site.css` keeps the lighter text tints of the status colours (`--iz-attention-text`, `--iz-danger-text`, `--iz-s-*-text`) for 4.5:1 contrast, the 30% white link underline, the 16px hero frame radius and shadow, the alpha-only masks, the 6px bar-fill corner, and the light picture of someone else's application form. `web/app/(site)/[locale]/og/route.tsx` holds the share image's fixed colours because an image cannot read CSS; the share-card check in [tests/accent.test.ts](tests/accent.test.ts) compares them to the default theme.
+- **Extension notice** — `src/entrypoints/dashboard/dashboard.css` and `src/entrypoints/popup/popup.css` keep the notice amber (border and text) and the dashboard's 0.018 wash from before tokens, plus the popup hover wash and white text.
+- **Arrival flash** — `web/components/whats-new.module.css` starts at the notice amber edge rather than `--attention`.
+- **Off-scale sizes** — the 18px empty-state heading and 11.5px evidence mark in `web/app/globals.css`, the 11.5px phone tab labels, the 16px field floor that stops iOS zooming, the 19px clear-search glyph in `src/ui/list-tools.css`, the 28px one-time code in `web/components/connect-browser.module.css`, the 10px error bang in `site.css`, the 2px match-highlight corner in `src/ui/list-tools.css`, the 2px swatch and 3px half-track corners in `web/app/(app)/(shell)/analytics/analytics.module.css`, and the 6px bar-fill corner on the landing page. Each is a measured one-off; change it to a token only with a matching visual baseline update.
 
 ## Motion
 

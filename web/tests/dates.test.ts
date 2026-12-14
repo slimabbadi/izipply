@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { formatCalendarDay } from '@shared/calendar-day';
-import { ago, agoInline, dayLabel, dayPlus } from '@/lib/dates';
+import { ago, agoInline, appliedLabel, dayLabel, dayPlus, replyLabel } from '@/lib/dates';
 
 const now = new Date('2026-12-11T10:00:00Z');
 const daysBefore = (n: number) => new Date(now.getTime() - n * 86_400_000);
@@ -49,6 +49,30 @@ it('keeps a real far-east timestamp and a same-day edit straight', () => {
     {
       cwd: fileURLToPath(new URL('..', import.meta.url)),
       env: { ...process.env, TIME_ZONE: 'Pacific/Auckland' },
+      encoding: 'utf8',
+    },
+  );
+  expect(run.status, run.stderr).toBe(0);
+}, 120_000);
+
+it('shows when a job was applied with its absolute day and relative age', () => {
+  const now = new Date('2026-12-14T10:00:00Z');
+  expect(appliedLabel(new Date('2026-11-12T10:00:00Z'), now)).toBe('Applied 12 Nov · 4 weeks ago');
+  expect(appliedLabel(new Date('2026-12-14T09:00:00Z'), now)).toBe('Applied 14 Dec · today');
+  expect(appliedLabel(new Date('2026-12-13T09:00:00Z'), now)).toBe('Applied 13 Dec · yesterday');
+  expect(appliedLabel(new Date('2026-12-01T09:00:00Z'), now)).toBe('Applied 1 Dec · 13 days ago');
+  expect(appliedLabel(new Date('2025-11-24T12:00:00Z'), now)).toMatch(/^Applied 24 Nov 2025 · \d+ weeks ago$/);
+  expect(replyLabel(new Date('2026-12-01T09:00:00Z'), now)).toBe('Last reply 13 days ago');
+  expect(replyLabel(new Date('2026-12-14T09:00:00Z'), now)).toBe('Last reply today');
+});
+
+it('uses the owner’s day for an application just after midnight in Europe/Berlin', () => {
+  const run = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', fileURLToPath(new URL('./fixtures/berlin-applied.ts', import.meta.url))],
+    {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: { ...process.env, TIME_ZONE: 'Europe/Berlin' },
       encoding: 'utf8',
     },
   );

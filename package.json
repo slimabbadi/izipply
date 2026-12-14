@@ -17,7 +17,7 @@
     "lint:types": "wxt prepare && pnpm --filter jobfill-web --filter jobfill-inbound run types",
     "test": "vitest run",
     "postinstall": "wxt prepare",
-    "check": "pnpm -r --include-workspace-root run typecheck && eslint . && pnpm lint:css && bash deploy/tests/pi-update.test.sh && pnpm -r --include-workspace-root run test",
+    "check": "pnpm -r --include-workspace-root run typecheck && eslint . && pnpm lint:css && node scripts/check-workflows.mjs && bash deploy/tests/pi-update.test.sh && pnpm -r --include-workspace-root run test",
     "check:full": "pnpm check && pnpm e2e && node scripts/check-extension-size.mjs",
     "e2e": "playwright test",
     "e2e:visual": "bash scripts/visual-baselines.sh",
@@ -31,9 +31,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@types/chrome": "^0.3.10",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@wxt-dev/module-react": "^1.2.2",

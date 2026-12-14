@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
-  DEFAULT_VIEW, describeFilters, filterItems, lastActivityAt, matchesText, readListView, safePostingUrl, selectionOrder,
+  DEFAULT_JOB_SORT, DEFAULT_VIEW, JOB_SORT_CHOICES, MAIL_SORTS, describeFilters, jobListView, jobSort, filterItems, lastActivityAt, matchesText, readListView, safePostingUrl, selectionOrder,
   sortItems, writeListView,
 } from '../src/lib/list-view';
 import type { ListItem, ListView } from '../src/lib/list-view';
@@ -159,5 +161,45 @@ describe('job and mail list views', () => {
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     expect(() => writeWithdrawnOpen(true)).not.toThrow();
     set.mockRestore();
+  });
+  it('opens job lists on the newest application and keeps a sort the owner chose', () => {
+    expect(DEFAULT_JOB_SORT).toBe('applied');
+    expect(jobSort(DEFAULT_VIEW)).toBe('applied');
+    const rows = [
+      { id: 'unsent', appliedAt: null, updatedAt: 9 },
+      { id: 'old', appliedAt: 1, updatedAt: 8 },
+      { id: 'new', appliedAt: 5, updatedAt: 1 },
+    ];
+    expect(sortItems(rows, jobSort(DEFAULT_VIEW)).map((row) => row.id)).toEqual(['new', 'old', 'unsent']);
+
+    // A chosen sort wins, including the one the board used to open on.
+    const chosen = { ...DEFAULT_VIEW, sort: 'activity' } as const;
+    expect(jobSort(chosen)).toBe('activity');
+    expect(jobListView(chosen)).toBe(chosen);
+    expect(sortItems(rows, jobSort(chosen)).map((row) => row.id)).toEqual(['unsent', 'old', 'new']);
+    expect(jobListView({ ...DEFAULT_VIEW, sort: 'company' }).sort).toBe('company');
+  });
+
+  it('reads a saved or linked applied sort as the default and offers it once', () => {
+    expect(jobListView({ ...DEFAULT_VIEW, sort: 'applied' }).sort).toBe('');
+    expect(jobListView(readListView(new URLSearchParams('sort=applied'))).sort).toBe('');
+    expect(JOB_SORT_CHOICES).not.toContain('applied');
+    expect(JOB_SORT_CHOICES).toContain('applied-oldest');
+    // Mail lists keep their own default and never offer a job sort.
+    expect(MAIL_SORTS).not.toContain('applied');
+    expect(DEFAULT_VIEW.sort).toBe('');
+  });
+
+  it('labels every job list with the same default and leaves the mail lists on newest first', () => {
+    const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
+    for (const path of ['web/components/board.tsx', 'web/components/today-jobs.tsx', 'src/entrypoints/dashboard/Applications.tsx']) {
+      const source = read(path);
+      expect(source, path).toContain('defaultSort="Newest applied"');
+      expect(source, path).toContain('JOB_SORT_CHOICES');
+      expect(source, path).not.toMatch(/Recently updated|Recent applications/);
+    }
+    for (const path of ['web/components/reply-list.tsx', 'web/components/found-applications.tsx']) {
+      expect(read(path), path).toContain('defaultSort="Newest first"');
+    }
   });
 });

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { sendToExtension } from '@/lib/messaging';
-import { Icon, Mark } from '@/ui/icons';
+import { Lockup } from '@/ui/brand';
+import { Icon } from '@/ui/icons';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
+import { SyncPill } from '@/ui/SyncPill';
 import { isStale } from '@/lib/dates';
 import { launch } from '@/lib/tasks';
 import { sectionShortcutIndex } from '@/lib/keyboard';
@@ -12,6 +14,7 @@ import { ProfilePage } from './ProfilePage';
 import { AnswersPage } from './AnswersPage';
 import { SettingsPage } from './SettingsPage';
 import { ToolsPage } from './ToolsPage';
+import { Welcome } from './Welcome';
 import { useBackupExport } from './useBackupExport';
 
 const PAGES = [
@@ -23,6 +26,9 @@ const PAGES = [
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
+/** The install page has no place in the rail: it is shown alone, once, and every choice on it leads to the profile. */
+const isWelcome = () => location.hash === '#welcome';
+
 function pageFromHash(): PageId {
   const id = location.hash.slice(1);
   return PAGES.some((p) => p.id === id) ? (id as PageId) : 'applications';
@@ -33,17 +39,21 @@ export function App() {
   const sync = useSyncStatus();
   const backup = useBackupExport();
   const [page, setPage] = useState<PageId>(pageFromHash);
+  const [welcome, setWelcome] = useState(isWelcome);
 
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => {
+      setPage(pageFromHash());
+      setWelcome(isWelcome());
+    };
     launch('starting sync', () => sendToExtension({ type: 'sync-open' }));
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
 
   useEffect(() => {
-    document.title = `${PAGES.find((p) => p.id === page)?.label} – izipply`;
-  }, [page]);
+    document.title = welcome ? 'Welcome – izipply' : `${PAGES.find((p) => p.id === page)?.label} – izipply`;
+  }, [page, welcome]);
 
   // Alt+Shift+1…5 jumps between sections and leaves focus on the current section's link.
   useEffect(() => {
@@ -61,6 +71,7 @@ export function App() {
   }, []);
 
   if (!data) return null;
+  if (welcome) return <Welcome />;
 
   const counts: Partial<Record<PageId, number>> = {
     applications: data.applications.length,
@@ -72,8 +83,8 @@ export function App() {
     <div className="shell">
       <nav className="rail" aria-label="Sections">
         <div className="wordmark">
-          <Mark />
-          izipply
+          <Lockup />
+          <span className="sr-only">izipply</span>
         </div>
         <ul>
           {PAGES.map((p, index) => (
@@ -91,6 +102,11 @@ export function App() {
             </li>
           ))}
         </ul>
+        {sync && (
+          <div className="rail-status">
+            <SyncPill status={sync} href="#settings" />
+          </div>
+        )}
         <p className="rail-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </nav>
       <main className="main">

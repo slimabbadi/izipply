@@ -4,17 +4,10 @@ import { expect, test } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
 import type { Page } from '@playwright/test';
 import { seedJob, seedMutation } from './seed';
+import { forget, push, server } from './sync';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
-
-const server = () => process.env.E2E_SERVER!;
-const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
-
-async function push(mutation: unknown) {
-  const response = await fetch(`${server()}/api/sync`, { method: 'POST', headers: headers(), body: JSON.stringify(mutation) });
-  expect(response.ok).toBe(true);
-}
 
 const appDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: process.env.TIME_ZONE || 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -45,10 +38,6 @@ async function statuses(ids: string[]) {
   const changes = await pullAllChanges(server(), process.env.E2E_TOKEN!);
   return Object.fromEntries(ids.map((id) => [id, changes.find((c) => c.job?.id === id)?.job?.status]));
 }
-
-const forget = async (ids: string[]) => {
-  for (const id of ids) await push({ kind: 'delete', id, updatedAt: Date.now() + 60_000 });
-};
 
 const stageCount = (page: Page, name: string) => page.locator('.board > section', { has: page.getByRole('heading', { name }) }).locator('.column-head .count');
 
@@ -288,9 +277,28 @@ test('Today’s stat strip links to its sections through valid list markup', asy
     const cell = await waiting.locator('xpath=ancestor::div[contains(@class,"stat")]').boundingBox();
     await page.mouse.click(cell!.x + cell!.width - 8, cell!.y + 8);
     await expect(page).toHaveURL(/#waiting$/);
+    // The jump lands the section's heading below the sticky bar, not under it.
+    await expect.poll(() => page.evaluate(() => {
+      const heading = document.querySelector('#waiting')!.getBoundingClientRect().top;
+      return heading >= document.querySelector('.topbar')!.getBoundingClientRect().bottom;
+    })).toBe(true);
   } finally {
     await forget(ids);
   }
+});
+
+test('the phone tab bar keeps each label on one line inside its tab on a 300px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 300, height: 640 });
+  await page.goto(server());
+  const tabs = await page.locator('.sidebar nav a').evaluateAll((links) => links.map((link) => {
+    const tab = link.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(link.querySelector('span:not(.badge)')!);
+    const text = range.getBoundingClientRect();
+    return { name: link.textContent!.trim(), lines: range.getClientRects().length, inside: text.bottom <= tab.bottom && text.left >= tab.left && text.right <= tab.right };
+  }));
+  expect(tabs.length).toBeGreaterThan(3);
+  for (const tab of tabs) expect(tab, tab.name).toMatchObject({ lines: 1, inside: true });
 });
 
 test('picks jobs on the board, moves them together, and undoes the move', async ({ page }) => {
@@ -385,6 +393,95 @@ test('accepts every reply that has a job, together, and undoes it', async ({ pag
     await forget(ids);
   }
 });
+
+/** Files or removes mail rows for a test, which are not tied to any job's lifetime. */
+const mailRows = (args: string[]) =>
+  run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
+    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+  });
+
+test('ignores one reply or found application with an Undo, and every reply opens its email in Gmail', async ({ page }) => {
+  const mail = [
+    { id: 'solo-mail-0', subject: 'Soloco interview', kind: 'interview' },
+    { id: 'solo-mail-1', subject: 'Soloco offer', kind: 'offer' },
+    { id: 'solo-found-0', company: 'Soloco', role: 'Engineer', subject: 'Soloco application', kind: 'received', state: 'found', from: 'Careers <jobs@soloco.example>' },
+  ];
+  await mailRows([JSON.stringify(mail)]);
+  try {
+    await page.goto(server());
+    const reply = (subject: string) => page.locator('article.reply').filter({ has: page.getByRole('heading', { name: subject }) });
+    await expect(reply('Soloco interview')).toBeVisible();
+
+    // The excerpt is clamped, so each card says where to read the whole email.
+    for (const row of mail.filter((m) => !m.state)) {
+      await expect(reply(row.subject).getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute(
+        'href', `https://mail.google.com/mail/#all/${row.id}`,
+      );
+    }
+    await expect(reply('Soloco interview').getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute('target', '_blank');
+
+    await reply('Soloco interview').getByRole('button', { name: 'Ignore' }).click();
+    await expect(page.getByText('1 reply ignored.')).toBeVisible();
+    await expect(reply('Soloco interview')).toHaveCount(0);
+    // An Undo stays up until it is used or dismissed (WCAG 2.2.1), so the 10 seconds of a plain toast don't apply.
+    await page.waitForTimeout(10_500);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Brought them back.')).toBeVisible();
+    await expect(reply('Soloco interview')).toBeVisible();
+
+    const found = page.locator('form.reply').filter({ has: page.getByRole('heading', { name: 'Soloco application' }) });
+    await found.getByRole('button', { name: 'Ignore' }).click();
+    await expect(page.getByText('1 application ignored.')).toBeVisible();
+    await expect(found).toHaveCount(0);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(found).toBeVisible();
+  } finally {
+    await mailRows(['--delete', JSON.stringify(mail.map((m) => m.id))]);
+  }
+});
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`keyboard focus never lands under the sticky chrome at ${viewport.width}px`, async ({ page }) => {
+    const mail = Array.from({ length: 6 }, (_, i) => ({ id: `focus-mail-${i}`, subject: `Focusco ${i}`, kind: 'interview' }));
+    await mailRows([JSON.stringify(mail)]);
+    try {
+      await page.setViewportSize(viewport);
+      await page.goto(server());
+      await expect(page.getByRole('heading', { name: 'Focusco 0' })).toBeVisible();
+      await page.getByRole('heading', { name: 'Focusco 0' }).scrollIntoViewIfNeeded();
+      // WCAG 2.4.11: a focused control may overlap the sticky bars, but never sit entirely under them.
+      // Start at the bottom of the page and walk back up through the cards.
+      await page.keyboard.press('End');
+      const last = page.locator('article.reply').last().getByRole('button', { name: 'Ignore' });
+      await last.focus();
+      let walked = 0;
+      for (let i = 0; i < 40; i++) {
+        const hidden = await page.evaluate(async () => {
+          // Focus can scroll with an animation: measure once the page has stopped moving.
+          for (let still = 0, last = -1; still < 5; ) {
+            await new Promise((done) => requestAnimationFrame(done));
+            still = scrollY === last ? still + 1 : 0;
+            last = scrollY;
+          }
+          const el = document.activeElement!;
+          if (!el.closest('.content')) return null;
+          const box = el.getBoundingClientRect();
+          const bar = document.querySelector('.topbar')!.getBoundingClientRect();
+          const tabs = document.querySelector('.sidebar nav');
+          const tabsTop = tabs && getComputedStyle(tabs).position === 'fixed' ? tabs.getBoundingClientRect().top : innerHeight;
+          return { y: scrollY, under: box.bottom <= bar.bottom || box.top >= tabsTop, box: [box.top, box.bottom], bar: bar.bottom, tabsTop, text: el.textContent?.slice(0, 20) };
+        });
+        if (!hidden) break;
+        expect(hidden.under, JSON.stringify({ step: i, ...hidden })).toBe(false);
+        walked++;
+        await page.keyboard.press('Shift+Tab');
+      }
+      expect(walked).toBeGreaterThan(10);
+    } finally {
+      await mailRows(['--delete', JSON.stringify(mail.map((m) => m.id))]);
+    }
+  });
+}
 
 test('a reply card opens its whole saved excerpt in place, links to the message, and keeps its selection', async ({ page }) => {
   const ids = await seedJobs('reply-excerpt', ['Excerptco Long', 'Excerptco Other', 'Excerptco Short', 'Excerptco Medium']);
@@ -741,4 +838,242 @@ test('reviews a found application’s emails in place, without adding it', async
     release.resolve();
     await mail(['--delete', JSON.stringify(found.map((row) => row.id))]);
   }
+});
+
+interface DatedJob { name: string; status?: string; daysAgo: number; updatedAgo?: number }
+
+/** Puts jobs on the server with their own applied day and last change, as a device would. Returns their ids. */
+async function seedDated(prefix: string, jobs: DatedJob[]) {
+  const now = Date.now();
+  const ids = jobs.map((_, i) => `${prefix}-${i}`);
+  for (const [i, job] of jobs.entries()) {
+    const status = job.status ?? 'applied';
+    const appliedAt = now - job.daysAgo * 86_400_000;
+    await push({ kind: 'upsert', job: {
+      id: ids[i], company: job.name, title: 'Engineer', location: 'Berlin', url: '', urlKey: '', source: 'Email', status, notes: '',
+      appliedAt, createdAt: appliedAt, updatedAt: now - (job.updatedAgo ?? 0), history: [{ status, at: appliedAt }],
+    } });
+  }
+  return ids;
+}
+
+const jobTable = (page: Page) => page.getByRole('table', { name: 'Jobs' });
+/** The companies the table lists, top to bottom. Waits for the table first: a page that has just loaded draws the board for a moment. */
+async function listedCompanies(page: Page) {
+  await jobTable(page).waitFor();
+  return page.locator('.job-table[aria-label="Jobs"] tbody .row-link').evaluateAll(
+    (links) => links.map((link) => link.getAttribute('aria-label')!.split(',')[0]!),
+  );
+}
+
+/** Opens the board in the List layout, the way an owner picks it. */
+async function openList(page: Page, query: string) {
+  await page.goto(`${server()}/board?${query}`);
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click();
+  await expect(jobTable(page)).toBeVisible();
+}
+
+test('the list layout opens on the newest application, is remembered per browser, and keeps a chosen sort', async ({ page }) => {
+  // Last change runs the other way round, so the old default (recently updated) would list them Old, Mid, New.
+  const ids = await seedDated('layout-list', [
+    { name: 'Layoutco Old', daysAgo: 9, updatedAgo: 0 },
+    { name: 'Layoutco New', daysAgo: 0, updatedAgo: 2_000 },
+    { name: 'Layoutco Mid', daysAgo: 4, updatedAgo: 1_000 },
+  ]);
+  const sort = page.getByLabel('Sort jobs');
+  try {
+    await page.goto(`${server()}/board?q=Layoutco`);
+    await expect(page.getByRole('region', { name: 'Applied' })).toBeVisible();
+    await expect(jobTable(page)).toHaveCount(0);
+    await expect(sort.locator('option:checked')).toHaveText('Newest applied');
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click();
+    await expect(jobTable(page)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Applied' })).toHaveCount(0);
+    expect(await listedCompanies(page)).toEqual(['Layoutco New', 'Layoutco Mid', 'Layoutco Old']);
+    await expect(jobTable(page).getByRole('columnheader')).toHaveText(['', 'Company', 'Role', 'Status', 'Applied', 'Last activity', 'Source']);
+
+    // The choice stays in this browser's storage and survives a reload.
+    await page.reload();
+    await expect(jobTable(page)).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('jobfill:view'))).toBe('list');
+    expect(await listedCompanies(page)).toEqual(['Layoutco New', 'Layoutco Mid', 'Layoutco Old']);
+
+    // A chosen sort wins over the default, in the list and in the address.
+    await sort.selectOption('activity');
+    await expect(page).toHaveURL(/sort=activity/);
+    expect(await listedCompanies(page)).toEqual(['Layoutco Old', 'Layoutco Mid', 'Layoutco New']);
+    await page.goto(`${server()}/board?q=Layoutco&sort=company`);
+    expect(await listedCompanies(page)).toEqual(['Layoutco Mid', 'Layoutco New', 'Layoutco Old']);
+    await expect(sort.locator('option:checked')).toHaveText('Company A–Z');
+    await sort.selectOption('');
+    await expect(page).not.toHaveURL(/sort=/);
+    expect(await listedCompanies(page)).toEqual(['Layoutco New', 'Layoutco Mid', 'Layoutco Old']);
+
+    // A link that names the default sort shows it as the default, not as a chosen one.
+    await page.goto(`${server()}/board?q=Layoutco&sort=applied`);
+    await expect(sort.locator('option:checked')).toHaveText('Newest applied');
+    await expect(page.getByRole('button', { name: 'Remove Sort: Newest applied' })).toHaveCount(0);
+
+    // Any stored value that is not a layout reads as the board.
+    for (const bad of ['kanban', 'LIST', '', '{"layout":"list"}']) {
+      await page.evaluate((value) => localStorage.setItem('jobfill:view', value), bad);
+      await page.reload();
+      await expect(page.getByRole('region', { name: 'Applied' }), `stored ${JSON.stringify(bad)}`).toBeVisible();
+      await expect(jobTable(page)).toHaveCount(0);
+    }
+
+    // A row opens its job from anywhere in it, not only from the name.
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click();
+    // The link's box covers the row, so click the cell's spot on screen rather than the cell, which the link sits over.
+    const cell = (await jobTable(page).getByRole('row', { name: /Layoutco Mid/ }).locator('.col-activity').boundingBox())!;
+    await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
+    await expect(page).toHaveURL(`${server()}/jobs/${ids[2]}`);
+  } finally {
+    await forget(ids);
+  }
+});
+
+test('filters and search narrow the list, and its count follows', async ({ page }) => {
+  const ids = await seedDated('layout-filter', [
+    { name: 'Listfilter Alpha', daysAgo: 1 },
+    { name: 'Listfilter Beta', daysAgo: 2, status: 'rejected' },
+    { name: 'Listfilter Gamma', daysAgo: 3, status: 'interviewing' },
+  ]);
+  try {
+    await openList(page, 'q=Listfilter');
+    expect(await listedCompanies(page)).toEqual(['Listfilter Alpha', 'Listfilter Beta', 'Listfilter Gamma']);
+
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Rejected', exact: true }).check();
+    expect(await listedCompanies(page)).toEqual(['Listfilter Beta']);
+    await expect(page.getByRole('status').filter({ hasText: /^1 of \d+ jobs$/ })).toBeVisible();
+    await page.getByRole('checkbox', { name: 'Rejected', exact: true }).uncheck();
+    await expect(jobTable(page).getByRole('row')).toHaveCount(4);
+
+    await page.getByLabel('Search jobs').fill('Listfilter Gamma');
+    await expect(page).toHaveURL(/q=Listfilter\+Gamma|q=Listfilter%20Gamma/);
+    expect(await listedCompanies(page)).toEqual(['Listfilter Gamma']);
+
+    // Nothing matches: the list gives way to the same empty note the board shows.
+    await page.getByLabel('Search jobs').fill('Listfilter Nothing');
+    await expect(page.getByText('No jobs match.')).toBeVisible();
+    await expect(jobTable(page)).toHaveCount(0);
+  } finally {
+    await forget(ids);
+  }
+});
+
+test('picking in the list follows its rows top to bottom, across stages', async ({ page }) => {
+  const ids = await seedDated('layout-order', [
+    { name: 'Orderco 0', daysAgo: 0 },
+    { name: 'Orderco 1', daysAgo: 1, status: 'rejected' },
+    { name: 'Orderco 2', daysAgo: 2 },
+    { name: 'Orderco 3', daysAgo: 3, status: 'interviewing' },
+    { name: 'Orderco 4', daysAgo: 4 },
+    { name: 'Orderco 5', daysAgo: 5, status: 'withdrawn' },
+  ]);
+  try {
+    await openList(page, 'q=Orderco');
+    expect(await listedCompanies(page)).toEqual(['Orderco 0', 'Orderco 1', 'Orderco 2', 'Orderco 3', 'Orderco 4', 'Orderco 5']);
+
+    // On the board a range from 0 to 2 would skip the rejected job in its own column; in the list it is the row between.
+    await page.getByLabel('Select Orderco 0').check();
+    await page.getByLabel('Select Orderco 2').click({ modifiers: ['Shift'] });
+    await expect(page.getByText('3 selected')).toBeVisible();
+    await expect(page.getByLabel('Select Orderco 1')).toBeChecked();
+    await expect(page.getByLabel('Select Orderco 3')).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('3 selected')).toBeHidden();
+
+    // Ctrl+A and select all take the rows on screen. A search opens Withdrawn, so look at the whole list for the fold.
+    await page.goto(`${server()}/board`);
+    const ours = async () => (await listedCompanies(page)).filter((name) => name.startsWith('Orderco'));
+    expect(await ours()).toEqual(['Orderco 0', 'Orderco 1', 'Orderco 2', 'Orderco 3', 'Orderco 4']);
+    const onScreen = (await listedCompanies(page)).length;
+    await page.getByLabel('Select Orderco 4').focus();
+    await page.keyboard.press('Control+A');
+    await expect(page.getByText(`${onScreen} selected`)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await jobTable(page).getByRole('button', { name: /^Withdrawn/ }).click();
+    await expect(jobTable(page).getByRole('row', { name: /Orderco 5/ })).toBeVisible();
+    await page.getByLabel('Select all shown jobs').check();
+    await expect(page.getByText(`${onScreen + 1} selected`)).toBeVisible();
+    await page.getByLabel('Select all shown jobs').uncheck();
+    await expect(page.getByText(`${onScreen + 1} selected`)).toBeHidden();
+    await jobTable(page).getByRole('button', { name: /^Withdrawn/ }).click();
+
+    // A bulk action takes exactly the rows that were picked.
+    await page.getByLabel('Select Orderco 2').check();
+    await page.getByLabel('Select Orderco 4').click({ modifiers: ['Shift'] });
+    await expect(page.getByText('3 selected')).toBeVisible();
+    await page.getByRole('button', { name: 'Mark rejected' }).click();
+    await expect(page.getByText('3 jobs moved to Rejected.')).toBeVisible();
+    await expect.poll(() => statuses(ids)).toEqual({
+      'layout-order-0': 'applied', 'layout-order-1': 'rejected', 'layout-order-2': 'rejected',
+      'layout-order-3': 'rejected', 'layout-order-4': 'rejected', 'layout-order-5': 'withdrawn',
+    });
+  } finally {
+    await forget(ids);
+  }
+});
+
+test('the list fits a phone without sideways scrolling and keeps the role under the company', async ({ page }) => {
+  const ids = await seedDated('layout-phone', [{ name: 'Phoneco Long Company Name GmbH', daysAgo: 2 }, { name: 'Phoneco Two', daysAgo: 3 }]);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openList(page, 'q=Phoneco');
+    const row = jobTable(page).getByRole('row', { name: /Phoneco Two/ });
+    await expect(row.locator('.row-role')).toBeVisible();
+    await expect(row.locator('.col-role')).toBeHidden();
+    await expect(row.locator('.col-source')).toBeHidden();
+    await expect(row.getByLabel('Status of Phoneco Two')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    expect(await page.locator('.table-wrap').evaluate((wrap) => wrap.scrollWidth <= wrap.clientWidth + 1)).toBe(true);
+  } finally {
+    await forget(ids);
+  }
+});
+
+test('Ctrl+A in the list’s mail rejections picks only those rows, not jobs', async ({ page }) => {
+  const ids = await seedDated('layout-mail-picks', [{ name: 'Findpick Job', daysAgo: 0 }]);
+  const mail = [
+    { id: 'layout-mail-picks-a', company: 'Findpick Mail A', role: 'Engineer', subject: 'Application update A', kind: 'rejected', state: 'found', receivedAt: Date.now() },
+    { id: 'layout-mail-picks-b', company: 'Findpick Mail B', role: 'Developer', subject: 'Application update B', kind: 'rejected', state: 'found', receivedAt: Date.now() - 1000 },
+  ];
+  const emails = (args: string[]) =>
+    run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
+      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+    });
+  await emails([JSON.stringify(mail)]);
+  try {
+    await openList(page, 'q=Findpick');
+    await expect(jobTable(page).getByLabel('Select Findpick Job')).toBeVisible();
+    const first = page.getByLabel('Select Findpick Mail A from your email');
+    await expect(first).toBeVisible();
+    await first.focus();
+    await page.keyboard.press('Control+A');
+    await expect(first).toBeChecked();
+    await expect(page.getByLabel('Select Findpick Mail B from your email')).toBeChecked();
+    await expect(page.getByLabel('Select Findpick Job')).not.toBeChecked();
+    await expect(page.getByRole('region', { name: 'Selected rejections from your email' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Selected jobs' })).toHaveCount(0);
+    await expect(page.getByText('2 selected')).toBeVisible();
+  } finally {
+    await emails(['--delete', JSON.stringify(mail.map((row) => row.id))]);
+    await forget(ids);
+  }
+});
+
+test.describe('coarse pointer controls', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('the View toggle is at least 40px high on a touch screen', async ({ page }) => {
+    await page.goto(`${server()}/board`);
+    const toggle = page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' });
+    await expect(toggle).toBeVisible();
+    const box = await toggle.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(40);
+  });
 });
