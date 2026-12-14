@@ -1,3 +1,4 @@
+import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { launch } from '@/lib/tasks';
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
@@ -109,7 +110,7 @@ export function SyncSettings() {
             <span>One-time code</span>
             <input type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={16}
               value={code} onChange={(event) => setCode(event.target.value)} placeholder="ABCD-2345" />
-            <small>On your server, open Settings and choose Connect a browser. A code works once.</small>
+            <small>On your server, open Settings and choose {CONNECTION_COPY.connect}. A code works once.</small>
           </label>
           <label className="field">
             <span>Device token</span>
