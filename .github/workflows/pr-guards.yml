@@ -23,6 +23,7 @@ jobs:
     name: Sync boundary, migrations and guard changes
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
     env:
@@ -64,6 +65,7 @@ jobs:
     name: Read the issues the description names
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       issues: read
       # A number in the description can name a pull request.
@@ -97,6 +99,7 @@ jobs:
     name: Closing keywords match the criteria
     needs: issue-text
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:

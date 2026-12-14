@@ -193,7 +193,7 @@ The accent is a theme, chosen under Appearance in the web app's Settings or the 
 | Orchid | #d689e3 | #e6a0f1 | 5.89 | 6.05 | 7.88 / 9.80 / 6.28 |
 | Rose | #f77aa9 | #ff97bc | 5.83 | 5.89 | 7.66 / 9.59 / 6.10 |
 
-- `--accent`: selection borders, checkboxes, switches, field focus, drag-over states, the wordmark tile. `--accent-soft` (14%) backs focus glows and drop targets.
+- `--accent`: selection borders, checkboxes, switches, field focus, drag-over states, the Nest mark in the app lockup. `--accent-soft` (14%) backs focus glows and drop targets.
 - `--accent-text`: links and the toast action.
 - `--accent-fill`, `-hover`, `-active`: filled primary buttons, always with `--on-accent` (the dark ground), never white.
 - `--shadow-accent`: the soft halo under a resting primary button.
@@ -226,7 +226,7 @@ Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewin
 A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough.
 
 ### Named rules
-**The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The wordmark tile is its one brand use.
+**The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The Nest mark in the app lockup is its one brand use.
 
 **The Orange Is Attention Rule.** If the owner does not have to do something, it is not orange.
 
@@ -243,7 +243,7 @@ One neutral family does the work; weight and the three text colours carry hierar
 - **Page title** (600, 24px, -0.02em): Today, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
 - **Stat** (500, 30px, tabular): the four values of the Today stat strip. The label sits above the value.
 - **Headline** (500, 17px): the Today sentence.
-- **Title** (600, 15px): section, group and setting headings, the wordmark, a reply's subject.
+- **Title** (600, 15px): section, group and setting headings, a reply's subject.
 - **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
 - **Label** (500, 13px): buttons, status chips, fields' values in chips.
 - **Caption** (400, 12.5px): field labels (500, muted), hints, timestamps, sender lines.
@@ -285,7 +285,7 @@ Tonal. Depth comes from stepping the ground and from hairline borders, not from 
 - 14px (`--radius-l`): panels, lists, reply cards, the stat strip, board columns.
 - 99px: switches, progress bars and small extension tags only.
 
-Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`; the wordmark is drawn on a 24px grid at 2.2.
+Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`. The brand is the Nest lockup (`src/ui/brand/`): in the app its mark follows `--accent` and the wordmark uses `--text`; the fixed brand assets (landing lockups, share card, favicons and app icons) keep the teal palette.
 
 ## Components
 

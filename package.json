@@ -16,7 +16,7 @@
     "lint:types": "wxt prepare && pnpm --filter jobfill-web --filter jobfill-inbound run types",
     "test": "vitest run",
     "postinstall": "wxt prepare",
-    "check": "pnpm -r --include-workspace-root run typecheck && eslint . && bash deploy/tests/pi-update.test.sh && pnpm -r --include-workspace-root run test",
+    "check": "pnpm -r --include-workspace-root run typecheck && eslint . && node scripts/check-workflows.mjs && bash deploy/tests/pi-update.test.sh && pnpm -r --include-workspace-root run test",
     "check:full": "pnpm check && pnpm e2e && node scripts/check-extension-size.mjs",
     "e2e": "playwright test"
   },

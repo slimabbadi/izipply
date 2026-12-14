@@ -1,4 +1,9 @@
-# izipply
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/ui/brand/lockup.svg">
+    <img src="src/ui/brand/lockup-light-ui.svg" alt="izipply" width="199">
+  </picture>
+</h1>
 
 Fills job applications from details you save once, and keeps a board of every job you
 applied to. It works locally without AI, an account, a server or a weekly limit. You can also
