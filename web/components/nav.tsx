@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Icon, Mark } from '@shared-ui/icons';
+import { Lockup } from '@shared-ui/brand';
+import { Icon } from '@shared-ui/icons';
 
 export function Nav({ waiting }: { waiting: number }) {
   const path = usePathname();
@@ -20,9 +21,8 @@ export function Nav({ waiting }: { waiting: number }) {
   ] as const;
   return (
     <header className="sidebar">
-      <Link href="/" className="wordmark">
-        <Mark />
-        izipply
+      <Link href="/" className="wordmark" aria-label="izipply">
+        <Lockup />
       </Link>
       <nav aria-label="Main">
         {groups.map((group) => (
