@@ -121,7 +121,7 @@ export function InterviewPrep({ jobId, company, role, link, location, posting, i
         <section className={styles.block} aria-labelledby="prep-message-h">
           <div className={styles.head}>
             <h3 className={styles.title} id="prep-message-h">Follow-up message</h3>
-            <p className="hint">Filled in with this job, then yours to edit. Jobfill never sends it.</p>
+            <p className="hint">Filled in with this job, then yours to edit. izipply never sends it.</p>
           </div>
           <FollowUpMessage templates={templates} values={{ company, role, link }} />
         </section>

@@ -83,7 +83,7 @@ export function FollowUpTemplatesForm({ initial }: { initial: FollowUpTemplates 
             </fieldset>
           ))}
         </div>
-        <p className="hint">Templates are copied into a job’s message field. Jobfill never sends mail.</p>
+        <p className="hint">Templates are copied into a job’s message field. izipply never sends mail.</p>
       </div>
       <div className="setting-foot">
         <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save templates'}</button>

@@ -23,7 +23,7 @@ export function AccentPicker({ save }: { save: (accent: Accent) => Promise<void>
     document.documentElement.dataset.accent = accent;
     setProblem('');
     save(accent).catch((error) => {
-      console.error('Jobfill: could not save the accent colour:', error);
+      console.error('izipply: could not save the accent colour:', error);
       setProblem('This browser couldn’t save your colour, so it will reset when you reload. Try again.');
     });
   }

@@ -23,7 +23,7 @@ const applicationForm = `<!doctype html>
 </form>
 </body></html>`;
 
-/** Exactly one file input with no label, the field Jobfill cannot safely guess. */
+/** Exactly one file input with no label, the field izipply cannot safely guess. */
 const ambiguousUploadForm = `<!doctype html>
 <html lang="en"><body>
 <form id="application" onsubmit="event.preventDefault(); window.__submitted = true">
@@ -101,10 +101,10 @@ async function openPanel(context: BrowserContext, extensionId: string, page: Pag
   }, tabId);
 }
 
-/** The vertical "Jobfill" tab used to be painted on every page; nothing fixed should sit there now. */
+/** The vertical "izipply" tab used to be painted on every page; nothing fixed should sit there now. */
 async function panelTabShown(cdp: CDPSession): Promise<boolean> {
   const [shown] = await callInRoots<boolean>(cdp, `function () {
-    return [...this.querySelectorAll('.tab, [aria-label="Open Jobfill panel"]')].some((el) => {
+    return [...this.querySelectorAll('.tab, [aria-label="Open izipply panel"]')].some((el) => {
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && Number(style.opacity) >= 0.05;
@@ -829,7 +829,7 @@ test('copying a profile value and a saved answer puts the displayed text on the 
   await clickUi(page, cdp, { name: 'Copy', row: 'Email address' });
   await expect.poll(() => uiText(cdp)).toContain('Copied Email address');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('ada@example.com');
-  // Copy reads Jobfill's own value; it never writes to the form.
+  // Copy reads izipply's own value; it never writes to the form.
   await expect(page.locator('#email')).toHaveValue('');
 
   await clickUi(page, cdp, { name: 'Copy', row: 'How did you hear about us?' });

@@ -1,6 +1,7 @@
 /**
- * Styles for the injected panel, in its shadow root. Dark-only app tokens straight from
- * `DESIGN.md`: three stepped grounds, white-alpha hairlines, amber for what needs the owner.
+ * Styles for the injected panel, in its shadow root. Dark only, still on the palette from before the
+ * design kit (see "Not canonized" in DESIGN.md): stepped grounds, white-alpha hairlines, amber for what
+ * needs the owner.
  * The accent colours come from src/ui/accents.css, placed before this. No page colours leak in,
  * and nothing here is a filled status pill.
  */

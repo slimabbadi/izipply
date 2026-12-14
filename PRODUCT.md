@@ -13,7 +13,7 @@ English postings side by side, and need to know at a glance what needs them toda
 
 ## Product Purpose
 
-Jobfill has two parts. The browser extension fills application forms from details saved once and
+izipply has two parts. The browser extension fills application forms from details saved once and
 tracks every job applied to. It keeps data in the browser by default and can sync jobs to the
 owner’s server. The private web app is the home for the job list: what needs attention today, a board of every job, and one page per job. Success is
 never losing track of an application or missing a reply.
@@ -59,9 +59,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 ## Capabilities and Constraints
 
 - Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
-  be reached for waits unsorted, and a possible past application waits to be read again. A local
-  check still picks which mail about companies not on the board is worth reading, so turning word
-  matching off doesn't send the model more of the inbox.
+  be reached for waits unsorted.
+- Only mail that names a company on the list is ever sent to a model. Past applications to companies
+  not on the board are found by word matching on the server, with the owner's phrases and exceptions,
+  whichever model is chosen and even with word matching switched off.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
@@ -75,7 +76,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   first response, and compares sources by known job board or applicant tracking system, with every
   other address under Direct / Other.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
-  later or submitting it), Jobfill reads company details (website, industry, size, description,
+  later or submitting it), izipply reads company details (website, industry, size, description,
   employment type, salary, work mode), requirements and tasks from the open page and keeps them with
   the job. Nothing extra is fetched, browsing alone stores nothing, and recording the job again only
   adds details it doesn't have yet. They are matched from the page's own wording, so they can be
@@ -119,12 +120,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in
   a row it sends nothing and says so, while automatic sync keeps retrying.
 - A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
+- The brand rename changed only visible copy; no synced key, value or protocol field changed.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 
 ## Brand Commitments
 
-- Name: Jobfill. Plain, direct, second-person copy ("Your jobs couldn't be loaded").
+- Name: izipply. Plain, direct, second-person copy ("Your jobs couldn't be loaded").
 - Both the web app and the extension are dark only, in a SaaS product register whose polish
   matches Linear and the Vercel dashboard (confirmed by the owner, 2026-12-11).
 

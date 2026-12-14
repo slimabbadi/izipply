@@ -159,12 +159,23 @@ describe('accent themes', () => {
     expect(new Set(strokes)).toEqual(new Set([derived['--on-accent']]));
   });
 
+  // The social image is drawn without CSS, so it holds the one copy of an accent outside the theme file.
+  const SHARE_CARD = 'web/app/(site)/[locale]/og/route.tsx';
+
+  it('draws the share card’s dot in the default theme’s accent', () => {
+    expect(read(SHARE_CARD)).toContain(`const ACCENT = '${themes[DEFAULT_ACCENT]!['--accent']}';`);
+  });
+
   it('has no accent colour written outside accents.css', () => {
-    const literals = Object.values(themes).flatMap((theme) => Object.values(theme)).map((v) => v.toLowerCase());
+    const hexes = Object.values(themes).flatMap((theme) => Object.values(theme)).map((v) => v.toLowerCase());
+    // Also as channels, the form a translucent glow takes: rgb(86 206 183 / …) or rgba(86, 206, 183, …).
+    const channels = hexes.map((hex) => rgb(hex).map((c) => Math.round(c * 255))).flatMap((c) => [c.join(' '), c.join(', ')]);
+    const literals = [...hexes, ...channels];
     const files = ['src', 'web/app', 'web/components', 'web/lib'].flatMap((dir) =>
       readdirSync(join(__dirname, '..', dir), { recursive: true, encoding: 'utf8' })
         .filter((file) => /\.(css|ts|tsx)$/.test(file) && !file.endsWith('accents.css'))
-        .map((file) => `${dir}/${file}`));
+        .map((file) => `${dir}/${file}`))
+      .filter((file) => file !== SHARE_CARD);
     const found = files.flatMap((file) => literals.filter((hex) => read(file).toLowerCase().includes(hex)).map((hex) => `${file} ${hex}`));
     expect(found).toEqual([]);
   });

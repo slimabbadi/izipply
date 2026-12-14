@@ -38,7 +38,7 @@ function useResumeText() {
     saveResumeText(value).then(
       () => { if (pending.current === undefined) setNote('Saved'); },
       (error) => {
-        console.error('Jobfill: could not save the resume text:', error);
+        console.error('izipply: could not save the resume text:', error);
         pending.current ??= value;
         setNote('Couldn’t save the resume text. Edit it to try again.');
       },
@@ -90,7 +90,7 @@ function useResumeText() {
       setText(pending.current ?? found.text);
       setNote(found.warning ?? `Read from ${file.name}. Check it below.`);
     } catch (error) {
-      console.error('Jobfill: could not read the resume text:', error);
+      console.error('izipply: could not read the resume text:', error);
       setNote('Couldn’t read the resume text. Paste it below instead.');
     }
   }
@@ -199,7 +199,7 @@ export function ProfilePage({ data }: { data: StoreData }) {
             </ul>
           </>
         ) : (
-          <p className="small">Every field Jobfill counts is filled.</p>
+          <p className="small">Every field izipply counts is filled.</p>
         )}
       </section>
 
@@ -213,7 +213,7 @@ export function ProfilePage({ data }: { data: StoreData }) {
       <section className="panel">
         <h2 id="resume-text-h">Resume text for ATS Fit</h2>
         <p className="muted small" id="resume-text-help">
-          Jobfill compares this with a job’s requirements to show what your resume doesn’t mention. It stays in this
+          izipply compares this with a job’s requirements to show what your resume doesn’t mention. It stays in this
           browser and is never synced or sent anywhere; backups you export include it.
         </p>
         <textarea rows={12} value={resumeText.text} disabled={!resumeText.ready}
@@ -289,7 +289,7 @@ function DocumentSlot({ label, file, onSave }: { label: string; file: Resume | n
     try {
       await onSave(await next());
     } catch (e) {
-      console.error('Jobfill: could not save the document:', e);
+      console.error('izipply: could not save the document:', e);
       setError('Couldn’t save the file. Your stored file is unchanged. Try again.');
     }
   }

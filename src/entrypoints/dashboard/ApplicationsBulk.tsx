@@ -40,7 +40,7 @@ export function ApplicationsBulk({ apps, picks, total }: { apps: Application[]; 
       await task();
     } catch (error) {
       // A partial run leaves some jobs changed; the list shows which, so only say the batch stopped.
-      console.error('Jobfill: bulk change failed:', error);
+      console.error('izipply: bulk change failed:', error);
       setFailure('Couldn’t finish that change. Some jobs may not have been updated. Try again.');
     } finally {
       setBusy(false);

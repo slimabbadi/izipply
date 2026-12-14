@@ -22,7 +22,7 @@ export function Nav({ waiting }: { waiting: number }) {
     <header className="sidebar">
       <Link href="/" className="wordmark">
         <Mark />
-        Jobfill
+        izipply
       </Link>
       <nav aria-label="Main">
         {groups.map((group) => (
