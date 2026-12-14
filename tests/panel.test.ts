@@ -12,6 +12,7 @@ import type { FillData, FillReport } from '../src/lib/types';
 const stored = vi.hoisted(() => ({
   settings: { reportUnsupportedForms: false },
   applications: [] as { company: string; status: string }[],
+  accent: 'rose',
 }));
 const job = { company: 'DEMV', title: 'Developer', location: '', url: '', urlKey: '', source: 'Recruitee' };
 vi.mock('@/lib/store', () => ({
@@ -19,6 +20,7 @@ vi.mock('@/lib/store', () => ({
   findApplication: (apps: { company: string }[], job: { company: string }) => apps.find((a) => a.company === job.company),
   editAnswer: vi.fn(),
   id: () => 'test-id',
+  getAccent: async () => stored.accent,
   saveCoverLetter: vi.fn(),
   saveResume: vi.fn(),
   updateProfile: vi.fn(),
@@ -225,6 +227,18 @@ async function rowsShown(root: ShadowRoot, count: number) {
 }
 
 const statusText = (root: ShadowRoot) => root.querySelector('.status')?.textContent ?? '';
+
+describe('panel accent', () => {
+  it('wears the accent picked in settings, and a new pick from the next opening', async () => {
+    const { panel, host, root } = openPanel([]);
+    await vi.waitFor(() => expect(host.dataset.accent).toBe('rose'));
+    stored.accent = 'indigo';
+    root.querySelector<HTMLButtonElement>('.close')!.click();
+    panel.open();
+    await vi.waitFor(() => expect(host.dataset.accent).toBe('indigo'));
+    stored.accent = 'rose';
+  });
+});
 
 describe('panel copy', () => {
   it('copies the displayed value and announces the field', async () => {

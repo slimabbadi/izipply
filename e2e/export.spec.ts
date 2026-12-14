@@ -146,3 +146,53 @@ test('an export imports back through Settings, posting text, contacts and schedu
     await push({ kind: 'delete', id: job.id, updatedAt: Date.now() + 120_000 });
   }
 });
+
+test('an accent picked on Settings shows at once, by keyboard too, and is on the page before it hydrates', async ({ page }) => {
+  // The server can't know the choice: it sends the default and a script in <head> that applies the stored one.
+  const html = await (await page.request.get(`${server()}/settings`)).text();
+  expect(html).toMatch(/<html[^>]* data-accent="teal"/);
+  expect(html.indexOf('jobfill:accent')).toBeGreaterThan(0);
+  expect(html.indexOf('jobfill:accent')).toBeLessThan(html.indexOf('<body'));
+
+  await page.goto(`${server()}/settings`);
+  const root = page.locator('html');
+  const radio = (name: string) => page.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
+  const accent = () => root.evaluate((node) => getComputedStyle(node).getPropertyValue('--accent').trim());
+  await expect(radio('Teal')).toBeChecked();
+  expect(await accent()).toBe('#56ceb7');
+
+  await radio('Rose').check();
+  await expect(root).toHaveAttribute('data-accent', 'rose');
+  expect(await accent()).toBe('#f77aa9');
+
+  // Arrow keys move through the group and pick as they go; the chip shows the focus ring.
+  await radio('Rose').press('ArrowLeft');
+  await expect(radio('Orchid')).toBeFocused();
+  await expect(radio('Orchid')).toBeChecked();
+  await expect(root).toHaveAttribute('data-accent', 'orchid');
+  expect(await radio('Orchid').evaluate((input) => getComputedStyle(input.parentElement!).outlineStyle)).toBe('solid');
+
+  // With every script file blocked nothing hydrates, so only the inline script can have set it, and it has done so
+  // by the time <body> first exists.
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.body) return;
+      document.documentElement.dataset.accentAtFirstBody = document.documentElement.dataset.accent;
+      observer.disconnect();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.route('**/_next/**/*.js*', (route) => route.abort());
+  await page.reload();
+  await expect(root).toHaveAttribute('data-accent-at-first-body', 'orchid');
+  await expect(radio('Orchid')).not.toBeChecked();
+  await page.unroute('**/_next/**/*.js*');
+
+  await page.reload();
+  await expect(radio('Orchid')).toBeChecked();
+  await expect(root).toHaveAttribute('data-accent', 'orchid');
+
+  await page.evaluate(() => localStorage.setItem('jobfill:accent', 'chartreuse'));
+  await page.reload();
+  await expect(radio('Teal')).toBeChecked();
+  await expect(root).toHaveAttribute('data-accent', 'teal');
+});

@@ -95,6 +95,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   be pasted in the extension with a job and carried by sync. Interview preparation adds notes and
   questions over time; a scheduled interview downloads as a local `.ics` file, with no calendar
   account connected.
+- The accent colour (teal by default, picked under Appearance in either app's settings) is kept in each browser's own storage. It is not synced, exported or sent to the server.
 - Extension backups include the profile, resume and resume text. Sync and web imports send only the job list.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page

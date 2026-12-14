@@ -1,6 +1,8 @@
 # izipply design kit
 
-A parallel design kit built from the FleetOS reference shots. It is a proposal: nothing in the web app or the extension reads these files, and `src/ui/tokens.css`, `DESIGN.md` and every component stay as they are.
+A design kit built from the FleetOS reference shots, and the source of the product's current look. Nothing in the web app or the extension reads these files: [DESIGN.md](../DESIGN.md), `src/ui/tokens.css` and `src/ui/accents.css` are what ships.
+
+**The kit's yellow is now one theme of five.** The product's default accent is teal (`src/ui/accents.css`); the kit, its specimen and its screenshots keep the yellow they were drawn with.
 
 | File | What it holds |
 | --- | --- |
@@ -21,9 +23,9 @@ python3 -m http.server 8731 --bind 127.0.0.1
 
 The repository has no preview build for specimens, so there is nothing to register.
 
-## Where it departs from DESIGN.md
+## What it brought from the reference
 
-These choices come from the reference and apply only inside the kit. The provenance table in the specimen lists every one.
+The provenance table in the specimen lists every choice. The product took these over, with the accent themed:
 
 - Yellow `#fee346` replaces Signal Blue as the one accent (primary action, current week, unread dot, focus ring).
 - Orange `#f49d3a` takes over "needs you" from amber.
@@ -31,7 +33,7 @@ These choices come from the reference and apply only inside the kit. The provena
 - Stats and counts use Geist with tabular numerals, not Geist Mono.
 - The primary button has a soft yellow glow at rest.
 
-Unchanged from DESIGN.md: dark only, status as dot plus text label, visible focus, 44px targets on coarse pointers, reduced motion turns transitions and the toast rise off, WCAG AA contrast.
+Unchanged from the design before it: dark only, status as dot plus text label, visible focus, 44px targets on coarse pointers, reduced motion turns transitions and the toast rise off, WCAG AA contrast.
 
 ## Check it
 

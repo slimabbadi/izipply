@@ -7,7 +7,8 @@ import { COPY, isLocale } from '../copy';
 const SIZE = { width: 1200, height: 630 };
 const TEXT = '#f9f9fa';
 const MUTED = '#99989c';
-const ACCENT = '#fee346';
+// An image can't read CSS: this is the default theme's --accent, which tests/accent.test.ts holds it to.
+const ACCENT = '#56ceb7';
 
 /**
  * Files under web/public, which the server image ships beside the standalone build. The server

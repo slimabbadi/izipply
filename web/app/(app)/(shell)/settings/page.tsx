@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AppearanceSettings } from '@/components/appearance-settings';
 import { CreateDeviceToken } from '@/components/create-device-token';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { ImportBackup } from '@/components/import-backup';
@@ -45,6 +46,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <h1 className="crumb">Settings</h1>
       </div>
       <div className="content narrow">
+        <section className="setting" aria-labelledby="appearance-h">
+          <AppearanceSettings />
+        </section>
         <section className="setting" aria-labelledby="devices-h">
           <div className="setting-body">
             <h2 id="devices-h">Device tokens</h2>
