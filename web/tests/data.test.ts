@@ -708,8 +708,9 @@ describe('job sync', () => {
 });
 
 describe('agent suggestions', () => {
-  it('counts the queue in SQL and lists it in one query', async () => {
-    const id = await add('Acme');
+  it('counts the queue in SQL, lists it in one query with the job’s status and applied date', async () => {
+    const appliedAt = new Date('2026-11-12T10:00:00Z');
+    const id = (await addJob(db, { ...blank, company: 'Acme', appliedAt }, 'applied')).id;
     const [{ revision }] = await db.select({ revision: schema.jobs.revision }).from(schema.jobs);
     await proposeDeleteJob(db, id, revision, { tokenName: 'Laptop' });
     queries.length = 0;
@@ -717,9 +718,25 @@ describe('agent suggestions', () => {
     expect(await pendingProposalCount(db)).toBe(1);
     expect(queries).toEqual([expect.stringMatching(/^select count\(\*\)/i)]);
     queries.length = 0;
-    expect(await pendingProposals(db)).toMatchObject([{ kind: 'delete', jobId: id, company: 'Acme' }]);
+    expect(await pendingProposals(db)).toMatchObject([{
+      kind: 'delete', jobId: id, company: 'Acme', status: 'applied', appliedAt,
+    }]);
     expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/"jobs"\."status", "jobs"\."applied_at"/);
     expect(queries[0]).not.toMatch(/"jobs"\."(notes|url|posting_text|company_meta|requirements|tasks)"/);
+  });
+
+  it('carries an addition’s own status and applied date for its card', async () => {
+    const appliedAt = new Date('2026-11-12T10:00:00Z');
+    expect(await proposeAddJob(
+      db,
+      { ...blank, company: 'Newco', title: 'Engineer', appliedAt },
+      'applied',
+      { tokenName: 'Laptop' },
+    )).toMatchObject({ ok: true });
+    expect(await pendingProposals(db)).toMatchObject([{
+      kind: 'add', jobId: null, company: 'Newco', title: 'Engineer', status: 'applied', appliedAt,
+    }]);
   });
 });
 

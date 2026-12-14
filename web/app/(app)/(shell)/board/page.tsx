@@ -24,7 +24,10 @@ export default async function BoardPage() {
   const jobs = list.map((j) => {
     const waited = j.status === 'applied' && j.appliedAt ? daysSince(j.appliedAt) : 0;
     const quiet = waited >= QUIET_DAYS;
-    return { ...jobCard(j), when: quiet ? `${waited} days waiting` : ago(j.appliedAt ?? j.createdAt), quiet };
+    return {
+      ...jobCard(j), when: quiet ? `${waited} days waiting` : ago(j.appliedAt ?? j.createdAt), quiet,
+      appliedWhen: j.appliedAt ? ago(j.appliedAt) : '', activityWhen: ago(j.updatedAt),
+    };
   });
   return <Board jobs={jobs} rejections={rejections} timeZone={timeZone} />;
 }

@@ -51,6 +51,16 @@ export interface ListItem {
 }
 
 export const JOB_SORTS = ['applied', 'applied-oldest', 'activity', 'company', 'status'] satisfies Sort[];
+/**
+ * Job lists open on the newest application. `ListView.sort` stays '' until the owner picks something, so a
+ * list sorts by `jobSort(view)`, and its sort menu offers `JOB_SORT_CHOICES`: this default is the empty option.
+ * Mail lists keep their own default and never use this.
+ */
+export const DEFAULT_JOB_SORT = 'applied' satisfies Sort;
+export const JOB_SORT_CHOICES = JOB_SORTS.filter((sort) => sort !== DEFAULT_JOB_SORT);
+export const jobSort = (view: Pick<ListView, 'sort'>): Sort => view.sort || DEFAULT_JOB_SORT;
+/** A job list's view with the default sort read as "not chosen", so a saved or linked `applied` shows as the default. */
+export const jobListView = (view: ListView): ListView => (view.sort === DEFAULT_JOB_SORT ? { ...view, sort: '' } : view);
 export const MAIL_SORTS = ['received', 'received-oldest', 'company', 'status'] satisfies Sort[];
 export const MAIL_STATUSES = ['applied', 'interviewing', 'offer', 'rejected'] satisfies Status[];
 
