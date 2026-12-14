@@ -126,7 +126,7 @@ async function applications(sync?: SyncStatus) {
 
 it('applications, sync on: leads with the server block and collapses the local list', async () => {
   await render(await applications(status()));
-  expect(container.textContent).toContain('Your jobs live on your Jobfill server');
+  expect(container.textContent).toContain('Your jobs live on your izipply server');
   expect(container.querySelector('details.local-jobs')?.hasAttribute('open')).toBe(false);
   expect(container.querySelector('summary')?.textContent).toBe('Jobs saved in this browser');
   await click('Open jobs board');
@@ -153,7 +153,7 @@ it('applications, sync on with another error: stays collapsed', async () => {
 it('applications, sync off: no server block, links or collapsed list', async () => {
   for (const sync of [undefined, status({ enabled: false, error: 'Couldn’t reach the server. Check the address and your connection.' })]) {
     const html = renderToStaticMarkup(await applications(sync));
-    expect(html).not.toContain('Jobfill server');
+    expect(html).not.toContain('izipply server');
     expect(html).not.toContain('<details');
     expect(html).not.toContain('Open jobs board');
     expect(html).toContain('class="btn primary"');

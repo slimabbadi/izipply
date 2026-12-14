@@ -42,7 +42,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.title = `${PAGES.find((p) => p.id === page)?.label} – Jobfill`;
+    document.title = `${PAGES.find((p) => p.id === page)?.label} – izipply`;
   }, [page]);
 
   // Alt+Shift+1…5 jumps between sections and leaves focus on the current section's link.
@@ -73,7 +73,7 @@ export function App() {
       <nav className="rail" aria-label="Sections">
         <div className="wordmark">
           <Mark />
-          Jobfill
+          izipply
         </div>
         <ul>
           {PAGES.map((p, index) => (
@@ -100,7 +100,7 @@ export function App() {
               {data.settings.lastBackupAt
                 ? 'Your last backup is more than a week old.'
                 : 'You haven’t backed up yet.'}{' '}
-              Uninstalling Jobfill deletes your local data.
+              Uninstalling izipply deletes your local data.
             </p>
             <button className="btn" type="button" onClick={backup.run}>
               Export backup

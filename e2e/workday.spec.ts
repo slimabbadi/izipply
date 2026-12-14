@@ -27,7 +27,7 @@ test('fills and follows the current Workday step in the built extension', async 
   await page.route(url, (route) => route.fulfill({ contentType: 'text/html', body: workdayFixture('de').page }));
   await page.goto(url);
 
-  // Jobfill uses closed shadow roots. CDP can find their controls without changing the shipped UI.
+  // izipply uses closed shadow roots. CDP can find their controls without changing the shipped UI.
   const cdp = await context.newCDPSession(page);
   async function jobfillNode(selector: string) {
     const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
@@ -45,7 +45,7 @@ test('fills and follows the current Workday step in the built extension', async 
     await expect.poll(async () => (nodeId = await jobfillNode(selector))).toBeGreaterThan(0);
     const { model: { content: [left, top, , , right, bottom] } } = await cdp.send('DOM.getBoxModel', { nodeId });
     if (left === undefined || top === undefined || right === undefined || bottom === undefined) {
-      throw new Error(`Jobfill control has no box: ${selector}`);
+      throw new Error(`izipply control has no box: ${selector}`);
     }
     await page.mouse.click((left + right) / 2, (top + bottom) / 2);
   }

@@ -898,7 +898,7 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
           el: t.el as HTMLInputElement,
         }) : false;
         if (!attach) {
-          note(t, 'awaitingConfirmation', source, 'Needs your confirmation before Jobfill attaches this file.');
+          note(t, 'awaitingConfirmation', source, 'Needs your confirmation before izipply attaches this file.');
           continue;
         }
       }
@@ -959,7 +959,7 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
 
 export type RowStatus = 'missing' | 'unknown' | 'ready' | 'confirm' | 'onPage';
 
-/** One form field as the side panel shows it: what it is, and whether Jobfill can answer it. */
+/** One form field as the side panel shows it: what it is, and whether izipply can answer it. */
 export interface FieldRow {
   target: Target;
   question: string;
@@ -969,7 +969,7 @@ export interface FieldRow {
   answer?: SavedAnswer;
   /** Upload fields: which saved document belongs there */
   document?: 'resume' | 'coverLetter' | null;
-  /** What Jobfill would put in (raw profile value, answer text, or file name) */
+  /** What izipply would put in (raw profile value, answer text, or file name) */
   value: string;
   /** What the page field holds right now */
   pageValue: string;
@@ -994,7 +994,7 @@ const DIAL_CODE = /vorwahl|country code|dial code|calling code|laendercode/;
 const byPagePosition =(a: Target, b: Target) =>
   a.el === b.el ? 0 : a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 
-/** Every field on the page, in page order, with what Jobfill knows about it. */
+/** Every field on the page, in page order, with what izipply knows about it. */
 export function describePage(doc: Document, data: FillData, opts: EngineOptions = {}): FieldRow[] {
   const { targets, keyOf } = analyse(doc, opts);
   const rows: FieldRow[] = [];

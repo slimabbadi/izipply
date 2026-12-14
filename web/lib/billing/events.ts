@@ -17,7 +17,7 @@ type Base = {
 };
 
 type Owned = {
-  /** Jobfill user id, set as `custom_data.user_id` when the checkout transaction is created. */
+  /** izipply user id, set as `custom_data.user_id` when the checkout transaction is created. */
   userId: string;
 };
 

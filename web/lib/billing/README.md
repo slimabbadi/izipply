@@ -72,7 +72,7 @@ Sandbox and live have different ids, secrets and tokens. Keep them in separate e
 
 Do this in the sandbox first.
 
-1. **Products.** Create "Jobfill Cloud" and "Jobfill Cloud + AI".
+1. **Products.** Create "izipply Cloud" and "izipply Cloud + AI".
 2. **Prices.**
    - Cloud: EUR 8 recurring monthly, and EUR 19 one-time.
    - Cloud + AI: EUR 14 recurring monthly, and EUR 34 one-time.
@@ -121,7 +121,7 @@ Do this in the sandbox first.
 1. **Table.** One row per user: `user_id` (unique, FK), `paddle_customer_id`, `subscriptions` (jsonb object
    keyed by subscription id, each a `SubscriptionState`), `passes` (jsonb array of `PassGrant`),
    `adjustments` (jsonb object keyed by adjustment id), `last_event_id`, `last_event_at`. Dates inside the jsonb
-   are ISO strings on disk; revive them on load. Index `paddle_customer_id` **non-uniquely**: two Jobfill
+   are ISO strings on disk; revive them on load. Index `paddle_customer_id` **non-uniquely**: two izipply
    accounts with the same email can share one Paddle customer, so a unique index would make the second
    account's webhooks fail. For `findUserId`, look up by transaction id and subscription id (a GIN index on the
    jsonb, or a small side table keyed by id, once the table grows). Generate the migration with Drizzle.

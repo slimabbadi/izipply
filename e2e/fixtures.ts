@@ -7,7 +7,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 const extensionPath = new URL('../dist/chrome-mv3', import.meta.url).pathname;
 
 interface Fixtures {
-  /** A fresh browser profile with Jobfill loaded, so every test starts with no jobs and sync off. */
+  /** A fresh browser profile with izipply loaded, so every test starts with no jobs and sync off. */
   context: BrowserContext;
   extensionId: string;
   server: string;
