@@ -305,8 +305,8 @@ export function softDeleteJob(db: Db, id: string, expectedRevision: number): Pro
     }
     // Same rule as deleteJob: a deletion is newer than every earlier edit.
     const at = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
-    await markDeleted(tx, id, at);
-    return { ok: true, deletedAt: at.toISOString() };
+    const deleted = await markDeleted(tx, id, at);
+    return { ok: true, deletedAt: (deleted.deletedAt ?? at).toISOString() };
   });
 }
 

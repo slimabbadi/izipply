@@ -45,6 +45,9 @@ export function dayMoment(day: string, now = new Date()): Date {
   return day === dayOf(now) && chosen > now ? now : chosen;
 }
 
+/** The instant n times 24 hours before another, so a daylight-saving change can't move a deadline. */
+export const daysBefore = (d: Date, n: number) => new Date(d.getTime() - n * DAY);
+
 const dayNumber = (d: Date) => Math.round(Date.parse(dayOf(d)) / DAY);
 
 export const daysSince = (d: Date, now = new Date()) => Math.max(0, dayNumber(now) - dayNumber(d));
