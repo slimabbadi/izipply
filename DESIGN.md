@@ -302,6 +302,9 @@ Input ground, strong hairline, 8px radius, 36px high (34px in the extension). La
 ### Accent picker
 A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
+### One-time code
+Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A status chip under them holds a dot and a label: quiet while waiting, green once the browser connected, orange when the code ended and the owner has to make a new one. The extension's welcome page is a single 560px column of two settings panels, Use locally and Connect your server; the primary button is Use locally until the server form is open, then Connect.
+
 ### Segmented control
 Two or three buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List), not what is shown.
 

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -41,5 +41,41 @@ describe('the worker’s erase of Trash', () => {
     const worker = readFileSync(join(web, 'worker', 'index.ts'), 'utf8');
     expect(worker).toMatch(/purgeDueJobs\(db\)/);
     expect(worker).not.toMatch(/purgeExpiredJobs/);
+  });
+});
+
+/**
+ * Every route under app/api and what lets a request in. A new route fails here until it is listed with its
+ * way in, so nothing that skips the owner's session arrives unnoticed. Each way in must show in the file.
+ */
+describe('the API routes', () => {
+  const OWNER = /await viewer\(\)|viewer\(\) ===|requireOwner|canSync|signedIn/;
+  const WAYS_IN: Record<string, { how: string; shows: RegExp }> = {
+    'api/auth/[...all]/route.ts': { how: 'the sign-in library’s own handlers', shows: /toNextJsHandler|getAuth/ },
+    'api/events/route.ts': { how: 'the owner’s session', shows: OWNER },
+    'api/export/route.ts': { how: 'the owner’s session', shows: OWNER },
+    'api/gmail/callback/route.ts': { how: 'the owner’s session', shows: OWNER },
+    'api/gmail/connect/route.ts': { how: 'the owner’s session', shows: OWNER },
+    'api/health/route.ts': { how: 'nothing: it answers 204 and reads no data', shows: /204/ },
+    'api/mcp/route.ts': { how: 'an mcp device token, checked in createMcpHttpHandler', shows: /createMcpHttpHandler/ },
+    'api/pair/route.ts': { how: 'a one-time pairing code, checked in createPairHandler', shows: /createPairHandler/ },
+    'api/sync/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
+  };
+
+  it('are all listed, with the way in each one shows', () => {
+    const found = sources(join(web, 'app', 'api')).map((path) => relative(join(web, 'app'), path).split(sep).join('/')).sort();
+    expect(found).toEqual(Object.keys(WAYS_IN).sort());
+    for (const [file, { how, shows }] of Object.entries(WAYS_IN)) {
+      expect(readFileSync(join(web, 'app', file), 'utf8'), `${file}: ${how}`).toMatch(shows);
+    }
+  });
+
+  it('compare a pairing code only in constant time, with a key the database doesn’t hold', () => {
+    const source = readFileSync(join(web, 'lib', 'pairing.ts'), 'utf8');
+    expect(source).toContain('timingSafeEqual(');
+    expect(source).toContain('createHmac(');
+    // A code or its hash is never matched with an operator or a query on the hash column.
+    expect(source).not.toMatch(/[!=]==?\s*(?:row|match|candidate)\.hash|\.hash\s*[!=]==?/);
+    expect(source).not.toMatch(/eq\(pairingCodes\.hash/);
   });
 });

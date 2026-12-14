@@ -11,10 +11,16 @@ const hash = (token: string) => createHash('sha256').update(token).digest('hex')
  */
 export type TokenScope = 'sync' | 'mcp';
 
-export async function createDeviceToken(db: Db, name: string, scope: TokenScope = 'sync') {
+/** The one place a token is made: 256 random bits, of which only the hash is stored. */
+export async function issueDeviceToken(db: Db, name: string, scope: TokenScope = 'sync') {
   const token = randomBytes(32).toString('base64url');
-  await db.insert(deviceTokens).values({ id: crypto.randomUUID(), name, scope, hash: hash(token) });
-  return token;
+  const id = crypto.randomUUID();
+  await db.insert(deviceTokens).values({ id, name, scope, hash: hash(token) });
+  return { id, token };
+}
+
+export async function createDeviceToken(db: Db, name: string, scope: TokenScope = 'sync') {
+  return (await issueDeviceToken(db, name, scope)).token;
 }
 
 export function listDeviceTokens(db: Db) {

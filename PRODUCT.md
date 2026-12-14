@@ -40,7 +40,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
   (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
-  (browser device tokens, import extension backup, Gmail state, follow-up templates in German and
+  (connect a browser with a one-time code, browser device tokens, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
@@ -110,6 +110,12 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   questions over time; a scheduled interview downloads as a local `.ics` file, with no calendar
   account connected.
 - The accent colour (teal by default, picked under Appearance in either app's settings) is kept in each browser's own storage. It is not synced, exported or sent to the server.
+- Connecting a browser: Settings → Connect a browser shows the server address and a one-time code (8 symbols,
+  used once, valid 10 minutes, ended by 5 wrong tries). The extension, on its welcome page after install or in
+  Backup and settings, trades the address and code at `POST /api/pair` for a `sync` device token, and Settings
+  shows when the browser connected. Only a keyed hash of the code is stored, and expired codes are deleted.
+  Pasting a device token stays a way in, for older extensions and as a fallback. Nothing about a job crosses
+  this route: no job data, only the code in and the token out.
 - Job lists, on the web and in the extension, open on the newest application; a sort the owner picks still wins. The web Jobs page shows as a board or as a list, kept in that browser's own storage and not synced, exported or sent to the server. Mail lists (replies, found applications) keep their own newest-first order.
 - Extension backups include the profile, resume and resume text. Sync and web imports send only the job list.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
