@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { launch } from '@/lib/tasks';
 import { browser } from 'wxt/browser';
 import type { Resume, Settings } from '@/lib/types';
-import { updateSettings } from '@/lib/store';
+import { saveAccent, updateSettings } from '@/lib/store';
+import { AccentPicker } from '@/ui/AccentPicker';
 import { applicationsCsv, downloadText, restoreJson } from '@/lib/backup';
 import { documentFileName, downloadStoredDocuments, storedDocuments } from '@/lib/csv';
 import type { StoreData } from '@/ui/useStore';
@@ -78,6 +79,12 @@ export function SettingsPage({ data }: { data: StoreData }) {
           <h1>Backup and settings</h1>
         </div>
       </header>
+
+      <section className="panel">
+        <h2>Appearance</h2>
+        <p className="muted">Buttons, links and selections take this colour. It applies to this browser only.</p>
+        <AccentPicker save={saveAccent} />
+      </section>
 
       <SyncSettings />
 

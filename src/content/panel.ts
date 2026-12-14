@@ -16,6 +16,7 @@ import {
 import { launch, logFailure } from '@/lib/tasks';
 import type { FillSummaryEntry } from './last-fill';
 import { PANEL_CSS } from './panel-css';
+import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 import { clearReveal, revealField } from './reveal-field';
 
 export interface PanelDeps {
@@ -168,7 +169,7 @@ export function createPanel(deps: PanelDeps) {
   host.setAttribute('data-jobfill-ui', '');
   host.style.cssText = 'all: initial; position: fixed; z-index: 2147483647; top: 0; right: 0; height: 0; width: 0;';
   const root = host.attachShadow({ mode: 'closed' });
-  root.innerHTML = `<style>${PANEL_CSS}</style>`;
+  root.innerHTML = `<style>${ACCENT_CSS}${PANEL_CSS}</style>`;
 
   // Keep the page's own keyboard shortcuts from firing while typing in the panel.
   for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation());
@@ -198,6 +199,8 @@ export function createPanel(deps: PanelDeps) {
   function setOpen(next: boolean, focusLast = false) {
     if (next) {
       mount();
+      // On each opening, so a colour picked since the last one shows.
+      launch('applying the accent colour', () => applyAccent(host));
       if (!open) {
         const active = document.activeElement;
         returnFocus = active instanceof HTMLElement && active !== host && !host.contains(active) ? active : null;

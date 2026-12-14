@@ -18,6 +18,7 @@ vi.mock('../src/lib/store', () => ({
   getSettings: async () => ({ ...DEFAULT_SETTINGS, enabled: state.enabled }),
   getAll: async () => ({ profile: { firstName: 'Slim' }, answers: [], settings: { ...DEFAULT_SETTINGS, enabled: state.enabled } }),
   getApplications: async () => [],
+  getAccent: async () => 'teal',
   findApplication: () => undefined,
   recordJob: state.recordJob,
   learnAnswers: state.learnAnswers,

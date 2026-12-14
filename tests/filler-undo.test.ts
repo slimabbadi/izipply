@@ -31,6 +31,7 @@ vi.mock('../src/lib/store', () => ({
   }),
   getSettings: async () => ({ enabled: true, showFloatingButton: true, learnAnswers: false }),
   getApplications: async () => [],
+  getAccent: async () => 'orchid',
   findApplication: () => undefined,
   recordJob: state.recordJob,
   learnAnswers: state.learnAnswers,
@@ -114,6 +115,7 @@ it('paints no Fill application button on an application form, and still fills, t
 
   await fillOnce();
 
+  expect(document.querySelector<HTMLElement>('[data-jobfill-ui]')!.dataset.accent).toBe('orchid');
   expect(root.textContent).toContain('Filled 1 field.');
   expect(buttons()).not.toContain('Fill application');
   expect(undoButton(root).hidden).toBe(false);
