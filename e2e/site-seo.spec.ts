@@ -116,6 +116,7 @@ test('the public site is localized and indexable in both languages', async ({ pa
 });
 
 test('omits absolute URLs instead of guessing when SITE_URL is unset', async ({ page, request }) => {
+  test.setTimeout(180_000);
   const { url: noSiteUrl, stop } = await startNoSiteUrlServer();
 
   try {

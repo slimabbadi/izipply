@@ -163,6 +163,7 @@ jobs:
           target: ${{ matrix.target }}
           load: true
           tags: jobfill-security:${{ github.sha }}-${{ matrix.target }}
+          no-cache: ${{ github.event_name != 'pull_request' }}
           cache-from: type=gha,scope=security-${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=security-${{ matrix.target }}
       - name: Scan fixed critical vulnerabilities
