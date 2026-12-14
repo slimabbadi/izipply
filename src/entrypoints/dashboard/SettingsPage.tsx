@@ -9,6 +9,7 @@ import { documentFileName, downloadStoredDocuments, storedDocuments } from '@/li
 import type { StoreData } from '@/ui/useStore';
 import { useBackupExport } from './useBackupExport';
 import { SyncSettings } from './SyncSettings';
+import { NAV_SETTINGS } from '@/lib/vocab';
 
 export function SettingsPage({ data }: { data: StoreData }) {
   const { settings } = data;
@@ -35,7 +36,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
     if (!confirm('Restore your profile and saved answers from this file? If you’ve set up sync, backup jobs merge with your list. Otherwise they replace it.')) return;
     try {
       const result = await restoreJson(await file.text());
-      setMessage(`Restored ${result.applications} applications and ${result.answers} saved answers.`);
+      setMessage(`Restored ${result.applications} jobs and ${result.answers} saved answers.`);
     } catch (e) {
       setMessage((e as Error).message);
     }
@@ -76,7 +77,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
     <>
       <header className="page-head">
         <div>
-          <h1>Backup and settings</h1>
+          <h1>{NAV_SETTINGS}</h1>
         </div>
       </header>
 
@@ -107,11 +108,11 @@ export function SettingsPage({ data }: { data: StoreData }) {
             type="button"
             onClick={() => {
               downloadText(applicationsCsv(data.applications), 'jobfill-applications.csv', 'text/csv');
-              setMessage(`Exported all ${data.applications.length} applications to a CSV file.`);
+              setMessage(`Exported all ${data.applications.length} jobs to a CSV file.`);
             }}
             disabled={!data.applications.length}
           >
-            Export all applications (CSV)
+            Export all jobs (CSV)
           </button>
         </div>
         <p className="hint">

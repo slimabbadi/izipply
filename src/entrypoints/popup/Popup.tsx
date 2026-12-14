@@ -16,6 +16,7 @@ import { findApplication, updateApplication, updateSettings } from '@/lib/store'
 import { serverJobLink, serverLink } from '@/lib/sync-status';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
+import { RESUME_FIT } from '@/lib/vocab';
 
 /** The injected panel answers this in the page's top frame. */
 const OPEN_PANEL: Message = { type: 'open-panel' };
@@ -51,7 +52,7 @@ function AtsRow({ fit }: { fit: AtsFitResult }) {
   return (
     <li>
       <button type="button" className="popup-fit" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="popup-ready-label">ATS fit</span>
+        <span className="popup-ready-label">{RESUME_FIT}</span>
         <span className="popup-score">{fit.score}</span>
         <span className="popup-ready-value">
           {fit.matchedKeywords.length} matched, {fit.missingKeywords.length} missing
@@ -337,7 +338,7 @@ export function Popup() {
                 ) : hasPosting && (
                   <li>
                     <span className="dot todo" aria-hidden="true" />
-                    <span className="popup-ready-label">ATS fit</span>
+                    <span className="popup-ready-label">{RESUME_FIT}</span>
                     <span className="popup-ready-value">Needs your resume text</span>
                     <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add text</button>
                   </li>

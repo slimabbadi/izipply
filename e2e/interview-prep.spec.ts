@@ -48,7 +48,7 @@ test('says where to paste the posting text when the extension saved none', async
   await panel(page).getByRole('button', { name: 'Use posting text from izipply' }).click();
 
   await expect(panel(page)).toContainText('No posting text is saved with this job in izipply.');
-  await expect(panel(page)).toContainText('open Applications');
+  await expect(panel(page)).toContainText('open Jobs');
 });
 
 test('preparation keeps every round, exports the interview locally, and offers no export without one', async ({ page }) => {

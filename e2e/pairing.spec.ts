@@ -47,7 +47,7 @@ test('pairs a browser with a one-time code, shows it on the web, and cannot be r
   await expect(web.getByRole('button', { name: 'Revoke token for E2E laptop' })).toBeVisible();
 
   // The extension is syncing with the token it was given: it never saw one typed.
-  await welcome.getByRole('link', { name: /Backup and settings/ }).click();
+  await welcome.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(welcome.getByText(/Last synced/)).toBeVisible();
   await expect(welcome.getByLabel('Server URL')).toHaveValue(server);
   await expect.poll(async () => (await pullAllChanges(server, process.env.E2E_TOKEN!)).length).toBeGreaterThan(0);

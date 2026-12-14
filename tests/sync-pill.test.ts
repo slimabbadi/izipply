@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { CONNECTION_COPY, FILL_COPY, browserLink, timeSince } from '../src/lib/connection-copy';
+import { CONNECTION_CONNECT, CONNECTION_NEVER, CONNECTION_UNREACHABLE, FILL_COPY, browserLink, timeSince } from '../src/lib/vocab';
 import { DOWN, UNREACHABLE, syncPill } from '../src/lib/sync-status';
 import type { SyncStatus } from '../src/lib/sync-status';
 
@@ -88,10 +88,10 @@ describe('connection copy is typed once', () => {
       return statSync(path).isDirectory() ? files(path) : /\.(tsx?|css)$/.test(name) ? [path] : [];
     });
   const sources = [...files('src'), ...files('web/app'), ...files('web/components'), ...files('web/lib')]
-    .filter((path) => !path.endsWith('connection-copy.ts'));
+    .filter((path) => !path.endsWith('vocab.ts'));
 
   it.each([
-    CONNECTION_COPY.never, CONNECTION_COPY.unreachable, CONNECTION_COPY.connect, 'Last sync ',
+    CONNECTION_NEVER, CONNECTION_UNREACHABLE, CONNECTION_CONNECT, 'Last sync ',
     FILL_COPY.button, FILL_COPY.hint,
   ])('%s appears only in the shared module', (text) => {
     expect(sources.filter((path) => readFileSync(path, 'utf8').includes(text))).toEqual([]);

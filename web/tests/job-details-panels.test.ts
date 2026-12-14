@@ -145,7 +145,7 @@ describe('resume fit', () => {
     const { container } = await open(createElement(JobAtsFit, job));
     await click(button(container, 'Edit resume text'));
     await choose(container, new File(['%PDF-1.4\n%%EOF'], 'cv.pdf', { type: 'application/pdf' }));
-    expect(container.textContent).toContain('This PDF has little readable text. Paste your resume text for best ATS accuracy.');
+    expect(container.textContent).toContain('This PDF has little readable text. Paste your resume text for the most accurate resume fit.');
     expect(container.querySelector('textarea')!.value).toBe('Typed by hand');
     expect(document.activeElement).toBe(container.querySelector('textarea'));
   });

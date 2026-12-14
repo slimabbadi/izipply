@@ -1,4 +1,4 @@
-import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { CONNECTION_CONNECT } from '@/lib/vocab';
 import { useState } from 'react';
 import { sendToExtension } from '@/lib/messaging';
 import { launch } from '@/lib/tasks';
@@ -47,7 +47,7 @@ export function Welcome() {
       <section className="setting" aria-labelledby="welcome-local-h">
         <div className="setting-body">
           <h2 id="welcome-local-h">Use locally</h2>
-          <p>Your jobs, profile and saved answers stay in this browser. You can connect a server later, in Backup and settings.</p>
+          <p>Your jobs, profile and saved answers stay in this browser. You can connect a server later, in Settings.</p>
         </div>
         <div className="setting-foot">
           <button className={connecting ? 'btn' : 'btn primary'} type="button" onClick={next}>Use locally</button>
@@ -64,7 +64,7 @@ export function Welcome() {
             <p>Share your job list with your own izipply server. Your profile, files and saved answers stay in this browser.</p>
             {connecting && (
               <>
-                <p>On your server, open Settings and choose {CONNECTION_COPY.connect}. Enter the address and code it shows.</p>
+                <p>On your server, open Settings and choose {CONNECTION_CONNECT}. Enter the address and code it shows.</p>
                 <label className="field">
                   <span>Server URL</span>
                   <input type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://jobs.example.com" required autoFocus />
@@ -75,7 +75,7 @@ export function Welcome() {
                     value={code} onChange={(event) => setCode(event.target.value)} placeholder="ABCD-2345" required />
                 </label>
                 {error && <p className="form-message" role="alert">{error}</p>}
-                <p className="hint">Have a device token instead? Paste it under <a href="#settings">Backup and settings</a>.</p>
+                <p className="hint">Have a device token instead? Paste it under <a href="#settings">Settings</a>.</p>
               </>
             )}
           </div>
