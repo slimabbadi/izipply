@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nightly Jobfill backup: dump PostgreSQL, encrypt the dump with age, upload it with rclone and
+# Nightly izipply backup: dump PostgreSQL, encrypt the dump with age, upload it with rclone and
 # prune old copies. The off-host bucket only ever holds ciphertext; the private key never touches
 # this server. Exits non-zero and logs "BACKUP FAILED" to stderr if any step fails.
 # Setup and restore steps: web/DEPLOY.md, "Back up and restore". Run from cron.
@@ -72,7 +72,7 @@ log() { echo "$(date -Is) $*"; }
 on_error() { echo "$(date -Is) BACKUP FAILED (exit $1, line $2): $3" >&2; }
 fail() { echo "$(date -Is) BACKUP FAILED: $*" >&2; exit 1; }
 
-# Prints "size;name" for every Jobfill backup in the bucket, oldest first. Other files are ignored.
+# Prints "size;name" for every izipply backup in the bucket, oldest first. Other files are ignored.
 list_remote() {
   local out
   out=$(rclone lsf --files-only --format 'sp' --separator ';' "$1")

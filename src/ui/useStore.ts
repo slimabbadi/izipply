@@ -9,7 +9,7 @@ export function useStore(): StoreData | null {
   useEffect(() => {
     let alive = true;
     const load = () => {
-      getAll().then((d) => alive && setData(d)).catch((error) => console.error('Could not read Jobfill storage:', error));
+      getAll().then((d) => alive && setData(d)).catch((error) => console.error('Could not read izipply storage:', error));
     };
     load();
     const stop = onChange(load);

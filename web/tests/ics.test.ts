@@ -179,7 +179,7 @@ describe('the calendar format’s escaping and time zones', () => {
     expect(lines(file)).toEqual([
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Jobfill//Jobfill//EN',
+      'PRODID:-//izipply//izipply//EN',
       'CALSCALE:GREGORIAN',
       'BEGIN:VEVENT',
       'UID:jobfill-interview-6',

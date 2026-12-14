@@ -359,7 +359,7 @@ function PostingShortcut({ text, current, disabled, apply }: {
   if (view === 'missing') {
     return (
       <div className={styles.shortcut} role="status">
-        <p>No posting text is saved with this job in Jobfill.</p>
+        <p>No posting text is saved with this job in izipply.</p>
         <p className="hint">
           In the extension, open Applications, open this job, paste the posting into Posting text and save. It shows up
           here after the next sync. For now, paste it straight into the box above.
@@ -373,7 +373,7 @@ function PostingShortcut({ text, current, disabled, apply }: {
     return (
       <div className={styles.shortcut}>
         <div className={styles.meta}>
-          <h3 className={styles.fieldLabel}>Posting text saved in Jobfill</h3>
+          <h3 className={styles.fieldLabel}>Posting text saved in izipply</h3>
           <p className={styles.counter}>{count(saved.length)} characters</p>
         </div>
         <p className={styles.preview} id={previewId}>{saved}</p>
@@ -390,7 +390,7 @@ function PostingShortcut({ text, current, disabled, apply }: {
   return (
     <div className={styles.shortcutRow}>
       <button type="button" className="btn" disabled={disabled} onClick={() => setView(saved ? 'preview' : 'missing')}>
-        Use posting text from Jobfill
+        Use posting text from izipply
       </button>
       <p className="hint">Pulls the text you pasted with this job in the extension, after you choose how to use it.</p>
     </div>

@@ -118,13 +118,13 @@ function badgeFor(match: ReturnType<ReturnType<typeof createLinkedInMatcher>>) {
   return { status, text: date && Number.isFinite(date.getTime()) ? `${label} · ${DATE.format(date)}` : label };
 }
 
-/** A link to the job in Jobfill. LinkedIn's card is a button, so the click must not reach it. */
+/** A link to the job in izipply. LinkedIn's card is a button, so the click must not reach it. */
 function openLink(doc: Document, href: string) {
   const link = doc.createElement('a');
   link.href = href;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = 'Open in Jobfill';
+  link.textContent = 'Open in izipply';
   for (const type of ['click', 'keydown']) link.addEventListener(type, (event) => event.stopPropagation());
   return link;
 }
@@ -141,7 +141,7 @@ export function createLinkedInHighlights(doc: Document) {
   }
 
   return {
-    /** `jobLink` returns the job's page in Jobfill, when there is one to open. */
+    /** `jobLink` returns the job's page in izipply, when there is one to open. */
     render(page: URL, match: ReturnType<typeof createLinkedInMatcher>, jobLink?: (job: TrackedJob) => string | undefined) {
       const marked = new Set<Element>();
       const classicDetail = doc.querySelector(SELECTORS.detail);
