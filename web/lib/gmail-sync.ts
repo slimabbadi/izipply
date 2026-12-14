@@ -167,8 +167,7 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
           ...(keep ? cached : {}),
           receivedAt: email.receivedAt,
           fetchedAt: now,
-          // Left unjudged when the model couldn't be reached, so discovery asks again.
-          judgedAt: outcome === 'unjudged' ? null : now,
+          judgedAt: now,
         })
         .where(eq(gmailMessages.id, id));
       result.downloaded++;

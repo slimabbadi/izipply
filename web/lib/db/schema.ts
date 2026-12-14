@@ -190,7 +190,7 @@ export const gmailMessages = pgTable(
     receivedAt: at('received_at'),
     queuedAt: at('queued_at').notNull().defaultNow(),
     fetchedAt: at('fetched_at'),
-    /** When it was checked for an application not on the board, so the model is asked once. */
+    /** When it was checked for an application not on the board, so it is checked once. */
     judgedAt: at('judged_at'),
   },
   (t) => [
