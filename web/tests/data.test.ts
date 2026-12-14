@@ -726,6 +726,20 @@ describe('incoming email', () => {
     expect(queries).toEqual([expect.stringMatching(/^select count\(\*\)/i)]);
   });
 
+  it('marks a reply whose saved excerpt stopped at the cap, and only that one', async () => {
+    await add('Acme');
+    const interview: Verdict = { kind: 'interview', phrase: '', judgedBy: 'test', confidence: 0.9, reason: '' };
+    const judge: Judge = async () => interview;
+    // The stored excerpt keeps 600 characters, so anything longer continues only in Gmail.
+    await fileEmail(db, { ...rejection, id: 'long', text: 'We would like to invite you to an interview. '.repeat(20) }, judge);
+    await fileEmail(db, { ...rejection, id: 'short', text: 'We would like to invite you to an interview.' }, judge);
+
+    const replies = await pendingEmails(db);
+    expect(replies.find((reply) => reply.id === 'long')!.excerpt).toHaveLength(600);
+    expect(replies.find((reply) => reply.id === 'long')!.partial).toBe(true);
+    expect(replies.find((reply) => reply.id === 'short')!.partial).toBe(false);
+  });
+
   it('waits for the user before changing a status', async () => {
     const id = await add('Acme GmbH');
     expect(await fileEmail(db, rejection)).toBe('needs_review');

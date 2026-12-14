@@ -21,10 +21,11 @@ type Jobs = Parameters<typeof ReviewEmail>[0]['jobs'];
  * status shown on its own card, so it is the owner's confirmation, never a guess. A reply with no job
  * chosen, or one word matching reads differently, is left for a look of its own.
  */
-export function ReplyList({ emails, jobs, timeZone }: {
+export function ReplyList({ emails, jobs, timeZone, mailbox }: {
   emails: Reply[];
   jobs: (Jobs[number] & { company: string; title: string; location: string; notes: string })[];
   timeZone: string;
+  mailbox: string;
 }) {
   const { view, update, busy: viewBusy } = useListView('replies-');
   const expansion = useListExpansion();
@@ -91,6 +92,7 @@ export function ReplyList({ emails, jobs, timeZone }: {
             email={e}
             jobs={jobs}
             query={view.query}
+            mailbox={mailbox}
             pick={{
               selected: picks.has(e.id),
               choice: choiceOf(e),
