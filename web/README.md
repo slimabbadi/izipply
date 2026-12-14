@@ -87,9 +87,10 @@ A worker runs next to the web app and keeps it up to date with Gmail:
   longer has the history, it searches for job emails since the last check instead.
 - On first connect it reads the last 12 months, 20 emails at a time, newest mail first.
 
-Job emails are kept for 12 months, so adding or renaming a job matches its older replies without
-asking Gmail again. Other mail is remembered by id only. Matches appear on Today, and no status
-changes until you confirm.
+Downloaded job emails are kept for 12 months, so adding or renaming a job matches its older
+replies without asking Gmail again. Other mail is remembered by id only. Matches appear on Today,
+and no status changes until you confirm. Emails not filed under a job are deleted after 12 months
+or when you disconnect Gmail; filed ones stay with their job ([PRIVACY.md](../PRIVACY.md)).
 
 Replies about companies that aren't on the board yet, such as a receipt or a rejection, appear on
 Today under **Found in your email**, grouped by company with a guessed name and role

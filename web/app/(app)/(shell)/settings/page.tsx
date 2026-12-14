@@ -117,12 +117,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                     : 'Waiting for the first check.'}
                   {waiting > 0 && ` ${waiting} older ${waiting === 1 ? 'email' : 'emails'} left to read, a few at a time.`}
                 </p>
+                <p>Disconnecting deletes downloaded mail and every email you haven’t filed under a job.</p>
                 {account.problem && <p role="alert" className="problem">{account.problem}</p>}
               </>
             ) : (
               <p>
                 Connect Gmail so replies to your applications show up on Today. izipply can only read mail, and keeps job
-                emails for 12 months.
+                emails for 12 months. Those filed under a job stay with it.
               </p>
             )}
           </div>
