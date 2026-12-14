@@ -113,6 +113,16 @@ async function isCached(db: Db, id: string): Promise<boolean> {
 }
 
 /**
+ * Locks a job an email is about to be linked to, and says whether it is still on the board: not in Trash and
+ * not erased. A job read before the lock may have left since, and nothing may be linked to it then.
+ */
+async function lockBoardJob(tx: Db, id: string): Promise<boolean> {
+  const [job] = await tx.select({ id: jobs.id }).from(jobs)
+    .where(and(eq(jobs.id, id), isNull(jobs.deletedAt), isNull(jobs.purgedAt))).for('share');
+  return !!job;
+}
+
+/**
  * Stores an email once, and says whether it did. Disconnecting deletes the cache first, and erasing a job
  * blanks the cache row of each of its emails, so a run that is already reading the mail can't put an email
  * back afterwards.
@@ -125,11 +135,8 @@ async function isCached(db: Db, id: string): Promise<boolean> {
  */
 function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connection }: Origin): Promise<boolean> {
   const store = async (tx: Db) => {
-    // The job can be erased while the email is being judged. Nothing is stored under it then.
-    if (row.jobId) {
-      const [job] = await tx.select({ purgedAt: jobs.purgedAt }).from(jobs).where(eq(jobs.id, row.jobId)).for('share');
-      if (job?.purgedAt) return false;
-    }
+    // The job can be deleted or erased while the email is being judged. Nothing is stored under it then.
+    if (row.jobId && !(await lockBoardJob(tx, row.jobId))) return false;
     if (cached) {
       const [message] = await tx.select({ id: gmailMessages.id }).from(gmailMessages)
         .where(and(eq(gmailMessages.id, row.id), isNull(gmailMessages.erasedAt))).for('share');
@@ -305,13 +312,22 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
     const { found } = jobsMentioned(jobsNow, mail);
     // Noise found before this filter existed stays where it is.
     if (!found.length || isNoise(mail, sorting.wordRules)) continue;
-    await db
-      .update(emails)
-      .set({ state: 'pending', jobId: pickJob(found, mail)?.id ?? null })
-      .where(and(eq(emails.id, email.id), eq(emails.state, 'found')));
-    filed++;
+    if (await linkFound(db, email.id, pickJob(found, mail)?.id ?? null)) filed++;
   }
   return filed;
+}
+
+/** Turns a found application into a reply to check, and says whether it did. Lock order: the job, then emails. */
+function linkFound(db: Db, emailId: string, jobId: string | null): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (jobId && !(await lockBoardJob(tx, jobId))) return false;
+    const linked = await tx
+      .update(emails)
+      .set({ state: 'pending', jobId })
+      .where(and(eq(emails.id, emailId), eq(emails.state, 'found')))
+      .returning({ id: emails.id });
+    return linked.length > 0;
+  });
 }
 
 /**

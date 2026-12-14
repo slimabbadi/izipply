@@ -3276,6 +3276,76 @@ describe('trash', () => {
     expect(await db.select().from(schema.gmailMessages)).toEqual([expect.objectContaining({ id: 'm1', from: '', text: '' })]);
   });
 
+  const goneMeanwhile = [
+    ['erased', async (id: string) => { await deleteJob(db, id); await purgeJobs(db, [id]); }],
+    ['moved to Trash', async (id: string) => { await deleteJob(db, id); }],
+  ] as const;
+
+  it.each(goneMeanwhile)('files nothing under a job %s while a rematch was reading its email', async (_name, lose) => {
+    const acme = await add('Acme');
+    await db.insert(schema.gmailMessages).values({
+      id: 'm1', from: rejection.from, subject: rejection.subject, text: rejection.text,
+      receivedAt: rejection.receivedAt, fetchedAt: rejection.receivedAt,
+    });
+    const judge: Judge = async (input) => { await lose(acme); return byWords(input); };
+
+    expect(await rematchCached(db, rejection.receivedAt, judge)).toBe(0);
+
+    expect(await db.$count(schema.emails)).toBe(0);
+  });
+
+  it.each(goneMeanwhile)('links no found application to a job %s between the match and the link', async (_name, lose) => {
+    const acme = await add('Acme');
+    await db.insert(schema.emails).values({
+      id: 'earlier', from: 'HR <jobs@acme.de>', subject: 'Thanks', excerpt: 'Acme', receivedAt: rejection.receivedAt,
+      kind: 'received', phrase: '', company: 'Acme', state: 'found',
+    });
+    const transaction = db.transaction.bind(db);
+    // The rematch has matched the email to the job. The job goes before the transaction that links them begins.
+    const spy = vi.spyOn(db, 'transaction').mockImplementationOnce(async (run, config) => {
+      spy.mockRestore();
+      await lose(acme);
+      return transaction(run, config);
+    });
+    onTestFinished(() => spy.mockRestore());
+
+    expect(await rematchCached(db, rejection.receivedAt)).toBe(0);
+
+    expect((await row(acme)).deletedAt).not.toBeNull();
+    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'found', jobId: null })]);
+  });
+
+  it('locks the job before it links a found application to it', async () => {
+    const acme = await add('Acme');
+    await db.insert(schema.emails).values({
+      id: 'earlier', from: 'HR <jobs@acme.de>', subject: 'Thanks', excerpt: 'Acme', receivedAt: rejection.receivedAt,
+      kind: 'received', phrase: '', company: 'Acme', state: 'found',
+    });
+    queries.length = 0;
+
+    expect(await rematchCached(db, rejection.receivedAt)).toBe(1);
+
+    const at = [/from "jobs" where .* for share/, /update "emails"/].map((pattern) => queries.findIndex((query) => pattern.test(query)));
+    expect(at[0], queries.join('\n')).toBeGreaterThanOrEqual(0);
+    expect(at[1]).toBeGreaterThan(at[0]);
+    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'pending', jobId: acme })]);
+  });
+
+  it('sends an undone reply back to no job when the one it came from has been erased', async () => {
+    const [from, to] = [await add('Acme'), await add('Globex')];
+    await db.insert(schema.emails).values({
+      id: 'reply', from: 'HR <jobs@example.com>', subject: 'Hello', excerpt: '', receivedAt: rejection.receivedAt,
+      kind: 'received', phrase: '', jobId: from, state: 'pending',
+    });
+    const { accepted } = await acceptReplies(db, [{ emailId: 'reply', jobId: to, status: null }]);
+    await deleteJob(db, from);
+    await purgeJobs(db, [from]);
+
+    expect(await undoAcceptedReplies(db, accepted)).toEqual({ restored: 1 });
+
+    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'pending', jobId: null })]);
+  });
+
   it('erases only jobs that are still deleted, and only the ones asked for', async () => {
     const [live, other, gone] = [await add('Live'), await add('Other'), await add('Gone')];
     await deleteJobs(db, [other, gone]);
