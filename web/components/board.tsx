@@ -14,7 +14,7 @@ import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { useNotice } from '@/components/notice';
 import { plural, useAddFound, useIgnore, useJobBulk } from '@/components/use-bulk';
 import { addFoundAction, ignoreFoundAction, setStatusAction } from '@/lib/actions';
-import { STAGES } from '@/lib/stages';
+import { STAGES } from '@shared/stages';
 import { useDisclosure } from '@/lib/use-disclosure';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { useSelection } from '@shared-ui/useSelection';

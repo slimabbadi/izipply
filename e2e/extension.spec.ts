@@ -2,7 +2,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
-import { expect, pullAllChanges, showLocalJobs, test, turnOnSync } from './fixtures';
+import { expect, openJobs, pullAllChanges, test, turnOnSync } from './fixtures';
+import { STAGES } from '../src/lib/stages';
 import { seedJob, seedMutation } from './seed';
 
 const formOrigin = 'https://apply.jobfill.test';
@@ -341,10 +342,10 @@ function uploadedNames(page: Page) {
 test('with sync off, the dashboard has no links to a server', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
-  await expect(dashboard.getByRole('heading', { name: 'Applications', exact: true })).toBeVisible();
-  await expect(dashboard.getByRole('heading', { name: 'No applications yet' })).toBeVisible();
+  await expect(dashboard.getByRole('heading', { name: 'Jobs', exact: true })).toBeVisible();
+  await expect(dashboard.getByRole('heading', { name: 'No jobs yet' })).toBeVisible();
   await expect(dashboard.getByRole('button', { name: 'Add job' })).toBeVisible();
-  await expect(dashboard.getByRole('button', { name: /Open jobs board|Open Today/ })).toHaveCount(0);
+  await expect(dashboard.getByRole('link', { name: /in izipply/ })).toHaveCount(0);
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
@@ -357,17 +358,46 @@ test('turning on sync pulls the job that is already on the server', async ({ con
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
   await turnOnSync(dashboard, server, token);
 
-  await showLocalJobs(dashboard);
+  await openJobs(dashboard);
   await expect(dashboard.getByText(seedJob.company)).toBeVisible();
   await expect(dashboard.getByText(seedJob.title)).toBeVisible();
+});
+
+test('with sync off, the board has the web board’s five columns and Withdrawn folded below', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await dashboard.getByRole('button', { name: 'Add job' }).click();
+  const drawer = dashboard.getByRole('dialog', { name: 'Add a job' });
+  await drawer.getByLabel('Company').fill('Columnco');
+  await drawer.getByLabel('Role').fill('Column Engineer');
+  await drawer.getByRole('button', { name: 'Add job' }).click();
+  await expect(drawer).toBeHidden();
+
+  const columns = dashboard.locator('.board > section');
+  await expect(columns).toHaveCount(STAGES.length);
+  await expect(columns.locator('h2')).toHaveText(STAGES.map((stage) => new RegExp(`^${stage.label}\\s*\\d+$`)));
+
+  // Dragging a card onto To send is the same move the web board makes: the job goes back to saved.
+  const applied = dashboard.locator('.board > section[aria-label="Applied"]');
+  await expect(applied.getByText('Columnco')).toBeVisible();
+  await applied.locator('.card', { hasText: 'Columnco' }).dragTo(dashboard.locator('.board > section[aria-label="To send"]'));
+  await expect(dashboard.locator('.board > section[aria-label="To send"]').getByText('Columnco')).toBeVisible();
+  await expect.poll(async () => {
+    const { applications } = await dashboard.evaluate(() => chrome.storage.local.get('applications'));
+    return (applications as { company: string; status: string }[]).find((a) => a.company === 'Columnco')?.status;
+  }).toBe('saved');
 });
 
 test('with sync on, the dashboard and popup open the jobs board on the server', async ({ context, extensionId, server, token }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
   await turnOnSync(dashboard, server, token);
-  await dashboard.getByRole('link', { name: /Applications/ }).click();
-  await expect(dashboard.getByRole('button', { name: 'Open Today' })).toBeVisible();
+  await openJobs(dashboard);
+  // The web board owns the list: this is a short copy with a link per job.
+  await expect(dashboard.getByRole('link', { name: 'Open board in izipply' })).toHaveAttribute('href', `${server}/board`);
+  await expect(dashboard.getByRole('link', { name: /^Open in izipply for / })).toHaveAttribute('href', `${server}/jobs/${seedJob.id}`);
+  await expect(dashboard.getByText(seedJob.company)).toBeVisible();
+  await expect(dashboard.locator('.board')).toHaveCount(0);
   // Park the pointer off the rail and let the 120ms nav colour finish fading before the capture.
   await dashboard.mouse.move(640, 500);
   await dashboard.waitForTimeout(150);
@@ -375,7 +405,7 @@ test('with sync on, the dashboard and popup open the jobs board on the server', 
 
   const [fromDashboard] = await Promise.all([
     context.waitForEvent('page'),
-    dashboard.getByRole('button', { name: 'Open jobs board' }).click(),
+    dashboard.getByRole('link', { name: 'Open board in izipply' }).click(),
   ]);
   await fromDashboard.waitForURL(`${server}/board`);
   await expect(fromDashboard.getByText(seedJob.company).first()).toBeVisible();
@@ -393,7 +423,7 @@ test('a job added in the extension reaches the server', async ({ context, extens
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
   await turnOnSync(dashboard, server, token);
-  await showLocalJobs(dashboard);
+  await openJobs(dashboard);
 
   await dashboard.getByRole('button', { name: 'Add job' }).click();
   const drawer = dashboard.getByRole('dialog', { name: 'Add a job' });
@@ -548,7 +578,7 @@ test('answers and settings saved from different pages at once all keep their cha
     return (answers as { question: string; answer: string }[]).map(({ question, answer }) => `${question}: ${answer}`).sort();
   }).toEqual(['Notice period: 3 months', 'Salary expectation: 60k']);
 
-  await dashboard.getByRole('link', { name: /Backup and settings/ }).click();
+  await dashboard.getByRole('link', { name: 'Settings', exact: true }).click();
   const weekly = dashboard.getByLabel(/Save a backup every week/);
   const enabled = other.getByRole('switch');
   // Clicked without the pointer: two pointer clicks on one page race to scroll and can miss. The boxes show the
@@ -578,11 +608,11 @@ test('the applications list finds a job by a part of its posting URL', async ({ 
   });
   await addJob(dashboard, { company: 'Plainco', title: 'Support Engineer' });
   await dashboard.getByRole('button', { name: 'List' }).click();
-  await expect(dashboard.getByText('2 applications', { exact: true })).toBeVisible();
+  await expect(dashboard.getByText('2 jobs', { exact: true })).toBeVisible();
 
   // req-8842 is only in the posting URL, not in the company, role, location or notes.
-  await dashboard.getByLabel('Search applications').fill('req-8842');
-  await expect(dashboard.getByText('1 of 2 applications', { exact: true })).toBeVisible();
+  await dashboard.getByLabel('Search jobs').fill('req-8842');
+  await expect(dashboard.getByText('1 of 2 jobs', { exact: true })).toBeVisible();
   await expect(dashboard.getByRole('button', { name: 'URLco', exact: true })).toBeVisible();
   await expect(dashboard.getByRole('button', { name: 'Plainco', exact: true })).toHaveCount(0);
   await expect(dashboard.getByRole('link', { name: 'Open posting for URLco' }))
@@ -590,8 +620,8 @@ test('the applications list finds a job by a part of its posting URL', async ({ 
   await expect(dashboard.getByRole('row', { name: /URLco/ })).toContainText('Remote');
 
   // A URL search is still a text search: an address no job has finds nothing.
-  await dashboard.getByLabel('Search applications').fill('nothing.example.com');
-  await expect(dashboard.getByText('0 of 2 applications', { exact: true })).toBeVisible();
+  await dashboard.getByLabel('Search jobs').fill('nothing.example.com');
+  await expect(dashboard.getByText('0 of 2 jobs', { exact: true })).toBeVisible();
   await expect(dashboard.getByText('No applications match.')).toBeVisible();
 });
 
@@ -699,8 +729,8 @@ test('Export CSV downloads exactly the filtered applications and names the activ
   await addJob(dashboard, { company: 'Other Corp', title: 'Analyst' });
   await dashboard.getByRole('button', { name: 'List' }).click();
 
-  await dashboard.getByLabel('Search applications').fill('Filterco');
-  await expect(dashboard.getByText('2 of 3 applications', { exact: true })).toBeVisible();
+  await dashboard.getByLabel('Search jobs').fill('Filterco');
+  await expect(dashboard.getByText('2 of 3 jobs', { exact: true })).toBeVisible();
 
   const filtered = await exportedCsv(dashboard);
   expect(filtered.name).toBe('jobfill-applications-filtered.csv');
@@ -724,8 +754,8 @@ test('Export CSV downloads exactly the filtered applications and names the activ
   expect(plain[8]).toBe('');
 
   // Without a filter the file holds every application and keeps the plain name.
-  await dashboard.getByLabel('Search applications').fill('');
-  await expect(dashboard.getByText('3 applications', { exact: true })).toBeVisible();
+  await dashboard.getByLabel('Search jobs').fill('');
+  await expect(dashboard.getByText('3 jobs', { exact: true })).toBeVisible();
   const all = await exportedCsv(dashboard);
   expect(all.name).toBe('jobfill-applications.csv');
   expect(all.text.split('\r\n')).toHaveLength(4);
@@ -928,7 +958,7 @@ test('an ambiguous upload stays empty until Attach, and Skip leaves it empty wit
 test('the dashboard switches sections with Alt+Shift+Digit and keeps focus visible', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#applications`);
-  await expect(dashboard.getByRole('heading', { level: 1, name: 'Applications' })).toBeVisible();
+  await expect(dashboard.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
 
   await dashboard.keyboard.press('Alt+Shift+Digit2');
 
@@ -944,7 +974,7 @@ test('the dashboard switches sections with Alt+Shift+Digit and keeps focus visib
   await expect(dashboard.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
 
   await dashboard.keyboard.press('Alt+Shift+Digit5');
-  await expect(dashboard.getByRole('heading', { level: 1, name: 'Backup and settings' })).toBeVisible();
+  await expect(dashboard.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 });
 
 test('Undo fill restores the fields the fill changed and keeps a later hand edit', async ({ context, extensionId }) => {

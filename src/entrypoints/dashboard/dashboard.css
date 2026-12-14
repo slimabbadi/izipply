@@ -172,25 +172,6 @@
   color: #f3dcb0;
 }
 
-.local-jobs > summary {
-  cursor: pointer;
-  width: fit-content;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-
-.local-jobs > summary:hover {
-  color: var(--text);
-}
-
-.local-jobs-body {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  margin-top: 16px;
-}
-
 /* Withdrawn jobs fold into the same table, so their columns stay aligned with the rows above. */
 .fold-row td {
   padding: 0;
@@ -289,7 +270,7 @@
 
 .board {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   align-items: start;
 }
@@ -398,6 +379,159 @@
 
 .table .card-cues {
   max-width: 32ch;
+}
+
+/* A column that holds more than one status says which one a card has, with its dot. */
+.card-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.card-state .dot {
+  background: var(--s);
+}
+
+/* Withdrawn: folded below the columns, as on the web board. */
+.closed {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.closed .fold-toggle {
+  padding-inline: 4px;
+}
+
+.closed .fold-toggle:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.closed .count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.closed-cards {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+
+/* The short list kept here while the web board owns the jobs */
+.compact-jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.compact-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.compact-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.compact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.compact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+
+.compact-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 150px 110px auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 16px;
+}
+
+.compact-row + .compact-row {
+  border-top: 1px solid var(--line);
+}
+
+.compact-row > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-role {
+  color: var(--text-2);
+}
+
+.compact-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.compact-stage .dot {
+  background: var(--s);
+}
+
+.compact-date {
+  font-size: 13px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.compact-link {
+  justify-self: end;
+  font-size: 13px;
+  color: var(--accent-text);
+  text-underline-offset: 3px;
+}
+
+.compact-link.muted {
+  color: var(--text-3);
+}
+
+@media (max-width: 760px) {
+  .compact-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .compact-role,
+  .compact-date {
+    grid-column: 1;
+  }
+
+  .compact-stage,
+  .compact-link {
+    grid-column: 2;
+    grid-row: auto;
+  }
+}
+
+.drawer-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .card-when {
@@ -1002,19 +1136,7 @@ kbd {
   gap: 10px;
 }
 
-@media (max-width: 1399px) {
-  .board {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 1099px) {
-  .board {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 860px) {
   .board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

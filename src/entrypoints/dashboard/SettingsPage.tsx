@@ -9,6 +9,7 @@ import { documentFileName, downloadStoredDocuments, storedDocuments } from '@/li
 import type { StoreData } from '@/ui/useStore';
 import { useBackupExport } from './useBackupExport';
 import { SyncSettings } from './SyncSettings';
+import { NAV } from '@/lib/vocab';
 
 export function SettingsPage({ data }: { data: StoreData }) {
   const { settings } = data;
@@ -76,7 +77,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
     <>
       <header className="page-head">
         <div>
-          <h1>Backup and settings</h1>
+          <h1>{NAV.settings}</h1>
         </div>
       </header>
 

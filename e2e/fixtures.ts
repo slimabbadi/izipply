@@ -47,7 +47,7 @@ export { expect };
 
 /** From the dashboard, connects to the server and waits for the first sync to finish. */
 export async function turnOnSync(page: Page, server: string, token: string) {
-  await page.getByRole('link', { name: /Backup and settings/ }).click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Server URL').fill(server);
   await page.getByLabel('Device token').fill(token);
   await page.getByRole('button', { name: 'Test connection' }).click();
@@ -56,10 +56,33 @@ export async function turnOnSync(page: Page, server: string, token: string) {
   await expect(page.getByText(/Last synced/)).toBeVisible();
 }
 
-/** With sync on, the Applications page keeps this browser's copy of the jobs folded away. */
-export async function showLocalJobs(page: Page) {
-  await page.getByRole('link', { name: /Applications/ }).click();
-  await page.getByText('Jobs saved in this browser').click();
+/** The dashboard's Jobs page: the full local board, or with sync on and the server answering, the compact list. */
+export async function openJobs(page: Page) {
+  await page.getByRole('link', { name: 'Jobs', exact: true }).click();
+}
+
+/**
+ * Points sync at a closed port and makes one attempt, so the dashboard shows the full local board again while
+ * this browser can't reach the server. Changes made now wait in the queue.
+ */
+export async function loseServer(page: Page) {
+  await page.evaluate(async () => {
+    const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState: { url: string } };
+    await chrome.storage.local.set({ syncState: { ...syncState, lostUrl: syncState.url, url: 'http://127.0.0.1:9' } });
+    await chrome.runtime.sendMessage({ type: 'sync-now' });
+  });
+  await expect(page.getByText('Couldn’t reach your server, so this is the copy saved in this browser.')).toBeVisible();
+}
+
+/** Puts the real address back, forgets the failed attempts and syncs, so what waited in the queue is sent. */
+export async function regainServer(page: Page) {
+  await page.evaluate(async () => {
+    const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState: { lostUrl: string } };
+    const { lostUrl, ...rest } = syncState;
+    await chrome.storage.local.set({ syncState: { ...rest, url: lostUrl, error: undefined, failures: undefined, retryAt: undefined } });
+  });
+  await page.reload();
+  await expect(page.getByText('Couldn’t reach your server')).toBeHidden();
 }
 
 /** One change on the sync feed, with only the fields the tests read. */

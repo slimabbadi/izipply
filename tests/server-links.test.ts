@@ -124,38 +124,52 @@ async function applications(sync?: SyncStatus) {
   return createElement(Applications, { data, sync });
 }
 
-it('applications, sync on: leads with the server block and collapses the local list', async () => {
-  await render(await applications(status()));
-  expect(container.textContent).toContain('Your jobs live on your izipply server');
-  expect(container.querySelector('details.local-jobs')?.hasAttribute('open')).toBe(false);
-  expect(container.querySelector('summary')?.textContent).toBe('Jobs saved in this browser');
-  await click('Open jobs board');
-  expect(h.create).toHaveBeenLastCalledWith({ url: `${server}/board` });
-  await click('Open Today');
-  expect(h.create).toHaveBeenLastCalledWith({ url: `${server}/` });
+const hrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
+
+it('applications, sync on and reachable: a compact list with a link to each job and to the board', async () => {
+  const html = renderToStaticMarkup(await applications(status()));
+  expect(html).toContain('class="compact-jobs"');
+  expect(html).toContain('Acme');
+  expect(html).toContain('Developer');
+  expect(html).toContain('To send');
+  expect(hrefs(html)).toEqual([`${server}/board`, `${server}/jobs/job-1`]);
+  expect(html).toContain('Open board in izipply');
+  expect(html).toMatch(/Open in izipply<span class="sr-only"> for Acme<\/span>/);
+  // The full local board and its folded copy are gone.
+  expect(html).not.toContain('class="board"');
+  expect(html).not.toContain('<details');
+  expect(html).not.toContain('Search jobs');
 });
 
-it('applications, sync on and server unreachable: expands the local list with a note', () => {
+it('applications, sync on and reachable: a job with a change waiting has no link yet, the board link stays', async () => {
+  const html = renderToStaticMarkup(await applications(status({ pending: 1, pendingIds: ['job-1'] })));
+  expect(hrefs(html)).toEqual([`${server}/board`]);
+  expect(html).toContain('Waiting to sync');
+});
+
+it('applications, sync on and server unreachable: keeps the full local board with a note', async () => {
   const unreachable = status({ error: 'Couldn’t reach the server. Check the address and your connection.' });
-  return applications(unreachable).then((element) => {
-    const html = renderToStaticMarkup(element);
-    expect(html).toMatch(/<details class="local-jobs" open=""/);
-    expect(html).toContain('Couldn’t reach your server, so this is the copy saved in this browser.');
-  });
+  const html = renderToStaticMarkup(await applications(unreachable));
+  expect(html).toContain('class="board"');
+  expect(html).toContain('Couldn’t reach your server, so this is the copy saved in this browser.');
+  expect(html).not.toContain('compact-jobs');
+  expect(html).not.toContain('Open in izipply');
 });
 
-it('applications, sync on with another error: stays collapsed', async () => {
+it('applications, sync on with another error: the server is reachable, so the list stays compact', async () => {
   const html = renderToStaticMarkup(await applications(status({ error: 'The server rejected this token. Create a new device token and update sync.' })));
-  expect(html).not.toMatch(/<details[^>]* open/);
+  expect(html).toContain('compact-jobs');
   expect(html).not.toContain('copy saved in this browser');
 });
 
-it('applications, sync off: no server block, links or collapsed list', async () => {
+it('applications, sync off: the full local board and no server links', async () => {
   for (const sync of [undefined, status({ enabled: false, error: 'Couldn’t reach the server. Check the address and your connection.' })]) {
     const html = renderToStaticMarkup(await applications(sync));
+    expect(html).toContain('class="board"');
+    expect(html).not.toContain('compact-jobs');
     expect(html).not.toContain('izipply server');
-    expect(html).not.toContain('<details');
-    expect(html).not.toContain('Open jobs board');
+    expect(html).not.toContain('in izipply');
+    expect(hrefs(html)).not.toContain(`${server}/board`);
     expect(html).toContain('class="btn primary"');
   }
 });

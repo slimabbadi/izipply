@@ -19,7 +19,7 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /**
- * The resume's plain text, for the ATS fit. Typing saves after a pause and when the page goes away. Text the owner
+ * The resume's plain text, for the resume fit. Typing saves after a pause and when the page goes away. Text the owner
  * typed or changed is never replaced by an upload; only the button does that.
  */
 function useResumeText() {
@@ -211,9 +211,9 @@ export function ProfilePage({ data }: { data: StoreData }) {
       </section>
 
       <section className="panel">
-        <h2 id="resume-text-h">Resume text for ATS Fit</h2>
+        <h2 id="resume-text-h">Resume text</h2>
         <p className="muted small" id="resume-text-help">
-          izipply compares this with a job’s requirements to show what your resume doesn’t mention. It stays in this
+          izipply compares this with a job’s requirements to show your resume fit and what your resume doesn’t mention. It stays in this
           browser and is never synced or sent anywhere; backups you export include it.
         </p>
         <textarea rows={12} value={resumeText.text} disabled={!resumeText.ready}

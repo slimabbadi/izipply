@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { browser } from 'wxt/browser';
 import type { Application, Status } from '@/lib/types';
 import { STATUS_LABEL, STATUSES } from '@/lib/types';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
@@ -8,12 +7,13 @@ import { updateApplication } from '@/lib/store';
 import { launch } from '@/lib/tasks';
 import { applicationsCsv, downloadText } from '@/lib/backup';
 import { readStorage, writeStorage } from '@/lib/safe-storage';
-import { isUnreachable, serverLink } from '@/lib/sync-status';
+import { isUnreachable, serverJobLink, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import {
-  JOB_SORTS, describeFilters, filterItems, hasFilters, lastActivityAt, safePostingUrl, selectionOrder, sortItems, sourceLabel,
+  JOB_SORTS, SORTS, describeFilters, filterItems, hasFilters, lastActivityAt, safePostingUrl, selectionOrder, sortItems, sourceLabel,
 } from '@/lib/list-view';
 import { readWithdrawnOpen, writeWithdrawnOpen } from '@/lib/fold';
+import { NAV, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, STAGES, stageLabel } from '@/lib/vocab';
 import { Highlight, ListControls, listOptions } from '@/ui/ListControls';
 import { Icon } from '@/ui/icons';
 import { useListView } from './useListView';
@@ -27,7 +27,8 @@ import { ApplicationsBulk } from './ApplicationsBulk';
 
 type View = 'board' | 'list';
 
-const sortKey = (a: Application) => a.appliedAt ?? a.updatedAt;
+/** Jobs never sent have no applied date, so they follow the sent ones, newest change first. */
+const newestApplied = (rows: Application[]) => sortItems(rows.sort((a, b) => b.updatedAt - a.updatedAt), 'applied');
 
 /** The terms and the requirement count, when the posting gave them. */
 function cues(app: Application): string {
@@ -39,25 +40,54 @@ function cues(app: Application): string {
   ].filter(Boolean).join(', ');
 }
 
-/** With sync on, the web app is the dashboard for jobs; the local list below is the offline fallback. */
-function ServerJobs({ sync }: { sync: SyncStatus }) {
+/**
+ * With sync on and the server reachable, the web board owns the jobs list. This is the short version kept here:
+ * what each job is and where it stands, with a link to its page on the server.
+ */
+function CompactJobs({ apps, sync, onOpen, onAdd }: {
+  apps: Application[]; sync: SyncStatus; onOpen: (id: string) => void; onAdd: () => void;
+}) {
   const board = serverLink(sync, '/board');
-  const today = serverLink(sync, '/');
-  if (!board || !today) return null;
   return (
-    <section className="setting" aria-labelledby="server-jobs-h">
-      <div className="setting-body">
-        <h2 id="server-jobs-h">Your jobs live on your izipply server</h2>
-        <p>Track, move and review them there. This browser keeps a copy that works offline.</p>
+    <section className="compact-jobs" aria-labelledby="compact-jobs-h">
+      <div className="compact-head">
+        <div>
+          <h2 id="compact-jobs-h">Your jobs live in izipply</h2>
+          <p className="muted small">Track, move and review them on your server. This is a short copy of the list.</p>
+        </div>
+        <div className="compact-actions">
+          <button className="btn" type="button" onClick={onAdd}>Add job</button>
+          {board && <a className="btn primary" href={board} target="_blank" rel="noreferrer noopener">{OPEN_BOARD_IN_IZIPPLY}</a>}
+        </div>
       </div>
-      <div className="setting-foot">
-        <button className="btn quiet" type="button" onClick={() => launch('opening Today', () => browser.tabs.create({ url: today }))}>
-          Open Today
-        </button>
-        <button className="btn primary" type="button" onClick={() => launch('opening the jobs board', () => browser.tabs.create({ url: board }))}>
-          Open jobs board
-        </button>
-      </div>
+      {apps.length === 0 ? (
+        <p className="muted">No jobs yet. Jobs you record in this browser show up here and on your server.</p>
+      ) : (
+        <ul className="compact-list">
+          {apps.map((a) => {
+            const href = serverJobLink(sync, a.id);
+            return (
+              <li key={a.id} className="compact-row">
+                <button type="button" className="linklike compact-company" onClick={() => onOpen(a.id)}>
+                  {a.company || 'Unknown company'}
+                </button>
+                <span className="compact-role">{a.title || 'Untitled role'}</span>
+                <span className="compact-stage" style={{ '--s': statusColor(a.status) } as CSSProperties}>
+                  <span className="dot" aria-hidden="true" />{stageLabel(a.status)}
+                </span>
+                <span className="compact-date">{a.appliedAt ? relativeDay(a.appliedAt) : ''}</span>
+                {href ? (
+                  <a className="compact-link" href={href} target="_blank" rel="noreferrer noopener">
+                    {OPEN_IN_IZIPPLY}<span className="sr-only"> for {a.company || a.title || 'this job'}</span>
+                  </a>
+                ) : (
+                  <span className="compact-link muted">Waiting to sync</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
@@ -76,20 +106,25 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
 
   const visible = useMemo(() => {
     const rows = filterItems(applications, filters);
-    return filters.sort ? sortItems(rows, filters.sort) : rows.sort((a, b) => sortKey(b) - sortKey(a));
+    return filters.sort ? sortItems(rows, filters.sort) : newestApplied(rows);
   }, [applications, filters]);
 
   const serverOn = !!sync && !!serverLink(sync, '/board');
   const unreachable = !!sync && isUnreachable(sync);
-  const [picked, setPicked] = useState<boolean>();
-  const expanded = picked ?? unreachable;
-  const listed = useMemo(() => view === 'list' && (!serverOn || expanded) ? selectionOrder(visible, withdrawnOpen) : [],
-    [view, visible, serverOn, expanded, withdrawnOpen]);
+  // The web board owns the list while the server answers. Offline or unreachable, the full board stays here.
+  const compact = serverOn && !unreachable;
+  const listed = useMemo(() => view === 'list' && !compact ? selectionOrder(visible, withdrawnOpen) : [],
+    [view, visible, compact, withdrawnOpen]);
   const picks = useSelection('applications', listed);
 
   const switchView = (v: View) => {
     setView(v);
     writeStorage('local', 'jobfill:view', v);
+  };
+
+  const changeWithdrawnOpen = (next: boolean) => {
+    setWithdrawnOpen(next);
+    writeWithdrawnOpen(next);
   };
 
   const open = openId === 'new' ? null : applications.find((a) => a.id === openId);
@@ -114,16 +149,16 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
       hasFilters(filters) ? 'jobfill-applications-filtered.csv' : 'jobfill-applications.csv',
       'text/csv',
     );
-    setExported(`Exported ${rows.length} ${rows.length === 1 ? 'application' : 'applications'}${summary ? ` matching ${summary}` : ''}.`);
+    setExported(`Exported ${rows.length} ${rows.length === 1 ? 'job' : 'jobs'}${summary ? ` matching ${summary}` : ''}.`);
   }
 
   const list = (
     <>
-      <ListControls label="Search applications" placeholder="Search company, role, location, URL" view={filters} update={update}
-        count={visible.length} total={applications.length} noun="applications" dates={['applied', 'activity']}
+      <ListControls label="Search jobs" placeholder="Search company, role, location, URL" view={filters} update={update}
+        count={visible.length} total={applications.length} noun="jobs" dates={['applied', 'activity']}
         statuses={STATUSES} sources={listOptions(applications.map((a) => sourceLabel(a.source)))}
-        companies={listOptions(applications.map((a) => a.company))} sorts={JOB_SORTS}
-        defaultSort="Recent applications" flags={['unnamed']}>
+        companies={listOptions(applications.map((a) => a.company))} sorts={JOB_SORTS.filter((sort) => sort !== 'applied')}
+        defaultSort={SORTS.applied} flags={['unnamed']}>
         <div className="toolbar-actions">
           <div className="segmented" role="group" aria-label="View">
             {(['board', 'list'] as const).map((v) => (
@@ -133,10 +168,10 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
             ))}
           </div>
           <button className="btn" type="button" disabled={!visible.length} onClick={exportCsv}
-            title="Download the applications shown here as a spreadsheet (CSV)">
+            title="Download the jobs shown here as a spreadsheet (CSV)">
             Export CSV
           </button>
-          <button className={serverOn ? 'btn' : 'btn primary'} type="button" onClick={() => setOpenId('new')}>
+          <button className="btn primary" type="button" onClick={() => setOpenId('new')}>
             Add job
           </button>
         </div>
@@ -152,7 +187,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
 
       {applications.length === 0 ? (
         <div className="empty">
-          <h2>No applications yet</h2>
+          <h2>No jobs yet</h2>
           <p className="muted">
             {!Object.values(data.profile).some((value) => value.trim()) && (
               <><a href="#profile">Set up your profile</a> to fill forms faster. </>
@@ -165,7 +200,15 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
           </button>
         </div>
       ) : visible.length === 0 ? null : view === 'board' ? (
-        <Board query={filters.query} filtered={hasFilters(filters)} apps={visible} onOpen={setOpenId} onMove={moveJob} />
+        <Board
+          query={filters.query}
+          filtered={hasFilters(filters)}
+          apps={visible}
+          onOpen={setOpenId}
+          onMove={moveJob}
+          withdrawnOpen={withdrawnOpen}
+          onWithdrawnOpen={changeWithdrawnOpen}
+        />
       ) : (
         <List
           query={filters.query}
@@ -174,10 +217,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
           onOpen={setOpenId}
           picks={picks}
           withdrawnOpen={withdrawnOpen}
-          onWithdrawnOpen={(open) => {
-            setWithdrawnOpen(open);
-            writeWithdrawnOpen(open);
-          }}
+          onWithdrawnOpen={changeWithdrawnOpen}
         />
       )}
       <ApplicationsBulk apps={applications} picks={picks} total={listed.length} />
@@ -188,11 +228,11 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
     <>
       <header className="week">
         <div>
-          <h1>Applications</h1>
+          <h1>{NAV.jobs}</h1>
           <p className="muted">
             {applications.length
-              ? `${applications.length} tracked, ${sentSince(applications, 0)} sent in total.`
-              : 'Applications you submit show up here on their own.'}
+              ? `${applications.length} ${applications.length === 1 ? 'job' : 'jobs'} tracked, ${sentSince(applications, 0)} sent in total.`
+              : 'Jobs you apply to show up here on their own.'}
           </p>
         </div>
         <dl className="stats">
@@ -210,99 +250,111 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
         </dl>
       </header>
 
-      {serverOn && sync ? (
-        <>
-          <ServerJobs sync={sync} />
-          <details
-            className="local-jobs"
-            open={expanded}
-            onToggle={(e) => {
-              if (e.currentTarget.open !== expanded) setPicked(e.currentTarget.open);
-            }}
-          >
-            <summary>Jobs saved in this browser</summary>
-            <div className="local-jobs-body">
-              {unreachable && (
-                <p className="hint" role="status">
-                  Couldn’t reach your server, so this is the copy saved in this browser.
-                </p>
-              )}
-              {list}
-            </div>
-          </details>
-        </>
+      {compact && sync ? (
+        <CompactJobs apps={visible} sync={sync} onOpen={setOpenId} onAdd={() => setOpenId('new')} />
       ) : (
-        list
+        <>
+          {unreachable && (
+            <p className="hint" role="status">
+              Couldn’t reach your server, so this is the copy saved in this browser.
+            </p>
+          )}
+          {list}
+        </>
       )}
 
-      {(openId === 'new' || open) && <AppDrawer key={openId} app={open ?? null} resumeText={data.resumeText} onClose={() => setOpenId(null)} />}
+      {(openId === 'new' || open) && <AppDrawer key={openId} app={open ?? null} resumeText={data.resumeText} sync={sync} onClose={() => setOpenId(null)} />}
     </>
   );
 }
 
-function Board({ apps, onOpen, onMove, query, filtered }: {
+function Board({ apps, onOpen, onMove, query, filtered, withdrawnOpen, onWithdrawnOpen }: {
   query: string; filtered: boolean; apps: Application[]; onOpen: (id: string) => void; onMove: (id: string, status: Status) => void;
+  withdrawnOpen: boolean; onWithdrawnOpen: (open: boolean) => void;
 }) {
-  const [over, setOver] = useState<Status | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const withdrawn = apps.filter((a) => a.status === 'withdrawn');
+  // A search opens the fold, so a matching withdrawn job is never hidden.
+  const foldOpen = filtered || withdrawnOpen;
+
+  const card = (a: Application, tag?: Status) => (
+    <li key={a.id}>
+      <button
+        type="button"
+        className="card"
+        draggable
+        onDragStart={(e) => e.dataTransfer.setData('text/plain', a.id)}
+        onClick={() => onOpen(a.id)}
+      >
+        <span className="card-company"><Highlight text={a.company || 'Unknown company'} query={query} /></span>
+        <span className="card-title"><Highlight text={a.title || 'Untitled role'} query={query} /></span>
+        {(a.location || a.source) && (
+          <span className="card-meta">
+            <Highlight text={[a.location, a.source].filter(Boolean).join(', ')} query={query} />
+          </span>
+        )}
+        {cues(a) && <span className="card-cues">{cues(a)}</span>}
+        {tag && (
+          <span className="card-state" style={{ '--s': statusColor(tag) } as CSSProperties}>
+            <span className="dot" aria-hidden="true" />{STATUS_LABEL[tag]}
+          </span>
+        )}
+        <span className="card-when">
+          last activity {relativeDay(lastActivityAt(a) ?? a.createdAt).toLowerCase()}
+        </span>
+      </button>
+    </li>
+  );
+
   return (
-    <div className="board">
-      {STATUSES.map((status) => {
-        const column = apps.filter((a) => a.status === status);
-        return (
-          <section
-            key={status}
-            className="column"
-            data-over={over === status || undefined}
-            aria-label={STATUS_LABEL[status]}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOver(status);
-            }}
-            onDragLeave={() => setOver(null)}
-            onDrop={(e) => {
-              setOver(null);
-              const id = e.dataTransfer.getData('text/plain');
-              if (id) onMove(id, status);
-            }}
-          >
-            <h2 className="column-head">
-              <span className="dot" style={{ background: statusColor(status) }} />
-              {STATUS_LABEL[status]}
-              <span className="count">{column.length}</span>
-            </h2>
-            {column.length === 0 ? (
-              <p className="column-empty">{filtered ? 'No matches.' : 'Nothing here yet.'}</p>
-            ) : (
-              <ul>
-                {column.map((a) => (
-                  <li key={a.id}>
-                    <button
-                      type="button"
-                      className="card"
-                      draggable
-                      onDragStart={(e) => e.dataTransfer.setData('text/plain', a.id)}
-                      onClick={() => onOpen(a.id)}
-                    >
-                      <span className="card-company"><Highlight text={a.company || 'Unknown company'} query={query} /></span>
-                      <span className="card-title"><Highlight text={a.title || 'Untitled role'} query={query} /></span>
-                      {(a.location || a.source) && (
-                        <span className="card-meta">
-                          <Highlight text={[a.location, a.source].filter(Boolean).join(', ')} query={query} />
-                        </span>
-                      )}
-                      {cues(a) && <span className="card-cues">{cues(a)}</span>}
-                      <span className="card-when">
-                        last activity {relativeDay(lastActivityAt(a) ?? a.createdAt).toLowerCase()}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
-    </div>
+    <>
+      <div className="board">
+        {STAGES.map((stage) => {
+          const column = apps.filter((a) => stage.statuses.includes(a.status));
+          return (
+            <section
+              key={stage.label}
+              className="column"
+              data-over={over === stage.label || undefined}
+              aria-label={stage.label}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(stage.label);
+              }}
+              onDragLeave={() => setOver(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                const job = apps.find((a) => a.id === e.dataTransfer.getData('text/plain'));
+                // A job already in this column keeps its status, so a filled job dropped on To send stays filled.
+                if (job && !stage.statuses.includes(job.status)) onMove(job.id, stage.drop);
+              }}
+            >
+              <h2 className="column-head">
+                <span className="dot" style={{ background: statusColor(stage.drop) }} />
+                {stage.label}
+                <span className="count">{column.length}</span>
+              </h2>
+              {column.length === 0 ? (
+                <p className="column-empty">{filtered ? 'No matches in this stage.' : stage.empty}</p>
+              ) : (
+                <ul>{column.map((a) => card(a, stage.statuses.length > 1 ? a.status : undefined))}</ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      {withdrawn.length > 0 && (
+        <section className="closed" aria-label="Withdrawn">
+          <button type="button" className="fold-toggle" aria-expanded={foldOpen} disabled={filtered}
+            onClick={() => onWithdrawnOpen(!withdrawnOpen)}>
+            <Icon name="chevron" />
+            {STATUS_LABEL.withdrawn} <span className="count">{withdrawn.length}</span>
+          </button>
+          {foldOpen && <ul className="closed-cards">{withdrawn.map((a) => card(a))}</ul>}
+        </section>
+      )}
+    </>
   );
 }
 

@@ -28,8 +28,12 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 
 - Extension: popup on the current tab (fill, open the field panel, mark applied, save for
   later), a field-by-field panel injected into the job page and opened on request from the popup
-  or the fill message, and a dashboard page (Applications, Profile, Saved answers, Tools, Backup
-  and settings).
+  or the fill message, and a dashboard page (Jobs, Profile, Saved answers, Tools, Settings, which
+  includes backup). Jobs is a board with the web app's five columns (To send, Applied, Interviewing,
+  Offer, Rejected) and a collapsible Withdrawn section, or a table. With sync on and the server
+  answering, the web board owns the list: Jobs shows a short list of company, role, stage and applied
+  date with an "Open in izipply" link for each job. Offline, unreachable or with sync off, the full
+  board stays. Both halves use the same names, defined once in `src/lib/vocab.ts`.
 - Web app: Today (replies to check, the schedule — follow-ups, application deadlines and
   interviews that are overdue, due today or in the next seven days — waiting to hear with a 14-day
   follow-up threshold, in conversation, not sent yet, and Found in your email: past applications

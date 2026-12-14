@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Icon, Mark } from '@shared-ui/icons';
+import { NAV } from '@shared/vocab';
 
 export function Nav({ waiting }: { waiting: number }) {
   const path = usePathname();
@@ -10,13 +11,13 @@ export function Nav({ waiting }: { waiting: number }) {
     {
       label: 'Daily',
       links: [
-        { href: '/', label: 'Today', icon: 'today', on: path === '/', count: waiting },
-        { href: '/board', label: 'Jobs', icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
-        { href: '/jobs/new', label: 'Add job', icon: 'plus', on: path === '/jobs/new' },
+        { href: '/', label: NAV.today, icon: 'today', on: path === '/', count: waiting },
+        { href: '/board', label: NAV.jobs, icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
+        { href: '/jobs/new', label: NAV.addJob, icon: 'plus', on: path === '/jobs/new' },
       ],
     },
-    { label: 'Review', links: [{ href: '/analytics', label: 'Analytics', icon: 'analytics', on: path === '/analytics' }] },
-    { label: 'Workspace', links: [{ href: '/settings', label: 'Settings', icon: 'settings', on: path === '/settings' }] },
+    { label: 'Review', links: [{ href: '/analytics', label: NAV.analytics, icon: 'analytics', on: path === '/analytics' }] },
+    { label: 'Workspace', links: [{ href: '/settings', label: NAV.settings, icon: 'settings', on: path === '/settings' }] },
   ] as const;
   return (
     <header className="sidebar">
