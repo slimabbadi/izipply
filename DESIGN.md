@@ -275,7 +275,7 @@ Dot (8px) and label (13px, 500, muted), coloured via a `--s` custom property per
 A single bordered raised container of four cells separated by hairlines. Value in mono 22px above a 12.5px faint label; a cell flips its value to amber when it signals something needing action.
 
 ### Reply Card
-Raised 12px card: meta row (source, time), subject at 600, quoted excerpt clamped to two lines, then a hairline-separated decision row with a field and accept actions inline. This is the primary action surface on Today.
+Raised 12px card: meta row (source, time), subject at 600, quoted excerpt clamped to two lines with a quiet toggle for the whole saved excerpt and a quiet Open in Gmail link, then a hairline-separated decision row with a field and accept actions inline. This is the primary action surface on Today.
 
 ### Wait Track
 A 4px bar from translucent to full status-blue; a hairline tick marks the follow-up threshold. Quiet entries switch the bar and day count to amber.
