@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, pullAllChanges, showLocalJobs, test, turnOnSync } from './fixtures';
+import { forget } from './sync';
 
 async function addJob(dashboard: Page, company: string) {
   await dashboard.getByRole('button', { name: 'Add job' }).click();
@@ -16,6 +17,15 @@ async function serverStatuses(server: string, token: string, companies: string[]
   return Object.fromEntries(companies.map((name) => [name, changes.findLast((c) => c.job?.company === name)?.job?.status]));
 }
 
+/** Soft-deletes any server jobs created for these companies so later specs start from a clean DB. */
+async function forgetCompanies(server: string, token: string, companies: string[]) {
+  const changes = await pullAllChanges(server, token);
+  const ids = [...new Set(companies
+    .map((name) => changes.findLast((c) => c.job?.company === name)?.job?.id)
+    .filter((id): id is string => Boolean(id)))];
+  if (ids.length) await forget(ids);
+}
+
 test('jobs moved together in the extension reach the server, and undo goes back through the queue', async ({ context, extensionId, server, token }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
@@ -24,20 +34,24 @@ test('jobs moved together in the extension reach the server, and undo goes back 
   await dashboard.getByRole('button', { name: 'List' }).click();
 
   const companies = ['Bulk Extension One', 'Bulk Extension Two'];
-  for (const company of companies) await addJob(dashboard, company);
+  try {
+    for (const company of companies) await addJob(dashboard, company);
 
-  await dashboard.getByLabel('Search applications').fill('Bulk Extension');
-  await dashboard.getByLabel('Select Bulk Extension One').check();
-  await dashboard.getByLabel('Select Bulk Extension Two').click({ modifiers: ['Shift'] });
-  await expect(dashboard.getByText('2 selected')).toBeVisible();
+    await dashboard.getByLabel('Search applications').fill('Bulk Extension');
+    await dashboard.getByLabel('Select Bulk Extension One').check();
+    await dashboard.getByLabel('Select Bulk Extension Two').click({ modifiers: ['Shift'] });
+    await expect(dashboard.getByText('2 selected')).toBeVisible();
 
-  await dashboard.getByLabel('Move selected jobs to').selectOption('interviewing');
-  await expect(dashboard.getByText('2 jobs moved to Interviewing.')).toBeVisible();
-  await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Extension One': 'interviewing', 'Bulk Extension Two': 'interviewing' });
+    await dashboard.getByLabel('Move selected jobs to').selectOption('interviewing');
+    await expect(dashboard.getByText('2 jobs moved to Interviewing.')).toBeVisible();
+    await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Extension One': 'interviewing', 'Bulk Extension Two': 'interviewing' });
 
-  await dashboard.getByRole('button', { name: 'Undo' }).click();
-  await expect(dashboard.getByText('Moved 2 jobs back.')).toBeVisible();
-  await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Extension One': 'applied', 'Bulk Extension Two': 'applied' });
+    await dashboard.getByRole('button', { name: 'Undo' }).click();
+    await expect(dashboard.getByText('Moved 2 jobs back.')).toBeVisible();
+    await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Extension One': 'applied', 'Bulk Extension Two': 'applied' });
+  } finally {
+    await forgetCompanies(server, token, companies);
+  }
 });
 
 test('jobs deleted together in the extension are deleted on the server, and undo brings them back', async ({ context, extensionId, server, token }) => {
@@ -48,19 +62,23 @@ test('jobs deleted together in the extension are deleted on the server, and undo
   await dashboard.getByRole('button', { name: 'List' }).click();
 
   const companies = ['Bulk Delete One', 'Bulk Delete Two'];
-  for (const company of companies) await addJob(dashboard, company);
-  await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': 'applied', 'Bulk Delete Two': 'applied' });
+  try {
+    for (const company of companies) await addJob(dashboard, company);
+    await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': 'applied', 'Bulk Delete Two': 'applied' });
 
-  await dashboard.getByLabel('Search applications').fill('Bulk Delete');
-  await dashboard.getByLabel('Select all shown jobs').check();
-  dashboard.once('dialog', (dialog) => { dialog.accept().catch((error) => console.error('Could not accept the dialog:', error)); });
-  await dashboard.getByRole('button', { name: 'Delete 2' }).click();
-  await expect(dashboard.getByText('2 jobs deleted.')).toBeVisible();
-  await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': undefined, 'Bulk Delete Two': undefined });
+    await dashboard.getByLabel('Search applications').fill('Bulk Delete');
+    await dashboard.getByLabel('Select all shown jobs').check();
+    dashboard.once('dialog', (dialog) => { dialog.accept().catch((error) => console.error('Could not accept the dialog:', error)); });
+    await dashboard.getByRole('button', { name: 'Delete 2' }).click();
+    await expect(dashboard.getByText('2 jobs deleted.')).toBeVisible();
+    await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': undefined, 'Bulk Delete Two': undefined });
 
-  await dashboard.getByRole('button', { name: 'Undo' }).click();
-  await expect(dashboard.getByText('Brought back 2 jobs.')).toBeVisible();
-  await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': 'applied', 'Bulk Delete Two': 'applied' });
+    await dashboard.getByRole('button', { name: 'Undo' }).click();
+    await expect(dashboard.getByText('Brought back 2 jobs.')).toBeVisible();
+    await expect.poll(() => serverStatuses(server, token, companies)).toEqual({ 'Bulk Delete One': 'applied', 'Bulk Delete Two': 'applied' });
+  } finally {
+    await forgetCompanies(server, token, companies);
+  }
 });
 
 test('saved extension filters and sorting survive reload and select only matching applications', async ({ context, extensionId }) => {
