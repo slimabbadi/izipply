@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import type { Db } from './db';
 import { gmailAccount } from './db/schema';
 import { deleteMail } from './emails';
+import { sameConnection, type Connection } from './gmail-connection';
 import type { GmailClient } from './gmail-sync';
 import { GmailProblem, HistoryGone } from './gmail-sync';
 
@@ -177,6 +178,11 @@ export async function saveAccount(db: Db, email: string, refreshToken: string): 
     .insert(gmailAccount)
     .values({ id: 'me', ...values })
     .onConflictDoUpdate({ target: gmailAccount.id, set: values });
+}
+
+/** Records the inbox watch on the connection that asked for it, not one that replaced it meanwhile. */
+export async function saveWatch(db: Db, connection: Connection, expiresAt: Date): Promise<void> {
+  await db.update(gmailAccount).set({ watchExpiresAt: expiresAt }).where(sameConnection(connection));
 }
 
 export async function getAccount(db: Db) {

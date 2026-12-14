@@ -1,8 +1,9 @@
 import { desc, eq, isNull, lt } from 'drizzle-orm';
 import type { Db } from './db';
 import { gmailAccount, gmailMessages } from './db/schema';
-import { deleteMail, deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
+import { deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
 import { gmailMessage, readGmail } from './gmail';
+import { sameConnection, Superseded, whileConnected } from './gmail-connection';
 import type { Judge } from './judge';
 import { byWords, sortingSettings } from './judge';
 import { JOB_WORDS, mentionsJob } from './keywords';
@@ -46,7 +47,8 @@ const OVERLAP = 60 * 60 * 1000;
 const TEXT_CHARS = 4000;
 
 export interface SyncResult {
-  state: 'done' | 'not_connected' | 'paused' | 'problem';
+  /** superseded: disconnected or connected anew while the run was going. */
+  state: 'done' | 'not_connected' | 'paused' | 'problem' | 'superseded';
   listed: number;
   downloaded: number;
   filed: number;
@@ -75,8 +77,15 @@ export async function pruneExpired(db: Db, now = new Date()): Promise<void> {
 /**
  * One sync run: list what arrived since the last run, queue the new messages, download a few, and
  * file them. Gmail is only asked for messages not already in the cache.
+ *
+ * The Gmail client is made for the connection the run reads, and every step checks that it still
+ * stands, so a run can't carry one mailbox's mail or progress into another.
  */
-export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {}): Promise<SyncResult> {
+export async function syncGmail(
+  db: Db,
+  connect: (account: typeof gmailAccount.$inferSelect) => GmailClient,
+  options: Options = {},
+): Promise<SyncResult> {
   const now = options.now ?? new Date();
   const pause = options.pause ?? wait(250);
   const judge = options.judge ?? byWords;
@@ -87,19 +96,30 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
     return { ...result, state: 'not_connected' };
   }
   if (account.pausedUntil && account.pausedUntil > now) return { ...result, state: 'paused' };
-  const save = (values: Partial<typeof gmailAccount.$inferInsert>) =>
-    db.update(gmailAccount).set(values).where(eq(gmailAccount.id, account.id));
+  const connected = <T>(write: (tx: Db) => Promise<T>) => whileConnected(db, account, write);
+  const stillConnected = () => connected(async () => {});
+  /** Saves progress on this run's connection only. */
+  const save = async (values: Partial<typeof gmailAccount.$inferInsert>) => {
+    const saved = await db.update(gmailAccount).set(values).where(sameConnection(account)).returning({ id: gmailAccount.id });
+    return saved.length > 0;
+  };
+  const saveOrStop = async (values: Partial<typeof gmailAccount.$inferInsert>) => {
+    if (!(await save(values))) throw new Superseded();
+  };
 
   try {
+    const gmail = connect(account);
+    // Also for an empty page, so a run that lost its connection asks Gmail for no more.
     const queue = (ids: string[]) =>
-      ids.length
-        ? db
-            .insert(gmailMessages)
-            .values(ids.map((id) => ({ id, queuedAt: now })))
-            .onConflictDoNothing()
-            .returning({ id: gmailMessages.id })
-            .then((added) => (result.listed += added.length))
-        : null;
+      connected(async (tx) => {
+        if (!ids.length) return;
+        const added = await tx
+          .insert(gmailMessages)
+          .values(ids.map((id) => ({ id, queuedAt: now })))
+          .onConflictDoNothing()
+          .returning({ id: gmailMessages.id });
+        result.listed += added.length;
+      });
 
     let searchedFrom = account.searchedFrom;
     let caughtUp = false;
@@ -114,7 +134,7 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
           historyId = page.historyId;
           pageToken = page.nextPageToken;
         } while (pageToken);
-        await save({ historyId, listedUntil: now });
+        await saveOrStop({ historyId, listedUntil: now });
         caughtUp = true;
       } catch (error) {
         if (!(error instanceof HistoryGone)) throw error;
@@ -132,7 +152,7 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
         await queue(page.ids);
         pageToken = page.nextPageToken;
       } while (pageToken);
-      await save({ historyId, listedUntil: now, searchedFrom });
+      await saveOrStop({ historyId, listedUntil: now, searchedFrom });
     }
 
     // Once: search back a year, for job emails from before the first search went that far.
@@ -146,7 +166,7 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
         await queue(page.ids);
         pageToken = page.nextPageToken;
       } while (pageToken);
-      await save({ searchedFrom: yearAgo });
+      await saveOrStop({ searchedFrom: yearAgo });
     }
 
     const waiting = await db
@@ -159,19 +179,24 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
     const sorting = await sortingSettings(db);
     for (const [i, { id }] of waiting.entries()) {
       if (i) await pause();
+      await stillConnected();
       const parsed = gmailMessage.safeParse(await gmail.get(id));
+      // Before the judge sees it: disconnecting while it downloaded must keep it here.
+      await stillConnected();
       if (!parsed.success) {
         // Kept as read, so one odd or deleted message can't block the queue.
-        await db.update(gmailMessages).set({ fetchedAt: now }).where(eq(gmailMessages.id, id));
+        await connected((tx) => tx.update(gmailMessages).set({ fetchedAt: now }).where(eq(gmailMessages.id, id)));
         continue;
       }
       const email = readGmail(parsed.data);
       const cached = { from: email.from, subject: email.subject, text: email.text.slice(0, TEXT_CHARS) };
       // Filed first: if the run stops in between, the email is read again and filing it twice is harmless.
-      const outcome = await fileEmail(db, { ...email, ...cached }, judge, { discover: true, cached: true, sorting });
+      const outcome = await fileEmail(db, { ...email, ...cached }, judge, {
+        discover: true, cached: true, connection: account, sorting,
+      });
       // Other mail is remembered by id only, so it's never downloaded twice and never kept.
       const keep = outcome !== 'no_match' || mentionsJob(cached, sorting.wordRules);
-      await db
+      await connected((tx) => tx
         .update(gmailMessages)
         .set({
           ...(keep ? cached : {}),
@@ -179,25 +204,28 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
           fetchedAt: now,
           judgedAt: now,
         })
-        .where(eq(gmailMessages.id, id));
+        .where(eq(gmailMessages.id, id)));
       result.downloaded++;
       if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') result.filed++;
     }
-    await save({ lastRunAt: now, pausedUntil: null, problem: '' });
+    await saveOrStop({ lastRunAt: now, pausedUntil: null, problem: '' });
   } catch (error) {
-    const problem =
-      error instanceof GmailProblem ? error : new GmailProblem('Gmail could not be reached. Trying again soon.');
-    if (!(error instanceof GmailProblem)) console.error('Gmail sync failed', error);
-    await save({
-      lastRunAt: now,
-      pausedUntil: problem.pauseMs ? new Date(now.getTime() + problem.pauseMs) : null,
-      problem: problem.message,
-    });
-    result.state = 'problem';
+    if (error instanceof Superseded) {
+      result.state = 'superseded';
+    } else {
+      const problem =
+        error instanceof GmailProblem ? error : new GmailProblem('Gmail could not be reached. Trying again soon.');
+      if (!(error instanceof GmailProblem)) console.error('Gmail sync failed', error);
+      // A revoked token fails too: that problem isn't the new connection's to show.
+      const saved = await save({
+        lastRunAt: now,
+        pausedUntil: problem.pauseMs ? new Date(now.getTime() + problem.pauseMs) : null,
+        problem: problem.message,
+      });
+      result.state = saved ? 'problem' : 'superseded';
+    }
   }
 
-  // Disconnected while this run was reading: what it queued since then goes too.
-  if (!(await db.$count(gmailAccount))) await db.transaction(deleteMail);
   await pruneExpired(db, now);
   result.waiting = await waitingCount(db);
   return result;

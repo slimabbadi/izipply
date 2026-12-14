@@ -6,12 +6,10 @@
 import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
 import { PubSub } from '@google-cloud/pubsub';
-import { eq } from 'drizzle-orm';
 import { Client } from 'pg';
 import { db } from '../lib/db';
-import { gmailAccount } from '../lib/db/schema';
 import type { LiveGmailClient } from '../lib/gmail-account';
-import { getAccount, gmailClient, unseal } from '../lib/gmail-account';
+import { getAccount, gmailClient, saveWatch, unseal } from '../lib/gmail-account';
 import { discoverCached } from '../lib/emails';
 import { pruneExpired, syncGmail } from '../lib/gmail-sync';
 import { currentJudge } from '../lib/judge';
@@ -46,7 +44,7 @@ function gmailFor(account: Account): LiveGmailClient {
 async function keepWatching(account: Account, gmail: LiveGmailClient): Promise<void> {
   if (account.watchExpiresAt && account.watchExpiresAt.getTime() - Date.now() > 6 * DAY) return;
   const { expiresAt } = await gmail.watch(TOPIC);
-  await db.update(gmailAccount).set({ watchExpiresAt: expiresAt }).where(eq(gmailAccount.id, account.id));
+  await saveWatch(db, account, expiresAt);
   console.log(`Watching the inbox until ${expiresAt.toISOString()}`);
 }
 
@@ -64,7 +62,7 @@ async function checkOnce(reason: string): Promise<void> {
   });
   // Read each time, so a change in Settings applies to the next email.
   const judge = await currentJudge(db);
-  const result = await syncGmail(db, gmail, { judge });
+  const result = await syncGmail(db, gmailFor, { judge });
   // Emails downloaded before discovery existed: checked once each, a few per check.
   const past: Awaited<ReturnType<typeof discoverCached>> =
     result.state === 'done' ? await discoverCached(db, judge) : { checked: 0, found: 0, left: 0 };

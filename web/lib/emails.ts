@@ -7,6 +7,7 @@ import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
 import { emails, gmailMessages, jobs } from './db/schema';
 import { shortDate } from './dates';
+import { whileConnected, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
 import { addJob, isSent, setStatus, writeJobs } from './jobs';
 import { findMeaning, isNoise } from './keywords';
@@ -97,13 +98,25 @@ export async function deleteMail(db: Db): Promise<void> {
   await deleteUnfiledEmails(db);
 }
 
+/** Where an email being filed came from. Both keep mail from being stored after a disconnect. */
+interface Origin {
+  /** Read from the cache: stored only while it is still cached. */
+  cached?: boolean;
+  /** The connection of the sync run that downloaded it: stored only while that one stands. */
+  connection?: Connection;
+}
+
+/** Whether the downloaded mail is still here. Disconnecting removes it. */
+async function isCached(db: Db, id: string): Promise<boolean> {
+  return (await db.$count(gmailMessages, eq(gmailMessages.id, id))) > 0;
+}
+
 /**
- * Stores an email once, and says whether it did. One read from the cache is only stored while it
- * is still cached: disconnecting deletes the cache first, so a run that is already reading the
- * mail can't put an email back afterwards.
+ * Stores an email once, and says whether it did. Disconnecting deletes the cache first, so a run
+ * that is already reading the mail can't put an email back afterwards.
  */
-function storeEmail(db: Db, row: typeof emails.$inferInsert, cached: boolean): Promise<boolean> {
-  return db.transaction(async (tx) => {
+function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connection }: Origin): Promise<boolean> {
+  const store = async (tx: Db) => {
     if (cached) {
       const [message] = await tx.select({ id: gmailMessages.id }).from(gmailMessages)
         .where(eq(gmailMessages.id, row.id)).for('share');
@@ -111,7 +124,8 @@ function storeEmail(db: Db, row: typeof emails.$inferInsert, cached: boolean): P
     }
     const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
     return inserted.length > 0;
-  });
+  };
+  return connection ? whileConnected(db, connection, store) : db.transaction(store);
 }
 
 /** The stored excerpt stopped at the cap, so the rest of the message is only in Gmail. */
@@ -160,21 +174,20 @@ export async function fileEmail(
   db: Db,
   email: IncomingEmail,
   judge: Judge = byWords,
-  options: { discover?: boolean; sorting?: Sorting; cached?: boolean } = {},
+  options: { discover?: boolean; sorting?: Sorting } & Origin = {},
 ): Promise<Outcome> {
   const sorting = options.sorting ?? (await sortingSettings(db));
-  const { discover = false, cached = false } = options;
-  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, { discover, cached });
+  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, options);
 }
 
 async function fileAgainstCompanies(
   db: Db, email: IncomingEmail, companies: Company[], judge: Judge, sorting: Sorting,
-  { discover, cached }: { discover: boolean; cached: boolean },
+  { discover, ...origin }: { discover?: boolean } & Origin,
 ): Promise<Outcome> {
   // Automated noise is neither filed nor judged, so it costs no model call.
   if (isNoise(email, sorting.wordRules)) return 'no_match';
   const { found, isSender } = jobsMentioned(companies, email);
-  if (!found.length) return discover ? discoverApplication(db, email, sorting, cached) : 'no_match';
+  if (!found.length) return discover ? discoverApplication(db, email, sorting, origin) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
 
   const job = pickJob(found, email);
@@ -212,7 +225,7 @@ async function fileAgainstCompanies(
     jobId: job?.id ?? null,
     // A dismissed email is kept as ignored, so it isn't judged again each time a job changes.
     state: dismissed ? 'ignored' : settled ? 'accepted' : 'pending',
-  }, cached);
+  }, origin);
   if (!stored) return 'duplicate';
   return dismissed ? 'dismissed' : settled ? 'linked' : 'needs_review';
 }
@@ -224,7 +237,7 @@ async function fileAgainstCompanies(
  * It names no listed company, so it is never sent to a model: only word matching reads it, with the
  * owner's rules, whichever judge is chosen and even with word matching switched off for replies.
  */
-async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sorting, cached: boolean): Promise<Outcome> {
+async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sorting, origin: Origin): Promise<Outcome> {
   // Only clear signs of an application: a receipt, interview, offer or rejection.
   const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, sorting.wordRules);
   if (!meaning) return 'no_match';
@@ -242,7 +255,7 @@ async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sortin
     company,
     role: guessRole(email, company),
     state: 'found',
-  }, cached);
+  }, origin);
   return stored ? 'found' : 'duplicate';
 }
 
@@ -266,7 +279,8 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   const companies = unclaimed.length ? await loadCompanies(db) : [];
   let filed = 0;
   for (const { message: { receivedAt, ...message } } of unclaimed) {
-    if (!receivedAt) continue;
+    // Gone since it was read: a disconnect, so it must not reach the judge.
+    if (!receivedAt || !(await isCached(db, message.id))) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: false, cached: true });
     if (outcome === 'linked' || outcome === 'needs_review') filed++;
   }
@@ -353,7 +367,7 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   let found = 0;
   let checked = 0;
   for (const { message: { receivedAt, ...message } } of batch) {
-    if (!receivedAt) continue;
+    if (!receivedAt || !(await isCached(db, message.id))) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: true, cached: true });
     checked++;
     if (outcome === 'found') found++;
