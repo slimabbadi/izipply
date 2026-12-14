@@ -16,6 +16,7 @@ import { db } from '@/lib/db';
 import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
 import { connectedMailbox } from '@/lib/gmail-account';
 import { jobCard, listJobCards } from '@/lib/jobs';
+import { jobBasics } from '@/lib/job-basics';
 import { pendingProposals } from '@/lib/mcp/proposals';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
 import { TodaySchedule } from '@/components/today-schedule';
@@ -46,10 +47,15 @@ export default async function Today() {
   const choices = cards.map((j) => ({
     id: j.id, label: [j.company, j.title].filter(Boolean).join(', '), status: j.status,
     company: j.company, title: j.title, location: j.location, notes: j.notes,
+    basics: jobBasics({ ...j, lastReplyAt: j.receivedAt }, now),
   }));
 
   // What arrived, as the owner names it: the job a reply is for, else the subject. Mail bodies stay out.
   const jobById = new Map(jobs.map((j) => [j.id, j]));
+  // The panel's own row already says when the reply arrived, so its base line keeps the applied date.
+  const basicsFor = (j: (typeof jobs)[number]) => jobBasics({
+    company: j.company, title: j.title, status: j.status, appliedAt: j.appliedAt,
+  }, now);
   const news = {
     replies: emails.map((e) => {
       const job = e.jobId ? jobById.get(e.jobId) : undefined;
@@ -58,11 +64,13 @@ export default async function Today() {
       return {
         id: e.id, kind: e.kind, when: ago(e.receivedAt),
         label: [company, role].filter(Boolean).join(', ') || e.subject || 'No subject',
+        basics: job ? basicsFor(job) : company || role ? jobBasics({ company, title: role }) : null,
       };
     }),
     found: found.map((f) => ({
       key: f.key, ids: f.ids, status: f.status, when: ago(f.last),
-      label: [f.company, f.role].filter(Boolean).join(', ') || f.subject || 'No subject',
+      subject: f.subject || 'Found in your email',
+      basics: jobBasics({ company: f.company, title: f.role, status: f.status }),
     })),
   };
 
@@ -172,7 +180,16 @@ export default async function Today() {
         )}
 
         {proposals.length > 0 && (
-          <McpProposals proposals={proposals.map(({ createdAt, ...p }) => ({ ...p, when: ago(createdAt) }))} />
+          <McpProposals
+            proposals={proposals.map(({ createdAt, ...p }) => ({
+              ...p,
+              when: ago(createdAt),
+              basics: jobBasics({
+                company: p.company, title: p.title, status: p.status, appliedAt: p.appliedAt,
+                lastReplyAt: p.jobId ? jobById.get(p.jobId)?.latestEmail : null,
+              }, now),
+            }))}
+          />
         )}
 
         {found.length > 0 && (
