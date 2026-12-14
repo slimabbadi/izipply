@@ -1,3 +1,5 @@
+import { formatCalendarDay } from '@shared/calendar-day';
+
 export { calendarDay } from '@shared/calendar-day';
 
 const DAY = 86_400_000;
@@ -100,3 +102,28 @@ export const longDate = (d: Date) =>
 
 export const clockTime = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(d);
+
+/** Relative age in words for a job fact: "today", "3 days ago", "4 weeks ago". */
+function elapsedWords(days: number): string {
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  const weeks = Math.floor(days / 7);
+  return `${weeks} ${weeks === 1 ? 'week' : 'weeks'} ago`;
+}
+
+/**
+ * When the owner applied, as the absolute day in the owner's time zone plus how long ago:
+ * "Applied 12 Nov · 4 weeks ago". The day comes from `dayOf`/`formatCalendarDay`, so an
+ * application just after midnight in Europe/Berlin shows the Berlin day, not the UTC one.
+ */
+export function appliedLabel(at: Date, now = new Date()): string {
+  const day = dayOf(at);
+  const date = day.slice(0, 4) === yearOf(now)
+    ? formatCalendarDay(day, { day: 'numeric', month: 'short' })
+    : formatCalendarDay(day, { day: 'numeric', month: 'short', year: 'numeric' });
+  return `Applied ${date} · ${elapsedWords(daysSince(at, now))}`;
+}
+
+/** How long since the last reply reached the job, for its update entries. */
+export const replyLabel = (at: Date, now = new Date()) => `Last reply ${elapsedWords(daysSince(at, now))}`;

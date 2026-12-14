@@ -14,7 +14,7 @@ const email = {
   subject: 'Your application',
   excerpt: 'Thank you for your application.',
   kind: 'received' as const,
-  jobId: null,
+  jobId: null as string | null,
   unsure: false,
   reason: '',
   contradicts: null,
@@ -25,7 +25,12 @@ const email = {
   partial: false,
 };
 
-const pick = { selected: false, choice: { jobId: '', status: '' as const }, onPick: vi.fn(), onChoice: vi.fn() };
+type Props = Parameters<typeof ReviewEmail>[0];
+type Job = Props['jobs'][number];
+type Choice = Props['pick']['choice'];
+const onPick = vi.fn<(range: boolean) => void>();
+const onChoice = vi.fn<(choice: Choice) => void>();
+const pick: Props['pick'] = { selected: false, choice: { jobId: '', status: '' }, onPick, onChoice };
 
 /** jsdom has neither: the card measures an element it is told about and listens for a webfont. */
 class StubObserver {
@@ -33,12 +38,13 @@ class StubObserver {
   disconnect() {}
 }
 const fonts = new EventTarget();
-const open = (overrides: Partial<typeof email> = {}, mailbox = '') => {
+const open = (overrides: Partial<typeof email> = {}, mailbox = '', jobs: Job[] = [], choice: Choice = { jobId: '', status: '' }) => {
   Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
   vi.stubGlobal('ResizeObserver', StubObserver);
-  pick.onPick.mockReset();
+  onPick.mockReset();
+  pick.choice = choice;
   const view = mount(createElement(ReviewEmail, {
-    email: { ...email, ...overrides }, jobs: [], query: '', mailbox, pick,
+    email: { ...email, ...overrides }, jobs, query: '', mailbox, pick,
   }));
   return view;
 };
@@ -75,7 +81,7 @@ describe('review email excerpt', () => {
     expect(container.querySelector('blockquote')!.hasAttribute('data-open')).toBe(true);
 
     // Reading it is not picking it.
-    expect(pick.onPick).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
     await click(toggle!);
     expect(toggle!.textContent).toBe('Show more');
     expect(container.querySelector('blockquote')!.hasAttribute('data-open')).toBe(false);
@@ -100,5 +106,38 @@ describe('review email excerpt', () => {
       .toBe('https://mail.google.com/mail/#all/mail-1');
     expect(container.querySelector('.reply-excerpt .hint')).toBeNull();
     await unmount();
+  });
+});
+
+describe('review email job basics', () => {
+  const jobs: Job[] = [{
+    id: 'job-1', label: 'Acme, Engineer', status: 'applied',
+    basics: {
+      company: 'Acme', title: 'Engineer', status: 'applied',
+      applied: 'Applied 12 Nov · 4 weeks ago', reply: 'Last reply 13 days ago',
+    },
+  }];
+
+  it('shows the linked job’s status and applied date next to its reply', async () => {
+    const { container, unmount } = await open({ jobId: 'job-1' }, '', jobs, { jobId: 'job-1', status: '' });
+    const basics = container.querySelector('[data-job-basics]')!;
+    expect(basics.textContent).toContain('Acme, Engineer');
+    expect(basics.querySelector('.status')!.textContent).toBe('Applied');
+    expect(basics.textContent).toContain('Applied 12 Nov · 4 weeks ago');
+    expect(basics.textContent).toContain('Last reply 13 days ago');
+    await unmount();
+  });
+
+  it('shows no applied date for an unlinked email, and only the known name if it has one', async () => {
+    const unnamed = await open();
+    expect(unnamed.container.querySelector('[data-job-basics]')).toBeNull();
+    await unnamed.unmount();
+
+    const known = await open({ company: 'Acme', title: 'Engineer' });
+    const nameOnly = known.container.querySelector('[data-job-basics]')!;
+    expect(nameOnly.textContent).toBe('Acme, Engineer');
+    expect(nameOnly.querySelector('.status')).toBeNull();
+    expect(nameOnly.textContent).not.toContain('Applied');
+    await known.unmount();
   });
 });

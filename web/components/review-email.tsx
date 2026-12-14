@@ -5,8 +5,10 @@ import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { Highlight } from '@shared-ui/ListControls';
 import { PickBox } from '@/components/bulk';
+import { JobBasics } from '@/components/job-basics';
 import { duringListMutation } from '@/components/use-list-view';
 import { READS_AS } from '@/lib/email-kinds';
+import type { JobBasicsData } from '@/lib/job-basics';
 import { gmailMessageUrl } from '@/lib/gmail-link';
 import { acceptEmailAction, ignoreEmailAction } from '@/lib/actions';
 import type { EmailKind } from '@/lib/db/schema';
@@ -36,7 +38,7 @@ interface Props {
     /** The stored excerpt stopped at the cap, so the rest is only in Gmail. */
     partial: boolean;
   };
-  jobs: { id: string; label: string; status: Status }[];
+  jobs: { id: string; label: string; status: Status; basics: JobBasicsData }[];
   query: string;
   /** The connected Gmail address, so the link opens that mailbox. Empty when none is connected. */
   mailbox: string;
@@ -104,6 +106,11 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
         </div>
         <span className="when">{email.when}</span>
       </header>
+      {job ? (
+        <JobBasics {...job.basics} />
+      ) : (email.company || email.title) ? (
+        <JobBasics company={email.company} title={email.title} />
+      ) : null}
       <p className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></p>
       <p className="from">{email.from}</p>
       {email.contradicts && (
