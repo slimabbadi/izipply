@@ -13,12 +13,64 @@ permissions:
 
 concurrency:
   group: security-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect security-relevant changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      codeql: ${{ steps.filter.outputs.codeql }}
+      dependencies: ${{ steps.filter.outputs.dependencies }}
+      containers: ${{ steps.filter.outputs.containers }}
+    steps:
+      - name: Classify changed files
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "codeql=true" >> "$GITHUB_OUTPUT"
+            echo "dependencies=true" >> "$GITHUB_OUTPUT"
+            echo "containers=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename'); then
+            echo "codeql=true" >> "$GITHUB_OUTPUT"
+            echo "dependencies=true" >> "$GITHUB_OUTPUT"
+            echo "containers=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          codeql=false
+          dependencies=false
+          containers=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$) ]]; then
+              codeql=true
+            fi
+            if [[ "$f" =~ ^(pnpm-lock\.yaml|\.github/workflows/security\.yml)$ ]]; then
+              dependencies=true
+            fi
+            if [[ "$f" =~ ^(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmfile\.cjs|src/lib/|src/ui/|web/|worker-runtime/|\.github/workflows/security\.yml$) ]]; then
+              containers=true
+            fi
+          done <<< "$files"
+          echo "codeql=$codeql" >> "$GITHUB_OUTPUT"
+          echo "dependencies=$dependencies" >> "$GITHUB_OUTPUT"
+          echo "containers=$containers" >> "$GITHUB_OUTPUT"
+
   codeql:
     name: CodeQL
+    needs: changes
+    if: needs.changes.outputs.codeql == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -41,6 +93,8 @@ jobs:
 
   dependencies:
     name: Dependency vulnerabilities
+    needs: changes
+    if: needs.changes.outputs.dependencies == 'true'
     permissions:
       contents: read
       actions: read
@@ -59,6 +113,7 @@ jobs:
   secrets:
     name: Secret history
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -84,7 +139,10 @@ jobs:
 
   containers:
     name: Container (${{ matrix.target }})
+    needs: changes
+    if: needs.changes.outputs.containers == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
@@ -96,11 +154,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build the production image
-        env:
-          TARGET: ${{ matrix.target }}
-          IMAGE: jobfill-security:${{ github.sha }}-${{ matrix.target }}
-        run: docker build --target "$TARGET" --tag "$IMAGE" .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          load: true
+          tags: jobfill-security:${{ github.sha }}-${{ matrix.target }}
+          no-cache: ${{ github.event_name != 'pull_request' }}
+          cache-from: type=gha,scope=security-${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=security-${{ matrix.target }}
       - name: Scan fixed critical vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
