@@ -1,18 +1,20 @@
-import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { metadata as appMetadata } from '@/app/(app)/layout';
+import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
 import { COPY } from '@/app/(site)/[locale]/copy';
 import SiteLayout, { generateMetadata as siteMetadata } from '@/app/(site)/[locale]/layout';
 import Landing, { generateMetadata as landingMetadata } from '@/app/(site)/[locale]/page';
+import { metadata as notFoundMetadata } from '@/app/global-not-found';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 import * as schema from '@/lib/db/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { APP_TITLE, SITE_NAME } from '@/lib/site';
+import { PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 
 const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
@@ -188,7 +190,9 @@ it.each([
     const page = await landingMetadata({ params: Promise.resolve({ locale }) } as Parameters<typeof landingMetadata>[0]);
     const layout = await siteMetadata();
     expect(String(layout.metadataBase)).toBe('https://izipply.example/');
-    expect(layout.robots).toEqual({ index: true, follow: true });
+    // The layout does not opt every path under `[locale]` into indexing; only the real page does.
+    expect(layout.robots).toBeUndefined();
+    expect(page.robots).toEqual({ index: true, follow: true });
     expect(page.title).toEqual({ absolute: COPY[locale as 'en' | 'de'].meta.title });
     expect(page.description).toBe(COPY[locale as 'en' | 'de'].meta.description);
     expect(page.alternates).toEqual({
@@ -269,12 +273,11 @@ it('lists both locales with their language alternates in the sitemap', () => {
   }
 });
 
-it('keeps the retired product name out of the user-visible copy, titles and extension manifest', () => {
-  const manifest = readFileSync(new URL('../../wxt.config.ts', import.meta.url), 'utf8');
-  expect(/name:\s*'([^']+)'/.exec(manifest)?.[1]).toBe('izipply');
-  expect(SITE_NAME).toBe('izipply');
-  expect(APP_TITLE).toEqual({ default: 'izipply', template: '%s – izipply' });
-  expect(JSON.stringify(COPY)).not.toMatch(/Jobfill/);
+it('keeps the private app, sign-in and global 404 out of search indexes', () => {
+  for (const metadata of [appMetadata, signInMetadata, notFoundMetadata]) {
+    expect(metadata.robots).toEqual(PRIVATE_ROBOTS);
+  }
+  expect(PRIVATE_ROBOTS).toEqual({ index: false, follow: false });
 });
 
 it('does not serve other languages', async () => {

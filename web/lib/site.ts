@@ -19,3 +19,6 @@ export const SITE_NAME = 'izipply';
 
 /** The title every non-landing page inherits: `%s – izipply`. */
 export const APP_TITLE = { default: SITE_NAME, template: `%s – ${SITE_NAME}` } as const;
+
+/** The private app, its sign-in page and the global 404 stay out of search indexes. */
+export const PRIVATE_ROBOTS = { index: false, follow: false } as const;

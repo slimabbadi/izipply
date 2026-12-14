@@ -53,6 +53,41 @@ test('the public site is localized and indexable in both languages', async ({ pa
   expect(urls).toContain('hreflang="de"');
 });
 
+test('omits absolute URLs instead of guessing when SITE_URL is unset', async ({ page, request }) => {
+  const noSiteUrl = process.env.E2E_SERVER_NO_SITE_URL!;
+
+  for (const locale of ['en', 'de'] as const) {
+    const response = await page.goto(`${noSiteUrl}/${locale}`);
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+
+    const html = await page.content();
+    expect(html).not.toContain('localhost');
+    expect(html).not.toContain('og:image');
+    expect(html).not.toContain('twitter:image');
+    expect(html).not.toContain('og:url');
+    expect(await page.locator('link[rel="canonical"]').count()).toBe(0);
+  }
+
+  const robots = await request.get(`${noSiteUrl}/robots.txt`);
+  expect(robots.status()).toBe(200);
+  expect(await robots.text()).not.toContain('Sitemap:');
+
+  const sitemap = await request.get(`${noSiteUrl}/sitemap.xml`);
+  expect(sitemap.status()).toBe(200);
+  expect(await sitemap.text()).not.toContain('<loc>');
+});
+
+test('the private app and the global 404 stay noindex, nofollow', async ({ page }) => {
+  for (const [path, status] of [['/settings', 200], ['/this/does/not/exist', 404]] as const) {
+    const response = await page.goto(`${server}${path}`);
+    expect(response?.status(), path).toBe(status);
+    const html = await page.content();
+    expect(html, path).toContain('name="robots" content="noindex, nofollow"');
+    expect(html, path).not.toContain('content="index, follow"');
+  }
+});
+
 test('the social image, icon and crawler files are reachable without signing in', async ({ request }) => {
   for (const path of ['/icon.png', '/apple-icon.png', '/robots.txt', '/sitemap.xml']) {
     const response = await request.get(`${server}${path}`);

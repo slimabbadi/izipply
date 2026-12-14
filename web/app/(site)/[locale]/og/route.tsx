@@ -1,9 +1,8 @@
 import { ImageResponse } from 'next/og';
-import { COPY, isLocale } from './copy';
+import { notFound } from 'next/navigation';
+import { COPY, isLocale } from '../copy';
 
-export const alt = 'izipply – job application autofill and tracking';
-export const size = { width: 1200, height: 630 };
-export const contentType = 'image/png';
+const SIZE = { width: 1200, height: 630 };
 
 // DESIGN.md: canvas graphite, raised graphite, text, muted text and Signal Blue, nothing decorative.
 const GROUND = '#0d0e10';
@@ -24,9 +23,15 @@ function Mark() {
   );
 }
 
-export default async function Image({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const copy = isLocale(locale) ? COPY[locale] : COPY.en;
+/**
+ * The social image as a route handler rather than the `opengraph-image` file convention: the page
+ * includes it only when SITE_URL gives it an absolute address, and the convention would otherwise
+ * emit a guessed localhost URL whenever SITE_URL is unset.
+ */
+export async function GET(_request: Request, ctx: RouteContext<'/[locale]/og'>) {
+  const { locale } = await ctx.params;
+  if (!isLocale(locale)) notFound();
+  const copy = COPY[locale];
 
   return new ImageResponse(
     (
@@ -66,6 +71,6 @@ export default async function Image({ params }: { params: Promise<{ locale: stri
         </div>
       </div>
     ),
-    size,
+    SIZE,
   );
 }

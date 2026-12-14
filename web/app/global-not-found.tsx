@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { NotFoundCard } from '@/components/not-found-card';
+import { PRIVATE_ROBOTS } from '@/lib/site';
 import { RootDocument } from './root-document';
 
-export const metadata: Metadata = { title: 'Page not found – izipply', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'Page not found – izipply', robots: PRIVATE_ROBOTS };
 
 /**
  * Multiple root layouts mean there is no single layout to wrap an unmatched URL. This file is a

@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { APP_TITLE } from '@/lib/site';
+import { APP_TITLE, PRIVATE_ROBOTS } from '@/lib/site';
 import { RootDocument } from '../root-document';
 
 // The private app, its sign-in page and the API are not for search engines.
 export const metadata: Metadata = {
   title: APP_TITLE,
   description: 'Your job applications and the replies to them.',
-  robots: { index: false, follow: false },
+  robots: PRIVATE_ROBOTS,
 };
 export const viewport: Viewport = { themeColor: '#08090a', colorScheme: 'dark' };
 
