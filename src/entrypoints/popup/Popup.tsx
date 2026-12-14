@@ -1,6 +1,6 @@
 import { launch } from '@/lib/tasks';
 import { sendToTab } from '@/lib/messaging';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { browser } from 'wxt/browser';
 import type { Application, FillReport, FormInfo, Message, PageInfo, Status } from '@/lib/types';
@@ -8,6 +8,7 @@ import { STATUSES, STATUS_LABEL } from '@/lib/types';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { useStore } from '@/ui/useStore';
 import { Lockup } from '@/ui/brand';
+import { LazyBoundary } from '@/ui/LazyBoundary';
 import { statusColor } from '@/ui/status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
@@ -297,15 +298,18 @@ export function Popup() {
                   )}
                 </li>
                 {hasPosting && resumeText ? (
-                  <Suspense fallback={
-                    <li>
-                      <span className="dot todo" aria-hidden="true" />
-                      <span className="popup-ready-label">{RESUME_FIT}</span>
-                      <span className="popup-ready-value">Scoring…</span>
-                    </li>
-                  }>
+                  <LazyBoundary
+                    errorAs="li"
+                    fallback={
+                      <li>
+                        <span className="dot todo" aria-hidden="true" />
+                        <span className="popup-ready-label">{RESUME_FIT}</span>
+                        <span className="popup-ready-value">Scoring…</span>
+                      </li>
+                    }
+                  >
                     <PopupFit resumeText={resumeText} title={title} postingText={postingText} requirements={requirements} tasks={tasks} />
-                  </Suspense>
+                  </LazyBoundary>
                 ) : hasPosting && (
                   <li>
                     <span className="dot todo" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { launch } from '@/lib/tasks';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { Application, CompanyMeta, Status } from '@/lib/types';
@@ -14,6 +14,7 @@ import { statusColor } from '@/ui/status';
 import { OPEN_IN_IZIPPLY, RESUME_FIT } from '@/lib/vocab';
 import { serverJobLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
+import { LazyBoundary } from '@/ui/LazyBoundary';
 import { CompanyCard, ItemList } from './JobDetails';
 
 const AtsFitView = lazy(() => import('./AtsFitView').then((module) => ({ default: module.AtsFitView })));
@@ -403,10 +404,13 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
 
             <div {...tabPanel('fit')}>
               {tab === 'fit' && (
-                <Suspense fallback={<div className="empty" role="status" aria-busy="true"><p className="muted">Loading resume fit…</p></div>}>
+                <LazyBoundary
+                  onClose={onClose}
+                  fallback={<div className="empty" role="status" aria-busy="true"><p className="muted">Loading resume fit…</p></div>}
+                >
                   <AtsFitView resumeText={resumeText} title={draft.title} postingText={draft.postingText}
                     requirements={draft.requirements} tasks={draft.tasks} onAddRequirements={() => setTab('requirements')} />
-                </Suspense>
+                </LazyBoundary>
               )}
             </div>
 

@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react';
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { lazy, useEffect, useMemo, useState } from 'react';
 import type { Application } from '@/lib/types';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { isUnreachable, serverJobLink, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import { DEFAULT_JOB_SORT, sortItems } from '@/lib/list-view';
 import { NAV_JOBS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, stageLabel } from '@/lib/vocab';
+import { LazyBoundary } from '@/ui/LazyBoundary';
 import { statusColor } from '@/ui/status';
 import type { StoreData } from '@/ui/useStore';
 
@@ -72,12 +73,24 @@ function BoardLoading() {
   );
 }
 
-function DrawerLoading() {
+export function DrawerLoading({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
-    <div className="scrim">
+    <div className="scrim" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="drawer" role="dialog" aria-modal="true" aria-label="Loading job" aria-busy="true">
         <div className="drawer-head">
           <h2>Loading…</h2>
+          <div className="drawer-head-actions">
+            <button className="btn quiet" type="button" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
         <div className="drawer-body">
           <p className="muted small" role="status">Loading job details…</p>
@@ -141,16 +154,21 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
               Couldn’t reach your server, so this is the copy saved in this browser.
             </p>
           )}
-          <Suspense fallback={<BoardLoading />}>
+          <LazyBoundary fallback={<BoardLoading />}>
             <LocalBoard data={data} onOpen={setOpenId} />
-          </Suspense>
+          </LazyBoundary>
         </>
       )}
 
       {(openId === 'new' || open) && (
-        <Suspense fallback={<DrawerLoading />}>
+        <LazyBoundary
+          key={openId}
+          drawer
+          onClose={() => setOpenId(null)}
+          fallback={<DrawerLoading onClose={() => setOpenId(null)} />}
+        >
           <AppDrawer key={openId} app={open ?? null} resumeText={data.resumeText} sync={sync} onClose={() => setOpenId(null)} />
-        </Suspense>
+        </LazyBoundary>
       )}
     </>
   );

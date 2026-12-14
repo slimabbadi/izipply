@@ -1,7 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { sendToExtension } from '@/lib/messaging';
 import { Lockup } from '@/ui/brand';
 import { Icon } from '@/ui/icons';
+import { LazyBoundary } from '@/ui/LazyBoundary';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
@@ -11,12 +12,12 @@ import { NAV_ANSWERS, NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TOOLS } from '@/l
 import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
-import { AnswersPage } from './AnswersPage';
-import { ToolsPage } from './ToolsPage';
 import { Welcome } from './Welcome';
 import { useBackupExport } from './useBackupExport';
 
 const ProfilePage = lazy(() => import('./ProfilePage').then((module) => ({ default: module.ProfilePage })));
+const AnswersPage = lazy(() => import('./AnswersPage').then((module) => ({ default: module.AnswersPage })));
+const ToolsPage = lazy(() => import('./ToolsPage').then((module) => ({ default: module.ToolsPage })));
 const SettingsPage = lazy(() => import('./SettingsPage').then((module) => ({ default: module.SettingsPage })));
 
 const PAGES = [
@@ -145,16 +146,24 @@ export function App() {
         )}
         {page === 'applications' && <Applications data={data} sync={sync} />}
         {page === 'profile' && (
-          <Suspense fallback={<PageLoading title={NAV_PROFILE} />}>
+          <LazyBoundary key="profile" fallback={<PageLoading title={NAV_PROFILE} />}>
             <ProfilePage data={data} />
-          </Suspense>
+          </LazyBoundary>
         )}
-        {page === 'answers' && <AnswersPage answers={data.answers} />}
-        {page === 'tools' && <ToolsPage />}
+        {page === 'answers' && (
+          <LazyBoundary key="answers" fallback={<PageLoading title={NAV_ANSWERS} />}>
+            <AnswersPage answers={data.answers} />
+          </LazyBoundary>
+        )}
+        {page === 'tools' && (
+          <LazyBoundary key="tools" fallback={<PageLoading title={NAV_TOOLS} />}>
+            <ToolsPage />
+          </LazyBoundary>
+        )}
         {page === 'settings' && (
-          <Suspense fallback={<PageLoading title={NAV_SETTINGS} />}>
+          <LazyBoundary key="settings" fallback={<PageLoading title={NAV_SETTINGS} />}>
             <SettingsPage data={data} />
-          </Suspense>
+          </LazyBoundary>
         )}
       </main>
     </div>

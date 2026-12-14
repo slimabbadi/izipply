@@ -47,7 +47,7 @@ import type { ApplicationEdit } from '../src/lib/store';
 import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
-import { Applications } from '../src/entrypoints/dashboard/Applications';
+import { Applications, DrawerLoading } from '../src/entrypoints/dashboard/Applications';
 import { STAGES } from '../src/lib/stages';
 import { OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
@@ -271,6 +271,24 @@ describe('drawer', () => {
     await save();
     expect(selected()).toBe('Overview');
     expect(stored().updatedAt).toBe(1);
+  });
+});
+
+describe('drawer loading scrim', () => {
+  it('offers Close and dismisses on Escape or a scrim click', async () => {
+    const close = vi.fn();
+    await render(createElement(DrawerLoading, { onClose: close }));
+    expect(container.querySelector('[role="dialog"][aria-label="Loading job"]')).not.toBeNull();
+    await click('Close');
+    expect(close).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(close).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      container.querySelector('.scrim')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(close).toHaveBeenCalledTimes(3);
   });
 });
 

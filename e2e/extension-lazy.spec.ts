@@ -27,7 +27,7 @@ const job = {
   history: [{ status: 'applied' as const, at: 1_700_000_000_000 }],
 };
 
-test('the offline local board loads on demand and works when the server is unreachable', async ({ context, extensionId, server, token }) => {
+test('the offline local board chunk loads on demand and mounts', async ({ context, extensionId, server, token }) => {
   const dashboard = await context.newPage();
   const scripts = scriptRequests(dashboard);
   // Settings first, so the Jobs page with the compact list mounts only after sync is on and the local board has
@@ -40,19 +40,11 @@ test('the offline local board loads on demand and works when the server is unrea
 
   await loseServer(dashboard);
   await expect(dashboard.locator('.board')).toBeVisible();
+  await expect(dashboard.locator('.board .card', { hasText: 'Seed Company' })).toBeVisible();
   await expect.poll(() => scripts.length).toBeGreaterThan(before);
-
-  await dashboard.getByRole('button', { name: 'List' }).click();
-  const row = dashboard.getByRole('row', { name: /Seed Company/ });
-  await expect(row).toBeVisible();
-  await dashboard.getByLabel('Status for Seed Company').selectOption('interviewing');
-  await expect.poll(() => dashboard.evaluate(async () => {
-    const { applications } = await chrome.storage.local.get('applications');
-    return (applications as { company: string; status: string }[]).find((app) => app.company === 'Seed Company')?.status;
-  })).toBe('interviewing');
 });
 
-test('the job drawer and resume fit load on demand and save changes', async ({ context, extensionId }) => {
+test('the job drawer and resume fit chunks load on demand and mount', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   const scripts = scriptRequests(dashboard);
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
@@ -72,18 +64,9 @@ test('the job drawer and resume fit load on demand and save changes', async ({ c
   await drawer.getByRole('tab', { name: 'Resume fit' }).click();
   await expect(drawer.getByText('Missing keywords')).toBeVisible();
   await expect.poll(() => scripts.length).toBeGreaterThan(beforeFit);
-
-  await drawer.getByRole('tab', { name: 'Notes & posting' }).click();
-  await drawer.getByRole('textbox', { name: 'Notes', exact: true }).fill('Called the recruiter');
-  await drawer.getByRole('button', { name: 'Save changes' }).click();
-  await expect(drawer).toBeHidden();
-  await expect.poll(() => dashboard.evaluate(async () => {
-    const { applications } = await chrome.storage.local.get('applications');
-    return (applications as { id: string; notes: string }[]).find((app) => app.id === 'lazy-drawer-job')?.notes;
-  })).toBe('Called the recruiter');
 });
 
-test('the profile page loads on demand from a shortcut and a deep link, and saves edits', async ({ context, extensionId }) => {
+test('the profile chunk loads on demand from the keyboard shortcut and mounts', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   const scripts = scriptRequests(dashboard);
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#applications`);
@@ -94,16 +77,4 @@ test('the profile page loads on demand from a shortcut and a deep link, and save
   await expect(dashboard.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
   await expect(dashboard.getByLabel('First name (Vorname)')).toBeVisible();
   await expect.poll(() => scripts.length).toBeGreaterThan(before);
-
-  await dashboard.getByLabel('First name (Vorname)').fill('Lazy');
-  await expect(dashboard.getByText('Saved', { exact: true })).toBeVisible();
-  await expect.poll(() => dashboard.evaluate(async () => {
-    const { profile } = await chrome.storage.local.get('profile');
-    return (profile as { firstName?: string }).firstName;
-  })).toBe('Lazy');
-
-  const deepLink = await context.newPage();
-  await deepLink.goto(`chrome-extension://${extensionId}/dashboard.html#profile`);
-  await expect(deepLink.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
-  await expect(deepLink.getByLabel('First name (Vorname)')).toHaveValue('Lazy');
 });

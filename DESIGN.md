@@ -392,6 +392,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ListControls`, `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
 | `AccentPicker` | [src/ui/AccentPicker.tsx](src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
 | `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup header and dashboard sidebar: a dot and a word for the sync state. |
+| `LazyBoundary` | [src/ui/LazyBoundary.tsx](src/ui/LazyBoundary.tsx) | Error boundary and Suspense for lazy extension views: an update notice with Reload, plus Close in drawer contexts. |
 | `Fold`, `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |

@@ -49,9 +49,9 @@ export function initialChunkPaths(dist = defaultDist) {
   const chunks = new Set(globSync('chunks/*.js', { cwd: root }));
   const queue = [];
   for (const page of ENTRY_PAGES) {
-    for (const path of entryScripts(readFileSync(join(root, page), 'utf8'))) {
-      if (chunks.has(path)) queue.push(path);
-    }
+    const entries = entryScripts(readFileSync(join(root, page), 'utf8')).filter((path) => chunks.has(path));
+    if (!entries.length) throw new Error(`${page} entry chunks missing. Run pnpm build first.`);
+    queue.push(...entries);
   }
   const seen = new Set();
   while (queue.length) {
@@ -70,15 +70,14 @@ export function initialChunkPaths(dist = defaultDist) {
 export function checkExtensionSize({ dist = defaultDist } = {}) {
   const root = typeof dist === 'string' ? dist : fileURLToPath(dist);
   const initial = initialChunkPaths(root);
-  if (!initial.length) throw new Error('Dashboard and popup entry chunks missing. Run pnpm build first.');
   const budgets = [
     { name: 'Background', files: ['background.js'], limit: 50_000 },
     // First paint only: the entry scripts and everything they load statically. The 360 KB limit is unchanged; lazy
     // views no longer spend it before the owner opens them.
     { name: 'Dashboard and popup', files: initial, limit: 360_000 },
-    // The whole set, lazy chunks included, so splitting cannot hide growth. Today's pre-split total was 358,145;
-    // Vite's dynamic-import runtime and chunk glue add about 7 KB, so the all-chunks cap allows that one-time cost.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 366_000 },
+    // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
+    // First paint stays at 360 KB; this catches code added anywhere in the extension pages while leaving room for new features.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 420_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 72_000 },

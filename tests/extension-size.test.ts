@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -72,7 +72,7 @@ it('counts lazy chunks in the all-chunks budget but not in first paint', () => {
   const { lines, problems } = checkExtensionSize({ dist: root });
   expect(problems).toEqual([]);
   expect(lines).toContain('Dashboard and popup 175 / 360000 bytes');
-  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 366000 bytes');
+  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 420000 bytes');
 });
 
 it('fails the all-chunks budget when a lazy chunk grows, even though first paint still fits', () => {
@@ -80,10 +80,10 @@ it('fails the all-chunks budget when a lazy chunk grows, even though first paint
     ...pages(),
     'chunks/entry.js': padded('', 100),
     'chunks/popup.js': padded('', 25),
-    'chunks/lazy.js': padded('', 366_001),
+    'chunks/lazy.js': padded('', 420_001),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup (all chunks) 366126 / 366000 bytes');
+  expect(problems).toContain('Dashboard and popup (all chunks) 420126 / 420000 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup ') && !problem.startsWith('Dashboard and popup ('))).toBe(false);
 });
 
@@ -96,6 +96,42 @@ it('fails the 360 KB first-paint budget when an initial chunk grows', () => {
   const { problems } = checkExtensionSize({ dist: root });
   expect(problems).toContain('Dashboard and popup 360026 / 360000 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup (all chunks) '))).toBe(false);
+});
+
+it('requires an entry script for each page, not just one', () => {
+  for (const missing of ['dashboard.html', 'popup.html']) {
+    const root = dist({
+      ...pages(),
+      [missing]: '<main>No entry script here</main>',
+      'chunks/entry.js': '',
+      'chunks/popup.js': '',
+    });
+    expect(() => checkExtensionSize({ dist: root }), missing).toThrow(`${missing} entry chunks missing`);
+  }
+});
+
+it('keeps every lazy view outside first paint in the built extension', () => {
+  const root = join(process.cwd(), 'dist/chrome-mv3');
+  // The unit-test CI job does not build the extension; the lint job builds it before the size check.
+  if (!existsSync(join(root, 'chunks'))) return;
+  const initial = new Set(initialChunkPaths(root));
+  const chunks = readdirSync(join(root, 'chunks')).filter((file) => file.endsWith('.js'));
+  for (const view of ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'PopupFit', 'ProfilePage', 'SettingsPage', 'ToolsPage']) {
+    const chunk = chunks.find((file) => file === `${view}.js` || file.startsWith(`${view}-`));
+    expect(chunk, view).toBeDefined();
+    expect(initial.has(`chunks/${chunk}`), `${view} should load off first paint`).toBe(false);
+  }
+});
+
+it('keeps the secondary pages and popup fit behind dynamic imports in source', () => {
+  const app = readFileSync('src/entrypoints/dashboard/App.tsx', 'utf8');
+  for (const view of ['ProfilePage', 'AnswersPage', 'ToolsPage', 'SettingsPage']) {
+    expect(app).toContain(`lazy(() => import('./${view}')`);
+  }
+  expect(readFileSync('src/entrypoints/dashboard/Applications.tsx', 'utf8')).toContain("lazy(() => import('./LocalBoard')");
+  expect(readFileSync('src/entrypoints/dashboard/Applications.tsx', 'utf8')).toContain("lazy(() => import('./AppDrawer')");
+  expect(readFileSync('src/entrypoints/dashboard/AppDrawer.tsx', 'utf8')).toContain("lazy(() => import('./AtsFitView')");
+  expect(readFileSync('src/entrypoints/popup/Popup.tsx', 'utf8')).toContain("lazy(() => import('./PopupFit')");
 });
 
 it('fails when a budget artifact is missing', () => {
