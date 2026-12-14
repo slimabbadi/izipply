@@ -158,12 +158,15 @@ test('an accent picked on Settings shows at once, by keyboard too, and is on the
   const root = page.locator('html');
   const radio = (name: string) => page.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
   const accent = () => root.evaluate((node) => getComputedStyle(node).getPropertyValue('--accent').trim());
+  const markFill = () => page.locator('.sidebar .wordmark .brand-lockup-mark').evaluate((node) => getComputedStyle(node).fill);
   await expect(radio('Teal')).toBeChecked();
   expect(await accent()).toBe('#56ceb7');
+  expect(await markFill()).toBe('rgb(86, 206, 183)');
 
   await radio('Rose').check();
   await expect(root).toHaveAttribute('data-accent', 'rose');
   expect(await accent()).toBe('#f77aa9');
+  expect(await markFill()).toBe('rgb(247, 122, 169)');
 
   // Arrow keys move through the group and pick as they go; the chip shows the focus ring.
   await radio('Rose').press('ArrowLeft');

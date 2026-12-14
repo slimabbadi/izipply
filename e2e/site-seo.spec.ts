@@ -89,7 +89,23 @@ test('the private app and the global 404 stay noindex, nofollow', async ({ page 
 });
 
 test('the social image, icon and crawler files are reachable without signing in', async ({ request }) => {
-  for (const path of ['/icon.png', '/apple-icon.png', '/robots.txt', '/sitemap.xml']) {
+  const png = async (path: string) => {
+    const response = await request.get(`${server}${path}`);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()['content-type'], path).toContain('image/png');
+    const body = await response.body();
+    expect(body.subarray(1, 4).toString(), path).toBe('PNG');
+    return { width: body.readUInt32BE(16), height: body.readUInt32BE(20) };
+  };
+  expect(await png('/icon.png')).toEqual({ width: 32, height: 32 });
+  expect(await png('/apple-icon.png')).toEqual({ width: 180, height: 180 });
+
+  const iconSvg = await request.get(`${server}/icon.svg`);
+  expect(iconSvg.status()).toBe(200);
+  expect(iconSvg.headers()['content-type']).toContain('image/svg+xml');
+  expect(await iconSvg.text()).toContain('M19 8H30A26 26 0 0 0 56 34V45');
+
+  for (const path of ['/robots.txt', '/sitemap.xml']) {
     const response = await request.get(`${server}${path}`);
     expect(response.status(), path).toBe(200);
   }
@@ -103,6 +119,12 @@ test('the landing page shows every section and reaches the repository and both l
     for (const id of ['how', 'forms', 'board', 'privacy', 'self-host']) {
       await expect(page.locator(`section#${id} > .lp-wrap h2#${id}-title`), `${locale} #${id}`).toBeVisible();
     }
+    // The brand is the Nest lockup in the header, the footer and the product picture's sidebar.
+    for (const brand of ['.lp-header .lp-brand', '.lp-footer .lp-brand']) {
+      await expect(page.locator(`${brand} svg.lp-lockup`)).toBeVisible();
+      await expect(page.locator(`${brand} .brand-lockup-mark`)).toHaveCount(1);
+    }
+    await expect(page.locator('.lp-today-lockup .brand-lockup-mark')).toHaveCount(1);
     // The main action, in the header, the hero and the close.
     await expect(page.locator('a.lp-cta[href="https://github.com/slimabbadi/jobfill"]')).toHaveCount(3);
     // The in-page link lands on the first section.
