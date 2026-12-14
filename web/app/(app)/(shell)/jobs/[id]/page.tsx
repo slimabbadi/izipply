@@ -17,6 +17,7 @@ import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { DeleteJob, StatusPicker } from '@/components/job-status';
 import { requireOwner } from '@/lib/auth';
+import { FILL_COPY } from '@shared/connection-copy';
 import { ACTIVITY_LABEL } from '@/lib/activity-kind';
 import { listJobActivities } from '@/lib/activities';
 import { dayOf, dayLabel, daysSince, clockTime, shortDate, timeZone } from '@/lib/dates';
@@ -29,6 +30,7 @@ import { listPrepNotes } from '@/lib/prep';
 import { postingFor } from '@/lib/job-reference';
 import { readJobReference } from '@/lib/references';
 import { readFollowUpTemplates } from '@/lib/template-store';
+import { canFill } from '@/lib/job-fill';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
 import { saveJobReferenceAction } from '@/lib/actions';
 
@@ -71,6 +73,8 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
   const quiet = waited !== null && waited >= QUIET_DAYS;
   const sentOn = job.appliedAt ? shortDate(job.appliedAt) : '';
 
+  // Opening the posting is all the web can do; the extension fills it from there. A closed job has nothing left to send.
+  const fillable = canFill(job);
   const search = mailbox && !emails.length ? gmailJobSearchUrl(job, mailbox) : null;
   // An older add wrote its own date as the first status. The owner can put the job's own date
   // back, one job at a time.
@@ -141,6 +145,14 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           <div className={styles.status}>
             <StatusPicker jobId={job.id} status={job.status} />
           </div>
+          {fillable && (
+            <div className="job-fill">
+              <a className="btn primary" href={job.url} target="_blank" rel="noreferrer" aria-describedby="job-fill-hint">
+                {FILL_COPY.button}<Icon name="external" />
+              </a>
+              <p className="hint" id="job-fill-hint">{FILL_COPY.hint}</p>
+            </div>
+          )}
         </header>
 
         <div className={styles.workspace}>
