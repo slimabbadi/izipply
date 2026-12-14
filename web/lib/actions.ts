@@ -13,7 +13,7 @@ import { dayMoment } from './dates';
 import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
 import { restoreJobs } from './bulk';
-import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchCached } from './emails';
+import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchAfterRestore, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
 import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
@@ -93,6 +93,7 @@ export async function deleteJobAction(jobId: string): Promise<void> {
 export async function restoreTrashAction(jobId: string): Promise<boolean> {
   await requireOwner();
   const { restored } = await restoreJobs(db, [id.parse(jobId)]);
+  await rematchAfterRestore(db, restored);
   refresh();
   return restored.length > 0;
 }

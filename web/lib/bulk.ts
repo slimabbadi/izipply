@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, isNotNull } from 'drizzle-orm';
 import type { Status } from '@shared/types';
 import type { Db } from './db';
 import { emails, jobs } from './db/schema';
@@ -150,9 +150,12 @@ export function undoAcceptedReplies(db: Db, items: AcceptedReply[]): Promise<{ r
     let restored = 0;
     // Last accepted, first undone: a job that moved twice goes back through both steps.
     for (const item of [...items].reverse()) {
+      // The job it came from may have been erased since: nothing is linked to an erased job again.
+      const erased = !!item.previousJobId
+        && (await tx.$count(jobs, and(eq(jobs.id, item.previousJobId), isNotNull(jobs.purgedAt)))) > 0;
       const back = await tx
         .update(emails)
-        .set({ state: 'pending', jobId: item.previousJobId })
+        .set({ state: 'pending', jobId: erased ? null : item.previousJobId })
         .where(and(eq(emails.id, item.emailId), eq(emails.state, 'accepted'), eq(emails.jobId, item.jobId)))
         .returning({ id: emails.id });
       if (!back.length) continue;

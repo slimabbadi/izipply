@@ -6,6 +6,7 @@ import { STATUSES } from '@shared/types';
 import { requireOwner } from './auth';
 import * as bulk from './bulk';
 import { db } from './db';
+import { rematchAfterRestore } from './emails';
 
 // Like the single actions, these are public endpoints: check who is calling, and what they sent.
 const id = z.string().min(1).max(200);
@@ -48,6 +49,7 @@ export async function bulkDeleteJobsAction(jobIds: string[]) {
 export async function bulkRestoreJobsAction(jobIds: string[]) {
   await requireOwner();
   const result = await bulk.restoreJobs(db, ids.parse(jobIds));
+  await rematchAfterRestore(db, result.restored);
   refresh();
   return result;
 }
