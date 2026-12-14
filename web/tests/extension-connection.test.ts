@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { BrowserConnected, ExtensionLink } from '@/components/extension-link';
 import { canFill, safeJobUrl } from '@/lib/job-fill';
-import { CONNECT_PATH, CONNECTION_COPY } from '@shared/connection-copy';
+import { CONNECT_PATH, CONNECTION_CONNECT, CONNECTION_EXTENSION, CONNECTION_NEVER } from '@shared/vocab';
 import type { Status } from '@shared/types';
 
 // The web half of the connection status: the sidebar and Settings row in each state, the passing mentions of the
@@ -19,18 +19,18 @@ const row = (lastSync: Date | null, variant: 'side' | 'head' = 'side') =>
 describe('Browser extension row', () => {
   it('never connected: says so and links to the connect section of Settings', () => {
     const html = row(null);
-    expect(html).toContain(CONNECTION_COPY.extension);
-    expect(html).toContain(CONNECTION_COPY.never);
+    expect(html).toContain(CONNECTION_EXTENSION);
+    expect(html).toContain(CONNECTION_NEVER);
     expect(html).toContain('data-link="never"');
-    expect(html).toMatch(new RegExp(`<a [^>]*href="${CONNECT_PATH}"[^>]*>${CONNECTION_COPY.connect}</a>`));
+    expect(html).toMatch(new RegExp(`<a [^>]*href="${CONNECT_PATH}"[^>]*>${CONNECTION_CONNECT}</a>`));
   });
 
   it('synced minutes ago: names how long ago, with no connect link', () => {
     const html = row(ago(2 * MINUTE + 5_000));
     expect(html).toContain('Last sync 2 min ago');
     expect(html).toContain('data-link="recent"');
-    expect(html).not.toContain(CONNECTION_COPY.connect);
-    expect(html).not.toContain(CONNECTION_COPY.never);
+    expect(html).not.toContain(CONNECTION_CONNECT);
+    expect(html).not.toContain(CONNECTION_NEVER);
   });
 
   it('stays recent up to a day, then turns stale and keeps the time', () => {
@@ -38,12 +38,12 @@ describe('Browser extension row', () => {
     const stale = row(ago(3 * DAY));
     expect(stale).toContain('data-link="stale"');
     expect(stale).toContain('Last sync 3 days ago');
-    expect(stale).not.toContain(CONNECTION_COPY.connect);
+    expect(stale).not.toContain(CONNECTION_CONNECT);
   });
 
   it('is the same row in the Settings header', () => {
     expect(row(ago(MINUTE), 'head')).toContain('ext-conn-head');
-    expect(row(null, 'head')).toContain(CONNECTION_COPY.never);
+    expect(row(null, 'head')).toContain(CONNECTION_NEVER);
   });
 });
 
@@ -150,9 +150,13 @@ describe('job page posting links', () => {
     pageJob.id = 'job-safe';
     pageJob.url = 'https://jobs.acme.test/1';
     const safe = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: pageJob.id }) } as never));
-    expect(safe).toContain('href="https://jobs.acme.test/1"');
-    expect(safe).toContain('Open posting');
-    expect(safe).toContain('Fill this application');
-    expect(safe).toContain('rel="noopener noreferrer"');
+    const links = [...safe.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((match) => match[0]);
+    for (const label of ['Open posting', 'Fill this application']) {
+      const link = links.find((anchor) => anchor.includes(label));
+      expect(link, `the ${label} link`).toBeDefined();
+      expect(link).toContain('href="https://jobs.acme.test/1"');
+      expect(link).toContain('target="_blank"');
+      expect(link).toContain('rel="noopener noreferrer"');
+    }
   });
 });

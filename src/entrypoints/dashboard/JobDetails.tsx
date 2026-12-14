@@ -1,4 +1,4 @@
-/** The drawer's posting details: the company card, the requirement and task lists, and the ATS fit. */
+/** The drawer's posting details: the company card, the requirement and task lists, and the resume fit. */
 import { useRef, useState } from 'react';
 import { scoreAtsFit } from '@/lib/ats-fit';
 import type { AtsRequirementMatch } from '@/lib/ats-fit';

@@ -26,9 +26,9 @@ Firefox: `pnpm build:firefox`, then load `dist/firefox-mv2/manifest.json` from
 Run your own izipply server using the [deployment guide](web/DEPLOY.md). In the web app’s Settings,
 choose **Connect a browser** to see the server address and a one-time code. A new install of the
 extension opens a welcome page with **Connect your server**; enter the address and the code there,
-or later under **Backup and settings**. The code works once and expires after 10 minutes. To use a
+or later under **Settings**. The code works once and expires after 10 minutes. To use a
 device token instead, create a **Browser extension** token under **Device tokens**, paste it with the
-address in **Backup and settings**, test the connection, and choose **Turn on sync**.
+address in **Settings**, test the connection, and choose **Turn on sync**.
 
 ## On/off switch
 
@@ -56,7 +56,7 @@ reloading.
   of that fill: what changed, what it left alone and why, what it couldn't fill, and what waits
   for your confirmation, each with its source (profile, saved answer, résumé or cover letter).
   It shows labels and sources, never the values, and is dropped when the panel closes.
-- **ATS fit:** add your resume on the Profile page (or paste its text there) to see, in the popup
+- **Resume fit:** add your resume on the Profile page (or paste its text there) to see, in the popup
   and on each job, which requirements and keywords it doesn't mention. It is keyword matching done
   in the browser; the text is never synced.
 - **LinkedIn:** turn on **LinkedIn job highlighter** under Tools in the dashboard to mark
@@ -78,7 +78,7 @@ reloading.
 ## Backups
 
 Uninstalling the extension deletes its data. izipply saves a backup file every week to
-`Downloads/jobfill-backups/`, and **Backup and settings** has export, restore and CSV.
+`Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV.
 
 ## Web app
 

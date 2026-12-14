@@ -362,7 +362,7 @@ function PostingShortcut({ text, current, disabled, apply }: {
       <div className={styles.shortcut} role="status">
         <p>No posting text is saved with this job in izipply.</p>
         <p className="hint">
-          <ExtensionLink>In the extension</ExtensionLink>, open Applications, open this job, paste the posting into Posting text and save. It shows up
+          <ExtensionLink>In the extension</ExtensionLink>, open Jobs, open this job, paste the posting into Posting text and save. It shows up
           here after the next sync. For now, paste it straight into the box above.
         </p>
         <button type="button" className="btn quiet" onClick={() => setView('closed')}>Close</button>

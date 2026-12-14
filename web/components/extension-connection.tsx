@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { browserLink, CONNECT_PATH, CONNECTION_COPY, timeSince } from '@shared/connection-copy';
+import { browserLink, CONNECT_PATH, CONNECTION_CONNECT, CONNECTION_EXTENSION, CONNECTION_NEVER, connectionLastSync, timeSince } from '@shared/vocab';
 
 /**
  * Whether a browser extension is syncing, from the newest time a sync token was used. The words come from the
@@ -9,12 +9,12 @@ export function ExtensionConnection({ lastSync, now, variant }: { lastSync: Date
   const link = browserLink(lastSync?.getTime(), now.getTime());
   return (
     <div className={`ext-conn ext-conn-${variant}`} data-link={link}>
-      <p className="ext-conn-label">{CONNECTION_COPY.extension}</p>
+      <p className="ext-conn-label">{CONNECTION_EXTENSION}</p>
       <p className="ext-conn-state">
         <span className="ext-conn-dot" aria-hidden="true" />
-        {lastSync ? CONNECTION_COPY.lastSync(timeSince(lastSync.getTime(), now.getTime())) : CONNECTION_COPY.never}
+        {lastSync ? connectionLastSync(timeSince(lastSync.getTime(), now.getTime())) : CONNECTION_NEVER}
       </p>
-      {link === 'never' && <Link href={CONNECT_PATH} className="ext-conn-link">{CONNECTION_COPY.connect}</Link>}
+      {link === 'never' && <Link href={CONNECT_PATH} className="ext-conn-link">{CONNECTION_CONNECT}</Link>}
     </div>
   );
 }

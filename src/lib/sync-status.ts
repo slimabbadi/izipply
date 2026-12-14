@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { CONNECTION_COPY } from './connection-copy';
+import { CONNECTION_CONNECTED, CONNECTION_OFF, CONNECTION_PROBLEM, CONNECTION_UNREACHABLE, connectionWaiting } from './vocab';
 import type { SyncChange, SyncMutation } from './sync-protocol';
 
 // Reading sync state needs no validators, so content scripts can link to the server without loading zod.
@@ -94,9 +94,9 @@ export type PillState = 'off' | 'connected' | 'waiting' | 'unreachable' | 'probl
  * "Connected" so a refused token never reads as healthy.
  */
 export function syncPill(status: Pick<SyncStatus, 'enabled' | 'pending' | 'error'>): { state: PillState; label: string } {
-  if (!status.enabled) return { state: 'off', label: CONNECTION_COPY.off };
-  if (isUnreachable(status)) return { state: 'unreachable', label: CONNECTION_COPY.unreachable };
-  if (status.error) return { state: 'problem', label: CONNECTION_COPY.problem };
-  if (status.pending > 0) return { state: 'waiting', label: CONNECTION_COPY.waiting(status.pending) };
-  return { state: 'connected', label: CONNECTION_COPY.connected };
+  if (!status.enabled) return { state: 'off', label: CONNECTION_OFF };
+  if (isUnreachable(status)) return { state: 'unreachable', label: CONNECTION_UNREACHABLE };
+  if (status.error) return { state: 'problem', label: CONNECTION_PROBLEM };
+  if (status.pending > 0) return { state: 'waiting', label: connectionWaiting(status.pending) };
+  return { state: 'connected', label: CONNECTION_CONNECTED };
 }

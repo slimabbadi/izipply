@@ -17,7 +17,7 @@ import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { DeleteJob, StatusPicker } from '@/components/job-status';
 import { requireOwner } from '@/lib/auth';
-import { FILL_COPY } from '@shared/connection-copy';
+import { FILL_COPY } from '@shared/vocab';
 import { ACTIVITY_LABEL } from '@/lib/activity-kind';
 import { listJobActivities } from '@/lib/activities';
 import { dayOf, dayLabel, daysSince, clockTime, shortDate, timeZone } from '@/lib/dates';
@@ -123,7 +123,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
         </nav>
         {postingUrl && (
           <div className="topbar-actions">
-            <a className="btn" href={postingUrl} target="_blank" rel="noreferrer">Open posting<Icon name="external" /></a>
+            <a className="btn" href={postingUrl} target="_blank" rel="noopener noreferrer">Open posting<Icon name="external" /></a>
           </div>
         )}
       </div>

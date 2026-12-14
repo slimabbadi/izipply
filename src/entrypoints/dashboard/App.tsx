@@ -7,6 +7,7 @@ import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
 import { isStale } from '@/lib/dates';
 import { launch } from '@/lib/tasks';
+import { NAV_ANSWERS, NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TOOLS } from '@/lib/vocab';
 import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
@@ -18,11 +19,11 @@ import { Welcome } from './Welcome';
 import { useBackupExport } from './useBackupExport';
 
 const PAGES = [
-  { id: 'applications', label: 'Applications', icon: 'board' },
-  { id: 'profile', label: 'Profile', icon: 'user' },
-  { id: 'answers', label: 'Saved answers', icon: 'answers' },
-  { id: 'tools', label: 'Tools', icon: 'tools' },
-  { id: 'settings', label: 'Backup and settings', icon: 'settings' },
+  { id: 'applications', label: NAV_JOBS, icon: 'board' },
+  { id: 'profile', label: NAV_PROFILE, icon: 'user' },
+  { id: 'answers', label: NAV_ANSWERS, icon: 'answers' },
+  { id: 'tools', label: NAV_TOOLS, icon: 'tools' },
+  { id: 'settings', label: NAV_SETTINGS, icon: 'settings' },
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
