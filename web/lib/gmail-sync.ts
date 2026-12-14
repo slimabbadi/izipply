@@ -1,7 +1,7 @@
 import { desc, eq, isNull, lt } from 'drizzle-orm';
 import type { Db } from './db';
 import { gmailAccount, gmailMessages } from './db/schema';
-import { fileEmail } from './emails';
+import { deleteMail, deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
 import { gmailMessage, readGmail } from './gmail';
 import type { Judge } from './judge';
 import { byWords, sortingSettings } from './judge';
@@ -39,8 +39,6 @@ const SKIPPED_LABELS = new Set(['SENT', 'DRAFT', 'CHAT', 'SPAM', 'TRASH', 'CATEG
 
 
 const DAY = 86_400_000;
-/** How far back job emails are looked for, and how long they're kept. */
-export const KEEP_DAYS = 365;
 /** Downloads per run. With a run every 2 minutes while mail waits, a year of job email clears within a day. */
 export const DOWNLOADS_PER_RUN = 20;
 /** Lists again a little before the last run, for mail Gmail indexes late. */
@@ -65,6 +63,15 @@ interface Options {
 
 const wait = (ms: number) => () => new Promise<void>((done) => setTimeout(done, ms));
 
+/** Deletes what is past its time: downloaded mail, and emails not filed under a job. */
+export async function pruneExpired(db: Db, now = new Date()): Promise<void> {
+  const cutoff = new Date(now.getTime() - KEEP_DAYS * DAY);
+  await db.transaction(async (tx) => {
+    await tx.delete(gmailMessages).where(lt(gmailMessages.receivedAt, cutoff));
+    await deleteUnfiledEmails(tx, cutoff);
+  });
+}
+
 /**
  * One sync run: list what arrived since the last run, queue the new messages, download a few, and
  * file them. Gmail is only asked for messages not already in the cache.
@@ -75,7 +82,10 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
   const judge = options.judge ?? byWords;
   const result: SyncResult = { state: 'done', listed: 0, downloaded: 0, filed: 0, waiting: 0 };
   const [account] = await db.select().from(gmailAccount).limit(1);
-  if (!account) return { ...result, state: 'not_connected' };
+  if (!account) {
+    await pruneExpired(db, now);
+    return { ...result, state: 'not_connected' };
+  }
   if (account.pausedUntil && account.pausedUntil > now) return { ...result, state: 'paused' };
   const save = (values: Partial<typeof gmailAccount.$inferInsert>) =>
     db.update(gmailAccount).set(values).where(eq(gmailAccount.id, account.id));
@@ -158,7 +168,7 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
       const email = readGmail(parsed.data);
       const cached = { from: email.from, subject: email.subject, text: email.text.slice(0, TEXT_CHARS) };
       // Filed first: if the run stops in between, the email is read again and filing it twice is harmless.
-      const outcome = await fileEmail(db, { ...email, ...cached }, judge, { discover: true, sorting });
+      const outcome = await fileEmail(db, { ...email, ...cached }, judge, { discover: true, cached: true, sorting });
       // Other mail is remembered by id only, so it's never downloaded twice and never kept.
       const keep = outcome !== 'no_match' || mentionsJob(cached, sorting.wordRules);
       await db
@@ -186,7 +196,9 @@ export async function syncGmail(db: Db, gmail: GmailClient, options: Options = {
     result.state = 'problem';
   }
 
-  await db.delete(gmailMessages).where(lt(gmailMessages.receivedAt, new Date(now.getTime() - KEEP_DAYS * DAY)));
+  // Disconnected while this run was reading: what it queued since then goes too.
+  if (!(await db.$count(gmailAccount))) await db.transaction(deleteMail);
+  await pruneExpired(db, now);
   result.waiting = await waitingCount(db);
   return result;
 }

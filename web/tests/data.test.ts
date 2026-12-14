@@ -8,7 +8,7 @@ import { pendingProposalCount, pendingProposals, proposeDeleteJob } from '@/lib/
 import { acceptReplies, addFoundGroups, deleteJobs, ignoreEmails, moveJobs, restoreIgnored, restoreJobs, revertMoves, undoAcceptedReplies, undoAddedFound } from '@/lib/bulk';
 import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import { guessCompany, guessRole } from '@/lib/guess';
-import { saveAccount, seal, unseal } from '@/lib/gmail-account';
+import { forgetAccount, saveAccount, seal, unseal } from '@/lib/gmail-account';
 import type { GmailClient } from '@/lib/gmail-sync';
 import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, syncGmail } from '@/lib/gmail-sync';
 import { gmailMessage, readGmail } from '@/lib/gmail';
@@ -1545,6 +1545,157 @@ describe('syncing Gmail', () => {
     await syncGmail(db, gmail.client, { ...quick, now: start });
     await syncGmail(db, fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) });
     expect(await db.select().from(schema.gmailMessages)).toEqual([]);
+  });
+
+  /** One email of each kind the retention rules tell apart, all received at `receivedAt`. */
+  async function keptMail(jobId: string, receivedAt = start, prefix = '') {
+    const base = { from: 'HR <jobs@acme.de>', excerpt: '', receivedAt, kind: 'interview' as const, phrase: '', company: 'Acme' };
+    await db.insert(schema.emails).values([
+      { ...base, id: `${prefix}pending`, subject: 'Invite', state: 'pending', jobId },
+      { ...base, id: `${prefix}found`, subject: 'Thanks', state: 'found' },
+      { ...base, id: `${prefix}ignored`, subject: 'News', state: 'ignored', jobId },
+      { ...base, id: `${prefix}filed`, subject: 'Receipt', state: 'accepted', jobId },
+    ]);
+    await db.insert(schema.gmailMessages).values({ id: `${prefix}cached`, receivedAt, fetchedAt: receivedAt });
+  }
+  const emailIds = async () => (await db.select({ id: schema.emails.id }).from(schema.emails)).map((email) => email.id).sort();
+  const cachedIds = async () => (await db.select({ id: schema.gmailMessages.id }).from(schema.gmailMessages)).map((message) => message.id).sort();
+  /** Every delete from `emails` fails from here on, until the next test rebuilds the schema. */
+  async function refuseEmailDeletes() {
+    await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    await db.execute(sql`create trigger refuse before delete on emails for each statement execute function refuse()`);
+  }
+
+  it('deletes every email not filed under a job on disconnect, and counts none of them', async () => {
+    const jobId = await add('Acme');
+    await keptMail(jobId);
+
+    await forgetAccount(db);
+
+    expect(await emailIds()).toEqual(['filed']);
+    expect((await getJob(db, jobId))!.emails.map((email) => email.id)).toEqual(['filed']);
+    expect(await cachedIds()).toEqual([]);
+    expect(await pendingEmailCount(db)).toBe(0);
+    expect(await pendingEmails(db)).toEqual([]);
+    expect(await foundApplications(db)).toEqual([]);
+  });
+
+  it('disconnects nothing when deleting the emails fails', async () => {
+    await keptMail(await add('Acme'));
+    await refuseEmailDeletes();
+
+    await expect(forgetAccount(db)).rejects.toThrow();
+
+    expect(await db.$count(schema.gmailAccount)).toBe(1);
+    expect(await cachedIds()).toEqual(['cached']);
+    expect(await emailIds()).toEqual(['filed', 'found', 'ignored', 'pending']);
+  });
+
+  it('deletes the old mailbox’s unfiled emails when another one is connected', async () => {
+    await keptMail(await add('Acme'));
+    await saveAccount(db, 'other@example.com', 'token');
+    expect(await emailIds()).toEqual(['filed']);
+  });
+
+  it('keeps a filed email through deleting its job, disconnecting, a year passing and undoing the delete', async () => {
+    const jobId = await add('Acme');
+    await keptMail(jobId);
+
+    await deleteJob(db, jobId);
+    await forgetAccount(db);
+    await syncGmail(db, fakeGmail([]).client, { ...quick, now: later(400 * 24 * 60) });
+    await restoreJobs(db, [jobId]);
+
+    expect((await getJob(db, jobId))!.emails.map((email) => email.id)).toEqual(['filed']);
+  });
+
+  const DAYS_365 = 365 * 86_400_000;
+
+  it('deletes unfiled emails once they are more than 365 days old', async () => {
+    const now = dayMoment('2026-12-11');
+    const jobId = await add('Acme');
+    const cutoff = now.getTime() - DAYS_365;
+    await keptMail(jobId, new Date(cutoff - 1), 'over-');
+    await keptMail(jobId, new Date(cutoff), 'at-');
+    await keptMail(jobId, new Date(cutoff + 1), 'under-');
+
+    await syncGmail(db, fakeGmail([]).client, { ...quick, now });
+
+    expect(await emailIds()).toEqual([
+      'at-filed', 'at-found', 'at-ignored', 'at-pending',
+      'over-filed',
+      'under-filed', 'under-found', 'under-ignored', 'under-pending',
+    ]);
+    expect(await cachedIds()).toEqual(['at-cached', 'under-cached']);
+    expect(await pendingEmailCount(db)).toBe(2);
+    expect((await pendingEmails(db)).map((email) => email.id).sort()).toEqual(['at-pending', 'under-pending']);
+  });
+
+  it('deletes old unfiled emails with no mailbox connected', async () => {
+    await forgetAccount(db);
+    await keptMail(await add('Acme'));
+
+    expect(await syncGmail(db, fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) }))
+      .toMatchObject({ state: 'not_connected' });
+
+    expect(await emailIds()).toEqual(['filed']);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('keeps the downloaded mail too when pruning the emails fails', async () => {
+    await keptMail(await add('Acme'));
+    await refuseEmailDeletes();
+
+    await expect(syncGmail(db, fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) })).rejects.toThrow();
+
+    expect(await cachedIds()).toEqual(['cached']);
+    expect(await emailIds()).toEqual(['filed', 'found', 'ignored', 'pending']);
+  });
+
+  it('stores nothing from an email that was being judged when Gmail was disconnected', async () => {
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    await syncGmail(db, fakeGmail(['m1']).client, { ...quick, now: start, judge });
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('stores nothing from a rematch that was judging when Gmail was disconnected', async () => {
+    await db.insert(schema.gmailMessages).values({ ...rejection, receivedAt: start, fetchedAt: start });
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    expect(await rematchCached(db, start, judge)).toBe(0);
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
+  });
+
+  it('drops mail a run queued after Gmail was disconnected', async () => {
+    const gmail = fakeGmail(['m1']);
+    const list = gmail.client.list;
+    gmail.client.list = async (query) => {
+      await forgetAccount(db);
+      return list(query);
+    };
+
+    await syncGmail(db, gmail.client, { ...quick, now: start });
+
+    expect(await cachedIds()).toEqual([]);
+    expect(await emailIds()).toEqual([]);
   });
 
   it('stores the refresh token encrypted', async () => {
