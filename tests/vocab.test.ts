@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { NAV, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, RESUME_FIT, STAGES, STATUS_LABEL } from '../src/lib/vocab';
+import { CONNECTION_COPY, NAV, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, RESUME_FIT, STAGES, STATUS_LABEL } from '../src/lib/vocab';
 
 // Vitest runs from the repository root; `import.meta.url` is not a file URL under the jsdom pool.
 const root = process.cwd();
@@ -60,6 +60,11 @@ describe('one vocabulary for the web app and the extension', () => {
 
   it('words the links between the two sides the same', () => {
     expect([OPEN_IN_IZIPPLY, OPEN_BOARD_IN_IZIPPLY]).toEqual(['Open in izipply', 'Open board in izipply']);
+  });
+
+  it('keeps the connection copy in the shared vocabulary module', () => {
+    expect(CONNECTION_COPY).toMatchObject({ connected: 'Connected', off: 'Off', unreachable: 'Can’t reach server' });
+    expect(read('src/lib/connection-copy.ts')).toContain("from './vocab'");
   });
 
   it('draws both boards from the one list of stages', () => {

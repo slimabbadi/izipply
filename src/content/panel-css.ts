@@ -17,7 +17,7 @@ export const PANEL_CSS = `
   --ground-input: #0a0b0d;
   --text: #ececef;
   --text-muted: #a0a3ad;
-  --text-faint: #7d818c;
+  --text-faint: #888c97;
   --attention: #f5b544;
   --danger: #f2727f;
   --success: #60b46f;
@@ -31,6 +31,8 @@ export const PANEL_CSS = `
   --line: rgb(255 255 255 / 0.07);
   --line-strong: rgb(255 255 255 / 0.13);
   --line-focus: rgb(255 255 255 / 0.24);
+  --line-control: rgb(255 255 255 / 0.4);
+  --line-control-hover: rgb(255 255 255 / 0.55);
   --focus-glow: 0 0 0 3px var(--accent-soft);
   --pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35);
 }
@@ -167,14 +169,14 @@ ul { list-style: none; margin: 0; padding: 0; }
 input, select, textarea {
   width: 100%; min-width: 0;
   background: var(--ground-input); color: var(--text);
-  border: 1px solid var(--line-strong); border-radius: 6px;
+  border: 1px solid var(--line-control); border-radius: 6px;
   font: 400 13px/1.4 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   transition: border-color 120ms, box-shadow 120ms;
 }
 input, select { height: 34px; padding: 0 10px; }
 textarea { min-height: 74px; padding: 8px 10px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--text-faint); }
-input:hover, select:hover, textarea:hover { border-color: var(--line-focus); }
+input:hover, select:hover, textarea:hover { border-color: var(--line-control-hover); }
 input:focus, select:focus, textarea:focus {
   outline: none; border-color: var(--accent);
   box-shadow: var(--focus-glow);

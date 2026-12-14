@@ -10,7 +10,8 @@ import { readStorage, writeStorage } from '@/lib/safe-storage';
 import { isUnreachable, serverJobLink, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import {
-  JOB_SORTS, SORTS, describeFilters, filterItems, hasFilters, lastActivityAt, safePostingUrl, selectionOrder, sortItems, sourceLabel,
+  JOB_SORT_CHOICES, describeFilters, filterItems, hasFilters, jobListView, jobSort, lastActivityAt, safePostingUrl, selectionOrder,
+  sortItems, sourceLabel,
 } from '@/lib/list-view';
 import { readWithdrawnOpen, writeWithdrawnOpen } from '@/lib/fold';
 import { NAV, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, STAGES, stageLabel } from '@/lib/vocab';
@@ -26,9 +27,6 @@ import { AppDrawer } from './AppDrawer';
 import { ApplicationsBulk } from './ApplicationsBulk';
 
 type View = 'board' | 'list';
-
-/** Jobs never sent have no applied date, so they follow the sent ones, newest change first. */
-const newestApplied = (rows: Application[]) => sortItems(rows.sort((a, b) => b.updatedAt - a.updatedAt), 'applied');
 
 /** The terms and the requirement count, when the posting gave them. */
 function cues(app: Application): string {
@@ -94,7 +92,8 @@ function CompactJobs({ apps, sync, onOpen, onAdd }: {
 
 export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatus }) {
   const { applications, settings } = data;
-  const { view: filters, update, failed } = useListView('applications');
+  const { view: stored, update, failed } = useListView('applications');
+  const filters = useMemo(() => jobListView(stored), [stored]);
   const [view, setView] = useState<View>(() => (readStorage('local', 'jobfill:view') as View) || 'board');
   const [openId, setOpenId] = useState<string | 'new' | null>(null);
   const [exported, setExported] = useState('');
@@ -105,8 +104,9 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
   const today = sentSince(applications, startOfDay());
 
   const visible = useMemo(() => {
-    const rows = filterItems(applications, filters);
-    return filters.sort ? sortItems(rows, filters.sort) : newestApplied(rows);
+    // Newest activity first, so jobs with the same applied date (or none yet) keep a stable, useful order.
+    const rows = filterItems(applications, filters).sort((a, b) => b.updatedAt - a.updatedAt);
+    return sortItems(rows, jobSort(filters));
   }, [applications, filters]);
 
   const serverOn = !!sync && !!serverLink(sync, '/board');
@@ -157,8 +157,8 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
       <ListControls label="Search jobs" placeholder="Search company, role, location, URL" view={filters} update={update}
         count={visible.length} total={applications.length} noun="jobs" dates={['applied', 'activity']}
         statuses={STATUSES} sources={listOptions(applications.map((a) => sourceLabel(a.source)))}
-        companies={listOptions(applications.map((a) => a.company))} sorts={JOB_SORTS.filter((sort) => sort !== 'applied')}
-        defaultSort={SORTS.applied} flags={['unnamed']}>
+        companies={listOptions(applications.map((a) => a.company))} sorts={JOB_SORT_CHOICES}
+        defaultSort="Newest applied" flags={['unnamed']}>
         <div className="toolbar-actions">
           <div className="segmented" role="group" aria-label="View">
             {(['board', 'list'] as const).map((v) => (

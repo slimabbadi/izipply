@@ -153,6 +153,18 @@ it('keeps the limiter bounded however many callers arrive', () => {
   expect(limiter.allow('ip-99', 1004)).toBe(false);
 });
 
+it('reports a spent key without counting anything', () => {
+  const limiter = createRateLimiter({ limit: 2, windowMs: 1000, maxKeys: 3 });
+  expect(limiter.exhausted('k', 0)).toBe(false);
+  for (let i = 0; i < 20; i += 1) limiter.exhausted('k', 0);
+  expect(limiter.size).toBe(0);
+  limiter.allow('k', 1);
+  expect(limiter.exhausted('k', 2)).toBe(false);
+  limiter.allow('k', 3);
+  expect(limiter.exhausted('k', 4)).toBe(true);
+  expect(limiter.exhausted('k', 1001)).toBe(false);
+});
+
 it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird automatisch. Abgeschickt von dir.']])(
   'serves /%s without asking who is signed in or touching the database',
   async (locale, headline) => {

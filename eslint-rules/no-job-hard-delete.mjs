@@ -4,7 +4,7 @@
 // so `db.delete(t)` is caught, while `Map.delete(jobs)` on an unrelated `jobs` is not. It also reads static SQL
 // handed to a database API (`sql` tags, and string or template arguments of execute/query/run/raw), including
 // schema-qualified names: `delete from public.jobs`, `truncate "jobs"`. Strings elsewhere are ignored.
-// Purges belong in web/lib/purge-jobs.ts, the one file the config exempts.
+// A purge erases content and keeps the row: web/lib/purge-jobs.ts.
 //   // eslint-disable-next-line jobfill/no-job-hard-delete -- <why this can't be a tombstone>
 import { keyName, memberName, staticString, unwrap, variableOf } from './util.mjs';
 
@@ -17,8 +17,8 @@ export default {
     type: 'problem',
     schema: [],
     messages: {
-      table: 'Never hard-delete jobs: set deletedAt so sync can\'t resurrect the job. Purges belong in web/lib/purge-jobs.ts.',
-      sql: 'This SQL hard-deletes jobs: set deleted_at instead so sync can\'t resurrect the job. Purges belong in web/lib/purge-jobs.ts.',
+      table: 'Never hard-delete jobs: set deletedAt so sync can\'t resurrect the job. To erase content, use web/lib/purge-jobs.ts.',
+      sql: 'This SQL hard-deletes jobs: set deleted_at instead so sync can\'t resurrect the job. To erase content, use web/lib/purge-jobs.ts.',
     },
   },
   create(context) {

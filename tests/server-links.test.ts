@@ -193,3 +193,27 @@ it('background: Dashboard actions open the extension dashboard with sync off', a
   await openFromBackground({ type: 'open-dashboard' });
   expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
 });
+
+const pill = () => container.querySelector<HTMLElement>('.popup-head .sync-pill');
+
+it('popup header: the pill follows the sync state, and a click opens the sync settings', async () => {
+  const { Popup } = await import('../src/entrypoints/popup/Popup');
+  const show = async () => {
+    await act(async () => root?.unmount());
+    await render(createElement(Popup));
+  };
+  await show();
+  expect(pill()?.textContent).toBe('Off');
+  expect(pill()?.dataset.state).toBe('off');
+
+  syncOn();
+  await show();
+  expect(pill()?.textContent).toBe('Connected');
+
+  syncOn([{ kind: 'status', id: 'job-1', status: 'applied', updatedAt: 2 }]);
+  await show();
+  expect(pill()?.textContent).toBe('1 waiting');
+
+  await act(async () => pill()?.click());
+  expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#settings' });
+});

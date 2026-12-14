@@ -238,7 +238,7 @@ describe('system health', () => {
 
   const job = (id: string, deletedAt: Date | null = null) => ({
     id, company: 'Acme', title: 'Dev', location: '', url: '', urlKey: '', source: '', notes: '',
-    status: 'applied' as const, appliedAt: null, createdAt: now, updatedAt: now, deletedAt,
+    status: 'applied' as const, appliedAt: null, createdAt: now, updatedAt: now, deletedAt, trashedAt: deletedAt,
   });
   const email = (id: string, state: 'pending' | 'found' | 'accepted') => ({
     id, from: '', subject: '', excerpt: 'private excerpt', receivedAt: now, kind: 'received' as const, phrase: '', state,
@@ -260,6 +260,15 @@ describe('system health', () => {
     expect(health.uptimeSeconds).toBeGreaterThanOrEqual(0);
     expect(health.dbLatencyMs).toBeGreaterThanOrEqual(0);
     expect(health.dbBytes === null || health.dbBytes > 0).toBe(true);
+  });
+
+  it('leaves the mail erased with a job out of the last message', async () => {
+    await db.insert(schema.gmailMessages).values([
+      { id: 'kept', receivedAt: hours(-5) },
+      { id: 'erased', receivedAt: hours(-1), fetchedAt: hours(-1), erasedAt: hours(-1) },
+    ]);
+
+    expect((await getSystemHealth(db, now)).gmail.lastMessageAt).toEqual(hours(-5));
   });
 
   it('counts only live jobs, pending replies and pending suggestions, in seven queries that read no mail or token', async () => {

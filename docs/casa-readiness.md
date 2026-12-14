@@ -76,6 +76,12 @@ Google account and document recovery. Add app-enforced revocation if the single-
 - Owner checks cover app pages, Gmail connect/callback, server actions, live events, and sync.
   Device tokens authenticate the extension sync API instead: [sync route](../web/app/api/sync/route.ts),
   [device-tokens.ts](../web/lib/device-tokens.ts).
+- Pairing: the owner makes a one-time code in Settings; the extension trades it at `POST /api/pair` for a
+  `sync` device token. The code is 8 symbols from a 31-symbol alphabet, stored only as an HMAC keyed by
+  `BETTER_AUTH_SECRET`, valid for 10 minutes, usable once, and dead after 5 wrong guesses. The route refuses
+  web-page origins, limits each address and all failures together, compares in constant time, answers every
+  refusal alike and logs no code: [pair route](../web/app/api/pair/route.ts), [pairing.ts](../web/lib/pairing.ts),
+  [pairing-api.ts](../web/lib/pairing-api.ts).
 - Device tokens are 256 random bits; only SHA-256 hashes are stored. Sync accepts an owner session
   or a hashed bearer token and rejects malformed/revoked tokens: [device-tokens.ts](../web/lib/device-tokens.ts).
 - Public waitlist code takes no session and reads no owner data:

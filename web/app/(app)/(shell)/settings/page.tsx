@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { AppearanceSettings } from '@/components/appearance-settings';
+import { ConnectBrowser } from '@/components/connect-browser';
 import { CreateDeviceToken } from '@/components/create-device-token';
+import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { ImportBackup } from '@/components/import-backup';
 import { SortingSettings } from '@/components/sorting-settings';
@@ -10,11 +13,14 @@ import { requireOwner } from '@/lib/auth';
 import { agoInline, clockTime, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { listDeviceTokens } from '@/lib/device-tokens';
+import { browserSync } from '@/lib/extension-connection';
 import { getAccount } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
+import { trashCount } from '@/lib/purge-jobs';
 import { getSystemHealth } from '@/lib/system-health';
 import { readFollowUpTemplates } from '@/lib/template-store';
+import { TRASH_DAYS } from '@/lib/trash';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -27,12 +33,14 @@ const RETURNED: Record<string, string> = {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   await requireOwner();
-  const [account, waiting, sorting, devices, templates, { gmail }] = await Promise.all([
+  const [account, waiting, sorting, devices, templates, trashed, lastSync, { gmail }] = await Promise.all([
     getAccount(db),
     waitingCount(db),
     sortingSettings(db),
     listDeviceTokens(db),
     readFollowUpTemplates(db),
+    trashCount(db),
+    browserSync(),
     searchParams,
   ]);
   const health = await getSystemHealth(db);
@@ -44,17 +52,22 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     <>
       <div className="topbar page-head narrow">
         <h1 className="crumb">Settings</h1>
+        <ExtensionConnection lastSync={lastSync} now={new Date()} variant="head" />
       </div>
       <div className="content narrow">
         <section className="setting" aria-labelledby="appearance-h">
           <AppearanceSettings />
         </section>
+        <section className="setting" aria-labelledby="connect-h">
+          <ConnectBrowser />
+        </section>
         <section className="setting" aria-labelledby="devices-h">
           <div className="setting-body">
             <h2 id="devices-h">Device tokens</h2>
             <p>
-              Create a token for each browser you want to sync and each MCP client you connect. A token works only for
-              the type you choose. For the extension, paste it and this site’s URL into the extension’s settings.
+              Connecting a browser above makes its token for you. Create one by hand for an MCP client, or for an
+              extension that can’t use a code. A token works only for the type you choose. To use one in the
+              extension, paste it and this site’s URL into the extension’s settings.
             </p>
             {devices.map((device) => (
               <div className="row device" key={device.id}>
@@ -101,6 +114,18 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </div>
           <div className="setting-foot">
             <ImportBackup />
+          </div>
+        </section>
+        <section className="setting" aria-labelledby="trash-h">
+          <div className="setting-body">
+            <h2 id="trash-h">Trash</h2>
+            <p>
+              A job you delete moves here. You can restore it for {TRASH_DAYS} days, then the job and its emails are
+              erased for good.
+            </p>
+          </div>
+          <div className="setting-foot">
+            <Link className="btn" href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link>
           </div>
         </section>
         <section className="setting" aria-labelledby="gmail-h">

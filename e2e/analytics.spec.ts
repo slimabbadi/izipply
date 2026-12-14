@@ -1,16 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { forget, push, server } from './sync';
 
 // The analytics page. Jobs are seeded through the sync API, the way a device adds them, in a week
 // far enough back that other tests' jobs cannot fall inside the range.
-
-const server = () => process.env.E2E_SERVER!;
-const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
-
-async function push(mutation: unknown) {
-  const response = await fetch(`${server()}/api/sync`, { method: 'POST', headers: headers(), body: JSON.stringify(mutation) });
-  expect(response.ok).toBe(true);
-}
 
 interface Seed {
   id: string;
@@ -74,10 +67,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  const updatedAt = Date.now() + 120_000;
-  for (const id of [...jobs, ...hidden].map((job) => job.id)) {
-    await push({ kind: 'delete', id, updatedAt });
-  }
+  await forget([...jobs, ...hidden].map((job) => job.id));
 });
 
 const chart = (page: Page) => page.getByRole('table', { name: /Applications sent each week/ });

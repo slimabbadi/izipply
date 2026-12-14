@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Lockup } from '@shared-ui/brand';
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { COPY } from './copy';
 import { DEMO, type Status } from './demo';
@@ -47,7 +48,7 @@ export function TodayFrame({ locale }: { locale: WaitlistLocale }) {
   return (
     <div className="lp-today">
       <aside className="lp-today-side">
-        <span className="lp-today-brand">izipply</span>
+        <Lockup className="lp-today-lockup" />
         <ul className="lp-today-nav">
           <li className="is-current"><Icon d={ICON.today} />{demo.app.today}<span className="iz-count iz-count--attention">3</span></li>
           <li><Icon d={ICON.jobs} />{demo.app.jobs}</li>

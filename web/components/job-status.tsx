@@ -4,6 +4,7 @@ import { useOptimistic, useState, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { deleteJobAction, setStatusAction } from '@/lib/actions';
+import { TRASH_DAYS } from '@/lib/trash';
 
 export function StatusPicker({ jobId, status }: { jobId: string; status: Status }) {
   const [shown, show] = useOptimistic(status);
@@ -40,7 +41,7 @@ export function DeleteJob({ jobId, name }: { jobId: string; name: string }) {
       type="button"
       className="btn danger"
       disabled={busy}
-      onClick={() => confirm(`Delete ${name}? You can’t undo this.`) && start(() => deleteJobAction(jobId))}
+      onClick={() => confirm(`Delete ${name}? It moves to Trash, where you can restore it for ${TRASH_DAYS} days.`) && start(() => deleteJobAction(jobId))}
     >
       Delete job
     </button>

@@ -1,33 +1,19 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
+import { forget, ownerDay, push, seedJob as pushJob, server } from './sync';
 
-const server = () => process.env.E2E_SERVER!;
-const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
-
-async function push(mutation: unknown) {
-  const response = await fetch(`${server()}/api/sync`, { method: 'POST', headers: headers(), body: JSON.stringify(mutation) });
-  expect(response.ok).toBe(true);
-}
-
-/** The owner's calendar day, n days from today, counted the way the app counts it. */
-const ownerDay = (n: number) => {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  return new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-};
+const seeded: string[] = [];
 
 /** Puts one applied job on the server, as a device would. */
 async function seedJob(id: string, company: string) {
-  const now = Date.now();
-  await push({
-    kind: 'upsert',
-    job: {
-      id, company, title: 'Engineer', location: '', url: '', urlKey: '', source: '', status: 'applied', notes: '',
-      appliedAt: now, createdAt: now, updatedAt: now, history: [{ status: 'applied', at: now }],
-    },
-  });
-  return id;
+  seeded.push(id);
+  return pushJob(id, company);
 }
+
+test.afterEach(async () => {
+  await forget(seeded.splice(0));
+});
 
 /** What the server holds for a job, so a test checks what was saved, not just what is drawn. */
 async function serverStatus(id: string) {

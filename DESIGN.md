@@ -179,7 +179,8 @@ A restrained graphite palette, one accent the owner picks, and a single warm sig
 | `--bg-active` | #26272e | current nav item, pressed state, toast, selection bar |
 | `--bg-input` | #0e0d12 | form fields |
 | `--text` / `--text-2` / `--text-3` | #f9f9fa / #99989c / #8f8e94 | primary, secondary, tertiary copy; tertiary is the floor for readable text |
-| `--line` / `--line-strong` / `--line-focus` | 7% / 12% / 22% white | hairlines, control borders, hover borders |
+| `--line` / `--line-strong` / `--line-focus` | 7% / 12% / 22% white | hairlines, default borders, stronger borders |
+| `--line-control` / `--line-control-hover` | 40% / 55% white | input and checkbox borders, with at least 3:1 contrast |
 
 ### Accent themes
 
@@ -193,7 +194,7 @@ The accent is a theme, chosen under Appearance in the web app's Settings or the 
 | Orchid | #d689e3 | #e6a0f1 | 5.89 | 6.05 | 7.88 / 9.80 / 6.28 |
 | Rose | #f77aa9 | #ff97bc | 5.83 | 5.89 | 7.66 / 9.59 / 6.10 |
 
-- `--accent`: selection borders, checkboxes, switches, field focus, drag-over states, the wordmark tile. `--accent-soft` (14%) backs focus glows and drop targets.
+- `--accent`: selection borders, checkboxes, switches, field focus, drag-over states, the Nest mark in the app lockup. `--accent-soft` (14%) backs focus glows and drop targets.
 - `--accent-text`: links and the toast action.
 - `--accent-fill`, `-hover`, `-active`: filled primary buttons, always with `--on-accent` (the dark ground), never white.
 - `--shadow-accent`: the soft halo under a resting primary button.
@@ -226,7 +227,7 @@ Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewin
 A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough.
 
 ### Named rules
-**The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The wordmark tile is its one brand use.
+**The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The Nest mark in the app lockup is its one brand use.
 
 **The Orange Is Attention Rule.** If the owner does not have to do something, it is not orange.
 
@@ -243,7 +244,7 @@ One neutral family does the work; weight and the three text colours carry hierar
 - **Page title** (600, 24px, -0.02em): Today, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
 - **Stat** (500, 30px, tabular): the four values of the Today stat strip. The label sits above the value.
 - **Headline** (500, 17px): the Today sentence.
-- **Title** (600, 15px): section, group and setting headings, the wordmark, a reply's subject.
+- **Title** (600, 15px): section, group and setting headings, a reply's subject.
 - **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
 - **Label** (500, 13px): buttons, status chips, fields' values in chips.
 - **Caption** (400, 12.5px): field labels (500, muted), hints, timestamps, sender lines.
@@ -264,6 +265,8 @@ Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px
 
 Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
 
+**Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
+
 **Responsive.** At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control, stats become a 2×2 grid and forms one column. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
 
 ## Elevation and depth
@@ -283,7 +286,7 @@ Tonal. Depth comes from stepping the ground and from hairline borders, not from 
 - 14px (`--radius-l`): panels, lists, reply cards, the stat strip, board columns.
 - 99px: switches, progress bars and small extension tags only.
 
-Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`; the wordmark is drawn on a 24px grid at 2.2.
+Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`. The brand is the Nest lockup (`src/ui/brand/`): in the app its mark follows `--accent` and the wordmark uses `--text`; the fixed brand assets (landing lockups, share card, favicons and app icons) keep the teal palette.
 
 ## Components
 
@@ -300,6 +303,12 @@ Input ground, strong hairline, 8px radius, 36px high (34px in the extension). La
 ### Accent picker
 A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
+### One-time code
+Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A status chip under them holds a dot and a label: quiet while waiting, green once the browser connected, orange when the code ended and the owner has to make a new one. The extension's welcome page is a single 560px column of two settings panels, Use locally and Connect your server; the primary button is Use locally until the server form is open, then Connect.
+
+### Segmented control
+Two or three buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List), not what is shown.
+
 ### Navigation
 The web sidebar groups its links under quiet labels (Daily, Review, Workspace). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Today count is the orange badge. On phones the current tab's icon takes the accent.
 
@@ -307,6 +316,7 @@ The web sidebar groups its links under quiet labels (Daily, Review, Workspace). 
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
 - **Board card:** raised, 10px, company over role, a foot with the status select and the date. Hover lifts it.
 - **List:** one raised container, 14px, rows divided by hairlines.
+- **Job table:** a list container holding a table: company (the row's link, stretched over the whole row), role with its place beneath, the status select, applied, last activity, source. 52px rows, hairline-divided, a header row in caption weight and faint text. A reply is marked by a small count-style chip beside the company; a wait past the follow-up threshold is orange. Withdrawn rows sit below a fold row. On phones the role moves under the company and the role, last activity and source columns drop out; at 1100px and below source drops out.
 - **Panel and setting:** raised, 14px, 20px padding; settings add a faintly lighter footer for actions.
 - **Reply card:** source and time, subject, two-line excerpt, then a hairline-divided row with the decision. This is the primary action surface on Today.
 - **Wait track:** a 4px bar from clear to applied blue, with a tick at the follow-up threshold; quiet entries turn the bar and day count orange.

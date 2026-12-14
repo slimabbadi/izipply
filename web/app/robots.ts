@@ -5,7 +5,7 @@ import { absoluteSiteUrl } from '@/lib/site';
 export const dynamic = 'force-dynamic';
 
 /** The private app, its sign-in page and everything behind the API. */
-const PRIVATE = ['/api/', '/sign-in', '/board', '/jobs', '/settings', '/analytics'];
+const PRIVATE = ['/api/', '/sign-in', '/board', '/jobs', '/settings', '/analytics', '/trash'];
 
 export default function robots(): MetadataRoute.Robots {
   const sitemap = absoluteSiteUrl('/sitemap.xml');

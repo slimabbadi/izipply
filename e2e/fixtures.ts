@@ -58,7 +58,7 @@ export async function turnOnSync(page: Page, server: string, token: string) {
 
 /** The dashboard's Jobs page: the full local board, or with sync on and the server answering, the compact list. */
 export async function openJobs(page: Page) {
-  await page.getByRole('link', { name: 'Jobs', exact: true }).click();
+  await page.getByRole('link', { name: /^Jobs(?:\s+\d+)?$/ }).click();
 }
 
 /**
@@ -68,9 +68,17 @@ export async function openJobs(page: Page) {
 export async function loseServer(page: Page) {
   await page.evaluate(async () => {
     const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState: { url: string } };
-    await chrome.storage.local.set({ syncState: { ...syncState, lostUrl: syncState.url, url: 'http://127.0.0.1:9' } });
-    await chrome.runtime.sendMessage({ type: 'sync-now' });
+    await chrome.storage.local.set({ syncState: { ...syncState, lostUrl: syncState.url, url: 'http://127.0.0.1:9', retryAt: undefined } });
   });
+  // A sync still finishing for the last change answers busy, so keep asking until a run fails on the closed port.
+  await expect.poll(async () => {
+    const result = await page.evaluate(async () => {
+      await chrome.runtime.sendMessage({ type: 'sync-now' });
+      const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState?: { error?: string } };
+      return Boolean(syncState?.error);
+    });
+    return result;
+  }).toBe(true);
   await expect(page.getByText('Couldn’t reach your server, so this is the copy saved in this browser.')).toBeVisible();
 }
 

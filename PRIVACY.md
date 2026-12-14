@@ -11,6 +11,11 @@ there by default. If you turn on sync, the extension sends job details, notes an
 to the izipply server you set up. The extension keeps its device token in browser storage,
 and the server stores only its hash. Extension backups omit the token.
 
+To connect a browser, the web app's Settings shows a one-time code. The extension sends that code to
+the server address you typed and gets a device token back. The server keeps only a keyed hash of the
+code, which works once, expires after 10 minutes and is deleted within about two hours after that; the code is never written
+to logs or sent anywhere else.
+
 When you fill a form, izipply writes into that page, and the page’s owner receives what you
 submit, as with any form.
 
@@ -32,8 +37,12 @@ If you connect Gmail to your own copy of the web app:
   mailbox does the same for the old one.
 - An email is filed under a job when you file it there, or by izipply when it only confirms what the
   job already says, such as a receipt for a job marked applied. Filed emails stay with that job, past
-  12 months and after disconnecting. Deleting the job hides it and its emails but keeps them in your
-  database, so undoing the delete brings them back. izipply can't yet erase a deleted job for good.
+  12 months and after disconnecting. Deleting a job moves it to Trash, with its emails, and you can restore it
+  for 90 days, counted by the server. Jobs already in Trash when this began get 90 days from then. Then the job
+  and the emails filed under it are erased from your database, or sooner if you
+  choose Delete forever. Only the job's id and delete date stay, so a synced browser or an old backup can't
+  bring it back, and the ids of its emails stay with nothing else, until the cache clears after 12 months, so the
+  mail isn't read again.
 - If you choose a model to sort replies in Settings, emails that name a company on your list are
   sent to that model's provider (for example TypeSafe or OpenCode) to be classified. An email that
   names no company on your list is never sent to a model: izipply looks for applications in it with

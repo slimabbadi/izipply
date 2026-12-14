@@ -84,10 +84,11 @@ export function restoreJobs(db: Db, ids: string[]): Promise<{ restored: string[]
     const rows = await tx.select().from(jobs).where(inArray(jobs.id, ids));
     const restored: string[] = [];
     for (const job of rows) {
-      if (!job.deletedAt) continue;
+      // An erased job has nothing left to bring back.
+      if (!job.deletedAt || job.purgedAt) continue;
       if (await findDuplicate(tx, job.urlKey, job.company, job.title)) continue;
       const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
-      await tx.update(jobs).set({ deletedAt: null, updatedAt }).where(eq(jobs.id, job.id));
+      await tx.update(jobs).set({ deletedAt: null, trashedAt: null, updatedAt }).where(eq(jobs.id, job.id));
       restored.push(job.id);
     }
     if (restored.length) await notify(tx, CHANNEL.changed);
