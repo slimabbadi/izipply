@@ -1,15 +1,17 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { Highlight } from '@shared-ui/ListControls';
 import { PickBox } from '@/components/bulk';
+import { JobBasics } from '@/components/job-basics';
 import { duringListMutation } from '@/components/use-list-view';
 import { READS_AS } from '@/lib/email-kinds';
 import { acceptEmailAction } from '@/lib/actions';
 import { gmailMessageUrl } from '@/lib/gmail-link';
 import { plural, useIgnore } from '@/components/use-bulk';
+import type { JobBasicsData } from '@/lib/job-basics';
 import type { EmailKind } from '@/lib/db/schema';
 
 export interface Choice {
@@ -34,10 +36,12 @@ interface Props {
     company: string;
     title: string;
     receivedAt: number;
+    /** The stored excerpt stopped at the cap, so the rest is only in Gmail. */
+    partial: boolean;
   };
-  jobs: { id: string; label: string; status: Status }[];
+  jobs: { id: string; label: string; status: Status; basics: JobBasicsData }[];
   query: string;
-  /** The connected Gmail address, or '' when Gmail isn't connected. */
+  /** The connected Gmail address, so the link opens that mailbox. Empty when none is connected. */
   mailbox: string;
   pick: { selected: boolean; choice: Choice; onPick: (range: boolean) => void; onChoice: (choice: Choice) => void };
 }
@@ -59,6 +63,26 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
   // Ignoring goes through the same Undo toast as ignoring several replies.
   const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), () => undefined);
   const busy = accepting || ignoring.busy;
+  const quote = useRef<HTMLQuoteElement>(null);
+  const quoteId = useId();
+  const [expanded, setExpanded] = useState(false);
+  // Whether the two-line clamp is actually hiding something. Kept while open so the way back stays.
+  const [clamped, setClamped] = useState(false);
+
+  useEffect(() => {
+    const node = quote.current;
+    if (!node || expanded) return;
+    const measure = () => setClamped(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    // The card narrows on a phone and a webfont can arrive after the first paint, so measure again then.
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    document.fonts.addEventListener('loadingdone', measure);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', measure);
+    };
+  }, [expanded, email.excerpt]);
 
   const run = (action: () => Promise<void>) =>
     start(async () => {
@@ -86,6 +110,11 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
         </div>
         <span className="when">{email.when}</span>
       </header>
+      {job ? (
+        <JobBasics {...job.basics} />
+      ) : (email.company || email.title) ? (
+        <JobBasics company={email.company} title={email.title} />
+      ) : null}
       <h4 className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></h4>
       <p className="from">{email.from}</p>
       {email.contradicts && (
@@ -95,10 +124,20 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
         </p>
       )}
       {email.reason && <p className="hint">{email.reason}</p>}
-      <blockquote>{email.excerpt}</blockquote>
-      <a className="btn quiet open-mail" href={gmailMessageUrl(email.id, mailbox)} target="_blank" rel="noopener noreferrer">
-        Open in Gmail
-      </a>
+      <div className="reply-excerpt">
+        <blockquote ref={quote} id={quoteId} data-open={expanded || undefined}>{email.excerpt}</blockquote>
+        {email.partial && <p className="hint">The saved excerpt is shortened. Open in Gmail for the full message.</p>}
+        <div className="row">
+          {clamped && (
+            <button type="button" className="btn quiet" aria-expanded={expanded} aria-controls={quoteId} onClick={() => setExpanded(!expanded)}>
+              {expanded ? 'Show less' : 'Show more'}
+            </button>
+          )}
+          <a className="btn quiet" href={gmailMessageUrl(email.id, mailbox)} target="_blank" rel="noopener noreferrer">
+            Open in Gmail
+          </a>
+        </div>
+      </div>
       <div className="decide">
         <label className="field">
           <span>Job</span>

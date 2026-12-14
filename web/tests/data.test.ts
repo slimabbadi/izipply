@@ -4,17 +4,18 @@ import { eq, getTableColumns, is, sql } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import * as schema from '@/lib/db/schema';
-import { pendingProposalCount, pendingProposals, proposeDeleteJob } from '@/lib/mcp/proposals';
+import { pendingProposalCount, pendingProposals, proposeAddJob, proposeDeleteJob } from '@/lib/mcp/proposals';
 import { acceptReplies, addFoundGroups, deleteJobs, ignoreEmails, moveJobs, restoreIgnored, restoreJobs, revertMoves, undoAcceptedReplies, undoAddedFound } from '@/lib/bulk';
 import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import { guessCompany, guessRole } from '@/lib/guess';
-import { saveAccount, seal, unseal } from '@/lib/gmail-account';
+import { forgetAccount, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
 import type { GmailClient } from '@/lib/gmail-sync';
 import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, syncGmail } from '@/lib/gmail-sync';
 import { gmailMessage, readGmail } from '@/lib/gmail';
 import type { Judge, Verdict } from '@/lib/judge';
-import { availableJudges, chooseJudge, chosenJudge } from '@/lib/judge';
-import { findMeaning } from '@/lib/keywords';
+import { availableJudges, byWords, chooseJudge, chosenJudge, sortingSettings, storeSortingSettings } from '@/lib/judge';
+import { emptyWordRules, ruleIssues, sanitizeWordRules, type WordRules } from '@/lib/word-rules';
+import { findMeaning, isNoise } from '@/lib/keywords';
 import { dayMoment, dayOf } from '@/lib/dates';
 import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
@@ -698,8 +699,9 @@ describe('job sync', () => {
 });
 
 describe('agent suggestions', () => {
-  it('counts the queue in SQL and lists it in one query', async () => {
-    const id = await add('Acme');
+  it('counts the queue in SQL, lists it in one query with the job’s status and applied date', async () => {
+    const appliedAt = new Date('2026-11-12T10:00:00Z');
+    const id = (await addJob(db, { ...blank, company: 'Acme', appliedAt }, 'applied')).id;
     const [{ revision }] = await db.select({ revision: schema.jobs.revision }).from(schema.jobs);
     await proposeDeleteJob(db, id, revision, { tokenName: 'Laptop' });
     queries.length = 0;
@@ -707,9 +709,25 @@ describe('agent suggestions', () => {
     expect(await pendingProposalCount(db)).toBe(1);
     expect(queries).toEqual([expect.stringMatching(/^select count\(\*\)/i)]);
     queries.length = 0;
-    expect(await pendingProposals(db)).toMatchObject([{ kind: 'delete', jobId: id, company: 'Acme' }]);
+    expect(await pendingProposals(db)).toMatchObject([{
+      kind: 'delete', jobId: id, company: 'Acme', status: 'applied', appliedAt,
+    }]);
     expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/"jobs"\."status", "jobs"\."applied_at"/);
     expect(queries[0]).not.toMatch(/"jobs"\."(notes|url|posting_text|company_meta|requirements|tasks)"/);
+  });
+
+  it('carries an addition’s own status and applied date for its card', async () => {
+    const appliedAt = new Date('2026-11-12T10:00:00Z');
+    expect(await proposeAddJob(
+      db,
+      { ...blank, company: 'Newco', title: 'Engineer', appliedAt },
+      'applied',
+      { tokenName: 'Laptop' },
+    )).toMatchObject({ ok: true });
+    expect(await pendingProposals(db)).toMatchObject([{
+      kind: 'add', jobId: null, company: 'Newco', title: 'Engineer', status: 'applied', appliedAt,
+    }]);
   });
 });
 
@@ -723,6 +741,20 @@ describe('incoming email', () => {
 
     expect(await pendingEmailCount(db)).toBe(1);
     expect(queries).toEqual([expect.stringMatching(/^select count\(\*\)/i)]);
+  });
+
+  it('marks a reply whose saved excerpt stopped at the cap, and only that one', async () => {
+    await add('Acme');
+    const interview: Verdict = { kind: 'interview', phrase: '', judgedBy: 'test', confidence: 0.9, reason: '' };
+    const judge: Judge = async () => interview;
+    // The stored excerpt keeps 600 characters, so anything longer continues only in Gmail.
+    await fileEmail(db, { ...rejection, id: 'long', text: 'We would like to invite you to an interview. '.repeat(20) }, judge);
+    await fileEmail(db, { ...rejection, id: 'short', text: 'We would like to invite you to an interview.' }, judge);
+
+    const replies = await pendingEmails(db);
+    expect(replies.find((reply) => reply.id === 'long')!.excerpt).toHaveLength(600);
+    expect(replies.find((reply) => reply.id === 'long')!.partial).toBe(true);
+    expect(replies.find((reply) => reply.id === 'short')!.partial).toBe(false);
   });
 
   it('waits for the user before changing a status', async () => {
@@ -851,6 +883,25 @@ describe('judging emails with a model', () => {
     expect(contradicts(email)).toBe(true);
   });
 
+  it('neither files automated mail nor asks the model about it', async () => {
+    await add('Acme');
+    const nudge = { ...rejection, from: 'notifications@app.instaffo.com', subject: 'Acme is still waiting for your reply' };
+    expect(await fileEmail(db, nudge, model({ kind: 'interview' }))).toBe('no_match');
+    expect(await fileEmail(db, { ...nudge, id: 'm2' }, model({ kind: 'interview' }), { discover: true })).toBe('no_match');
+    expect(asked).toEqual([]);
+    expect(await db.select().from(schema.emails)).toEqual([]);
+  });
+
+  it('does not file cached or earlier found noise as a reply when its company is added', async () => {
+    const noise = { from: 'digest@example.com', subject: 'Your application at Initech', receivedAt: new Date('2026-12-01') };
+    await db.insert(schema.gmailMessages).values({ ...noise, id: 'cached', text: 'Thank you for applying.', fetchedAt: noise.receivedAt });
+    await db.insert(schema.emails).values({ ...noise, id: 'old', excerpt: '', kind: 'received', phrase: '', company: 'Initech', state: 'found' });
+    await add('Initech');
+    expect(await rematchCached(db, new Date('2026-12-02'), model({}))).toBe(0);
+    expect(asked).toEqual([]);
+    expect(await pendingEmails(db)).toEqual([]);
+  });
+
   it('uses word matching when the model cannot be reached', async () => {
     await add('Acme');
     expect(await fileEmail(db, rejection, model(new Error('offline')))).toBe('needs_review');
@@ -870,6 +921,200 @@ describe('judging emails with a model', () => {
     expect(await chosenJudge(db)).toBe('words');
     await chooseJudge(db, 'jev');
     expect(await chosenJudge(db)).toBe('jev');
+  });
+
+  const keys = { TYPESAFE_API_KEY: 'k' };
+  const rules = (change: Partial<Omit<WordRules, 'watch'>> & { watch?: Partial<WordRules['watch']> } = {}): WordRules => {
+    const empty = emptyWordRules();
+    return { ...empty, ...change, watch: { ...empty.watch, ...change.watch } };
+  };
+  const save = (change: { judge?: string; wordMatchingEnabled?: boolean; wordRules?: WordRules }) =>
+    storeSortingSettings(db, { judge: 'jev', wordMatchingEnabled: true, wordRules: rules(), ...change }, keys);
+  const aiOnly = () => save({ wordMatchingEnabled: false });
+
+  it('starts with word matching on and no rules of the owner’s', async () => {
+    const defaults = { judge: 'words', wordMatchingEnabled: true, wordRules: emptyWordRules() };
+    // The row an earlier migration made, which the new columns were added to.
+    expect(await db.$count(schema.appSettings)).toBe(1);
+    expect(await sortingSettings(db)).toEqual(defaults);
+    await db.delete(schema.appSettings);
+    expect(await sortingSettings(db)).toEqual(defaults);
+  });
+
+  it('refuses to turn both sorters off, and keeps what was saved', async () => {
+    await save({ wordRules: rules({ excludePhrases: ['Zusage'] }) });
+    const before = await sortingSettings(db);
+    expect(await save({ judge: 'words', wordMatchingEnabled: false })).toMatchObject({ ok: false, message: expect.stringContaining('Keep word matching') });
+    expect(await sortingSettings(db)).toEqual(before);
+  });
+
+  it('has the database refuse both sorters off too', async () => {
+    const violation = { cause: { constraint: 'app_settings_one_sorter' } };
+    await expect(db.update(schema.appSettings).set({ wordMatchingEnabled: false })).rejects.toMatchObject(violation);
+    await aiOnly();
+    await expect(db.update(schema.appSettings).set({ judge: 'words' })).rejects.toMatchObject(violation);
+    // Choosing no model turns word matching back on rather than leaving nothing.
+    await chooseJudge(db, 'words');
+    expect(await sortingSettings(db)).toMatchObject({ judge: 'words', wordMatchingEnabled: true });
+  });
+
+  it('refuses a model this server has no key for', async () => {
+    const result = await storeSortingSettings(db, { judge: 'chat', wordMatchingEnabled: false, wordRules: rules() }, keys);
+    expect(result).toMatchObject({ ok: false });
+    expect(await chosenJudge(db)).toBe('words');
+  });
+
+  it('lets the model sort alone: no word reading and no dispute', async () => {
+    await aiOnly();
+    await add('Acme');
+    expect(await fileEmail(db, rejection, model({ kind: 'received' }))).toBe('linked');
+    const [email] = await db.select().from(schema.emails);
+    expect(email).toMatchObject({ kind: 'received', phrase: '', wordsKind: null, state: 'accepted' });
+    expect(contradicts(email)).toBe(false);
+  });
+
+  it('leaves a reply unsorted when the model sorting alone fails, even one only mentioning the company', async () => {
+    await aiOnly();
+    await add('Acme');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const viaAts = { ...rejection, from: 'noreply@ats.example', text: `Acme: ${rejection.text}` };
+    expect(await fileEmail(db, viaAts, model(new Error('offline')))).toBe('needs_review');
+    expect(log).toHaveBeenCalledWith('The AI judge failed, leaving the email unsorted:', 'offline');
+    log.mockRestore();
+    expect((await pendingEmails(db))[0]).toMatchObject({
+      kind: 'unsorted', phrase: '', wordsKind: null, reason: 'The AI model couldn’t be reached, so this wasn’t sorted.',
+    });
+  });
+
+  it('keeps word matching on when the model chosen to sort alone has lost its key', async () => {
+    await aiOnly();
+    await add('Acme');
+    expect(await fileEmail(db, rejection, byWords)).toBe('needs_review');
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'rejected', wordsKind: 'rejected' });
+  });
+
+  it('lets the owner’s phrases decide when the model fails', async () => {
+    await save({ wordRules: rules({ watch: { offer: ['welcome aboard'] } }) });
+    await add('Acme');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await fileEmail(db, { ...rejection, text: 'Welcome aboard!' }, model(new Error('offline')));
+    log.mockRestore();
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'offer', phrase: 'welcome aboard' });
+  });
+
+  it.each([
+    ['C++', 'We picked a C++ expert.', true],
+    ['C++', 'We picked a C expert.', false],
+    ['C#', 'We need C# here.', true],
+    ['C#', 'We need C++ here.', false],
+    ['(m/w/d)', 'Entwickler (m/w/d) gesucht', true],
+    ['[brackets]', 'see brackets below', true],
+    ['.*', 'anything at all', false],
+    ['a|b', 'b', false],
+    ['(unclosed', 'still unclosed', true],
+    ['Zuschlag', 'Du bekommst den ZUSCHLAG!', true],
+    ['hire', 'hired yesterday', false],
+  ])('matches the watch phrase %s literally in “%s”: %s', (phrase, text, hit) => {
+    expect(!!findMeaning(text, '', rules({ watch: { offer: [phrase] } }))).toBe(hit);
+  });
+
+  it('checks the owner’s phrases in the same order: rejections first', () => {
+    const own = rules({ watch: { offer: ['good news'], rejection: ['position closed'] } });
+    expect(findMeaning('Good news: position closed.', '', own)).toEqual({ meaning: 'rejected', phrase: 'position closed' });
+    expect(findMeaning('Vertragsangebot. Position closed.', '', own)?.meaning).toBe('rejected');
+  });
+
+  it.each([
+    ['Zusage', 'Du erhältst deine Zusage.', undefined],
+    ['coding challenge', 'Here is your coding challenge.', undefined],
+    ['leider * absagen', 'Leider müssen wir dir absagen.', undefined],
+    // Only the excluded words are silenced, not a longer phrase that says something else.
+    ['Zusage', 'Wir können dir leider keine Zusage geben.', 'rejected'],
+    ['schnelle Zusage', 'Bei uns gibt es eine schnelle Zusage.', undefined],
+    ['schnelle Zusage', 'Eine schnelle Zusage versprachen wir. Hier ist deine Zusage.', 'offer'],
+    ['teams schedule a call', 'Our teams schedule a call.', undefined],
+  ])('excluding %s reads “%s” as %s', (phrase, text, meaning) => {
+    expect(findMeaning(text, '', rules({ excludePhrases: [phrase] }))?.meaning).toBe(meaning);
+  });
+
+  it('excludes the owner’s own watch phrases too', () => {
+    const own = rules({ watch: { offer: ['welcome'] }, excludePhrases: ['welcome to our newsletter'] });
+    expect(findMeaning('Welcome to our newsletter', '', own)).toBeUndefined();
+    expect(findMeaning('Welcome!', '', own)?.meaning).toBe('offer');
+  });
+
+  it.each([
+    ['news@acme.de', 'Acme <News@ACME.de>', true],
+    ['news@acme.de', 'jobs@acme.de', false],
+    ['acme.de', 'jobs@acme.de', true],
+    ['acme.de', 'jobs@mail.acme.de', true],
+    ['acme.de', 'jobs@notacme.de', false],
+    ['acme.de', 'jobs@acme.de.evil.example', false],
+  ])('ignoring %s drops mail from %s: %s', (entry, from, dropped) => {
+    expect(isNoise({ from, subject: 'Ihre Bewerbung' }, rules({ ignoreSenders: [entry] }))).toBe(dropped);
+  });
+
+  it('neither files nor asks the model about mail from an ignored sender, on any path', async () => {
+    await add('Acme');
+    await fileEmail(db, rejection, model({}));
+    await save({ wordRules: rules({ ignoreSenders: ['@acme.de'] }) });
+    asked.length = 0;
+    expect(await fileEmail(db, { ...rejection, id: 'm2' }, model({}), { discover: true })).toBe('no_match');
+    expect(await rejudgePending(db, model({ kind: 'offer' }))).toEqual([]);
+    const at = new Date('2026-12-01');
+    await db.insert(schema.gmailMessages).values({ ...rejection, id: 'm3', fetchedAt: at, receivedAt: at });
+    expect(await rematchCached(db, new Date('2026-12-02'), model({}))).toBe(0);
+    await discoverCached(db, model({}), 40, new Date('2026-12-02'));
+    expect(asked).toEqual([]);
+    expect(await db.$count(schema.emails)).toBe(1);
+  });
+
+  it('applies the owner’s saved rules to cached mail', async () => {
+    await save({ judge: 'words', wordRules: rules({ watch: { interview: ['pick a slot'] } }) });
+    const at = new Date('2026-12-01');
+    await db.insert(schema.gmailMessages).values({
+      id: 'slot', from: 'bot@ats.example', subject: 'Acme', text: 'Please pick a slot.', fetchedAt: at, receivedAt: at,
+    });
+    await add('Acme');
+    expect(await rematchCached(db, new Date('2026-12-02'))).toBe(1);
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'interview', phrase: 'pick a slot' });
+  });
+
+  it('asks the model alone again about waiting replies, clearing the old word reading', async () => {
+    await add('Acme');
+    await fileEmail(db, rejection);
+    await aiOnly();
+    await rejudgePending(db, model({ kind: 'interview' }));
+    expect((await pendingEmails(db))[0]).toMatchObject({ kind: 'interview', phrase: '', wordsKind: null });
+  });
+
+  it('cleans the rules before storing them', async () => {
+    const messy = rules({
+      watch: { offer: ['  Welcome\u0000 aboard ', 'welcome ABOARD', '', '+++', 'Zu\u00adsage'] },
+      ignoreSenders: ['Jobs <News@Acme.de>', '@Example.ORG', 'com', 'not an address', 'news@acme.de'],
+    });
+    expect(sanitizeWordRules(messy)).toEqual(rules({
+      watch: { offer: ['Welcome aboard', 'Zusage'] },
+      ignoreSenders: ['news@acme.de', 'example.org'],
+    }));
+    const many = Array.from({ length: 60 }, (_, i) => `phrase ${i}`);
+    const bounded = sanitizeWordRules({ excludePhrases: [...many, 7], watch: { offer: ['x'.repeat(500)] } });
+    expect(bounded.excludePhrases).toHaveLength(50);
+    expect(bounded.watch.offer).toEqual(['x'.repeat(120)]);
+    for (const damaged of [null, 'text', { watch: 'no', ignoreSenders: {} }]) {
+      expect(sanitizeWordRules(damaged)).toEqual(emptyWordRules());
+    }
+  });
+
+  it('refuses a save that would have to drop something the owner typed', async () => {
+    const tooMany = Array.from({ length: 51 }, (_, i) => `phrase ${i}`);
+    const bad = rules({ watch: { offer: tooMany, received: ['x'.repeat(121)] }, excludePhrases: ['???'], ignoreSenders: ['com'] });
+    expect(Object.keys(ruleIssues(bad)).sort()).toEqual(['excludePhrases', 'ignoreSenders', 'offer', 'received']);
+    expect(await save({ wordRules: bad })).toMatchObject({ ok: false, issues: { ignoreSenders: expect.stringContaining('“com”') } });
+    expect(await sortingSettings(db)).toMatchObject({ judge: 'words', wordRules: emptyWordRules() });
+    // Blank lines and repeats are not worth refusing.
+    expect(await save({ wordRules: rules({ excludePhrases: ['', 'Zusage', 'zusage'] }) })).toMatchObject({ ok: true });
+    expect((await sortingSettings(db)).wordRules.excludePhrases).toEqual(['Zusage']);
   });
 });
 
@@ -893,7 +1138,7 @@ describe('syncing Gmail', () => {
   function fakeGmail(ids: string[]) {
     const queries: string[] = [];
     const downloads: string[] = [];
-    const texts: Record<string, { text: string; subject?: string }> = {};
+    const texts: Record<string, { text: string; subject?: string; from?: string }> = {};
     const received: Record<string, Date> = {};
     let failOn = '';
     let historyGone = false;
@@ -907,7 +1152,7 @@ describe('syncing Gmail', () => {
       async get(id) {
         if (id === failOn) throw new GmailProblem('slow down', 15 * 60_000);
         downloads.push(id);
-        return message(id, undefined, texts[id]?.text, texts[id]?.subject, received[id]);
+        return message(id, texts[id]?.from, texts[id]?.text, texts[id]?.subject, received[id]);
       },
       async historyId() {
         return String(added.length);
@@ -923,8 +1168,8 @@ describe('syncing Gmail', () => {
       downloads,
       failOn: (id: string) => (failOn = id),
       forgetHistory: () => (historyGone = true),
-      arrive: (id: string, text = rejection.text, labelIds = ['INBOX'], subject?: string) => {
-        texts[id] = { text, subject };
+      arrive: (id: string, text = rejection.text, labelIds = ['INBOX'], subject?: string, from?: string) => {
+        texts[id] = { text, subject, from };
         // Each new message arrives a moment after the one before, as mail does.
         received[id] = new Date(start.getTime() + ++arrived);
         added.push({ id, labelIds });
@@ -936,56 +1181,89 @@ describe('syncing Gmail', () => {
     await saveAccount(db, 'me@example.com', 'refresh-token');
   });
 
+  it('sorts with the saved settings: an ignored sender is never asked about', async () => {
+    await saveAccount(db, 'me@gmail.com', 'token');
+    await add('Acme');
+    await db.update(schema.appSettings).set({ wordRules: { ...emptyWordRules(), ignoreSenders: ['acme.de'] } });
+    const judge = vi.fn<Judge>();
+    await syncGmail(db, () => fakeGmail(['a']).client, { now: start, judge, ...quick });
+    expect(judge).not.toHaveBeenCalled();
+    expect(await db.$count(schema.emails)).toBe(0);
+  });
+
+  it.each([true, false])('asks the model only about mail naming a listed company, word matching on: %s', async (wordMatchingEnabled) => {
+    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled });
+    await add('Acme');
+    await deleteJob(db, await add('Globex'));
+    const judge = vi.fn<Judge>(async () => ({ kind: 'interview', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' }));
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start, judge });
+    const arrive = (id: string, text: string, from: string, subject = 'Your application') =>
+      gmail.arrive(id, text, ['INBOX'], subject, from);
+    arrive('receipt', 'Thank you for applying to Initech!', 'jobs@initech.example');
+    // Job words but no phrase: the kind of mail only a model could make something of.
+    arrive('no-phrase', 'We will be in touch about your application.', 'jobs@hooli.example');
+    arrive('deleted-job', 'Thank you for applying to Globex!', 'jobs@globex.example');
+    arrive('lookalike', 'Thank you for applying to Acmeworks!', 'jobs@acmeworks.example');
+    arrive('listed', rejection.text, rejection.from, rejection.subject);
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1), judge });
+
+    expect(judge.mock.calls.map(([email]) => email.from)).toEqual([rejection.from]);
+    expect((await foundApplications(db)).map((found) => found.company).sort()).toEqual(['Acmeworks', 'Globex', 'Initech']);
+    // Nothing waits for a model to come back: discovery never needs one.
+    expect(await db.$count(schema.gmailMessages, sql`${schema.gmailMessages.judgedAt} is null`)).toBe(0);
+  });
+
   it('downloads each email once', async () => {
     await add('Acme');
     const gmail = fakeGmail(['m1']);
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 1 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(5) })).toMatchObject({ listed: 0, downloaded: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 1 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(5) })).toMatchObject({ listed: 0, downloaded: 0 });
     expect(gmail.downloads).toEqual(['m1']);
   });
 
   it('downloads a few per run, so a backlog clears gradually', async () => {
     const ids = Array.from({ length: DOWNLOADS_PER_RUN + 5 }, (_, i) => `m${i}`);
     const gmail = fakeGmail(ids);
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: DOWNLOADS_PER_RUN, waiting: 5 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(5) })).toMatchObject({ downloaded: 5, waiting: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: DOWNLOADS_PER_RUN, waiting: 5 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(5) })).toMatchObject({ downloaded: 5, waiting: 0 });
   });
 
   it('reads new mail from the history, without searching again', async () => {
     await add('Acme');
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('m2');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 1, filed: 1 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(2) })).toMatchObject({ listed: 0, downloaded: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 1, filed: 1 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(2) })).toMatchObject({ listed: 0, downloaded: 0 });
     expect(gmail.queries).toHaveLength(1);
   });
 
   it('reads new mail before older mail still waiting', async () => {
     const ids = Array.from({ length: DOWNLOADS_PER_RUN + 5 }, (_, i) => `old${i}`);
     const gmail = fakeGmail(ids);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('new');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     expect(gmail.downloads[DOWNLOADS_PER_RUN]).toBe('new');
   });
 
   it('skips sent, promotional and spam mail without downloading it', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('sent', rejection.text, ['SENT']);
     gmail.arrive('ad', rejection.text, ['INBOX', 'CATEGORY_PROMOTIONS']);
     gmail.arrive('spam', rejection.text, ['SPAM']);
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 0 });
     expect(gmail.downloads).toEqual([]);
   });
 
   it('keeps only the id of mail that is not about a job', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('pizza', 'Your order is on its way.', ['INBOX'], 'Pizza Roma');
     gmail.arrive('job', 'Thank you for your application.');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     const kept = Object.fromEntries((await db.select().from(schema.gmailMessages)).map((m) => [m.id, m]));
     expect(kept.pizza).toMatchObject({ from: '', subject: '', text: '' });
     expect(kept.pizza.fetchedAt).not.toBeNull();
@@ -994,9 +1272,9 @@ describe('syncing Gmail', () => {
 
   it('searches from the last run when Gmail no longer has the history', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.forgetHistory();
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(10 * 24 * 60) })).toMatchObject({ state: 'done' });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(10 * 24 * 60) })).toMatchObject({ state: 'done' });
     const after = (query: string) => Number(/after:(\d+)/.exec(query)![1]) * 1000;
     expect(after(gmail.queries[0])).toBe(start.getTime() - 365 * 86_400_000);
     expect(after(gmail.queries[1])).toBe(start.getTime() - 60 * 60_000);
@@ -1005,14 +1283,14 @@ describe('syncing Gmail', () => {
   it('moves on when an email was deleted before it was read', async () => {
     const gmail = fakeGmail(['gone', 'm1']);
     gmail.client.get = async (id) => (id === 'gone' ? null : message(id));
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ state: 'done', waiting: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'done', waiting: 0 });
   });
 
   it('finds an email again when its company is added later, without asking Gmail', async () => {
     const gmail = fakeGmail(['m1']);
     // About an application, but with no phrase that says what happened.
     gmail.client.get = async (id) => message(id, 'Jobs <jobs@acme.de>', 'Zu Ihrer Bewerbung melden wir uns bald.', 'Hallo');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 0 });
     await add('Acme');
     expect(await rematchCached(db, later(60))).toBe(1);
     expect(await pendingEmails(db)).toHaveLength(1);
@@ -1020,10 +1298,10 @@ describe('syncing Gmail', () => {
 
   it('finds applications to companies not on the board, and adds them at their latest stage', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('thanks', 'Thank you for applying to Initech! We will review your application.', ['INBOX'], 'Thank you for applying to Initech!');
     gmail.arrive('no', 'Leider haben wir uns für andere Kandidaten entschieden.', ['INBOX'], 'Initech | Ihre Bewerbung');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     const [found] = await foundApplications(db);
     expect(found).toMatchObject({ company: 'Initech', status: 'rejected', ids: ['thanks', 'no'] });
     expect(await pendingEmails(db)).toEqual([]);
@@ -1037,9 +1315,9 @@ describe('syncing Gmail', () => {
 
   it('turns a found application into a reply to check when its company is added', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('thanks', 'Thank you for applying to Initech!', ['INBOX'], 'Thank you for applying to Initech!');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     await add('Initech');
     expect(await rematchCached(db, later(2))).toBe(1);
     expect(await foundApplications(db)).toEqual([]);
@@ -1077,30 +1355,29 @@ describe('syncing Gmail', () => {
   it('searches back a year once, for an account connected before', async () => {
     const gmail = fakeGmail([]);
     await db.update(schema.gmailAccount).set({ listedUntil: start, historyId: '0' });
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
-    await syncGmail(db, gmail.client, { ...quick, now: later(2) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(2) });
     expect(gmail.queries).toHaveLength(1);
     expect(gmail.queries[0]).toMatch(/after:\d+ before:\d+$/);
   });
 
-  it('checks emails downloaded earlier for applications, asking the model once each', async () => {
-    const asked: string[] = [];
-    const judge: Judge = async (email) => {
-      asked.push(email.subject);
-      return { kind: 'received', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' };
-    };
-    await db.insert(schema.gmailMessages).values({
-      id: 'old',
-      from: 'Careers <jobs@initech.example>',
-      subject: 'Your application',
-      text: 'We received your application.',
-      receivedAt: later(-60),
-      fetchedAt: later(-60),
-    });
-    expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 1, found: 1, left: 0 });
+  it.each([true, false])('checks earlier downloads with the owner’s word rules, never the model, word matching on: %s', async (wordMatchingEnabled) => {
+    const rules = emptyWordRules();
+    rules.watch.received = ['your profile reached us'];
+    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled, wordRules: rules });
+    const judge = vi.fn<Judge>();
+    const cached = { subject: 'Hello', receivedAt: later(-60), fetchedAt: later(-60) };
+    await db.insert(schema.gmailMessages).values([
+      { ...cached, id: 'built-in', from: 'Careers <jobs@initech.example>', text: 'We received your application.' },
+      { ...cached, id: 'own-phrase', from: 'Careers <jobs@hooli.example>', text: 'Your profile reached us.' },
+    ]);
+    expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 2, found: 2, left: 0 });
     expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 0, found: 0, left: 0 });
-    expect(asked).toHaveLength(1);
-    expect((await foundApplications(db))[0]).toMatchObject({ company: 'Initech' });
+    expect(judge).not.toHaveBeenCalled();
+    expect(await db.select().from(schema.emails).orderBy(schema.emails.id)).toMatchObject([
+      { id: 'built-in', state: 'found', company: 'Initech', kind: 'received', wordsKind: 'received', judgedBy: '' },
+      { id: 'own-phrase', state: 'found', company: 'Hooli', kind: 'received', phrase: 'your profile reached us', judgedBy: '' },
+    ]);
   });
 
   it('migrates indexes for Gmail discovery order and expiry', async () => {
@@ -1273,18 +1550,319 @@ describe('syncing Gmail', () => {
   it('waits when Gmail asks to slow down, and keeps the queue', async () => {
     const gmail = fakeGmail(['m1', 'm2', 'm3']);
     gmail.failOn('m2');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ state: 'problem', downloaded: 1, waiting: 2 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(5) })).toMatchObject({ state: 'paused' });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'problem', downloaded: 1, waiting: 2 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(5) })).toMatchObject({ state: 'paused' });
     gmail.failOn('');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(16) })).toMatchObject({ state: 'done', downloaded: 2 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(16) })).toMatchObject({ state: 'done', downloaded: 2 });
     expect(gmail.downloads).toEqual(['m1', 'm2', 'm3']);
   });
 
   it('forgets cached emails after a year', async () => {
     const gmail = fakeGmail(['m1']);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
-    await syncGmail(db, fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) });
     expect(await db.select().from(schema.gmailMessages)).toEqual([]);
+  });
+
+  /** One email of each kind the retention rules tell apart, all received at `receivedAt`. */
+  async function keptMail(jobId: string, receivedAt = start, prefix = '') {
+    const base = { from: 'HR <jobs@acme.de>', excerpt: '', receivedAt, kind: 'interview' as const, phrase: '', company: 'Acme' };
+    await db.insert(schema.emails).values([
+      { ...base, id: `${prefix}pending`, subject: 'Invite', state: 'pending', jobId },
+      { ...base, id: `${prefix}found`, subject: 'Thanks', state: 'found' },
+      { ...base, id: `${prefix}ignored`, subject: 'News', state: 'ignored', jobId },
+      { ...base, id: `${prefix}filed`, subject: 'Receipt', state: 'accepted', jobId },
+    ]);
+    await db.insert(schema.gmailMessages).values({ id: `${prefix}cached`, receivedAt, fetchedAt: receivedAt });
+  }
+  const emailIds = async () => (await db.select({ id: schema.emails.id }).from(schema.emails)).map((email) => email.id).sort();
+  const cachedIds = async () => (await db.select({ id: schema.gmailMessages.id }).from(schema.gmailMessages)).map((message) => message.id).sort();
+  /** Every delete from `emails` fails from here on, until the next test rebuilds the schema. */
+  async function refuseEmailDeletes() {
+    await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    await db.execute(sql`create trigger refuse before delete on emails for each statement execute function refuse()`);
+  }
+
+  it('deletes every email not filed under a job on disconnect, and counts none of them', async () => {
+    const jobId = await add('Acme');
+    await keptMail(jobId);
+
+    await forgetAccount(db);
+
+    expect(await emailIds()).toEqual(['filed']);
+    expect((await getJob(db, jobId))!.emails.map((email) => email.id)).toEqual(['filed']);
+    expect(await cachedIds()).toEqual([]);
+    expect(await pendingEmailCount(db)).toBe(0);
+    expect(await pendingEmails(db)).toEqual([]);
+    expect(await foundApplications(db)).toEqual([]);
+  });
+
+  it('disconnects nothing when deleting the emails fails', async () => {
+    await keptMail(await add('Acme'));
+    await refuseEmailDeletes();
+
+    await expect(forgetAccount(db)).rejects.toThrow();
+
+    expect(await db.$count(schema.gmailAccount)).toBe(1);
+    expect(await cachedIds()).toEqual(['cached']);
+    expect(await emailIds()).toEqual(['filed', 'found', 'ignored', 'pending']);
+  });
+
+  it('deletes the old mailbox’s unfiled emails when another one is connected', async () => {
+    await keptMail(await add('Acme'));
+    await saveAccount(db, 'other@example.com', 'token');
+    expect(await emailIds()).toEqual(['filed']);
+  });
+
+  it('keeps a filed email through deleting its job, disconnecting, a year passing and undoing the delete', async () => {
+    const jobId = await add('Acme');
+    await keptMail(jobId);
+
+    await deleteJob(db, jobId);
+    await forgetAccount(db);
+    await syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(400 * 24 * 60) });
+    await restoreJobs(db, [jobId]);
+
+    expect((await getJob(db, jobId))!.emails.map((email) => email.id)).toEqual(['filed']);
+  });
+
+  const DAYS_365 = 365 * 86_400_000;
+
+  it('deletes unfiled emails once they are more than 365 days old', async () => {
+    const now = dayMoment('2026-12-11');
+    const jobId = await add('Acme');
+    const cutoff = now.getTime() - DAYS_365;
+    await keptMail(jobId, new Date(cutoff - 1), 'over-');
+    await keptMail(jobId, new Date(cutoff), 'at-');
+    await keptMail(jobId, new Date(cutoff + 1), 'under-');
+
+    await syncGmail(db, () => fakeGmail([]).client, { ...quick, now });
+
+    expect(await emailIds()).toEqual([
+      'at-filed', 'at-found', 'at-ignored', 'at-pending',
+      'over-filed',
+      'under-filed', 'under-found', 'under-ignored', 'under-pending',
+    ]);
+    expect(await cachedIds()).toEqual(['at-cached', 'under-cached']);
+    expect(await pendingEmailCount(db)).toBe(2);
+    expect((await pendingEmails(db)).map((email) => email.id).sort()).toEqual(['at-pending', 'under-pending']);
+  });
+
+  it('deletes old unfiled emails with no mailbox connected', async () => {
+    await forgetAccount(db);
+    await keptMail(await add('Acme'));
+
+    expect(await syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) }))
+      .toMatchObject({ state: 'not_connected' });
+
+    expect(await emailIds()).toEqual(['filed']);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('keeps the downloaded mail too when pruning the emails fails', async () => {
+    await keptMail(await add('Acme'));
+    await refuseEmailDeletes();
+
+    await expect(syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) })).rejects.toThrow();
+
+    expect(await cachedIds()).toEqual(['cached']);
+    expect(await emailIds()).toEqual(['filed', 'found', 'ignored', 'pending']);
+  });
+
+  it('stores nothing from an email that was being judged when Gmail was disconnected', async () => {
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    await syncGmail(db, () => fakeGmail(['m1']).client, { ...quick, now: start, judge });
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('stores nothing from a rematch that was judging when Gmail was disconnected', async () => {
+    await db.insert(schema.gmailMessages).values({ ...rejection, receivedAt: start, fetchedAt: start });
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    expect(await rematchCached(db, start, judge)).toBe(0);
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
+  });
+
+  /** A receipt that a job marked applied already covers, so filing it needs no confirmation. */
+  const receipt = 'vielen Dank für Ihre Bewerbung. Wir haben Ihre Unterlagen erhalten.';
+  const changes = {
+    disconnected: async () => { await forgetAccount(db); },
+    switched: async () => { await saveAccount(db, 'other@example.com', 'other-token'); },
+  };
+  const spy = () => {
+    const judge = vi.fn<Judge>(byWords);
+    return { judge, options: { ...quick, now: start, judge } };
+  };
+  /** A connection no run has written on. */
+  const untouched = { listedUntil: null, searchedFrom: null, historyId: null, lastRunAt: null, pausedUntil: null, problem: '' };
+  async function expectNothingStored(change: keyof typeof changes) {
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+    const accounts = await db.select().from(schema.gmailAccount);
+    expect(accounts).toEqual(change === 'switched' ? [expect.objectContaining(untouched)] : []);
+  }
+
+  it('files the receipt the cases below interrupt', async () => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('m1', receipt);
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
+    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ id: 'm1', state: 'accepted' })]);
+  });
+
+  it.each(['disconnected', 'switched'] as const)('stops at the search when Gmail is %s during it', async (change) => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    gmail.arrive('m1', receipt);
+    let searches = 0;
+    gmail.client.list = async () => {
+      searches++;
+      await changes[change]();
+      // One more page, so a run that doesn't stop asks again.
+      return { ids: ['m1'], nextPageToken: searches === 1 ? 'more' : undefined };
+    };
+    const { judge, options } = spy();
+
+    expect(await syncGmail(db, () => gmail.client, options)).toMatchObject({ state: 'superseded', listed: 0 });
+
+    expect(searches).toBe(1);
+    expect(gmail.downloads).toEqual([]);
+    expect(judge).not.toHaveBeenCalled();
+    await expectNothingStored(change);
+  });
+
+  it.each(['disconnected', 'switched'] as const)('stops at the history when Gmail is %s during it', async (change) => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    let pages = 0;
+    gmail.client.history = async () => {
+      pages++;
+      await changes[change]();
+      return { added: [{ id: 'm1', labelIds: ['INBOX'] }], historyId: '1', nextPageToken: pages === 1 ? 'more' : undefined };
+    };
+    const { judge, options } = spy();
+
+    expect(await syncGmail(db, () => gmail.client, options)).toMatchObject({ state: 'superseded' });
+
+    expect(pages).toBe(1);
+    expect(gmail.downloads).toEqual([]);
+    expect(judge).not.toHaveBeenCalled();
+    await expectNothingStored(change);
+  });
+
+  it.each(['disconnected', 'switched'] as const)('never judges a message when Gmail is %s while it downloads', async (change) => {
+    await add('Acme');
+    const gmail = fakeGmail(['m1']);
+    const get = gmail.client.get;
+    gmail.client.get = async (id) => {
+      await changes[change]();
+      return get(id);
+    };
+    const { judge, options } = spy();
+
+    expect(await syncGmail(db, () => gmail.client, options)).toMatchObject({ state: 'superseded' });
+
+    expect(judge).not.toHaveBeenCalled();
+    await expectNothingStored(change);
+  });
+
+  it('downloads no further message once disconnected between two', async () => {
+    const gmail = fakeGmail(['m1', 'm2']);
+
+    const result = await syncGmail(db, () => gmail.client, { now: start, pause: changes.disconnected });
+
+    expect(result).toMatchObject({ state: 'superseded', downloaded: 1 });
+    expect(gmail.downloads).toEqual(['m1']);
+  });
+
+  it('keeps an old run’s email out of a mailbox connected again while it was judged', async () => {
+    await add('Acme');
+    const judge: Judge = async (email) => {
+      await forgetAccount(db);
+      await saveAccount(db, 'me@example.com', 'refresh-token');
+      // The new connection has listed the same message again.
+      await db.insert(schema.gmailMessages).values({ id: 'm1' });
+      return byWords(email);
+    };
+
+    expect(await syncGmail(db, () => fakeGmail(['m1']).client, { ...quick, now: start, judge })).toMatchObject({ state: 'superseded' });
+
+    expect(await emailIds()).toEqual([]);
+    expect(await db.select().from(schema.gmailAccount)).toEqual([expect.objectContaining(untouched)]);
+  });
+
+  it('does not put an old mailbox’s failure on the new one', async () => {
+    const gmail = fakeGmail(['m1']);
+    gmail.client.get = async () => {
+      await changes.switched();
+      throw new GmailProblem('Google disconnected Gmail.', 15 * 60_000);
+    };
+
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'superseded' });
+
+    await expectNothingStored('switched');
+  });
+
+  it('makes its Gmail client for the connection it runs on', async () => {
+    await changes.switched();
+    const connected: string[] = [];
+    await syncGmail(db, (account) => {
+      connected.push(`${account.email} ${unseal(account.refreshToken)}`);
+      return fakeGmail([]).client;
+    }, { ...quick, now: start });
+    expect(connected).toEqual(['other@example.com other-token']);
+  });
+
+  it('records an inbox watch only on the connection that asked for it', async () => {
+    const [old] = await db.select().from(schema.gmailAccount);
+    await changes.switched();
+    await saveWatch(db, old, later(1));
+    expect(await db.select().from(schema.gmailAccount)).toEqual([expect.objectContaining({ watchExpiresAt: null })]);
+
+    const [current] = await db.select().from(schema.gmailAccount);
+    await saveWatch(db, current, later(2));
+    expect(await db.select().from(schema.gmailAccount)).toEqual([expect.objectContaining({ watchExpiresAt: later(2) })]);
+  });
+
+  it.each([
+    ['a rematch', (judge: Judge) => rematchCached(db, start, judge)],
+    ['discovery', (judge: Judge) => discoverCached(db, judge, 40, start)],
+  ])('hands the judge no more mail once %s is disconnected', async (_, run) => {
+    for (const id of ['m1', 'm2']) {
+      await db.insert(schema.gmailMessages).values({ ...rejection, id, receivedAt: start, fetchedAt: start });
+    }
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    await run(judge);
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
   });
 
   it('stores the refresh token encrypted', async () => {
@@ -1314,6 +1892,99 @@ describe('reading what an email means', () => {
     ['Our office moved to a new address.', undefined],
   ])('%s', (text, meaning) => {
     expect(findMeaning(text)?.meaning).toBe(meaning);
+  });
+
+  it.each([
+    ['Neue Jobs für dich: Sichere dir deine Zusage. Unbefristeter Arbeitsvertrag.', undefined],
+    ['Jobagent: passende Stellen mit unbefristetem Arbeitsvertrag', undefined],
+    ['Your profile stands out for this popular role. Arbeitsvertrag unbefristet.', undefined],
+    ['Unsere Empfehlung: Stelle mit schneller Zusage', undefined],
+    ['Discover roles where teams can invite you to interview.', undefined],
+    ['Create a profile and companies on Hired invite you to interview.', undefined],
+    ['LeetCode Weekly Digest: try this week’s coding challenge', undefined],
+    ['Take the daily coding challenge', undefined],
+    // The same words in a real reply.
+    ['Wir freuen uns, dir die Zusage für die Stelle zu geben.', 'offer'],
+    ['Our teams would like to invite you to interview.', 'interview'],
+    ['The hiring team was impressed and we invite you to an interview.', 'interview'],
+    ['Our teams reviewed your application and invite you to an interview.', 'interview'],
+    ['Please complete the coding challenge by Friday.', 'interview'],
+    ['I saw your application and would love to set up a call.', 'interview'],
+  ])('%s', (text, meaning) => {
+    expect(findMeaning(text)?.meaning).toBe(meaning);
+  });
+
+  it.each([
+    ['Complete our anonymous survey', 'Thank you for your application.', undefined],
+    ['Ihre Meinung zählt – Feedback zu Ihrem Bewerbungsprozess', 'Vielen Dank für Ihre Bewerbung.', undefined],
+    ['Fehlende Unterlagen', 'Vielen Dank für deine Bewerbung. Bitte sende uns dein Zeugnis.', undefined],
+    ['Weitere Unterlagen zu Ihrer Bewerbung benötigt', 'Danke für Ihre Bewerbung, Dank für Ihre Bewerbung.', undefined],
+    ['Rückfragen zu deiner Bewerbung', 'Thanks for applying.', undefined],
+    ['Your application as Senior Full-Stack Engineer at Buying Labs', 'Thank you for applying. Complete our anonymous survey.', 'received'],
+    ['Eingang deiner Bewerbung', 'Vielen Dank für deine Bewerbung. Fehlende Unterlagen kannst du nachreichen.', 'received'],
+  ])('reads "%s" by its subject', (subject, text, meaning) => {
+    expect(findMeaning(`${subject}\n${text}`, subject)?.meaning).toBe(meaning);
+  });
+});
+
+describe('filtering automated mail', () => {
+  const mail = (subject: string, from = 'Acme <careers@acme.de>') => ({ from, subject });
+
+  it.each([
+    mail('Neue Stellen für dich', 'Stepstone <info@jobagent.stepstone.de>'),
+    mail('3 new questions', 'LeetCode <no-reply@leetcode.com>'),
+    mail('This week in tech', 'A writer <writer@substack.com>'),
+    mail('Level up', 'Brilliant <hello@updates.whybrilliant.com>'),
+    mail('Stellen für dich', 'jobagent@example.de'),
+    mail('Today', 'Board <digest@example.com>'),
+    mail('Developer jobs', 'LinkedIn <jobalerts-noreply@linkedin.com>'),
+    mail('Weekly Digest: Acme and more'),
+    mail('our recommendation: Developer at Acme'),
+    mail('Your profile stands out for this popular role'),
+    mail('Your application was viewed by Acme', 'LinkedIn <jobs-noreply@linkedin.com>'),
+    mail('Complete your application'),
+    mail('Vervollständigen Sie Ihre Bewerbung'),
+    mail('Reminder: Submit your application'),
+    mail('Erinnerung: Schicken Sie Ihre Bewerbung ab'),
+    mail('You’re almost there! Complete your application'),
+    mail('Passwort erstellen'),
+    mail('Security code for your application to Acme'),
+    mail('Request for Consent to Process Your Personal Data'),
+    mail('Bitte bestätige kurz deine E-Mail Adresse'),
+    mail('Complete our anonymous survey'),
+    mail('Ihre Meinung zählt – Feedback zu Ihrem Bewerbungsprozess'),
+    mail('Your chat has gone quiet', 'Instaffo <notifications@app.instaffo.com>'),
+    mail('Acme: your process is currently stuck', 'notifications@app.instaffo.com'),
+    mail('Acme, dein Prozess hängt gerade fest', 'notifications@app.instaffo.com'),
+    mail('Acme is still waiting for your reply', 'notifications@app.instaffo.com'),
+    mail('One message away from talking to Acme', 'notifications@app.instaffo.com'),
+    mail('Still pending: Your reply', 'notifications@app.instaffo.com'),
+    mail('Heben Sie sich mit einer kurzen Nachricht ab', 'Indeed <donotreply@indeed.com>'),
+  ])('drops "$subject" from $from', (email) => {
+    expect(isNoise(email)).toBe(true);
+  });
+
+  it.each([
+    mail('Anna sent you a message about your application', 'Anna via LinkedIn <inmail-hit-reply@linkedin.com>'),
+    mail('Your application to Developer at Acme', 'LinkedIn <jobs-noreply@linkedin.com>'),
+    mail('Your application was viewed by Acme', 'Anna <anna@acme.de>'),
+    mail('Rückfragen zu deiner Bewerbung'),
+    mail('Fehlende Unterlagen'),
+    mail('Weitere Unterlagen zu Ihrer Bewerbung benötigt'),
+    mail('Complete your application: documents missing'),
+    mail('Re: Complete your application'),
+    mail('Your application as Senior Full-Stack Engineer at Buying Labs'),
+    mail('Ein kurzes Update von uns'),
+    mail('Thank you for your time!'),
+    mail('Einladung zum Vorstellungsgespräch'),
+    mail('Ihre Zusage und Ihr Arbeitsvertrag'),
+    mail('Anna is still waiting for your reply'),
+    mail('Your interview at Acme', 'Instaffo <notifications@app.instaffo.com>'),
+    mail('Your chat has gone quiet', 'Anna <anna@notinstaffo.com>'),
+    mail('Hello', 'Anna <anna@mysubstack.com>'),
+    mail('Hello', '"jobagent@example.de" <anna@acme.de>'),
+  ])('keeps "$subject" from $from', (email) => {
+    expect(isNoise(email)).toBe(false);
   });
 });
 
@@ -2123,7 +2794,7 @@ describe('export completeness', () => {
     emails: 'mail stays out by design; Gmail is the source and replies are found again',
     gmail_messages: 'cache of mail read from Gmail, refilled by the worker',
     gmail_account: 'the connected Gmail account and its encrypted refresh token',
-    app_settings: 'instance settings (the judge) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file',
+    app_settings: 'instance settings (the sorters and their word rules) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file',
     waitlist_signups: 'public sign-ups, not the owner’s job data',
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
   };

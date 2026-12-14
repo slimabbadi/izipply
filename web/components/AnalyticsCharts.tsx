@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
-import styles from '@/app/(app)/analytics/analytics.module.css';
+import styles from '@/app/(app)/(shell)/analytics/analytics.module.css';
 
 export interface ChartWeek {
   week: string;

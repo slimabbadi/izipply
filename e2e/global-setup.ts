@@ -37,13 +37,16 @@ export default async function globalSetup() {
   const container = `jobfill-e2e-${process.pid}-${randomBytes(3).toString('hex')}`;
   let web: ChildProcess | undefined;
 
+  const stop = async (child: ChildProcess | undefined) => {
+    if (!child?.pid || child.exitCode !== null) return;
+    // The server is a process group (pnpm, next, its workers); signal all of it.
+    try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
+    await Promise.race([new Promise((done) => child.once('exit', done)), sleep(5000)]);
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+  };
+
   const teardown = async () => {
-    if (web?.pid && web.exitCode === null) {
-      // The server is a process group (pnpm, next, its workers); signal all of it.
-      try { process.kill(-web.pid, 'SIGTERM'); } catch { /* already gone */ }
-      await Promise.race([new Promise((done) => web?.once('exit', done)), sleep(5000)]);
-      try { process.kill(-web.pid, 'SIGKILL'); } catch { /* already gone */ }
-    }
+    await stop(web);
     await docker('rm', '--force', '--volumes', container).catch((error) => console.error(`Could not remove the test database container ${container}:`, error));
   };
 
@@ -75,6 +78,8 @@ export default async function globalSetup() {
       GOOGLE_CLIENT_SECRET: 'e2e-client-secret',
       BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
       BETTER_AUTH_URL: server,
+      // The public pages build their canonical, hreflang and sitemap URLs from this.
+      SITE_URL: server,
       // Sign-in is skipped only in development mode, so the app runs with `next dev`.
       DEV_SKIP_SIGN_IN: '1',
       NODE_ENV: 'development',
@@ -91,13 +96,15 @@ export default async function globalSetup() {
     let exited = false;
     web.once('exit', () => { exited = true; });
 
-    await until(
-      'the web app', 120_000,
-      async () => (await fetch(`${server}/api/health`)).status === 204,
-      () => (exited ? `The web app exited early (a \`next dev\` already running in web/ causes this):\n${readFileSync(`${logs}/web.log`, 'utf8').slice(-1500)}` : undefined),
-    );
-
-    const { stdout } = await pnpm(['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-token.ts'], env);
+    // Create the device token in parallel with Next dev startup; it only needs Postgres.
+    const [, { stdout }] = await Promise.all([
+      until(
+        'the web app', 120_000,
+        async () => (await fetch(`${server}/api/health`)).status === 204,
+        () => (exited ? `The web app exited early (a \`next dev\` already running in web/ causes this):\n${readFileSync(`${logs}/web.log`, 'utf8').slice(-1500)}` : undefined),
+      ),
+      pnpm(['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-token.ts'], env),
+    ]);
     const token = stdout.trim();
 
     // Seed through the sync API, as a device would. The first request also compiles the route.

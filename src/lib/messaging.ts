@@ -3,7 +3,7 @@ import { logFailure } from './tasks';
 
 /**
  * The error `tabs.sendMessage` rejects with when the tab has no content script listening: a browser page, or a tab
- * opened before Jobfill was installed. Chrome and Firefox both say "Receiving end does not exist". Any other
+ * opened before izipply was installed. Chrome and Firefox both say "Receiving end does not exist". Any other
  * rejection came from a listener that ran and failed.
  */
 export function isMissingReceiver(error: unknown): boolean {
@@ -36,7 +36,7 @@ export function onRequest(handle: (message: unknown, sender: Sender) => Promise<
     const reply = handle(message, sender);
     if (!reply) return undefined;
     reply.then(sendResponse, (error: unknown) => {
-      console.error('Jobfill: could not answer a message:', error);
+      console.error('izipply: could not answer a message:', error);
       sendResponse({ jobfillError: error instanceof Error ? error.message : String(error) } satisfies Failure);
     }).catch(logFailure('sending a message reply'));
     // Literal `true` keeps the channel open until sendResponse is called.

@@ -14,8 +14,7 @@ import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
 import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
-import { JUDGES } from './db/schema';
-import { availableJudges, chooseJudge, currentJudge } from './judge';
+import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
 import { saveJobReference } from './references';
@@ -318,13 +317,11 @@ export async function dismissProposalsAction(ids: string[]) {
   return dismissed;
 }
 
-export async function chooseJudgeAction(form: FormData): Promise<void> {
+export async function saveSortingSettingsAction(input: unknown): Promise<SortingSaveResult> {
   await requireOwner();
-  const name = z.enum(JUDGES).parse(form.get('judge'));
-  // Only a judge this install has a key for.
-  if (!availableJudges().some((j) => j.name === name)) return;
-  await chooseJudge(db, name);
-  refresh();
+  const result = await storeSortingSettings(db, input);
+  if (result.ok) refresh();
+  return result;
 }
 
 export async function disconnectGmailAction(): Promise<void> {

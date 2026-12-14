@@ -45,7 +45,7 @@ describe('token contrast', () => {
     }
   });
 
-  it.each(['accent-text', 'danger', 'attention'])('--%s reads at 4.5:1 on raised graphite', (text) => {
+  it.each(['danger', 'attention'])('--%s reads at 4.5:1 on raised graphite', (text) => {
     expect(ratio(token(text).rgb, token('bg-raised').rgb)).toBeGreaterThanOrEqual(4.5);
   });
 

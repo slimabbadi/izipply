@@ -12,6 +12,7 @@ import type { FillData, FillReport } from '../src/lib/types';
 const stored = vi.hoisted(() => ({
   settings: { reportUnsupportedForms: false },
   applications: [] as { company: string; status: string }[],
+  accent: 'rose',
 }));
 const job = { company: 'DEMV', title: 'Developer', location: '', url: '', urlKey: '', source: 'Recruitee' };
 vi.mock('@/lib/store', () => ({
@@ -19,6 +20,7 @@ vi.mock('@/lib/store', () => ({
   findApplication: (apps: { company: string }[], job: { company: string }) => apps.find((a) => a.company === job.company),
   editAnswer: vi.fn(),
   id: () => 'test-id',
+  getAccent: async () => stored.accent,
   saveCoverLetter: vi.fn(),
   saveResume: vi.fn(),
   updateProfile: vi.fn(),
@@ -149,7 +151,7 @@ function birthDateRow(): { input: HTMLInputElement; row: FieldRow } {
   return { input, row };
 }
 
-/** Exactly the upload Jobfill will not attach without asking. */
+/** Exactly the upload izipply will not attach without asking. */
 function confirmUploadRow(): FieldRow {
   const input = document.createElement('input');
   input.type = 'file';
@@ -225,6 +227,18 @@ async function rowsShown(root: ShadowRoot, count: number) {
 }
 
 const statusText = (root: ShadowRoot) => root.querySelector('.status')?.textContent ?? '';
+
+describe('panel accent', () => {
+  it('wears the accent picked in settings, and a new pick from the next opening', async () => {
+    const { panel, host, root } = openPanel([]);
+    await vi.waitFor(() => expect(host.dataset.accent).toBe('rose'));
+    stored.accent = 'indigo';
+    root.querySelector<HTMLButtonElement>('.close')!.click();
+    panel.open();
+    await vi.waitFor(() => expect(host.dataset.accent).toBe('indigo'));
+    stored.accent = 'rose';
+  });
+});
 
 describe('panel copy', () => {
   it('copies the displayed value and announces the field', async () => {
@@ -453,7 +467,7 @@ describe('panel upload confirmation', () => {
     await rowsShown(root, 1);
 
     expect(root.textContent).toContain('Needs your confirmation');
-    expect(root.textContent).toContain('Jobfill asks before attaching this file.');
+    expect(root.textContent).toContain('izipply asks before attaching this file.');
     const button = root.querySelector<HTMLButtonElement>('.btn.primary')!;
     expect(button.disabled).toBe(false);
 
@@ -481,7 +495,7 @@ describe('panel last fill', () => {
       { label: 'How did you hear about us?', outcome: 'filled', source: { kind: 'answer', learnedFrom: 'Acme GmbH' } },
       { label: 'City', outcome: 'leftAlone', reason: 'Already filled on the page.', source: { kind: 'profile', key: 'city' } },
       { label: 'Which team?', outcome: 'failed', reason: 'No matching option on the page.', source: { kind: 'answer' } },
-      { label: 'File upload', outcome: 'awaitingConfirmation', reason: 'Needs your confirmation before Jobfill attaches this file.', source: { kind: 'resume' } },
+      { label: 'File upload', outcome: 'awaitingConfirmation', reason: 'Needs your confirmation before izipply attaches this file.', source: { kind: 'resume' } },
     ],
   });
 

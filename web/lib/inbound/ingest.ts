@@ -13,7 +13,7 @@ export async function classifyInbound(
   if (parsed.kind !== 'mail') return parsed;
 
   const mail = { ...parsed.mail, text: parsed.mail.text.slice(0, TEXT_CHARS) };
-  const meaning = findMeaning(`${mail.subject}\n${mail.text}`);
+  const meaning = findMeaning(`${mail.subject}\n${mail.text}`, mail.subject);
   const aboutAJob = !!meaning || mentionsJob(mail);
   const company = aboutAJob ? guessCompany(mail) : '';
   const role = aboutAJob ? guessRole(mail, company) : '';

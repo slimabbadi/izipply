@@ -35,7 +35,7 @@ test('the posting text pasted in the extension is pulled in with a preview, then
   const card = panel(page);
 
   await card.getByRole('button', { name: 'Add details' }).click();
-  await card.getByRole('button', { name: 'Use posting text from Jobfill' }).click();
+  await card.getByRole('button', { name: 'Use posting text from izipply' }).click();
   // The preview shows the saved text and does not touch the field until the owner chooses.
   await expect(card.getByText('We build things. Ask about on-call.')).toBeVisible();
   await expect(card.getByLabel('Description')).toHaveValue('');
@@ -54,9 +54,9 @@ test('says where to paste the posting text when the extension saved none', async
   await page.goto(`${server()}/jobs/${id}`);
 
   await panel(page).getByRole('button', { name: 'Add details' }).click();
-  await panel(page).getByRole('button', { name: 'Use posting text from Jobfill' }).click();
+  await panel(page).getByRole('button', { name: 'Use posting text from izipply' }).click();
 
-  await expect(panel(page)).toContainText('No posting text is saved with this job in Jobfill.');
+  await expect(panel(page)).toContainText('No posting text is saved with this job in izipply.');
   await expect(panel(page)).toContainText('open Applications');
 });
 
@@ -148,7 +148,7 @@ test('the templates saved on Settings fill the message on a job, with no send ac
   await card.getByRole('button', { name: 'Deutsch' }).click();
   await expect(card.getByLabel('Subject', { exact: true })).toHaveValue('Rückfrage zu Engineer bei Template Co');
   await expect(card.getByRole('textbox', { name: 'Message' })).toHaveValue(/Sehr geehrte Damen und Herren/);
-  // The message stays an editable field; Jobfill offers no way to send it.
+  // The message stays an editable field; izipply offers no way to send it.
   await expect(card.getByRole('textbox', { name: 'Message' })).toBeEditable();
   await expect(card.getByRole('button', { name: /send/i })).toHaveCount(0);
 });

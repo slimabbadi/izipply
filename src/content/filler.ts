@@ -5,6 +5,7 @@ import { createPanelLoader } from '@/content/panel-loader';
 import { hasLastFillOpener, openLastFill, setLastFill } from '@/content/last-fill';
 import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confirm';
 import { launch } from '@/lib/tasks';
+import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 import { onRequest, sendToExtension } from '@/lib/messaging';
 import { extractJob, looksLikeConfirmation } from '@/lib/job';
 import {
@@ -167,7 +168,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       try {
         await recordJob(job(), 'filled');
       } catch (error) {
-        console.error('Jobfill: could not track the filled job:', error);
+        console.error('izipply: could not track the filled job:', error);
         untracked = ' Couldn’t add this job to your tracker.';
       }
     }
@@ -211,7 +212,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       const learned = await learnAnswers(answers, info.company);
       if (learned) extra = ` Saved ${learned} new ${learned === 1 ? 'answer' : 'answers'} for next time.`;
     } catch (error) {
-      console.error('Jobfill: could not save the new answers:', error);
+      console.error('izipply: could not save the new answers:', error);
       extra = ' Couldn’t save your new answers.';
     }
     ui.toast(`${manual ? 'Marked' : 'Logged'} as applied: ${app.title || 'this job'} at ${app.company}.${extra}`);
@@ -220,8 +221,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   /** The applicant submitted the form. A failure here would leave the job unlogged, so say so. */
   function logSubmission() {
     submitted().catch((error) => {
-      console.error('Jobfill: could not log the application:', error);
-      ui.toast('Couldn’t log this application. Mark it as applied from the Jobfill popup.');
+      console.error('izipply: could not log the application:', error);
+      ui.toast('Couldn’t log this application. Mark it as applied from the izipply popup.');
     });
   }
 
@@ -357,18 +358,19 @@ function createUi() {
   const root = host.attachShadow({ mode: 'closed' });
   root.innerHTML = `
     <style>
+      ${ACCENT_CSS}
       .stack, button { font: 13px/1.5 'Geist Variable', ui-sans-serif, system-ui, sans-serif; color: #ececef; }
       .stack { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
       button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
       .undo { background: #22232a; color: #ececef; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 999px;
         padding: 7px 12px; font-weight: 500; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
       .undo:hover { background: #2a2b33; }
-      .undo:focus-visible { outline: 2px solid #a5b6ff; outline-offset: 2px; }
+      .undo:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
       .toast { max-width: 340px; background: #22232a; color: #ececef; border: 1px solid rgb(255 255 255 / 0.13);
         border-radius: 8px; padding: 12px 14px; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
-      .act { color: #a5b6ff; font-weight: 500; padding: 0; }
+      .act { color: var(--accent-text); font-weight: 500; padding: 0; }
       .act:hover { text-decoration: underline; }
-      .act:focus-visible { outline: 2px solid #5c7cfa; outline-offset: 2px; border-radius: 4px; }
+      .act:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
       .acts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
       .acts .act { margin-top: 0; }
       .toast.stays { max-height: 50vh; overflow-y: auto; }
@@ -397,6 +399,8 @@ function createUi() {
   // Sites that render the whole document with React (Greenhouse, for one) throw away
   // nodes they didn't create when they hydrate, so re-attach whenever it goes missing.
   const mount = () => {
+    // On every use, so a colour picked since the last toast shows without a reload.
+    launch('applying the accent colour', () => applyAccent(host));
     if (!host.isConnected) (document.body ?? document.documentElement).append(host);
   };
 
@@ -429,7 +433,7 @@ function createUi() {
             try {
               await action.run();
             } catch (error) {
-              console.error('Jobfill: toast action failed:', error);
+              console.error('izipply: toast action failed:', error);
               show(toastElement('Couldn’t complete that action. Try again.', []), 6_000);
             }
           });

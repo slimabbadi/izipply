@@ -22,15 +22,16 @@ body {
 .popup-wordmark {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
-.popup-wordmark .mark {
-  width: 18px;
-  height: 18px;
+.popup-wordmark .brand-lockup {
+  width: auto;
+  height: 20px;
+}
+
+.popup-wordmark .brand-lockup-mark {
+  fill: var(--accent);
 }
 
 .popup-meter {
@@ -120,7 +121,7 @@ body {
 
 .popup-toggle input[role='switch']:checked::after {
   transform: translateX(12px);
-  background: #fff;
+  background: var(--on-accent);
 }
 
 /* The page's job, as the list would show it. */
@@ -353,7 +354,7 @@ body {
 .popup-actions kbd {
   font: 500 11px var(--mono);
   padding: 2px 5px;
-  border: 1px solid rgb(255 255 255 / 0.25);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   border-radius: 4px;
 }
 

@@ -3,7 +3,7 @@ import { UNPRINTABLE } from './unprintable';
 
 /**
  * Follow-up messages the owner keeps in German and English. They are copied into an editable field
- * on a job and never sent: Jobfill has no mail client and no send action here. This module is pure,
+ * on a job and never sent: izipply has no mail client and no send action here. This module is pure,
  * so the client, the tests and the Settings form read the same rules.
  */
 export const TEMPLATE_LANGUAGES = ['de', 'en'] as const;

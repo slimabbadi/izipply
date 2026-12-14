@@ -1,4 +1,4 @@
-# Jobfill web app
+# izipply web app
 
 The home for your job list: what needs you today, the board, and one page per job.
 
@@ -44,7 +44,7 @@ Today lists open items from every overdue one through the next seven days, group
 and every item for a job leaves when the job is deleted, rejected or withdrawn.
 
 These items are web-only: they are not synced to the extension, and none of them changes a job's
-status. Jobfill sends no email or push notification about them, so Today is the reminder.
+status. izipply sends no email or push notification about them, so Today is the reminder.
 [lib/activities.ts](lib/activities.ts) holds the window and the queries.
 
 ## Analytics
@@ -68,7 +68,7 @@ a rejection alone isn't an interview. Jobs you never sent and deleted jobs stay 
 
 A job's page also keeps the posting's text and its recruiter contacts, typed or pasted by hand:
 nothing is scraped from the posting, and a contact only ever becomes a mail draft. A contact is a
-name, a role and an email; a name or an email is enough, and a role on its own is refused. Jobfill
+name, a role and an email; a name or an email is enough, and a role on its own is refused. izipply
 keeps up to 20,000 characters of posting text and 20 contacts per job.
 
 Like the schedule, these are web-only: they are not synced to the extension and never change a
@@ -87,9 +87,10 @@ A worker runs next to the web app and keeps it up to date with Gmail:
   longer has the history, it searches for job emails since the last check instead.
 - On first connect it reads the last 12 months, 20 emails at a time, newest mail first.
 
-Job emails are kept for 12 months, so adding or renaming a job matches its older replies without
-asking Gmail again. Other mail is remembered by id only. Matches appear on Today, and no status
-changes until you confirm.
+Downloaded job emails are kept for 12 months, so adding or renaming a job matches its older
+replies without asking Gmail again. Other mail is remembered by id only. Matches appear on Today,
+and no status changes until you confirm. Emails not filed under a job are deleted after 12 months
+or when you disconnect Gmail; filed ones stay with their job ([PRIVACY.md](../PRIVACY.md)).
 
 Replies about companies that aren't on the board yet, such as a receipt or a rejection, appear on
 Today under **Found in your email**, grouped by company with a guessed name and role
@@ -154,21 +155,37 @@ Run it with `pnpm worker` in `web/`, next to `pnpm dev`. Settings says when it i
 7. In the app, open Settings and click **Connect Gmail**. Google warns that the app is unverified,
    which is expected for your own app.
 
-Jobfill asks only for `gmail.readonly`, and stores the refresh token encrypted with a key derived
+izipply asks only for `gmail.readonly`, and stores the refresh token encrypted with a key derived
 from `BETTER_AUTH_SECRET`. Changing that secret means connecting Gmail again.
 
 ### How emails are matched
 
-An email has to mention a company on your list, in the sender, subject or text. Then the sorter
-chosen in Settings decides whether it's a rejection, offer, interview or receipt:
+An email has to mention a company on your list, in the sender, subject or text. Then the sorters
+chosen in Settings decide whether it's a rejection, offer, interview or receipt.
 
-- **Word matching** (default): the first phrase found in [lib/keywords.ts](lib/keywords.ts)
-  decides. Add phrases there when one gets missed.
+Automated mail is dropped first, whichever sorter is chosen: job alerts, digests and newsletters,
+unfinished-application reminders, sign-in and security codes, consent requests, surveys, LinkedIn's
+“your application was viewed” and job-board chat nudges. It is recognised by sender and subject
+(`isNoise` in [lib/keywords.ts](lib/keywords.ts)), so it never shows up in the app; Gmail still has it.
+Senders and domains you list under **Ignore senders or domains** are dropped the same way.
+
+- **Word matching** (default): the first phrase found in [lib/keywords.ts](lib/keywords.ts) or your
+  own watch phrases decides. Add yours in Settings when one gets missed.
 - **Jev**, [TypeSafe's](https://docs.typesafe.ai) decision model: picks one kind and says how
   sure it is. Set `TYPESAFE_API_KEY`. An `OPENCODE_API_KEY` from OpenCode Go works too.
 - **A chat model** from any OpenAI-compatible API: set `AI_MODEL`, and `AI_BASE_URL` and
   `AI_API_KEY` unless you use OpenCode Go.
 
 A model also sets aside emails that only mention the company, such as newsletters. Those are
-kept as ignored, so they aren't sent to the model again. When the model can't be reached, word
-matching takes over for that email. Only emails naming a company on your list are sent to it.
+kept as ignored, so they aren't sent to the model again. Only emails that name a company on your
+list are sent to it. Applications to companies not on your list are found by word matching on your
+own server, even with the **Word matching** switch off.
+
+**Sorting replies** in Settings has the model and a **Word matching** switch, and at least one is
+always on. With both on, word matching checks the model's answer and takes over when the model can't
+be reached. With word matching off, such a reply waits unsorted. Your rules live in the same place,
+one phrase per line, at most 50 lines of 120 characters per list. They are matched as plain words,
+ignoring case, umlauts and punctuation (`+` and `#` count, so `C++` stays `C++`). An **excluded
+phrase** silences word matching only where the whole match lies inside it: excluding `Zusage` still
+reads `leider keine Zusage` as a rejection. Changes apply to emails sorted after you save.
+[lib/word-rules.ts](lib/word-rules.ts) holds the limits.

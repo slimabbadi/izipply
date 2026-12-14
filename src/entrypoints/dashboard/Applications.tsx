@@ -11,7 +11,8 @@ import { readStorage, writeStorage } from '@/lib/safe-storage';
 import { isUnreachable, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import {
-  JOB_SORTS, describeFilters, filterItems, hasFilters, lastActivityAt, safePostingUrl, selectionOrder, sortItems, sourceLabel,
+  JOB_SORT_CHOICES, describeFilters, filterItems, hasFilters, jobListView, jobSort, lastActivityAt, safePostingUrl, selectionOrder,
+  sortItems, sourceLabel,
 } from '@/lib/list-view';
 import { readWithdrawnOpen, writeWithdrawnOpen } from '@/lib/fold';
 import { Highlight, ListControls, listOptions } from '@/ui/ListControls';
@@ -26,8 +27,6 @@ import { AppDrawer } from './AppDrawer';
 import { ApplicationsBulk } from './ApplicationsBulk';
 
 type View = 'board' | 'list';
-
-const sortKey = (a: Application) => a.appliedAt ?? a.updatedAt;
 
 /** The terms and the requirement count, when the posting gave them. */
 function cues(app: Application): string {
@@ -47,7 +46,7 @@ function ServerJobs({ sync }: { sync: SyncStatus }) {
   return (
     <section className="setting" aria-labelledby="server-jobs-h">
       <div className="setting-body">
-        <h2 id="server-jobs-h">Your jobs live on your Jobfill server</h2>
+        <h2 id="server-jobs-h">Your jobs live on your izipply server</h2>
         <p>Track, move and review them there. This browser keeps a copy that works offline.</p>
       </div>
       <div className="setting-foot">
@@ -64,7 +63,8 @@ function ServerJobs({ sync }: { sync: SyncStatus }) {
 
 export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatus }) {
   const { applications, settings } = data;
-  const { view: filters, update, failed } = useListView('applications');
+  const { view: stored, update, failed } = useListView('applications');
+  const filters = useMemo(() => jobListView(stored), [stored]);
   const [view, setView] = useState<View>(() => (readStorage('local', 'jobfill:view') as View) || 'board');
   const [openId, setOpenId] = useState<string | 'new' | null>(null);
   const [exported, setExported] = useState('');
@@ -75,8 +75,9 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
   const today = sentSince(applications, startOfDay());
 
   const visible = useMemo(() => {
-    const rows = filterItems(applications, filters);
-    return filters.sort ? sortItems(rows, filters.sort) : rows.sort((a, b) => sortKey(b) - sortKey(a));
+    // Newest activity first, so jobs with the same applied date (or none yet) keep a stable, useful order.
+    const rows = filterItems(applications, filters).sort((a, b) => b.updatedAt - a.updatedAt);
+    return sortItems(rows, jobSort(filters));
   }, [applications, filters]);
 
   const serverOn = !!sync && !!serverLink(sync, '/board');
@@ -98,7 +99,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
   function moveJob(jobId: string, status: Status) {
     setMoveProblem('');
     updateApplication(jobId, { status }).catch((error) => {
-      console.error('Jobfill: could not move the job:', error);
+      console.error('izipply: could not move the job:', error);
       setMoveProblem('Couldn’t move that job. It is still where it was. Try again.');
     });
   }
@@ -122,8 +123,8 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
       <ListControls label="Search applications" placeholder="Search company, role, location, URL" view={filters} update={update}
         count={visible.length} total={applications.length} noun="applications" dates={['applied', 'activity']}
         statuses={STATUSES} sources={listOptions(applications.map((a) => sourceLabel(a.source)))}
-        companies={listOptions(applications.map((a) => a.company))} sorts={JOB_SORTS}
-        defaultSort="Recent applications" flags={['unnamed']}>
+        companies={listOptions(applications.map((a) => a.company))} sorts={JOB_SORT_CHOICES}
+        defaultSort="Newest applied" flags={['unnamed']}>
         <div className="toolbar-actions">
           <div className="segmented" role="group" aria-label="View">
             {(['board', 'list'] as const).map((v) => (
@@ -158,7 +159,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
               <><a href="#profile">Set up your profile</a> to fill forms faster. </>
             )}
             Press <kbd>Alt+Shift+F</kbd> on an application form, or use <strong>Fill this form</strong> in the toolbar popup.
-            When you submit, Jobfill logs the application here.
+            When you submit, izipply logs the application here.
           </p>
           <button className="btn" type="button" onClick={() => setOpenId('new')}>
             Add a job by link

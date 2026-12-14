@@ -23,7 +23,7 @@ const applicationForm = `<!doctype html>
 </form>
 </body></html>`;
 
-/** Exactly one file input with no label, the field Jobfill cannot safely guess. */
+/** Exactly one file input with no label, the field izipply cannot safely guess. */
 const ambiguousUploadForm = `<!doctype html>
 <html lang="en"><body>
 <form id="application" onsubmit="event.preventDefault(); window.__submitted = true">
@@ -101,10 +101,10 @@ async function openPanel(context: BrowserContext, extensionId: string, page: Pag
   }, tabId);
 }
 
-/** The vertical "Jobfill" tab used to be painted on every page; nothing fixed should sit there now. */
+/** The vertical "izipply" tab used to be painted on every page; nothing fixed should sit there now. */
 async function panelTabShown(cdp: CDPSession): Promise<boolean> {
   const [shown] = await callInRoots<boolean>(cdp, `function () {
-    return [...this.querySelectorAll('.tab, [aria-label="Open Jobfill panel"]')].some((el) => {
+    return [...this.querySelectorAll('.tab, [aria-label="Open izipply panel"]')].some((el) => {
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && Number(style.opacity) >= 0.05;
@@ -337,6 +337,24 @@ async function clickUi(page: Page, cdp: CDPSession, opts: { name?: string; row?:
 function uploadedNames(page: Page) {
   return page.locator('#upload').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).map((file) => file.name));
 }
+
+test('the extension manifest wires the Nest tile at 16/32/48/128', async ({ context, extensionId }) => {
+  const worker = await extensionWorker(context, extensionId);
+  const result = await worker.evaluate(async () => {
+    const icons = chrome.runtime.getManifest().icons ?? {};
+    const sizes: Record<string, { width: number; height: number }> = {};
+    for (const [size, path] of Object.entries(icons)) {
+      const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(path))).arrayBuffer());
+      const view = new DataView(bytes.buffer);
+      sizes[size] = { width: view.getUint32(16), height: view.getUint32(20) };
+    }
+    return { icons, sizes };
+  });
+  expect(result.icons).toEqual({ 16: 'icon/16.png', 32: 'icon/32.png', 48: 'icon/48.png', 128: 'icon/128.png' });
+  for (const size of [16, 32, 48, 128]) {
+    expect(result.sizes[String(size)], `${size}px`).toEqual({ width: size, height: size });
+  }
+});
 
 test('with sync off, the dashboard has no links to a server', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
@@ -829,7 +847,7 @@ test('copying a profile value and a saved answer puts the displayed text on the 
   await clickUi(page, cdp, { name: 'Copy', row: 'Email address' });
   await expect.poll(() => uiText(cdp)).toContain('Copied Email address');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('ada@example.com');
-  // Copy reads Jobfill's own value; it never writes to the form.
+  // Copy reads izipply's own value; it never writes to the form.
   await expect(page.locator('#email')).toHaveValue('');
 
   await clickUi(page, cdp, { name: 'Copy', row: 'How did you hear about us?' });
@@ -1026,4 +1044,35 @@ test('Undo fill never clicks a checkbox, so it cannot submit the application', a
   await expect(page.locator('[value="berlin"]')).toBeChecked();
   expect(await submits()).toBe(0);
   expect(await statuses()).toEqual(['filled']);
+});
+
+test('an accent picked in the dashboard settings reaches the popup, survives a reload and stays out of backups', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  const radio = (name: string) => dashboard.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
+  const fill = (page: Page) => page.locator('.brand-lockup-mark').first().evaluate((node) => getComputedStyle(node).fill);
+  await expect(radio('Teal')).toBeChecked();
+  expect(await fill(dashboard)).toBe('rgb(86, 206, 183)');
+  expect(await fill(popup)).toBe('rgb(86, 206, 183)');
+
+  await radio('Indigo').check();
+  await expect(dashboard.locator('html')).toHaveAttribute('data-accent', 'indigo');
+  await expect(popup.locator('html')).toHaveAttribute('data-accent', 'indigo');
+  expect(await fill(dashboard)).toBe('rgb(140, 156, 248)');
+  expect(await fill(popup)).toBe('rgb(140, 156, 248)');
+  await radio('Indigo').press('ArrowRight');
+  await expect(radio('Orchid')).toBeChecked();
+  await expect(popup.locator('html')).toHaveAttribute('data-accent', 'orchid');
+
+  await dashboard.reload();
+  await expect(radio('Orchid')).toBeChecked();
+  await expect(dashboard.locator('html')).toHaveAttribute('data-accent', 'orchid');
+
+  const [file] = await Promise.all([
+    dashboard.waitForEvent('download'),
+    dashboard.getByRole('button', { name: 'Export backup' }).click(),
+  ]);
+  expect(await readFile(await file.path(), 'utf8')).not.toMatch(/accent|orchid/);
 });

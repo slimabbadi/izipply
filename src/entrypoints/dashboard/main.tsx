@@ -3,8 +3,10 @@ import '@fontsource-variable/geist-mono';
 import '@/ui/base.css';
 import '@/ui/bulk.css';
 import '@/ui/list-tools.css';
+import '@/ui/accent-picker.css';
 import './dashboard.css';
+import { startAccent } from '@/ui/apply-accent';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 
-createRoot(document.getElementById('root')!).render(<App />);
+startAccent(() => createRoot(document.getElementById('root')!).render(<App />));

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { launch } from '@/lib/tasks';
 import { browser } from 'wxt/browser';
 import type { Resume, Settings } from '@/lib/types';
-import { updateSettings } from '@/lib/store';
+import { saveAccent, updateSettings } from '@/lib/store';
+import { AccentPicker } from '@/ui/AccentPicker';
 import { applicationsCsv, downloadText, restoreJson } from '@/lib/backup';
 import { documentFileName, downloadStoredDocuments, storedDocuments } from '@/lib/csv';
 import type { StoreData } from '@/ui/useStore';
@@ -20,7 +21,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
   const attempt = (show: (text: string) => void, what: string, work: () => Promise<unknown>) => {
     show('');
     work().catch((error) => {
-      console.error(`Jobfill: could not ${what}:`, error);
+      console.error(`izipply: could not ${what}:`, error);
       show(`Couldn’t ${what}. Try again.`);
     });
   };
@@ -78,6 +79,12 @@ export function SettingsPage({ data }: { data: StoreData }) {
           <h1>Backup and settings</h1>
         </div>
       </header>
+
+      <section className="panel">
+        <h2>Appearance</h2>
+        <p className="muted">Buttons, links and selections take this colour. It applies to this browser only.</p>
+        <AccentPicker save={saveAccent} />
+      </section>
 
       <SyncSettings />
 
@@ -214,7 +221,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
             onChange={(e) => set(setFormsMessage, { reportUnsupportedForms: e.target.checked })}
           />
           <span>
-            Preview reports for forms Jobfill can’t fill
+            Preview reports for forms izipply can’t fill
             <br />
             <span className="muted small">
               Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
