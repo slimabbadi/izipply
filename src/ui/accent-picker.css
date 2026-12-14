@@ -1,0 +1,14 @@
+/* The accent radio group, on the web app's Settings and the extension's. Each swatch carries its own data-accent. */
+.accents { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.accents legend { margin-bottom: 8px; padding: 0; font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.accent-choice { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg-control); font-size: 13px; font-weight: 500; cursor: pointer; }
+.accent-choice:hover { border-color: var(--line-focus); background: var(--bg-hover); }
+.accent-choice:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.accent-choice:has(:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* The radio covers its whole chip, so the chip is the target; the page's input styles must not show through. */
+.accent-choice input[type='radio'] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.accent-swatch { position: relative; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent-fill); forced-color-adjust: none; }
+/* A tick as well as the border, so the choice doesn't rest on colour. */
+.accent-choice input:checked + .accent-swatch::after { content: ''; position: absolute; left: 6px; top: 3px; width: 4px; height: 9px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.accents + .problem { margin: 0; color: var(--danger); font-size: 13px; }
+@media (pointer: coarse) { .accent-choice { min-height: 44px; } }

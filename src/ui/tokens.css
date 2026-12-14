@@ -1,4 +1,6 @@
 /* Jobfill's colour, type and shape, shared by the extension and the web app. Dark only. */
+@import './accents.css';
+
 :root {
   /* Grounds, darkest to lightest (design-kit: graphite with a faint violet cast) */
   --bg-sidebar: #0d0c0f;
@@ -19,27 +21,21 @@
   --text-2: #99989c;
   --text-3: #8f8e94;
 
-  /* One accent for actions and selection; orange means "needs you" */
-  --accent: #fee346;
-  --accent-soft: rgb(254 227 70 / 0.14);
-  --accent-text: #fee346;
-  /* Filled primary buttons: the yellow takes dark text (--on-accent, 15:1), never white */
-  --accent-fill: #fee346;
-  --accent-fill-hover: #fff06e;
-  --accent-fill-active: #ecd03a;
-  --on-accent: #0e0d12;
+  /* Accent colours live in accents.css, one set per theme. Everything below is fixed across themes. */
+  /* Orange means "needs you" */
   --attention: #f49d3a;
   --attention-soft: rgb(244 157 58 / 0.14);
   --danger: #f0625b;
   --danger-soft: rgb(240 98 91 / 0.12);
-  --success: #58b58e;
+  --success: #60b46f;
 
   /* Status: a tinted chip with a dot and a label */
   --s-saved: #8f8e94;
   --s-filled: #a48bfa;
   --s-applied: #5a9df7;
   --s-interviewing: #4cc0d9;
-  --s-offer: #58b58e;
+  /* Hue 148, well clear of the teal accent (178) */
+  --s-offer: #60b46f;
   --s-rejected: #f0625b;
   --s-withdrawn: #5d5c63;
 
@@ -47,7 +43,6 @@
   --radius-s: 8px;
   --radius: 10px;
   --radius-l: 14px;
-  --shadow-accent: 0 0 0 1px rgb(254 227 70 / 0.35), 0 4px 18px -4px rgb(254 227 70 / 0.35);
   --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
 
   --font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
@@ -64,6 +59,6 @@
 }
 
 ::selection {
-  background: rgb(254 227 70 / 0.3);
-  color: #fff;
+  background: var(--selection);
+  color: var(--text);
 }

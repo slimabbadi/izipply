@@ -80,7 +80,7 @@
   font-size: 13px;
   line-height: 1.55;
 }
-.preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preview:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .shortcutActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .shortcutActions .hint { flex: 1 1 200px; }
 

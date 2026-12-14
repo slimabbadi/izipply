@@ -1,0 +1,65 @@
+/*
+ * Accent themes. `data-accent` on <html> picks one; teal when nothing is set. Imported by tokens.css for the web app
+ * and the extension pages, and inlined into the shadow roots of the in-page UI (hence the :host selectors).
+ * Each theme sets the same five colours. tests/accent.test.ts measures them against the grounds in tokens.css and
+ * fails a theme that misses 4.5:1 for text, 3:1 for the focus ring, or sits within 15° of a status hue.
+ * Ratios: "text" is the lowest of --accent-text on any ground or on its own soft tint; "ring" is the lowest of
+ * --accent on any ground; "on fill" is --on-accent on the fill, its hover and its pressed state.
+ */
+
+/* Teal, the default: the mineral teal of the logo. Hue 178. text 7.15, ring 7.72, on fill 10.05 / 12.39 / 8.24 */
+:root, :host, [data-accent='teal'], :host([data-accent='teal']) {
+  --accent: #56ceb7;
+  --accent-text: #78e1ca;
+  --accent-fill: #56ceb7;
+  --accent-fill-hover: #72e2ca;
+  --accent-fill-active: #3dbca5;
+}
+
+/* Yellow. Hue 99. text 7.96, ring 11.54, on fill 15.01 / 16.54 / 12.58 */
+[data-accent='yellow'], :host([data-accent='yellow']) {
+  --accent: #fee346;
+  --accent-text: #fee346;
+  --accent-fill: #fee346;
+  --accent-fill-hover: #fff06e;
+  --accent-fill-active: #ecd03a;
+}
+
+/* Indigo. Hue 275, between applied (256) and filled (292). text 5.78, ring 5.83, on fill 7.58 / 9.55 / 6.08 */
+[data-accent='indigo'], :host([data-accent='indigo']) {
+  --accent: #8c9cf8;
+  --accent-text: #a2b2ff;
+  --accent-fill: #8c9cf8;
+  --accent-fill-hover: #a3b2fe;
+  --accent-fill-active: #7b8ae4;
+}
+
+/* Orchid. Hue 322. text 5.89, ring 6.05, on fill 7.88 / 9.80 / 6.28 */
+[data-accent='orchid'], :host([data-accent='orchid']) {
+  --accent: #d689e3;
+  --accent-text: #e6a0f1;
+  --accent-fill: #d689e3;
+  --accent-fill-hover: #e89ef4;
+  --accent-fill-active: #c376cf;
+}
+
+/* Rose. Hue 358. text 5.83, ring 5.89, on fill 7.66 / 9.59 / 6.10 */
+[data-accent='rose'], :host([data-accent='rose']) {
+  --accent: #f77aa9;
+  --accent-text: #ff97bc;
+  --accent-fill: #f77aa9;
+  --accent-fill-hover: #ff97bc;
+  --accent-fill-active: #e26796;
+}
+
+/* The same for every theme, derived from the five above. */
+:root, :host {
+  /* Every fill is light, so its text is the dark ground, never white. */
+  --on-accent: #0e0d12;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* --text on it stays above 6:1 on every ground. */
+  --selection: color-mix(in srgb, var(--accent) 30%, transparent);
+  /* On a filled button the ring shares the fill's hue, so a 2px --on-accent gap separates the two. */
+  --focus-ring: var(--accent);
+  --shadow-accent: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 4px 18px -4px color-mix(in srgb, var(--accent) 35%, transparent);
+}

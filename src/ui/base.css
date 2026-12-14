@@ -47,7 +47,7 @@ a {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -123,6 +123,11 @@ a {
 
 .btn.primary:active {
   background: var(--accent-fill-active);
+}
+
+/* The ring and the fill share a hue: a dark gap between them replaces the glow while focused. */
+.btn.primary:focus-visible {
+  box-shadow: 0 0 0 2px var(--on-accent);
 }
 
 .btn.quiet {
