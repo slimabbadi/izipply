@@ -1,11 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useOptimistic, useState, useTransition } from 'react';
+import { useMemo, useOptimistic, useState, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
-import { JOB_SORTS, filterItems, hasFilters, sortItems, sourceLabel } from '@shared/list-view';
+import { JOB_SORT_CHOICES, filterItems, hasFilters, jobListView, jobSort, selectionOrder, sortItems, sourceLabel } from '@shared/list-view';
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
+import { FoundList, JobList } from '@/components/job-list';
+import { LayoutToggle } from '@/components/layout-toggle';
+import { useJobLayout } from '@/components/use-job-layout';
 import { useListView } from '@/components/use-list-view';
 import type { jobCard } from '@/lib/jobs';
 import { Icon } from '@shared-ui/icons';
@@ -19,7 +22,7 @@ import { useDisclosure } from '@/lib/use-disclosure';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { useSelection } from '@shared-ui/useSelection';
 
-type Card = ReturnType<typeof jobCard> & { when: string; quiet: boolean };
+type Card = ReturnType<typeof jobCard> & { when: string; quiet: boolean; appliedWhen: string; activityWhen: string };
 
 /** A rejection found in the mail for a company with no job on the board yet. */
 interface FoundRejection {
@@ -46,7 +49,10 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
       : list.map((j) => (next.ids.includes(j.id) ? { ...j, status: next.status as Status } : j)),
   );
   const [moving, start] = useTransition();
-  const { view, update, busy: viewBusy } = useListView();
+  const { view: chosen, update, busy: viewBusy } = useListView();
+  const view = useMemo(() => jobListView(chosen), [chosen]);
+  const { layout, setLayout } = useJobLayout();
+  const listed = layout === 'list';
   const [stage, setStage] = useState(1);
   const [over, setOver] = useState<number | null>(null);
   const show = useNotice();
@@ -72,9 +78,9 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
   }
 
   const filtered = hasFilters(view);
-  const found = sortItems(filterItems(shown, view, { timeZone }), view.sort);
+  const found = sortItems(filterItems(shown, view, { timeZone }), jobSort(view));
   const withdrawn = found.filter((j) => j.status === 'withdrawn');
-  const fromMail = sortItems(filterItems(rejections, view, { timeZone }), view.sort);
+  const fromMail = sortItems(filterItems(rejections, view, { timeZone }), jobSort(view));
   const folded = (label: string) => !folds.isOpen(label);
   const withdrawnOpen = filtered || folds.isOpen('withdrawn', false);
 
@@ -89,11 +95,11 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
   });
   const shownWithdrawn = withdrawn.slice(0, expansion.limit('withdrawn'));
   const visibleStages = (phone ? [stageLists[stage]] : stageLists).filter((s) => !canFold || !folded(s.label));
-  const jobOrder = [
-    ...visibleStages.flatMap((s) => s.cards),
-    ...(withdrawnOpen ? shownWithdrawn : []),
-  ].map((j) => j.id);
-  const mailOrder = visibleStages.flatMap((s) => s.mail.map((r) => r.key));
+  // Selection follows what is drawn: the table's rows top to bottom, or the board's cards column by column.
+  const jobOrder = listed
+    ? selectionOrder(found, withdrawnOpen)
+    : [...visibleStages.flatMap((s) => s.cards), ...(withdrawnOpen ? shownWithdrawn : [])].map((j) => j.id);
+  const mailOrder = listed ? fromMail.map((r) => r.key) : visibleStages.flatMap((s) => s.mail.map((r) => r.key));
   const picks = useSelection('board-jobs', jobOrder);
   const mailPicks = useSelection('board-found', mailOrder);
 
@@ -116,9 +122,9 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           </p>
         </div>
         <div className="topbar-actions">
-          <button type="button" className="btn quiet fold-wide" onClick={() => folds.setMany(STAGES.map((s) => s.label), foldedAll)}>
+          {!listed && <button type="button" className="btn quiet fold-wide" onClick={() => folds.setMany(STAGES.map((s) => s.label), foldedAll)}>
             {foldedAll ? 'Expand all' : 'Collapse all'}
-          </button>
+          </button>}
           <Link href="/jobs/new" className="btn primary"><Icon name="plus" />Add job</Link>
         </div>
       </div>
@@ -130,7 +136,21 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           statuses={STATUSES} dates={['applied', 'activity', 'received']}
           sources={listOptions([...jobs, ...rejections].map((j) => sourceLabel(j.source)))}
           companies={listOptions([...jobs, ...rejections].map((j) => j.company))}
-          sorts={[...JOB_SORTS, 'received', 'received-oldest']} defaultSort="Recently updated" flags={['replies', 'disputed', 'unnamed']} />
+           sorts={[...JOB_SORT_CHOICES, 'received', 'received-oldest']} defaultSort="Newest applied" flags={['replies', 'disputed', 'unnamed']}>
+          <LayoutToggle layout={layout} onChange={setLayout} />
+        </ListControls>
+        {listed && (
+          <>
+            {found.length > 0 && (
+              <JobList jobs={found} query={view.query} picks={picks} onChange={change}
+                withdrawnOpen={withdrawnOpen} canFold={!filtered} onFold={(open) => folds.setOpen('withdrawn', open)} />
+            )}
+            {fromMail.length > 0 && <FoundList rejections={fromMail} query={view.query} picks={mailPicks} />}
+            {found.length + fromMail.length === 0 && !filtered && <p className="column-empty">No jobs yet. Add one to start tracking your search.</p>}
+          </>
+        )}
+        {!listed && (
+        <>
         <div className="stage-tabs" role="group" aria-label="Stage">
           {stageLists.map((s, i) => (
             <button key={s.label} type="button" aria-pressed={stage === i} onClick={() => setStage(i)}>
@@ -217,6 +237,8 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
             <ul id="board-withdrawn">{shownWithdrawn.map((j) => <JobCard key={j.id} query={view.query} job={j} onChange={change} selected={picks.has(j.id)} onPick={picks.toggle} />)}</ul>
             <ShowMore listId="board-withdrawn" total={withdrawn.length} expanded={expansion.isExpanded('withdrawn')} onToggle={() => expansion.toggle('withdrawn')} />
           </details>
+        )}
+        </>
         )}
       </div>
 
