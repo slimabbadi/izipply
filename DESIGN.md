@@ -333,6 +333,100 @@ Active graphite, strong hairline, 8px radius, Pop shadow, bottom-centred in the 
 ### Timeline
 A vertical hairline joining 9px status-coloured dots; email entries use a ring. Dates are faint and tabular.
 
+### Inventory
+
+Reuse before you build. If what you need is in these tables, use it. If it is nearly right, extend it and keep its other uses working. Add a new shared component or class here in the same PR.
+[tests/design-inventory.test.ts](tests/design-inventory.test.ts) fails when a component exported from `src/ui/` or `web/components/` is missing from the component table, or a class listed here no longer exists in the stylesheet named beside it. [stylelint.config.mjs](stylelint.config.mjs) holds the token rules for CSS, and `jobfill/no-literal-colour-in-style` the one for inline styles.
+
+#### Classes
+
+Plain classes in the shared stylesheets. `web/app/globals.css` serves the web app; `src/ui/base.css` and the entrypoints' own stylesheets serve the extension. Where both sides have a class of one name, they are two implementations of one design (see Not canonized).
+
+| Primitive | Classes | Defined in | Use for |
+| --- | --- | --- | --- |
+| Button | `.btn` `.primary` `.quiet` `.danger` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | Every action. One `.primary` per view. |
+| Field | `.field` `.hint` `.problem` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
+| Status chip | `.status` | [web/app/globals.css](web/app/globals.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
+| Status select | `.status-select` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | Changing a status in place, on a card or row. |
+| Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
+| Count and badge | `.count` `.badge` | [web/app/globals.css](web/app/globals.css) | A number in a 5px chip; the badge is the orange "needs you" one. |
+| Page header | `.page-head` `.topbar` `.crumb` `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Navigation | `.sidebar` `.nav-group` `.nav-label` `.stage-tabs` | [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, and the phone stage tabs. |
+| Panel | `.panel` `.panel-title` `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
+| Setting | `.setting` `.setting-body` `.setting-foot` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | One setting: body over a faintly lighter footer. |
+| List | `.list` `.list-more` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
+| Card | `.card` `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
+| Board | `.board` `.column-head` `.column-note` `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
+| Stat strip | `.stats` `.stat` `.stat-link` | [web/app/globals.css](web/app/globals.css) | The four Today values. |
+| Reply card | `.reply` `.reply-excerpt` `.decide` `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
+| Found card | `.found-card` `.found-body` `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
+| Evidence | `.evidence` `.evidence-item` `.evidence-mark` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
+| Wait track | `.track` `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited. |
+| Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
+| Empty state | `.empty` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | A dashed block that says what is missing and the next action. |
+| Skeleton | `.skeleton` `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
+| Toast | `.toast` `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
+| Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
+| Drawer | `.scrim` `.drawer` `.drawer-head` `.drawer-tabs` `.drawer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
+| List toolbar | `.list-toolbar` `.list-search` `.list-tools` `.list-filter-panel` `.list-chips` `.list-count` `.segmented` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| Sync pill | `.sync-pill` | [src/ui/sync-pill.css](src/ui/sync-pill.css) | The extension's connection state pill. Set `data-state`; off is hollow. |
+| Extension connection | `.ext-conn` `.ext-conn-label` `.ext-conn-state` `.ext-conn-dot` `.ext-conn-link` `.ext-link` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Job basics | `.job-basics` `.job-basics-name` `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
+| Brand lockup | `.brand-lockup` `.brand-lockup-mark` `.mark` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
+| Selection | `.bulk-bar` `.bulk-count` `.bulk-actions` `.bulk-note` `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
+| Fold | `.fold` `.fold-body` `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
+| Accent picker | `.accents` `.accent-choice` `.accent-swatch` | [src/ui/accent-picker.css](src/ui/accent-picker.css) | The theme radio group. |
+| Popup | `.popup-head` `.popup-meter` `.popup-job` `.popup-toggle` `.popup-actions` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+
+Dialogs on third-party pages are not classes: the in-page field panel is `src/content/panel-css.ts` and the upload dialog `src/content/upload-confirm.ts`, both inside a shadow root.
+
+#### Components
+
+React components exported from the shared folders: `src/ui/` (both apps) and `web/components/` (the web app). `use*` hooks, types and a page's own `page.tsx` are not listed.
+
+| Component | File | Use for |
+| --- | --- | --- |
+| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`). Add a path there; never inline an `<svg>`. |
+| `Mark`, `Lockup` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
+| `PickBox`, `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
+| `ListControls`, `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
+| `AccentPicker` | [src/ui/AccentPicker.tsx](src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
+| `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup header and dashboard sidebar: a dot and a word for the sync state. |
+| `Fold`, `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
+| `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
+| `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
+| `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar and phone tab bar. |
+| `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
+| `ExtensionLink`, `BrowserConnected` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
+| `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
+| `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
+| `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
+| `LiveRefresh` | [web/components/live-refresh.tsx](web/components/live-refresh.tsx) | Refreshes the page when mail is filed. Renders nothing. |
+| `StatusPicker`, `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `JobForm` | [web/components/job-form.tsx](web/components/job-form.tsx) | Adding and editing a job. |
+| `JobBasics` | [web/components/job-basics.tsx](web/components/job-basics.tsx) | One line of company, role, status, applied and reply facts for a job or found application. |
+| `JobFold` | [web/components/job-fold.tsx](web/components/job-fold.tsx) | A job page panel that stays closed until asked for. |
+| `JobTimeline`, `JobSchedule`, `JobCompany`, `JobRequirements`, `JobAtsFit`, `JobReferencePanel`, `InterviewPrep` | [web/components/job-timeline.tsx](web/components/job-timeline.tsx), [web/components/job-schedule.tsx](web/components/job-schedule.tsx), [web/components/job-company.tsx](web/components/job-company.tsx), [web/components/job-requirements.tsx](web/components/job-requirements.tsx), [web/components/job-ats-fit.tsx](web/components/job-ats-fit.tsx), [web/components/job-reference.tsx](web/components/job-reference.tsx), [web/components/interview-prep.tsx](web/components/interview-prep.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
+| `Board` | [web/components/board.tsx](web/components/board.tsx) | The Jobs board. |
+| `JobList`, `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
+| `LayoutToggle` | [web/components/layout-toggle.tsx](web/components/layout-toggle.tsx) | The Board / List segmented control for the jobs lists. |
+| `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
+| `TodayJobs`, `TodaySchedule`, `WhatsNew` | [web/components/today-jobs.tsx](web/components/today-jobs.tsx), [web/components/today-schedule.tsx](web/components/today-schedule.tsx), [web/components/whats-new.tsx](web/components/whats-new.tsx) | Today's job lists, schedule and arrivals. |
+| `ReplyList`, `ReviewEmail`, `FoundApplications` | [web/components/reply-list.tsx](web/components/reply-list.tsx), [web/components/review-email.tsx](web/components/review-email.tsx), [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
+| `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | The weekly bar chart on Analytics. |
+| `AppearanceSettings`, `SortingSettings`, `FollowUpTemplatesForm`, `CreateDeviceToken`, `ImportBackup`, `McpProposals`, `SystemHealthCard` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx), [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx), [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx), [web/components/create-device-token.tsx](web/components/create-device-token.tsx), [web/components/import-backup.tsx](web/components/import-backup.tsx), [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx), [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
+
+#### Token exceptions
+
+Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and depth use the scales in this file. The places that cannot, each also carrying a `stylelint-disable` with the same reason on its line:
+
+- **Third-party pages** — `src/content/linkedin-highlights.css` draws its status colours and 4px corner on linkedin.com, which cannot read our tokens. The in-page stylesheets in TypeScript strings (`src/content/panel-css.ts`, `src/content/upload-confirm.ts`, `src/content/filler.ts`, `src/content/reveal-field.ts`, `src/content/fill.ts`) are recorded under Not canonized and outside Stylelint.
+- **Public landing page** — `web/app/(site)/[locale]/site.css` keeps the lighter text tints of the status colours (`--iz-attention-text`, `--iz-danger-text`, `--iz-s-*-text`) for 4.5:1 contrast, the 30% white link underline, the 16px hero frame radius and shadow, the alpha-only masks, the 6px bar-fill corner, and the light picture of someone else's application form. `web/app/(site)/[locale]/og/route.tsx` holds the share image's fixed colours because an image cannot read CSS; the share-card check in [tests/accent.test.ts](tests/accent.test.ts) compares them to the default theme.
+- **Extension notice** — `src/entrypoints/dashboard/dashboard.css` and `src/entrypoints/popup/popup.css` keep the notice amber (border and text) and the dashboard's 0.018 wash from before tokens, plus the popup hover wash and white text.
+- **Arrival flash** — `web/components/whats-new.module.css` starts at the notice amber edge rather than `--attention`.
+- **Off-scale sizes** — the 18px empty-state heading and 11.5px evidence mark in `web/app/globals.css`, the 11.5px phone tab labels, the 16px field floor that stops iOS zooming, the 19px clear-search glyph in `src/ui/list-tools.css`, the 28px one-time code in `web/components/connect-browser.module.css`, the 10px error bang in `site.css`, the 2px match-highlight corner in `src/ui/list-tools.css`, the 2px swatch and 3px half-track corners in `web/app/(app)/(shell)/analytics/analytics.module.css`, and the 6px bar-fill corner on the landing page. Each is a measured one-off; change it to a token only with a matching visual baseline update.
+
 ## Motion
 
 - 120ms background, border and shadow transitions on controls; 160ms on the fold chevron and card lift; 240ms on a wait track's width.

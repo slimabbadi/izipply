@@ -123,7 +123,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
         </nav>
         {postingUrl && (
           <div className="topbar-actions">
-            <a className="btn" href={postingUrl} target="_blank" rel="noreferrer">Open posting<Icon name="external" /></a>
+            <a className="btn" href={postingUrl} target="_blank" rel="noopener noreferrer">Open posting<Icon name="external" /></a>
           </div>
         )}
       </div>

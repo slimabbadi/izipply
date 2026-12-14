@@ -19,6 +19,11 @@
   --line-control: rgb(255 255 255 / 0.4);
   --line-control-hover: rgb(255 255 255 / 0.55);
 
+  /* Washes: a faint lift over a raised surface (setting footers, inset blocks), and the scrim behind a drawer */
+  --wash: rgb(255 255 255 / 0.02);
+  --wash-faint: rgb(255 255 255 / 0.015);
+  --scrim: rgb(0 0 0 / 0.55);
+
   /* Text */
   --text: #f9f9fa;
   --text-2: #99989c;
@@ -42,11 +47,13 @@
   --s-rejected: #f0625b;
   --s-withdrawn: #5d5c63;
 
+  --radius-xxs: 4px; /* pick box, bar tracks, key caps */
   --radius-xs: 5px;
   --radius-s: 8px;
   --radius: 10px;
   --radius-l: 14px;
   --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-lift: 0 4px 14px -6px rgb(0 0 0 / 0.6); /* board card on hover */
 
   --font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', monospace;
