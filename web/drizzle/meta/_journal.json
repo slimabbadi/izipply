@@ -159,8 +159,22 @@
     {
       "idx": 22,
       "version": "7",
-      "when": 1797273549735,
-      "tag": "0022_accent_sync",
+      "when": 1797273307995,
+      "tag": "0022_pairing_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797275193149,
+      "tag": "0023_trash_purge",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797288718379,
+      "tag": "0024_accent_sync",
       "breakpoints": true
     }
   ]

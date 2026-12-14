@@ -47,6 +47,10 @@ import type { ApplicationEdit } from '../src/lib/store';
 import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
+import { Applications, DrawerLoading } from '../src/entrypoints/dashboard/Applications';
+import { STAGES } from '../src/lib/stages';
+import { OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
+import type { SyncStatus } from '../src/lib/sync-status';
 import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
 
 h.background['edit-application'] = (message) => editLocalApplication(message.edit as ApplicationEdit);
@@ -121,11 +125,12 @@ afterEach(async () => {
 });
 
 describe('popup', () => {
-  it('shows the terms, the form readiness and the ATS fit with its missing keywords', async () => {
+  it('shows the terms, the form readiness and the resume fit with its missing keywords', async () => {
     h.storage.set('resumeText', 'Five years of TypeScript');
     h.storage.set('resume', { name: 'cv.pdf', type: 'application/pdf', size: 1, dataUrl: 'data:application/pdf;base64,' });
     await render(createElement(Popup));
     await settle(() => expect(text()).toContain('5 of 8 fields ready to fill'));
+    await settle(() => expect(container.querySelector('.popup-fit')).not.toBeNull());
     expect(Array.from(container.querySelectorAll('.popup-chips li'), (li) => li.textContent)).toEqual(['Remote', 'Full-time', '€70k']);
     expect(text()).toContain('cv.pdf');
     expect(text()).not.toContain('Kubernetes');
@@ -170,15 +175,15 @@ describe('popup', () => {
   });
 });
 
-function Drawer({ id }: { id?: string }) {
+function Drawer({ id, sync }: { id?: string; sync?: SyncStatus }) {
   const data = useStore();
   if (!data) return null;
   const open = data.applications.find((a) => a.id === id) ?? null;
-  return createElement(AppDrawer, { app: open, resumeText: data.resumeText, onClose: () => {} });
+  return createElement(AppDrawer, { app: open, resumeText: data.resumeText, sync, onClose: () => {} });
 }
-async function openDrawer(patch: Partial<Application> = {}) {
+async function openDrawer(patch: Partial<Application> = {}, sync?: SyncStatus) {
   h.storage.set('applications', [{ ...app, ...patch }]);
-  await render(createElement(Drawer, { id: app.id }));
+  await render(createElement(Drawer, { id: app.id, sync }));
   await settle(() => expect(container.querySelector('[role="dialog"]')).not.toBeNull());
 }
 const tab = (name: string) => click(name);
@@ -234,7 +239,8 @@ describe('drawer', () => {
 
   it('links to the profile for a missing resume text, and scores once there is one', async () => {
     await openDrawer({ requirements: ['TypeScript', 'Kubernetes'] });
-    await tab('ATS fit');
+    await tab('Resume fit');
+    await settle(() => expect(container.querySelector('a[href="#profile"]')).not.toBeNull());
     expect(container.querySelector('a[href="#profile"]')?.getAttribute('target')).toBe('_blank');
     await act(async () => {
       const { browser } = await import('wxt/browser');
@@ -268,6 +274,24 @@ describe('drawer', () => {
   });
 });
 
+describe('drawer loading scrim', () => {
+  it('offers Close and dismisses on Escape or a scrim click', async () => {
+    const close = vi.fn();
+    await render(createElement(DrawerLoading, { onClose: close }));
+    expect(container.querySelector('[role="dialog"][aria-label="Loading job"]')).not.toBeNull();
+    await click('Close');
+    expect(close).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(close).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      container.querySelector('.scrim')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(close).toHaveBeenCalledTimes(3);
+  });
+});
+
 function Profile() {
   const data = useStore();
   return data ? createElement(ProfilePage, { data }) : null;
@@ -282,6 +306,135 @@ async function openProfile() {
   await render(createElement(Profile));
   await settle(() => expect(resumeBox().disabled).toBe(false));
 }
+
+const sync = (patch: Partial<SyncStatus> = {}): SyncStatus =>
+  ({ url: 'https://jobs.example.com', enabled: true, pending: 0, pendingIds: [], ...patch });
+const link = () => [...container.querySelectorAll('a')].find((el) => el.textContent === OPEN_IN_IZIPPLY);
+
+describe('drawer link to the server', () => {
+  it('opens the job on the server when sync is on', async () => {
+    await openDrawer({}, sync());
+    expect(link()?.getAttribute('href')).toBe('https://jobs.example.com/jobs/job-1');
+    expect(link()?.getAttribute('target')).toBe('_blank');
+  });
+
+  it('has no link with sync off, or while the job’s own change is still waiting to send', async () => {
+    await openDrawer({}, sync({ enabled: false }));
+    expect(link()).toBeUndefined();
+    await act(async () => root?.unmount());
+    container.remove();
+    await openDrawer({}, sync({ pending: 1, pendingIds: [app.id] }));
+    expect(link()).toBeUndefined();
+    await act(async () => root?.unmount());
+    container.remove();
+    await openDrawer();
+    expect(link()).toBeUndefined();
+  });
+});
+
+function Dashboard({ sync }: { sync?: SyncStatus }) {
+  const data = useStore();
+  return data ? createElement(Applications, { data, sync }) : null;
+}
+const board = (id: string, status: Application['status'], patch: Partial<Application> = {}): Application =>
+  ({ ...app, id, company: `Co ${id}`, urlKey: id, status, history: [{ status, at: 1 }], ...patch });
+const column = (name: string) => container.querySelector(`section.column[aria-label="${name}"]`)!;
+const names = (el: Element) => [...el.querySelectorAll('.card-company')].map((c) => c.textContent);
+/** A drop the way a browser delivers it: a drag from the card, then a drop on the column. */
+async function drag(card: Element, onto: Element) {
+  const data = new Map<string, string>();
+  const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '' };
+  const fire = (el: Element, type: string) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    el.dispatchEvent(event);
+  };
+  await act(async () => {
+    fire(card, 'dragstart');
+    fire(onto, 'dragover');
+    fire(onto, 'drop');
+  });
+}
+
+describe('extension board', () => {
+  beforeEach(() => {
+    h.storage.set('applications', [
+      board('a', 'saved'), board('b', 'filled'), board('c', 'applied'), board('d', 'interviewing'),
+      board('e', 'offer'), board('f', 'rejected'), board('g', 'withdrawn'),
+    ]);
+  });
+
+  it('has the web board’s columns in the web board’s order, with the same statuses in each', async () => {
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    const columns = [...container.querySelectorAll('.board > section')];
+    expect(columns.map((c) => c.getAttribute('aria-label'))).toEqual(STAGES.map((stage) => stage.label));
+    expect(columns.map((c) => c.querySelector('h2')?.textContent)).toEqual(STAGES.map((stage) => `${stage.label}${stage.statuses.length === 2 ? 2 : 1}`));
+    expect(names(column('To send'))).toEqual(expect.arrayContaining(['Co a', 'Co b']));
+    expect(column('To send').textContent).toContain('Filled, not sent');
+    expect(column('Applied').textContent).not.toContain('Filled, not sent');
+  });
+
+  it('folds Withdrawn below the columns and remembers whether it was left open', async () => {
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.closed')).not.toBeNull());
+    const toggle = container.querySelector<HTMLButtonElement>('.closed .fold-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.closed-cards')).toBeNull();
+    await act(async () => toggle.click());
+    expect(names(container.querySelector('.closed-cards')!)).toEqual(['Co g']);
+    expect(localStorage.getItem('jobfill:withdrawn-folded')).toBe('open');
+    await act(async () => toggle.click());
+    expect(localStorage.getItem('jobfill:withdrawn-folded')).toBe('folded');
+  });
+
+  it('dropping a job on a column sets that column’s status, and To send sets saved', async () => {
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    await drag(column('Applied').querySelector('.card')!, column('To send'));
+    await settle(() => expect((h.storage.get('applications') as Application[]).find((a) => a.id === 'c')?.status).toBe('saved'));
+    await drag(column('Offer').querySelector('.card')!, column('Interviewing'));
+    await settle(() => expect((h.storage.get('applications') as Application[]).find((a) => a.id === 'e')?.status).toBe('interviewing'));
+  });
+
+  it('leaves a filled job filled when it is dropped on To send, where it already is', async () => {
+    const edit = vi.spyOn(h.background, 'edit-application');
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    const filled = [...column('To send').querySelectorAll('.card')].find((c) => c.textContent?.includes('Co b'))!;
+    await drag(filled, column('To send'));
+    expect(edit).not.toHaveBeenCalled();
+    await settle(() => expect((h.storage.get('applications') as Application[]).find((a) => a.id === 'b')?.status).toBe('filled'));
+  });
+
+  it('does not promise rejected mail in this browser', async () => {
+    h.storage.set('applications', [board('a', 'applied')]);
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    expect(column('Rejected').textContent).toContain('Rejected jobs.');
+    expect(column('Rejected').textContent).not.toContain('email');
+  });
+
+  it('compact mode ignores a saved list filter and lists every job newest applied first', async () => {
+    h.storage.set('list-view:applications', 'q=NoSuchJob');
+    h.storage.set('applications', [
+      board('saved', 'saved', { appliedAt: undefined, updatedAt: 900 }),
+      board('old', 'applied', { appliedAt: 1000, updatedAt: 100 }),
+      board('same-old', 'applied', { appliedAt: 2000, updatedAt: 100 }),
+      board('same-new', 'applied', { appliedAt: 2000, updatedAt: 500 }),
+    ]);
+    await render(createElement(Dashboard, { sync: sync() }));
+    await settle(() => expect(container.querySelector('.compact-jobs')).not.toBeNull());
+    // Let the persisted list view finish loading; it used to filter the compact list too.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    expect(container.textContent).not.toContain('No jobs yet');
+    expect(container.textContent).toContain('4 jobs tracked');
+    expect([...container.querySelectorAll('.compact-company')].map((el) => el.textContent))
+      .toEqual(['Co same-new', 'Co same-old', 'Co old', 'Co saved']);
+    expect(container.textContent).toContain(OPEN_BOARD_IN_IZIPPLY);
+    expect(container.textContent).toContain(OPEN_IN_IZIPPLY);
+  });
+});
 
 describe('profile resume text', () => {
   it('fills the text from an uploaded file, and follows a new file while untouched', async () => {

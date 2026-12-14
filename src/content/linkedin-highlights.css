@@ -2,12 +2,14 @@
 [data-jobfill-linkedin-status="applied"],
 [data-jobfill-linkedin-status="possible-applied"],
 [data-jobfill-linkedin-status="company-applied"] {
+  /* stylelint-disable-next-line izipply/no-raw-colour -- drawn on third-party pages, which cannot read our tokens (DESIGN.md Not canonized) */
   --jobfill-linkedin-color: #5c9dfa;
 }
 
 [data-jobfill-linkedin-status="rejected"],
 [data-jobfill-linkedin-status="possible-rejected"],
 [data-jobfill-linkedin-status="company-rejected"] {
+  /* stylelint-disable-next-line izipply/no-raw-colour -- drawn on third-party pages, which cannot read our tokens (DESIGN.md Not canonized) */
   --jobfill-linkedin-color: #f2727f;
 }
 
@@ -32,6 +34,7 @@
 
 [data-jobfill-linkedin-status][data-jobfill-linkedin-pad] {
   padding-inline-start: 12px;
+  /* stylelint-disable-next-line izipply/radius-token -- this stylesheet runs on linkedin.com, where --radius-xxs is not defined */
   border-radius: 4px;
 }
 

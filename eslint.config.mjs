@@ -72,10 +72,9 @@ export const lintConfig = tseslint.config(
     rules: { 'jobfill/no-day-timestamp-string': 'error' },
   },
   {
-    // Deleted jobs stay as tombstones so sync can't resurrect them. Purges belong in web/lib/purge-jobs.ts, which does
-    // not exist yet: add it, with its reason, when a real purge is needed. Tests reset fixtures with a commented disable.
+    // Deleted jobs stay as tombstones so sync can't resurrect them. web/lib/purge-jobs.ts erases their content and
+    // keeps the row, so it needs no exemption. Tests reset fixtures with a commented disable.
     files: [WEB],
-    ignores: ['web/lib/purge-jobs.ts'],
     rules: { 'jobfill/no-job-hard-delete': 'error' },
   },
   {
@@ -87,6 +86,11 @@ export const lintConfig = tseslint.config(
   {
     files: ['web/components/**/*.{ts,tsx}', 'src/entrypoints/**/*.{ts,tsx}'],
     rules: { 'jobfill/fetch-checks-ok': 'error' },
+  },
+  {
+    // Colours are tokens. A literal in a style prop skips the theme and the contrast tests; use var(--token) or a class.
+    files: ['web/**/*.tsx', 'src/**/*.tsx'],
+    rules: { 'jobfill/no-literal-colour-in-style': 'error' },
   },
 );
 

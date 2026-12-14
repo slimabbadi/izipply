@@ -5,6 +5,7 @@ import { getApplications, getSettings } from '@/lib/store';
 import type { AnswerEdit, ApplicationEdit, Backup } from '@/lib/store';
 import { isStale } from '@/lib/dates';
 import { ignoreMissingReceiver, onRequest, sendToTab } from '@/lib/messaging';
+import { exchangePairingCode } from '@/lib/pairing-client';
 import { launch } from '@/lib/tasks';
 import type { Settings } from '@/lib/types';
 import {
@@ -25,7 +26,8 @@ type BackgroundMessage =
   | { type: 'save-accent'; accent: unknown }
   | { type: 'restore-backup'; data: Backup }
   | { type: 'sync-open' | 'sync-status' | 'sync-pause' | 'sync-now' }
-  | { type: 'sync-test' | 'sync-enable'; url: string; token: string };
+  | { type: 'sync-test' | 'sync-enable'; url: string; token: string }
+  | { type: 'sync-pair'; url: string; code: string };
 
 async function startSync() {
   if (!(await browser.alarms.get(SYNC_ALARM))) {
@@ -76,7 +78,7 @@ async function openDashboard(tab?: string) {
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(({ reason }) => launch('setting up after install', async () => {
     await browser.alarms.create(BACKUP_ALARM, { periodInMinutes: 6 * 60, delayInMinutes: 1 });
-    if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html#profile') });
+    if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html#welcome') });
     await startSync();
   }));
 
@@ -133,6 +135,10 @@ export default defineBackground(() => {
       case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token));
       case 'sync-enable': return syncSettings(() => configureSync(msg.url, msg.token));
       case 'sync-pause': return syncSettings(pauseSync);
+      case 'sync-pair': return syncSettings(async () => {
+        const { url, token } = await exchangePairingCode(msg.url, msg.code);
+        await configureSync(url, token);
+      });
     }
     return undefined;
   });

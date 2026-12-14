@@ -1,5 +1,5 @@
 {
-  "id": "b4812707-2dd0-482b-85cf-a64530e1aafe",
+  "id": "14b81a5b-49da-43ed-8e84-48a45d348626",
   "prevId": "7bf3543e-6f46-4d15-aead-7f9f4f35868a",
   "version": "7",
   "dialect": "postgresql",
@@ -47,18 +47,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{\"watch\":{\"rejection\":[],\"interview\":[],\"offer\":[],\"received\":[]},\"excludePhrases\":[],\"ignoreSenders\":[]}'::jsonb"
-        },
-        "accent": {
-          "name": "accent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accent_updated_at": {
-          "name": "accent_updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -67,10 +55,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "app_settings_accent": {
-          "name": "app_settings_accent",
-          "value": "(\"app_settings\".\"accent\" is null and \"app_settings\".\"accent_updated_at\" is null) or (\"app_settings\".\"accent_updated_at\" is not null and \"app_settings\".\"accent\" is not null and \"app_settings\".\"accent\" in ('teal', 'yellow', 'indigo', 'orchid', 'rose'))"
-        },
         "app_settings_one_sorter": {
           "name": "app_settings_one_sorter",
           "value": "\"app_settings\".\"judge\" <> 'words' or \"app_settings\".\"word_matching_enabled\""
@@ -1016,6 +1000,108 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pairing_codes": {
+      "name": "pairing_codes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_name": {
+          "name": "device_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "redeemed_at": {
+          "name": "redeemed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "token_id": {
+          "name": "token_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pairing_codes_expires": {
+          "name": "pairing_codes_expires",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pairing_codes_token_id_device_tokens_id_fk": {
+          "name": "pairing_codes_token_id_device_tokens_id_fk",
+          "tableFrom": "pairing_codes",
+          "tableTo": "device_tokens",
+          "columnsFrom": [
+            "token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "pairing_codes_hash_unique": {
+          "name": "pairing_codes_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hash"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

@@ -8,36 +8,47 @@ body {
   flex-direction: column;
 }
 
-/* Header: the wordmark, today's goal and the switch. */
+/* Header: the wordmark and the switch, then the sync pill and today's goal. Two rows, because the pill's longest
+   words and the goal don't fit beside the wordmark and switch in 340px. */
 .popup-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 10px 14px;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--line);
 }
 
+.popup-wordmark { grid-area: 1 / 1; }
+.popup-toggle { grid-area: 1 / 2; }
+
+.popup-head .sync-pill {
+  grid-area: 2 / 1;
+  justify-self: start;
+}
+
 .popup-wordmark {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
-.popup-wordmark .mark {
-  width: 18px;
-  height: 18px;
+.popup-wordmark .brand-lockup {
+  width: auto;
+  height: 20px;
+}
+
+.popup-wordmark .brand-lockup-mark {
+  fill: var(--accent);
 }
 
 .popup-meter {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-inline-start: auto;
+  grid-area: 2 / 2;
+  justify-self: end;
   font-size: 12.5px;
   color: var(--text-3);
 }
@@ -316,8 +327,10 @@ body {
   gap: 8px;
   padding: 8px 8px 8px 10px;
   background: var(--attention-soft);
+  /* stylelint-disable-next-line izipply/no-raw-colour -- the extension notice amber (245 181 68) predates --attention; kept so it renders as shipped */
   border: 1px solid rgb(245 181 68 / 0.3);
   border-radius: var(--radius);
+  /* stylelint-disable-next-line izipply/no-raw-colour -- the extension notice amber (245 181 68) predates --attention; kept so it renders as shipped */
   color: #f3dcb0;
   font-size: 12.5px;
   line-height: 1.45;
@@ -336,7 +349,9 @@ body {
 }
 
 .popup-goal .btn:hover {
+  /* stylelint-disable-next-line izipply/no-raw-colour -- a hover wash on the amber notice, white at 8%; no token for it */
   background: rgb(255 255 255 / 0.08);
+  /* stylelint-disable-next-line izipply/no-raw-colour -- white text on the amber notice hover; --text is #f9f9fa */
   color: #fff;
 }
 
@@ -354,7 +369,7 @@ body {
   font: 500 11px var(--mono);
   padding: 2px 5px;
   border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: 4px;
+  border-radius: var(--radius-xxs);
 }
 
 .popup-actions .pair {

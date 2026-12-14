@@ -15,7 +15,10 @@ type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
 
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
-  const { appliedAt, createdAt, updatedAt, deletedAt, revision, postingText, companyMeta, requirements, tasks, ...fields } = job;
+  const {
+    appliedAt, createdAt, updatedAt, deletedAt, trashedAt, purgedAt, revision,
+    postingText, companyMeta, requirements, tasks, ...fields
+  } = job;
   return {
     kind: 'upsert',
     job: {
@@ -127,6 +130,7 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     appliedAt: incoming.appliedAt === undefined ? null : new Date(incoming.appliedAt),
     updatedAt: new Date(incoming.updatedAt),
     deletedAt: null,
+    trashedAt: null,
   };
 
   // A tombstone always belongs to a job that exists, so a new job needs no lookup.
@@ -160,10 +164,14 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   return previous;
 }
 
-export function mutateJob(db: Db, mutation: SyncMutation): Promise<SyncChange | undefined> {
+/** `now` is when the server saw the change: a delete counts its 90 days in Trash from it, not from the device's clock. */
+export function mutateJob(db: Db, mutation: SyncMutation, now = new Date()): Promise<SyncChange | undefined> {
   return writeJobs(db, async (tx) => {
     const id = await resolveJobId(tx, mutation.kind === 'upsert' ? mutation.job.id : mutation.id);
     let [job] = await tx.select().from(jobs).where(eq(jobs.id, id));
+    // An erased job takes no change from any device, however new: no undelete, no history, no new date.
+    // The answer tells the sender to drop its copy.
+    if (job?.purgedAt) return toChange(job, []);
 
     if (mutation.kind === 'upsert') {
       job = await upsert(tx, id, job, mutation.job);
@@ -172,11 +180,11 @@ export function mutateJob(db: Db, mutation: SyncMutation): Promise<SyncChange | 
       const at = new Date(mutation.updatedAt);
       if (mutation.kind === 'delete' && newer) {
         if (job) {
-          job = await markDeleted(tx, id, at);
+          job = await markDeleted(tx, id, at, now);
         } else {
           [job] = await tx.insert(jobs).values({
             id, company: '', title: '', location: '', url: '', urlKey: '', source: '', notes: '',
-            status: 'saved', createdAt: at, updatedAt: at, deletedAt: at,
+            status: 'saved', createdAt: at, updatedAt: at, deletedAt: now, trashedAt: now,
           }).returning();
         }
       } else if (mutation.kind === 'status' && job && !job.deletedAt) {

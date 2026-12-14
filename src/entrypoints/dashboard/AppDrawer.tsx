@@ -1,5 +1,5 @@
 import { launch } from '@/lib/tasks';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { Application, CompanyMeta, Status } from '@/lib/types';
@@ -11,7 +11,13 @@ import { addApplication, deleteApplication, id, updateApplication } from '@/lib/
 import { sanitizeCompanyMeta, sanitizeItems } from '@/lib/job-details';
 import { parsePostingSections } from '@/lib/posting-sections';
 import { statusColor } from '@/ui/status';
-import { AtsFitView, CompanyCard, ItemList } from './JobDetails';
+import { OPEN_IN_IZIPPLY, RESUME_FIT } from '@/lib/vocab';
+import { serverJobLink } from '@/lib/sync-status';
+import type { SyncStatus } from '@/lib/sync-status';
+import { LazyBoundary } from '@/ui/LazyBoundary';
+import { CompanyCard, ItemList } from './JobDetails';
+
+const AtsFitView = lazy(() => import('./AtsFitView').then((module) => ({ default: module.AtsFitView })));
 
 interface Draft {
   url: string;
@@ -31,7 +37,7 @@ interface Draft {
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'requirements', label: 'Requirements' },
-  { id: 'fit', label: 'ATS fit' },
+  { id: 'fit', label: RESUME_FIT },
   { id: 'notes', label: 'Notes & posting' },
   { id: 'history', label: 'History' },
 ] as const;
@@ -91,7 +97,9 @@ const fillGaps = (typed: CompanyMeta, found: Partial<CompanyMeta> = {}): Company
 
 const count = (n: number, noun: string) => `${n} ${n === 1 ? noun : `${noun}s`}`;
 
-export function AppDrawer({ app, resumeText, onClose }: { app: Application | null; resumeText: string; onClose: () => void }) {
+export function AppDrawer({ app, resumeText, sync, onClose }: {
+  app: Application | null; resumeText: string; sync?: SyncStatus; onClose: () => void;
+}) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(app));
   const initial = useRef(draft);
   const [tab, setTab] = useState<TabId>('overview');
@@ -105,6 +113,8 @@ export function AppDrawer({ app, resumeText, onClose }: { app: Application | nul
   const close = useRef(onClose);
   close.current = onClose;
   const isNew = !app;
+  /** Absent with sync off, and while this job's own change is still waiting to send. */
+  const serverHref = sync && app ? serverJobLink(sync, app.id) : undefined;
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -276,9 +286,14 @@ export function AppDrawer({ app, resumeText, onClose }: { app: Application | nul
             <h2 id="drawer-title">{isNew ? 'Add a job' : draft.company || 'Job'}</h2>
             {!isNew && draft.location && <p className="muted small">{draft.location}</p>}
           </div>
-          <button className="btn quiet" type="button" onClick={onClose}>
-            Close
-          </button>
+          <div className="drawer-head-actions">
+            {serverHref && (
+              <a className="btn quiet" href={serverHref} target="_blank" rel="noreferrer noopener">{OPEN_IN_IZIPPLY}</a>
+            )}
+            <button className="btn quiet" type="button" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
         <div className="drawer-tabs" role="tablist" aria-label="Job sections" onKeyDown={onTabKey}>
           {tabs.map((t) => (
@@ -389,8 +404,13 @@ export function AppDrawer({ app, resumeText, onClose }: { app: Application | nul
 
             <div {...tabPanel('fit')}>
               {tab === 'fit' && (
-                <AtsFitView resumeText={resumeText} title={draft.title} postingText={draft.postingText}
-                  requirements={draft.requirements} tasks={draft.tasks} onAddRequirements={() => setTab('requirements')} />
+                <LazyBoundary
+                  onClose={onClose}
+                  fallback={<div className="empty" role="status" aria-busy="true"><p className="muted">Loading resume fit…</p></div>}
+                >
+                  <AtsFitView resumeText={resumeText} title={draft.title} postingText={draft.postingText}
+                    requirements={draft.requirements} tasks={draft.tasks} onAddRequirements={() => setTab('requirements')} />
+                </LazyBoundary>
               )}
             </div>
 

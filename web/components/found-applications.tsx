@@ -5,9 +5,10 @@ import { useId, useState } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { Fold, PickBox, SelectionBar } from '@/components/bulk';
+import { JobBasics } from '@/components/job-basics';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useAddFound, useIgnore } from '@/components/use-bulk';
-import { addFoundAction, ignoreFoundAction, loadFoundEvidenceAction } from '@/lib/actions';
+import { addFoundAction, loadFoundEvidenceAction } from '@/lib/actions';
 import { READS_AS } from '@/lib/email-kinds';
 import type { FoundEmail } from '@/lib/emails';
 import { gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
@@ -15,13 +16,6 @@ import { MAIL_SORTS, MAIL_STATUSES, filterItems, sortItems } from '@shared/list-
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
 import { useListView } from '@/components/use-list-view';
 import { useSelection } from '@shared-ui/useSelection';
-
-const STAGE: Partial<Record<Status, string>> = {
-  applied: 'Applied',
-  interviewing: 'Interviewing',
-  offer: 'Offer',
-  rejected: 'Rejected',
-};
 
 /** The dot colour a reading gets. An email with no clear meaning stays neutral. */
 const KIND_STATUS: Partial<Record<FoundEmail['kind'], Status>> = {
@@ -222,13 +216,13 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
               <header>
                 <div className="lead">
                   <PickBox checked={picks.has(app.key)} label={`Select ${app.company || app.subject || 'application'}`} onPick={(range) => picks.toggle(app.key, range)} />
-                  <h4 className={`status s-${app.status}`}>{STAGE[app.status] ?? STATUS_LABEL[app.status]}</h4>
+                  <JobBasics company={nameOf(app)} title={roleOf(app)} status={app.status} />
                 </div>
                 <span className="when">
                   {emails} {emails === 1 ? 'email' : 'emails'}, last {app.last}
                 </span>
               </header>
-              <p className="subject"><Highlight text={app.subject || 'No subject'} query={view.query} /></p>
+              <h4 className="subject"><Highlight text={app.subject || 'No subject'} query={view.query} /></h4>
               {app.disputed && (
                 <p className="flag">Word matching reads one of these emails differently. Review them before adding.</p>
               )}
@@ -243,7 +237,7 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
                   <input name="role" value={edits[app.key]?.role ?? app.role} onChange={(e) => edit(app.key, { role: e.target.value })} maxLength={300} placeholder="Optional" />
                 </label>
                 <div className="decide-actions">
-                  <button type="submit" formAction={ignoreFoundAction} formNoValidate className="btn">Ignore</button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore(app.ids, 1)}>Ignore</button>
                   <button type="submit" className="btn primary">Add as {STATUS_LABEL[app.status].toLowerCase()}</button>
                 </div>
               </div>

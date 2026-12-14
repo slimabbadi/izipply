@@ -1,12 +1,12 @@
 import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { renderToStaticMarkup } from 'react-dom/server';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Application } from '../src/lib/types';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import type { SyncStatus } from '../src/lib/sync-client';
+import { OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 
 // No test renders the popup, the dashboard or the background yet, and sync.test.ts mocks a storage-only browser.
 // These need tabs and a DOM, so they live apart.
@@ -64,6 +64,17 @@ async function render(element: ReturnType<typeof createElement>) {
 const button = (label: string) =>
   [...container.querySelectorAll('button')].find((el) => el.textContent === label);
 const click = (label: string) => act(async () => button(label)?.click());
+/** Retries `check`, letting React apply updates between tries: inside one `act` they would be held back. */
+async function settle(check: () => void) {
+  for (let tries = 0; tries < 100; tries++) {
+    try {
+      return check();
+    } catch {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+  }
+  check();
+}
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -124,39 +135,63 @@ async function applications(sync?: SyncStatus) {
   return createElement(Applications, { data, sync });
 }
 
-it('applications, sync on: leads with the server block and collapses the local list', async () => {
-  await render(await applications(status()));
-  expect(container.textContent).toContain('Your jobs live on your izipply server');
-  expect(container.querySelector('details.local-jobs')?.hasAttribute('open')).toBe(false);
-  expect(container.querySelector('summary')?.textContent).toBe('Jobs saved in this browser');
-  await click('Open jobs board');
-  expect(h.create).toHaveBeenLastCalledWith({ url: `${server}/board` });
-  await click('Open Today');
-  expect(h.create).toHaveBeenLastCalledWith({ url: `${server}/` });
+const hrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
+
+async function renderApplications(sync: SyncStatus | undefined, ready: () => void) {
+  await render(await applications(sync));
+  await settle(ready);
+  return container.innerHTML;
+}
+
+it('applications, sync on and reachable: a compact list with a link to each job and to the board', async () => {
+  const html = await renderApplications(status(), () => expect(container.querySelector('.compact-jobs')).not.toBeNull());
+  expect(html).toContain('class="compact-jobs"');
+  expect(html).toContain('Acme');
+  expect(html).toContain('Developer');
+  expect(html).toContain('To send');
+  expect(hrefs(html)).toEqual([`${server}/board`, `${server}/jobs/job-1`]);
+  expect(html).toContain(OPEN_BOARD_IN_IZIPPLY);
+  expect(html).toContain(`${OPEN_IN_IZIPPLY}<span class="sr-only"> for Acme</span>`);
+  // The full local board and its folded copy are gone.
+  expect(html).not.toContain('class="board"');
+  expect(html).not.toContain('<details');
+  expect(html).not.toContain('Search jobs');
 });
 
-it('applications, sync on and server unreachable: expands the local list with a note', () => {
+it('applications, sync on and reachable: a job with a change waiting has no link yet, the board link stays', async () => {
+  const html = await renderApplications(status({ pending: 1, pendingIds: ['job-1'] }), () => expect(container.querySelector('.compact-jobs')).not.toBeNull());
+  expect(hrefs(html)).toEqual([`${server}/board`]);
+  expect(html).toContain('Waiting to sync');
+});
+
+it('applications, sync on and server unreachable: keeps the full local board with a note', async () => {
   const unreachable = status({ error: 'Couldn’t reach the server. Check the address and your connection.' });
-  return applications(unreachable).then((element) => {
-    const html = renderToStaticMarkup(element);
-    expect(html).toMatch(/<details class="local-jobs" open=""/);
-    expect(html).toContain('Couldn’t reach your server, so this is the copy saved in this browser.');
-  });
+  const html = await renderApplications(unreachable, () => expect(container.querySelector('.board')).not.toBeNull());
+  expect(html).toContain('class="board"');
+  expect(html).toContain('Couldn’t reach your server, so this is the copy saved in this browser.');
+  expect(html).not.toContain('compact-jobs');
+  expect(html).not.toContain(OPEN_IN_IZIPPLY);
+  expect(html).not.toContain(OPEN_BOARD_IN_IZIPPLY);
 });
 
-it('applications, sync on with another error: stays collapsed', async () => {
-  const html = renderToStaticMarkup(await applications(status({ error: 'The server rejected this token. Create a new device token and update sync.' })));
-  expect(html).not.toMatch(/<details[^>]* open/);
+it('applications, sync on with another error: the server is reachable, so the list stays compact', async () => {
+  const html = await renderApplications(status({ error: 'The server rejected this token. Create a new device token and update sync.' }), () => expect(container.querySelector('.compact-jobs')).not.toBeNull());
+  expect(html).toContain('compact-jobs');
   expect(html).not.toContain('copy saved in this browser');
 });
 
-it('applications, sync off: no server block, links or collapsed list', async () => {
+it('applications, sync off: the full local board and no server links', async () => {
   for (const sync of [undefined, status({ enabled: false, error: 'Couldn’t reach the server. Check the address and your connection.' })]) {
-    const html = renderToStaticMarkup(await applications(sync));
+    const html = await renderApplications(sync, () => expect(container.querySelector('.board')).not.toBeNull());
+    expect(html).toContain('class="board"');
+    expect(html).not.toContain('compact-jobs');
     expect(html).not.toContain('izipply server');
-    expect(html).not.toContain('<details');
-    expect(html).not.toContain('Open jobs board');
+    expect(html).not.toContain('in izipply');
+    expect(hrefs(html)).not.toContain(`${server}/board`);
     expect(html).toContain('class="btn primary"');
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
   }
 });
 
@@ -178,4 +213,28 @@ it('background: Dashboard actions open the board with sync on, but the profile s
 it('background: Dashboard actions open the extension dashboard with sync off', async () => {
   await openFromBackground({ type: 'open-dashboard' });
   expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
+});
+
+const pill = () => container.querySelector<HTMLElement>('.popup-head .sync-pill');
+
+it('popup header: the pill follows the sync state, and a click opens the sync settings', async () => {
+  const { Popup } = await import('../src/entrypoints/popup/Popup');
+  const show = async () => {
+    await act(async () => root?.unmount());
+    await render(createElement(Popup));
+  };
+  await show();
+  expect(pill()?.textContent).toBe('Off');
+  expect(pill()?.dataset.state).toBe('off');
+
+  syncOn();
+  await show();
+  expect(pill()?.textContent).toBe('Connected');
+
+  syncOn([{ kind: 'status', id: 'job-1', status: 'applied', updatedAt: 2 }]);
+  await show();
+  expect(pill()?.textContent).toBe('1 waiting');
+
+  await act(async () => pill()?.click());
+  expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#settings' });
 });

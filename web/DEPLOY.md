@@ -82,10 +82,17 @@ and whether the Gmail watch is active. The tunnel health check indicates whether
 to Cloudflare.
 
 Open your public HTTPS address, sign in, and click **Connect Gmail** in Settings. In the web
-app’s **Device tokens** section, create a **Browser extension** token and copy it while it is visible.
-In the extension, open **Backup and settings** → **Sync with your izipply server**. Paste the
-same HTTPS address and the token, click **Test connection**, then **Turn on sync**. Repeat with
-a separate token on each browser. Revoke a device’s token from the web app when you stop using it.
+app’s **Connect a browser** section, name the device and choose **Create code**. The page shows the
+server address and a code that works once and expires after 10 minutes. In the extension, choose
+**Connect your server** on the welcome page, or open **Settings** → **Sync with your izipply
+server**, enter the address and the code, and the page shows when the browser has connected. Repeat with
+a new code on each browser. Revoke a device’s token from the web app when you stop using it.
+
+Pairing needs `BETTER_AUTH_SECRET`, which keys the code hashes, and the client address header your proxy
+sets (`CLIENT_IP_HEADER`, `cf-connecting-ip` by default) so a flood of wrong codes from one address stops
+early. The extension can still use a device token: create a **Browser extension** token under **Device
+tokens**, copy it while it is visible, paste it with the address, click **Test connection**, then
+**Turn on sync**. An extension from before pairing codes only has this way in.
 
 Enabling sync merges your existing extension jobs with the server. Newer edits win by
 `updatedAt`, and the server keeps its version on ties. The extension stays usable offline and

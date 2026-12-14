@@ -709,6 +709,26 @@ it('sends a queue stored by today’s install unchanged through the production l
   expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
 });
 
+it('drops its copy when the server answers a stored queue for an erased job with a delete', async () => {
+  // Frozen: never edit this file. The server answers every change to an erased job this way.
+  const queued: SyncMutation[] = JSON.parse(readFileSync('tests/fixtures/sync-mutations.json', 'utf8'));
+  const [first] = queued;
+  if (first?.kind !== 'upsert') throw new Error('The fixture starts with an upsert');
+  storage.set('applications', [first.job]);
+  storage.set('syncState', { url: server, token, generation: 'stored', cursor: 0, queue: structuredClone(queued) });
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method !== 'POST') return Response.json({ changes: [], cursor: 1, more: false });
+    const sent: SyncMutation = JSON.parse(String(init.body));
+    return Response.json({ kind: 'delete', id: sent.kind === 'upsert' ? sent.job.id : sent.id });
+  });
+  const engine = await import('../src/lib/sync-client');
+
+  await engine.kickSync();
+
+  expect(storage.get('applications')).toEqual([]);
+  expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+});
+
 it('runs Sync now once, refusing a second run while the first is in flight', async () => {
   const engine = await import('../src/lib/sync-client');
   storage.set('syncState', { url: server, token, generation: 'g1', cursor: 0, queue: [] });

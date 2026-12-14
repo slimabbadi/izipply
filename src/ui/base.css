@@ -71,10 +71,16 @@ a {
 .mark {
   width: 20px;
   height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
+  fill: currentColor;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* Controls */
@@ -195,7 +201,7 @@ textarea {
   font: inherit;
   color: var(--text);
   background: var(--bg-input);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-s);
   padding: 0 10px;
   height: 34px;
@@ -231,7 +237,7 @@ textarea {
 input:hover,
 select:hover,
 textarea:hover {
-  border-color: var(--line-focus);
+  border-color: var(--line-control-hover);
 }
 
 input:focus,
@@ -321,4 +327,4 @@ textarea:focus {
 .setting .field { max-width: 340px; }
 .setting h2 { font-size: 15px; }
 .setting-body p { color: var(--text-2); }
-.setting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px; background: rgb(255 255 255 / 0.02); border-top: 1px solid var(--line); }
+.setting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px; background: var(--wash); border-top: 1px solid var(--line); }

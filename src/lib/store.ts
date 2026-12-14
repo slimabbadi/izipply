@@ -17,7 +17,7 @@ export interface Shape {
   resume: Resume | null;
   /** Anschreiben: German applications often require one as a separate upload */
   coverLetter: Resume | null;
-  /** Plain text of the resume, for the local ATS fit. Never synced; backups include it. */
+  /** Plain text of the resume, for the local resume fit. Never synced; backups include it. */
   resumeText: string;
   answers: SavedAnswer[];
   applications: Application[];

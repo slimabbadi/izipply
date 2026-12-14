@@ -1,28 +1,19 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { forget, seedJob as pushJob, server } from './sync';
 
-const server = () => process.env.E2E_SERVER!;
-const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
+const seeded: string[] = [];
 
 /** Puts one applied job on the server, as a device would, with the posting text it pasted. */
 async function seedJob(id: string, company: string, postingText = '') {
-  const now = Date.now();
-  const response = await fetch(`${server()}/api/sync`, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify({
-      kind: 'upsert',
-      job: {
-        id, company, title: 'Engineer', location: 'Berlin', url: `https://example.com/jobs/${id}`, urlKey: '', source: '',
-        status: 'applied', notes: '', postingText, appliedAt: now, createdAt: now, updatedAt: now,
-        history: [{ status: 'applied', at: now }],
-      },
-    }),
-  });
-  expect(response.ok).toBe(true);
-  return id;
+  seeded.push(id);
+  return pushJob(id, company, { location: 'Berlin', url: `https://example.com/jobs/${id}`, postingText });
 }
+
+test.afterEach(async () => {
+  await forget(seeded.splice(0));
+});
 
 const panel = (page: Page) => page.getByRole('region', { name: /^(Add posting|Edit posting|Posting) & contacts$/ });
 const prep = (page: Page) => page.getByRole('region', { name: 'Interview preparation' });
@@ -57,7 +48,7 @@ test('says where to paste the posting text when the extension saved none', async
   await panel(page).getByRole('button', { name: 'Use posting text from izipply' }).click();
 
   await expect(panel(page)).toContainText('No posting text is saved with this job in izipply.');
-  await expect(panel(page)).toContainText('open Applications');
+  await expect(panel(page)).toContainText('open Jobs');
 });
 
 test('preparation keeps every round, exports the interview locally, and offers no export without one', async ({ page }) => {

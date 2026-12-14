@@ -405,7 +405,7 @@ describe('the same company under another name', () => {
     const first = await put('Acme', 'Developer', 'https://acme.test/jobs/0');
     const match = await put('Acme GmbH');
     const gone = await put('Acme AG');
-    await db.update(schema.jobs).set({ deletedAt: new Date() }).where(eq(schema.jobs.id, gone));
+    await db.update(schema.jobs).set({ deletedAt: new Date(), trashedAt: new Date() }).where(eq(schema.jobs.id, gone));
     const others = ['Designer', 'Recruiter', 'Accountant', 'Writer', 'Buyer', 'Nurse', 'Chef'];
     for (const [index, title] of others.entries()) await put('Acme SE', title, `https://acme.test/jobs/${index + 1}`);
 

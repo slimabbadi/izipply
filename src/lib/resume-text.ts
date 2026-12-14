@@ -10,7 +10,7 @@ export interface ResumeText {
 
 export type ResumeSource = { name: string; type: string; dataUrl: string } | Blob;
 
-const PASTE = 'Paste your resume text for best ATS accuracy.';
+const PASTE = 'Paste your resume text for the most accurate resume fit.';
 const UNREADABLE = `Your resume file couldn't be read. ${PASTE}`;
 const bad = () => new Error();
 // Bounds a decompression bomb: no real resume comes close.

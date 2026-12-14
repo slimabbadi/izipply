@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkWorkflowContent, checkWorkflowsDir } from '../scripts/check-workflows.mjs';
@@ -89,6 +90,15 @@ jobs:
     const noCache = validWorkflow.replace('          cache: pnpm\n', '');
     const problems = checkWorkflowContent('no-cache.yml', noCache);
     expect(problems).toEqual([expect.stringContaining('actions/setup-node without a cache')]);
+  });
+
+  it('grants the release CI job the read permissions its reusable workflow needs', () => {
+    const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+    const testJob = /^  test:\r?\n((?: {4}[^\r\n]+\r?\n)+)/m.exec(release)?.[1] ?? '';
+    expect(testJob).toContain('uses: ./.github/workflows/ci.yml');
+    for (const scope of ['actions', 'contents', 'pull-requests']) {
+      expect(testJob.split(/\r?\n/)).toContain(`      ${scope}: read`);
+    }
   });
 
   it('passes on every real workflow file in .github/workflows/', () => {

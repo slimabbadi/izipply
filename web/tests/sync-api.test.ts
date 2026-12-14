@@ -206,7 +206,7 @@ describe('the accent colour', () => {
     // Back to the table as it was before this column, holding the row an existing install has.
     await memory.exec('ALTER TABLE app_settings DROP CONSTRAINT app_settings_accent, DROP COLUMN accent, DROP COLUMN accent_updated_at');
     const [{ syncEpoch }] = await db.select({ syncEpoch: schema.appSettings.syncEpoch }).from(schema.appSettings);
-    await memory.exec(readFileSync('drizzle/0022_accent_sync.sql', 'utf8'));
+    await memory.exec(readFileSync('drizzle/0024_accent_sync.sql', 'utf8'));
 
     expect(await stored()).toEqual([{ accent: null, at: null }]);
     expect((await db.select({ syncEpoch: schema.appSettings.syncEpoch }).from(schema.appSettings))[0].syncEpoch).toBe(syncEpoch);

@@ -292,8 +292,8 @@ async function pullPage(config: Credentials, cursor: number) {
 }
 
 /**
- * Settles the accent theme with the server once a pull is complete: the later choice wins, and equal times change
- * nothing. `remote` is undefined for a server that predates accents, which has no opinion and is never sent one, and
+ * Settles the accent theme with the server once a pull is complete: the later choice wins, and at the same moment the
+ * server's does. `remote` is undefined for a server that predates accents, which has no opinion and is never sent one, and
  * null while the owner never chose. A choice made before this version has no time, so it never overrides the server's.
  */
 async function reconcileAccent(config: Credentials, generation: string, remote: z.infer<typeof syncPull>['accent']) {

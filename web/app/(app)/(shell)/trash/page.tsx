@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Icon } from '@shared-ui/icons';
+import { Trash } from '@/components/trash';
+import { requireOwner } from '@/lib/auth';
+import { shortDate } from '@/lib/dates';
+import { db } from '@/lib/db';
+import { listTrash } from '@/lib/purge-jobs';
+import { TRASH_DAYS } from '@/lib/trash';
+
+export const metadata: Metadata = { title: 'Trash' };
+
+export default async function TrashPage() {
+  await requireOwner();
+  const rows = await listTrash(db);
+  return (
+    <>
+      <div className="topbar">
+        <nav aria-label="Breadcrumb" className="crumbs">
+          <Link href="/settings">Settings</Link>
+          <Icon name="chevron" />
+          <h1 className="crumb" aria-current="page">Trash <span className="count">{rows.length}</span></h1>
+        </nav>
+      </div>
+      <div className="content narrow">
+        <p className="hint">
+          Deleted jobs stay here for {TRASH_DAYS} days, off the board, Today and Analytics. After that the job and its
+          emails are erased for good.
+        </p>
+        <Trash
+          rows={rows.map((row) => ({
+            id: row.id,
+            company: row.company,
+            title: row.title,
+            status: row.status,
+            when: row.deletedAt ? shortDate(row.deletedAt) : '',
+            daysLeft: row.daysLeft,
+          }))}
+        />
+      </div>
+    </>
+  );
+}

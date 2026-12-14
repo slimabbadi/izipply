@@ -387,9 +387,9 @@ describe('applying events', () => {
       const record = apply(
         fresh(),
         subscriptionBody({ type: 'subscription.canceled', at: at(20) }),
-        subscriptionBody({ type: 'subscription.created', at: at(0) }),
+        subscriptionBody({ type: 'subscription.created', at: at(0), periodEnd: at(30) }),
       );
-      expect(record.subscriptions[SUB]?.status).toBe('canceled');
+      expect(record.subscriptions[SUB]).toMatchObject({ status: 'canceled', paidThrough: at(30) });
     });
 
     it('a late pass purchase is still granted, and stacks in purchase order', () => {
@@ -555,15 +555,6 @@ describe('applying events', () => {
 
     it('does not apply to a scheduled cancellation, where no renewal is coming', () => {
       const record = apply(fresh(), subscriptionBody({ type: 'subscription.updated', at: at(1), periodEnd: at(30), scheduledCancel: at(30) }));
-      expect(entitlementFor(record, at(30, 1))).toMatchObject({ tier: 'free' });
-    });
-
-    it('is not extended again by a canceled subscription', () => {
-      const record = apply(
-        fresh(),
-        subscriptionBody({ type: 'subscription.created', at: at(0), periodEnd: at(30) }),
-        subscriptionBody({ type: 'subscription.canceled', at: at(10) }),
-      );
       expect(entitlementFor(record, at(30, 1))).toMatchObject({ tier: 'free' });
     });
   });

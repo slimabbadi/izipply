@@ -12,8 +12,10 @@ import { addActivity, completeActivity, deleteActivity, reopenActivity, updateAc
 import { dayMoment } from './dates';
 import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
-import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, ignoreEmail, rematchCached } from './emails';
+import { restoreJobs } from './bulk';
+import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
+import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
 import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
@@ -23,6 +25,7 @@ import { importFollowUpTemplates, storeFollowUpTemplates } from './template-stor
 import { writeAccent } from './accent-store';
 import type { TemplatesSaveResult } from './templates';
 import * as store from './jobs';
+import { purgeJobs } from './purge-jobs';
 import { errorLabel } from './mcp/errors';
 import { MAX_PENDING_PROPOSALS, acceptProposals, dismissProposals } from './mcp/proposals';
 
@@ -83,7 +86,31 @@ export async function deleteJobAction(jobId: string): Promise<void> {
   await requireOwner();
   await store.deleteJob(db, id.parse(jobId));
   refresh();
-  redirect('/board');
+  redirect('/trash');
+}
+
+/** Brings one job back from Trash, unless it was erased or the same job was added again. */
+export async function restoreTrashAction(jobId: string): Promise<boolean> {
+  await requireOwner();
+  const { restored } = await restoreJobs(db, [id.parse(jobId)]);
+  refresh();
+  return restored.length > 0;
+}
+
+/** Delete forever, with the confirmation taken on the page. */
+export async function purgeTrashAction(jobId: string): Promise<boolean> {
+  await requireOwner();
+  const erased = await purgeJobs(db, [id.parse(jobId)]);
+  refresh();
+  return erased > 0;
+}
+
+/** Empty Trash: erases the jobs the page showed. Returns how many this call erased. */
+export async function emptyTrashAction(jobIds: string[]): Promise<number> {
+  await requireOwner();
+  const erased = await purgeJobs(db, z.array(id).min(1).max(10_000).parse(jobIds));
+  refresh();
+  return erased;
 }
 
 /** Puts an application an older add dated with its own run back on the job's own application date. */
@@ -228,12 +255,6 @@ export async function acceptEmailAction(emailId: string, jobId: string, next: St
   refresh();
 }
 
-export async function ignoreEmailAction(emailId: string): Promise<void> {
-  await requireOwner();
-  await ignoreEmail(db, id.parse(emailId));
-  refresh();
-}
-
 /** The owner's accent theme. True once it is stored, or when a newer choice from the extension already is. False for any other value. */
 export async function saveAccentAction(value: unknown): Promise<boolean> {
   await requireOwner();
@@ -272,6 +293,38 @@ export async function createDeviceTokenAction(
   const token = await createDeviceToken(db, name.data, scope.data);
   revalidatePath('/settings');
   return { token, scope: scope.data };
+}
+
+/** The address the owner is looking at, which is the one the extension must reach. */
+async function ownAddress(): Promise<string> {
+  const origin = (await headers()).get('origin');
+  const configured = process.env.BETTER_AUTH_URL;
+  return URL.parse(origin ?? '')?.origin ?? (configured && URL.parse(configured)?.origin) ?? '';
+}
+
+export type PairingResult =
+  | { id: string; code: string; expiresAt: number; address: string; deviceName: string }
+  | { message: string }
+  | null;
+
+/** Makes a one-time code for the extension. A code made earlier and not used stops working. */
+export async function createPairingCodeAction(_: PairingResult, form: FormData): Promise<PairingResult> {
+  await requireOwner();
+  const name = z.string().trim().min(1).max(DEVICE_NAME_MAX).safeParse(form.get('name'));
+  if (!name.success) return { message: `Enter a device name of up to ${DEVICE_NAME_MAX} characters.` };
+  const { id, code, expiresAt } = await createPairingCode(db, name.data);
+  return { id, code, expiresAt: expiresAt.getTime(), address: await ownAddress(), deviceName: name.data };
+}
+
+export type PairingView = { state: 'waiting' | 'expired' | 'locked' } | { state: 'connected'; deviceName: string };
+
+/** Whether the browser has used the code yet. Polled while the code is on screen. */
+export async function pairingStatusAction(id: string): Promise<PairingView> {
+  await requireOwner();
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return { state: 'expired' };
+  const status = await pairingStatus(db, parsed.data);
+  return status.state === 'connected' ? status : { state: status.state };
 }
 
 export async function revokeDeviceTokenAction(form: FormData): Promise<void> {

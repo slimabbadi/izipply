@@ -1,14 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-
-const server = () => process.env.E2E_SERVER!;
-const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
-
-async function push(mutation: unknown) {
-  const response = await fetch(`${server()}/api/sync`, { method: 'POST', headers: headers(), body: JSON.stringify(mutation) });
-  expect(response.ok).toBe(true);
-}
+import { forget, headers, ownerDay, push, server } from './sync';
 
 async function download(page: Page, link: string) {
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: link }).click()]);
@@ -60,7 +53,7 @@ test('Settings downloads the owner’s jobs as JSON and CSV, without deleted job
     );
     expect(csv.text).not.toContain('Removedco');
   } finally {
-    for (const { id } of [kept, removed]) await push({ kind: 'delete', id, updatedAt: Date.now() + 120_000 });
+    await forget([kept.id, removed.id]);
   }
 });
 
@@ -70,10 +63,6 @@ test('an export imports back through Settings, posting text, contacts and schedu
     urlKey: 'jobs.example.com/roundtrip', source: 'e2e', status: 'applied', notes: '',
     appliedAt: APPLIED, createdAt: ADDED, updatedAt: APPLIED,
     history: [{ status: 'applied', at: APPLIED }],
-  };
-  const ownerDay = (n: number) => {
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    return new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   };
   const schedule = () => page.getByRole('region', { name: 'Schedule' });
   const card = () => page.getByRole('region', { name: /^(Add posting|Edit posting|Posting) & contacts$/ });
@@ -143,31 +132,29 @@ test('an export imports back through Settings, posting text, contacts and schedu
     await expect(schedule().getByText(/^Done · /)).toBeVisible();
     await expect(schedule().getByRole('button', { name: 'Reopen' })).toBeVisible();
   } finally {
-    await push({ kind: 'delete', id: job.id, updatedAt: Date.now() + 120_000 });
+    await forget([job.id]);
   }
 });
 
 test('an accent picked on Settings shows at once, by keyboard too, is stored on the server and is on the page before it hydrates', async ({ page }) => {
   const accentOnServer = async () => (await (await fetch(`${server()}/api/sync?cursor=0`, { headers: headers() })).json()).accent;
-  // Never picked: the server has nothing to render, so it sends the default and a script in <head> that applies this browser's copy.
-  expect(await accentOnServer()).toBeNull();
-  const html = await (await page.request.get(`${server()}/settings`)).text();
-  expect(html).toMatch(/<html[^>]* data-accent="teal"/);
-  expect(html.indexOf('jobfill:accent')).toBeGreaterThan(0);
-  expect(html.indexOf('jobfill:accent')).toBeLessThan(html.indexOf('<body'));
-
+  // A known start, whatever an earlier attempt left. A never-picked colour is covered by web/tests/accent.test.ts.
+  await push({ kind: 'accent', accent: 'teal', updatedAt: Date.now() });
   await page.goto(`${server()}/settings`);
   const root = page.locator('html');
   const radio = (name: string) => page.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
   const accent = () => root.evaluate((node) => getComputedStyle(node).getPropertyValue('--accent').trim());
+  const markFill = () => page.locator('.sidebar .wordmark .brand-lockup-mark').evaluate((node) => getComputedStyle(node).fill);
   await expect(radio('Teal')).toBeChecked();
   expect(await accent()).toBe('#56ceb7');
+  expect(await markFill()).toBe('rgb(86, 206, 183)');
 
   await radio('Rose').check();
   await expect(root).toHaveAttribute('data-accent', 'rose');
   expect(await accent()).toBe('#f77aa9');
   // The pick is the owner's setting now, so the extension reads it from the next pull.
   await expect.poll(async () => (await accentOnServer())?.value).toBe('rose');
+  expect(await markFill()).toBe('rgb(247, 122, 169)');
 
   // Arrow keys move through the group and pick as they go; the chip shows the focus ring.
   await radio('Rose').press('ArrowLeft');
@@ -185,6 +172,9 @@ test('an accent picked on Settings shows at once, by keyboard too, is stored on 
   // One the extension picked later wins. With every script file blocked nothing hydrates, so only the server's markup
   // can have set it, and it is there by the time <body> first exists.
   await push({ kind: 'accent', accent: 'indigo', updatedAt: Date.now() });
+  // The open page follows without a reload.
+  await expect(root).toHaveAttribute('data-accent', 'indigo');
+  await expect(radio('Indigo')).toBeChecked();
   await page.addInitScript(() => {
     new MutationObserver((_, observer) => {
       if (!document.body) return;

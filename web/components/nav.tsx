@@ -2,27 +2,28 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Icon, Mark } from '@shared-ui/icons';
+import { Lockup } from '@shared-ui/brand';
+import { Icon } from '@shared-ui/icons';
+import { NAV_ADD_JOB, NAV_ANALYTICS, NAV_JOBS, NAV_SETTINGS, NAV_TODAY } from '@shared/vocab';
 
-export function Nav({ waiting }: { waiting: number }) {
+export function Nav({ waiting, children }: { waiting: number; children?: React.ReactNode }) {
   const path = usePathname();
   const groups = [
     {
       label: 'Daily',
       links: [
-        { href: '/', label: 'Today', icon: 'today', on: path === '/', count: waiting },
-        { href: '/board', label: 'Jobs', icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
-        { href: '/jobs/new', label: 'Add job', icon: 'plus', on: path === '/jobs/new' },
+        { href: '/', label: NAV_TODAY, icon: 'today', on: path === '/', count: waiting },
+        { href: '/board', label: NAV_JOBS, icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
+        { href: '/jobs/new', label: NAV_ADD_JOB, icon: 'plus', on: path === '/jobs/new' },
       ],
     },
-    { label: 'Review', links: [{ href: '/analytics', label: 'Analytics', icon: 'analytics', on: path === '/analytics' }] },
-    { label: 'Workspace', links: [{ href: '/settings', label: 'Settings', icon: 'settings', on: path === '/settings' }] },
+    { label: 'Review', links: [{ href: '/analytics', label: NAV_ANALYTICS, icon: 'analytics', on: path === '/analytics' }] },
+    { label: 'Workspace', links: [{ href: '/settings', label: NAV_SETTINGS, icon: 'settings', on: path === '/settings' }] },
   ] as const;
   return (
     <header className="sidebar">
-      <Link href="/" className="wordmark">
-        <Mark />
-        izipply
+      <Link href="/" className="wordmark" aria-label="izipply">
+        <Lockup />
       </Link>
       <nav aria-label="Main">
         {groups.map((group) => (
@@ -38,6 +39,7 @@ export function Nav({ waiting }: { waiting: number }) {
           </div>
         ))}
       </nav>
+      {children}
     </header>
   );
 }

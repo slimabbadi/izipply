@@ -1,49 +1,79 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { sendToExtension } from '@/lib/messaging';
-import { Icon, Mark } from '@/ui/icons';
+import { Lockup } from '@/ui/brand';
+import { Icon } from '@/ui/icons';
+import { LazyBoundary } from '@/ui/LazyBoundary';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
+import { SyncPill } from '@/ui/SyncPill';
 import { isStale } from '@/lib/dates';
 import { launch } from '@/lib/tasks';
+import { NAV_ANSWERS, NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TOOLS } from '@/lib/vocab';
 import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
-import { ProfilePage } from './ProfilePage';
-import { AnswersPage } from './AnswersPage';
-import { SettingsPage } from './SettingsPage';
-import { ToolsPage } from './ToolsPage';
+import { Welcome } from './Welcome';
 import { useBackupExport } from './useBackupExport';
 
+const ProfilePage = lazy(() => import('./ProfilePage').then((module) => ({ default: module.ProfilePage })));
+const AnswersPage = lazy(() => import('./AnswersPage').then((module) => ({ default: module.AnswersPage })));
+const ToolsPage = lazy(() => import('./ToolsPage').then((module) => ({ default: module.ToolsPage })));
+const SettingsPage = lazy(() => import('./SettingsPage').then((module) => ({ default: module.SettingsPage })));
+
 const PAGES = [
-  { id: 'applications', label: 'Applications', icon: 'board' },
-  { id: 'profile', label: 'Profile', icon: 'user' },
-  { id: 'answers', label: 'Saved answers', icon: 'answers' },
-  { id: 'tools', label: 'Tools', icon: 'tools' },
-  { id: 'settings', label: 'Backup and settings', icon: 'settings' },
+  { id: 'applications', label: NAV_JOBS, icon: 'board' },
+  { id: 'profile', label: NAV_PROFILE, icon: 'user' },
+  { id: 'answers', label: NAV_ANSWERS, icon: 'answers' },
+  { id: 'tools', label: NAV_TOOLS, icon: 'tools' },
+  { id: 'settings', label: NAV_SETTINGS, icon: 'settings' },
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
+
+/** The install page has no place in the rail: it is shown alone, once, and every choice on it leads to the profile. */
+const isWelcome = () => location.hash === '#welcome';
 
 function pageFromHash(): PageId {
   const id = location.hash.slice(1);
   return PAGES.some((p) => p.id === id) ? (id as PageId) : 'applications';
 }
 
+function PageLoading({ title }: { title: string }) {
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <h1>{title}</h1>
+        </div>
+      </header>
+      <section className="panel" aria-busy="true">
+        <p className="muted small" role="status">Loading…</p>
+      </section>
+    </>
+  );
+}
+
+
+
 export function App() {
   const data = useStore();
   const sync = useSyncStatus();
   const backup = useBackupExport();
   const [page, setPage] = useState<PageId>(pageFromHash);
+  const [welcome, setWelcome] = useState(isWelcome);
 
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => {
+      setPage(pageFromHash());
+      setWelcome(isWelcome());
+    };
     launch('starting sync', () => sendToExtension({ type: 'sync-open' }));
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
 
   useEffect(() => {
-    document.title = `${PAGES.find((p) => p.id === page)?.label} – izipply`;
-  }, [page]);
+    document.title = welcome ? 'Welcome – izipply' : `${PAGES.find((p) => p.id === page)?.label} – izipply`;
+  }, [page, welcome]);
 
   // Alt+Shift+1…5 jumps between sections and leaves focus on the current section's link.
   useEffect(() => {
@@ -61,6 +91,7 @@ export function App() {
   }, []);
 
   if (!data) return null;
+  if (welcome) return <Welcome />;
 
   const counts: Partial<Record<PageId, number>> = {
     applications: data.applications.length,
@@ -72,8 +103,8 @@ export function App() {
     <div className="shell">
       <nav className="rail" aria-label="Sections">
         <div className="wordmark">
-          <Mark />
-          izipply
+          <Lockup />
+          <span className="sr-only">izipply</span>
         </div>
         <ul>
           {PAGES.map((p, index) => (
@@ -91,6 +122,11 @@ export function App() {
             </li>
           ))}
         </ul>
+        {sync && (
+          <div className="rail-status">
+            <SyncPill status={sync} href="#settings" />
+          </div>
+        )}
         <p className="rail-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </nav>
       <main className="main">
@@ -109,10 +145,26 @@ export function App() {
           </div>
         )}
         {page === 'applications' && <Applications data={data} sync={sync} />}
-        {page === 'profile' && <ProfilePage data={data} />}
-        {page === 'answers' && <AnswersPage answers={data.answers} />}
-        {page === 'tools' && <ToolsPage />}
-        {page === 'settings' && <SettingsPage data={data} />}
+        {page === 'profile' && (
+          <LazyBoundary key="profile" fallback={<PageLoading title={NAV_PROFILE} />}>
+            <ProfilePage data={data} />
+          </LazyBoundary>
+        )}
+        {page === 'answers' && (
+          <LazyBoundary key="answers" fallback={<PageLoading title={NAV_ANSWERS} />}>
+            <AnswersPage answers={data.answers} />
+          </LazyBoundary>
+        )}
+        {page === 'tools' && (
+          <LazyBoundary key="tools" fallback={<PageLoading title={NAV_TOOLS} />}>
+            <ToolsPage />
+          </LazyBoundary>
+        )}
+        {page === 'settings' && (
+          <LazyBoundary key="settings" fallback={<PageLoading title={NAV_SETTINGS} />}>
+            <SettingsPage data={data} />
+          </LazyBoundary>
+        )}
       </main>
     </div>
   );
