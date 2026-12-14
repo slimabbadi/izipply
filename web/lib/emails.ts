@@ -73,6 +73,11 @@ const isLater = (next: Status, current: Status) => STATUSES.indexOf(next) > STAT
 
 const EXCERPT_CHARS = 600;
 
+/** The stored excerpt stopped at the cap, so the rest of the message is only in Gmail. */
+export function isPartialExcerpt(excerpt: string): boolean {
+  return excerpt.length >= EXCERPT_CHARS;
+}
+
 /** `unjudged`: the model couldn't be reached and nothing else may decide, so ask again later. */
 export type Outcome = 'duplicate' | 'no_match' | 'dismissed' | 'found' | 'linked' | 'needs_review' | 'unjudged';
 
@@ -399,7 +404,7 @@ export async function foundEmailEvidence(db: Db, ids: string[]): Promise<{ messa
   return {
     messages: rows.map((email) => ({
       ...email,
-      partial: email.excerpt.length >= EXCERPT_CHARS,
+      partial: isPartialExcerpt(email.excerpt),
       when: shortDate(email.receivedAt),
       iso: email.receivedAt.toISOString(),
     })),
@@ -504,12 +509,13 @@ export async function ignoreFound(db: Db, ids: string[]): Promise<void> {
   await db.update(emails).set({ state: 'ignored' }).where(and(inArray(emails.id, ids), eq(emails.state, 'found')));
 }
 
-export function pendingEmails(db: Db) {
-  return db.select({
+export async function pendingEmails(db: Db) {
+  const rows = await db.select({
     id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt, kind: emails.kind,
     jobId: emails.jobId, confidence: emails.confidence, reason: emails.reason, wordsKind: emails.wordsKind,
     phrase: emails.phrase, receivedAt: emails.receivedAt, company: emails.company, role: emails.role,
   }).from(emails).where(eq(emails.state, 'pending')).orderBy(desc(emails.receivedAt), emails.id);
+  return rows.map((email) => ({ ...email, partial: isPartialExcerpt(email.excerpt) }));
 }
 
 export function pendingEmailCount(db: Db): Promise<number> {

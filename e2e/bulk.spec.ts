@@ -386,6 +386,108 @@ test('accepts every reply that has a job, together, and undoes it', async ({ pag
   }
 });
 
+test('a reply card opens its whole saved excerpt in place, links to the message, and keeps its selection', async ({ page }) => {
+  const ids = await seedJobs('reply-excerpt', ['Excerptco Long', 'Excerptco Other', 'Excerptco Short', 'Excerptco Medium']);
+  // Past the 600-character cap, so the card says the rest is only in Gmail.
+  const long = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}: we would like to invite you to the next round.`).join(' ');
+  const short = 'Thanks for applying. We will be in touch.';
+  // Two lines on a wide screen, more on a phone, so the toggle follows how the quote wraps.
+  const medium = 'We would like to invite you to a first call with the team next week. Tell us when you are free and we will send a link to the call.';
+  const mail = [
+    { id: 'reply-excerpt-long', jobId: ids[0], subject: 'Excerptco long reply', kind: 'received', excerpt: long },
+    { id: 'reply-excerpt-other', jobId: ids[1], subject: 'Excerptco other reply', kind: 'interview', excerpt: long },
+    { id: 'reply-excerpt-short', jobId: ids[2], subject: 'Excerptco short reply', kind: 'received', excerpt: short },
+    { id: 'reply-excerpt-medium', jobId: ids[3], subject: 'Excerptco medium reply', kind: 'received', excerpt: medium },
+  ];
+  const emails = (args: string[]) =>
+    run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
+      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+    });
+  const card = (subject: string) => page.locator('article.reply').filter({ has: page.getByText(subject) });
+  /** How much of the quote is out of sight: the two-line clamp hides all but two lines. */
+  const hidden = (subject: string) => card(subject).locator('blockquote').evaluate((el) => el.scrollHeight - el.clientHeight);
+
+  await emails([JSON.stringify(mail)]);
+  try {
+    await page.goto(server());
+    const first = card('Excerptco long reply');
+    const other = card('Excerptco other reply');
+    const tiny = card('Excerptco short reply');
+    await expect(first.locator('blockquote')).toBeVisible();
+    await expect(tiny.locator('blockquote')).toHaveText(short);
+
+    // Only a quote that the clamp actually cuts offers the rest: the short one has nothing to open.
+    const toggle = first.getByRole('button', { name: /^Show (more|less)$/ });
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveText('Show more');
+    await expect(toggle).toHaveAttribute('aria-controls', (await first.locator('blockquote').getAttribute('id'))!);
+    await expect(tiny.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
+    expect(await hidden('Excerptco long reply')).toBeGreaterThan(20);
+
+    // The rest is only in Gmail, which the card says and links to, without leaving the tab.
+    await expect(first.getByText('The saved excerpt is shortened. Open in Gmail for the full message.')).toBeVisible();
+    await expect(tiny.getByText('The saved excerpt is shortened.')).toHaveCount(0);
+    const link = first.getByRole('link', { name: 'Open in Gmail' });
+    await expect(link).toHaveAttribute('href', 'https://mail.google.com/mail/#all/reply-excerpt-long');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(tiny.getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute(
+      'href', 'https://mail.google.com/mail/#all/reply-excerpt-short',
+    );
+
+    // Opening one card is its own: the other long reply stays clamped until it is asked.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toHaveText('Show less');
+    expect(await hidden('Excerptco long reply')).toBe(0);
+    await expect(other.getByRole('button', { name: /^Show (more|less)$/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(await hidden('Excerptco other reply')).toBeGreaterThan(20);
+    await expect(first.locator('blockquote')).toContainText('Line 12');
+
+    // The keyboard works it too, and closing puts the two lines back.
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveText('Show more');
+    expect(await hidden('Excerptco long reply')).toBeGreaterThan(20);
+
+    // A narrow card wraps the quote onto more lines: the toggle follows how it lays out, not the text alone.
+    const medium = card('Excerptco medium reply');
+    await expect(medium.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(medium.getByRole('button', { name: /^Show (more|less)$/ })).toBeVisible();
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await expect(medium.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
+
+    // A section folded when the page loaded is measured once it opens, so the rest is still offered.
+    await page.evaluate(() => localStorage.setItem('jobfill:fold:today', JSON.stringify({ replies: false })));
+    await page.reload();
+    await expect(first).toBeHidden();
+    await page.getByRole('button', { name: /Replies to check/ }).click();
+    await expect(first.getByRole('button', { name: /^Show (more|less)$/ })).toBeVisible();
+    await expect(tiny.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
+
+    // Reading the card is not picking it, whether by the toggle or the Gmail link.
+    const pick = first.getByLabel('Select reply: Excerptco long reply');
+    await pick.check();
+    await toggle.click();
+    await expect(pick).toBeChecked();
+    await page.context().route('https://mail.google.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Gmail</p>' }));
+    const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+    await popup.waitForLoadState('domcontentloaded');
+    expect(popup.url()).toBe('https://mail.google.com/mail/#all/reply-excerpt-long');
+    await popup.close();
+    await page.context().unroute('https://mail.google.com/**');
+    await expect(pick).toBeChecked();
+    await expect(first.getByRole('button', { name: /^Show (more|less)$/ })).toHaveAttribute('aria-expanded', 'true');
+  } finally {
+    await emails(['--delete', JSON.stringify(mail.map((row) => row.id))]);
+    await forget(ids);
+  }
+});
+
 test('a job’s filed emails link to Gmail from the job page', async ({ page }) => {
   const ids = await seedJobs('gmail-link', ['Mailco']);
   const [id] = ids as [string];
