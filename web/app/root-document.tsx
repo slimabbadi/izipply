@@ -2,6 +2,8 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '@shared-ui/tokens.css';
 import { ACCENT_BOOT_SCRIPT, DEFAULT_ACCENT } from '@shared/accent';
+import type { Accent } from '@shared/accent';
+import { AccentCache } from '@/components/accent-cache';
 import '@shared-ui/btn.css';
 import '@shared-ui/status-chip.css';
 import '@shared-ui/status-select.css';
@@ -19,21 +21,31 @@ import '@shared-ui/accent-picker.css';
  * needs `<html lang>` per locale while the private app is English only, and a nested layout
  * cannot replace the root document (see `web/node_modules/next/dist/docs/.../layout.md`).
  */
-export function RootDocument({ lang, ownerAccent = false, children }: {
+export function RootDocument({ lang, ownerAccent = false, accent = null, children }: {
   lang: string;
-  /** Applies the accent stored in this browser. The public site has no picker and keeps the default. */
+  /** Takes the owner's accent. The public site has no picker and keeps the default. */
   ownerAccent?: boolean;
+  /**
+   * The accent the owner chose, read on the server, so the first paint has it. Null when there is none to read:
+   * signed out, or never picked. The script then applies the copy this browser keeps, or teal.
+   */
+  accent?: Accent | null;
   children: React.ReactNode;
 }) {
+  const fromServer = ownerAccent && accent !== null;
+  const fromBrowser = ownerAccent && accent === null;
   return (
     // The boot script may change data-accent before React hydrates, which is not a mismatch to repair.
-    <html lang={lang} data-accent={DEFAULT_ACCENT} suppressHydrationWarning={ownerAccent}>
-      {ownerAccent && (
+    <html lang={lang} data-accent={fromServer ? accent : DEFAULT_ACCENT} suppressHydrationWarning={fromBrowser}>
+      {fromBrowser && (
         <head>
           <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT_SCRIPT }} />
         </head>
       )}
-      <body>{children}</body>
+      <body>
+        {fromServer && <AccentCache accent={accent} />}
+        {children}
+      </body>
     </html>
   );
 }

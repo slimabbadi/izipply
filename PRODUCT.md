@@ -113,7 +113,11 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   be pasted in the extension with a job and carried by sync. Interview preparation adds notes and
   questions over time; a scheduled interview downloads as a local `.ics` file, with no calendar
   account connected.
-- The accent colour (teal by default, picked under Appearance in either app's settings) is kept in each browser's own storage. It is not synced, exported or sent to the server.
+- The accent colour (teal by default, picked under Appearance in either app's settings) is one owner setting. The server
+  keeps it and the latest pick wins, so picking Rose in one app turns the other Rose once sync has run. With sync off the
+  extension keeps its own choice. Each browser also keeps a copy for pages that load without the server's answer, such as
+  the sign-in page. It is in no export or backup: the jobs export, the extension backup and a restore never carry it. A colour picked before
+  this was one setting stays in that browser until a colour is picked again in either app.
 - Connecting a browser: Settings → Connect a browser shows the server address and a one-time code (8 symbols,
   used once, valid 10 minutes, ended by 5 wrong tries). The extension, on its welcome page after install or in
   Settings, trades the address and code at `POST /api/pair` for a `sync` device token, and Settings
@@ -135,11 +139,17 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Sync carries, per job, only: id, company, title, location, url, urlKey, source, status, appliedAt, createdAt,
   updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
   tasks read from the posting when the job was recorded or edited on the job page, and the status history
-  (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing. Profile, resume, resume text, saved answers, settings and the values filled into a job page never
+  (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing. Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled into a job page never
   sync, and the posting text saved on the web, contacts, the schedule, preparation notes, email and agent
   suggestions stay web-only. A change reaches the extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.
+- Sync also carries one owner setting, the accent colour: one of teal, yellow, indigo, orchid or rose, and when it was
+  chosen. The server puts it in every pull; the extension sends its own choice, once, only to a server whose pull
+  included it, and only when its choice is the later one. The latest choice wins on both sides, a choice dated in the
+  future counts as now, and any other value is refused on the server, in the extension and in the database. A server
+  from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's
+  choice alone. It is the only setting that syncs.
 - A change that can't be sent stays in this browser, and sync settings name its job until a later change to it
   gets through.
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in

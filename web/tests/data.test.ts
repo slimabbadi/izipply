@@ -429,7 +429,7 @@ describe('job sync', () => {
     expect(first.changes).toMatchObject([{ kind: 'upsert', job: { history: posting.history } }]);
     await upsert();
     expect(await pullChanges(db, first.cursor)).toEqual({
-      changes: [], cursor: first.cursor, more: false, epoch: first.epoch,
+      changes: [], cursor: first.cursor, more: false, accent: null, epoch: first.epoch,
     });
   });
 
@@ -3419,7 +3419,7 @@ describe('export completeness', () => {
     emails: 'mail stays out by design; Gmail is the source and replies are found again',
     gmail_messages: 'cache of mail read from Gmail, refilled by the worker',
     gmail_account: 'the connected Gmail account and its encrypted refresh token',
-    app_settings: 'instance settings (the sorters and their word rules) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file',
+    app_settings: 'instance settings (the sorters and their word rules, the accent colour) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file. The accent follows the server and the extension, never a file',
     waitlist_signups: 'public sign-ups, not the owner’s job data',
     pairing_codes: 'one-time codes that die in ten minutes; a restore must never revive one',
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',

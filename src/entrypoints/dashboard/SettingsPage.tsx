@@ -83,7 +83,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
 
       <section className="panel">
         <h2>Appearance</h2>
-        <p className="muted">Buttons, links and selections take this colour. It applies to this browser only.</p>
+        <p className="muted">Buttons, links and selections take this colour. It follows your web app while sync is on, and stays in this browser when it’s off.</p>
         <AccentPicker save={saveAccent} />
       </section>
 

@@ -10,7 +10,7 @@ function subscribe(changed: () => void) {
 }
 
 /**
- * The accent colour, as a radio group of swatches. A choice shows at once; `save` keeps it in this browser and
+ * The accent colour, as a radio group of swatches. A choice shows at once; `save` keeps it where the app keeps it and
  * rejects when it can't.
  */
 export function AccentPicker({ save }: { save: (accent: Accent) => Promise<void> }) {
@@ -24,7 +24,7 @@ export function AccentPicker({ save }: { save: (accent: Accent) => Promise<void>
     setProblem('');
     save(accent).catch((error) => {
       console.error('izipply: could not save the accent colour:', error);
-      setProblem('This browser couldn’t save your colour, so it will reset when you reload. Try again.');
+      setProblem('Your colour couldn’t be saved, so it will reset when you reload. Try again.');
     });
   }
 
