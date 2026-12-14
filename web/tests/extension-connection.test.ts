@@ -150,9 +150,13 @@ describe('job page posting links', () => {
     pageJob.id = 'job-safe';
     pageJob.url = 'https://jobs.acme.test/1';
     const safe = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: pageJob.id }) } as never));
-    expect(safe).toContain('href="https://jobs.acme.test/1"');
-    expect(safe).toContain('Open posting');
-    expect(safe).toContain('Fill this application');
-    expect(safe).toContain('rel="noopener noreferrer"');
+    const links = [...safe.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((match) => match[0]);
+    for (const label of ['Open posting', 'Fill this application']) {
+      const link = links.find((anchor) => anchor.includes(label));
+      expect(link, `the ${label} link`).toBeDefined();
+      expect(link).toContain('href="https://jobs.acme.test/1"');
+      expect(link).toContain('target="_blank"');
+      expect(link).toContain('rel="noopener noreferrer"');
+    }
   });
 });
