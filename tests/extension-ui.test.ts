@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
@@ -49,12 +51,14 @@ import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
 import { Applications, DrawerLoading } from '../src/entrypoints/dashboard/Applications';
 import { STAGES } from '../src/lib/stages';
-import { OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
+import { NAV_GROUP_DAILY, NAV_GROUP_TOOLS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
 import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
+import { App } from '../src/entrypoints/dashboard/App';
 
 h.background['edit-application'] = (message) => editLocalApplication(message.edit as ApplicationEdit);
 h.background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
+h.background['sync-open'] = async () => undefined;
 
 const job: JobInfo = {
   company: 'Acme', title: 'Backend Engineer', location: 'Berlin', url: 'https://jobs.acme.test/1',
@@ -433,6 +437,80 @@ describe('extension board', () => {
       .toEqual(['Co same-new', 'Co same-old', 'Co old', 'Co saved']);
     expect(container.textContent).toContain(OPEN_BOARD_IN_IZIPPLY);
     expect(container.textContent).toContain(OPEN_IN_IZIPPLY);
+  });
+});
+
+describe('dashboard sidebar', () => {
+  it('uses the shared sidebar groups, badges and shortcut hints', async () => {
+    h.storage.set('applications', [app, { ...app, id: 'job-2' }]);
+    h.storage.set('answers', [
+      { id: 'a1', question: 'Q1', answer: 'A1', updatedAt: 1 },
+      { id: 'a2', question: 'Q2', answer: 'A2', updatedAt: 1 },
+      { id: 'a3', question: 'Q3', answer: 'A3', updatedAt: 1 },
+    ]);
+    await render(createElement(App));
+    await settle(() => expect(container.querySelector('.sidebar')).not.toBeNull());
+    expect(container.querySelector('.rail')).toBeNull();
+
+    const groups = [...container.querySelectorAll('.sidebar .nav-group')].map((group) => ({
+      label: group.querySelector('.nav-label')?.textContent,
+      links: [...group.querySelectorAll('a')].map((link) => link.querySelector('span')?.textContent),
+    }));
+    expect(groups).toEqual([
+      { label: NAV_GROUP_DAILY, links: ['Jobs', 'Profile', 'Saved answers'] },
+      { label: NAV_GROUP_TOOLS, links: ['Tools', 'Settings'] },
+    ]);
+
+    const links = [...container.querySelectorAll('.sidebar nav a')].map((link) => ({
+      href: link.getAttribute('href'),
+      shortcut: link.getAttribute('aria-keyshortcuts'),
+      badge: link.querySelector('.badge')?.textContent ?? null,
+    }));
+    expect(links).toEqual([
+      { href: '#applications', shortcut: 'Alt+Shift+1', badge: '2' },
+      { href: '#profile', shortcut: 'Alt+Shift+2', badge: null },
+      { href: '#answers', shortcut: 'Alt+Shift+3', badge: '3' },
+      { href: '#tools', shortcut: 'Alt+Shift+4', badge: null },
+      { href: '#settings', shortcut: 'Alt+Shift+5', badge: null },
+    ]);
+  });
+});
+
+describe('extension numerals and readiness labels', () => {
+  /** Rules from a stylesheet, comments removed, including rules nested in @media blocks. */
+  const rulesOf = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((match) => ({ selector: match[1]!.trim(), body: match[2]! }));
+  const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
+
+  it('sets counts and stats in the UI font with tabular numerals, leaving mono to key hints', () => {
+    for (const file of ['src/entrypoints/dashboard/dashboard.css', 'src/entrypoints/popup/popup.css', 'src/ui/sidebar.css']) {
+      for (const rule of rulesOf(read(file))) {
+        if (rule.body.includes('var(--mono)')) expect(rule.selector, `${file} ${rule.selector}`).toContain('kbd');
+      }
+    }
+    const checked: [string, string][] = [
+      ['src/entrypoints/dashboard/dashboard.css', '.column-head .count'],
+      ['src/entrypoints/dashboard/dashboard.css', '.drawer-section .count'],
+      ['src/entrypoints/dashboard/dashboard.css', '.fit-score strong'],
+      ['src/entrypoints/popup/popup.css', '.popup-meter-count'],
+      ['src/entrypoints/popup/popup.css', '.popup-score'],
+      ['src/ui/sidebar.css', '.badge'],
+    ];
+    for (const [file, selector] of checked) {
+      const rule = rulesOf(read(file)).find((candidate) => candidate.selector === selector);
+      expect(rule, `${file} ${selector}`).toBeDefined();
+      expect(rule!.body, `${file} ${selector}`).toContain('font-variant-numeric: tabular-nums');
+      expect(rule!.body, `${file} ${selector}`).not.toContain('var(--mono)');
+    }
+  });
+
+  it('gives the readiness labels enough room for “Resume fit” on one line', () => {
+    const label = rulesOf(read('src/entrypoints/popup/popup.css')).find((rule) => rule.selector === '.popup-ready-label');
+    expect(label).toBeDefined();
+    expect(label!.body).toContain('white-space: nowrap');
+    const width = /width:\s*(\d+(?:\.\d+)?)px/.exec(label!.body)?.[1];
+    expect(Number(width)).toBeGreaterThanOrEqual(64);
+    expect(read('src/entrypoints/popup/popup.css')).not.toContain('.popup-fit .popup-ready-label');
   });
 });
 

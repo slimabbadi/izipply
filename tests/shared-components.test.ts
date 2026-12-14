@@ -13,6 +13,7 @@ export const SHARED_COMPONENTS: Record<string, string[]> = {
   'src/ui/setting.css': ['setting', 'setting-body', 'setting-foot'],
   'src/ui/stat.css': ['stats', 'stat', 'stat-link'],
   'src/ui/empty.css': ['empty'],
+  'src/ui/sidebar.css': ['sidebar', 'nav-group', 'nav-label', 'badge'],
 };
 
 const root = join(import.meta.dirname, '..');

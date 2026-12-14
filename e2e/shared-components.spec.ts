@@ -75,7 +75,7 @@ test('shared components have the same height, radius, border and font on the web
   await expect(web.getByRole('heading', { name: 'Today' })).toBeVisible();
   const extension = await context.newPage();
   await extension.goto(`chrome-extension://${extensionId}/dashboard.html`);
-  await expect(extension.locator('.rail')).toBeVisible();
+  await expect(extension.locator('.sidebar')).toBeVisible();
 
   const webStyles = await styles(web);
   const extensionStyles = await styles(extension);
@@ -102,4 +102,44 @@ test('shared components have the same height, radius, border and font on the web
   expect(webStyles.empty).toMatchObject({ radius: '14px' });
   expect(webStyles.empty.border).toContain('1px dashed');
   expect(webStyles['empty p'].maxWidth).not.toBe('none');
+});
+
+test('the extension dashboard sidebar has the web sidebar’s item height and badge style', async ({ context, extensionId, server }) => {
+  const web = await context.newPage();
+  await web.goto(`${server}/`);
+  await expect(web.getByRole('heading', { name: 'Today' })).toBeVisible();
+  const extension = await context.newPage();
+  await extension.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await expect(extension.locator('.sidebar')).toBeVisible();
+
+  const sidebar = (page: Page) => page.evaluate(() => {
+    document.querySelectorAll('.p-badge-probe').forEach((node) => node.remove());
+    const link = document.querySelector('.sidebar nav a');
+    if (!link) throw new Error('Missing sidebar link');
+    const badge = document.createElement('span');
+    badge.className = 'badge p-badge-probe';
+    badge.textContent = '3';
+    link.appendChild(badge);
+    const read = (element: Element) => {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        height: `${Math.round(rect.height * 100) / 100}px`,
+        radius: style.borderTopLeftRadius,
+        padding: `${style.paddingTop} ${style.paddingRight} ${style.paddingBottom} ${style.paddingLeft}`,
+        font: [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight].join(' | '),
+        color: style.color,
+        background: style.backgroundColor,
+        shadow: style.boxShadow,
+      };
+    };
+    return { link: read(link), badge: read(badge) };
+  });
+
+  const webSidebar = await sidebar(web);
+  const extensionSidebar = await sidebar(extension);
+  expect(extensionSidebar).toEqual(webSidebar);
+  expect(webSidebar.link.height).toBe('34px');
+  expect(webSidebar.badge.height).toBe('20px');
+  expect(webSidebar.badge.radius).toBe('5px');
 });

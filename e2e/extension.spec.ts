@@ -391,7 +391,7 @@ test('with sync on, the dashboard and popup open the jobs board on the server', 
   await expect(dashboard.getByRole('link', { name: `Open in izipply for ${seedJob.company}` })).toHaveAttribute('href', `${server}/jobs/${seedJob.id}`);
   await expect(dashboard.getByText(seedJob.company, { exact: true })).toBeVisible();
   await expect(dashboard.locator('.board')).toHaveCount(0);
-  // Park the pointer off the rail and disable CSS transitions so the capture is the settled surface.
+  // Park the pointer off the sidebar and disable CSS transitions so the capture is the settled surface.
   await dashboard.mouse.move(640, 500);
   await dashboard.screenshot({ path: 'e2e/output/extension/dashboard.png', animations: 'disabled' });
 

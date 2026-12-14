@@ -34,18 +34,9 @@ a:hover { text-decoration-color: currentColor; }
 
 /* Shell: sidebar and canvas */
 .shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100dvh; }
-.sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 16px; padding: 16px 12px; background: var(--bg-sidebar); border-right: 1px solid var(--line); }
 .wordmark { display: flex; align-items: center; padding: 4px 6px; color: var(--text); text-decoration: none; }
 .wordmark .brand-lockup { width: auto; height: 26px; }
 .wordmark .brand-lockup-mark { fill: var(--accent); }
-.sidebar nav { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; }
-.nav-group { display: grid; gap: 2px; }
-.nav-label { margin: 8px 0 4px; padding: 0 10px; font-size: 12px; color: var(--text-3); }
-.sidebar nav a { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: var(--radius-s); color: var(--text-2); text-decoration: none; transition: background-color 120ms, color 120ms; }
-@media (hover: hover) { .sidebar nav a:hover { background: var(--bg-hover); color: var(--text); } }
-.sidebar nav a[aria-current] { background: var(--bg-active); color: var(--text); font-weight: 500; }
-.sidebar nav a:focus-visible { outline-offset: -2px; }
-.badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--radius-xs); background: var(--attention-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--attention) 30%, transparent); color: var(--attention); font-size: 12px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
 
 .main { min-width: 0; display: flex; flex-direction: column; }
 .app-footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
@@ -320,19 +311,19 @@ option { background: var(--bg-raised); color: var(--text); }
   /* Sticky brand bar and top bar above (52px each), fixed tab bar below. */
 
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .sidebar { position: sticky; top: 0; z-index: 4; height: 52px; flex-direction: row; align-items: center; padding: 0 16px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .nav-group { display: contents; }
+  .shell .sidebar { position: sticky; top: 0; z-index: 4; height: 52px; flex-direction: row; align-items: center; padding: 0 16px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .shell .nav-group { display: contents; }
   .ext-conn-side { display: none; }
   .ext-conn-head { justify-items: start; text-align: left; }
-  .nav-label { display: none; }
-  .sidebar nav { position: fixed; inset: auto 0 0; z-index: 4; flex-direction: row; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg-sidebar) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
-  .sidebar nav { overflow: visible; }
+  .shell .nav-label { display: none; }
+  .shell .sidebar nav { position: fixed; inset: auto 0 0; z-index: 4; flex-direction: row; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg-sidebar) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
+  .shell .sidebar nav { overflow: visible; }
   /* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the phone tab labels render as shipped */
-  .sidebar nav a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; height: 52px; padding-inline: 2px; overflow-wrap: normal; font-size: 11.5px; position: relative; }
-  .sidebar nav a[aria-current] { background: none; color: var(--text); }
-  .sidebar nav a[aria-current] .icon { color: var(--accent); }
-  .sidebar nav a .icon { width: 20px; height: 20px; }
-  .badge { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
+  .shell .sidebar nav a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; height: 52px; padding-inline: 2px; overflow-wrap: normal; font-size: 11.5px; position: relative; }
+  .shell .sidebar nav a[aria-current] { background: none; color: var(--text); }
+  .shell .sidebar nav a[aria-current] .icon { color: var(--accent); }
+  .shell .sidebar nav a .icon { width: 20px; height: 20px; }
+  .shell .badge { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
   .topbar { top: 52px; padding: 8px 16px; }
   .topbar.page-head { padding: 24px 16px 0; }
   .page-head .btn.primary { display: none; }

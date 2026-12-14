@@ -15,6 +15,12 @@ export const NAV_PROFILE = 'Profile';
 export const NAV_ANSWERS = 'Saved answers';
 export const NAV_TOOLS = 'Tools';
 
+/** Sidebar group labels. The extension uses Daily and Tools; the web app adds Review and Workspace. */
+export const NAV_GROUP_DAILY = 'Daily';
+export const NAV_GROUP_REVIEW = 'Review';
+export const NAV_GROUP_WORKSPACE = 'Workspace';
+export const NAV_GROUP_TOOLS = 'Tools';
+
 /** How well the resume matches a posting's keywords. */
 export const RESUME_FIT = 'Resume fit';
 

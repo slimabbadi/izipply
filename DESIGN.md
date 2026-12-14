@@ -154,12 +154,12 @@ izipply is one person's job-search desk: a dark app used daily, in short session
 
 The look comes from the kit in [design-kit/](design-kit/README.md). The kit is the reference it was drawn from; no product code reads it, and where the two differ, this file and the code win. In particular the kit's yellow accent is now one theme of five, and teal is the default.
 
-The product is dark only (an owner decision, not a light theme waiting to happen). The private web app and the extension's dashboard and popup share one token file, `src/ui/tokens.css` (the web app imports it as `@shared-ui/tokens.css`) and one stylesheet per shared component: `btn.css`, `status-chip.css`, `status-select.css`, `setting.css`, `stat.css` and `empty.css` under `src/ui/`. The extension's pages add `src/ui/base.css`; the web app has its own `web/app/globals.css` instead. The public pages under `web/app/(site)/` carry their own `--iz-*` values in `site.css` and take the accent, offer and success colours from the shared tokens.
+The product is dark only (an owner decision, not a light theme waiting to happen). The private web app and the extension's dashboard and popup share one token file, `src/ui/tokens.css` (the web app imports it as `@shared-ui/tokens.css`) and one stylesheet per shared component: `btn.css`, `status-chip.css`, `status-select.css`, `setting.css`, `stat.css`, `empty.css` and `sidebar.css` under `src/ui/`. The extension's pages add `src/ui/base.css`; the web app has its own `web/app/globals.css` instead. The public pages under `web/app/(site)/` carry their own `--iz-*` values in `site.css` and take the accent, offer and success colours from the shared tokens.
 
 **Key characteristics**
 - Graphite grounds with a faint violet cast, in steps (sidebar, canvas, raised, control, hover, active); hairline white-alpha borders.
 - One accent, teal unless the owner picks another, for actions and selection. Orange means "needs you".
-- Geist for everything in the web app, with tabular numerals wherever digits line up.
+- Geist for everything in both apps, with tabular numerals wherever counts, stats and dates line up; Geist Mono only for key hints.
 - Status as a tinted chip holding a dot and a label.
 - 5px chips, 8px controls, 10px cards, 14px panels; 36px controls in both apps.
 
@@ -236,7 +236,7 @@ A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, a
 ## Typography
 
 **UI font:** Geist Variable (with ui-sans-serif, system-ui, sans-serif), stylistic sets `ss01` and `cv11` on.
-**Mono font:** Geist Mono Variable. The web app does not use it. The extension's dashboard, popup and panel still use it for counts, stats and key hints.
+**Mono font:** Geist Mono Variable, only for keyboard-shortcut hints (`kbd`) in the app. The in-page field panel still sets its counts in it (see Not canonized).
 
 One neutral family does the work; weight and the three text colours carry hierarchy more than size does.
 
@@ -310,7 +310,7 @@ Settings → Connect a browser shows the server address and the code in two inse
 Two or three buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List), not what is shown.
 
 ### Navigation
-The web sidebar groups its links under quiet labels (Daily, Review, Workspace). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Today count is the orange badge. On phones the current tab's icon takes the accent.
+Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. Counts sit in the orange badge, as the web app's Today count does. On phones the current tab's icon takes the accent.
 
 ### Cards, lists and panels
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
@@ -349,9 +349,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Status chip | `.status` | [src/ui/status-chip.css](src/ui/status-chip.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
 | Status select | `.status-select` | [src/ui/status-select.css](src/ui/status-select.css) | Changing a status in place, on a card or row. |
 | Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
-| Count and badge | `.count` `.badge` | [web/app/globals.css](web/app/globals.css) | A number in a 5px chip; the badge is the orange "needs you" one. |
+| Count and badge | `.count` `.badge` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars. |
 | Page header | `.page-head` `.topbar` `.crumb` `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
-| Navigation | `.sidebar` `.nav-group` `.nav-label` `.stage-tabs` | [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, and the phone stage tabs. |
+| Navigation | `.sidebar` `.nav-group` `.nav-label` `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, and the phone stage tabs. |
 | Panel | `.panel` `.panel-title` `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Setting | `.setting` `.setting-body` `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | List | `.list` `.list-more` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
@@ -455,6 +455,5 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 
 Known gaps, recorded so they are not copied as house style:
 
-- The in-page field panel (`src/content/panel-css.ts`), the upload dialog and the toast in `filler.ts` follow the accent theme but still use the previous grounds, amber and status colours.
+- The in-page field panel (`src/content/panel-css.ts`), the upload dialog and the toast in `filler.ts` follow the accent theme but still use the previous grounds, amber and status colours, and the panel sets its counts in Geist Mono.
 - Outlines drawn on third-party pages (`reveal-field.ts`, `fill.ts`) have fixed colours.
-- The extension dashboard and popup still set counts and stats in Geist Mono, and use `.rail` where the web app uses `.sidebar`.

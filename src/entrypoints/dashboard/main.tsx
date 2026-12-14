@@ -7,6 +7,7 @@ import '@/ui/status-select.css';
 import '@/ui/setting.css';
 import '@/ui/stat.css';
 import '@/ui/empty.css';
+import '@/ui/sidebar.css';
 import '@/ui/bulk.css';
 import '@/ui/list-tools.css';
 import '@/ui/accent-picker.css';

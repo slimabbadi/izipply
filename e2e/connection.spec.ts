@@ -26,11 +26,11 @@ async function seed(server: string, token: string, id: string, company: string, 
 test('the extension pill says Off until sync is on, then Connected, and links to the sync settings', async ({ context, extensionId, server, token }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
-  await expect(dashboard.locator('.rail .sync-pill')).toHaveText('Off');
+  await expect(dashboard.locator('.sidebar .sync-pill')).toHaveText('Off');
 
   await turnOnSync(dashboard, server, token);
-  await expect(dashboard.locator('.rail .sync-pill')).toHaveText('Connected');
-  await expect(dashboard.locator('.rail .sync-pill')).toHaveAttribute('href', '#settings');
+  await expect(dashboard.locator('.sidebar .sync-pill')).toHaveText('Connected');
+  await expect(dashboard.locator('.sidebar .sync-pill')).toHaveAttribute('href', '#settings');
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
