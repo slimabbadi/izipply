@@ -162,8 +162,8 @@ it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird aut
       await SiteLayout({ params, children: await Landing({ params } as Parameters<typeof Landing>[0]) } as Parameters<typeof SiteLayout>[0]),
     );
     expect(html).toContain(`lang="${locale}"`);
-    // The headline sets each sentence on its own line, so compare the text without the markup.
-    expect(html.replace(/<[^>]+>/g, '')).toContain(headline);
+    // The headline sets each sentence on its own line.
+    for (const sentence of headline.split(/(?<=\.)\s+/)) expect(html).toContain(`<span class="lp-line">${sentence}</span>`);
     expect(html).toContain('name="website"');
     expect(html).toContain(`href="/${locale === 'en' ? 'de' : 'en'}"`);
     // The main action goes to the repository, and the footer reaches both legal pages.
