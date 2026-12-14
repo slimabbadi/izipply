@@ -137,6 +137,10 @@ option { background: var(--bg-raised); color: var(--text); }
 .reply[data-flagged] { border-color: color-mix(in srgb, var(--attention) 40%, transparent); }
 .flag { margin-top: 6px; max-width: 76ch; font-size: 13px; color: var(--attention); }
 .reply blockquote { margin: 8px 0 14px; max-width: 76ch; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The excerpt and its controls: the toggle only appears where the clamp hides some of the text. */
+.reply-excerpt { display: grid; gap: 8px; margin: 8px 0 14px; }
+.reply .reply-excerpt blockquote { margin: 0; }
+.reply .reply-excerpt blockquote[data-open] { display: block; -webkit-line-clamp: none; overflow: visible; }
 /* The found card's evidence, opened on demand so the list query stays narrow. */
 .evidence-toggle { justify-self: start; margin: 6px 0 2px; }
 .evidence { display: grid; gap: 10px; margin: 6px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: rgb(255 255 255 / 0.02); }
