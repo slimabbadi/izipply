@@ -85,8 +85,7 @@ async function checkOnce(reason: string): Promise<void> {
   await notify(db, CHANNEL.changed);
   clearTimeout(backlog);
   // Older mail is read a few at a time, so Gmail sees a trickle.
-  // A stalled check waits for the hourly run, so an unreachable model isn't asked every 2 minutes.
-  const more = result.waiting > 0 || (past.left > 0 && !past.stalled);
+  const more = result.waiting > 0 || past.left > 0;
   if (more && (result.state === 'done' || result.state === 'paused')) {
     backlog = setTimeout(() => check('backlog'), 2 * MINUTE);
   }

@@ -969,22 +969,6 @@ describe('judging emails with a model', () => {
     });
   });
 
-  it('asks again later about a past application the model sorting alone couldn’t read', async () => {
-    await aiOnly();
-    const at = new Date('2026-12-01');
-    await db.insert(schema.gmailMessages).values(['a', 'b'].map((id) => ({
-      id, from: 'jobs@initech.de', subject: 'Your application', text: 'Thank you for applying.', receivedAt: at, fetchedAt: at,
-    })));
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await discoverCached(db, model(new Error('offline')), 40, new Date('2026-12-02')))
-      .toEqual({ checked: 0, found: 0, left: 2, stalled: true });
-    // One failure ends the run.
-    expect(asked).toHaveLength(1);
-    log.mockRestore();
-    expect(await discoverCached(db, model({ kind: 'received' }), 40, new Date('2026-12-02')))
-      .toEqual({ checked: 2, found: 2, left: 0 });
-  });
-
   it('keeps word matching on when the model chosen to sort alone has lost its key', async () => {
     await aiOnly();
     await add('Acme');
@@ -1137,7 +1121,7 @@ describe('syncing Gmail', () => {
   function fakeGmail(ids: string[]) {
     const queries: string[] = [];
     const downloads: string[] = [];
-    const texts: Record<string, { text: string; subject?: string }> = {};
+    const texts: Record<string, { text: string; subject?: string; from?: string }> = {};
     const received: Record<string, Date> = {};
     let failOn = '';
     let historyGone = false;
@@ -1151,7 +1135,7 @@ describe('syncing Gmail', () => {
       async get(id) {
         if (id === failOn) throw new GmailProblem('slow down', 15 * 60_000);
         downloads.push(id);
-        return message(id, undefined, texts[id]?.text, texts[id]?.subject, received[id]);
+        return message(id, texts[id]?.from, texts[id]?.text, texts[id]?.subject, received[id]);
       },
       async historyId() {
         return String(added.length);
@@ -1167,8 +1151,8 @@ describe('syncing Gmail', () => {
       downloads,
       failOn: (id: string) => (failOn = id),
       forgetHistory: () => (historyGone = true),
-      arrive: (id: string, text = rejection.text, labelIds = ['INBOX'], subject?: string) => {
-        texts[id] = { text, subject };
+      arrive: (id: string, text = rejection.text, labelIds = ['INBOX'], subject?: string, from?: string) => {
+        texts[id] = { text, subject, from };
         // Each new message arrives a moment after the one before, as mail does.
         received[id] = new Date(start.getTime() + ++arrived);
         added.push({ id, labelIds });
@@ -1190,15 +1174,27 @@ describe('syncing Gmail', () => {
     expect(await db.$count(schema.emails)).toBe(0);
   });
 
-  it('leaves mail unjudged when the model sorting alone can’t be reached', async () => {
-    await saveAccount(db, 'me@gmail.com', 'token');
-    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled: false });
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await syncGmail(db, fakeGmail(['a']).client, {
-      now: start, judge: () => Promise.reject(new Error('offline')), ...quick,
-    });
-    log.mockRestore();
-    expect(await db.select().from(schema.gmailMessages)).toMatchObject([{ judgedAt: null, text: rejection.text }]);
+  it.each([true, false])('asks the model only about mail naming a listed company, word matching on: %s', async (wordMatchingEnabled) => {
+    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled });
+    await add('Acme');
+    await deleteJob(db, await add('Globex'));
+    const judge = vi.fn<Judge>(async () => ({ kind: 'interview', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' }));
+    const gmail = fakeGmail([]);
+    await syncGmail(db, gmail.client, { ...quick, now: start, judge });
+    const arrive = (id: string, text: string, from: string, subject = 'Your application') =>
+      gmail.arrive(id, text, ['INBOX'], subject, from);
+    arrive('receipt', 'Thank you for applying to Initech!', 'jobs@initech.example');
+    // Job words but no phrase: the kind of mail only a model could make something of.
+    arrive('no-phrase', 'We will be in touch about your application.', 'jobs@hooli.example');
+    arrive('deleted-job', 'Thank you for applying to Globex!', 'jobs@globex.example');
+    arrive('lookalike', 'Thank you for applying to Acmeworks!', 'jobs@acmeworks.example');
+    arrive('listed', rejection.text, rejection.from, rejection.subject);
+    await syncGmail(db, gmail.client, { ...quick, now: later(1), judge });
+
+    expect(judge.mock.calls.map(([email]) => email.from)).toEqual([rejection.from]);
+    expect((await foundApplications(db)).map((found) => found.company).sort()).toEqual(['Acmeworks', 'Globex', 'Initech']);
+    // Nothing waits for a model to come back: discovery never needs one.
+    expect(await db.$count(schema.gmailMessages, sql`${schema.gmailMessages.judgedAt} is null`)).toBe(0);
   });
 
   it('downloads each email once', async () => {
@@ -1348,24 +1344,23 @@ describe('syncing Gmail', () => {
     expect(gmail.queries[0]).toMatch(/after:\d+ before:\d+$/);
   });
 
-  it('checks emails downloaded earlier for applications, asking the model once each', async () => {
-    const asked: string[] = [];
-    const judge: Judge = async (email) => {
-      asked.push(email.subject);
-      return { kind: 'received', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' };
-    };
-    await db.insert(schema.gmailMessages).values({
-      id: 'old',
-      from: 'Careers <jobs@initech.example>',
-      subject: 'Your application',
-      text: 'We received your application.',
-      receivedAt: later(-60),
-      fetchedAt: later(-60),
-    });
-    expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 1, found: 1, left: 0 });
+  it.each([true, false])('checks earlier downloads with the owner’s word rules, never the model, word matching on: %s', async (wordMatchingEnabled) => {
+    const rules = emptyWordRules();
+    rules.watch.received = ['your profile reached us'];
+    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled, wordRules: rules });
+    const judge = vi.fn<Judge>();
+    const cached = { subject: 'Hello', receivedAt: later(-60), fetchedAt: later(-60) };
+    await db.insert(schema.gmailMessages).values([
+      { ...cached, id: 'built-in', from: 'Careers <jobs@initech.example>', text: 'We received your application.' },
+      { ...cached, id: 'own-phrase', from: 'Careers <jobs@hooli.example>', text: 'Your profile reached us.' },
+    ]);
+    expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 2, found: 2, left: 0 });
     expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 0, found: 0, left: 0 });
-    expect(asked).toHaveLength(1);
-    expect((await foundApplications(db))[0]).toMatchObject({ company: 'Initech' });
+    expect(judge).not.toHaveBeenCalled();
+    expect(await db.select().from(schema.emails).orderBy(schema.emails.id)).toMatchObject([
+      { id: 'built-in', state: 'found', company: 'Initech', kind: 'received', wordsKind: 'received', judgedBy: '' },
+      { id: 'own-phrase', state: 'found', company: 'Hooli', kind: 'received', phrase: 'your profile reached us', judgedBy: '' },
+    ]);
   });
 
   it('migrates indexes for Gmail discovery order and expiry', async () => {

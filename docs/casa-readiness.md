@@ -188,8 +188,8 @@ backup failures, and scan failures. Confirm the production error-reporting confi
   [gmail-sync.ts](../web/lib/gmail-sync.ts). Disconnect deletes the account/cache, attempts Google
   revocation, and leaves job-linked email excerpts: [gmail-account.ts](../web/lib/gmail-account.ts).
 - Optional model classification is off by default (word matching). Mail naming a tracked company can
-  be sent to the configured provider; discovery can also send job-related mail for a company not yet
-  on the board: [judge.ts](../web/lib/judge.ts), [emails.ts](../web/lib/emails.ts),
+  be sent to the configured provider; discovery of applications to companies not yet on the board
+  uses word matching on the server only: [judge.ts](../web/lib/judge.ts), [emails.ts](../web/lib/emails.ts),
   [PRIVACY.md](../PRIVACY.md).
 - Production dumps are encrypted with age before off-host upload; local plaintext dumps are kept for
   14 days by default: [backup.sh](../deploy/backup.sh), [DEPLOY.md](../web/DEPLOY.md).
@@ -200,9 +200,8 @@ The 365-day deletion applies to `gmailMessages`, not `emails`. Filed excerpts an
 outlive the stated general retention policy until disconnect/job deletion behavior is clarified.
 Malformed messages can also be marked fetched without `receivedAt`, so the age-based cleanup does not
 remove those cache rows. [PRIVACY.md](../PRIVACY.md) says unmatched mail keeps only the message ID, but
-the cache also retains sync timestamps. The policy also describes model input as mail naming a tracked
-company, while discovery can send job-related mail for an unknown company. The policy needs to match
-the implementation or vice versa. There is no user-facing complete deletion/export workflow covering
+the cache also retains sync timestamps. The policy needs to match the implementation or vice versa
+(issue #53). There is no user-facing complete deletion/export workflow covering
 backups and processor copies.
 Subprocessor contracts, retention, training restrictions, region, and deletion SLAs are not recorded.
 The public policy does not identify a hosted operator or contact channel.
