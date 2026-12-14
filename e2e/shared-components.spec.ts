@@ -28,6 +28,7 @@ const PROBES = {
   setting: '#p-setting',
   stat: '#p-stat',
   empty: '#p-empty',
+  'empty p': '#p-empty p',
 } as const;
 
 type Probe = keyof typeof PROBES;
@@ -39,6 +40,7 @@ interface Style {
   color: string;
   background: string;
   shadow: string;
+  maxWidth: string;
 }
 
 async function styles(page: Page): Promise<Record<Probe, Style>> {
@@ -60,6 +62,7 @@ async function styles(page: Page): Promise<Record<Probe, Style>> {
         color: style.color,
         background: style.backgroundColor,
         shadow: style.boxShadow,
+        maxWidth: style.maxWidth,
       };
     };
     return Object.fromEntries(Object.entries(probes).map(([name, selector]) => [name, read(selector)]));
@@ -98,4 +101,5 @@ test('shared components have the same height, radius, border and font on the web
   expect(webStyles.setting.border).toContain('1px solid');
   expect(webStyles.empty).toMatchObject({ radius: '14px' });
   expect(webStyles.empty.border).toContain('1px dashed');
+  expect(webStyles['empty p'].maxWidth).not.toBe('none');
 });

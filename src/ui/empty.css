@@ -2,4 +2,4 @@
 .empty { display: grid; align-content: start; min-width: 0; padding: 28px; border: 1px dashed var(--line-strong); border-radius: var(--radius-l); gap: 14px; justify-items: start; }
 /* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the empty state renders as shipped */
 .empty h1, .empty h2 { font-size: 18px; }
-.empty p { color: var(--text-2); }
+.empty p { color: var(--text-2); max-width: 70ch; }

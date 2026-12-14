@@ -1,14 +1,5 @@
-/* Fixed 340px column: Chrome widens the popup when content overflows past its max height and a scrollbar takes width. */
-html,
 body {
   width: 340px;
-}
-
-html {
-  scrollbar-width: none;
-}
-
-body {
   background: var(--bg);
 }
 
@@ -143,7 +134,8 @@ body {
   background: var(--on-accent);
 }
 
-/* The page's job, as the list would show it. */
+/* The page's job, as the list would show it. Whole-pixel line heights here and in .popup-goal keep the
+   auto-sized popup from spilling a fractional pixel into a scrollbar. */
 .popup-job {
   display: flex;
   flex-direction: column;
@@ -157,19 +149,19 @@ body {
 .popup-job-company {
   font-size: 14px;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 20px;
 }
 
 .popup-job-role {
   font-size: 13px;
   color: var(--text-2);
-  line-height: 1.4;
+  line-height: 18px;
 }
 
 .popup-job-meta {
   font-size: 12.5px;
   color: var(--text-3);
-  line-height: 1.4;
+  line-height: 18px;
 }
 
 .popup-job-state {
@@ -182,6 +174,7 @@ body {
   border-top: 1px solid var(--line);
   font-size: 12.5px;
   font-weight: 500;
+  line-height: 20px;
   color: var(--text-2);
 }
 
@@ -268,6 +261,14 @@ body {
   color: var(--text-3);
 }
 
+/* Dense inline controls in the readiness list and footer, matching the web's compact buttons. */
+.popup-ready .btn,
+.popup-foot .btn {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
 /* The score leads its row in place of a dot. */
 .popup-ready > li:has(> .popup-fit) {
   padding: 0;
@@ -347,14 +348,16 @@ body {
 
 .popup-goal p {
   margin: 0;
+  line-height: 18px;
 }
 
 .popup-goal .btn {
   flex: none;
   height: auto;
-  padding: 1px 6px;
+  padding: 0 6px;
   color: inherit;
   font-size: 12.5px;
+  line-height: 16px;
 }
 
 .popup-goal .btn:hover {
@@ -368,10 +371,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.popup-actions .btn.primary {
-  height: 36px;
 }
 
 .popup-actions kbd {

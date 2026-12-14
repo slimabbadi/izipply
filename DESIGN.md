@@ -336,7 +336,7 @@ A vertical hairline joining 9px status-coloured dots; email entries use a ring. 
 ### Inventory
 
 Reuse before you build. If what you need is in these tables, use it. If it is nearly right, extend it and keep its other uses working. Add a new shared component or class here in the same PR.
-[tests/design-inventory.test.ts](tests/design-inventory.test.ts) fails when a component exported from `src/ui/` or `web/components/` is missing from the component table, or a class listed here no longer exists in the stylesheet named beside it. [stylelint.config.mjs](stylelint.config.mjs) holds the token rules for CSS, and `jobfill/no-literal-colour-in-style` the one for inline styles.
+[tests/design-inventory.test.ts](tests/design-inventory.test.ts) fails when a component exported from `src/ui/` or `web/components/` is missing from the component table, or a class listed here no longer exists in the stylesheet named beside it. [stylelint.config.mjs](stylelint.config.mjs) holds the token rules for CSS, and `jobfill/no-literal-colour-in-style` the one for inline styles. [tests/shared-components.test.ts](tests/shared-components.test.ts) guards the shared component stylesheets: top-level definitions of a shared class (including variants, states and media blocks) live only in that primitive's `src/ui/*.css`; contextual overrides (`.drawer .btn`) are allowed. It also checks `:is()`/`:where()` arguments, `:global()` in CSS modules and native nesting.
 
 #### Classes
 
