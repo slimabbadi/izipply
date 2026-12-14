@@ -12,7 +12,7 @@ export interface UnsupportedFormReport {
   domain: string;
   /** Two-letter page language, or "unknown" */
   language: string;
-  /** Form controls on the page, including hidden ones, excluding Jobfill's own UI */
+  /** Form controls on the page, including hidden ones, excluding izipply's own UI */
   formControls: number;
   extensionVersion: string;
 }

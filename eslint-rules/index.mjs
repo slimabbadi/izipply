@@ -5,7 +5,7 @@ import noJobHardDelete from './no-job-hard-delete.mjs';
 import noRawErrorToClient from './no-raw-error-to-client.mjs';
 import noSwallowedRejection from './no-swallowed-rejection.mjs';
 
-/** Jobfill's own lint rules, registered as `jobfill/<name>`. Each has RuleTester fixtures in tests/lint/. */
+/** izipply's own lint rules, registered as `jobfill/<name>`. Each has RuleTester fixtures in tests/lint/. */
 export default {
   rules: {
     'fetch-checks-ok': fetchChecksOk,

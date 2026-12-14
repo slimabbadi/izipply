@@ -3,11 +3,18 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { metadata as appMetadata } from '@/app/(app)/layout';
+import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
-import SiteLayout from '@/app/(site)/[locale]/layout';
-import Landing from '@/app/(site)/[locale]/page';
+import { COPY } from '@/app/(site)/[locale]/copy';
+import SiteLayout, { generateMetadata as siteMetadata } from '@/app/(site)/[locale]/layout';
+import Landing, { generateMetadata as landingMetadata } from '@/app/(site)/[locale]/page';
+import { metadata as notFoundMetadata } from '@/app/global-not-found';
+import robots from '@/app/robots';
+import sitemap from '@/app/sitemap';
 import * as schema from '@/lib/db/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
+import { PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 
 const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
@@ -146,7 +153,7 @@ it('keeps the limiter bounded however many callers arrive', () => {
   expect(limiter.allow('ip-99', 1004)).toBe(false);
 });
 
-it.each([['en', 'Fill in applications faster'], ['de', 'Bewerbungen schneller ausfüllen']])(
+it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird automatisch. Abgeschickt von dir.']])(
   'serves /%s without asking who is signed in or touching the database',
   async (locale, headline) => {
     getDb.mockImplementation(() => { throw new Error('the waitlist page must not read the database'); });
@@ -155,13 +162,128 @@ it.each([['en', 'Fill in applications faster'], ['de', 'Bewerbungen schneller au
       await SiteLayout({ params, children: await Landing({ params } as Parameters<typeof Landing>[0]) } as Parameters<typeof SiteLayout>[0]),
     );
     expect(html).toContain(`lang="${locale}"`);
-    expect(html).toContain(headline);
+    // The headline sets each sentence on its own line.
+    for (const sentence of headline.split(/(?<=\.)\s+/)) expect(html).toContain(`<span class="lp-line">${sentence}</span>`);
     expect(html).toContain('name="website"');
     expect(html).toContain(`href="/${locale === 'en' ? 'de' : 'en'}"`);
+    // The main action goes to the repository, and the footer reaches both legal pages.
+    expect(html).toContain('href="https://github.com/slimabbadi/jobfill"');
+    expect(html).toContain(locale === 'en' ? 'href="/en/imprint"' : 'href="/de/impressum"');
+    expect(html).toContain(locale === 'en' ? 'href="/en/privacy"' : 'href="/de/datenschutz"');
+    expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
+    const jsonLd = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)?.[1];
+    expect(jsonLd).toBeDefined();
+    expect(JSON.parse(jsonLd!)).toMatchObject({
+      '@type': 'SoftwareApplication',
+      name: SITE_NAME,
+      inLanguage: locale,
+      isAccessibleForFree: true,
+    });
+    expect(JSON.parse(jsonLd!)).not.toHaveProperty('aggregateRating');
+    expect(JSON.parse(jsonLd!)).not.toHaveProperty('offers');
     expect(viewer).not.toHaveBeenCalled();
     expect(requireOwner).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  ['en', 'https://izipply.example/en', 'en_US'],
+  ['de', 'https://izipply.example/de', 'de_DE'],
+])('gives /%s its own canonical, hreflang, Open Graph and Twitter metadata', async (locale, canonical, openGraphLocale) => {
+  vi.stubEnv('SITE_URL', 'https://izipply.example');
+  try {
+    const page = await landingMetadata({ params: Promise.resolve({ locale }) } as Parameters<typeof landingMetadata>[0]);
+    const layout = await siteMetadata();
+    expect(String(layout.metadataBase)).toBe('https://izipply.example/');
+    // The layout does not opt every path under `[locale]` into indexing; only the real page does.
+    expect(layout.robots).toBeUndefined();
+    expect(page.robots).toEqual({ index: true, follow: true });
+    expect(page.title).toEqual({ absolute: COPY[locale as 'en' | 'de'].meta.title });
+    expect(page.description).toBe(COPY[locale as 'en' | 'de'].meta.description);
+    expect(page.alternates).toEqual({
+      canonical,
+      languages: {
+        de: 'https://izipply.example/de',
+        en: 'https://izipply.example/en',
+        'x-default': 'https://izipply.example/en',
+      },
+    });
+    expect(page.openGraph).toMatchObject({
+      type: 'website',
+      siteName: 'izipply',
+      title: COPY[locale as 'en' | 'de'].meta.title,
+      description: COPY[locale as 'en' | 'de'].meta.description,
+      url: canonical,
+      locale: openGraphLocale,
+      alternateLocale: locale === 'en' ? 'de_DE' : 'en_US',
+    });
+    expect(page.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: COPY[locale as 'en' | 'de'].meta.title,
+      description: COPY[locale as 'en' | 'de'].meta.description,
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('leaves out absolute URLs when SITE_URL is not set, rather than guessing a domain', async () => {
+  vi.stubEnv('SITE_URL', '');
+  try {
+    const layout = await siteMetadata();
+    const page = await landingMetadata({ params: Promise.resolve({ locale: 'de' }) } as Parameters<typeof landingMetadata>[0]);
+    expect(layout.metadataBase).toBeUndefined();
+    expect(page.alternates).toBeUndefined();
+    expect(page.openGraph).toMatchObject({ type: 'website', siteName: 'izipply', url: undefined });
+    expect(robots().sitemap).toBeUndefined();
+    expect(sitemap()).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('points robots at the public pages and away from the app, and lists the sitemap only with SITE_URL', () => {
+  const result = robots();
+  const rule = Array.isArray(result.rules) ? result.rules[0] : result.rules;
+  expect(rule).toMatchObject({ userAgent: '*', allow: '/' });
+  expect(rule.disallow).toEqual(expect.arrayContaining(['/api/', '/sign-in', '/board', '/jobs', '/settings', '/analytics']));
+
+  vi.stubEnv('SITE_URL', 'https://izipply.example');
+  try {
+    expect(robots().sitemap).toBe('https://izipply.example/sitemap.xml');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('lists both locales with their language alternates in the sitemap', () => {
+  vi.stubEnv('SITE_URL', 'https://izipply.example');
+  try {
+    expect(sitemap()).toEqual([
+      {
+        url: 'https://izipply.example/en',
+        changeFrequency: 'monthly',
+        priority: 1,
+        alternates: { languages: { de: 'https://izipply.example/de', en: 'https://izipply.example/en', 'x-default': 'https://izipply.example/en' } },
+      },
+      {
+        url: 'https://izipply.example/de',
+        changeFrequency: 'monthly',
+        priority: 1,
+        alternates: { languages: { de: 'https://izipply.example/de', en: 'https://izipply.example/en', 'x-default': 'https://izipply.example/en' } },
+      },
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('keeps the private app, sign-in and global 404 out of search indexes', () => {
+  for (const metadata of [appMetadata, signInMetadata, notFoundMetadata]) {
+    expect(metadata.robots).toEqual(PRIVATE_ROBOTS);
+  }
+  expect(PRIVATE_ROBOTS).toEqual({ index: false, follow: false });
+});
 
 it('does not serve other languages', async () => {
   await expect(SiteLayout({ params: Promise.resolve({ locale: 'fr' }), children: null } as Parameters<typeof SiteLayout>[0])).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });

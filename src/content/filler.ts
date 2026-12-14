@@ -167,7 +167,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       try {
         await recordJob(job(), 'filled');
       } catch (error) {
-        console.error('Jobfill: could not track the filled job:', error);
+        console.error('izipply: could not track the filled job:', error);
         untracked = ' Couldn’t add this job to your tracker.';
       }
     }
@@ -211,7 +211,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       const learned = await learnAnswers(answers, info.company);
       if (learned) extra = ` Saved ${learned} new ${learned === 1 ? 'answer' : 'answers'} for next time.`;
     } catch (error) {
-      console.error('Jobfill: could not save the new answers:', error);
+      console.error('izipply: could not save the new answers:', error);
       extra = ' Couldn’t save your new answers.';
     }
     ui.toast(`${manual ? 'Marked' : 'Logged'} as applied: ${app.title || 'this job'} at ${app.company}.${extra}`);
@@ -220,8 +220,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   /** The applicant submitted the form. A failure here would leave the job unlogged, so say so. */
   function logSubmission() {
     submitted().catch((error) => {
-      console.error('Jobfill: could not log the application:', error);
-      ui.toast('Couldn’t log this application. Mark it as applied from the Jobfill popup.');
+      console.error('izipply: could not log the application:', error);
+      ui.toast('Couldn’t log this application. Mark it as applied from the izipply popup.');
     });
   }
 
@@ -429,7 +429,7 @@ function createUi() {
             try {
               await action.run();
             } catch (error) {
-              console.error('Jobfill: toast action failed:', error);
+              console.error('izipply: toast action failed:', error);
               show(toastElement('Couldn’t complete that action. Try again.', []), 6_000);
             }
           });

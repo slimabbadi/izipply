@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
 import { cleanTitle } from '@shared/job';
@@ -7,9 +7,10 @@ import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
 import { emails, gmailMessages, jobs } from './db/schema';
 import { shortDate } from './dates';
+import { whileConnected, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
 import { addJob, isSent, setStatus, writeJobs } from './jobs';
-import { isNoise, mentionsJob } from './keywords';
+import { findMeaning, isNoise } from './keywords';
 import type { Judge, JudgedEmail, Sorting, Verdict } from './judge';
 import { byWords, sortingSettings } from './judge';
 import { isClosed } from './stages';
@@ -73,8 +74,66 @@ const isLater = (next: Status, current: Status) => STATUSES.indexOf(next) > STAT
 
 const EXCERPT_CHARS = 600;
 
-/** `unjudged`: the model couldn't be reached and nothing else may decide, so ask again later. */
-export type Outcome = 'duplicate' | 'no_match' | 'dismissed' | 'found' | 'linked' | 'needs_review' | 'unjudged';
+/** How far back job emails are looked for, and how long they're kept unless filed under a job. */
+export const KEEP_DAYS = 365;
+
+/**
+ * Deletes emails not filed under a job: replies waiting, applications found and ignored mail.
+ * All of them, or only those received before a moment. Filed emails stay with their job, a deleted
+ * one included, so undoing the delete brings them back.
+ */
+export async function deleteUnfiledEmails(db: Db, receivedBefore?: Date): Promise<void> {
+  await db.delete(emails).where(and(
+    or(ne(emails.state, 'accepted'), isNull(emails.jobId)),
+    receivedBefore && lt(emails.receivedAt, receivedBefore),
+  ));
+}
+
+/**
+ * What disconnecting removes. The downloaded mail goes first: that waits for a run that is storing
+ * an email from it, so the second delete sees that email too.
+ */
+export async function deleteMail(db: Db): Promise<void> {
+  await db.delete(gmailMessages);
+  await deleteUnfiledEmails(db);
+}
+
+/** Where an email being filed came from. Both keep mail from being stored after a disconnect. */
+interface Origin {
+  /** Read from the cache: stored only while it is still cached. */
+  cached?: boolean;
+  /** The connection of the sync run that downloaded it: stored only while that one stands. */
+  connection?: Connection;
+}
+
+/** Whether the downloaded mail is still here. Disconnecting removes it. */
+async function isCached(db: Db, id: string): Promise<boolean> {
+  return (await db.$count(gmailMessages, eq(gmailMessages.id, id))) > 0;
+}
+
+/**
+ * Stores an email once, and says whether it did. Disconnecting deletes the cache first, so a run
+ * that is already reading the mail can't put an email back afterwards.
+ */
+function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connection }: Origin): Promise<boolean> {
+  const store = async (tx: Db) => {
+    if (cached) {
+      const [message] = await tx.select({ id: gmailMessages.id }).from(gmailMessages)
+        .where(eq(gmailMessages.id, row.id)).for('share');
+      if (!message) return false;
+    }
+    const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
+    return inserted.length > 0;
+  };
+  return connection ? whileConnected(db, connection, store) : db.transaction(store);
+}
+
+/** The stored excerpt stopped at the cap, so the rest of the message is only in Gmail. */
+export function isPartialExcerpt(excerpt: string): boolean {
+  return excerpt.length >= EXCERPT_CHARS;
+}
+
+export type Outcome = 'duplicate' | 'no_match' | 'dismissed' | 'found' | 'linked' | 'needs_review';
 
 const UNSORTED: Verdict = { kind: 'unsorted', phrase: '', judgedBy: '', confidence: null, reason: '' };
 const UNREACHED = 'The AI model couldn’t be reached, so this wasn’t sorted.';
@@ -108,25 +167,27 @@ export function contradicts(email: { kind: EmailKind; wordsKind: EmailKind | nul
 
 /**
  * Stores an email about a tracked job as a suggestion. Never changes a job's status by itself.
- * Only emails that name a company on the list reach the judge.
+ * Only emails that name a company on the list reach the judge: discovery reads the rest with word
+ * matching, on this server.
  */
 export async function fileEmail(
   db: Db,
   email: IncomingEmail,
   judge: Judge = byWords,
-  options: { discover?: boolean; sorting?: Sorting } = {},
+  options: { discover?: boolean; sorting?: Sorting } & Origin = {},
 ): Promise<Outcome> {
   const sorting = options.sorting ?? (await sortingSettings(db));
-  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, options.discover ?? false);
+  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, options);
 }
 
 async function fileAgainstCompanies(
-  db: Db, email: IncomingEmail, companies: Company[], judge: Judge, sorting: Sorting, discover: boolean,
+  db: Db, email: IncomingEmail, companies: Company[], judge: Judge, sorting: Sorting,
+  { discover, ...origin }: { discover?: boolean } & Origin,
 ): Promise<Outcome> {
   // Automated noise is neither filed nor judged, so it costs no model call.
   if (isNoise(email, sorting.wordRules)) return 'no_match';
   const { found, isSender } = jobsMentioned(companies, email);
-  if (!found.length) return discover ? discoverApplication(db, email, judge, sorting) : 'no_match';
+  if (!found.length) return discover ? discoverApplication(db, email, sorting, origin) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
 
   const job = pickJob(found, email);
@@ -149,76 +210,54 @@ async function fileAgainstCompanies(
   // unless word matching reads it differently.
   const settled =
     !!job && !contradicts({ kind, wordsKind }) && (kind === 'received' || kind === 'rejected') && !!next && !isLater(next, job.status);
-  const inserted = await db
-    .insert(emails)
-    .values({
-      id: email.id,
-      from: email.from,
-      subject: email.subject,
-      excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
-      receivedAt: email.receivedAt,
-      kind,
-      phrase: words?.phrase ?? '',
-      wordsKind,
-      judgedBy: verdict.judgedBy,
-      confidence: verdict.confidence,
-      reason: verdict.reason,
-      jobId: job?.id ?? null,
-      // A dismissed email is kept as ignored, so it isn't judged again each time a job changes.
-      state: dismissed ? 'ignored' : settled ? 'accepted' : 'pending',
-    })
-    .onConflictDoNothing()
-    .returning({ id: emails.id });
-  if (!inserted.length) return 'duplicate';
+  const stored = await storeEmail(db, {
+    id: email.id,
+    from: email.from,
+    subject: email.subject,
+    excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
+    receivedAt: email.receivedAt,
+    kind,
+    phrase: words?.phrase ?? '',
+    wordsKind,
+    judgedBy: verdict.judgedBy,
+    confidence: verdict.confidence,
+    reason: verdict.reason,
+    jobId: job?.id ?? null,
+    // A dismissed email is kept as ignored, so it isn't judged again each time a job changes.
+    state: dismissed ? 'ignored' : settled ? 'accepted' : 'pending',
+  }, origin);
+  if (!stored) return 'duplicate';
   return dismissed ? 'dismissed' : settled ? 'linked' : 'needs_review';
 }
 
 /**
  * An email about an application to a company that isn't on the board: kept as found, with the
  * company and role it seems to be for, so the owner can add the job in one step.
+ *
+ * It names no listed company, so it is never sent to a model: only word matching reads it, with the
+ * owner's rules, whichever judge is chosen and even with word matching switched off for replies.
  */
-async function discoverApplication(db: Db, email: IncomingEmail, judge: Judge, sorting: Sorting): Promise<Outcome> {
-  // A local check of what may be about an application at all. It runs with word matching off too,
-  // so that turning it off doesn't send the model more of the inbox.
-  if (!mentionsJob(email, sorting.wordRules)) return 'no_match';
-  if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
+async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sorting, origin: Origin): Promise<Outcome> {
+  // Only clear signs of an application: a receipt, interview, offer or rejection.
+  const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, sorting.wordRules);
+  if (!meaning) return 'no_match';
   const company = guessCompany(email);
-  const input = {
+  const stored = await storeEmail(db, {
+    id: email.id,
     from: email.from,
     subject: email.subject,
-    text: email.text,
-    job: company ? `a role at ${company}` : 'not known',
-  };
-  const words = await readWords(sorting, judge, input);
-  const verdict = await judgeEmail(judge, input, words);
-  if (!verdict) return 'unjudged';
-  // Only clear signs of an application: a receipt, interview, offer or rejection.
-  if (verdict.kind === 'unrelated' || verdict.kind === 'unsorted') return 'no_match';
-  const inserted = await db
-    .insert(emails)
-    .values({
-      id: email.id,
-      from: email.from,
-      subject: email.subject,
-      excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
-      receivedAt: email.receivedAt,
-      kind: verdict.kind,
-      phrase: words?.phrase ?? '',
-      wordsKind: words?.phrase ? (words.kind as EmailKind) : null,
-      judgedBy: verdict.judgedBy,
-      confidence: verdict.confidence,
-      reason: verdict.reason,
-      jobId: null,
-      company,
-      role: guessRole(email, company),
-      state: 'found',
-    })
-    .onConflictDoNothing()
-    .returning({ id: emails.id });
-  return inserted.length ? 'found' : 'duplicate';
+    excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
+    receivedAt: email.receivedAt,
+    kind: meaning.meaning,
+    phrase: meaning.phrase,
+    wordsKind: meaning.meaning,
+    jobId: null,
+    company,
+    role: guessRole(email, company),
+    state: 'found',
+  }, origin);
+  return stored ? 'found' : 'duplicate';
 }
-
-const KEEP_DAYS = 365;
 
 /**
  * Matches cached emails that no job claimed yet against the current job list, without asking
@@ -240,8 +279,9 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   const companies = unclaimed.length ? await loadCompanies(db) : [];
   let filed = 0;
   for (const { message: { receivedAt, ...message } } of unclaimed) {
-    if (!receivedAt) continue;
-    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, false);
+    // Gone since it was read: a disconnect, so it must not reach the judge.
+    if (!receivedAt || !(await isCached(db, message.id))) continue;
+    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: false, cached: true });
     if (outcome === 'linked' || outcome === 'needs_review') filed++;
   }
   // Applications found earlier whose company is on the board now become replies to check.
@@ -304,7 +344,7 @@ export async function rejudgePending(db: Db, judge: Judge) {
 
 /**
  * Looks through emails downloaded earlier for applications not on the board, a few at a time.
- * Each email is judged once. Returns how many were checked and how many are left.
+ * Each email is checked once. Returns how many were checked and how many are left.
  */
 export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new Date()) {
   const since = new Date(now.getTime() - KEEP_DAYS * 86_400_000);
@@ -326,15 +366,9 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   const sorting = await sortingSettings(db);
   let found = 0;
   let checked = 0;
-  let stalled = false;
   for (const { message: { receivedAt, ...message } } of batch) {
-    if (!receivedAt) continue;
-    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, true);
-    // The model is unreachable: leave the rest unchecked for a later run.
-    if (outcome === 'unjudged') {
-      stalled = true;
-      break;
-    }
+    if (!receivedAt || !(await isCached(db, message.id))) continue;
+    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: true, cached: true });
     checked++;
     if (outcome === 'found') found++;
     await db.update(gmailMessages).set({ judgedAt: now }).where(eq(gmailMessages.id, message.id));
@@ -344,7 +378,7 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
     .from(gmailMessages)
     .leftJoin(emails, eq(emails.id, gmailMessages.id))
     .where(unchecked);
-  return { checked, found, left, ...(stalled && { stalled }) };
+  return { checked, found, left };
 }
 
 export interface FoundApplication {
@@ -399,7 +433,7 @@ export async function foundEmailEvidence(db: Db, ids: string[]): Promise<{ messa
   return {
     messages: rows.map((email) => ({
       ...email,
-      partial: email.excerpt.length >= EXCERPT_CHARS,
+      partial: isPartialExcerpt(email.excerpt),
       when: shortDate(email.receivedAt),
       iso: email.receivedAt.toISOString(),
     })),
@@ -504,12 +538,13 @@ export async function ignoreFound(db: Db, ids: string[]): Promise<void> {
   await db.update(emails).set({ state: 'ignored' }).where(and(inArray(emails.id, ids), eq(emails.state, 'found')));
 }
 
-export function pendingEmails(db: Db) {
-  return db.select({
+export async function pendingEmails(db: Db) {
+  const rows = await db.select({
     id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt, kind: emails.kind,
     jobId: emails.jobId, confidence: emails.confidence, reason: emails.reason, wordsKind: emails.wordsKind,
     phrase: emails.phrase, receivedAt: emails.receivedAt, company: emails.company, role: emails.role,
   }).from(emails).where(eq(emails.state, 'pending')).orderBy(desc(emails.receivedAt), emails.id);
+  return rows.map((email) => ({ ...email, partial: isPartialExcerpt(email.excerpt) }));
 }
 
 export function pendingEmailCount(db: Db): Promise<number> {

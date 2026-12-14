@@ -79,7 +79,7 @@ const contactsSchema = z
  */
 export const jobReferenceSchema = z
   .object({ description: descriptionSchema, contacts: contactsSchema }, {
-    error: 'These details did not arrive in a form Jobfill can read.',
+    error: 'These details did not arrive in a form izipply can read.',
   })
   .transform((value) => ({ description: value.description, contacts: value.contacts }));
 

@@ -1,7 +1,7 @@
 # Commercial roadmap: phase specs
 
-The hosted service is Jobfill Cloud; the product name is being changed (see "Rename" below). The
-owner settled these decisions on 2026-12-11, and the specs build on them:
+The hosted service is izipply Cloud. The owner settled these decisions on 2026-12-11, and the
+specs build on them:
 
 - AGPL-3.0-only for the whole repo.
 - German-speaking markets (DACH) first, in German and English.
@@ -69,7 +69,7 @@ Depends on Phase 1a being merged.
 Depends on Phase 1a.
 
 1. **Device flow** (agent)
-   - The extension shows "Sign in to Jobfill Cloud".
+   - The extension shows "Sign in to izipply Cloud".
    - It opens `/connect?code=…` in a tab. The signed-in user approves there.
    - The extension polls and receives a device token scoped to that user.
    - The server URL is built in, with an override for self-hosters.
@@ -163,16 +163,15 @@ Depends on Phase 1a, because it touches every page.
 
 ## Rename
 
-Depends on the owner's final pick (Trackiki or Formlaro) and on Phase 1a being merged.
+The owner picked izipply and the rename sweep is done.
 
-1. **Rename sweep** (agent)
-   - Change user-facing text everywhere: extension name and manifest, web app, waitlist pages,
+1. **Rename sweep** (agent, done)
+   - Changed user-facing text everywhere: extension name and manifest, web app, waitlist pages,
      README, PRIVACY, DEPLOY, the docs, and the sign-in screen.
-   - Keep internal identifiers (`jobfill_*` tables and roles, `JOBFILL_*` env vars, the package
+   - Kept internal identifiers (`jobfill_*` tables and roles, `JOBFILL_*` env vars, the package
      names) so existing installs keep working.
-   - Done when a search for "Jobfill" finds only internal identifiers and a changelog note.
 2. **Trademark and domains** (owner)
-   - A trademark attorney clears the name. For Trackiki, ask specifically about the TRACKI marks.
+   - A trademark attorney clears the name.
    - Register the domains.
    - File the trademark: an EU mark plus a Swiss mark, in classes 9, 35 and 42.
 

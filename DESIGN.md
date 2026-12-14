@@ -1,5 +1,5 @@
 ---
-name: Jobfill
+name: izipply
 description: A calm, dark command surface for one job search, shared by the web app and the browser extension.
 colors:
   ground-sidebar: "#08090a"
@@ -137,13 +137,13 @@ components:
     padding: "0 6px"
 ---
 
-# Design System: Jobfill
+# Design System: izipply
 
 ## Overview
 
 **Creative North Star: "The Quiet Command Surface"**
 
-Jobfill is one person's job-search desk rendered as a dark SaaS app, finished to the Linear and Vercel dashboard bar. It is an Operate-mode product: daily, short sessions, many repeats. The interface stays calm and dense so the only loud thing on screen is whatever needs the owner now. Everything else recedes into graphite grounds and hairline borders.
+izipply is one person's job-search desk rendered as a dark SaaS app, finished to the Linear and Vercel dashboard bar. It is an Operate-mode product: daily, short sessions, many repeats. The interface stays calm and dense so the only loud thing on screen is whatever needs the owner now. Everything else recedes into graphite grounds and hairline borders.
 
 The system is dark only (an owner decision, not a theme toggle waiting to happen) and is shared by the private web app and the browser extension's dashboard and popup through one token file (`src/ui/tokens.css`, imported by the web app as `@shared-ui/tokens.css`). The extension's pages add `src/ui/base.css`; the web app has its own `web/app/globals.css` instead. Depth comes from three stepped grounds and white-alpha hairlines, not from shadows or gradients. Status is never a filled badge: it is a coloured dot plus a text label.
 
@@ -275,7 +275,7 @@ Dot (8px) and label (13px, 500, muted), coloured via a `--s` custom property per
 A single bordered raised container of four cells separated by hairlines. Value in mono 22px above a 12.5px faint label; a cell flips its value to amber when it signals something needing action.
 
 ### Reply Card
-Raised 12px card: meta row (source, time), subject at 600, quoted excerpt clamped to two lines, then a hairline-separated decision row with a field and accept actions inline. This is the primary action surface on Today.
+Raised 12px card: meta row (source, time), subject at 600, quoted excerpt clamped to two lines with a quiet toggle for the whole saved excerpt and a quiet Open in Gmail link, then a hairline-separated decision row with a field and accept actions inline. This is the primary action surface on Today.
 
 ### Wait Track
 A 4px bar from translucent to full status-blue; a hairline tick marks the follow-up threshold. Quiet entries switch the bar and day count to amber.
