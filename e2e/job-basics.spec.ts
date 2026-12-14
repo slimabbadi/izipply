@@ -21,8 +21,12 @@ async function push(mutation: unknown) {
 }
 
 const longCompany = 'Meridian Health Technologies and Diagnostics International Holding';
+const mobileCompany = 'Northwind Maritime Logistics and Advanced Manufacturing International GmbH & Co. KG';
+const mobileRole = 'Principal Staff Platform Reliability Engineering Lead, Payments Infrastructure and Compliance';
+const foundCompany = 'Brightwater Clinical Research and Diagnostics Consortium International Holding AG';
+const foundRole = 'Head of Regulatory Affairs and Clinical Operations, Europe and Asia Pacific';
 
-function job(id: string, company: string, title: string, status: 'applied' | 'saved', appliedAt: number | undefined, now: number) {
+function job(id: string, company: string, title: string, status: 'applied' | 'saved' | 'interviewing', appliedAt: number | undefined, now: number) {
   return {
     kind: 'upsert',
     job: {
@@ -64,6 +68,47 @@ async function shot(target: Locator, testInfo: TestInfo, name: string) {
 
 const basics = (scope: Page | Locator) => scope.locator('[data-job-basics]');
 
+interface Fit {
+  label: string;
+  nameWidth: number;
+  scrollWidth: number;
+  clientWidth: number;
+  applied: { x: number; y: number; width: number; height: number } | null;
+  when: { x: number; y: number; width: number; height: number } | null;
+}
+
+/** Measures the base line's layout without failing, so screenshots are taken before any assertion stops the test. */
+async function measureFits(page: Page, scope: Locator, label: string): Promise<Fit> {
+  const name = scope.locator('.job-basics-name').first();
+  await name.waitFor({ state: 'attached' });
+  await scope.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
+  const nameWidth = await name.evaluate((el) => el.getBoundingClientRect().width);
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  const applied = await scope.locator('.job-basics-applied').count()
+    ? await scope.locator('.job-basics-applied').first().boundingBox()
+    : null;
+  const when = await scope.locator('.when').count()
+    ? await scope.locator('.when').first().boundingBox()
+    : null;
+  return { label, nameWidth, scrollWidth, clientWidth, applied, when };
+}
+
+function expectFits(fit: Fit) {
+  expect(fit.scrollWidth, `${fit.label}: page stays within its width`).toBeLessThanOrEqual(fit.clientWidth);
+  expect(fit.nameWidth, `${fit.label}: job name keeps a visible width`).toBeGreaterThan(40);
+  if (fit.applied && fit.when) {
+    const a = fit.applied;
+    const w = fit.when;
+    const overlap = a.x < w.x + w.width && a.x + a.width > w.x && a.y < w.y + w.height && a.y + a.height > w.y;
+    expect(overlap, `${fit.label}: applied text does not overlap .when`).toBe(false);
+  }
+}
+
 test('every update entry shows the applied job’s base facts, and invents none for unlinked mail', async ({ page }, testInfo) => {
   const now = Date.now();
   const appliedAt = now - 32 * DAY;
@@ -71,6 +116,9 @@ test('every update entry shows the applied job’s base facts, and invents none 
   const linked = `jb-linked-${tag}`;
   const saved = `jb-saved-${tag}`;
   const longId = `jb-long-${tag}`;
+  const mobileId = `jb-mobile-${tag}`;
+  const mobileSubject = `Next steps at Northwind ${tag}`;
+  const foundSubject = `Interview invitation from Brightwater ${tag}`;
   const token = `E2E basics ${tag}`;
   const proposalRows = [
     {
@@ -107,11 +155,23 @@ test('every update entry shows the applied job’s base facts, and invents none 
       excerpt: 'Unfortunately we are not moving forward.',
     },
   ];
+  const mobileMailRows: Mail[] = [
+    {
+      id: `jb-mobile-reply-${tag}`, jobId: mobileId, subject: mobileSubject, kind: 'interview',
+      receivedAt: now - 3_600_000, excerpt: 'Could we book a technical interview?',
+    },
+    {
+      id: `jb-mobile-found-${tag}`, subject: foundSubject, kind: 'interview',
+      state: 'found', company: foundCompany, role: foundRole, receivedAt: now - 6 * DAY,
+      excerpt: 'We would like to invite you to interview.',
+    },
+  ];
 
   try {
     await push(job(linked, 'Nordwind Robotics GmbH', 'Senior Backend Engineer', 'applied', appliedAt, now));
     await push(job(saved, 'Tidewater Analytics', 'Analyst', 'saved', undefined, now));
     await push(job(longId, longCompany, 'Staff Platform Engineer', 'applied', appliedAt, now));
+    await push(job(mobileId, mobileCompany, mobileRole, 'interviewing', now - 400 * DAY, now));
 
     // First visible visit: the backlog is quiet, so the mail added next is what's new.
     await page.goto(server());
@@ -181,14 +241,57 @@ test('every update entry shows the applied job’s base facts, and invents none 
       .toHaveAttribute('href', new RegExp(`/jobs/${linked}$`));
     await shot(page.locator('#suggestions'), testInfo, 'agent-suggestions');
 
+    // Add the two long entries just before checking narrow layouts, so they arrive as new here.
+    await mail(mobileMailRows);
+
     // The long name truncates on a phone instead of widening the page.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    await page.evaluate(() => window.scrollTo(0, 0));
     const longBasics = basics(page.locator('article.reply').filter({ has: page.getByText('Interview invitation at Nordwind') })).first();
     await expect(longBasics).toBeVisible();
     expect(await longBasics.locator('.job-basics-name').evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+    // A long name with a wide status and an old applied date wraps inside every surface at phone width.
+    const fits: Fit[] = [];
+    const mobileNews = page.locator('[data-whats-new]');
+    await expect(mobileNews).toBeVisible();
+    const newsReply = mobileNews.getByRole('listitem').filter({ hasText: mobileCompany });
+    const newsFound = mobileNews.getByRole('listitem').filter({ hasText: foundCompany });
+    await expect(newsReply).toBeVisible();
+    await expect(newsFound).toBeVisible();
+    await expect(newsReply).toContainText(/Applied \d+ \w+ \d{4} · \d+ weeks ago/);
+    await expect(newsFound.locator('.status')).toHaveText('Interviewing');
+    fits.push(await measureFits(page, newsReply, 'whats-new reply 390'));
+    fits.push(await measureFits(page, newsFound, 'whats-new found 390'));
+    await shot(mobileNews, testInfo, 'whats-new-390');
+
+    const mobileReply = page.locator('article.reply').filter({ has: page.getByText(mobileSubject) });
+    await expect(basics(mobileReply)).toContainText(`${mobileCompany}, ${mobileRole}`);
+    await expect(basics(mobileReply).locator('.status')).toHaveText('Interviewing');
+    await expect(basics(mobileReply)).toContainText(/Applied \d+ \w+ \d{4} · \d+ weeks ago/);
+    fits.push(await measureFits(page, mobileReply, 'reply 390'));
+    await shot(mobileReply, testInfo, 'reply-390');
+
+    const longFound = page.locator('form.reply').filter({ has: page.getByText(foundSubject) });
+    await expect(basics(longFound)).toContainText(`${foundCompany}, ${foundRole}`);
+    await expect(basics(longFound).locator('.status')).toHaveText('Interviewing');
+    fits.push(await measureFits(page, longFound, 'found 390'));
+    await shot(longFound, testInfo, 'found-390');
+
+    await page.goto(`${server()}/jobs/${mobileId}`);
+    const mobileTimeline = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'What’s happened' }) });
+    await expect(basics(mobileTimeline)).toContainText(`${mobileCompany}, ${mobileRole}`);
+    await expect(basics(mobileTimeline).locator('.status')).toHaveText('Interviewing');
+    await expect(basics(mobileTimeline)).toContainText(/Applied \d+ \w+ \d{4} · \d+ weeks ago/);
+    fits.push(await measureFits(page, mobileTimeline, 'timeline 390'));
+    await shot(mobileTimeline, testInfo, 'job-timeline-390');
+
     await page.setViewportSize({ width: 1280, height: 860 });
+    await page.reload();
+    fits.push(await measureFits(page, mobileTimeline, 'timeline 1280'));
+    await shot(mobileTimeline, testInfo, 'job-timeline-1280');
+    for (const fit of fits) expectFits(fit);
 
     // Job timeline: base facts cover every entry in What's happened.
     await page.goto(`${server()}/jobs/${linked}`);
@@ -198,10 +301,10 @@ test('every update entry shows the applied job’s base facts, and invents none 
     await expect(basics(timeline)).toContainText(/Applied \d+ \w+ · 4 weeks ago/);
     await shot(timeline, testInfo, 'job-timeline');
   } finally {
-    await mail(mailRows.map((row) => row.id), true).catch((error) => console.error('Could not remove the test mail:', error));
+    await mail([...mailRows, ...mobileMailRows].map((row) => row.id), true).catch((error) => console.error('Could not remove the test mail:', error));
     await proposals([token], true).catch((error) => console.error('Could not remove the test suggestions:', error));
     const updatedAt = Date.now() + 120_000;
-    for (const id of [linked, saved, longId]) {
+    for (const id of [linked, saved, longId, mobileId]) {
       await push({ kind: 'delete', id, updatedAt }).catch((error) => console.error(`Could not delete ${id}:`, error));
     }
   }
