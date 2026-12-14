@@ -6,8 +6,8 @@ import { COPY } from './copy';
 import { legalPath } from './legal-paths';
 
 /**
- * The approved Nest lockup. Everything on the public site that shows the brand renders this, so
- * the header, the footer and the product picture stay identical.
+ * The approved Nest lockup, used wherever the public site shows the brand (header, footer and
+ * product picture).
  */
 export function Wordmark() {
   return <Lockup className="lp-lockup" />;

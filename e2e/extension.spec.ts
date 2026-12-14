@@ -338,7 +338,7 @@ function uploadedNames(page: Page) {
   return page.locator('#upload').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).map((file) => file.name));
 }
 
-test('the toolbar icon set is the Nest tile at every manifest size', async ({ context, extensionId }) => {
+test('the extension manifest wires the Nest tile at 16/32/48/128', async ({ context, extensionId }) => {
   const worker = await extensionWorker(context, extensionId);
   const result = await worker.evaluate(async () => {
     const icons = chrome.runtime.getManifest().icons ?? {};
