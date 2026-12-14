@@ -4,17 +4,10 @@ import { expect, test } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
 import type { Page } from '@playwright/test';
 import { seedJob, seedMutation } from './seed';
+import { forget, push, server } from './sync';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
-
-const server = () => process.env.E2E_SERVER!;
-const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
-
-async function push(mutation: unknown) {
-  const response = await fetch(`${server()}/api/sync`, { method: 'POST', headers: headers(), body: JSON.stringify(mutation) });
-  expect(response.ok).toBe(true);
-}
 
 const appDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: process.env.TIME_ZONE || 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -45,10 +38,6 @@ async function statuses(ids: string[]) {
   const changes = await pullAllChanges(server(), process.env.E2E_TOKEN!);
   return Object.fromEntries(ids.map((id) => [id, changes.find((c) => c.job?.id === id)?.job?.status]));
 }
-
-const forget = async (ids: string[]) => {
-  for (const id of ids) await push({ kind: 'delete', id, updatedAt: Date.now() + 60_000 });
-};
 
 const stageCount = (page: Page, name: string) => page.locator('.board > section', { has: page.getByRole('heading', { name }) }).locator('.column-head .count');
 

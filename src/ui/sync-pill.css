@@ -3,7 +3,7 @@
 .sync-pill:hover { background: color-mix(in srgb, var(--dot) 20%, transparent); color: var(--text); }
 .sync-pill::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
 .sync-pill[data-state='connected'] { --dot: var(--success); }
-.sync-pill[data-state='waiting'] { --dot: var(--accent); }
+.sync-pill[data-state='waiting'] { --dot: var(--s-applied); }
 .sync-pill[data-state='unreachable'] { --dot: var(--danger); }
 .sync-pill[data-state='problem'] { --dot: var(--attention); }
 /* Off is hollow: nothing is running. */

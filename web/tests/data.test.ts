@@ -35,7 +35,7 @@ import { exportJobs, exportJson } from '@/lib/export';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import { syncMutation } from '@shared/sync-protocol';
 import type { SyncMutation } from '@shared/sync-protocol';
-import { createDeviceToken, lastBrowserSync, verifyDeviceToken } from '@/lib/device-tokens';
+import { createDeviceToken, lastBrowserSync, listDeviceTokens, revokeDeviceToken, verifyDeviceToken } from '@/lib/device-tokens';
 import { readFollowUpTemplates, importFollowUpTemplates, saveFollowUpTemplates, storedFollowUpTemplates } from '@/lib/template-store';
 import { DEFAULT_FOLLOW_UP_TEMPLATES } from '@/lib/templates';
 import { calendarDay } from '@shared/calendar-day';
@@ -765,6 +765,16 @@ describe('browser connection', () => {
     await lastBrowserSync(db);
     expect(queries).toHaveLength(1);
     expect(queries[0]).toMatch(/^select max\("last_used_at"\) from "device_tokens" where "device_tokens"\."scope" = \$1$/);
+  });
+
+  it('stops counting a browser once its sync token is revoked', async () => {
+    const token = await createDeviceToken(db, 'Laptop');
+    await verifyDeviceToken(db, token, 'sync');
+    const [device] = await listDeviceTokens(db);
+    expect(await lastBrowserSync(db)).toBeInstanceOf(Date);
+
+    await revokeDeviceToken(db, device.id);
+    expect(await lastBrowserSync(db)).toBeNull();
   });
 });
 
