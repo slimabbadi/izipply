@@ -1,4 +1,4 @@
-# Jobfill
+# izipply
 
 Fills job applications from details you save once, and keeps a board of every job you
 applied to. It works locally without AI, an account, a server or a weekly limit. You can also
@@ -11,14 +11,14 @@ sync your job list to your own server.
 3. Click **Load unpacked** and pick the `dist/chrome-mv3` folder
 4. The dashboard opens on the Profile page. Fill in your details and add your resume.
 
-After `pnpm build` again, click the reload icon on Jobfill's card in `chrome://extensions`.
+After `pnpm build` again, click the reload icon on izipply's card in `chrome://extensions`.
 
 Firefox: `pnpm build:firefox`, then load `dist/firefox-mv2/manifest.json` from
 `about:debugging` → This Firefox → Load Temporary Add-on (it unloads when Firefox closes).
 
 ## Sync your jobs
 
-Run your own Jobfill server using the [deployment guide](web/DEPLOY.md). In the web app’s Settings,
+Run your own izipply server using the [deployment guide](web/DEPLOY.md). In the web app’s Settings,
 create a **Browser extension** token under **Device tokens**. In the extension’s **Backup and
 settings**, enter the server’s HTTPS address and device token, test the connection, and choose
 **Turn on sync**.
@@ -36,7 +36,7 @@ reloading.
 - **Fill:** on an application form, press `Alt+Shift+F`, click **Fill this form** in the
   toolbar popup, or open the panel and use **Fill empty fields**. Filled fields get a green
   outline. Required fields it couldn't answer get an amber one. When a form has a single file
-  field with a generic label, Jobfill asks **Attach** or **Skip** before putting your résumé
+  field with a generic label, izipply asks **Attach** or **Skip** before putting your résumé
   there; a field labelled résumé or cover letter is filled directly. It never submits for you.
 - **Panel:** **Open field panel** in the toolbar popup names the job and lists the page's fields: needs your
   confirmation, missing from your profile, no saved answer, ready to fill, and already filled
@@ -70,7 +70,7 @@ reloading.
 
 ## Backups
 
-Uninstalling the extension deletes its data. Jobfill saves a backup file every week to
+Uninstalling the extension deletes its data. izipply saves a backup file every week to
 `Downloads/jobfill-backups/`, and **Backup and settings** has export, restore and CSV.
 
 ## Web app
@@ -97,4 +97,4 @@ wording, add to the rules in `fields.ts` and a case to `tests/fill.test.ts`.
 
 ## License
 
-Jobfill is licensed under [AGPL-3.0-only](LICENSE). You can self-host it and modify it. If you run a modified version as a network service, you must offer its source code to the users of that service.
+izipply is licensed under [AGPL-3.0-only](LICENSE). You can self-host it and modify it. If you run a modified version as a network service, you must offer its source code to the users of that service.

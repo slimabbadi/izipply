@@ -15,7 +15,7 @@ export function SyncSettings() {
   useEffect(() => {
     const load = () => sendToExtension<SyncStatus>({ type: 'sync-status' });
     const loadFailed = (error: unknown) => {
-      console.error('Jobfill: could not load the sync status', error);
+      console.error('izipply: could not load the sync status', error);
       setFailed(true);
       setMessage('Sync status couldn’t be loaded. Reload this page to try again.');
     };
@@ -76,7 +76,7 @@ export function SyncSettings() {
         setMessage(result?.error ?? 'Sync couldn’t finish. Try again.');
       }
     } catch (error) {
-      console.error('Jobfill: Sync now failed to run', error);
+      console.error('izipply: Sync now failed to run', error);
       setFailed(true);
       setMessage('Sync couldn’t finish. Try again.');
     } finally {
@@ -91,7 +91,7 @@ export function SyncSettings() {
         launch('turning on sync', () => act('sync-enable'));
       }}>
         <div className="setting-body">
-          <h2 id="sync-h">Sync with your Jobfill server</h2>
+          <h2 id="sync-h">Sync with your izipply server</h2>
           <p>Share your job list with your own server. Your profile, files and saved answers stay in this browser.</p>
           <label className="field">
             <span>Server URL</span>

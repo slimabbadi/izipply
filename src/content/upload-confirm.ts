@@ -83,7 +83,7 @@ export function confirmUpload(prompt: UploadPrompt, returnFocus?: HTMLElement | 
   const which = DOCUMENT_NAME[prompt.document];
   title.textContent = `Attach your ${which} (${prompt.fileName}) to this upload field?`;
   const field = prompt.label && prompt.label !== 'File upload' ? `“${prompt.label}” doesn’t say` : 'This upload field doesn’t say';
-  body.textContent = `${field} which document it wants. Jobfill attaches the file only when you confirm.`;
+  body.textContent = `${field} which document it wants. izipply attaches the file only when you confirm.`;
 
   let settled = false;
   let resolve!: (value: boolean) => void;

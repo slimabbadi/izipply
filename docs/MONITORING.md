@@ -1,4 +1,4 @@
-# Monitor Jobfill on a Raspberry Pi
+# Monitor izipply on a Raspberry Pi
 
 This assumes the setup in [web/DEPLOY.md](../web/DEPLOY.md). Run the commands from the repo root.
 Everything here is optional. **Settings → System health** shows the release, database latency and

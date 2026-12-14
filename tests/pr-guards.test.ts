@@ -47,7 +47,7 @@ it.each([
 
 it('reads the sync section of the real PRODUCT.md, subheadings included, and accepts adding the section', () => {
   expect(syncSection(readFileSync('PRODUCT.md', 'utf8'))).toContain('status history');
-  expect(syncSection(readFileSync('PRODUCT.md', 'utf8'))).not.toContain('Name: Jobfill');
+  expect(syncSection(readFileSync('PRODUCT.md', 'utf8'))).not.toContain('Name: izipply');
   expect(syncSection(product('One.\n\n### Deletes\n\nTwo.'))).toBe('One. ### Deletes Two.');
   expect(syncBoundaryProblem(['src/lib/sync-client.ts'], '# Product\n', before)).toBeUndefined();
 });

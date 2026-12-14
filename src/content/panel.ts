@@ -30,8 +30,8 @@ export interface PanelDeps {
 
 // In the order they need the owner; `short` is the same group in the tally above the list.
 const SECTIONS: { status: RowStatus; title: string; short: string; note: string }[] = [
-  { status: 'confirm', title: 'Needs your confirmation', short: 'To confirm', note: 'Jobfill asks before attaching a saved document here.' },
-  { status: 'missing', title: 'Missing from your profile', short: 'Missing', note: 'Jobfill knows these fields but has nothing saved for them.' },
+  { status: 'confirm', title: 'Needs your confirmation', short: 'To confirm', note: 'izipply asks before attaching a saved document here.' },
+  { status: 'missing', title: 'Missing from your profile', short: 'Missing', note: 'izipply knows these fields but has nothing saved for them.' },
   { status: 'unknown', title: 'No saved answer', short: 'No answer', note: 'Questions your profile doesn’t cover. Answers you add here are reused on later forms.' },
   { status: 'ready', title: 'Ready to fill', short: 'Ready', note: '' },
   { status: 'onPage', title: 'Already filled on the page', short: 'Filled', note: '' },
@@ -68,7 +68,7 @@ function sourceLabel(row: FieldRow): string {
   if (row.target.kind === 'file') {
     if (row.document === 'resume') return 'Your résumé';
     if (row.document === 'coverLetter') return 'Your cover letter';
-    return 'Jobfill doesn’t upload this kind of file';
+    return 'izipply doesn’t upload this kind of file';
   }
   if (row.key === 'fullName') return 'Profile: first and last name';
   if (row.key) return `Profile: ${FIELD_BY_KEY.get(row.key)?.label ?? row.key}`;
@@ -252,7 +252,7 @@ export function createPanel(deps: PanelDeps) {
   /** Runs a save the user started; a failure is logged and shown in the panel's status line. */
   function attempt(what: string, work: () => Promise<unknown>) {
     work().catch((error) => {
-      console.error(`Jobfill: could not ${what}:`, error);
+      console.error(`izipply: could not ${what}:`, error);
       flash(`Couldn't ${what}. Try again.`);
     });
   }
@@ -287,7 +287,7 @@ export function createPanel(deps: PanelDeps) {
   }
 
   /**
-   * The opt-in report for a page Jobfill can't read, shown in full. It never contains a field value
+   * The opt-in report for a page izipply can't read, shown in full. It never contains a field value
    * or anything typed. Nothing can send it in this build.
    */
   function reportSection(): HTMLElement | null {
@@ -297,7 +297,7 @@ export function createPanel(deps: PanelDeps) {
       'section',
       { class: 'report', 'aria-labelledby': 'jobfill-report' },
       h('h3', { id: 'jobfill-report' }, 'Report preview'),
-      h('p', {}, 'Jobfill found no fields it recognises on this page. Sending reports isn’t available yet, so nothing leaves this browser.'),
+      h('p', {}, 'izipply found no fields it recognises on this page. Sending reports isn’t available yet, so nothing leaves this browser.'),
       h('p', {}, 'A report would contain exactly this, and never what you typed:'),
       h('pre', {}, JSON.stringify(report, null, 2)),
     );
@@ -388,7 +388,7 @@ export function createPanel(deps: PanelDeps) {
     // On-page rows only repeat the saved value when it differs from what the page holds.
     const differs = row.status !== 'onPage' || (row.target.kind === 'file' ? false : shownValue(row) !== row.pageValue);
     if (!editable && row.value && differs) details.push(h('p', { class: 'value' }, row.status === 'onPage' ? h('span', { class: 'muted' }, 'Saved: ') : null, shownValue(row)));
-    if (row.status === 'confirm') details.push(h('p', { class: 'hint' }, 'Jobfill asks before attaching this file.'));
+    if (row.status === 'confirm') details.push(h('p', { class: 'hint' }, 'izipply asks before attaching this file.'));
 
     if (editable) {
       details.push(editor(row, profile));
@@ -460,7 +460,7 @@ export function createPanel(deps: PanelDeps) {
         'div',
         { class: 'empty' },
         h('p', {}, h('strong', {}, 'No form fields on this page.')),
-        h('p', { class: 'muted' }, 'Open a job application and its fields are listed here, with what Jobfill can fill and what’s missing.'),
+        h('p', { class: 'muted' }, 'Open a job application and its fields are listed here, with what izipply can fill and what’s missing.'),
       );
       // Reporting is opt-in and off by default; when on, the payload is previewed.
       if (data.settings.reportUnsupportedForms) {
@@ -488,7 +488,7 @@ export function createPanel(deps: PanelDeps) {
     const scrollTop = panel.querySelector('.body')?.scrollTop ?? 0;
     panel.replaceChildren(
       ...[
-        h('header', { class: 'head' }, h('strong', { id: 'jobfill-panel-title' }, 'Jobfill'), h('span', { class: 'status', role: 'status' }, status), close),
+        h('header', { class: 'head' }, h('strong', { id: 'jobfill-panel-title' }, 'izipply'), h('span', { class: 'status', role: 'status' }, status), close),
         jobHeader(deps.job(), data.applications ?? []),
         h('div', { class: 'actions' }, fillBtn, dash),
         body,

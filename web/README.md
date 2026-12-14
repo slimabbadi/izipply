@@ -1,4 +1,4 @@
-# Jobfill web app
+# izipply web app
 
 The home for your job list: what needs you today, the board, and one page per job.
 
@@ -44,7 +44,7 @@ Today lists open items from every overdue one through the next seven days, group
 and every item for a job leaves when the job is deleted, rejected or withdrawn.
 
 These items are web-only: they are not synced to the extension, and none of them changes a job's
-status. Jobfill sends no email or push notification about them, so Today is the reminder.
+status. izipply sends no email or push notification about them, so Today is the reminder.
 [lib/activities.ts](lib/activities.ts) holds the window and the queries.
 
 ## Analytics
@@ -68,7 +68,7 @@ a rejection alone isn't an interview. Jobs you never sent and deleted jobs stay 
 
 A job's page also keeps the posting's text and its recruiter contacts, typed or pasted by hand:
 nothing is scraped from the posting, and a contact only ever becomes a mail draft. A contact is a
-name, a role and an email; a name or an email is enough, and a role on its own is refused. Jobfill
+name, a role and an email; a name or an email is enough, and a role on its own is refused. izipply
 keeps up to 20,000 characters of posting text and 20 contacts per job.
 
 Like the schedule, these are web-only: they are not synced to the extension and never change a
@@ -87,9 +87,10 @@ A worker runs next to the web app and keeps it up to date with Gmail:
   longer has the history, it searches for job emails since the last check instead.
 - On first connect it reads the last 12 months, 20 emails at a time, newest mail first.
 
-Job emails are kept for 12 months, so adding or renaming a job matches its older replies without
-asking Gmail again. Other mail is remembered by id only. Matches appear on Today, and no status
-changes until you confirm.
+Downloaded job emails are kept for 12 months, so adding or renaming a job matches its older
+replies without asking Gmail again. Other mail is remembered by id only. Matches appear on Today,
+and no status changes until you confirm. Emails not filed under a job are deleted after 12 months
+or when you disconnect Gmail; filed ones stay with their job ([PRIVACY.md](../PRIVACY.md)).
 
 Replies about companies that aren't on the board yet, such as a receipt or a rejection, appear on
 Today under **Found in your email**, grouped by company with a guessed name and role
@@ -154,7 +155,7 @@ Run it with `pnpm worker` in `web/`, next to `pnpm dev`. Settings says when it i
 7. In the app, open Settings and click **Connect Gmail**. Google warns that the app is unverified,
    which is expected for your own app.
 
-Jobfill asks only for `gmail.readonly`, and stores the refresh token encrypted with a key derived
+izipply asks only for `gmail.readonly`, and stores the refresh token encrypted with a key derived
 from `BETTER_AUTH_SECRET`. Changing that secret means connecting Gmail again.
 
 ### How emails are matched
@@ -177,7 +178,8 @@ Senders and domains you list under **Ignore senders or domains** are dropped the
 
 A model also sets aside emails that only mention the company, such as newsletters. Those are
 kept as ignored, so they aren't sent to the model again. Only emails that name a company on your
-list, or look like they're about an application, are sent to it.
+list are sent to it. Applications to companies not on your list are found by word matching on your
+own server, even with the **Word matching** switch off.
 
 **Sorting replies** in Settings has the model and a **Word matching** switch, and at least one is
 always on. With both on, word matching checks the model's answer and takes over when the model can't

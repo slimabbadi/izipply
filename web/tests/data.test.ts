@@ -8,7 +8,7 @@ import { pendingProposalCount, pendingProposals, proposeDeleteJob } from '@/lib/
 import { acceptReplies, addFoundGroups, deleteJobs, ignoreEmails, moveJobs, restoreIgnored, restoreJobs, revertMoves, undoAcceptedReplies, undoAddedFound } from '@/lib/bulk';
 import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import { guessCompany, guessRole } from '@/lib/guess';
-import { saveAccount, seal, unseal } from '@/lib/gmail-account';
+import { forgetAccount, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
 import type { GmailClient } from '@/lib/gmail-sync';
 import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, syncGmail } from '@/lib/gmail-sync';
 import { gmailMessage, readGmail } from '@/lib/gmail';
@@ -726,6 +726,20 @@ describe('incoming email', () => {
     expect(queries).toEqual([expect.stringMatching(/^select count\(\*\)/i)]);
   });
 
+  it('marks a reply whose saved excerpt stopped at the cap, and only that one', async () => {
+    await add('Acme');
+    const interview: Verdict = { kind: 'interview', phrase: '', judgedBy: 'test', confidence: 0.9, reason: '' };
+    const judge: Judge = async () => interview;
+    // The stored excerpt keeps 600 characters, so anything longer continues only in Gmail.
+    await fileEmail(db, { ...rejection, id: 'long', text: 'We would like to invite you to an interview. '.repeat(20) }, judge);
+    await fileEmail(db, { ...rejection, id: 'short', text: 'We would like to invite you to an interview.' }, judge);
+
+    const replies = await pendingEmails(db);
+    expect(replies.find((reply) => reply.id === 'long')!.excerpt).toHaveLength(600);
+    expect(replies.find((reply) => reply.id === 'long')!.partial).toBe(true);
+    expect(replies.find((reply) => reply.id === 'short')!.partial).toBe(false);
+  });
+
   it('waits for the user before changing a status', async () => {
     const id = await add('Acme GmbH');
     expect(await fileEmail(db, rejection)).toBe('needs_review');
@@ -955,22 +969,6 @@ describe('judging emails with a model', () => {
     });
   });
 
-  it('asks again later about a past application the model sorting alone couldn’t read', async () => {
-    await aiOnly();
-    const at = new Date('2026-12-01');
-    await db.insert(schema.gmailMessages).values(['a', 'b'].map((id) => ({
-      id, from: 'jobs@initech.de', subject: 'Your application', text: 'Thank you for applying.', receivedAt: at, fetchedAt: at,
-    })));
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await discoverCached(db, model(new Error('offline')), 40, new Date('2026-12-02')))
-      .toEqual({ checked: 0, found: 0, left: 2, stalled: true });
-    // One failure ends the run.
-    expect(asked).toHaveLength(1);
-    log.mockRestore();
-    expect(await discoverCached(db, model({ kind: 'received' }), 40, new Date('2026-12-02')))
-      .toEqual({ checked: 2, found: 2, left: 0 });
-  });
-
   it('keeps word matching on when the model chosen to sort alone has lost its key', async () => {
     await aiOnly();
     await add('Acme');
@@ -1123,7 +1121,7 @@ describe('syncing Gmail', () => {
   function fakeGmail(ids: string[]) {
     const queries: string[] = [];
     const downloads: string[] = [];
-    const texts: Record<string, { text: string; subject?: string }> = {};
+    const texts: Record<string, { text: string; subject?: string; from?: string }> = {};
     const received: Record<string, Date> = {};
     let failOn = '';
     let historyGone = false;
@@ -1137,7 +1135,7 @@ describe('syncing Gmail', () => {
       async get(id) {
         if (id === failOn) throw new GmailProblem('slow down', 15 * 60_000);
         downloads.push(id);
-        return message(id, undefined, texts[id]?.text, texts[id]?.subject, received[id]);
+        return message(id, texts[id]?.from, texts[id]?.text, texts[id]?.subject, received[id]);
       },
       async historyId() {
         return String(added.length);
@@ -1153,8 +1151,8 @@ describe('syncing Gmail', () => {
       downloads,
       failOn: (id: string) => (failOn = id),
       forgetHistory: () => (historyGone = true),
-      arrive: (id: string, text = rejection.text, labelIds = ['INBOX'], subject?: string) => {
-        texts[id] = { text, subject };
+      arrive: (id: string, text = rejection.text, labelIds = ['INBOX'], subject?: string, from?: string) => {
+        texts[id] = { text, subject, from };
         // Each new message arrives a moment after the one before, as mail does.
         received[id] = new Date(start.getTime() + ++arrived);
         added.push({ id, labelIds });
@@ -1171,72 +1169,84 @@ describe('syncing Gmail', () => {
     await add('Acme');
     await db.update(schema.appSettings).set({ wordRules: { ...emptyWordRules(), ignoreSenders: ['acme.de'] } });
     const judge = vi.fn<Judge>();
-    await syncGmail(db, fakeGmail(['a']).client, { now: start, judge, ...quick });
+    await syncGmail(db, () => fakeGmail(['a']).client, { now: start, judge, ...quick });
     expect(judge).not.toHaveBeenCalled();
     expect(await db.$count(schema.emails)).toBe(0);
   });
 
-  it('leaves mail unjudged when the model sorting alone can’t be reached', async () => {
-    await saveAccount(db, 'me@gmail.com', 'token');
-    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled: false });
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await syncGmail(db, fakeGmail(['a']).client, {
-      now: start, judge: () => Promise.reject(new Error('offline')), ...quick,
-    });
-    log.mockRestore();
-    expect(await db.select().from(schema.gmailMessages)).toMatchObject([{ judgedAt: null, text: rejection.text }]);
+  it.each([true, false])('asks the model only about mail naming a listed company, word matching on: %s', async (wordMatchingEnabled) => {
+    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled });
+    await add('Acme');
+    await deleteJob(db, await add('Globex'));
+    const judge = vi.fn<Judge>(async () => ({ kind: 'interview', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' }));
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start, judge });
+    const arrive = (id: string, text: string, from: string, subject = 'Your application') =>
+      gmail.arrive(id, text, ['INBOX'], subject, from);
+    arrive('receipt', 'Thank you for applying to Initech!', 'jobs@initech.example');
+    // Job words but no phrase: the kind of mail only a model could make something of.
+    arrive('no-phrase', 'We will be in touch about your application.', 'jobs@hooli.example');
+    arrive('deleted-job', 'Thank you for applying to Globex!', 'jobs@globex.example');
+    arrive('lookalike', 'Thank you for applying to Acmeworks!', 'jobs@acmeworks.example');
+    arrive('listed', rejection.text, rejection.from, rejection.subject);
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1), judge });
+
+    expect(judge.mock.calls.map(([email]) => email.from)).toEqual([rejection.from]);
+    expect((await foundApplications(db)).map((found) => found.company).sort()).toEqual(['Acmeworks', 'Globex', 'Initech']);
+    // Nothing waits for a model to come back: discovery never needs one.
+    expect(await db.$count(schema.gmailMessages, sql`${schema.gmailMessages.judgedAt} is null`)).toBe(0);
   });
 
   it('downloads each email once', async () => {
     await add('Acme');
     const gmail = fakeGmail(['m1']);
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 1 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(5) })).toMatchObject({ listed: 0, downloaded: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 1 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(5) })).toMatchObject({ listed: 0, downloaded: 0 });
     expect(gmail.downloads).toEqual(['m1']);
   });
 
   it('downloads a few per run, so a backlog clears gradually', async () => {
     const ids = Array.from({ length: DOWNLOADS_PER_RUN + 5 }, (_, i) => `m${i}`);
     const gmail = fakeGmail(ids);
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: DOWNLOADS_PER_RUN, waiting: 5 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(5) })).toMatchObject({ downloaded: 5, waiting: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: DOWNLOADS_PER_RUN, waiting: 5 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(5) })).toMatchObject({ downloaded: 5, waiting: 0 });
   });
 
   it('reads new mail from the history, without searching again', async () => {
     await add('Acme');
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('m2');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 1, filed: 1 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(2) })).toMatchObject({ listed: 0, downloaded: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 1, filed: 1 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(2) })).toMatchObject({ listed: 0, downloaded: 0 });
     expect(gmail.queries).toHaveLength(1);
   });
 
   it('reads new mail before older mail still waiting', async () => {
     const ids = Array.from({ length: DOWNLOADS_PER_RUN + 5 }, (_, i) => `old${i}`);
     const gmail = fakeGmail(ids);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('new');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     expect(gmail.downloads[DOWNLOADS_PER_RUN]).toBe('new');
   });
 
   it('skips sent, promotional and spam mail without downloading it', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('sent', rejection.text, ['SENT']);
     gmail.arrive('ad', rejection.text, ['INBOX', 'CATEGORY_PROMOTIONS']);
     gmail.arrive('spam', rejection.text, ['SPAM']);
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 0 });
     expect(gmail.downloads).toEqual([]);
   });
 
   it('keeps only the id of mail that is not about a job', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('pizza', 'Your order is on its way.', ['INBOX'], 'Pizza Roma');
     gmail.arrive('job', 'Thank you for your application.');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     const kept = Object.fromEntries((await db.select().from(schema.gmailMessages)).map((m) => [m.id, m]));
     expect(kept.pizza).toMatchObject({ from: '', subject: '', text: '' });
     expect(kept.pizza.fetchedAt).not.toBeNull();
@@ -1245,9 +1255,9 @@ describe('syncing Gmail', () => {
 
   it('searches from the last run when Gmail no longer has the history', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.forgetHistory();
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(10 * 24 * 60) })).toMatchObject({ state: 'done' });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(10 * 24 * 60) })).toMatchObject({ state: 'done' });
     const after = (query: string) => Number(/after:(\d+)/.exec(query)![1]) * 1000;
     expect(after(gmail.queries[0])).toBe(start.getTime() - 365 * 86_400_000);
     expect(after(gmail.queries[1])).toBe(start.getTime() - 60 * 60_000);
@@ -1256,14 +1266,14 @@ describe('syncing Gmail', () => {
   it('moves on when an email was deleted before it was read', async () => {
     const gmail = fakeGmail(['gone', 'm1']);
     gmail.client.get = async (id) => (id === 'gone' ? null : message(id));
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ state: 'done', waiting: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'done', waiting: 0 });
   });
 
   it('finds an email again when its company is added later, without asking Gmail', async () => {
     const gmail = fakeGmail(['m1']);
     // About an application, but with no phrase that says what happened.
     gmail.client.get = async (id) => message(id, 'Jobs <jobs@acme.de>', 'Zu Ihrer Bewerbung melden wir uns bald.', 'Hallo');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 0 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ downloaded: 1, filed: 0 });
     await add('Acme');
     expect(await rematchCached(db, later(60))).toBe(1);
     expect(await pendingEmails(db)).toHaveLength(1);
@@ -1271,10 +1281,10 @@ describe('syncing Gmail', () => {
 
   it('finds applications to companies not on the board, and adds them at their latest stage', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('thanks', 'Thank you for applying to Initech! We will review your application.', ['INBOX'], 'Thank you for applying to Initech!');
     gmail.arrive('no', 'Leider haben wir uns für andere Kandidaten entschieden.', ['INBOX'], 'Initech | Ihre Bewerbung');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     const [found] = await foundApplications(db);
     expect(found).toMatchObject({ company: 'Initech', status: 'rejected', ids: ['thanks', 'no'] });
     expect(await pendingEmails(db)).toEqual([]);
@@ -1288,9 +1298,9 @@ describe('syncing Gmail', () => {
 
   it('turns a found application into a reply to check when its company is added', async () => {
     const gmail = fakeGmail([]);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('thanks', 'Thank you for applying to Initech!', ['INBOX'], 'Thank you for applying to Initech!');
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     await add('Initech');
     expect(await rematchCached(db, later(2))).toBe(1);
     expect(await foundApplications(db)).toEqual([]);
@@ -1328,30 +1338,29 @@ describe('syncing Gmail', () => {
   it('searches back a year once, for an account connected before', async () => {
     const gmail = fakeGmail([]);
     await db.update(schema.gmailAccount).set({ listedUntil: start, historyId: '0' });
-    await syncGmail(db, gmail.client, { ...quick, now: later(1) });
-    await syncGmail(db, gmail.client, { ...quick, now: later(2) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(2) });
     expect(gmail.queries).toHaveLength(1);
     expect(gmail.queries[0]).toMatch(/after:\d+ before:\d+$/);
   });
 
-  it('checks emails downloaded earlier for applications, asking the model once each', async () => {
-    const asked: string[] = [];
-    const judge: Judge = async (email) => {
-      asked.push(email.subject);
-      return { kind: 'received', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' };
-    };
-    await db.insert(schema.gmailMessages).values({
-      id: 'old',
-      from: 'Careers <jobs@initech.example>',
-      subject: 'Your application',
-      text: 'We received your application.',
-      receivedAt: later(-60),
-      fetchedAt: later(-60),
-    });
-    expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 1, found: 1, left: 0 });
+  it.each([true, false])('checks earlier downloads with the owner’s word rules, never the model, word matching on: %s', async (wordMatchingEnabled) => {
+    const rules = emptyWordRules();
+    rules.watch.received = ['your profile reached us'];
+    await db.update(schema.appSettings).set({ judge: 'jev', wordMatchingEnabled, wordRules: rules });
+    const judge = vi.fn<Judge>();
+    const cached = { subject: 'Hello', receivedAt: later(-60), fetchedAt: later(-60) };
+    await db.insert(schema.gmailMessages).values([
+      { ...cached, id: 'built-in', from: 'Careers <jobs@initech.example>', text: 'We received your application.' },
+      { ...cached, id: 'own-phrase', from: 'Careers <jobs@hooli.example>', text: 'Your profile reached us.' },
+    ]);
+    expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 2, found: 2, left: 0 });
     expect(await discoverCached(db, judge, 40, start)).toEqual({ checked: 0, found: 0, left: 0 });
-    expect(asked).toHaveLength(1);
-    expect((await foundApplications(db))[0]).toMatchObject({ company: 'Initech' });
+    expect(judge).not.toHaveBeenCalled();
+    expect(await db.select().from(schema.emails).orderBy(schema.emails.id)).toMatchObject([
+      { id: 'built-in', state: 'found', company: 'Initech', kind: 'received', wordsKind: 'received', judgedBy: '' },
+      { id: 'own-phrase', state: 'found', company: 'Hooli', kind: 'received', phrase: 'your profile reached us', judgedBy: '' },
+    ]);
   });
 
   it('migrates indexes for Gmail discovery order and expiry', async () => {
@@ -1524,18 +1533,319 @@ describe('syncing Gmail', () => {
   it('waits when Gmail asks to slow down, and keeps the queue', async () => {
     const gmail = fakeGmail(['m1', 'm2', 'm3']);
     gmail.failOn('m2');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: start })).toMatchObject({ state: 'problem', downloaded: 1, waiting: 2 });
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(5) })).toMatchObject({ state: 'paused' });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'problem', downloaded: 1, waiting: 2 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(5) })).toMatchObject({ state: 'paused' });
     gmail.failOn('');
-    expect(await syncGmail(db, gmail.client, { ...quick, now: later(16) })).toMatchObject({ state: 'done', downloaded: 2 });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(16) })).toMatchObject({ state: 'done', downloaded: 2 });
     expect(gmail.downloads).toEqual(['m1', 'm2', 'm3']);
   });
 
   it('forgets cached emails after a year', async () => {
     const gmail = fakeGmail(['m1']);
-    await syncGmail(db, gmail.client, { ...quick, now: start });
-    await syncGmail(db, fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) });
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    await syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) });
     expect(await db.select().from(schema.gmailMessages)).toEqual([]);
+  });
+
+  /** One email of each kind the retention rules tell apart, all received at `receivedAt`. */
+  async function keptMail(jobId: string, receivedAt = start, prefix = '') {
+    const base = { from: 'HR <jobs@acme.de>', excerpt: '', receivedAt, kind: 'interview' as const, phrase: '', company: 'Acme' };
+    await db.insert(schema.emails).values([
+      { ...base, id: `${prefix}pending`, subject: 'Invite', state: 'pending', jobId },
+      { ...base, id: `${prefix}found`, subject: 'Thanks', state: 'found' },
+      { ...base, id: `${prefix}ignored`, subject: 'News', state: 'ignored', jobId },
+      { ...base, id: `${prefix}filed`, subject: 'Receipt', state: 'accepted', jobId },
+    ]);
+    await db.insert(schema.gmailMessages).values({ id: `${prefix}cached`, receivedAt, fetchedAt: receivedAt });
+  }
+  const emailIds = async () => (await db.select({ id: schema.emails.id }).from(schema.emails)).map((email) => email.id).sort();
+  const cachedIds = async () => (await db.select({ id: schema.gmailMessages.id }).from(schema.gmailMessages)).map((message) => message.id).sort();
+  /** Every delete from `emails` fails from here on, until the next test rebuilds the schema. */
+  async function refuseEmailDeletes() {
+    await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    await db.execute(sql`create trigger refuse before delete on emails for each statement execute function refuse()`);
+  }
+
+  it('deletes every email not filed under a job on disconnect, and counts none of them', async () => {
+    const jobId = await add('Acme');
+    await keptMail(jobId);
+
+    await forgetAccount(db);
+
+    expect(await emailIds()).toEqual(['filed']);
+    expect((await getJob(db, jobId))!.emails.map((email) => email.id)).toEqual(['filed']);
+    expect(await cachedIds()).toEqual([]);
+    expect(await pendingEmailCount(db)).toBe(0);
+    expect(await pendingEmails(db)).toEqual([]);
+    expect(await foundApplications(db)).toEqual([]);
+  });
+
+  it('disconnects nothing when deleting the emails fails', async () => {
+    await keptMail(await add('Acme'));
+    await refuseEmailDeletes();
+
+    await expect(forgetAccount(db)).rejects.toThrow();
+
+    expect(await db.$count(schema.gmailAccount)).toBe(1);
+    expect(await cachedIds()).toEqual(['cached']);
+    expect(await emailIds()).toEqual(['filed', 'found', 'ignored', 'pending']);
+  });
+
+  it('deletes the old mailbox’s unfiled emails when another one is connected', async () => {
+    await keptMail(await add('Acme'));
+    await saveAccount(db, 'other@example.com', 'token');
+    expect(await emailIds()).toEqual(['filed']);
+  });
+
+  it('keeps a filed email through deleting its job, disconnecting, a year passing and undoing the delete', async () => {
+    const jobId = await add('Acme');
+    await keptMail(jobId);
+
+    await deleteJob(db, jobId);
+    await forgetAccount(db);
+    await syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(400 * 24 * 60) });
+    await restoreJobs(db, [jobId]);
+
+    expect((await getJob(db, jobId))!.emails.map((email) => email.id)).toEqual(['filed']);
+  });
+
+  const DAYS_365 = 365 * 86_400_000;
+
+  it('deletes unfiled emails once they are more than 365 days old', async () => {
+    const now = dayMoment('2026-12-11');
+    const jobId = await add('Acme');
+    const cutoff = now.getTime() - DAYS_365;
+    await keptMail(jobId, new Date(cutoff - 1), 'over-');
+    await keptMail(jobId, new Date(cutoff), 'at-');
+    await keptMail(jobId, new Date(cutoff + 1), 'under-');
+
+    await syncGmail(db, () => fakeGmail([]).client, { ...quick, now });
+
+    expect(await emailIds()).toEqual([
+      'at-filed', 'at-found', 'at-ignored', 'at-pending',
+      'over-filed',
+      'under-filed', 'under-found', 'under-ignored', 'under-pending',
+    ]);
+    expect(await cachedIds()).toEqual(['at-cached', 'under-cached']);
+    expect(await pendingEmailCount(db)).toBe(2);
+    expect((await pendingEmails(db)).map((email) => email.id).sort()).toEqual(['at-pending', 'under-pending']);
+  });
+
+  it('deletes old unfiled emails with no mailbox connected', async () => {
+    await forgetAccount(db);
+    await keptMail(await add('Acme'));
+
+    expect(await syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) }))
+      .toMatchObject({ state: 'not_connected' });
+
+    expect(await emailIds()).toEqual(['filed']);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('keeps the downloaded mail too when pruning the emails fails', async () => {
+    await keptMail(await add('Acme'));
+    await refuseEmailDeletes();
+
+    await expect(syncGmail(db, () => fakeGmail([]).client, { ...quick, now: later(366 * 24 * 60) })).rejects.toThrow();
+
+    expect(await cachedIds()).toEqual(['cached']);
+    expect(await emailIds()).toEqual(['filed', 'found', 'ignored', 'pending']);
+  });
+
+  it('stores nothing from an email that was being judged when Gmail was disconnected', async () => {
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    await syncGmail(db, () => fakeGmail(['m1']).client, { ...quick, now: start, judge });
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('stores nothing from a rematch that was judging when Gmail was disconnected', async () => {
+    await db.insert(schema.gmailMessages).values({ ...rejection, receivedAt: start, fetchedAt: start });
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    expect(await rematchCached(db, start, judge)).toBe(0);
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
+  });
+
+  /** A receipt that a job marked applied already covers, so filing it needs no confirmation. */
+  const receipt = 'vielen Dank für Ihre Bewerbung. Wir haben Ihre Unterlagen erhalten.';
+  const changes = {
+    disconnected: async () => { await forgetAccount(db); },
+    switched: async () => { await saveAccount(db, 'other@example.com', 'other-token'); },
+  };
+  const spy = () => {
+    const judge = vi.fn<Judge>(byWords);
+    return { judge, options: { ...quick, now: start, judge } };
+  };
+  /** A connection no run has written on. */
+  const untouched = { listedUntil: null, searchedFrom: null, historyId: null, lastRunAt: null, pausedUntil: null, problem: '' };
+  async function expectNothingStored(change: keyof typeof changes) {
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+    const accounts = await db.select().from(schema.gmailAccount);
+    expect(accounts).toEqual(change === 'switched' ? [expect.objectContaining(untouched)] : []);
+  }
+
+  it('files the receipt the cases below interrupt', async () => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('m1', receipt);
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
+    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ id: 'm1', state: 'accepted' })]);
+  });
+
+  it.each(['disconnected', 'switched'] as const)('stops at the search when Gmail is %s during it', async (change) => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    gmail.arrive('m1', receipt);
+    let searches = 0;
+    gmail.client.list = async () => {
+      searches++;
+      await changes[change]();
+      // One more page, so a run that doesn't stop asks again.
+      return { ids: ['m1'], nextPageToken: searches === 1 ? 'more' : undefined };
+    };
+    const { judge, options } = spy();
+
+    expect(await syncGmail(db, () => gmail.client, options)).toMatchObject({ state: 'superseded', listed: 0 });
+
+    expect(searches).toBe(1);
+    expect(gmail.downloads).toEqual([]);
+    expect(judge).not.toHaveBeenCalled();
+    await expectNothingStored(change);
+  });
+
+  it.each(['disconnected', 'switched'] as const)('stops at the history when Gmail is %s during it', async (change) => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    let pages = 0;
+    gmail.client.history = async () => {
+      pages++;
+      await changes[change]();
+      return { added: [{ id: 'm1', labelIds: ['INBOX'] }], historyId: '1', nextPageToken: pages === 1 ? 'more' : undefined };
+    };
+    const { judge, options } = spy();
+
+    expect(await syncGmail(db, () => gmail.client, options)).toMatchObject({ state: 'superseded' });
+
+    expect(pages).toBe(1);
+    expect(gmail.downloads).toEqual([]);
+    expect(judge).not.toHaveBeenCalled();
+    await expectNothingStored(change);
+  });
+
+  it.each(['disconnected', 'switched'] as const)('never judges a message when Gmail is %s while it downloads', async (change) => {
+    await add('Acme');
+    const gmail = fakeGmail(['m1']);
+    const get = gmail.client.get;
+    gmail.client.get = async (id) => {
+      await changes[change]();
+      return get(id);
+    };
+    const { judge, options } = spy();
+
+    expect(await syncGmail(db, () => gmail.client, options)).toMatchObject({ state: 'superseded' });
+
+    expect(judge).not.toHaveBeenCalled();
+    await expectNothingStored(change);
+  });
+
+  it('downloads no further message once disconnected between two', async () => {
+    const gmail = fakeGmail(['m1', 'm2']);
+
+    const result = await syncGmail(db, () => gmail.client, { now: start, pause: changes.disconnected });
+
+    expect(result).toMatchObject({ state: 'superseded', downloaded: 1 });
+    expect(gmail.downloads).toEqual(['m1']);
+  });
+
+  it('keeps an old run’s email out of a mailbox connected again while it was judged', async () => {
+    await add('Acme');
+    const judge: Judge = async (email) => {
+      await forgetAccount(db);
+      await saveAccount(db, 'me@example.com', 'refresh-token');
+      // The new connection has listed the same message again.
+      await db.insert(schema.gmailMessages).values({ id: 'm1' });
+      return byWords(email);
+    };
+
+    expect(await syncGmail(db, () => fakeGmail(['m1']).client, { ...quick, now: start, judge })).toMatchObject({ state: 'superseded' });
+
+    expect(await emailIds()).toEqual([]);
+    expect(await db.select().from(schema.gmailAccount)).toEqual([expect.objectContaining(untouched)]);
+  });
+
+  it('does not put an old mailbox’s failure on the new one', async () => {
+    const gmail = fakeGmail(['m1']);
+    gmail.client.get = async () => {
+      await changes.switched();
+      throw new GmailProblem('Google disconnected Gmail.', 15 * 60_000);
+    };
+
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'superseded' });
+
+    await expectNothingStored('switched');
+  });
+
+  it('makes its Gmail client for the connection it runs on', async () => {
+    await changes.switched();
+    const connected: string[] = [];
+    await syncGmail(db, (account) => {
+      connected.push(`${account.email} ${unseal(account.refreshToken)}`);
+      return fakeGmail([]).client;
+    }, { ...quick, now: start });
+    expect(connected).toEqual(['other@example.com other-token']);
+  });
+
+  it('records an inbox watch only on the connection that asked for it', async () => {
+    const [old] = await db.select().from(schema.gmailAccount);
+    await changes.switched();
+    await saveWatch(db, old, later(1));
+    expect(await db.select().from(schema.gmailAccount)).toEqual([expect.objectContaining({ watchExpiresAt: null })]);
+
+    const [current] = await db.select().from(schema.gmailAccount);
+    await saveWatch(db, current, later(2));
+    expect(await db.select().from(schema.gmailAccount)).toEqual([expect.objectContaining({ watchExpiresAt: later(2) })]);
+  });
+
+  it.each([
+    ['a rematch', (judge: Judge) => rematchCached(db, start, judge)],
+    ['discovery', (judge: Judge) => discoverCached(db, judge, 40, start)],
+  ])('hands the judge no more mail once %s is disconnected', async (_, run) => {
+    for (const id of ['m1', 'm2']) {
+      await db.insert(schema.gmailMessages).values({ ...rejection, id, receivedAt: start, fetchedAt: start });
+    }
+    await add('Acme');
+    let asked = 0;
+    const judge: Judge = async (email) => {
+      asked++;
+      await forgetAccount(db);
+      return byWords(email);
+    };
+
+    await run(judge);
+
+    expect(asked).toBe(1);
+    expect(await emailIds()).toEqual([]);
   });
 
   it('stores the refresh token encrypted', async () => {

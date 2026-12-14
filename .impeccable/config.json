@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "geist",
+        "createdAt": "2026-12-14T16:25:11.160Z",
+        "reason": "DESIGN.md declares Geist Variable; the OG route registers a static Geist instance under the name Geist because Satori cannot read variable woff2"
+      }
+    ]
+  }
+}
