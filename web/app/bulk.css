@@ -25,7 +25,7 @@ body:has(.bulk-bar) .toast-area { bottom: 88px; }
 .card[data-selected] { border-color: var(--accent); background: var(--bg-hover); }
 
 /* Reply and found cards always show theirs: picking is how a pile of them gets cleared. */
-.reply .lead { display: flex; align-items: center; gap: 6px; margin-left: -6px; }
+.reply .lead { display: flex; align-items: center; gap: 6px; margin-left: -6px; min-width: 0; max-width: 100%; }
 .reply[data-selected] { border-color: var(--accent); }
 
 @media (pointer: coarse) {
