@@ -172,16 +172,13 @@ export function describeFilters(view: ListView): string {
   return parts.join(', ');
 }
 
-/** A stored posting is only offered as a link when it opens an http(s) page. */
+/** A stored posting is only offered as a link when it opens an http(s) page with a host. */
 export function safePostingUrl(value: string | undefined): string | null {
   const text = value?.trim();
   if (!text) return null;
-  try {
-    const url = new URL(text);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
-  } catch {
-    return null;
-  }
+  const url = URL.parse(text);
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:') || !url.host) return null;
+  return url.href;
 }
 
 export interface ActivityItem {
