@@ -117,7 +117,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   keeps it and the latest pick wins, so picking Rose in one app turns the other Rose once sync has run. With sync off the
   extension keeps its own choice. Each browser also keeps a copy for pages that load without the server's answer, such as
   the sign-in page. It is in no export or backup: the jobs export, the extension backup and a restore never carry it. A colour picked before
-  this was one setting stays in that browser until it is picked again.
+  this was one setting stays in that browser until a colour is picked again in either app.
 - Connecting a browser: Settings → Connect a browser shows the server address and a one-time code (8 symbols,
   used once, valid 10 minutes, ended by 5 wrong tries). The extension, on its welcome page after install or in
   Settings, trades the address and code at `POST /api/pair` for a `sync` device token, and Settings
