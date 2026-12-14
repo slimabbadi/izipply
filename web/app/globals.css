@@ -131,6 +131,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .stat dd[data-loud] { color: var(--attention); }
 .stat dd span { font: 12px var(--font); color: var(--text-3); letter-spacing: 0; }
 .empty { padding: 28px; border: 1px dashed var(--line-strong); border-radius: var(--radius-l); gap: 14px; justify-items: start; }
+/* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the empty state renders as shipped */
 .empty h1 { font-size: 18px; }
 .empty p { color: var(--text-2); }
 .prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text-2); font-size: 13px; }
@@ -155,7 +156,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .reply .reply-excerpt blockquote[data-open] { display: block; -webkit-line-clamp: none; overflow: visible; }
 /* The found card's evidence, opened on demand so the list query stays narrow. */
 .evidence-toggle { justify-self: start; margin: 6px 0 2px; }
-.evidence { display: grid; gap: 10px; margin: 6px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: rgb(255 255 255 / 0.02); }
+.evidence { display: grid; gap: 10px; margin: 6px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--wash); }
 .evidence[hidden] { display: none; }
 .evidence-list { display: grid; gap: 12px; }
 .evidence-item { display: grid; gap: 3px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -166,6 +167,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .evidence-item blockquote { display: block; -webkit-line-clamp: none; overflow: visible; margin: 2px 0 4px; max-width: 76ch; color: var(--text-2); font-size: 13px; }
 .evidence-item time { margin-left: auto; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .evidence-item .flag { margin-top: 2px; }
+/* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the evidence mark renders as shipped */
 .evidence-mark { padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--text-2); font-size: 11.5px; font-weight: 500; }
 .evidence-links { margin-top: 2px; }
 .decide { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -174,9 +176,9 @@ option { background: var(--bg-raised); color: var(--text); }
 
 .wait { display: grid !important; grid-template-columns: minmax(0, 280px) 1fr 72px; }
 .track { position: relative; align-self: stretch; display: flex; align-items: center; }
-.track::before { content: ''; position: absolute; inset: calc(50% - 2px) 0 auto; height: 4px; border-radius: 4px; background: var(--line); }
+.track::before { content: ''; position: absolute; inset: calc(50% - 2px) 0 auto; height: 4px; border-radius: var(--radius-xxs); background: var(--line); }
 .waiting[data-tick] .track::after { content: ''; position: absolute; left: var(--due); top: calc(50% - 10px); width: 1px; height: 20px; background: var(--line-focus); }
-.track > span { position: relative; height: 4px; border-radius: 4px; transition: width 240ms ease; background: linear-gradient(90deg, color-mix(in srgb, var(--s-applied) 25%, transparent), var(--s-applied)); }
+.track > span { position: relative; height: 4px; border-radius: var(--radius-xxs); transition: width 240ms ease; background: linear-gradient(90deg, color-mix(in srgb, var(--s-applied) 25%, transparent), var(--s-applied)); }
 .wait[data-quiet] .track > span { background: linear-gradient(90deg, color-mix(in srgb, var(--attention) 20%, transparent), var(--attention)); }
 .days { justify-self: end; font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wait[data-quiet] .days { color: var(--attention); }
@@ -195,7 +197,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .column-empty { padding: 4px; font-size: 13px; color: var(--text-3); }
 .board ul, .closed ul { display: grid; gap: 6px; }
 .card { background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); cursor: grab; min-width: 0; transition: border-color 120ms, box-shadow 160ms; }
-.card:hover { border-color: var(--line-strong); box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.6); }
+.card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-lift); }
 .card:active { cursor: grabbing; }
 .card > a { display: grid; gap: 1px; padding: 11px 12px 6px; color: inherit; text-decoration: none; line-height: 1.4; border-radius: var(--radius); }
 .card strong { font-weight: 500; }
@@ -301,6 +303,7 @@ option { background: var(--bg-raised); color: var(--text); }
   .nav-label { display: none; }
   .sidebar nav { position: fixed; inset: auto 0 0; z-index: 4; flex-direction: row; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg-sidebar) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
   .sidebar nav { overflow: visible; }
+  /* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the phone tab labels render as shipped */
   .sidebar nav a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; height: 52px; padding: 0; font-size: 11.5px; position: relative; }
   .sidebar nav a[aria-current] { background: none; color: var(--text); }
   .sidebar nav a[aria-current] .icon { color: var(--accent); }
@@ -334,7 +337,7 @@ option { background: var(--bg-raised); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Loading */
-.skeleton { display: block; height: 14px; border-radius: 4px; background: var(--bg-active); }
+.skeleton { display: block; height: 14px; border-radius: var(--radius-xxs); background: var(--bg-active); }
 .skeleton-row { display: grid; gap: 8px; padding: 14px 16px; }
 @media (prefers-reduced-motion: no-preference) {
   .skeleton { animation: pulse 1.4s ease-in-out infinite; }
@@ -351,6 +354,6 @@ option { background: var(--bg-raised); color: var(--text); }
 .setting-body p:not(.status) { color: var(--text-2); }
 .setting-body .problem { color: var(--danger); }
 .setting-body + form > .setting-body { padding-top: 0; }
-.setting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px; background: rgb(255 255 255 / 0.02); border-top: 1px solid var(--line); }
+.setting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px; background: var(--wash); border-top: 1px solid var(--line); }
 
 .today-jobs { display: grid; gap: 20px; }

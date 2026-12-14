@@ -1,0 +1,150 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { pullAllChanges } from './fixtures';
+import { seedJob } from './seed';
+
+// Visual regression for the screens that carry the design system: Today, the board, a job page, Settings and the
+// landing hero. A change that moves a pixel fails here, so a deliberate redesign regenerates the baselines
+// (`pnpm e2e:visual:update`) and the diff shows up in review next to the code.
+//
+// Shard-safe: the file name sorts first, so in whichever shard it lands it runs before any spec that leaves jobs
+// behind, and the database then holds only the global seed job. beforeAll fails loudly if that is not true.
+// Baselines are rendered on Linux Chromium in the Playwright image, like CI (see scripts/visual-baselines.sh).
+
+const server = () => process.env.E2E_SERVER!;
+const token = () => process.env.E2E_TOKEN!;
+const DAY = 86_400_000;
+
+test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC' });
+test.setTimeout(120_000);
+
+interface Seed {
+  id: string;
+  company: string;
+  title: string;
+  status: 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected';
+  location: string;
+  /** Whole days before now the application was sent; the page shows how long it has waited. Never under 7, so what
+   *  "this week" counts does not depend on the weekday the test runs; 15 is past the 14 days that count as quiet. */
+  sentDaysAgo?: number;
+  notes?: string;
+}
+
+/** Seeds without ids: beforeAll gives each run its own, because a deleted id stays a tombstone and would swallow a retry's upsert. */
+const seeds: Omit<Seed, 'id'>[] = [
+  { company: 'Fieldwork Labs', title: 'Staff Engineer, Platform', status: 'saved', location: 'Berlin' },
+  { company: 'Harbor Analytics', title: 'Senior Frontend Engineer', status: 'applied', location: 'Remote', sentDaysAgo: 8 },
+  { company: 'Northwind Systems', title: 'Full-stack Developer', status: 'applied', location: 'Hamburg', sentDaysAgo: 15, notes: 'Referred by a former colleague.' },
+  { company: 'Kestrel Health', title: 'Product Engineer', status: 'interviewing', location: 'Remote', sentDaysAgo: 9 },
+  { company: 'Lumen Freight', title: 'Engineering Lead', status: 'offer', location: 'Munich', sentDaysAgo: 21 },
+  { company: 'Orbit Retail', title: 'Backend Engineer', status: 'rejected', location: 'Remote', sentDaysAgo: 16 },
+];
+/** The job page the screenshot is taken of. */
+const detailIndex = 3;
+let jobs: Seed[] = [];
+
+async function push(mutation: unknown) {
+  const response = await fetch(`${server()}/api/sync`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify(mutation),
+  });
+  expect(response.ok, `sync push failed: ${response.status}`).toBe(true);
+}
+
+function upsert(job: Seed, now: number) {
+  const sent = job.sentDaysAgo === undefined ? undefined : now - job.sentDaysAgo * DAY;
+  const created = sent ?? now - 2 * DAY;
+  const history = job.status === 'saved' ? [{ status: 'saved', at: created }]
+    : [{ status: 'applied', at: sent! }, ...(job.status === 'applied' ? [] : [{ status: job.status, at: sent! + 4 * DAY }])];
+  return {
+    kind: 'upsert',
+    job: {
+      id: job.id, company: job.company, title: job.title, location: job.location, source: 'Company site', status: job.status,
+      appliedAt: sent, createdAt: created, updatedAt: now, notes: job.notes ?? '',
+      url: `https://jobs.example.com/${job.id}`, urlKey: `jobs.example.com/${job.id}`, history,
+    },
+  };
+}
+
+test.beforeAll(async () => {
+  const now = Date.now();
+  jobs = seeds.map((seed, index) => ({ ...seed, id: `visual-${now.toString(36)}-${index}` }));
+  for (const job of jobs) await push(upsert(job, now));
+  // The only jobs on the server are the global seed and ours; anything else would end up in the screenshots.
+  const active = new Map<string, boolean>();
+  for (const change of await pullAllChanges(server(), token())) {
+    if (change.kind === 'upsert' && change.job) active.set(change.job.id, true);
+    else if (change.kind === 'delete' && change.id) active.set(change.id, false);
+  }
+  const foreign = [...active].filter(([id, live]) => live && id !== seedJob.id && !jobs.some((job) => job.id === id)).map(([id]) => id);
+  expect(foreign, 'Another spec left jobs behind. The visual specs must run first in their shard: keep the 00- prefix.').toEqual([]);
+});
+
+test.afterAll(async () => {
+  const updatedAt = Date.now() + 60_000;
+  for (const { id } of jobs) await push({ kind: 'delete', id, updatedAt });
+});
+
+/** The page is still while webfonts, images and the settled layout are in: nothing animates or loads after this. */
+async function settle(page: Page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    // Only the images on screen: a lazy one below the fold never loads, so waiting for it would never end.
+    const onScreen = [...document.images].filter((image) => {
+      const { top, bottom } = image.getBoundingClientRect();
+      return bottom > 0 && top < innerHeight;
+    });
+    await Promise.all(onScreen.map((image) => image.decode().catch(() => undefined)));
+  });
+  expect(await page.evaluate(() => document.fonts.check('14px "Geist Variable"')), 'Geist did not load').toBe(true);
+}
+
+/** Dates and times depend on the day the test runs, so they are painted over; layout around them still counts. */
+const dates = (page: Page): Locator[] => [
+  page.locator('.page-meta'), page.locator('time'), page.locator('.when'), page.locator('.days'), page.locator('input[type="date"]'),
+];
+
+const shot = (page: Page, name: string, options: { mask?: Locator[]; fullPage?: boolean } = {}) =>
+  expect(page).toHaveScreenshot(`${name}.png`, { fullPage: options.fullPage, mask: options.mask, maskColor: '#ff00ff', stylePath: 'e2e/visual.css' });
+
+test('Today', async ({ page }) => {
+  await page.goto(`${server()}/`);
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await settle(page);
+  await shot(page, 'today', { mask: dates(page), fullPage: true });
+});
+
+test('the board', async ({ page }) => {
+  await page.goto(`${server()}/board`);
+  await expect(page.getByText('Harbor Analytics')).toBeVisible();
+  await settle(page);
+  await shot(page, 'board', { mask: dates(page), fullPage: true });
+});
+
+test('a job page', async ({ page }) => {
+  const detail = jobs[detailIndex]!;
+  await page.goto(`${server()}/jobs/${detail.id}`);
+  await expect(page.getByRole('heading', { name: detail.title })).toBeVisible();
+  await settle(page);
+  await shot(page, 'job', { mask: dates(page), fullPage: true });
+});
+
+test('Settings', async ({ page }) => {
+  await page.goto(`${server()}/settings`);
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await settle(page);
+  // Token dates, uptime, latency and database size change from run to run: the device row and the health card are painted over.
+  await shot(page, 'settings', {
+    mask: [...dates(page), page.locator('.device'), page.locator('section.setting', { hasText: 'System health' })],
+    fullPage: true,
+  });
+});
+
+test('the landing hero', async ({ page }) => {
+  await page.goto(`${server()}/en`);
+  await expect(page.locator('h1')).toBeVisible();
+  await settle(page);
+  // The first screen only: the page below it is long, and the hero is where the brand and the accent show.
+  await shot(page, 'landing-hero');
+});

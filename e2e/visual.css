@@ -1,0 +1,7 @@
+/* Applied while the visual specs take a screenshot. The dev server's own overlay (its compile and error badges) sits in
+   the corner of any page it is rebuilding, and is not part of the design. */
+nextjs-portal,
+[data-nextjs-dev-tools-button],
+[data-nextjs-toast] {
+  display: none !important;
+}

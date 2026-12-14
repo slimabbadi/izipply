@@ -4,6 +4,7 @@
 .list-search > .icon { position: absolute; left: 10px; color: var(--text-3); pointer-events: none; }
 .list-search input[type='search'] { padding-inline: 32px 38px; }
 .list-search input::-webkit-search-cancel-button { display: none; }
+/* stylelint-disable-next-line izipply/font-size-scale -- the clear-search glyph is sized to its 30px button; not a text size */
 .list-search button { position: absolute; right: 2px; min-width: 30px; height: 30px; font-size: 19px; }
 .list-toolbar .list-sort { width: auto; max-width: 100%; }
 .list-count { color: var(--text-2); font-size: 12.5px; }
@@ -24,6 +25,7 @@
 .list-chips .list-chip span { flex: none; }
 .list-empty { color: var(--text-2); font-size: 13px; }
 .list-empty .btn { color: var(--accent-text); }
+/* stylelint-disable-next-line izipply/radius-token -- a 2px match highlight inside text, smaller than any token */
 .list-match { background: var(--bg-active); color: inherit; border-radius: 2px; }
 @media (max-width: 500px) { .list-search { flex-basis: 100%; max-width: none; } }
 @media (pointer: coarse) {

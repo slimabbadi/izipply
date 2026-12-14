@@ -166,9 +166,11 @@
   align-items: center;
   justify-content: space-between;
   background: var(--attention-soft);
+  /* stylelint-disable-next-line izipply/no-raw-colour -- the extension notice amber (245 181 68) predates --attention; kept so it renders as shipped */
   border: 1px solid rgb(245 181 68 / 0.3);
   border-radius: var(--radius);
   padding: 10px 10px 10px 16px;
+  /* stylelint-disable-next-line izipply/no-raw-colour -- the extension notice amber (245 181 68) predates --attention; kept so it renders as shipped */
   color: #f3dcb0;
 }
 
@@ -254,7 +256,7 @@
   font-size: 13px;
   font-weight: 500;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xxs);
   background: none;
   height: 28px;
   padding: 0 12px;
@@ -299,6 +301,7 @@
   padding: 10px;
   min-height: 220px;
   min-width: 0;
+  /* stylelint-disable-next-line izipply/no-raw-colour -- 0.018 is not --wash (0.02); kept so the dashboard renders as shipped */
   background: rgb(255 255 255 / 0.018);
   border: 1px solid transparent;
   transition:
@@ -364,7 +367,7 @@
 
 .card:hover {
   border-color: var(--line-strong);
-  box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.6);
+  box-shadow: var(--shadow-lift);
 }
 
 .card:active {
@@ -562,7 +565,7 @@ body:has(.bulk-bar) .toast-area {
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.55);
+  background: var(--scrim);
   display: flex;
   justify-content: flex-end;
   z-index: 10;
@@ -952,7 +955,7 @@ kbd {
   font: 500 0.85em var(--mono);
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-xxs);
   padding: 0 5px;
   background: var(--bg-hover);
 }

@@ -10,7 +10,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
-  expect: { timeout: 15_000 },
+  expect: {
+    timeout: 15_000,
+    // Screenshots (e2e/00-visual.spec.ts): the baselines are Linux Chromium from the Playwright image, so a pixel that
+    // moved is a change, not noise. Anything looser hides a 1px border drift, which is what they are there to catch.
+    toHaveScreenshot: { animations: 'disabled', caret: 'hide', scale: 'css', threshold: 0.1, maxDiffPixels: 0 },
+  },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'e2e/output/report' }]] : 'list',
   use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
 });

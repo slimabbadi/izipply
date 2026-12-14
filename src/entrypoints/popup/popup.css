@@ -316,8 +316,10 @@ body {
   gap: 8px;
   padding: 8px 8px 8px 10px;
   background: var(--attention-soft);
+  /* stylelint-disable-next-line izipply/no-raw-colour -- the extension notice amber (245 181 68) predates --attention; kept so it renders as shipped */
   border: 1px solid rgb(245 181 68 / 0.3);
   border-radius: var(--radius);
+  /* stylelint-disable-next-line izipply/no-raw-colour -- the extension notice amber (245 181 68) predates --attention; kept so it renders as shipped */
   color: #f3dcb0;
   font-size: 12.5px;
   line-height: 1.45;
@@ -336,7 +338,9 @@ body {
 }
 
 .popup-goal .btn:hover {
+  /* stylelint-disable-next-line izipply/no-raw-colour -- a hover wash on the amber notice, white at 8%; no token for it */
   background: rgb(255 255 255 / 0.08);
+  /* stylelint-disable-next-line izipply/no-raw-colour -- white text on the amber notice hover; --text is #f9f9fa */
   color: #fff;
 }
 
@@ -354,7 +358,7 @@ body {
   font: 500 11px var(--mono);
   padding: 2px 5px;
   border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: 4px;
+  border-radius: var(--radius-xxs);
 }
 
 .popup-actions .pair {

@@ -7,40 +7,42 @@
   `lp-` classes are the page; `iz-` classes are kit components used in the product pictures.
 */
 .site {
-  --iz-bg: #0e0d12;
-  --iz-bg-sidebar: #0d0c0f;
-  --iz-surface: #141318;
-  --iz-surface-2: #1c1b20;
-  --iz-hover: #212329;
-  --iz-active: #26272e;
-  --iz-line: rgb(255 255 255 / 0.07);
-  --iz-line-strong: rgb(255 255 255 / 0.12);
-  --iz-line-hover: rgb(255 255 255 / 0.22);
-  --iz-text: #f9f9fa;
-  --iz-text-2: #99989c;
-  --iz-text-3: #8f8e94;
+  --iz-bg: var(--bg);
+  --iz-bg-sidebar: var(--bg-sidebar);
+  --iz-surface: var(--bg-raised);
+  --iz-surface-2: var(--bg-control);
+  --iz-hover: var(--bg-hover);
+  --iz-active: var(--bg-active);
+  --iz-line: var(--line);
+  --iz-line-strong: var(--line-strong);
+  --iz-line-hover: var(--line-focus);
+  --iz-text: var(--text);
+  --iz-text-2: var(--text-2);
+  --iz-text-3: var(--text-3);
   --iz-accent: var(--accent);
   --iz-accent-hover: var(--accent-fill-hover);
   --iz-accent-active: var(--accent-fill-active);
   --iz-on-accent: var(--on-accent);
   --iz-focus: var(--focus-ring);
-  --iz-attention: #f49d3a;
-  --iz-attention-text: #e19c4e;
-  --iz-danger: #f0625b;
-  --iz-danger-text: #f07a76;
+  --iz-attention: var(--attention);
+  --iz-danger: var(--danger);
   --iz-success: var(--success);
-  --iz-s-saved: #8f8e94;
-  --iz-s-saved-text: #a4a3a9;
-  --iz-s-filled: #a48bfa;
-  --iz-s-filled-text: #b3a0fb;
-  --iz-s-applied: #5a9df7;
-  --iz-s-applied-text: #6aa6f5;
-  --iz-s-interviewing: #4cc0d9;
-  --iz-s-interviewing-text: #5ac8df;
+  --iz-s-saved: var(--s-saved);
+  --iz-s-filled: var(--s-filled);
+  --iz-s-applied: var(--s-applied);
+  --iz-s-interviewing: var(--s-interviewing);
   --iz-s-offer: var(--s-offer);
   --iz-s-offer-text: color-mix(in srgb, var(--s-offer) 90%, var(--iz-text));
-  --iz-s-rejected: #f0625b;
+  --iz-s-rejected: var(--s-rejected);
+  /* stylelint-disable izipply/no-raw-colour -- the public pages' own lighter text tints of the status colours, set for 4.5:1 on the dark ground; the app has no equivalent */
+  --iz-attention-text: #e19c4e;
+  --iz-danger-text: #f07a76;
+  --iz-s-saved-text: #a4a3a9;
+  --iz-s-filled-text: #b3a0fb;
+  --iz-s-applied-text: #6aa6f5;
+  --iz-s-interviewing-text: #5ac8df;
   --iz-s-rejected-text: #f07a76;
+  /* stylelint-enable izipply/no-raw-colour */
   --iz-radius-xs: 5px;
   --iz-radius-s: 8px;
   --iz-radius: 14px;
@@ -72,17 +74,18 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 /* The app's globals.css makes every section a grid; here sections are plain blocks. */
 .site section { display: block; scroll-margin-top: 64px; }
 .site p { max-width: none; }
+/* stylelint-disable-next-line izipply/no-raw-colour -- white at 30%, not --iz-text (#f9f9fa); kept so link underlines render as shipped */
 .site a { color: var(--iz-text); text-decoration-color: rgb(255 255 255 / 0.3); text-underline-offset: 4px; }
 .site a:hover { text-decoration-color: currentColor; }
 .site :focus-visible { outline: 2px solid var(--iz-focus); outline-offset: 3px; border-radius: var(--iz-radius-s); }
-.site code { font: 500 0.92em/1 'Geist Mono Variable', ui-monospace, monospace; padding: 2px 5px; border-radius: 4px; background: var(--iz-surface-2); color: var(--iz-text); }
+.site code { font: 500 0.92em/1 'Geist Mono Variable', ui-monospace, monospace; padding: 2px 5px; border-radius: var(--radius-xxs); background: var(--iz-surface-2); color: var(--iz-text); }
 .lp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lp-wrap { width: 100%; max-width: calc(var(--lp-max) + 2 * var(--lp-pad)); margin-inline: auto; padding-inline: var(--lp-pad); }
 
 /* ---------- Header ---------- */
 .lp-skip { position: absolute; left: 12px; top: -60px; z-index: 10; padding: 10px 14px; border-radius: var(--iz-radius-s); background: var(--iz-accent); color: var(--iz-on-accent) !important; font-weight: 600; text-decoration: none; }
 .lp-skip:focus-visible { top: 10px; }
-.lp-header { position: sticky; top: 0; z-index: 5; background: rgb(14 13 18 / 0.82); backdrop-filter: blur(12px); border-bottom: 1px solid var(--iz-line); }
+.lp-header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--iz-bg) 82%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--iz-line); }
 .lp-header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
 .lp-brand { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .lp-wordmark { font-weight: 640; font-size: 19px; letter-spacing: -0.035em; color: var(--iz-text); }
@@ -132,8 +135,10 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 /* ---------- Product pictures ---------- */
 .lp-shot { margin: 0; min-width: 0; }
 .lp-shot-frame {
+  /* stylelint-disable-next-line izipply/radius-token -- the hero frame is larger than the 14px panel radius */
   position: relative; overflow: hidden; border-radius: 16px;
   background: var(--iz-bg-sidebar); border: 1px solid var(--iz-line-strong);
+  /* stylelint-disable-next-line izipply/no-raw-colour, izipply/shadow-token -- the hero frame's drop shadow, used once; there is no token for it */
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 30px 80px -30px rgb(0 0 0 / 0.8);
   font-size: 14px; line-height: 1.45; color: var(--iz-text); text-align: left;
 }
@@ -252,12 +257,13 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .lp-column { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .lp-column-head { display: flex; align-items: center; gap: 8px; padding: 0 4px 4px; font-size: 13px; font-weight: 500; color: var(--iz-text-2); }
 .lp-column-head .iz-count { margin-left: auto; }
-.lp-job { display: grid; gap: 2px; padding: 12px; border-radius: 10px; background: var(--iz-surface); border: 1px solid var(--iz-line); }
+.lp-job { display: grid; gap: 2px; padding: 12px; border-radius: var(--radius); background: var(--iz-surface); border: 1px solid var(--iz-line); }
 .lp-job b { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-job span { font-size: 13px; color: var(--iz-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-job .lp-job-meta { margin-top: 6px; font-size: 12px; color: var(--iz-text-3); }
 .lp-shot--board { margin-bottom: 56px; }
 /* On narrow screens the board is a crop: two columns and the edge of a third. */
+/* stylelint-disable-next-line izipply/no-raw-colour -- a mask reads only alpha, so the colour is never drawn */
 .lp-shot--board .lp-shot-frame { mask-image: linear-gradient(to right, #000 75%, transparent); }
 @media (min-width: 1100px) { .lp-shot--board .lp-shot-frame { mask-image: none; } }
 
@@ -273,6 +279,7 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .iz-bars { --h: 96px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .iz-bar { display: grid; grid-template-rows: var(--h) auto; gap: 8px; justify-items: center; }
 .iz-bar-track { width: 100%; height: 100%; display: flex; align-items: flex-end; }
+/* stylelint-disable-next-line izipply/radius-token -- the bar fill keeps a 6px floor and a matching corner; no token is 6px */
 .iz-bar-fill { width: 100%; height: max(6px, calc(var(--v) * 100%)); border-radius: 6px; background: var(--iz-active); }
 .iz-bar[aria-current] .iz-bar-fill { background: var(--iz-accent); }
 .iz-bar-label { font-size: 11px; color: var(--iz-text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -282,11 +289,12 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .lp-sources li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 3em; align-items: center; gap: 10px; font-size: 13px; }
 .lp-source-name { color: var(--iz-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-source-bar { position: relative; height: 8px; }
-.lp-source-bar span { position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 100%); border-radius: 4px; background: var(--iz-active); }
+.lp-source-bar span { position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 100%); border-radius: var(--radius-xxs); background: var(--iz-active); }
 .lp-source-bar span + span { background: var(--iz-s-applied); }
 .lp-source-num { text-align: right; color: var(--iz-text); font-variant-numeric: tabular-nums; }
 
 /* Autofill */
+/* stylelint-disable izipply/no-raw-colour, izipply/radius-token -- the picture of someone else's light application form (DESIGN.md Do's and don'ts); it is not our UI, so it does not follow our tokens */
 .lp-form { display: grid; background: #f5f4f2; color: #1d1c21; }
 .lp-form-page { padding: 22px 20px; }
 .lp-form-kicker { font-size: 12.5px; color: #6b6970; }
@@ -305,8 +313,9 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .lp-radio::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #8b8990; }
 .lp-radio.is-on::before { border: 4px solid #1d1c21; }
 .lp-consent { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #45434a; }
-.lp-box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #8b8990; background: #fff; flex: none; }
+.lp-box { width: 16px; height: 16px; border-radius: var(--radius-xxs); border: 1.5px solid #8b8990; background: #fff; flex: none; }
 .lp-submit { justify-self: start; display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border-radius: 6px; background: #1d1c21; color: #fff; font-size: 14px; font-weight: 500; }
+/* stylelint-enable izipply/no-raw-colour, izipply/radius-token */
 .lp-panel { padding: 16px; background: var(--iz-surface); color: var(--iz-text); border-top: 1px solid var(--iz-line); }
 .lp-panel-title { font-weight: 600; font-size: 15px; }
 .lp-panel-sub { margin-top: 2px; font-size: 13px; color: var(--iz-text-2); }
@@ -383,6 +392,7 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .wl-check input { flex: none; width: 20px; height: 20px; margin: 11px 0 0; padding: 0; cursor: pointer; }
 .wl-check span { padding-top: 11px; line-height: 1.4; }
 .wl-error { display: flex; gap: 8px; align-items: baseline; color: var(--iz-danger-text); font-size: 13px; line-height: 1.4; }
+/* stylelint-disable-next-line izipply/font-size-scale -- the 10px bang inside a 16px error glyph; not a text size */
 .wl-error::before { content: '!'; flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; font: 700 10px/1 inherit; }
 .wl-notice { display: grid; gap: 4px; padding: 12px 14px; background: var(--iz-bg); border: 1px solid var(--iz-line); border-radius: var(--iz-radius-s); font-size: 12.5px; line-height: 1.5; color: var(--iz-text-2); }
 .wl-notice strong { color: var(--iz-text); font-weight: 600; }
@@ -450,6 +460,7 @@ html:has(body > .site) { scroll-padding-top: 76px; }
   .lp-shot--today { display: block; }
   .lp-shot--phone { display: none; }
   .lp-hero-shot { margin-top: 8px; }
+  /* stylelint-disable-next-line izipply/no-raw-colour -- a mask reads only alpha, so the colour is never drawn */
   .lp-shot--today .lp-shot-frame { mask-image: linear-gradient(to bottom, #000 62%, transparent); }
   .lp-shot--today figcaption { margin-top: -28px; position: relative; }
   .lp-split { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr); gap: 72px; }

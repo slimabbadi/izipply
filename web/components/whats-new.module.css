@@ -86,6 +86,7 @@
 }
 
 @keyframes whats-new-rise { from { opacity: 0; transform: translateY(6px); } }
+/* stylelint-disable-next-line izipply/no-raw-colour -- the arrival flash starts at the amber edge colour of the extension notice, not --attention */
 @keyframes whats-new-edge { from { border-color: rgb(245 181 68 / 0.55); } }
 @keyframes whats-new-ping {
   from { transform: scale(1); opacity: 0.55; }

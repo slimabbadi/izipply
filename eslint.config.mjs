@@ -88,6 +88,11 @@ export const lintConfig = tseslint.config(
     files: ['web/components/**/*.{ts,tsx}', 'src/entrypoints/**/*.{ts,tsx}'],
     rules: { 'jobfill/fetch-checks-ok': 'error' },
   },
+  {
+    // Colours are tokens. A literal in a style prop skips the theme and the contrast tests; use var(--token) or a class.
+    files: ['web/**/*.tsx', 'src/**/*.tsx'],
+    rules: { 'jobfill/no-literal-colour-in-style': 'error' },
+  },
 );
 
 // The probes are deliberately bad files; tests/lint-probes.test.mjs lints them with lintConfig directly.
