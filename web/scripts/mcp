@@ -1,5 +1,5 @@
 #!/bin/sh
-# Launches the local-only Jobfill MCP server over stdio from any working directory.
+# Launches the local-only izipply MCP server over stdio from any working directory.
 # See web/MCP.md. stdout is reserved for MCP messages.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

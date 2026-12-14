@@ -3,8 +3,9 @@ import { redirect } from 'next/navigation';
 import { Mark } from '@shared-ui/icons';
 import { signInAction, signOutAction } from '@/lib/actions';
 import { viewer } from '@/lib/auth';
+import { PRIVATE_ROBOTS } from '@/lib/site';
 
-export const metadata: Metadata = { title: 'Sign in' };
+export const metadata: Metadata = { title: 'Sign in', robots: PRIVATE_ROBOTS };
 
 export default async function SignIn() {
   const who = await viewer();
@@ -13,7 +14,7 @@ export default async function SignIn() {
     <main className="centered">
       <div className="sign-in">
         <span className="logo"><Mark /></span>
-        <h1>Jobfill</h1>
+        <h1>izipply</h1>
         {who === 'stranger' ? (
           <>
             <p>This is a private job list, and the account you used isn’t the owner’s.</p>

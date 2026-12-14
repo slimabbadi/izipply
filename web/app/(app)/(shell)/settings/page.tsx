@@ -18,9 +18,9 @@ import { readFollowUpTemplates } from '@/lib/template-store';
 export const metadata: Metadata = { title: 'Settings' };
 
 const RETURNED: Record<string, string> = {
-  connected: 'Gmail is connected. Jobfill is reading the last 12 months, a few emails at a time.',
+  connected: 'Gmail is connected. izipply is reading the last 12 months, a few emails at a time.',
   cancelled: 'Gmail wasn’t connected.',
-  'wrong-account': 'Connect the Gmail account you sign in to Jobfill with.',
+  'wrong-account': 'Connect the Gmail account you sign in to izipply with.',
   failed: 'Google didn’t finish connecting Gmail. Try again.',
 };
 
@@ -117,12 +117,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                     : 'Waiting for the first check.'}
                   {waiting > 0 && ` ${waiting} older ${waiting === 1 ? 'email' : 'emails'} left to read, a few at a time.`}
                 </p>
+                <p>Disconnecting deletes downloaded mail and every email you haven’t filed under a job.</p>
                 {account.problem && <p role="alert" className="problem">{account.problem}</p>}
               </>
             ) : (
               <p>
-                Connect Gmail so replies to your applications show up on Today. Jobfill can only read mail, and keeps job
-                emails for 12 months.
+                Connect Gmail so replies to your applications show up on Today. izipply can only read mail, and keeps job
+                emails for 12 months. Those filed under a job stay with it.
               </p>
             )}
           </div>

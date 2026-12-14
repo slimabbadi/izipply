@@ -190,7 +190,7 @@ export const gmailMessages = pgTable(
     receivedAt: at('received_at'),
     queuedAt: at('queued_at').notNull().defaultNow(),
     fetchedAt: at('fetched_at'),
-    /** When it was checked for an application not on the board, so the model is asked once. */
+    /** When it was checked for an application not on the board, so it is checked once. */
     judgedAt: at('judged_at'),
   },
   (t) => [
@@ -279,7 +279,7 @@ export const appSettings = pgTable('app_settings', {
 export const WAITLIST_LOCALES = ['de', 'en'] as const;
 export type WaitlistLocale = (typeof WAITLIST_LOCALES)[number];
 
-/** People who asked to hear about Jobfill Cloud. Public sign-ups, unrelated to the owner's data. */
+/** People who asked to hear about izipply Cloud. Public sign-ups, unrelated to the owner's data. */
 export const waitlistSignups = pgTable(
   'waitlist_signups',
   {

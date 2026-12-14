@@ -89,7 +89,7 @@ export interface Settings {
   dailyGoalPrompt: boolean;
   /** Start of the local day the goal was last shown, so it appears at most once a day */
   lastGoalSeen?: number;
-  /** Offer to report a form Jobfill can't fill. Off by default: reporting is opt-in. */
+  /** Offer to report a form izipply can't fill. Off by default: reporting is opt-in. */
   reportUnsupportedForms: boolean;
 }
 
@@ -148,18 +148,18 @@ export interface FillFieldResult {
   label: string;
   source: FillSource;
   outcome: FillOutcome;
-  /** Plain-language explanation for a field Jobfill left or couldn't fill */
+  /** Plain-language explanation for a field izipply left or couldn't fill */
   reason?: string;
 }
 
 export interface FillReport {
   filled: number;
   needsYou: number;
-  /** One entry per field Jobfill had a value for, in page order. fillPage always sets it. */
+  /** One entry per field izipply had a value for, in page order. fillPage always sets it. */
   fields?: FillFieldResult[];
 }
 
-/** Fields on the page's form, and how many of them Jobfill has something to fill with. */
+/** Fields on the page's form, and how many of them izipply has something to fill with. */
 export interface FormInfo {
   fields: number;
   ready: number;

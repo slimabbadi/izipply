@@ -108,6 +108,10 @@ export function SortingSettings({ initial, judges }: { initial: Sorting; judges:
           differently, and decides if the model can’t be reached. With word matching off, such an email is left
           unsorted.
         </p>
+        <p>
+          Mail that names no company on your list is never sent to a model. Word matching reads it on this server to
+          find past applications, even with the switch off.
+        </p>
         <div className={styles.sorters}>
           <label className="field">
             <span>AI model</span>

@@ -151,6 +151,7 @@ export default async function Today() {
 
         {emails.length > 0 && (
           <ReplyList
+            mailbox={mailbox}
             emails={emails.map((e) => ({
               id: e.id,
               from: e.from,
@@ -163,6 +164,7 @@ export default async function Today() {
               contradicts: contradicts(e) ? { kind: e.wordsKind!, phrase: e.phrase } : null,
               when: ago(e.receivedAt),
               receivedAt: e.receivedAt.getTime(), company: e.company, title: e.role,
+              partial: e.partial,
             }))}
             jobs={choices}
             timeZone={timeZone}
