@@ -5,3 +5,9 @@ nextjs-portal,
 [data-nextjs-toast] {
   display: none !important;
 }
+
+/* Chromium's default monospace for <code> picks the host's system font, which differs between CI, Docker and desktops.
+   The app's mono face is loaded from the bundle, so pinning it keeps these screenshots about our layout, not the host. */
+code {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+}

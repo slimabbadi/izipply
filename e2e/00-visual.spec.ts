@@ -81,14 +81,31 @@ test.beforeAll(async () => {
   expect(foreign, 'Another spec left jobs behind. The visual specs must run first in their shard: keep the 00- prefix.').toEqual([]);
 });
 
-test.afterAll(async () => {
+test.afterAll(async ({ browser }) => {
   const updatedAt = Date.now() + 60_000;
   for (const { id } of jobs) await push({ kind: 'delete', id, updatedAt });
+  // Soft delete leaves them in Trash, where they would change Settings on a retry and pile up until the 90 days end.
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${server()}/trash`);
+    const empty = page.getByRole('button', { name: 'Empty Trash' });
+    await expect(empty).toBeVisible();
+    page.once('dialog', (dialog) => {
+      dialog.accept().catch((error: unknown) => console.error('izipply: could not accept the Empty Trash dialog', error));
+    });
+    await empty.click();
+    await expect(page.getByText(/deleted forever\./)).toBeVisible();
+    await expect(page.getByText('Trash is empty. Jobs you delete land here.')).toBeVisible();
+  } finally {
+    await page.close();
+  }
 });
 
 /** The page is still while webfonts, images and the settled layout are in: nothing animates or loads after this. */
 async function settle(page: Page) {
   await page.evaluate(async () => {
+    // Geist Mono is only drawn in a few places (<code>), so ask for it rather than waiting for a page to use it.
+    await document.fonts.load('14px "Geist Mono Variable"');
     await document.fonts.ready;
     // Only the images on screen: a lazy one below the fold never loads, so waiting for it would never end.
     const onScreen = [...document.images].filter((image) => {
@@ -98,6 +115,7 @@ async function settle(page: Page) {
     await Promise.all(onScreen.map((image) => image.decode().catch((error: unknown) => console.error('izipply: could not decode an image for the visual check', error))));
   });
   expect(await page.evaluate(() => document.fonts.check('14px "Geist Variable"')), 'Geist did not load').toBe(true);
+  expect(await page.evaluate(() => document.fonts.check('14px "Geist Mono Variable"')), 'Geist Mono did not load').toBe(true);
 }
 
 /** Dates and times depend on the day the test runs, so they are painted over; layout around them still counts. */
