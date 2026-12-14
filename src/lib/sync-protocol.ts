@@ -1,4 +1,5 @@
 import { z } from 'zod/mini';
+import { ACCENT_IDS } from './accent';
 import { DETAIL_LIMITS } from './job-details';
 import { STATUSES } from './types';
 
@@ -58,10 +59,22 @@ export const syncChange = z.discriminatedUnion('kind', [
 ]);
 export type SyncChange = z.infer<typeof syncChange>;
 
+/**
+ * The owner's accent theme and when it was chosen, so the latest choice wins on both sides. `value` is a plain string
+ * so a theme this build doesn't know yet can't make a whole pull unreadable; the client ignores it.
+ */
+export const syncAccent = z.object({ value: z.string(), at: time });
+
+/** The extension sends its choice only to a server whose pull carried `accent`; an older server would refuse it. */
+export const syncAccentMutation = z.object({ kind: z.literal('accent'), accent: z.enum(ACCENT_IDS), updatedAt: time });
+export type SyncAccentMutation = z.infer<typeof syncAccentMutation>;
+
 export const syncCursor = z.int().check(z.nonnegative());
 export const syncPull = z.object({
   changes: z.array(syncChange),
   cursor: syncCursor,
   more: z.boolean(),
   epoch: z.optional(z.uuid()),
+  // Absent from a server that doesn't know accents; null when the owner never chose one.
+  accent: z.optional(z.nullable(syncAccent)),
 });

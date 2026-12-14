@@ -1,0 +1,3 @@
+ALTER TABLE "app_settings" ADD COLUMN "accent" text;--> statement-breakpoint
+ALTER TABLE "app_settings" ADD COLUMN "accent_updated_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "app_settings" ADD CONSTRAINT "app_settings_accent" CHECK (("app_settings"."accent" is null and "app_settings"."accent_updated_at" is null) or ("app_settings"."accent_updated_at" is not null and "app_settings"."accent" is not null and "app_settings"."accent" in ('teal', 'yellow', 'indigo', 'orchid', 'rose')));

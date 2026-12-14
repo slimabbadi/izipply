@@ -5,7 +5,7 @@ import type { Application, JobInfo, Profile, Resume, SavedAnswer, Settings, Stat
 import { DEFAULT_SETTINGS, STATUSES } from './types';
 import type { SyncMutation } from './sync-protocol';
 import { norm } from './text';
-import { toAccent } from './accent';
+import { parseAccent, toAccent } from './accent';
 import type { Accent } from './accent';
 
 /**
@@ -90,10 +90,29 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   await sendToExtension({ type: 'update-settings', patch });
 }
 
-/** The accent theme lives under its own key, outside `Shape`, so backups and restores never carry it. */
+/**
+ * The accent theme lives under its own keys, outside `Shape`, so backups and restores never carry it. `accentAt` is
+ * when it was chosen (or taken from the server), for last-write-wins; a choice made before sync knew themes has none.
+ */
 const ACCENT = 'accent';
+const ACCENT_AT = 'accentAt';
 export const getAccent = async (): Promise<Accent> => toAccent((await browser.storage.local.get(ACCENT))[ACCENT]);
-export const saveAccent = async (accent: Accent): Promise<void> => browser.storage.local.set({ [ACCENT]: accent });
+
+/** The stored choice with its time, for sync. The theme is undefined while nothing was ever chosen here. */
+export async function getAccentChoice(): Promise<{ accent: Accent | undefined; at: number }> {
+  const stored = await browser.storage.local.get([ACCENT, ACCENT_AT]);
+  const at = stored[ACCENT_AT];
+  return { accent: parseAccent(stored[ACCENT]), at: typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? at : 0 };
+}
+
+/** Background only: the write queue in sync-client.ts serialises it with sync's own writes. */
+export const storeAccent = (accent: Accent, at: number): Promise<void> =>
+  browser.storage.local.set({ [ACCENT]: accent, [ACCENT_AT]: at });
+
+/** From a page: the background records the choice and syncs it. Rejects when the choice isn't saved. */
+export async function saveAccent(accent: Accent): Promise<void> {
+  await sendToExtension({ type: 'save-accent', accent });
+}
 
 /** Calls `fn` when another page of the extension picks a theme. */
 export function onAccentChange(fn: (accent: Accent) => void): () => void {

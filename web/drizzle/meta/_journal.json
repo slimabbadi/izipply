@@ -169,6 +169,13 @@
       "when": 1797275193149,
       "tag": "0023_trash_purge",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797288718379,
+      "tag": "0024_accent_sync",
+      "breakpoints": true
     }
   ]
 }

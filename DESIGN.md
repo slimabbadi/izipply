@@ -184,7 +184,7 @@ A restrained graphite palette, one accent the owner picks, and a single warm sig
 
 ### Accent themes
 
-The accent is a theme, chosen under Appearance in the web app's Settings or the extension's, and kept per browser. It is never synced or exported. `data-accent` on `<html>` (or on the shadow host of the in-page UI) selects it, and [src/ui/accents.css](src/ui/accents.css), imported by `tokens.css`, holds the values. **Teal is the default.** The public pages have no picker and always show teal.
+The accent is a theme, chosen under Appearance in the web app's Settings or the extension's. It is one owner setting: the server keeps it (last pick wins), the web app renders it on the server so the first paint has it, and sync carries it to the extension, so the other app turns the same colour. A browser's own copy (`localStorage` on the web, extension storage) is a fallback for the sign-in page and for the extension with sync off, and it is never exported. The web boot script in `<head>` runs only when the server has no choice to render, and it accepts only the five ids. `data-accent` on `<html>` (or on the shadow host of the in-page UI) selects it, and [src/ui/accents.css](src/ui/accents.css), imported by `tokens.css`, holds the values. **Teal is the default.** The public pages have no picker and always show teal.
 
 | Theme | `--accent` | `--accent-text` | Text, lowest | Focus ring, lowest | On fill / hover / pressed |
 | --- | --- | --- | --- | --- | --- |
@@ -403,6 +403,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
 | `LiveRefresh` | [web/components/live-refresh.tsx](web/components/live-refresh.tsx) | Refreshes the page when mail is filed. Renders nothing. |
+| `AccentCache` | [web/components/accent-cache.tsx](web/components/accent-cache.tsx) | Keeps this browser's copy of the owner's accent for the sign-in page. Renders nothing. |
 | `StatusPicker`, `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
 | `JobForm` | [web/components/job-form.tsx](web/components/job-form.tsx) | Adding and editing a job. |
 | `JobBasics` | [web/components/job-basics.tsx](web/components/job-basics.tsx) | One line of company, role, status, applied and reply facts for a job or found application. |

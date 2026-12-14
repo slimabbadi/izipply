@@ -1,9 +1,12 @@
 import { browser } from 'wxt/browser';
 import { z } from 'zod/mini';
+import { parseAccent } from './accent';
 import { withCleanDetails } from './job-details';
-import { syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
-import type { SyncChange, SyncMutation } from './sync-protocol';
-import { editAnswers, editApplications, getAnswers, getApplications, getSettings, mergeProfile, saveAnswers, saveSettings } from './store';
+import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
+import type { SyncAccentMutation, SyncChange, SyncMutation } from './sync-protocol';
+import {
+  editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, mergeProfile, saveAnswers, saveSettings, storeAccent,
+} from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, Shape } from './store';
 import type { Application, Settings } from './types';
 import { DOWN, jobId, readState, serverOrigin, UNREACHABLE } from './sync-status';
@@ -78,6 +81,17 @@ const fields = (value: unknown): object =>
 export const updateLocalSettings = (patch: Partial<Settings>) =>
   write(async () => saveSettings({ ...(await getSettings()), ...fields(patch) }));
 
+/**
+ * The owner's accent choice from the dashboard or popup. The time is the choice's own, always later than the last one
+ * kept here, so the latest pick wins on every device. Anything but one of the five themes is refused.
+ */
+export async function saveLocalAccent(value: unknown): Promise<void> {
+  const accent = parseAccent(value);
+  if (!accent) throw new Error('That isn’t one of the accent colours.');
+  await write(async () => storeAccent(accent, Math.max(Date.now(), (await getAccentChoice()).at + 1)));
+  syncSoon();
+}
+
 /** Validated here rather than in the dashboard, so the pages don't load zod. */
 export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean; error?: string }> {
   const jobs = z.array(syncApplication).safeParse(backup.applications ?? []);
@@ -87,7 +101,12 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
     // The backup's settings win, but when this browser last saved a backup stays this browser's.
     const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
     // `resumeText` stays absent for an older backup, so the stored text is left alone.
-    const data: Omit<Shape, 'resumeText'> & { resumeText?: string } = { ...backup, applications: jobs.data.map(withCleanDetails), settings };
+    // Only the keys a backup holds are written, so a message can't reach the accent, the sync state or any other key.
+    const { profile, resume, coverLetter, answers, resumeText } = backup;
+    const data: Omit<Shape, 'resumeText'> & { resumeText?: string } = {
+      profile, resume, coverLetter, answers, ...(resumeText !== undefined && { resumeText }),
+      applications: jobs.data.map(withCleanDetails), settings,
+    };
     const state = await readState();
     if (!state) {
       await browser.storage.local.set(data);
@@ -119,11 +138,11 @@ const PROXY_DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 530]);
 /** A change the server or this client refused as invalid; sending it again can never succeed. */
 class Refused extends Error {}
 
-async function request(config: Credentials, cursor: number, mutation?: SyncMutation): Promise<unknown> {
+async function request(config: Credentials, cursor: number, mutation?: SyncMutation | SyncAccentMutation): Promise<unknown> {
   const url = new URL('/api/sync', config.url);
   if (!mutation) url.searchParams.set('cursor', String(cursor));
   // Only protocol keys leave the browser: parsing drops anything else a stored job or an edit carries.
-  const body = mutation && syncMutation.safeParse(mutation);
+  const body = mutation && (mutation.kind === 'accent' ? syncAccentMutation : syncMutation).safeParse(mutation);
   if (body && !body.success) {
     // The server would refuse it, but only a server that answers can: while it is away or rejects the token,
     // this pull throws first and the change stays queued.
@@ -272,6 +291,48 @@ async function pullPage(config: Credentials, cursor: number) {
   return page.data;
 }
 
+/**
+ * Settles the accent theme with the server once a pull is complete: the later choice wins, and at the same moment the
+ * server's does. `remote` is undefined for a server that predates accents, which has no opinion and is never sent one, and
+ * null while the owner never chose. A choice made before this version has no time, so it never overrides the server's.
+ */
+async function reconcileAccent(config: Credentials, generation: string, remote: z.infer<typeof syncPull>['accent']) {
+  if (remote === undefined) return;
+  // A theme this build doesn't know (from a newer server) is not applied, but its time still orders the choices.
+  const theirs = remote ? { accent: parseAccent(remote.value), at: remote.at } : { accent: undefined, at: 0 };
+  const sent = await write(async (): Promise<SyncAccentMutation | undefined> => {
+    if ((await readState())?.generation !== generation) return undefined;
+    const mine = await getAccentChoice();
+    // At the same moment with a different theme, the server's answer stands, so both sides end on one.
+    if (theirs.accent && (theirs.at > mine.at || (theirs.at === mine.at && theirs.accent !== mine.accent))) {
+      await storeAccent(theirs.accent, theirs.at);
+    } else if (mine.accent && mine.at > theirs.at) {
+      // The same theme needs only the time kept, not a request.
+      if (mine.accent === theirs.accent) await storeAccent(mine.accent, theirs.at);
+      else return { kind: 'accent', accent: mine.accent, updatedAt: mine.at };
+    }
+    return undefined;
+  });
+  if (!sent) return;
+  let reply: z.infer<typeof syncAccent>;
+  try {
+    const parsed = syncAccent.safeParse(await request(config, 0, sent));
+    if (!parsed.success) throw new Error('The server returned an invalid accent colour. Check that it is running the latest izipply version.');
+    reply = parsed.data;
+  } catch (error) {
+    // The server refused the colour: nothing to retry, and the owner's jobs have synced.
+    if (error instanceof Refused) return;
+    throw error;
+  }
+  await write(async () => {
+    if ((await readState())?.generation !== generation) return;
+    const stored = parseAccent(reply.value);
+    // The server answers with what it kept: our choice at the time it stored (earlier than ours when our clock runs
+    // ahead), or a newer choice that beat it. A pick made while the request was out is newer still and goes next run.
+    if (stored && (await getAccentChoice()).at <= sent.updatedAt) await storeAccent(stored, reply.at);
+  });
+}
+
 async function resetForChangedEpoch(state: SyncState, epoch: string | undefined) {
   if (!epoch || !state.epoch || epoch === state.epoch) return false;
   await write(async () => {
@@ -321,7 +382,7 @@ async function syncOnce(): Promise<SyncRun> {
     }
 
     while (state?.generation === generation) {
-      const { more, changes, cursor, epoch } = await pullPage(config, state.cursor);
+      const { more, changes, cursor, epoch, accent } = await pullPage(config, state.cursor);
       if (await resetForChangedEpoch(state, epoch)) return { outcome: 'synced' };
       if (more && cursor <= state.cursor) throw new Error('The server couldn’t advance sync. Check its version.');
       state = await write(async () => {
@@ -344,7 +405,10 @@ async function syncOnce(): Promise<SyncRun> {
         });
         return current;
       });
-      if (!more) return { outcome: 'synced' };
+      if (!more) {
+        await reconcileAccent(config, generation, accent);
+        return { outcome: 'synced' };
+      }
     }
     return { outcome: 'synced' };
   } catch (error) {

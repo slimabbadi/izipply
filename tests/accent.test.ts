@@ -3,15 +3,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACCENTS, ACCENT_BOOT_SCRIPT, ACCENT_KEY, DEFAULT_ACCENT, toAccent } from '../src/lib/accent';
-import { getAccent, saveAccent } from '../src/lib/store';
+import { ACCENTS, ACCENT_BOOT_SCRIPT, ACCENT_IDS, ACCENT_KEY, DEFAULT_ACCENT, parseAccent, toAccent } from '../src/lib/accent';
+import { getAccent, getAccentChoice, storeAccent } from '../src/lib/store';
 
 const stored = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('wxt/browser', () => ({
   browser: {
     storage: {
       local: {
-        get: async (key: string) => ({ [key]: stored.get(key) }),
+        get: async (keys: string | string[]) => Object.fromEntries([keys].flat().map((key) => [key, stored.get(key)])),
         set: async (values: Record<string, unknown>) => Object.entries(values).forEach(([k, v]) => stored.set(k, v)),
       },
     },
@@ -214,12 +214,22 @@ describe('the stored choice', () => {
     expect(boot()).toBe('teal');
   });
 
-  it('round-trips through the extension’s storage under its own key, teal when unknown', async () => {
+  it('parses only the five themes for a write, where a display falls back to teal', () => {
+    for (const value of ['mauve', '', undefined, null, 3, {}, 'Teal', ' rose', 'rose ']) expect(parseAccent(value)).toBeUndefined();
+    expect(ACCENT_IDS.map(parseAccent)).toEqual(ACCENT_IDS);
+    expect(ACCENT_IDS).toEqual(ACCENTS.map((accent) => accent.id));
+  });
+
+  it('round-trips through the extension’s storage under its own keys, teal when unknown', async () => {
     expect(await getAccent()).toBe('teal');
-    await saveAccent('indigo');
-    expect([...stored.keys()]).toEqual(['accent']);
+    expect(await getAccentChoice()).toEqual({ accent: undefined, at: 0 });
+    await storeAccent('indigo', 1_700_000_000_000);
+    expect([...stored.keys()].sort()).toEqual(['accent', 'accentAt']);
     expect(await getAccent()).toBe('indigo');
+    expect(await getAccentChoice()).toEqual({ accent: 'indigo', at: 1_700_000_000_000 });
     stored.set('accent', 'chartreuse');
+    stored.set('accentAt', 'yesterday');
     expect(await getAccent()).toBe('teal');
+    expect(await getAccentChoice()).toEqual({ accent: undefined, at: 0 });
   });
 });

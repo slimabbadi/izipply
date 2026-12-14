@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from 'next';
+import { readAccent } from '@/lib/accent-store';
+import { viewer } from '@/lib/auth';
+import { db } from '@/lib/db';
 import { APP_TITLE, PRIVATE_ROBOTS } from '@/lib/site';
 import { RootDocument } from '../root-document';
 
@@ -10,6 +13,8 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: '#0d0c0f', colorScheme: 'dark' };
 
-export default function AppRootLayout({ children }: { children: React.ReactNode }) {
-  return <RootDocument lang="en" ownerAccent>{children}</RootDocument>;
+export default async function AppRootLayout({ children }: { children: React.ReactNode }) {
+  // Only the owner's session reads the stored choice; the sign-in page keeps this browser's copy.
+  const stored = (await viewer()) === 'owner' ? await readAccent(db) : null;
+  return <RootDocument lang="en" ownerAccent accent={stored?.value ?? null}>{children}</RootDocument>;
 }
