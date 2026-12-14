@@ -8,9 +8,10 @@ import { PickBox } from '@/components/bulk';
 import { JobBasics } from '@/components/job-basics';
 import { duringListMutation } from '@/components/use-list-view';
 import { READS_AS } from '@/lib/email-kinds';
-import type { JobBasicsData } from '@/lib/job-basics';
+import { acceptEmailAction } from '@/lib/actions';
 import { gmailMessageUrl } from '@/lib/gmail-link';
-import { acceptEmailAction, ignoreEmailAction } from '@/lib/actions';
+import { plural, useIgnore } from '@/components/use-bulk';
+import type { JobBasicsData } from '@/lib/job-basics';
 import type { EmailKind } from '@/lib/db/schema';
 
 export interface Choice {
@@ -58,7 +59,10 @@ const OUTCOMES: Status[] = ['applied', 'interviewing', 'offer', 'rejected'];
 export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
   const { jobId, status } = pick.choice;
   const [failed, setFailed] = useState(false);
-  const [busy, start] = useTransition();
+  const [accepting, start] = useTransition();
+  // Ignoring goes through the same Undo toast as ignoring several replies.
+  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), () => undefined);
+  const busy = accepting || ignoring.busy;
   const quote = useRef<HTMLQuoteElement>(null);
   const quoteId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -99,10 +103,10 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
       <header>
         <div className="lead">
           <PickBox checked={pick.selected} label={`Select reply: ${email.subject || 'No subject'}`} onPick={pick.onPick} />
-          <h4 className={suggested ? `status s-${suggested}` : 'status s-saved'}>
+          <p className={suggested ? `status s-${suggested}` : 'status s-saved'}>
             {READS_AS[email.kind]}
             {email.unsure && email.kind !== 'unsorted' ? ', probably' : ''}
-          </h4>
+          </p>
         </div>
         <span className="when">{email.when}</span>
       </header>
@@ -111,7 +115,7 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
       ) : (email.company || email.title) ? (
         <JobBasics company={email.company} title={email.title} />
       ) : null}
-      <p className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></p>
+      <h4 className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></h4>
       <p className="from">{email.from}</p>
       {email.contradicts && (
         <p className="flag">
@@ -150,7 +154,7 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
           </select>
         </label>
         <div className="decide-actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => run(() => ignoreEmailAction(email.id))}>
+          <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore([email.id], 1)}>
             Ignore
           </button>
           <button type="button" className="btn primary" disabled={busy || !jobId} onClick={() => run(() => acceptEmailAction(email.id, jobId, status || null))}>

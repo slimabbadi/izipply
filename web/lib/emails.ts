@@ -579,7 +579,3 @@ export async function acceptEmail(db: Db, emailId: string, jobId: string, status
     if (email && status) await setStatus(tx, jobId, status, email.receivedAt);
   });
 }
-
-export async function ignoreEmail(db: Db, emailId: string): Promise<void> {
-  await db.update(emails).set({ state: 'ignored' }).where(eq(emails.id, emailId));
-}

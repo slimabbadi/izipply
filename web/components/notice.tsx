@@ -17,8 +17,8 @@ export function NoticeProvider({ children }: { children: React.ReactNode }) {
   const show = useCallback<Show>((text, undo, options) => setNotice({ text, undo, failed: options?.failed }), []);
 
   useEffect(() => {
-    // A failure stays until it's dismissed, so it can't vanish before it's read.
-    if (!notice || notice.failed) return;
+    // A failure stays until it's dismissed, and so does an Undo, so neither can vanish before it's used (WCAG 2.2.1).
+    if (!notice || notice.failed || notice.undo) return;
     const timer = setTimeout(() => setNotice(null), SHOWN_FOR);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -41,7 +41,7 @@ export function NoticeProvider({ children }: { children: React.ReactNode }) {
                 Undo
               </button>
             )}
-            {notice.failed && (
+            {(notice.failed || notice.undo) && (
               <button type="button" onClick={() => setNotice(null)}>
                 Dismiss
               </button>

@@ -179,7 +179,8 @@ A restrained graphite palette, one accent the owner picks, and a single warm sig
 | `--bg-active` | #26272e | current nav item, pressed state, toast, selection bar |
 | `--bg-input` | #0e0d12 | form fields |
 | `--text` / `--text-2` / `--text-3` | #f9f9fa / #99989c / #8f8e94 | primary, secondary, tertiary copy; tertiary is the floor for readable text |
-| `--line` / `--line-strong` / `--line-focus` | 7% / 12% / 22% white | hairlines, control borders, hover borders |
+| `--line` / `--line-strong` / `--line-focus` | 7% / 12% / 22% white | hairlines, default borders, stronger borders |
+| `--line-control` / `--line-control-hover` | 40% / 55% white | input and checkbox borders, with at least 3:1 contrast |
 
 ### Accent themes
 
