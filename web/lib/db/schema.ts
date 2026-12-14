@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, index, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, index, integer, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { STATUSES } from '@shared/types';
 import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
@@ -61,6 +61,25 @@ export const deviceTokens = pgTable('device_tokens', {
   createdAt: at('created_at').notNull().defaultNow(),
   lastUsedAt: at('last_used_at'),
 });
+
+/**
+ * A one-time code the owner shows to the extension instead of copying a token across. Only a keyed hash of the
+ * code is stored, and the row dies ten minutes after it was made. `attempts` counts wrong guesses made while the
+ * code was live, so a few misses end it. A redeemed row stays a little longer so Settings can say which browser
+ * connected, then the worker deletes it.
+ */
+export const pairingCodes = pgTable('pairing_codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  hash: text('hash').notNull().unique(),
+  /** The name the paired browser's device token gets. */
+  deviceName: text('device_name').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: at('expires_at').notNull(),
+  redeemedAt: at('redeemed_at'),
+  /** The token this code produced. Revoking the token leaves the used-up row alone. */
+  tokenId: text('token_id').references(() => deviceTokens.id, { onDelete: 'set null' }),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, (t) => [index('pairing_codes_expires').on(t.expiresAt)]);
 
 /**
  * One thing the owner scheduled around a job: a follow-up, the application deadline, or an

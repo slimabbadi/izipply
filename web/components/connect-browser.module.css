@@ -1,0 +1,15 @@
+/* The one-time code: the code is the thing on screen, so it is set large and spaced, and the rest stays quiet. */
+
+.pair { display: grid; gap: 12px; margin-top: 4px; }
+.pair dl { display: grid; gap: 12px; margin: 0; }
+.pair dt { font-size: 12.5px; font-weight: 500; color: var(--text-2); margin-bottom: 4px; }
+.pair dd { margin: 0; }
+
+.address { display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; padding: 8px 12px; background: var(--bg-input); border: 1px solid var(--line-strong); border-radius: var(--radius-s); color: var(--text); font: 500 14px/1.4 var(--font); user-select: all; }
+.code { display: block; width: fit-content; padding: 10px 16px; background: var(--bg-input); border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--text); font: 500 28px/1.2 var(--font); letter-spacing: 0.14em; font-variant-numeric: tabular-nums; user-select: all; }
+.dead { opacity: 0.45; }
+
+
+/* Dot colours for the code's states: waiting is quiet, an ended code needs the owner, connected reuses .s-offer. */
+.attention { --s: var(--attention); }
+.neutral { --s: var(--text-3); }

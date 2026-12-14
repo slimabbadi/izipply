@@ -2824,6 +2824,7 @@ describe('export completeness', () => {
     gmail_account: 'the connected Gmail account and its encrypted refresh token',
     app_settings: 'instance settings (the sorters and their word rules) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file',
     waitlist_signups: 'public sign-ups, not the owner’s job data',
+    pairing_codes: 'one-time codes that die in ten minutes; a restore must never revive one',
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
   };
   const COLUMNS_NOT_EXPORTED: Record<string, string> = {

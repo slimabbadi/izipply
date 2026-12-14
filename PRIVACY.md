@@ -11,6 +11,11 @@ there by default. If you turn on sync, the extension sends job details, notes an
 to the izipply server you set up. The extension keeps its device token in browser storage,
 and the server stores only its hash. Extension backups omit the token.
 
+To connect a browser, the web app's Settings shows a one-time code. The extension sends that code to
+the server address you typed and gets a device token back. The server keeps only a keyed hash of the
+code, which works once, expires after 10 minutes and is deleted within about two hours after that; the code is never written
+to logs or sent anywhere else.
+
 When you fill a form, izipply writes into that page, and the page’s owner receives what you
 submit, as with any form.
 
