@@ -199,7 +199,7 @@ export function AppDrawer({ app, resumeText, onClose }: { app: Application | nul
     setDraft((d) => ({ ...d, requirements, tasks, companyMeta: fillGaps(d.companyMeta, found.companyMeta) }));
     setParseMessage(newRequirements || newTasks
       ? `Added ${count(newRequirements, 'requirement')} and ${count(newTasks, 'task')}. Check them before saving.`
-      : 'Nothing new found. Jobfill looks for headings such as Requirements, Your tasks, Dein Profil or Aufgaben.');
+      : 'Nothing new found. izipply looks for headings such as Requirements, Your tasks, Dein Profil or Aufgaben.');
   }
 
   function onTabKey(e: ReactKeyboardEvent<HTMLDivElement>) {
@@ -419,7 +419,7 @@ export function AppDrawer({ app, resumeText, onClose }: { app: Application | nul
                 />
               </label>
               <p className="hint" id="drawer-posting-help">
-                Pasted by you; Jobfill doesn’t copy posting text from pages. It reads company details, requirements and tasks
+                Pasted by you; izipply doesn’t copy posting text from pages. It reads company details, requirements and tasks
                 when you record a job or choose Read details.
               </p>
             </div>

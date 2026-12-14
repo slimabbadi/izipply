@@ -5,7 +5,7 @@
 
 /** A terminal `.catch` handler that logs, for `task().catch(logFailure('what it was doing'))`. */
 export const logFailure = (what: string) => (error: unknown): void => {
-  console.error(`Jobfill: ${what} failed:`, error);
+  console.error(`izipply: ${what} failed:`, error);
 };
 
 /** Starts `work` and logs its failure. Use where nothing needs to tell the user. */

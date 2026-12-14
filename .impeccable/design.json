@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-11T09:18:56+00:00",
-  "title": "Design System: Jobfill",
+  "title": "Design System: izipply",
   "extensions": {
     "colorMeta": {
       "accent": {
@@ -478,7 +478,7 @@
   ],
   "narrative": {
     "northStar": "The Quiet Command Surface",
-    "overview": "Jobfill is one person's job-search desk rendered as a dark SaaS app, finished to the Linear and Vercel dashboard bar. It is an Operate-mode product: daily, short sessions, many repeats. The interface stays calm and dense so the only loud thing on screen is whatever needs the owner now. Everything else recedes into graphite grounds and hairline borders.\n\nThe system is dark only (an owner decision, not a theme toggle waiting to happen) and is shared verbatim by the private web app and the browser extension's dashboard and popup through one token file (`src/ui/tokens.css`) and one base stylesheet (`src/ui/base.css`). Depth comes from three stepped grounds and white-alpha hairlines, not from shadows or gradients. Status is never a filled badge: it is a coloured dot plus a text label.\n\nIt refuses the marketing-dashboard template: no hero metrics, no gradient cards, no decorative colour. Anything coloured is carrying meaning.",
+    "overview": "izipply is one person's job-search desk rendered as a dark SaaS app, finished to the Linear and Vercel dashboard bar. It is an Operate-mode product: daily, short sessions, many repeats. The interface stays calm and dense so the only loud thing on screen is whatever needs the owner now. Everything else recedes into graphite grounds and hairline borders.\n\nThe system is dark only (an owner decision, not a theme toggle waiting to happen) and is shared verbatim by the private web app and the browser extension's dashboard and popup through one token file (`src/ui/tokens.css`) and one base stylesheet (`src/ui/base.css`). Depth comes from three stepped grounds and white-alpha hairlines, not from shadows or gradients. Status is never a filled badge: it is a coloured dot plus a text label.\n\nIt refuses the marketing-dashboard template: no hero metrics, no gradient cards, no decorative colour. Anything coloured is carrying meaning.",
     "keyCharacteristics": [
       "Near-black graphite grounds in steps (sidebar, canvas, raised, hover, active); hairline `rgb(255 255 255 / 0.07)` borders.",
       "One brand blue for actions and selection; amber reserved for \"needs you\".",

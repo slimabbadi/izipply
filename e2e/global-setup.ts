@@ -75,6 +75,8 @@ export default async function globalSetup() {
       GOOGLE_CLIENT_SECRET: 'e2e-client-secret',
       BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
       BETTER_AUTH_URL: server,
+      // The public pages build their canonical, hreflang and sitemap URLs from this.
+      SITE_URL: server,
       // Sign-in is skipped only in development mode, so the app runs with `next dev`.
       DEV_SKIP_SIGN_IN: '1',
       NODE_ENV: 'development',

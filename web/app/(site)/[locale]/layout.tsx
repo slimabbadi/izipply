@@ -1,5 +1,7 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
+import { APP_TITLE, siteUrl } from '@/lib/site';
+import { RootDocument } from '../../root-document';
 import { isLocale } from './copy';
 import './site.css';
 
@@ -7,12 +9,25 @@ import './site.css';
 // They render per request so SITE_URL, set when the container starts, reaches the hreflang links.
 export const dynamic = 'force-dynamic';
 
+export const viewport: Viewport = { themeColor: '#08090a', colorScheme: 'dark' };
+
 // The app's root layout asks search engines to stay away; these pages are meant to be found.
-export const metadata: Metadata = { robots: { index: true, follow: true } };
+// A dynamic segment above a root layout is the supported way to put the locale on `<html lang>`.
+export async function generateMetadata(): Promise<Metadata> {
+  const base = siteUrl();
+  return {
+    metadataBase: base,
+    title: APP_TITLE,
+    robots: { index: true, follow: true },
+  };
+}
 
 export default async function SiteLayout({ children, params }: LayoutProps<'/[locale]'>) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  // The root layout fixes <html lang="en">, so the page language is set on this wrapper.
-  return <div className="site" lang={locale}>{children}</div>;
+  return (
+    <RootDocument lang={locale}>
+      <div className="site">{children}</div>
+    </RootDocument>
+  );
 }

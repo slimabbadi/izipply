@@ -17,7 +17,7 @@ export function Nav({ waiting }: { waiting: number }) {
     <header className="sidebar">
       <Link href="/" className="wordmark">
         <Mark />
-        Jobfill
+        izipply
       </Link>
       <Link href="/jobs/new" className="btn add-job" aria-current={path === '/jobs/new' ? 'page' : undefined}>
         <Icon name="plus" />
