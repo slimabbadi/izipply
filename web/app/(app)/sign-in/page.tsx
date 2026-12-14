@@ -3,8 +3,9 @@ import { redirect } from 'next/navigation';
 import { Mark } from '@shared-ui/icons';
 import { signInAction, signOutAction } from '@/lib/actions';
 import { viewer } from '@/lib/auth';
+import { PRIVATE_ROBOTS } from '@/lib/site';
 
-export const metadata: Metadata = { title: 'Sign in' };
+export const metadata: Metadata = { title: 'Sign in', robots: PRIVATE_ROBOTS };
 
 export default async function SignIn() {
   const who = await viewer();

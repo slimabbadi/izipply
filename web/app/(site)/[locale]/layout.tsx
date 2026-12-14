@@ -18,7 +18,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: base,
     title: APP_TITLE,
-    robots: { index: true, follow: true },
   };
 }
 

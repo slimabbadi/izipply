@@ -11,11 +11,14 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
   if (!isLocale(locale)) return {};
   const { meta } = COPY[locale];
   const url = absoluteSiteUrl(`/${locale}`);
+  const image = absoluteSiteUrl(`/${locale}/og`);
   const de = absoluteSiteUrl('/de');
   const en = absoluteSiteUrl('/en');
   return {
     title: { absolute: meta.title },
     description: meta.description,
+    // Only a real locale page opts into indexing; an invalid `[locale]` falls through to the 404.
+    robots: { index: true, follow: true },
     alternates:
       url && de && en
         ? { canonical: url, languages: { de, en, 'x-default': en } }
@@ -28,8 +31,17 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
       url,
       locale: locale === 'de' ? 'de_DE' : 'en_US',
       alternateLocale: locale === 'de' ? 'en_US' : 'de_DE',
+      // Without SITE_URL there is no absolute origin to give the image, so it is left out entirely.
+      ...(image
+        ? { images: [{ url: image, width: 1200, height: 630, alt: 'izipply – job application autofill and tracking' }] }
+        : { images: [] }),
     },
-    twitter: { card: 'summary_large_image', title: meta.title, description: meta.description },
+    twitter: {
+      card: 'summary_large_image',
+      title: meta.title,
+      description: meta.description,
+      ...(image ? { images: [image] } : { images: [] }),
+    },
   };
 }
 

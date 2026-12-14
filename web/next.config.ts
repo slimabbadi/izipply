@@ -9,6 +9,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   // It covers the phone navigation.
   devIndicators: false,
+  // E2E runs a second dev server with SITE_URL unset; a separate build directory keeps the two apart.
+  distDir: process.env.NEXT_DIST_DIR?.trim() || '.next',
   // The public site and the private app have separate root layouts, so an unmatched URL needs a
   // document of its own rather than a `not-found.tsx` wrapped by one of them.
   experimental: { globalNotFound: true },
