@@ -238,7 +238,7 @@ describe('system health', () => {
 
   const job = (id: string, deletedAt: Date | null = null) => ({
     id, company: 'Acme', title: 'Dev', location: '', url: '', urlKey: '', source: '', notes: '',
-    status: 'applied' as const, appliedAt: null, createdAt: now, updatedAt: now, deletedAt,
+    status: 'applied' as const, appliedAt: null, createdAt: now, updatedAt: now, deletedAt, trashedAt: deletedAt,
   });
   const email = (id: string, state: 'pending' | 'found' | 'accepted') => ({
     id, from: '', subject: '', excerpt: 'private excerpt', receivedAt: now, kind: 'received' as const, phrase: '', state,

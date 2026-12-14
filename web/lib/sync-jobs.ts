@@ -16,7 +16,8 @@ type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
   const {
-    appliedAt, createdAt, updatedAt, deletedAt, purgedAt, revision, postingText, companyMeta, requirements, tasks, ...fields
+    appliedAt, createdAt, updatedAt, deletedAt, trashedAt, purgedAt, revision,
+    postingText, companyMeta, requirements, tasks, ...fields
   } = job;
   return {
     kind: 'upsert',
@@ -126,6 +127,7 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     appliedAt: incoming.appliedAt === undefined ? null : new Date(incoming.appliedAt),
     updatedAt: new Date(incoming.updatedAt),
     deletedAt: null,
+    trashedAt: null,
   };
 
   // A tombstone always belongs to a job that exists, so a new job needs no lookup.
@@ -179,7 +181,7 @@ export function mutateJob(db: Db, mutation: SyncMutation, now = new Date()): Pro
         } else {
           [job] = await tx.insert(jobs).values({
             id, company: '', title: '', location: '', url: '', urlKey: '', source: '', notes: '',
-            status: 'saved', createdAt: at, updatedAt: at, deletedAt: now,
+            status: 'saved', createdAt: at, updatedAt: at, deletedAt: now, trashedAt: now,
           }).returning();
         }
       } else if (mutation.kind === 'status' && job && !job.deletedAt) {

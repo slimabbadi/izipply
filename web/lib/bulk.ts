@@ -88,7 +88,7 @@ export function restoreJobs(db: Db, ids: string[]): Promise<{ restored: string[]
       if (!job.deletedAt || job.purgedAt) continue;
       if (await findDuplicate(tx, job.urlKey, job.company, job.title)) continue;
       const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
-      await tx.update(jobs).set({ deletedAt: null, updatedAt }).where(eq(jobs.id, job.id));
+      await tx.update(jobs).set({ deletedAt: null, trashedAt: null, updatedAt }).where(eq(jobs.id, job.id));
       restored.push(job.id);
     }
     if (restored.length) await notify(tx, CHANNEL.changed);

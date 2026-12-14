@@ -6,7 +6,12 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 import * as schema from '@/lib/db/schema';
 import { acceptProposal, dismissProposals, pendingProposalCount, pendingProposals, proposeAddJob, proposeDeleteJob, proposeEditJob } from '@/lib/mcp/proposals';
 import { ERASED_CHILDREN, ERASED_COLUMNS, KEPT_CHILDREN, listTrash, PURGE_BATCH, purgeDueJobs, purgeExpiredJobs, purgeJobs, TOMBSTONE_COLUMNS, trashCount } from '@/lib/purge-jobs';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
 import { softDeleteJob } from '@/lib/mcp/jobs';
 import { acceptReplies, addFoundGroups, deleteJobs, ignoreEmails, moveJobs, restoreIgnored, restoreJobs, revertMoves, undoAcceptedReplies, undoAddedFound } from '@/lib/bulk';
 import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
@@ -2912,7 +2917,7 @@ describe('trash', () => {
     expect(await row(zebra.id)).toEqual({
       id: zebra.id, company: '', title: '', location: '', url: '', urlKey: '', source: '', status: 'saved', notes: '',
       postingText: null, companyMeta: null, requirements: null, tasks: null, appliedAt: null,
-      createdAt: before.deletedAt, updatedAt: before.updatedAt, deletedAt: before.deletedAt, purgedAt: now,
+      createdAt: before.deletedAt, updatedAt: before.updatedAt, deletedAt: before.deletedAt, trashedAt: before.trashedAt, purgedAt: now,
       revision: expect.any(Number),
     });
     for (const table of [...ERASED_CHILDREN, schema.emails]) expect(await db.$count(table), getTableConfig(table).name).toBe(0);
@@ -2955,6 +2960,7 @@ describe('trash', () => {
     // The 90 days cross the start of summer time, which must not shift them.
     const deleted = Date.parse('2027-01-15T12:00:00Z');
     await markDeleted(db, id, new Date(deleted), new Date(deleted));
+    expect(await row(id)).toMatchObject({ deletedAt: new Date(deleted), trashedAt: new Date(deleted) });
     const after = (ms: number) => new Date(deleted + ms);
     const daysLeft = async (ms: number) => (await listTrash(db, after(ms)))[0].daysLeft;
 
@@ -2985,7 +2991,89 @@ describe('trash', () => {
     await restoreJobs(db, [id]);
     const again = Date.now() + 60_000;
     await mutateJob(db, { kind: 'delete', id, updatedAt: again }, new Date(again));
-    expect(await row(id)).toMatchObject({ deletedAt: new Date(again) });
+    expect(await row(id)).toMatchObject({ deletedAt: new Date(again), trashedAt: new Date(again) });
+  });
+
+  it('starts the 90 days again when a restored job is deleted again, however it was restored', async () => {
+    const first = new Date('2027-02-01T09:00:00Z');
+    const later = new Date(first.getTime() + 50 * DAY);
+    const restoreByList = async (id: string) => { await restoreJobs(db, [id]); };
+    const restoreBySync = async (id: string) => {
+      await mutateJob(db, { kind: 'upsert', job: { ...zebra, id, updatedAt: first.getTime() + DAY } }, first);
+    };
+    for (const [company, restore] of [['Acme', restoreByList], ['Beta', restoreBySync]] as const) {
+      const id = await add(company);
+      await markDeleted(db, id, first, first);
+      await restore(id);
+      // The Trash clock stops with the restore: a job that is back on the board has no deletion date at all.
+      expect(await row(id)).toMatchObject({ deletedAt: null, trashedAt: null });
+      await markDeleted(db, id, new Date(later.getTime() + 1), later);
+      expect(await row(id)).toMatchObject({ deletedAt: later, trashedAt: later });
+      expect(await purgeExpiredJobs(db, new Date(first.getTime() + DELETE_AFTER))).toBe(0);
+      expect(await purgeExpiredJobs(db, new Date(later.getTime() + DELETE_AFTER))).toBe(1);
+    }
+  });
+
+  it('gives jobs already in Trash a full 90 days from the migration, and erases nothing on the first run', async () => {
+    // The database as the release before this one left it: migrations 0000 to 0021 only.
+    const folder = mkdtempSync(join(tmpdir(), 'trash-migration-'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    mkdirSync(join(folder, 'meta'));
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
+    const upTo = journal.entries.findIndex((entry: { tag: string }) => entry.tag === '0022_trash_purge');
+    expect(upTo).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, upTo);
+    writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
+    for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(folder, `${tag}.sql`));
+    const memory = new PGlite();
+    onTestFinished(() => memory.close());
+    const old = drizzle(memory, { schema });
+    await migrate(old, { migrationsFolder: folder });
+
+    const deleted = new Date(Date.now() - 200 * DAY);
+    const edited = new Date(deleted.getTime() - DAY);
+    const insert = (id: string, deletedAt: Date | null, updatedAt: Date) => memory.query(
+      `insert into jobs (id, company, title, location, url, url_key, source, notes, status, created_at, updated_at, deleted_at) values ($1, $2, 'Dev', '', '', '', '', '', 'saved', $3, $4, $5)`,
+      [id, id, edited.toISOString(), updatedAt.toISOString(), deletedAt?.toISOString() ?? null],
+    );
+    await insert('old', deleted, deleted);
+    const recent = new Date(Date.now() - 10 * DAY);
+    await insert('recent', recent, edited);
+    await insert('live', null, edited);
+
+    const started = Date.now();
+    await migrate(old, { migrationsFolder: 'drizzle' });
+    const migrated = new Date((await old.select().from(schema.jobs).where(eq(schema.jobs.id, 'old')))[0].trashedAt!);
+    expect(migrated.getTime()).toBeGreaterThanOrEqual(started - 1000);
+    expect(migrated.getTime()).toBeLessThanOrEqual(Date.now());
+
+    const rows = Object.fromEntries((await old.select().from(schema.jobs)).map((job) => [job.id, job]));
+    // Every job already in Trash starts its 90 days at the migration; the delete and edit times are untouched for sync.
+    expect(rows.old).toMatchObject({ deletedAt: deleted, updatedAt: deleted, trashedAt: migrated, purgedAt: null });
+    expect(rows.recent).toMatchObject({ deletedAt: recent, updatedAt: edited, trashedAt: migrated });
+    expect(rows.live).toMatchObject({ deletedAt: null, trashedAt: null });
+    const trash = Object.fromEntries((await listTrash(old, migrated)).map((job) => [job.id, job.daysLeft]));
+    expect(trash).toEqual({ old: 90, recent: 90 });
+
+    // The first worker run after the deploy finds the 200-day-old job and erases nothing.
+    expect(await purgeExpiredJobs(old)).toBe(0);
+    expect(await purgeExpiredJobs(old, new Date(migrated.getTime() + DELETE_AFTER - 1))).toBe(0);
+    expect((await old.select().from(schema.jobs).where(eq(schema.jobs.id, 'old')))[0]).toMatchObject({ company: 'old', purgedAt: null });
+
+    // A job deleted after the migration counts its own 90 days, from the server's clock then.
+    const deletedLater = new Date(migrated.getTime() + 30 * DAY);
+    await markDeleted(old, 'live', deletedLater, deletedLater);
+    expect(await purgeExpiredJobs(old, new Date(migrated.getTime() + DELETE_AFTER))).toBe(2);
+    expect((await old.select().from(schema.jobs).where(eq(schema.jobs.id, 'live')))[0]).toMatchObject({ company: 'live', purgedAt: null });
+    expect(await purgeExpiredJobs(old, new Date(deletedLater.getTime() + DELETE_AFTER - 1))).toBe(0);
+    expect(await purgeExpiredJobs(old, new Date(deletedLater.getTime() + DELETE_AFTER))).toBe(1);
+    expect((await old.select().from(schema.jobs).where(eq(schema.jobs.id, 'live')))[0]).toMatchObject({ company: '', purgedAt: expect.any(Date) });
+  });
+
+  it('refuses a job with a deletion date but no Trash clock, or the other way round', async () => {
+    const id = await add('Acme');
+    await expect(db.update(schema.jobs).set({ deletedAt: new Date() }).where(eq(schema.jobs.id, id))).rejects.toThrow();
+    await expect(db.update(schema.jobs).set({ trashedAt: new Date() }).where(eq(schema.jobs.id, id))).rejects.toThrow();
   });
 
   it('restores a job until it is erased, and never after', async () => {
@@ -3283,6 +3371,7 @@ describe('export completeness', () => {
   const COLUMNS_NOT_EXPORTED: Record<string, string> = {
     'jobs.deleted_at': 'deleted jobs stay out of the file; the column only marks them',
     'jobs.purged_at': 'an erased job is deleted too, so it stays out of the file',
+    'jobs.trashed_at': 'the server\'s Trash clock for a deleted job, which stays out of the file with it',
     'jobs.revision': 'sync cursor, assigned by the server on every write',
     'job_activities.id': 'regenerated on import',
     'job_activities.job_id': 'the row nests under its job in the file',
@@ -3340,7 +3429,7 @@ describe('export completeness', () => {
       return column.dataType === 'string' ? `sentinel-${table}-${column.name}` : n;
     };
     const rows = (table: PgTable) => Object.fromEntries(columnsOf(table)
-      .filter(({ id }) => id !== 'jobs.deleted_at' && id !== 'jobs.purged_at')
+      .filter(({ id }) => !['jobs.deleted_at', 'jobs.trashed_at', 'jobs.purged_at'].includes(id))
       .map(({ key, column }) => [key, sentinel(name(table), column)]));
     const seeded = exported.map((table) => tables.find((candidate) => name(candidate) === table)!);
     const values = new Map(seeded.map((table) => [name(table), rows(table)]));

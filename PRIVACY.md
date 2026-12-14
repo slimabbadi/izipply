@@ -33,7 +33,8 @@ If you connect Gmail to your own copy of the web app:
 - An email is filed under a job when you file it there, or by izipply when it only confirms what the
   job already says, such as a receipt for a job marked applied. Filed emails stay with that job, past
   12 months and after disconnecting. Deleting a job moves it to Trash, with its emails, and you can restore it
-  for 90 days. Then the job and the emails filed under it are erased from your database, or sooner if you
+  for 90 days, counted by the server. Jobs already in Trash when this began get 90 days from then. Then the job
+  and the emails filed under it are erased from your database, or sooner if you
   choose Delete forever. Only the job's id and delete date stay, so a synced browser or an old backup can't
   bring it back, and the ids of its emails stay with nothing else, until the cache clears after 12 months, so the
   mail isn't read again.

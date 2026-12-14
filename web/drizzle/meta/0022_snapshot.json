@@ -1,5 +1,5 @@
 {
-  "id": "f015c393-899c-482b-bffe-e36fb4d0830d",
+  "id": "e0df933a-b7f2-4d04-af31-6c0edb09d9b8",
   "prevId": "7bf3543e-6f46-4d15-aead-7f9f4f35868a",
   "version": "7",
   "dialect": "postgresql",
@@ -871,6 +871,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "trashed_at": {
+          "name": "trashed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "purged_at": {
           "name": "purged_at",
           "type": "timestamp with time zone",
@@ -906,7 +912,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "jobs_trash_clock": {
+          "name": "jobs_trash_clock",
+          "value": "(\"jobs\".\"deleted_at\" is null) = (\"jobs\".\"trashed_at\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.mcp_proposals": {

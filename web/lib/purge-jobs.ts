@@ -37,7 +37,7 @@ export const ERASED_COLUMNS = {
 } satisfies Partial<Record<keyof typeof jobs.$inferInsert, unknown>>;
 
 /** What a tombstone keeps: what sync, import and Trash read to know the job is gone. */
-export const TOMBSTONE_COLUMNS = ['id', 'updatedAt', 'deletedAt', 'purgedAt', 'revision'] as const;
+export const TOMBSTONE_COLUMNS = ['id', 'updatedAt', 'deletedAt', 'trashedAt', 'purgedAt', 'revision'] as const;
 
 /** Tables whose rows go with their job. Filed emails go too, separately: the Gmail cache keeps their ids. */
 export const ERASED_CHILDREN = [
@@ -98,14 +98,17 @@ export async function purgeDueJobs(db: Db, now = new Date()): Promise<number> {
   return erased;
 }
 
-/** Erases every job deleted 90 days ago or longer, a batch per transaction. */
+/**
+ * Erases every job that has been in Trash for 90 days, counted on `trashedAt` alone (never `deletedAt`, which
+ * a device can influence and which predates the clock for jobs deleted before it existed), a batch per transaction.
+ */
 export async function purgeExpiredJobs(db: Db, now = new Date()): Promise<number> {
   const cutoff = daysBefore(now, TRASH_DAYS);
   let total = 0;
   for (;;) {
     const erased = await writeJobs(db, async (tx) => {
       const due = await tx.select({ id: jobs.id }).from(jobs)
-        .where(and(lte(jobs.deletedAt, cutoff), isNull(jobs.purgedAt)))
+        .where(and(lte(jobs.trashedAt, cutoff), isNull(jobs.purgedAt)))
         .limit(PURGE_BATCH);
       return due.length ? erase(tx, due.map((job) => job.id), now) : 0;
     });
@@ -121,7 +124,7 @@ const trashed = and(
   or(ne(jobs.company, ''), ne(jobs.title, ''), ne(jobs.url, '')),
 );
 
-/** What Trash shows, newest first, with the days each job has left, rounded up. */
+/** What Trash shows, newest first, with the days each job has left on the same `trashedAt` clock, rounded up. */
 export function listTrash(db: Db, now = new Date()) {
   return db.select({
     id: jobs.id,
@@ -130,7 +133,7 @@ export function listTrash(db: Db, now = new Date()) {
     status: jobs.status,
     deletedAt: jobs.deletedAt,
     daysLeft: sql`greatest(0, ceil(
-      (extract(epoch from ${jobs.deletedAt}) - extract(epoch from ${now.toISOString()}::timestamptz)) / 86400
+      (extract(epoch from ${jobs.trashedAt}) - extract(epoch from ${now.toISOString()}::timestamptz)) / 86400
       + ${TRASH_DAYS}))`.mapWith(Number),
   }).from(jobs).where(trashed).orderBy(desc(jobs.deletedAt), jobs.id);
 }
