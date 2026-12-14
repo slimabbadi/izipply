@@ -9,7 +9,8 @@ import { scoreAtsFit } from '@/lib/ats-fit';
 import type { AtsFitResult } from '@/lib/ats-fit';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { useStore } from '@/ui/useStore';
-import { Icon, Mark } from '@/ui/icons';
+import { Lockup } from '@/ui/brand';
+import { Icon } from '@/ui/icons';
 import { statusColor } from '@/ui/status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
@@ -222,8 +223,8 @@ export function Popup() {
     <div className="popup">
       <div className="popup-head">
         <span className="popup-wordmark">
-          <Mark />
-          izipply
+          <Lockup />
+          <span className="sr-only">izipply</span>
         </span>
         {sync && <SyncPill status={sync} onClick={() => openDashboard('settings')} />}
         {target > 0 && (
