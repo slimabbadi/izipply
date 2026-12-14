@@ -58,6 +58,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 
 ## Capabilities and Constraints
 
+- Each half shows whether the other is connected, in the same words (`src/lib/connection-copy.ts`). The extension's
+  popup header and dashboard sidebar carry a sync pill: Connected, N waiting, Can’t reach server, Sync problem or Off.
+  The web app's sidebar footer and Settings header show a Browser extension row from the newest time a `sync` device
+  token was used: "Last sync 2 min ago", turning stale after a day, or "No browser connected yet" with a link to
+  Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
+- A job page offers Fill this application when the job has a web address and isn't rejected or withdrawn. It opens the
+  posting in a new tab; the extension fills the form from there, and the web app sends it nothing.
 - Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
   be reached for waits unsorted.
 - Only mail that names a company on the list is ever sent to a model. Past applications to companies

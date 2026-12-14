@@ -8,6 +8,7 @@ import type { IcsTiming } from '@/lib/ics';
 import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { TEMPLATE_LABEL, TEMPLATE_LANGUAGES, fillTemplate, templateText } from '@/lib/templates';
 import type { FollowUpTemplate, FollowUpTemplates, TemplateLanguage } from '@/lib/templates';
+import { ExtensionLink } from '@/components/extension-link';
 import { timedEnd } from '@/lib/zone';
 import { launch } from '@shared/tasks';
 import styles from './interview-prep.module.css';
@@ -76,7 +77,7 @@ export function InterviewPrep({ jobId, company, role, link, location, posting, i
                   <p className={styles.postingText}>{posting}</p>
                 </details>
               )
-            : <p className={styles.empty}>No posting text is saved for this job. Paste it under Posting &amp; contacts above, or pull it from the extension there.</p>}
+            : <p className={styles.empty}>No posting text is saved for this job. Paste it under Posting &amp; contacts above, or pull it from <ExtensionLink>the extension</ExtensionLink> there.</p>}
         </section>
 
         <section className={styles.block} aria-labelledby="prep-interviews-h">
