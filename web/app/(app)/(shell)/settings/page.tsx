@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { ConnectBrowser } from '@/components/connect-browser';
 import { CreateDeviceToken } from '@/components/create-device-token';
@@ -16,8 +17,10 @@ import { browserSync } from '@/lib/extension-connection';
 import { getAccount } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
+import { trashCount } from '@/lib/purge-jobs';
 import { getSystemHealth } from '@/lib/system-health';
 import { readFollowUpTemplates } from '@/lib/template-store';
+import { TRASH_DAYS } from '@/lib/trash';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -30,12 +33,13 @@ const RETURNED: Record<string, string> = {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   await requireOwner();
-  const [account, waiting, sorting, devices, templates, lastSync, { gmail }] = await Promise.all([
+  const [account, waiting, sorting, devices, templates, trashed, lastSync, { gmail }] = await Promise.all([
     getAccount(db),
     waitingCount(db),
     sortingSettings(db),
     listDeviceTokens(db),
     readFollowUpTemplates(db),
+    trashCount(db),
     browserSync(),
     searchParams,
   ]);
@@ -110,6 +114,18 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </div>
           <div className="setting-foot">
             <ImportBackup />
+          </div>
+        </section>
+        <section className="setting" aria-labelledby="trash-h">
+          <div className="setting-body">
+            <h2 id="trash-h">Trash</h2>
+            <p>
+              A job you delete moves here. You can restore it for {TRASH_DAYS} days, then the job and its emails are
+              erased for good.
+            </p>
+          </div>
+          <div className="setting-foot">
+            <Link className="btn" href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link>
           </div>
         </section>
         <section className="setting" aria-labelledby="gmail-h">

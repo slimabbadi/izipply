@@ -1,4 +1,4 @@
-import { desc, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt } from 'drizzle-orm';
 import type { Db } from './db';
 import { gmailAccount, gmailMessages } from './db/schema';
 import { deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
@@ -204,7 +204,8 @@ export async function syncGmail(
           fetchedAt: now,
           judgedAt: now,
         })
-        .where(eq(gmailMessages.id, id)));
+        // Erased with its job since it was filed: nothing of it is written back.
+        .where(and(eq(gmailMessages.id, id), isNull(gmailMessages.erasedAt))));
       result.downloaded++;
       if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') result.filed++;
     }

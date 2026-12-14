@@ -36,6 +36,14 @@ describe('the unprintable-character rule', () => {
   });
 });
 
+describe('the worker’s erase of Trash', () => {
+  it('goes through the function that logs how many jobs it erased', () => {
+    const worker = readFileSync(join(web, 'worker', 'index.ts'), 'utf8');
+    expect(worker).toMatch(/purgeDueJobs\(db\)/);
+    expect(worker).not.toMatch(/purgeExpiredJobs/);
+  });
+});
+
 /**
  * Every route under app/api and what lets a request in. A new route fails here until it is listed with its
  * way in, so nothing that skips the owner's session arrives unnoticed. Each way in must show in the file.

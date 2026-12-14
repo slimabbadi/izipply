@@ -44,8 +44,23 @@ export const jobs = pgTable('jobs', {
   updatedAt: at('updated_at').notNull(),
   /** Deleted jobs stay as markers so a later sync can't bring them back. */
   deletedAt: at('deleted_at'),
+  /**
+   * When the server started counting the 90 days in Trash: the clock the erase and the countdown read. It is
+   * set with `deletedAt` and cleared with it on restore, and never comes from a device. Jobs already deleted
+   * when it was added started counting at the migration.
+   */
+  trashedAt: at('trashed_at'),
+  /**
+   * When the job's content was erased for good (web/lib/purge-jobs.ts). The row stays as a tombstone
+   * that no sync push, restore or import can bring back.
+   */
+  purgedAt: at('purged_at'),
   revision: bigint('revision', { mode: 'number' }).notNull().default(0),
-}, (t) => [index('jobs_revision').on(t.revision)]);
+}, (t) => [
+  index('jobs_revision').on(t.revision),
+  // Every path that deletes or restores a job must also start or stop the retention clock.
+  check('jobs_trash_clock', sql`(${t.deletedAt} is null) = (${t.trashedAt} is null)`),
+]);
 
 export const jobAliases = pgTable('job_aliases', {
   id: text('id').primaryKey(),
@@ -211,6 +226,11 @@ export const gmailMessages = pgTable(
     fetchedAt: at('fetched_at'),
     /** When it was checked for an application not on the board, so it is checked once. */
     judgedAt: at('judged_at'),
+    /**
+     * Set when the email was erased with its job. Only the id and dates are left, so Gmail can list the
+     * message again, after a reconnect too, without izipply downloading it and suggesting the job.
+     */
+    erasedAt: at('erased_at'),
   },
   (t) => [
     index('gmail_messages_queue').on(t.fetchedAt, t.queuedAt),
