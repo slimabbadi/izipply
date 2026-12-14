@@ -14,6 +14,7 @@ import { discoverCached } from '../lib/emails';
 import { pruneExpired, syncGmail } from '../lib/gmail-sync';
 import { currentJudge } from '../lib/judge';
 import { CHANNEL, notify } from '../lib/live';
+import { deleteStalePairingCodes } from '../lib/pairing';
 import { logError, logInfo, pingHeartbeat, reportError } from '../lib/telemetry';
 
 const MINUTE = 60_000;
@@ -144,11 +145,19 @@ async function listenToApp(): Promise<Client> {
   return listener;
 }
 
+/** Pairing codes die in ten minutes; their rows are deleted an hour after that, even while no mailbox is connected. */
+function sweepPairingCodes() {
+  deleteStalePairingCodes(db)
+    .catch((error) => logError('worker.pairing_sweep_failed', { service: 'worker', error: error instanceof Error ? error.message : String(error) }));
+}
+
 const listener = await listenToApp();
 listenToGmail();
 check('start');
 // In case a push was missed. Reading the history costs one request when nothing changed.
 setInterval(() => check('hourly'), 60 * MINUTE);
+sweepPairingCodes();
+setInterval(sweepPairingCodes, 60 * MINUTE);
 console.log('izipply worker is running.');
 
 if (process.env.NODE_ENV === 'production') {
