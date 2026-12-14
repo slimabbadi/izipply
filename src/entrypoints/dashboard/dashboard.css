@@ -503,12 +503,21 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  .compact-company {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
   .compact-role,
   .compact-date {
     grid-column: 1;
   }
 
-  .compact-stage,
+  .compact-stage {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
   .compact-link {
     grid-column: 2;
     grid-row: auto;

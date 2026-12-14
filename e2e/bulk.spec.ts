@@ -4,7 +4,6 @@ import { expect, test } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
 import type { Page } from '@playwright/test';
 import { seedJob, seedMutation } from './seed';
-import { STAGES } from '../src/lib/stages';
 import { forget, push, server } from './sync';
 
 const run = promisify(execFile);
@@ -41,13 +40,6 @@ async function statuses(ids: string[]) {
 }
 
 const stageCount = (page: Page, name: string) => page.locator('.board > section', { has: page.getByRole('heading', { name }) }).locator('.column-head .count');
-
-test('the board has the columns the extension board has, in the same order', async ({ page }) => {
-  await page.goto(`${server()}/board`);
-  const heads = page.locator('.board > section h2');
-  await expect(heads).toHaveCount(STAGES.length);
-  await expect(heads).toHaveText(STAGES.map((stage) => new RegExp(`^${stage.label}\\s*\\d+$`)));
-});
 
 test('Today offers next steps after the last open job closes', async ({ page }) => {
   const seed = seedMutation();

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Application } from '../src/lib/types';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import type { SyncStatus } from '../src/lib/sync-client';
+import { OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 
 // No test renders the popup, the dashboard or the background yet, and sync.test.ts mocks a storage-only browser.
 // These need tabs and a DOM, so they live apart.
@@ -133,8 +134,8 @@ it('applications, sync on and reachable: a compact list with a link to each job 
   expect(html).toContain('Developer');
   expect(html).toContain('To send');
   expect(hrefs(html)).toEqual([`${server}/board`, `${server}/jobs/job-1`]);
-  expect(html).toContain('Open board in izipply');
-  expect(html).toMatch(/Open in izipply<span class="sr-only"> for Acme<\/span>/);
+  expect(html).toContain(OPEN_BOARD_IN_IZIPPLY);
+  expect(html).toContain(`${OPEN_IN_IZIPPLY}<span class="sr-only"> for Acme</span>`);
   // The full local board and its folded copy are gone.
   expect(html).not.toContain('class="board"');
   expect(html).not.toContain('<details');
@@ -153,7 +154,8 @@ it('applications, sync on and server unreachable: keeps the full local board wit
   expect(html).toContain('class="board"');
   expect(html).toContain('Couldn’t reach your server, so this is the copy saved in this browser.');
   expect(html).not.toContain('compact-jobs');
-  expect(html).not.toContain('Open in izipply');
+  expect(html).not.toContain(OPEN_IN_IZIPPLY);
+  expect(html).not.toContain(OPEN_BOARD_IN_IZIPPLY);
 });
 
 it('applications, sync on with another error: the server is reachable, so the list stays compact', async () => {

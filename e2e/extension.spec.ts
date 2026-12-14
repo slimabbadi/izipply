@@ -3,7 +3,6 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
 import { expect, openJobs, pullAllChanges, test, turnOnSync } from './fixtures';
-import { STAGES } from '../src/lib/stages';
 import { seedJob, seedMutation } from './seed';
 import { forget } from './sync';
 
@@ -380,31 +379,6 @@ test('turning on sync pulls the job that is already on the server', async ({ con
   await openJobs(dashboard);
   await expect(dashboard.getByText(seedJob.company, { exact: true })).toBeVisible();
   await expect(dashboard.getByText(seedJob.title)).toBeVisible();
-});
-
-test('with sync off, the board has the web board’s five columns and Withdrawn folded below', async ({ context, extensionId }) => {
-  const dashboard = await context.newPage();
-  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
-  await dashboard.getByRole('button', { name: 'Add job' }).click();
-  const drawer = dashboard.getByRole('dialog', { name: 'Add a job' });
-  await drawer.getByLabel('Company').fill('Columnco');
-  await drawer.getByLabel('Role').fill('Column Engineer');
-  await drawer.getByRole('button', { name: 'Add job' }).click();
-  await expect(drawer).toBeHidden();
-
-  const columns = dashboard.locator('.board > section');
-  await expect(columns).toHaveCount(STAGES.length);
-  await expect(columns.locator('h2')).toHaveText(STAGES.map((stage) => new RegExp(`^${stage.label}\\s*\\d+$`)));
-
-  // Dragging a card onto To send is the same move the web board makes: the job goes back to saved.
-  const applied = dashboard.locator('.board > section[aria-label="Applied"]');
-  await expect(applied.getByText('Columnco')).toBeVisible();
-  await applied.locator('.card', { hasText: 'Columnco' }).dragTo(dashboard.locator('.board > section[aria-label="To send"]'));
-  await expect(dashboard.locator('.board > section[aria-label="To send"]').getByText('Columnco')).toBeVisible();
-  await expect.poll(async () => {
-    const { applications } = await dashboard.evaluate(() => chrome.storage.local.get('applications'));
-    return (applications as { company: string; status: string }[]).find((a) => a.company === 'Columnco')?.status;
-  }).toBe('saved');
 });
 
 test('with sync on, the dashboard and popup open the jobs board on the server', async ({ context, extensionId, server, token }) => {

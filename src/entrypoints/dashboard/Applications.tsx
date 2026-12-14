@@ -10,11 +10,11 @@ import { readStorage, writeStorage } from '@/lib/safe-storage';
 import { isUnreachable, serverJobLink, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import {
-  JOB_SORT_CHOICES, describeFilters, filterItems, hasFilters, jobListView, jobSort, lastActivityAt, safePostingUrl, selectionOrder,
-  sortItems, sourceLabel,
+  DEFAULT_JOB_SORT, JOB_SORT_CHOICES, describeFilters, filterItems, hasFilters, jobListView, jobSort, lastActivityAt, safePostingUrl,
+  selectionOrder, sortItems, sourceLabel,
 } from '@/lib/list-view';
 import { readWithdrawnOpen, writeWithdrawnOpen } from '@/lib/fold';
-import { NAV, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, STAGES, stageLabel } from '@/lib/vocab';
+import { NAV_JOBS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, STAGES, stageLabel } from '@/lib/vocab';
 import { Highlight, ListControls, listOptions } from '@/ui/ListControls';
 import { Icon } from '@/ui/icons';
 import { useListView } from './useListView';
@@ -108,6 +108,12 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
     const rows = filterItems(applications, filters).sort((a, b) => b.updatedAt - a.updatedAt);
     return sortItems(rows, jobSort(filters));
   }, [applications, filters]);
+
+  // The compact list has no filter controls, so a saved list filter must not hide jobs from it.
+  const compactApps = useMemo(() => {
+    const rows = [...applications].sort((a, b) => b.updatedAt - a.updatedAt);
+    return sortItems(rows, DEFAULT_JOB_SORT);
+  }, [applications]);
 
   const serverOn = !!sync && !!serverLink(sync, '/board');
   const unreachable = !!sync && isUnreachable(sync);
@@ -228,7 +234,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
     <>
       <header className="week">
         <div>
-          <h1>{NAV.jobs}</h1>
+          <h1>{NAV_JOBS}</h1>
           <p className="muted">
             {applications.length
               ? `${applications.length} ${applications.length === 1 ? 'job' : 'jobs'} tracked, ${sentSince(applications, 0)} sent in total.`
@@ -251,7 +257,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
       </header>
 
       {compact && sync ? (
-        <CompactJobs apps={visible} sync={sync} onOpen={setOpenId} onAdd={() => setOpenId('new')} />
+        <CompactJobs apps={compactApps} sync={sync} onOpen={setOpenId} onAdd={() => setOpenId('new')} />
       ) : (
         <>
           {unreachable && (
@@ -336,7 +342,9 @@ function Board({ apps, onOpen, onMove, query, filtered, withdrawnOpen, onWithdra
                 <span className="count">{column.length}</span>
               </h2>
               {column.length === 0 ? (
-                <p className="column-empty">{filtered ? 'No matches in this stage.' : stage.empty}</p>
+                <p className="column-empty">
+                  {filtered ? 'No matches in this stage.' : stage.drop === 'rejected' ? 'Rejected jobs.' : stage.empty}
+                </p>
               ) : (
                 <ul>{column.map((a) => card(a, stage.statuses.length > 1 ? a.status : undefined))}</ul>
               )}

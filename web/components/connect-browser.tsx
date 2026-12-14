@@ -1,6 +1,6 @@
 'use client';
 
-import { CONNECTION_COPY } from '@shared/connection-copy';
+import { CONNECTION_CONNECT } from '@shared/vocab';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 import { createPairingCodeAction, pairingStatusAction } from '@/lib/actions';
@@ -51,7 +51,7 @@ export function ConnectBrowser() {
   return (
     <form action={create}>
       <div className="setting-body">
-        <h2 id="connect-h">{CONNECTION_COPY.connect}</h2>
+        <h2 id="connect-h">{CONNECTION_CONNECT}</h2>
         <p>
           Install the extension, choose Connect your server, then enter this address and a one-time code. The code works
           once and stops working after 10 minutes.

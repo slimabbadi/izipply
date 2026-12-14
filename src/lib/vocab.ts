@@ -6,16 +6,14 @@ export { STAGES, stageLabel } from './stages';
 export { STATUS_LABEL } from './types';
 
 /** Navigation and page names. The extension has Profile, Saved answers and Tools; the web app has the rest. */
-export const NAV = {
-  today: 'Today',
-  jobs: 'Jobs',
-  addJob: 'Add job',
-  analytics: 'Analytics',
-  settings: 'Settings',
-  profile: 'Profile',
-  answers: 'Saved answers',
-  tools: 'Tools',
-} as const;
+export const NAV_TODAY = 'Today';
+export const NAV_JOBS = 'Jobs';
+export const NAV_ADD_JOB = 'Add job';
+export const NAV_ANALYTICS = 'Analytics';
+export const NAV_SETTINGS = 'Settings';
+export const NAV_PROFILE = 'Profile';
+export const NAV_ANSWERS = 'Saved answers';
+export const NAV_TOOLS = 'Tools';
 
 /** How well the resume matches a posting's keywords. */
 export const RESUME_FIT = 'Resume fit';
@@ -27,19 +25,17 @@ export const OPEN_BOARD_IN_IZIPPLY = 'Open board in izipply';
 // The words for "is the browser extension talking to the server", shared by both halves. The extension's sync pill
 // and the web app's Browser extension row read from here, so one state is never worded two ways.
 
-export const CONNECTION_COPY = {
-  /** The web row's name for the other half. */
-  extension: 'Browser extension',
-  connected: 'Connected',
-  waiting: (count: number) => `${count} waiting`,
-  unreachable: 'Can’t reach server',
-  /** A sync error that isn't the server being out of reach, such as a token the server refused. */
-  problem: 'Sync problem',
-  off: 'Off',
-  never: 'No browser connected yet',
-  connect: 'Connect a browser',
-  lastSync: (when: string) => `Last sync ${when}`,
-} as const;
+/** The web row's name for the other half. */
+export const CONNECTION_EXTENSION = 'Browser extension';
+export const CONNECTION_CONNECTED = 'Connected';
+export const connectionWaiting = (count: number) => `${count} waiting`;
+export const CONNECTION_UNREACHABLE = 'Can’t reach server';
+/** A sync error that isn't the server being out of reach, such as a token the server refused. */
+export const CONNECTION_PROBLEM = 'Sync problem';
+export const CONNECTION_OFF = 'Off';
+export const CONNECTION_NEVER = 'No browser connected yet';
+export const CONNECTION_CONNECT = 'Connect a browser';
+export const connectionLastSync = (when: string) => `Last sync ${when}`;
 
 export const FILL_COPY = {
   button: 'Fill this application',

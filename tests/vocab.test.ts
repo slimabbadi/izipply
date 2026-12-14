@@ -1,7 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONNECTION_COPY, NAV, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, RESUME_FIT, STAGES, STATUS_LABEL } from '../src/lib/vocab';
+import {
+  CONNECTION_CONNECTED, CONNECTION_NEVER, CONNECTION_OFF, CONNECTION_UNREACHABLE,
+  NAV_ADD_JOB, NAV_ANALYTICS, NAV_ANSWERS, NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TODAY, NAV_TOOLS,
+  RESUME_FIT, STAGES, STATUS_LABEL,
+} from '../src/lib/vocab';
 
 // Vitest runs from the repository root; `import.meta.url` is not a file URL under the jsdom pool.
 const root = process.cwd();
@@ -14,7 +18,14 @@ function sources(dir: string): string[] {
     return EXTENSIONS.test(entry.name) ? [path] : [];
   });
 }
-const read = (path: string) => readFileSync(join(root, path), 'utf8');
+
+/** Blank out comments while keeping line numbers, so a comment can't trip the retired-name scan. */
+function stripComments(source: string): string {
+  const withoutBlocks = source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+  return withoutBlocks.replace(/(^|[^:\\])\/\/[^\n]*/g, (line, before: string) => before + ' '.repeat(line.length - before.length));
+}
+
+const read = (path: string) => stripComments(readFileSync(join(root, path), 'utf8'));
 const where = (files: string[], pattern: RegExp) => files.flatMap((file) =>
   read(file.slice(root.length + 1)).split('\n')
     .map((line, index) => (pattern.test(line) ? `${file.slice(root.length + 1)}:${index + 1}: ${line.trim()}` : ''))
@@ -27,6 +38,14 @@ describe('one vocabulary for the web app and the extension', () => {
   it('scans both trees, so a mistyped path fails instead of scanning nothing', () => {
     expect(extension.length).toBeGreaterThan(30);
     expect(web.length).toBeGreaterThan(60);
+  });
+
+  it('ignores comments while scanning for retired names', () => {
+    const source = '// ATS fit and Backup and settings\nconst url = "https://jobs.example";\n/* Applications */\nconst jobs = 1;';
+    const stripped = stripComments(source);
+    expect(stripped).not.toMatch(/ATS fit|Backup and settings|Applications/);
+    expect(stripped).toContain('https://jobs.example');
+    expect(stripped.split('\n')).toHaveLength(source.split('\n').length);
   });
 
   it('keeps the old names out of what either side shows', () => {
@@ -46,9 +65,12 @@ describe('one vocabulary for the web app and the extension', () => {
   it('builds both navigations from the shared labels', () => {
     expect(read('web/components/nav.tsx')).toContain("from '@shared/vocab'");
     expect(read('src/entrypoints/dashboard/App.tsx')).toContain("from '@/lib/vocab'");
+    expect(read('web/components/nav.tsx')).toContain('NAV_JOBS');
+    expect(read('src/entrypoints/dashboard/App.tsx')).toContain('NAV_JOBS');
     const navs = ['web/components/nav.tsx', 'src/entrypoints/dashboard/App.tsx'].map((file) => join(root, file));
     expect(where(navs, /label: '(Today|Jobs|Add job|Analytics|Settings|Profile|Saved answers|Tools)'/)).toEqual([]);
-    expect(NAV).toMatchObject({ jobs: 'Jobs', settings: 'Settings', addJob: 'Add job', today: 'Today' });
+    expect([NAV_TODAY, NAV_JOBS, NAV_ADD_JOB, NAV_ANALYTICS, NAV_SETTINGS, NAV_PROFILE, NAV_ANSWERS, NAV_TOOLS])
+      .toEqual(['Today', 'Jobs', 'Add job', 'Analytics', 'Settings', 'Profile', 'Saved answers', 'Tools']);
   });
 
   it('shows the resume fit under one name on both sides', () => {
@@ -58,12 +80,16 @@ describe('one vocabulary for the web app and the extension', () => {
     }
   });
 
-  it('words the links between the two sides the same', () => {
-    expect([OPEN_IN_IZIPPLY, OPEN_BOARD_IN_IZIPPLY]).toEqual(['Open in izipply', 'Open board in izipply']);
+  it('builds the server links from the shared labels', () => {
+    const applications = read('src/entrypoints/dashboard/Applications.tsx');
+    expect(applications).toContain('{OPEN_IN_IZIPPLY}');
+    expect(applications).toContain('{OPEN_BOARD_IN_IZIPPLY}');
+    expect(read('src/entrypoints/dashboard/AppDrawer.tsx')).toContain('{OPEN_IN_IZIPPLY}');
   });
 
   it('keeps the connection copy in the shared vocabulary module', () => {
-    expect(CONNECTION_COPY).toMatchObject({ connected: 'Connected', off: 'Off', unreachable: 'Can’t reach server' });
+    expect([CONNECTION_CONNECTED, CONNECTION_OFF, CONNECTION_UNREACHABLE, CONNECTION_NEVER])
+      .toEqual(['Connected', 'Off', 'Can’t reach server', 'No browser connected yet']);
     expect(read('src/lib/connection-copy.ts')).toContain("from './vocab'");
   });
 

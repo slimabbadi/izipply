@@ -49,6 +49,7 @@ import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
 import { Applications } from '../src/entrypoints/dashboard/Applications';
 import { STAGES } from '../src/lib/stages';
+import { OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
 import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
 
@@ -288,7 +289,7 @@ async function openProfile() {
 
 const sync = (patch: Partial<SyncStatus> = {}): SyncStatus =>
   ({ url: 'https://jobs.example.com', enabled: true, pending: 0, pendingIds: [], ...patch });
-const link = () => [...container.querySelectorAll('a')].find((el) => el.textContent === 'Open in izipply');
+const link = () => [...container.querySelectorAll('a')].find((el) => el.textContent === OPEN_IN_IZIPPLY);
 
 describe('drawer link to the server', () => {
   it('opens the job on the server when sync is on', async () => {
@@ -311,9 +312,9 @@ describe('drawer link to the server', () => {
   });
 });
 
-function Dashboard() {
+function Dashboard({ sync }: { sync?: SyncStatus }) {
   const data = useStore();
-  return data ? createElement(Applications, { data }) : null;
+  return data ? createElement(Applications, { data, sync }) : null;
 }
 const board = (id: string, status: Application['status'], patch: Partial<Application> = {}): Application =>
   ({ ...app, id, company: `Co ${id}`, urlKey: id, status, history: [{ status, at: 1 }], ...patch });
@@ -344,7 +345,7 @@ describe('extension board', () => {
   });
 
   it('has the web board’s columns in the web board’s order, with the same statuses in each', async () => {
-    await render(createElement(Dashboard));
+    await render(createElement(Dashboard, {}));
     await settle(() => expect(container.querySelector('.board')).not.toBeNull());
     const columns = [...container.querySelectorAll('.board > section')];
     expect(columns.map((c) => c.getAttribute('aria-label'))).toEqual(STAGES.map((stage) => stage.label));
@@ -355,7 +356,7 @@ describe('extension board', () => {
   });
 
   it('folds Withdrawn below the columns and remembers whether it was left open', async () => {
-    await render(createElement(Dashboard));
+    await render(createElement(Dashboard, {}));
     await settle(() => expect(container.querySelector('.closed')).not.toBeNull());
     const toggle = container.querySelector<HTMLButtonElement>('.closed .fold-toggle')!;
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -368,7 +369,7 @@ describe('extension board', () => {
   });
 
   it('dropping a job on a column sets that column’s status, and To send sets saved', async () => {
-    await render(createElement(Dashboard));
+    await render(createElement(Dashboard, {}));
     await settle(() => expect(container.querySelector('.board')).not.toBeNull());
     await drag(column('Applied').querySelector('.card')!, column('To send'));
     await settle(() => expect((h.storage.get('applications') as Application[]).find((a) => a.id === 'c')?.status).toBe('saved'));
@@ -377,11 +378,41 @@ describe('extension board', () => {
   });
 
   it('leaves a filled job filled when it is dropped on To send, where it already is', async () => {
-    await render(createElement(Dashboard));
+    const edit = vi.spyOn(h.background, 'edit-application');
+    await render(createElement(Dashboard, {}));
     await settle(() => expect(container.querySelector('.board')).not.toBeNull());
     const filled = [...column('To send').querySelectorAll('.card')].find((c) => c.textContent?.includes('Co b'))!;
     await drag(filled, column('To send'));
-    expect((h.storage.get('applications') as Application[]).find((a) => a.id === 'b')?.status).toBe('filled');
+    expect(edit).not.toHaveBeenCalled();
+    await settle(() => expect((h.storage.get('applications') as Application[]).find((a) => a.id === 'b')?.status).toBe('filled'));
+  });
+
+  it('does not promise rejected mail in this browser', async () => {
+    h.storage.set('applications', [board('a', 'applied')]);
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    expect(column('Rejected').textContent).toContain('Rejected jobs.');
+    expect(column('Rejected').textContent).not.toContain('email');
+  });
+
+  it('compact mode ignores a saved list filter and lists every job newest applied first', async () => {
+    h.storage.set('list-view:applications', 'q=NoSuchJob');
+    h.storage.set('applications', [
+      board('saved', 'saved', { appliedAt: undefined, updatedAt: 900 }),
+      board('old', 'applied', { appliedAt: 1000, updatedAt: 100 }),
+      board('same-old', 'applied', { appliedAt: 2000, updatedAt: 100 }),
+      board('same-new', 'applied', { appliedAt: 2000, updatedAt: 500 }),
+    ]);
+    await render(createElement(Dashboard, { sync: sync() }));
+    await settle(() => expect(container.querySelector('.compact-jobs')).not.toBeNull());
+    // Let the persisted list view finish loading; it used to filter the compact list too.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    expect(container.textContent).not.toContain('No jobs yet');
+    expect(container.textContent).toContain('4 jobs tracked');
+    expect([...container.querySelectorAll('.compact-company')].map((el) => el.textContent))
+      .toEqual(['Co same-new', 'Co same-old', 'Co old', 'Co saved']);
+    expect(container.textContent).toContain(OPEN_BOARD_IN_IZIPPLY);
+    expect(container.textContent).toContain(OPEN_IN_IZIPPLY);
   });
 });
 

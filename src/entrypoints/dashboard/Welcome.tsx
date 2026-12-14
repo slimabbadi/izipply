@@ -1,4 +1,4 @@
-import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { CONNECTION_CONNECT } from '@/lib/vocab';
 import { useState } from 'react';
 import { sendToExtension } from '@/lib/messaging';
 import { launch } from '@/lib/tasks';
@@ -64,7 +64,7 @@ export function Welcome() {
             <p>Share your job list with your own izipply server. Your profile, files and saved answers stay in this browser.</p>
             {connecting && (
               <>
-                <p>On your server, open Settings and choose {CONNECTION_COPY.connect}. Enter the address and code it shows.</p>
+                <p>On your server, open Settings and choose {CONNECTION_CONNECT}. Enter the address and code it shows.</p>
                 <label className="field">
                   <span>Server URL</span>
                   <input type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://jobs.example.com" required autoFocus />
