@@ -36,7 +36,7 @@ export async function confirmWithOwner(
       reason: 'unsupported',
       message:
         'This client cannot show the owner confirmation (MCP elicitation is not supported), ' +
-        'so nothing was changed. Use a client that supports elicitation, or make the change in Jobfill.',
+        'so nothing was changed. Use a client that supports elicitation, or make the change in izipply.',
     };
   }
 
@@ -52,7 +52,7 @@ export async function confirmWithOwner(
             confirm: {
               type: 'boolean',
               title: 'Confirm this change',
-              description: 'Yes writes to your Jobfill database. No leaves everything as it is.',
+              description: 'Yes writes to your izipply database. No leaves everything as it is.',
               default: false,
             },
           },

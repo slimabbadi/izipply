@@ -1,4 +1,4 @@
-# Self-host Jobfill
+# Self-host izipply
 
 Run the web app, Gmail worker and PostgreSQL on one VPS or Raspberry Pi. Cloudflare Tunnel gives
 the web app a public HTTPS address without forwarding router ports. Sign-in is limited to your
@@ -36,10 +36,12 @@ install -m 600 web/.env.example .env
 1. Add your domain to Cloudflare. Create a remotely managed tunnel and add a published
    application hostname such as `jobs.example.com`. Set its service URL to `http://web:3400`,
    using the Compose service name. Copy the connector token into `TUNNEL_TOKEN` in the root
-   `.env`. Leave `COMPOSE_PROFILES=tunnel` to start the connector with Jobfill.
+   `.env`. Leave `COMPOSE_PROFILES=tunnel` to start the connector with izipply.
    [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
 2. Set `BETTER_AUTH_URL=https://jobs.example.com` and `OWNER_EMAIL` to the Google account you
-   will use. Generate separate values for `POSTGRES_PASSWORD` with `openssl rand -hex 32` and
+   will use. Set `SITE_URL` to the same public URL if you want the public pages to publish
+   canonical, hreflang and sitemap URLs; without it those absolute URLs are left out.
+   Generate separate values for `POSTGRES_PASSWORD` with `openssl rand -hex 32` and
    `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. The app uses secure session and
    Gmail-connect cookies in production. Keep the same auth secret across updates and restores.
 3. In Google Cloud Console, use a **Web application** OAuth client and add both exact authorized
@@ -81,7 +83,7 @@ to Cloudflare.
 
 Open your public HTTPS address, sign in, and click **Connect Gmail** in Settings. In the web
 app’s **Device tokens** section, create a **Browser extension** token and copy it while it is visible.
-In the extension, open **Backup and settings** → **Sync with your Jobfill server**. Paste the
+In the extension, open **Backup and settings** → **Sync with your izipply server**. Paste the
 same HTTPS address and the token, click **Test connection**, then **Turn on sync**. Repeat with
 a separate token on each browser. Revoke a device’s token from the web app when you stop using it.
 
@@ -102,7 +104,7 @@ services:
 ```
 
 Include `-f compose.loopback.yml` after the production Compose file in commands that start or
-update Jobfill.
+update izipply.
 
 - **VPS with a public IP:** Point your domain at that IP and open ports 80 and 443 for Caddy.
   Configure Caddy with your domain and `reverse_proxy 127.0.0.1:3400`. Use the resulting HTTPS

@@ -1,10 +1,10 @@
-# Jobfill MCP server
+# izipply MCP server
 
 An [MCP](https://modelcontextprotocol.io) server that lets an MCP client search and read jobs, and
 add, edit or soft-delete one, through the same domain functions, transactions and revision checks as
 the web app. It runs two ways, with the same five tools but different approval:
 
-- **Remote**, over Streamable HTTP at `/api/mcp` on your Jobfill web app, authenticated by a device
+- **Remote**, over Streamable HTTP at `/api/mcp` on your izipply web app, authenticated by a device
   token. No write changes a job: it waits under **Agent suggestions** on Today until you accept it.
   See [Remote access](#remote-access-apimcp) and [Approval queue](#approval-queue-remote).
 - **Local**, over **stdio**, described next. It asks you in the MCP client and writes at once. See
@@ -62,7 +62,7 @@ client connects to your published address and needs no checkout or database acce
 
 ### Connect a client
 
-1. In Jobfill, open **Settings** → **Device tokens**, enter a name for this client, for example
+1. In izipply, open **Settings** → **Device tokens**, enter a name for this client, for example
    "MCP on laptop", set **Token type** to **MCP client**, and create it. Copy it while it is visible.
 2. Point the client at `https://<your-domain>/api/mcp` and send the token as a bearer header. With
    Claude Code:
@@ -216,9 +216,9 @@ refused without asking.
 ## Limits
 
 - **No status changes.** `edit_job` changes details and the date sent only. Move a job between
-  applied, interviewing, offer, rejected and so on with the status picker in Jobfill.
+  applied, interviewing, offer, rejected and so on with the status picker in izipply.
 - **No Gmail.** The server never reads Gmail or runs reply matching. New mail is the worker's job;
-  after adding or editing a job here, open and save it once in Jobfill if you want cached replies
+  after adding or editing a job here, open and save it once in izipply if you want cached replies
   matched to it.
 - **No bulk writes by tools.** One job per call; there are no posting-text, contact, schedule, import,
   analytics or settings tools.

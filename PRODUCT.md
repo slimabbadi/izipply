@@ -13,7 +13,7 @@ English postings side by side, and need to know at a glance what needs them toda
 
 ## Product Purpose
 
-Jobfill has two parts. The browser extension fills application forms from details saved once and
+izipply has two parts. The browser extension fills application forms from details saved once and
 tracks every job applied to. It keeps data in the browser by default and can sync jobs to the
 owner’s server. The private web app is the home for the job list: what needs attention today, a board of every job, and one page per job. Success is
 never losing track of an application or missing a reply.
@@ -75,7 +75,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   first response, and compares sources by known job board or applicant tracking system, with every
   other address under Direct / Other.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
-  later or submitting it), Jobfill reads company details (website, industry, size, description,
+  later or submitting it), izipply reads company details (website, industry, size, description,
   employment type, salary, work mode), requirements and tasks from the open page and keeps them with
   the job. Nothing extra is fetched, browsing alone stores nothing, and recording the job again only
   adds details it doesn't have yet. They are matched from the page's own wording, so they can be
@@ -118,12 +118,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in
   a row it sends nothing and says so, while automatic sync keeps retrying.
 - A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
+- The brand rename changed only visible copy; no synced key, value or protocol field changed.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 
 ## Brand Commitments
 
-- Name: Jobfill. Plain, direct, second-person copy ("Your jobs couldn't be loaded").
+- Name: izipply. Plain, direct, second-person copy ("Your jobs couldn't be loaded").
 - Both the web app and the extension are dark only, in a SaaS product register whose polish
   matches Linear and the Vercel dashboard (confirmed by the owner, 2026-12-11).
 

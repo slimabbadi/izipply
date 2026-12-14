@@ -13,7 +13,7 @@ export default async function SignIn() {
     <main className="centered">
       <div className="sign-in">
         <span className="logo"><Mark /></span>
-        <h1>Jobfill</h1>
+        <h1>izipply</h1>
         {who === 'stranger' ? (
           <>
             <p>This is a private job list, and the account you used isn’t the owner’s.</p>

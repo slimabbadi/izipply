@@ -9,6 +9,9 @@ const config: NextConfig = {
   poweredByHeader: false,
   // It covers the phone navigation.
   devIndicators: false,
+  // The public site and the private app have separate root layouts, so an unmatched URL needs a
+  // document of its own rather than a `not-found.tsx` wrapped by one of them.
+  experimental: { globalNotFound: true },
 };
 
 export default config;

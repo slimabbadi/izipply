@@ -139,7 +139,7 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
                     {disputed && email.wordsKind && (
                       <p className="flag">
                         Word matching reads this as {READS_AS[email.wordsKind].toLowerCase()}
-                        {email.phrase ? `, from “${email.phrase.replace(' * ', ' … ')}”` : ''}. Jobfill reads it as{' '}
+                        {email.phrase ? `, from “${email.phrase.replace(' * ', ' … ')}”` : ''}. izipply reads it as{' '}
                         {READS_AS[email.kind].toLowerCase()}.
                       </p>
                     )}

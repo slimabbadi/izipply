@@ -20,7 +20,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
   const attempt = (show: (text: string) => void, what: string, work: () => Promise<unknown>) => {
     show('');
     work().catch((error) => {
-      console.error(`Jobfill: could not ${what}:`, error);
+      console.error(`izipply: could not ${what}:`, error);
       show(`Couldn’t ${what}. Try again.`);
     });
   };
@@ -214,7 +214,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
             onChange={(e) => set(setFormsMessage, { reportUnsupportedForms: e.target.checked })}
           />
           <span>
-            Preview reports for forms Jobfill can’t fill
+            Preview reports for forms izipply can’t fill
             <br />
             <span className="muted small">
               Off by default. The side panel shows the site’s domain, page language and field count a report would hold,

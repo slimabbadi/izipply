@@ -51,7 +51,7 @@ function parseJson(text: string): unknown {
 function end(session: Session): void {
   session.server
     .close()
-    .catch((error) => console.error('Could not close a Jobfill MCP session:', errorLabel(error)));
+    .catch((error) => console.error('Could not close an izipply MCP session:', errorLabel(error)));
 }
 
 /**
@@ -68,7 +68,7 @@ export function createMcpHttpHandler({ database, maxSessions = MAX_SESSIONS }: M
 
   async function open(token: string, tokenName: string): Promise<Session> {
     const server = createJobfillMcpServer({ db: database(), writeMode: 'queue', tokenName });
-    server.server.onerror = (error) => console.error('Jobfill MCP connection error:', errorLabel(error));
+    server.server.onerror = (error) => console.error('izipply MCP connection error:', errorLabel(error));
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       onsessioninitialized: (id) => {
@@ -146,7 +146,7 @@ export function createMcpHttpHandler({ database, maxSessions = MAX_SESSIONS }: M
     try {
       return await respond(request);
     } catch (error) {
-      console.error('Jobfill MCP request failed:', errorLabel(error));
+      console.error('izipply MCP request failed:', errorLabel(error));
       return refuse(500, 'The request could not be completed.');
     }
   };
