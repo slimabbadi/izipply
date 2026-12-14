@@ -13,6 +13,10 @@ concurrency: release
 jobs:
   test:
     uses: ./.github/workflows/ci.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
 
   image:
     needs: test
