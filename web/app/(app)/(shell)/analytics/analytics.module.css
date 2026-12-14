@@ -57,6 +57,7 @@
 /* Weekly chart */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-2); font-size: 12.5px; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
+/* stylelint-disable-next-line izipply/radius-token -- a 2px swatch corner, smaller than any token */
 .key { width: 8px; height: 8px; border-radius: 2px; background: var(--s); }
 .averageKey { width: 14px; border-top: 1.5px dashed var(--text-2); }
 
@@ -117,15 +118,15 @@
 .stepValue { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .stepValue strong { color: var(--text); font: 500 14px/1.2 var(--font); font-variant-numeric: tabular-nums; }
 .stepValue > span { min-width: 4.5ch; color: var(--text-3); font: 500 12px/1 var(--font); text-align: right; font-variant-numeric: tabular-nums; }
-.funnelTrack { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.funnelTrack > span { position: absolute; inset: 0 auto 0 0; border-radius: 0 4px 4px 0; }
+.funnelTrack { position: relative; height: 8px; border-radius: var(--radius-xxs); background: var(--line); overflow: hidden; }
+.funnelTrack > span { position: absolute; inset: 0 auto 0 0; border-radius: 0 var(--radius-xxs) var(--radius-xxs) 0; }
 .ghost { background: var(--line-strong); }
 .fill { background: var(--s); }
 .drop { color: var(--text-3); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 
 .block { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .block h3 { font-size: 13px; color: var(--text-2); }
-.segments { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.segments { display: flex; gap: 2px; height: 8px; border-radius: var(--radius-xxs); overflow: hidden; }
 .segments span { flex-basis: 0; min-width: 3px; background: var(--s); }
 .outcomes { display: grid; gap: 6px; }
 .outcomes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -141,7 +142,9 @@
 .sources th:first-child { width: 34%; padding-left: 0; overflow-wrap: anywhere; }
 .sources tbody th { font-size: 13px; font-weight: 500; }
 .barCell { display: flex; align-items: center; gap: 8px; }
+/* stylelint-disable-next-line izipply/radius-token -- half of the 6px track height */
 .track { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+/* stylelint-disable-next-line izipply/radius-token -- half of the 6px track height */
 .track > span { display: block; height: 100%; border-radius: 0 3px 3px 0; }
 .volume { background: var(--s-applied); }
 .rate { background: var(--text-3); }
@@ -155,6 +158,7 @@
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-l);
 }
+/* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the empty state renders as shipped */
 .empty h2 { font-size: 18px; }
 .empty p { max-width: 60ch; color: var(--text-2); }
 

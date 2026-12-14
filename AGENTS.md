@@ -1,6 +1,7 @@
 # izipply
 
 - Read [PRODUCT.md](PRODUCT.md) for owner confirmation, Gmail, and sync constraints. Read [DESIGN.md](DESIGN.md) before UI work.
+- Reuse a component or class from the [DESIGN.md](DESIGN.md) Inventory before making a new one; add any new shared component or class to the Inventory in the same PR (`tests/design-inventory.test.ts` fails otherwise).
 - Use SQL counts for badges, and select only the columns a list or batch consumes. Pin important query counts in [web/tests/data.test.ts](web/tests/data.test.ts). For growing tables, compare `EXPLAIN (ANALYZE, BUFFERS)` on seeded Postgres and verify new indexes through the Drizzle migrations.
 - Use `writeJobs` before taking email row locks when one owner action writes both jobs and emails. Check rollback on a failing write so the board and inbox commit together.
 - Handle background promise failures where the work is launched. Release timers, listeners and connections on error, cancellation and abort to keep retries bounded.
@@ -27,3 +28,4 @@ Fill in the [PR template](.github/pull_request_template.md); `Closes #N` needs e
 - Keep `e2e/global-setup.ts` to a single Postgres container and a single Next dev server; never add another long-running server to global setup (spawn one-off servers inside the single spec that needs them).
 - Every workflow must define top-level `concurrency` (with `cancel-in-progress` gated on `pull_request`, never cancelling `master` or release runs), every non-reusable job must set `timeout-minutes`, every `actions/setup-node` step must enable caching (`cache: pnpm`), and expensive jobs (E2E, Docker builds, CodeQL, OSV) must use path filters on PRs where safe. [scripts/check-workflows.mjs](scripts/check-workflows.mjs) enforces the structural rules in `pnpm check` and CI.
 - Measure before and after any CI change (per-job median/p90 from `gh run view --json jobs`, plus at least one warm-cache PR run) and include the numbers in the PR body.
+- Visual regression baselines run in CI and through `pnpm e2e:visual` (Docker); regenerate them with `pnpm e2e:visual:update`. Local `pnpm e2e` skips the screenshot spec outside CI.
