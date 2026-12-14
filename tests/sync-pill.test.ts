@@ -44,6 +44,22 @@ describe('SyncPill', () => {
     expect(html).toContain('title="Last sync 2 min ago"');
     expect(html).toContain('>Connected<');
   });
+
+  it('names the state for screen readers, and says a link or button opens sync settings', () => {
+    expect(renderToStaticMarkup(createElement(SyncPill, { status: status(), href: '#settings' })))
+      .toContain('aria-label="Sync: Connected. Open sync settings"');
+    expect(renderToStaticMarkup(createElement(SyncPill, { status: status({ enabled: false }), onClick: () => {} })))
+      .toContain('aria-label="Sync: Off. Open sync settings"');
+    expect(renderToStaticMarkup(createElement(SyncPill, { status: status({ pending: 1 }), href: '#settings' })))
+      .toContain('aria-label="Sync: 1 waiting. Open sync settings"');
+    expect(renderToStaticMarkup(createElement(SyncPill, { status: status({ enabled: false }) })))
+      .toContain('aria-label="Sync: Off"');
+  });
+
+  it('uses a fixed status colour, never the accent, for changes waiting', () => {
+    const css = readFileSync(join(__dirname, '..', 'src/ui/sync-pill.css'), 'utf8');
+    expect(css).toContain(".sync-pill[data-state='waiting'] { --dot: var(--s-applied); }");
+  });
 });
 
 describe('time since', () => {

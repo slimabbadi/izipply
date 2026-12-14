@@ -10,7 +10,8 @@ export function SyncPill({ status, href, onClick }: { status: SyncStatus; href?:
   const { state, label } = syncPill(status);
   // Hover text only, so the words in the pill are the whole answer and the time never goes stale in a screen reader.
   const title = status.lastSync ? CONNECTION_COPY.lastSync(timeSince(status.lastSync, Date.now())) : undefined;
-  const common = { className: 'sync-pill', 'data-state': state, title };
+  const scope = `Sync: ${label}${href || onClick ? '. Open sync settings' : ''}`;
+  const common = { className: 'sync-pill', 'data-state': state, title, 'aria-label': scope };
   if (href) return <a {...common} href={href}>{label}</a>;
   if (onClick) return <button {...common} type="button" onClick={onClick}>{label}</button>;
   return <span {...common}>{label}</span>;
