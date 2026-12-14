@@ -188,8 +188,8 @@ backup failures, and scan failures. Confirm the production error-reporting confi
   [gmail-sync.ts](../web/lib/gmail-sync.ts). Disconnect deletes the account/cache, attempts Google
   revocation, and leaves job-linked email excerpts: [gmail-account.ts](../web/lib/gmail-account.ts).
 - Optional model classification is off by default (word matching). Mail naming a tracked company can
-  be sent to the configured provider; discovery can also send job-related mail for a company not yet
-  on the board: [judge.ts](../web/lib/judge.ts), [emails.ts](../web/lib/emails.ts),
+  be sent to the configured provider; discovery of applications to companies not yet on the board
+  uses word matching on the server only: [judge.ts](../web/lib/judge.ts), [emails.ts](../web/lib/emails.ts),
   [PRIVACY.md](../PRIVACY.md).
 - Production dumps are encrypted with age before off-host upload; local plaintext dumps are kept for
   14 days by default: [backup.sh](../deploy/backup.sh), [DEPLOY.md](../web/DEPLOY.md).

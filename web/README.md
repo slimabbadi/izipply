@@ -177,7 +177,8 @@ Senders and domains you list under **Ignore senders or domains** are dropped the
 
 A model also sets aside emails that only mention the company, such as newsletters. Those are
 kept as ignored, so they aren't sent to the model again. Only emails that name a company on your
-list, or look like they're about an application, are sent to it.
+list are sent to it. Applications to companies not on your list are found by word matching on your
+own server, even with the **Word matching** switch off.
 
 **Sorting replies** in Settings has the model and a **Word matching** switch, and at least one is
 always on. With both on, word matching checks the model's answer and takes over when the model can't

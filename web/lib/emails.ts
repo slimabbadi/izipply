@@ -9,7 +9,7 @@ import { emails, gmailMessages, jobs } from './db/schema';
 import { shortDate } from './dates';
 import { guessCompany, guessRole } from './guess';
 import { addJob, isSent, setStatus, writeJobs } from './jobs';
-import { isNoise, mentionsJob } from './keywords';
+import { findMeaning, isNoise } from './keywords';
 import type { Judge, JudgedEmail, Sorting, Verdict } from './judge';
 import { byWords, sortingSettings } from './judge';
 import { isClosed } from './stages';
@@ -78,8 +78,7 @@ export function isPartialExcerpt(excerpt: string): boolean {
   return excerpt.length >= EXCERPT_CHARS;
 }
 
-/** `unjudged`: the model couldn't be reached and nothing else may decide, so ask again later. */
-export type Outcome = 'duplicate' | 'no_match' | 'dismissed' | 'found' | 'linked' | 'needs_review' | 'unjudged';
+export type Outcome = 'duplicate' | 'no_match' | 'dismissed' | 'found' | 'linked' | 'needs_review';
 
 const UNSORTED: Verdict = { kind: 'unsorted', phrase: '', judgedBy: '', confidence: null, reason: '' };
 const UNREACHED = 'The AI model couldn’t be reached, so this wasn’t sorted.';
@@ -113,7 +112,8 @@ export function contradicts(email: { kind: EmailKind; wordsKind: EmailKind | nul
 
 /**
  * Stores an email about a tracked job as a suggestion. Never changes a job's status by itself.
- * Only emails that name a company on the list reach the judge.
+ * Only emails that name a company on the list reach the judge: discovery reads the rest with word
+ * matching, on this server.
  */
 export async function fileEmail(
   db: Db,
@@ -131,7 +131,7 @@ async function fileAgainstCompanies(
   // Automated noise is neither filed nor judged, so it costs no model call.
   if (isNoise(email, sorting.wordRules)) return 'no_match';
   const { found, isSender } = jobsMentioned(companies, email);
-  if (!found.length) return discover ? discoverApplication(db, email, judge, sorting) : 'no_match';
+  if (!found.length) return discover ? discoverApplication(db, email, sorting) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
 
   const job = pickJob(found, email);
@@ -181,24 +181,15 @@ async function fileAgainstCompanies(
 /**
  * An email about an application to a company that isn't on the board: kept as found, with the
  * company and role it seems to be for, so the owner can add the job in one step.
+ *
+ * It names no listed company, so it is never sent to a model: only word matching reads it, with the
+ * owner's rules, whichever judge is chosen and even with word matching switched off for replies.
  */
-async function discoverApplication(db: Db, email: IncomingEmail, judge: Judge, sorting: Sorting): Promise<Outcome> {
-  // A local check of what may be about an application at all. It runs with word matching off too,
-  // so that turning it off doesn't send the model more of the inbox.
-  if (!mentionsJob(email, sorting.wordRules)) return 'no_match';
-  if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
-  const company = guessCompany(email);
-  const input = {
-    from: email.from,
-    subject: email.subject,
-    text: email.text,
-    job: company ? `a role at ${company}` : 'not known',
-  };
-  const words = await readWords(sorting, judge, input);
-  const verdict = await judgeEmail(judge, input, words);
-  if (!verdict) return 'unjudged';
+async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sorting): Promise<Outcome> {
   // Only clear signs of an application: a receipt, interview, offer or rejection.
-  if (verdict.kind === 'unrelated' || verdict.kind === 'unsorted') return 'no_match';
+  const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, sorting.wordRules);
+  if (!meaning) return 'no_match';
+  const company = guessCompany(email);
   const inserted = await db
     .insert(emails)
     .values({
@@ -207,12 +198,9 @@ async function discoverApplication(db: Db, email: IncomingEmail, judge: Judge, s
       subject: email.subject,
       excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
       receivedAt: email.receivedAt,
-      kind: verdict.kind,
-      phrase: words?.phrase ?? '',
-      wordsKind: words?.phrase ? (words.kind as EmailKind) : null,
-      judgedBy: verdict.judgedBy,
-      confidence: verdict.confidence,
-      reason: verdict.reason,
+      kind: meaning.meaning,
+      phrase: meaning.phrase,
+      wordsKind: meaning.meaning,
       jobId: null,
       company,
       role: guessRole(email, company),
@@ -309,7 +297,7 @@ export async function rejudgePending(db: Db, judge: Judge) {
 
 /**
  * Looks through emails downloaded earlier for applications not on the board, a few at a time.
- * Each email is judged once. Returns how many were checked and how many are left.
+ * Each email is checked once. Returns how many were checked and how many are left.
  */
 export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new Date()) {
   const since = new Date(now.getTime() - KEEP_DAYS * 86_400_000);
@@ -331,15 +319,9 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   const sorting = await sortingSettings(db);
   let found = 0;
   let checked = 0;
-  let stalled = false;
   for (const { message: { receivedAt, ...message } } of batch) {
     if (!receivedAt) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, true);
-    // The model is unreachable: leave the rest unchecked for a later run.
-    if (outcome === 'unjudged') {
-      stalled = true;
-      break;
-    }
     checked++;
     if (outcome === 'found') found++;
     await db.update(gmailMessages).set({ judgedAt: now }).where(eq(gmailMessages.id, message.id));
@@ -349,7 +331,7 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
     .from(gmailMessages)
     .leftJoin(emails, eq(emails.id, gmailMessages.id))
     .where(unchecked);
-  return { checked, found, left, ...(stalled && { stalled }) };
+  return { checked, found, left };
 }
 
 export interface FoundApplication {
