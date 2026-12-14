@@ -11,7 +11,7 @@ import type { Settings } from '@/lib/types';
 import {
   configureSync, editLocalAnswer, editLocalApplication, getSyncStatus, kickSync, pauseSync, restoreLocalBackup,
   serverLink, SYNC_ALARM, SYNC_RETRY, syncNow, testConnection, updateLocalProfile,
-  updateLocalSettings,
+  saveLocalAccent, updateLocalSettings,
 } from '@/lib/sync-client';
 
 const BACKUP_ALARM = 'weekly-backup';
@@ -23,6 +23,7 @@ type BackgroundMessage =
   | { type: 'update-profile'; fields: unknown }
   | { type: 'edit-answer'; edit: AnswerEdit }
   | { type: 'update-settings'; patch: Partial<Settings> }
+  | { type: 'save-accent'; accent: unknown }
   | { type: 'restore-backup'; data: Backup }
   | { type: 'sync-open' | 'sync-status' | 'sync-pause' | 'sync-now' }
   | { type: 'sync-test' | 'sync-enable'; url: string; token: string }
@@ -124,6 +125,7 @@ export default defineBackground(() => {
     // Settings change only from the extension's own pages: the popup and the dashboard.
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) return undefined;
     if (msg.type === 'update-settings') return updateLocalSettings(msg.patch);
+    if (msg.type === 'save-accent') return saveLocalAccent(msg.accent);
     if (sender.url?.split('#')[0] !== browser.runtime.getURL('/dashboard.html')) return undefined;
     switch (msg.type) {
       case 'restore-backup': return restoreLocalBackup(msg.data);

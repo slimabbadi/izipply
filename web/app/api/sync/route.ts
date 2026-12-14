@@ -1,8 +1,11 @@
-import { syncCursor, syncMutation } from '@shared/sync-protocol';
+import { syncAccentMutation, syncCursor, syncMutation } from '@shared/sync-protocol';
+import { writeAccent } from '@/lib/accent-store';
 import { viewer } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { canSync } from '@/lib/device-tokens';
+import { CHANNEL, notify } from '@/lib/live';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
+import { launch } from '@shared/tasks';
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -22,8 +25,18 @@ export async function POST(request: Request) {
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     return json({ error: 'Send the job change as application/json.' }, 415);
   }
-  // eslint-disable-next-line jobfill/no-swallowed-rejection -- a body that is not JSON fails the schema below and gets the 400
-  const mutation = syncMutation.safeParse(await request.json().catch(() => undefined));
+  // eslint-disable-next-line jobfill/no-swallowed-rejection -- a body that is not JSON fails the schemas below and gets the 400
+  const body: unknown = await request.json().catch(() => undefined);
+  const accent = syncAccentMutation.safeParse(body);
+  if (accent.success) {
+    // The answer is what is stored after last-write-wins: the pushed choice, or the newer one that beat it.
+    const stored = await writeAccent(db, accent.data.accent, accent.data.updatedAt);
+    if (!stored) return json({ error: 'Check the accent colour and try again.' }, 400);
+    // Open pages follow the extension's choice without a reload. A failed nudge only leaves them as they were.
+    if (stored.value === accent.data.accent) launch('telling open pages about the accent colour', () => notify(db, CHANNEL.changed));
+    return json(stored);
+  }
+  const mutation = syncMutation.safeParse(body);
   if (!mutation.success) return json({ error: 'Check the job change and try again.' }, 400);
   const change = await mutateJob(db, mutation.data);
   return change ? json(change) : json({ error: 'Job not found.' }, 404);

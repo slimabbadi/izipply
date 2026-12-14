@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { z } from 'zod/mini';
-import { syncApplication, syncChange, syncCompanyMeta, syncMutation, syncPull } from '../src/lib/sync-protocol';
+import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncCompanyMeta, syncMutation, syncPull } from '../src/lib/sync-protocol';
 import type { SyncMutation } from '../src/lib/sync-protocol';
 import type { Application } from '../src/lib/types';
 import {
-  SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_MUTATION_KEYS, SYNC_PULL_KEYS,
+  SYNC_ACCENT_KEYS, SYNC_ACCENT_MUTATION_KEYS, SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_MUTATION_KEYS, SYNC_PULL_KEYS,
 } from '../src/lib/sync-contract';
 
 const { storage, read, alarm, fetchServer } = vi.hoisted(() => {
   const storage = new Map<string, unknown>();
   return {
     storage,
-    read: vi.fn(async (key: string) => ({ [key]: structuredClone(storage.get(key)) })),
+    read: vi.fn(async (keys: string | string[]) =>
+      Object.fromEntries([keys].flat().map((key) => [key, structuredClone(storage.get(key))]))),
     alarm: vi.fn(),
     fetchServer: vi.fn(),
   };
@@ -452,6 +453,8 @@ it('pins the keys the sync protocol sends and accepts, so a new field needs PROD
   expect(variants(syncChange)).toEqual(SYNC_CHANGE_KEYS);
   expect(keysOf(syncPull.shape)).toEqual(SYNC_PULL_KEYS);
   expect(keysOf(syncCompanyMeta.shape)).toEqual(SYNC_COMPANY_META_KEYS);
+  expect(keysOf(syncAccent.shape)).toEqual(SYNC_ACCENT_KEYS);
+  expect(keysOf(syncAccentMutation.shape)).toEqual(SYNC_ACCENT_MUTATION_KEYS);
 });
 
 it('sends only the pinned keys over the wire, for a saved job, a status change and a delete', async () => {
@@ -891,4 +894,212 @@ it('cleans a restored backup’s details before they are stored or pushed', asyn
   };
   expect(await engine.restoreLocalBackup(backup)).toEqual({ ok: true });
   expect(storage.get('applications')).toEqual([expect.objectContaining({ companyMeta: { salary: 'ab' }, requirements: ['x'] })]);
+});
+
+// The accent colour: one setting the extension and the web app share. The server is src/lib/sync-protocol.ts's other end.
+describe('the accent colour', () => {
+  type Remote = { value: string; at: number } | null | undefined;
+  /** A server's accent as web/lib/accent-store.ts keeps it: a push replaces it only when later. `undefined` is an older server. */
+  function accentServer(initial: Remote) {
+    const state = { accent: initial };
+    fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+      if (init.method === 'POST') {
+        const sent = JSON.parse(String(init.body));
+        if (sent.kind !== 'accent' || state.accent === undefined) return Response.json({ error: 'Check the job change.' }, { status: 400 });
+        if (!state.accent || sent.updatedAt > state.accent.at) state.accent = { value: sent.accent, at: sent.updatedAt };
+        return Response.json(state.accent);
+      }
+      return Response.json({ changes: [], cursor: 0, more: false, epoch: originalEpoch, ...(state.accent !== undefined && { accent: state.accent }) });
+    });
+    return state;
+  }
+  const accentPosts = () => posts().filter((body) => body.kind === 'accent');
+  const stored = () => ({ accent: storage.get('accent'), at: storage.get('accentAt') });
+
+  it('goes to the server when it is picked here, and is not sent again once the server has it', async () => {
+    const remote = accentServer(null);
+    const engine = await import('../src/lib/sync-client');
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    expect(accentPosts()).toEqual([]);
+
+    now = 200_000;
+    await engine.saveLocalAccent('rose');
+    await engine.kickSync();
+    await engine.kickSync();
+
+    expect(accentPosts()).toEqual([{ kind: 'accent', accent: 'rose', updatedAt: 200_000 }]);
+    expect(keysOf(accentPosts()[0])).toEqual(SYNC_ACCENT_MUTATION_KEYS);
+    expect(remote.accent).toEqual({ value: 'rose', at: 200_000 });
+    expect(stored()).toEqual({ accent: 'rose', at: 200_000 });
+    expect(await engine.getSyncStatus()).toMatchObject({ error: undefined, pending: 0 });
+  });
+
+  it('comes from the server when it is picked there, and a pick made here later wins back', async () => {
+    const remote = accentServer({ value: 'orchid', at: 150_000 });
+    storage.set('accent', 'teal');
+    storage.set('accentAt', 100_000);
+    const engine = await import('../src/lib/sync-client');
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'orchid', at: 150_000 });
+    expect(accentPosts()).toEqual([]);
+
+    now = 300_000;
+    remote.accent = { value: 'indigo', at: 250_000 };
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'indigo', at: 250_000 });
+
+    now = 400_000;
+    await engine.saveLocalAccent('yellow');
+    remote.accent = { value: 'rose', at: 399_999 };
+    await engine.kickSync();
+    expect(remote.accent).toEqual({ value: 'yellow', at: 400_000 });
+    expect(stored()).toEqual({ accent: 'yellow', at: 400_000 });
+  });
+
+  it('keeps the later choice when the two sides disagree, and leaves a tie on the server’s theme', async () => {
+    const engine = await import('../src/lib/sync-client');
+    storage.set('accent', 'yellow');
+    storage.set('accentAt', 500_000);
+    const remote = accentServer({ value: 'rose', at: 400_000 });
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    expect(remote.accent).toEqual({ value: 'yellow', at: 500_000 });
+
+    remote.accent = { value: 'rose', at: 500_000 };
+    accentPosts().length = 0;
+    fetchServer.mockClear();
+    now += 300_000;
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'rose', at: 500_000 });
+    expect(accentPosts()).toEqual([]);
+
+    // The same theme at another time moves nothing over the wire, only the time kept here.
+    storage.set('accentAt', 450_000);
+    remote.accent = { value: 'rose', at: 440_000 };
+    now += 300_000;
+    await engine.kickSync();
+    expect(accentPosts()).toEqual([]);
+    expect(stored()).toEqual({ accent: 'rose', at: 440_000 });
+  });
+
+  it('is never overridden by a choice made before sync carried it, and never sent over a server with none', async () => {
+    const engine = await import('../src/lib/sync-client');
+    storage.set('accent', 'rose');
+    const remote = accentServer(null);
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    expect(accentPosts()).toEqual([]);
+    expect(stored()).toEqual({ accent: 'rose', at: undefined });
+
+    remote.accent = { value: 'orchid', at: 120_000 };
+    now += 300_000;
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'orchid', at: 120_000 });
+  });
+
+  it('works against an older server whose pull has no accent: nothing is sent and the local choice stays', async () => {
+    const remote = accentServer(undefined);
+    storage.set('accent', 'rose');
+    storage.set('accentAt', 100_000);
+    const engine = await import('../src/lib/sync-client');
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    now = 200_000;
+    await engine.saveLocalAccent('indigo');
+    await engine.kickSync();
+
+    expect(remote.accent).toBeUndefined();
+    expect(fetchServer.mock.calls.filter(([, init]) => init.method === 'POST')).toEqual([]);
+    expect(stored()).toEqual({ accent: 'indigo', at: 200_000 });
+    expect(await engine.getSyncStatus()).toMatchObject({ error: undefined });
+  });
+
+  it('keeps a pull readable when the server names a theme this build doesn’t know', async () => {
+    accentServer({ value: 'chartreuse', at: 900_000 });
+    storage.set('accent', 'rose');
+    storage.set('accentAt', 100_000);
+    const engine = await import('../src/lib/sync-client');
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'rose', at: 100_000 });
+    expect(accentPosts()).toEqual([]);
+    expect(await engine.getSyncStatus()).toMatchObject({ error: undefined });
+  });
+
+  it('refuses a value that is not a theme and stores nothing, from a page or from a server', async () => {
+    const engine = await import('../src/lib/sync-client');
+    storage.set('accent', 'rose');
+    storage.set('accentAt', 100_000);
+    for (const bad of ['mauve', 'Teal', '', undefined, null, 3, {}]) {
+      await expect(engine.saveLocalAccent(bad)).rejects.toThrow('accent colours');
+    }
+    accentServer({ value: '__proto__', at: 900_000 });
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'rose', at: 100_000 });
+    expect(fetchServer.mock.calls.filter(([, init]) => init.method === 'POST')).toEqual([]);
+  });
+
+  it('stays local with sync off, and is sent the first time sync runs', async () => {
+    const engine = await import('../src/lib/sync-client');
+    now = 150_000;
+    await engine.saveLocalAccent('orchid');
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'orchid', at: 150_000 });
+    expect(fetchServer).not.toHaveBeenCalled();
+
+    const remote = accentServer(null);
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    expect(remote.accent).toEqual({ value: 'orchid', at: 150_000 });
+  });
+
+  it('settles on the time the server stored when this clock runs ahead, instead of sending every run', async () => {
+    const remote = accentServer({ value: 'teal', at: 1_000 });
+    const engine = await import('../src/lib/sync-client');
+    await engine.configureSync(server, token);
+    await engine.kickSync();
+    now = 9_000_000;
+    await engine.saveLocalAccent('rose');
+    // The server counts a time ahead of its own clock as now.
+    fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+      if (init.method === 'POST') {
+        remote.accent = { value: JSON.parse(String(init.body)).accent, at: 5_000 };
+        return Response.json(remote.accent);
+      }
+      return Response.json({ changes: [], cursor: 0, more: false, epoch: originalEpoch, accent: remote.accent });
+    });
+    await engine.kickSync();
+    await engine.kickSync();
+    expect(accentPosts()).toHaveLength(1);
+    expect(stored()).toEqual({ accent: 'rose', at: 5_000 });
+  });
+
+  it('carries on when the server refuses the colour, with the jobs synced and no error shown', async () => {
+    const engine = await import('../src/lib/sync-client');
+    await engine.editLocalApplication({ kind: 'record', job, status: 'saved' });
+    fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+      if (init.method === 'POST') {
+        const sent = JSON.parse(String(init.body));
+        return sent.kind === 'accent' ? Response.json({ error: 'no' }, { status: 400 }) : Response.json(sent);
+      }
+      return Response.json({ changes: [], cursor: 0, more: false, epoch: originalEpoch, accent: null });
+    });
+    await engine.configureSync(server, token);
+    now = 200_000;
+    await engine.saveLocalAccent('rose');
+    await engine.kickSync();
+    expect(stored()).toEqual({ accent: 'rose', at: 200_000 });
+    expect(await engine.getSyncStatus()).toMatchObject({ pending: 0, error: undefined });
+  });
+
+  it('is not written by a backup restore, which only writes the keys a backup holds', async () => {
+    const engine = await import('../src/lib/sync-client');
+    storage.set('accent', 'rose');
+    storage.set('accentAt', 100_000);
+    await engine.restoreLocalBackup({ profile: {}, resume: null, coverLetter: null, answers: [], applications: [], settings: {}, accent: 'indigo', accentAt: 999 } as never);
+    expect(stored()).toEqual({ accent: 'rose', at: 100_000 });
+  });
 });

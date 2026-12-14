@@ -29,4 +29,8 @@ export const SYNC_CHANGE_KEYS = {
   delete: ['id', 'kind'],
 };
 
-export const SYNC_PULL_KEYS = ['changes', 'cursor', 'epoch', 'more'];
+export const SYNC_PULL_KEYS = ['accent', 'changes', 'cursor', 'epoch', 'more'];
+
+/** The accent theme: what the server answers with (and pulls carry), and what the extension sends when it picks. */
+export const SYNC_ACCENT_KEYS = ['at', 'value'];
+export const SYNC_ACCENT_MUTATION_KEYS = ['accent', 'kind', 'updatedAt'];
