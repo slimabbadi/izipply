@@ -18,10 +18,10 @@ Sources: [Google verification requirements](https://support.google.com/cloud/ans
 
 ## Highest-priority gaps
 
-1. **Retention and deletion are not complete.** The sync deletes old `gmailMessages` rows, but email
-   excerpts in `emails` and their job associations are not covered by the 365-day cleanup. Database
-   backups have a separate retention schedule. Define and test deletion across live data, caches,
-   jobs, backups, and third-party processors.
+1. **Retention and deletion are not complete.** Downloaded mail and unfiled emails are deleted after
+   365 days or on disconnect, but emails filed under a job have no expiry, and a deleted job and its
+   emails are never erased. Database backups have a separate retention schedule. Define and test
+   deletion across jobs, backups, and third-party processors.
 2. **Most sensitive data is plaintext at rest.** Among database records, only the Gmail refresh token
    is encrypted; the session cookie is JWE and off-host backups use age. Mail, jobs, notes, and
    device-token metadata rely on host/database access controls, not application-layer encryption. The
@@ -184,9 +184,10 @@ backup failures, and scan failures. Confirm the production error-reporting confi
   content fields stay empty, but the cache row still keeps the message ID and queued/fetched/judged/
   received timestamps. Downloaded text is truncated to 4,000 characters, stored excerpts to 600:
   [gmail-sync.ts](../web/lib/gmail-sync.ts), [emails.ts](../web/lib/emails.ts).
-- The sync deletes `gmailMessages` older than 365 days and limits downloads to 20 per run:
-  [gmail-sync.ts](../web/lib/gmail-sync.ts). Disconnect deletes the account/cache, attempts Google
-  revocation, and leaves job-linked email excerpts: [gmail-account.ts](../web/lib/gmail-account.ts).
+- The worker deletes `gmail_messages` rows, and `emails` rows not filed under a job, older than 365
+  days, and limits downloads to 20 per run: [gmail-sync.ts](../web/lib/gmail-sync.ts). Disconnect
+  deletes the account, the cache and every unfiled email, attempts Google revocation, and keeps the
+  excerpts filed under a job: [gmail-account.ts](../web/lib/gmail-account.ts).
 - Optional model classification is off by default (word matching). Mail naming a tracked company can
   be sent to the configured provider; discovery of applications to companies not yet on the board
   uses word matching on the server only: [judge.ts](../web/lib/judge.ts), [emails.ts](../web/lib/emails.ts),
@@ -196,12 +197,12 @@ backup failures, and scan failures. Confirm the production error-reporting confi
 
 **Gap**
 
-The 365-day deletion applies to `gmailMessages`, not `emails`. Filed excerpts and job links therefore
-outlive the stated general retention policy until disconnect/job deletion behavior is clarified.
+Excerpts filed under a job are kept without limit, as [PRIVACY.md](../PRIVACY.md) states. Deleting a
+job is a soft delete with no later erasure, so its excerpts stay in the database.
 Malformed messages can also be marked fetched without `receivedAt`, so the age-based cleanup does not
-remove those cache rows. [PRIVACY.md](../PRIVACY.md) says unmatched mail keeps only the message ID, but
-the cache also retains sync timestamps. The policy needs to match the implementation or vice versa
-(issue #53). There is no user-facing complete deletion/export workflow covering
+remove those cache rows until Gmail is disconnected. [PRIVACY.md](../PRIVACY.md) says unmatched mail
+keeps only the message ID, but the cache also retains sync timestamps. The policy needs to match the
+implementation or vice versa. There is no user-facing complete deletion/export workflow covering
 backups and processor copies.
 Subprocessor contracts, retention, training restrictions, region, and deletion SLAs are not recorded.
 The public policy does not identify a hosted operator or contact channel.
@@ -440,15 +441,16 @@ every deployed image, generate SBOMs, and make alert triage/remediation SLAs exp
 >
 > izipply filters out sent mail, chats, promotions, and social categories. Non-matching mail is not stored
 > as message content; its cache row keeps the message ID and sync timestamps. Job-related message content
-> is cached to support matching and review, with a stated 12-month retention policy. The refresh token is encrypted at rest. Disconnecting stops the Gmail watch,
-> revokes the token with Google, and removes the connection/cache; job-linked email excerpts follow the
-> separate job-deletion behavior disclosed in the privacy policy. Classification defaults to local word
+> is cached to support matching and review and deleted after 12 months, as are email excerpts not filed
+> under a job. The refresh token is encrypted at rest. Disconnecting stops the Gmail watch, revokes the
+> token with Google, and removes the connection, the cache and unfiled excerpts; excerpts filed under a
+> job stay with it, as disclosed in the privacy policy. Classification defaults to local word
 > matching. If the owner opts into a model provider, only job-related message content is sent to that
 > provider for classification, as disclosed before the choice. Google user data is not sold, used for
 > advertising, or used to train izipply models, and use/transfer follows the Google API Services User Data
 > Policy, including Limited Use.
 
-Before submitting, reconcile the retention sentence with the implementation gap in section 6 and add the
+Before submitting, check the retention sentences against the gaps in section 6 and add the
 hosted operator's exact deletion/backup/processor disclosures. Do not claim controls that are only planned.
 
 ## Local verification baseline
