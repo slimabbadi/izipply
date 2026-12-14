@@ -11,8 +11,9 @@ import { whileConnected, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
 import { addJob, isSent, setStatus, writeJobs } from './jobs';
 import { findMeaning, isNoise } from './keywords';
+import { errorLabel } from './mcp/errors';
 import type { Judge, JudgedEmail, Sorting, Verdict } from './judge';
-import { byWords, sortingSettings } from './judge';
+import { byWords, currentJudge, sortingSettings } from './judge';
 import { isClosed } from './stages';
 
 export interface IncomingEmail {
@@ -127,11 +128,9 @@ async function lockBoardJob(tx: Db, id: string): Promise<boolean> {
  * blanks the cache row of each of its emails, so a run that is already reading the mail can't put an email
  * back afterwards.
  *
- * Lock order, for every writer that takes more than one of these: the writeJobs advisory lock, then the Gmail
- * connection (whileConnected), then the job row, then the downloaded mail (gmail_messages), then emails, then the
- * tables that hang off a job. Erasing a job (purge-jobs.ts) and disconnecting (deleteMail) follow it too. Taking
- * the mail before the job here, while an erase takes the job before the mail, would let two transactions each
- * wait for the row the other holds. tests/data.test.ts pins the order of the statements.
+ * It takes rows in the lock order writeJobs (jobs.ts) documents. Taking the mail before the job here, while an
+ * erase takes the job before the mail, would let two transactions each wait for the row the other holds.
+ * tests/data.test.ts pins the order of the statements.
  */
 function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connection }: Origin): Promise<boolean> {
   const store = async (tx: Db) => {
@@ -317,9 +316,23 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   return filed;
 }
 
-/** Turns a found application into a reply to check, and says whether it did. Lock order: the job, then emails. */
+/**
+ * Files the mail that waited while a restored job was in Trash. A failed match doesn't fail the restore, which
+ * is already saved: the mail stays cached for the next match.
+ */
+export async function rematchAfterRestore(db: Db, restored: string[]): Promise<void> {
+  if (!restored.length) return;
+  await currentJudge(db)
+    .then((judge) => rematchCached(db, undefined, judge))
+    .catch((error) => console.error('Could not match cached mail after restoring from Trash:', errorLabel(error)));
+}
+
+/**
+ * Turns a found application into a reply to check, and says whether it did. Under writeJobs, because adding the
+ * same application (addFoundJob) locks the email and then the job, the reverse of the order here.
+ */
 function linkFound(db: Db, emailId: string, jobId: string | null): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  return writeJobs(db, async (tx) => {
     if (jobId && !(await lockBoardJob(tx, jobId))) return false;
     const linked = await tx
       .update(emails)
@@ -585,8 +598,8 @@ export function pendingEmailCount(db: Db): Promise<number> {
 /** Files an email under a job and applies the status the user confirmed. Null keeps the status. */
 export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<void> {
   await writeJobs(db, async (tx) => {
-    // A page drawn before the job was erased can still offer it. The email stays waiting.
-    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.purgedAt)))) return;
+    // A page drawn before the job was deleted or erased can still offer it. The email stays waiting.
+    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.deletedAt)))) return;
     const [email] = await tx
       .update(emails)
       .set({ state: 'accepted', jobId })

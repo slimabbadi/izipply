@@ -73,7 +73,7 @@ async function erase(tx: Db, ids: string[], now: Date): Promise<number> {
     .for('update');
   if (!rows.length) return 0;
   const erased = rows.map((row) => row.id);
-  // Lock order, as storeEmail (emails.ts) documents it: the job above, then the downloaded mail, then emails.
+  // Lock order, as writeJobs (jobs.ts) documents it: the job above, then the downloaded mail, then emails.
   // Holding the job rows keeps a new email from being filed under them, so the list can't grow before the delete.
   const mail = await tx.select({ id: emails.id, receivedAt: emails.receivedAt }).from(emails)
     .where(inArray(emails.jobId, erased));

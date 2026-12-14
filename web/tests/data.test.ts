@@ -3315,7 +3315,7 @@ describe('trash', () => {
     expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'found', jobId: null })]);
   });
 
-  it('locks the job before it links a found application to it', async () => {
+  it('takes the writeJobs lock, then the job, before it links a found application to it', async () => {
     const acme = await add('Acme');
     await db.insert(schema.emails).values({
       id: 'earlier', from: 'HR <jobs@acme.de>', subject: 'Thanks', excerpt: 'Acme', receivedAt: rejection.receivedAt,
@@ -3325,8 +3325,10 @@ describe('trash', () => {
 
     expect(await rematchCached(db, rejection.receivedAt)).toBe(1);
 
-    const at = [/from "jobs" where .* for share/, /update "emails"/].map((pattern) => queries.findIndex((query) => pattern.test(query)));
+    const at = [/pg_advisory_xact_lock/, /from "jobs" where .* for share/, /update "emails"/]
+      .map((pattern) => queries.findIndex((query) => pattern.test(query)));
     expect(at[0], queries.join('\n')).toBeGreaterThanOrEqual(0);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(at[1]).toBeGreaterThan(at[0]);
     expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'pending', jobId: acme })]);
   });
@@ -3459,6 +3461,20 @@ describe('trash', () => {
 
     expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'pending', jobId: null })]);
     expect(await db.$count(schema.statusEvents)).toBe(0);
+  });
+
+  it('files no email under a job in Trash from a page drawn before', async () => {
+    const id = await add('Acme');
+    await db.insert(schema.emails).values({
+      id: 'late', from: 'HR <jobs@example.com>', subject: 'Offer', excerpt: '', receivedAt: new Date('2026-12-01'),
+      kind: 'offer', phrase: '', state: 'pending',
+    });
+    await deleteJob(db, id);
+
+    await acceptEmail(db, 'late', id, 'offer');
+
+    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'pending', jobId: null })]);
+    expect(await row(id)).toMatchObject({ status: 'applied' });
   });
 
   it('lists deleted jobs that have something to restore, in one narrow query, and counts them in SQL', async () => {
