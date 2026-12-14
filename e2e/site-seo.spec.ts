@@ -1,6 +1,68 @@
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createWriteStream, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
+import { freePort } from './ports';
 
+const root = new URL('..', import.meta.url).pathname;
 const server = process.env.E2E_SERVER!;
+
+/** Spawns a throwaway Next dev server with SITE_URL unset for the single test that needs it. */
+async function startNoSiteUrlServer() {
+  const logs = `${root}e2e/output/logs`;
+  mkdirSync(logs, { recursive: true });
+  rmSync(`${root}web/.next-nosite`, { recursive: true, force: true });
+
+  const port = await freePort();
+  const url = `http://127.0.0.1:${port}`;
+  const env = {
+    ...process.env,
+    DATABASE_URL: process.env.E2E_DATABASE_URL!,
+    OWNER_EMAIL: 'owner@example.com',
+    GOOGLE_CLIENT_ID: 'e2e-client-id',
+    GOOGLE_CLIENT_SECRET: 'e2e-client-secret',
+    BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+    BETTER_AUTH_URL: url,
+    SITE_URL: '',
+    DEV_SKIP_SIGN_IN: '1',
+    NODE_ENV: 'development',
+    NEXT_DIST_DIR: '.next-nosite',
+  };
+
+  const child = spawn('pnpm', ['--dir', 'web', 'exec', 'next', 'dev', '-H', '127.0.0.1', '-p', String(port)], {
+    cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const log = createWriteStream(`${logs}/web-nosite.log`);
+  child.stdout?.pipe(log);
+  child.stderr?.pipe(log);
+  let exited = false;
+  child.once('exit', () => { exited = true; });
+
+  const stop = async () => {
+    if (child.pid && child.exitCode === null) {
+      try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
+      await Promise.race([new Promise((done) => child.once('exit', done)), sleep(5000)]);
+      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+    }
+    rmSync(`${root}web/.next-nosite`, { recursive: true, force: true });
+  };
+
+  try {
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      if (exited) throw new Error(`The web app without SITE_URL exited early:\n${readFileSync(`${logs}/web-nosite.log`, 'utf8').slice(-1500)}`);
+      if (await fetch(`${url}/api/health`).then((res) => res.status === 204, () => false)) break;
+      if (Date.now() > deadline) throw new Error('Timed out waiting for the web app without SITE_URL.');
+      await sleep(500);
+    }
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+
+  return { url, stop };
+}
 
 /** The public waitlist pages, as an anonymous crawler or visitor meets them. */
 test('the public site is localized and indexable in both languages', async ({ page, request }) => {
@@ -54,28 +116,32 @@ test('the public site is localized and indexable in both languages', async ({ pa
 });
 
 test('omits absolute URLs instead of guessing when SITE_URL is unset', async ({ page, request }) => {
-  const noSiteUrl = process.env.E2E_SERVER_NO_SITE_URL!;
+  const { url: noSiteUrl, stop } = await startNoSiteUrlServer();
 
-  for (const locale of ['en', 'de'] as const) {
-    const response = await page.goto(`${noSiteUrl}/${locale}`);
-    expect(response?.status()).toBe(200);
-    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+  try {
+    for (const locale of ['en', 'de'] as const) {
+      const response = await page.goto(`${noSiteUrl}/${locale}`);
+      expect(response?.status()).toBe(200);
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
 
-    const html = await page.content();
-    expect(html).not.toContain('localhost');
-    expect(html).not.toContain('og:image');
-    expect(html).not.toContain('twitter:image');
-    expect(html).not.toContain('og:url');
-    expect(await page.locator('link[rel="canonical"]').count()).toBe(0);
+      const html = await page.content();
+      expect(html).not.toContain('localhost');
+      expect(html).not.toContain('og:image');
+      expect(html).not.toContain('twitter:image');
+      expect(html).not.toContain('og:url');
+      expect(await page.locator('link[rel="canonical"]').count()).toBe(0);
+    }
+
+    const robots = await request.get(`${noSiteUrl}/robots.txt`);
+    expect(robots.status()).toBe(200);
+    expect(await robots.text()).not.toContain('Sitemap:');
+
+    const sitemap = await request.get(`${noSiteUrl}/sitemap.xml`);
+    expect(sitemap.status()).toBe(200);
+    expect(await sitemap.text()).not.toContain('<loc>');
+  } finally {
+    await stop();
   }
-
-  const robots = await request.get(`${noSiteUrl}/robots.txt`);
-  expect(robots.status()).toBe(200);
-  expect(await robots.text()).not.toContain('Sitemap:');
-
-  const sitemap = await request.get(`${noSiteUrl}/sitemap.xml`);
-  expect(sitemap.status()).toBe(200);
-  expect(await sitemap.text()).not.toContain('<loc>');
 });
 
 test('the private app and the global 404 stay noindex, nofollow', async ({ page }) => {
