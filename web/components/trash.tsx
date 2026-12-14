@@ -20,6 +20,9 @@ export interface TrashRow {
 const timeLeft = (days: number) =>
   days === 0 ? 'Due to be deleted permanently.' : `Deleted permanently in ${days} ${days === 1 ? 'day' : 'days'}.`;
 
+/** A job saved with a link only has neither a company nor a role to call it by. */
+const nameOf = (row: { company: string; title: string }) => row.company || row.title || 'Untitled job';
+
 const jobs = (count: number) => `${count} ${count === 1 ? 'job' : 'jobs'}`;
 
 /**
@@ -41,14 +44,14 @@ export function Trash({ rows }: { rows: TrashRow[] }) {
 
   const restore = (row: TrashRow) => run('That job wasn’t brought back. Check your connection and try again.', async () =>
     (await restoreTrashAction(row.id))
-      ? { text: `${row.company || row.title} is back on the board.` }
-      : { text: `${row.company || row.title} wasn’t brought back. It was added again, or already erased.`, failed: true });
+      ? { text: `${nameOf(row)} is back on the board.` }
+      : { text: `${nameOf(row)} wasn’t brought back. It was added again, or already erased.`, failed: true });
 
   const purge = (row: TrashRow) => {
-    if (!confirm(`Delete ${row.company || row.title || 'this job'} forever? Its notes, history, schedule and emails are erased. You can’t undo this.`)) return;
+    if (!confirm(`Delete ${nameOf(row)} forever? Its notes, history, schedule and emails are erased. You can’t undo this.`)) return;
     run('That job wasn’t deleted. Check your connection and try again.', async () =>
       (await purgeTrashAction(row.id))
-        ? { text: `${row.company || row.title} is deleted forever.` }
+        ? { text: `${nameOf(row)} is deleted forever.` }
         : { text: 'That job is no longer in Trash.', failed: true });
   };
 
@@ -74,12 +77,12 @@ export function Trash({ rows }: { rows: TrashRow[] }) {
           </div>
           <div className="replies" aria-busy={busy || undefined}>
             {rows.map((row) => (
-              <section className="reply" key={row.id} aria-label={row.company || row.title}>
+              <section className="reply" key={row.id} aria-label={nameOf(row)}>
                 <header>
-                  <h2 className="subject">{row.company || 'Unknown company'}</h2>
+                  <h2 className="subject">{row.company || row.title || 'Untitled job'}</h2>
                   <span className="when">Deleted {row.when}</span>
                 </header>
-                {row.title && <p>{row.title}</p>}
+                {row.company && row.title && <p>{row.title}</p>}
                 <p className="hint">Was {STATUS_LABEL[row.status]}. {timeLeft(row.daysLeft)}</p>
                 <div className="row">
                   <button type="button" className="btn" disabled={busy} onClick={() => restore(row)}>Restore</button>

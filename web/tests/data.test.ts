@@ -1,12 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { testDatabase } from './fixtures/database';
 import { eq, getTableColumns, is, sql } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import * as schema from '@/lib/db/schema';
 import { acceptProposal, dismissProposals, pendingProposalCount, pendingProposals, proposeAddJob, proposeDeleteJob, proposeEditJob } from '@/lib/mcp/proposals';
-import { ERASED_CHILDREN, ERASED_COLUMNS, KEPT_CHILDREN, listTrash, PURGE_BATCH, purgeExpiredJobs, purgeJobs, TOMBSTONE_COLUMNS, trashCount } from '@/lib/purge-jobs';
+import { ERASED_CHILDREN, ERASED_COLUMNS, KEPT_CHILDREN, listTrash, PURGE_BATCH, purgeDueJobs, purgeExpiredJobs, purgeJobs, TOMBSTONE_COLUMNS, trashCount } from '@/lib/purge-jobs';
 import { readFileSync } from 'node:fs';
+import { softDeleteJob } from '@/lib/mcp/jobs';
 import { acceptReplies, addFoundGroups, deleteJobs, ignoreEmails, moveJobs, restoreIgnored, restoreJobs, revertMoves, undoAcceptedReplies, undoAddedFound } from '@/lib/bulk';
 import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import { guessCompany, guessRole } from '@/lib/guess';
@@ -2953,7 +2954,7 @@ describe('trash', () => {
     const id = await add('Acme');
     // The 90 days cross the start of summer time, which must not shift them.
     const deleted = Date.parse('2027-01-15T12:00:00Z');
-    await markDeleted(db, id, new Date(deleted));
+    await markDeleted(db, id, new Date(deleted), new Date(deleted));
     const after = (ms: number) => new Date(deleted + ms);
     const daysLeft = async (ms: number) => (await listTrash(db, after(ms)))[0].daysLeft;
 
@@ -2971,18 +2972,19 @@ describe('trash', () => {
   it('keeps the first deletion date when another device deletes the job again', async () => {
     await mutateJob(db, { kind: 'upsert', job: zebra });
     const first = sent + 1000;
-    await mutateJob(db, { kind: 'delete', id: zebra.id, updatedAt: first });
-    await mutateJob(db, { kind: 'delete', id: zebra.id, updatedAt: first + 40 * DAY });
+    // The server sees the second delete 40 days after the first.
+    await mutateJob(db, { kind: 'delete', id: zebra.id, updatedAt: first }, new Date(first));
+    await mutateJob(db, { kind: 'delete', id: zebra.id, updatedAt: first + 40 * DAY }, new Date(first + 40 * DAY));
 
     expect(await row(zebra.id)).toMatchObject({ deletedAt: new Date(first), updatedAt: new Date(first + 40 * DAY) });
     expect(await purgeExpiredJobs(db, new Date(first + DELETE_AFTER))).toBe(1);
 
     // Restoring ends that count: the next delete starts a new one.
     const id = await add('Acme');
-    await markDeleted(db, id, new Date(first));
+    await markDeleted(db, id, new Date(first), new Date(first));
     await restoreJobs(db, [id]);
     const again = Date.now() + 60_000;
-    await mutateJob(db, { kind: 'delete', id, updatedAt: again });
+    await mutateJob(db, { kind: 'delete', id, updatedAt: again }, new Date(again));
     expect(await row(id)).toMatchObject({ deletedAt: new Date(again) });
   });
 
@@ -2996,6 +2998,136 @@ describe('trash', () => {
 
     expect(await restoreJobs(db, [id])).toEqual({ restored: [] });
     expect(await row(id)).toEqual(erased);
+  });
+
+  it('counts the 90 days from the server’s clock when a device’s clock is wrong', async () => {
+    const now = new Date('2027-03-01T12:00:00Z');
+    const device = (id: string, updatedAt: number) => ({ ...zebra, id, company: id, url: '', createdAt: now.getTime() - 400 * DAY, updatedAt, history: [] });
+    // One device 200 days behind, one 200 days ahead, and a delete for a job the server never saw.
+    const behind = now.getTime() - 200 * DAY;
+    const ahead = now.getTime() + 200 * DAY;
+    await mutateJob(db, { kind: 'upsert', job: device('behind', behind - DAY) }, now);
+    await mutateJob(db, { kind: 'upsert', job: device('ahead', ahead - DAY) }, now);
+    await mutateJob(db, { kind: 'delete', id: 'behind', updatedAt: behind }, now);
+    await mutateJob(db, { kind: 'delete', id: 'ahead', updatedAt: ahead }, now);
+    await mutateJob(db, { kind: 'delete', id: 'never-seen', updatedAt: behind }, now);
+
+    // The device's time still decides whose edit is newer, and nothing else.
+    for (const [id, updatedAt] of [['behind', behind], ['ahead', ahead], ['never-seen', behind]] as const) {
+      expect(await row(id), id).toMatchObject({ deletedAt: now, updatedAt: new Date(updatedAt) });
+    }
+    // The clock that is behind doesn't erase its job on the next tick, and the one ahead isn't kept for ever.
+    expect(await purgeExpiredJobs(db, now)).toBe(0);
+    expect(await purgeExpiredJobs(db, new Date(now.getTime() + DELETE_AFTER - 1))).toBe(0);
+    expect(await purgeExpiredJobs(db, new Date(now.getTime() + DELETE_AFTER))).toBe(3);
+  });
+
+  it.each([
+    ['deleteJob', async (id: string) => { await deleteJob(db, id); }],
+    ['deleteJobs', async (id: string) => { await deleteJobs(db, [id]); }],
+    ['softDeleteJob', async (id: string) => {
+      await softDeleteJob(db, id, (await row(id)).revision);
+    }],
+    ['undoAddedFound', async (id: string) => {
+      await db.insert(schema.emails).values({
+        id: 'found-mail', from: 'HR <jobs@initech.example>', subject: 'Thanks', excerpt: '', receivedAt: new Date('2026-12-01'),
+        kind: 'received', phrase: '', company: 'Initech', state: 'found',
+      });
+      const { added } = await addFoundGroups(db, [{ ids: ['found-mail'], company: 'Initech', role: 'Developer' }]);
+      id = added[0].jobId;
+      await db.update(schema.jobs).set({ updatedAt: new Date(Date.now() + 200 * DAY) }).where(eq(schema.jobs.id, id));
+      await undoAddedFound(db, added);
+      return id;
+    }],
+  ])('sets deletedAt from the server’s clock in %s, whatever the job’s update time says', async (_name, remove) => {
+    const id = await add('Acme');
+    // A job last edited by a device whose clock is 200 days ahead: updating bumps past that time.
+    const ahead = new Date(Date.now() + 200 * DAY);
+    await db.update(schema.jobs).set({ updatedAt: ahead }).where(eq(schema.jobs.id, id));
+    const before = Date.now();
+
+    const found = await remove(id);
+
+    const gone = await row(typeof found === 'string' ? found : id);
+    expect(gone.deletedAt!.getTime()).toBeGreaterThanOrEqual(before);
+    expect(gone.deletedAt!.getTime()).toBeLessThanOrEqual(Date.now());
+    // Sync still orders it after every earlier edit.
+    if (typeof found !== 'string') expect(gone.updatedAt.getTime()).toBeGreaterThan(ahead.getTime());
+  });
+
+  it('logs how many jobs the worker erased, and nothing when there were none', async () => {
+    const lines = vi.spyOn(console, 'log').mockImplementation(() => {});
+    onTestFinished(() => lines.mockRestore());
+    const id = await add('Acme');
+    await markDeleted(db, id, new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'));
+    const logged = () => lines.mock.calls.map(([line]) => JSON.parse(String(line)))
+      .filter((entry) => entry.event === 'worker.purged');
+
+    expect(await purgeDueJobs(db, new Date('2026-01-01T00:00:00Z'))).toBe(0);
+    expect(logged()).toEqual([]);
+    expect(await purgeDueJobs(db, new Date('2026-04-02T00:00:00Z'))).toBe(1);
+    expect(logged()).toEqual([expect.objectContaining({ level: 'info', service: 'worker', erased: 1 })]);
+    expect(await purgeDueJobs(db, new Date('2026-04-03T00:00:00Z'))).toBe(0);
+    expect(logged()).toHaveLength(1);
+  });
+
+  it('locks the job, then the downloaded mail, then emails, when it erases and when it stores an email', async () => {
+    const id = await add('Acme');
+    await db.insert(schema.gmailMessages).values({ id: 'm-order', receivedAt: rejection.receivedAt, fetchedAt: rejection.receivedAt });
+    queries.length = 0;
+    await fileEmail(db, { ...rejection, id: 'm-order' }, byWords, { cached: true });
+    const first = (pattern: RegExp) => queries.findIndex((query) => pattern.test(query));
+    const stored = [
+      first(/from "jobs" where .* for share/), first(/from "gmail_messages" where .* for share/), first(/insert into "emails"/),
+    ];
+    expect(stored.every((at) => at >= 0), queries.join('\n')).toBe(true);
+    expect(stored).toEqual([...stored].sort((a, b) => a - b));
+
+    await deleteJob(db, id);
+    queries.length = 0;
+    await purgeJobs(db, [id]);
+    const erased = [
+      first(/from "jobs" where .* for update/), first(/insert into "gmail_messages"/), first(/delete from "emails"/),
+    ];
+    expect(erased.every((at) => at >= 0), queries.join('\n')).toBe(true);
+    expect(erased).toEqual([...erased].sort((a, b) => a - b));
+  });
+
+  it('files no email from a cached message whose row was erased', async () => {
+    await add('Acme');
+    await db.insert(schema.gmailMessages).values({
+      id: 'erased', from: rejection.from, subject: rejection.subject, text: rejection.text,
+      receivedAt: rejection.receivedAt, fetchedAt: rejection.receivedAt, erasedAt: rejection.receivedAt,
+    });
+
+    expect(await fileEmail(db, { ...rejection, id: 'erased' }, byWords, { cached: true })).toBe('duplicate');
+    expect(await rematchCached(db, rejection.receivedAt)).toBe(0);
+    expect(await discoverCached(db, byWords, 40, rejection.receivedAt)).toEqual({ checked: 0, found: 0, left: 0 });
+    expect(await db.$count(schema.emails)).toBe(0);
+  });
+
+  it('files nothing from a message that was erased with another job after it was loaded', async () => {
+    const acme = await add('Acme');
+    await add('Globex');
+    await db.insert(schema.gmailMessages).values({
+      id: 'm1', from: 'HR <jobs@globex.example>', subject: 'Globex', text: rejection.text,
+      receivedAt: rejection.receivedAt, fetchedAt: rejection.receivedAt,
+    });
+    // After the message was loaded for Globex, something else filed it under Acme, and Acme was erased.
+    const judge: Judge = async (input) => {
+      await db.insert(schema.emails).values({
+        id: 'm1', from: input.from, subject: input.subject, excerpt: 'Globex excerpt', receivedAt: rejection.receivedAt,
+        kind: 'rejected', phrase: '', jobId: acme, state: 'pending',
+      });
+      await deleteJob(db, acme);
+      await purgeJobs(db, [acme]);
+      return byWords(input);
+    };
+
+    await fileEmail(db, { ...rejection, id: 'm1', from: 'HR <jobs@globex.example>', subject: 'Globex' }, judge, { cached: true });
+
+    expect(await db.$count(schema.emails)).toBe(0);
+    expect(await db.select().from(schema.gmailMessages)).toEqual([expect.objectContaining({ id: 'm1', from: '', text: '' })]);
   });
 
   it('erases only jobs that are still deleted, and only the ones asked for', async () => {
@@ -3035,7 +3167,7 @@ describe('trash', () => {
 
   it('erases more than one batch in one run', async () => {
     const ids = Array.from({ length: PURGE_BATCH + 1 }, (_, n) => `marker-${n}`);
-    for (const id of ids) await mutateJob(db, { kind: 'delete', id, updatedAt: 1000 });
+    for (const id of ids) await mutateJob(db, { kind: 'delete', id, updatedAt: 1000 }, new Date(1000));
 
     expect(await purgeExpiredJobs(db)).toBe(ids.length);
     expect(await db.$count(schema.jobs, sql`${schema.jobs.purgedAt} is null`)).toBe(0);
@@ -3116,9 +3248,9 @@ describe('trash', () => {
   it('lists deleted jobs that have something to restore, in one narrow query, and counts them in SQL', async () => {
     const [first, second, purged] = [await add('First'), await add('Second'), await add('Purged')];
     await add('Live');
-    await markDeleted(db, first, new Date('2027-01-01T00:00:00Z'));
-    await markDeleted(db, second, new Date('2027-01-02T00:00:00Z'));
-    await markDeleted(db, purged, new Date('2027-01-03T00:00:00Z'));
+    await markDeleted(db, first, new Date('2027-01-01T00:00:00Z'), new Date('2027-01-01T00:00:00Z'));
+    await markDeleted(db, second, new Date('2027-01-02T00:00:00Z'), new Date('2027-01-02T00:00:00Z'));
+    await markDeleted(db, purged, new Date('2027-01-03T00:00:00Z'), new Date('2027-01-03T00:00:00Z'));
     await purgeJobs(db, [purged]);
     // A sync marker for a job the server never saw has nothing to show.
     await mutateJob(db, { kind: 'delete', id: 'never-seen', updatedAt: 1000 });

@@ -59,7 +59,8 @@ export async function getSystemHealth(db: Db, now = new Date()): Promise<SystemH
         last: sql<Date | null>`coalesce(max(${gmailMessages.receivedAt}), max(${gmailMessages.fetchedAt}))`
           .mapWith(gmailMessages.receivedAt),
       })
-      .from(gmailMessages),
+      // An erased email keeps its id and date so it isn't read again, but it isn't mail the worker is still reading.
+      .from(gmailMessages).where(isNull(gmailMessages.erasedAt)),
   ]);
   const account = accounts.at(0);
   const watchExpiresAt = account?.watchExpiresAt ?? null;

@@ -457,10 +457,14 @@ export async function deleteJob(db: Db, id: string): Promise<void> {
   });
 }
 
-export async function markDeleted(db: Db, id: string, at: Date) {
+/**
+ * Marks a job deleted. `at` is the job's update time, which sync compares to decide whose edit is newer, so a
+ * device clock can set it. `deletedAt` is when the server saw the delete: the 90 days in Trash count from it,
+ * so a wrong device clock can neither erase a job early nor keep it forever. A repeat delete keeps the first.
+ */
+export async function markDeleted(db: Db, id: string, at: Date, now = new Date()) {
   const [deleted] = await db.update(jobs)
-    // Trash counts from the first delete: another device deleting it later must not restart the 90 days.
-    .set({ deletedAt: sql`coalesce(${jobs.deletedAt}, ${sql.param(at, jobs.deletedAt)})`, updatedAt: at })
+    .set({ deletedAt: sql`coalesce(${jobs.deletedAt}, ${sql.param(now, jobs.deletedAt)})`, updatedAt: at })
     .where(eq(jobs.id, id)).returning();
   return deleted;
 }

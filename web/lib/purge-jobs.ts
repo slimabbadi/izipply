@@ -7,6 +7,7 @@ import {
 import { daysBefore } from './dates';
 import { writeJobs } from './jobs';
 import { CHANNEL, notify } from './live';
+import { logInfo } from './telemetry';
 import { deleteAdditionsOf } from './mcp/proposals';
 import { TRASH_DAYS } from './trash';
 
@@ -72,10 +73,13 @@ async function erase(tx: Db, ids: string[], now: Date): Promise<number> {
     .for('update');
   if (!rows.length) return 0;
   const erased = rows.map((row) => row.id);
-  await deleteAdditionsOf(tx, rows);
-  const mail = await tx.delete(emails).where(inArray(emails.jobId, erased))
-    .returning({ id: emails.id, receivedAt: emails.receivedAt });
+  // Lock order, as storeEmail (emails.ts) documents it: the job above, then the downloaded mail, then emails.
+  // Holding the job rows keeps a new email from being filed under them, so the list can't grow before the delete.
+  const mail = await tx.select({ id: emails.id, receivedAt: emails.receivedAt }).from(emails)
+    .where(inArray(emails.jobId, erased));
   if (mail.length) await keepIdsOnly(tx, mail, now);
+  await tx.delete(emails).where(inArray(emails.jobId, erased));
+  await deleteAdditionsOf(tx, rows);
   for (const table of ERASED_CHILDREN) await tx.delete(table).where(inArray(table.jobId, erased));
   await tx.update(jobs).set({ ...ERASED_COLUMNS, purgedAt: now }).where(inArray(jobs.id, erased));
   await notify(tx, CHANNEL.changed);
@@ -85,6 +89,13 @@ async function erase(tx: Db, ids: string[], now: Date): Promise<number> {
 /** Delete forever and Empty Trash. Returns how many jobs this call erased. */
 export function purgeJobs(db: Db, ids: string[], now = new Date()): Promise<number> {
   return writeJobs(db, (tx) => erase(tx, ids, now));
+}
+
+/** The worker's erase: logs how many jobs it erased, when there were any. */
+export async function purgeDueJobs(db: Db, now = new Date()): Promise<number> {
+  const erased = await purgeExpiredJobs(db, now);
+  if (erased > 0) logInfo('worker.purged', { service: 'worker', erased });
+  return erased;
 }
 
 /** Erases every job deleted 90 days ago or longer, a batch per transaction. */

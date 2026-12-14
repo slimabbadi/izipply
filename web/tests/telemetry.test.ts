@@ -262,6 +262,15 @@ describe('system health', () => {
     expect(health.dbBytes === null || health.dbBytes > 0).toBe(true);
   });
 
+  it('leaves the mail erased with a job out of the last message', async () => {
+    await db.insert(schema.gmailMessages).values([
+      { id: 'kept', receivedAt: hours(-5) },
+      { id: 'erased', receivedAt: hours(-1), fetchedAt: hours(-1), erasedAt: hours(-1) },
+    ]);
+
+    expect((await getSystemHealth(db, now)).gmail.lastMessageAt).toEqual(hours(-5));
+  });
+
   it('counts only live jobs, pending replies and pending suggestions, in seven queries that read no mail or token', async () => {
     await db.insert(schema.jobs).values([job('a'), job('b'), job('gone', now)]);
     await db.insert(schema.emails).values([email('1', 'pending'), email('2', 'found'), email('3', 'accepted')]);

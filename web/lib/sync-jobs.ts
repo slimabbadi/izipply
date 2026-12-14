@@ -159,7 +159,8 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   return previous;
 }
 
-export function mutateJob(db: Db, mutation: SyncMutation): Promise<SyncChange | undefined> {
+/** `now` is when the server saw the change: a delete counts its 90 days in Trash from it, not from the device's clock. */
+export function mutateJob(db: Db, mutation: SyncMutation, now = new Date()): Promise<SyncChange | undefined> {
   return writeJobs(db, async (tx) => {
     const id = await resolveJobId(tx, mutation.kind === 'upsert' ? mutation.job.id : mutation.id);
     let [job] = await tx.select().from(jobs).where(eq(jobs.id, id));
@@ -174,11 +175,11 @@ export function mutateJob(db: Db, mutation: SyncMutation): Promise<SyncChange | 
       const at = new Date(mutation.updatedAt);
       if (mutation.kind === 'delete' && newer) {
         if (job) {
-          job = await markDeleted(tx, id, at);
+          job = await markDeleted(tx, id, at, now);
         } else {
           [job] = await tx.insert(jobs).values({
             id, company: '', title: '', location: '', url: '', urlKey: '', source: '', notes: '',
-            status: 'saved', createdAt: at, updatedAt: at, deletedAt: at,
+            status: 'saved', createdAt: at, updatedAt: at, deletedAt: now,
           }).returning();
         }
       } else if (mutation.kind === 'status' && job && !job.deletedAt) {
