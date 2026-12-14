@@ -1,6 +1,8 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '@/ui/base.css';
+import '@/ui/btn.css';
+import '@/ui/status-select.css';
 import '@/ui/sync-pill.css';
 import './popup.css';
 import { startAccent } from '@/ui/apply-accent';

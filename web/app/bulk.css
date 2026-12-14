@@ -1,8 +1,5 @@
 /* Selecting, bulk actions and folding. Tokens come from src/ui/tokens.css; the rest builds on globals.css. */
 
-.btn.quiet { background: none; border-color: transparent; color: var(--text-2); padding-inline: 8px; }
-.btn.quiet:hover { background: var(--bg-hover); color: var(--text); border-color: transparent; }
-
 /* Folding sections */
 .fold { display: inline-flex; align-items: center; gap: 8px; padding: 2px 4px 2px 0; margin: -2px 0; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--radius-s); cursor: pointer; }
 .fold:hover { color: var(--text); }

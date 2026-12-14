@@ -1,5 +1,14 @@
+/* Fixed 340px column: Chrome widens the popup when content overflows past its max height and a scrollbar takes width. */
+html,
 body {
   width: 340px;
+}
+
+html {
+  scrollbar-width: none;
+}
+
+body {
   background: var(--bg);
 }
 
