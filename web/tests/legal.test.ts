@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TESTED_SYSTEMS } from '@/app/(site)/[locale]/copy';
+import { COPY, TESTED_SYSTEMS } from '@/app/(site)/[locale]/copy';
 import SiteLayout from '@/app/(site)/[locale]/layout';
 import LegalRoute, { generateMetadata as legalMetadata } from '@/app/(site)/[locale]/[legal]/page';
 import { missingFields, OPERATOR, type Operator } from '@/lib/legal';
@@ -140,6 +140,18 @@ describe('the systems the landing page names', () => {
       const fixture = fixtures.find((file) => file.toLowerCase().startsWith(name.toLowerCase()) && file.endsWith('.html'));
       expect(fixture, name).toBeDefined();
       expect(tests, name).toContain(`load('${fixture}'`);
+    }
+  });
+});
+
+describe('what the landing page says reaches a model', () => {
+  it('is what PRIVACY.md promises: only mail naming a company on the list, in both languages', () => {
+    expect(readFileSync('../PRIVACY.md', 'utf8').replace(/\s+/g, ' ')).toContain('emails that name a company on your list are sent to that model');
+    const scope = { en: 'name a company on your list', de: 'eine Firma von deiner Liste nennen' } as const;
+    for (const locale of ['en', 'de'] as const) {
+      const copy = COPY[locale];
+      const claims = [copy.loop.points[1]?.text, copy.privacy.flow.model.text];
+      for (const claim of claims) expect(claim, locale).toContain(scope[locale]);
     }
   });
 });

@@ -93,7 +93,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       text: 'izipply reads the replies in your Gmail and suggests a status for the job. The job moves only when you accept.',
       points: [
         { name: 'Word matching by default.', text: 'Replies are sorted on your own server, and nothing is sent out.' },
-        { name: 'A model, if you want one.', text: 'If you choose a model, emails that look like applications are sent to its provider to be sorted. Word matching, the default, sends nothing.' },
+        { name: 'A model, if you want one.', text: 'If you choose a model, emails that name a company on your list are sent to its provider to be sorted. Other mail is never sent. Word matching, the default, sends nothing.' },
         { name: 'Read-only.', text: 'izipply asks Gmail for read access only. It never sends, changes or deletes mail.' },
       ],
       figure: 'A recruiter’s reply arrives, izipply suggests moving the job to Interviewing, and the job moves only after Accept is pressed.',
@@ -127,7 +127,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         browser: { name: 'Your browser', text: 'Works on its own, with no account and no server.', items: ['Profile', 'Resume and cover letter', 'Saved answers', 'Settings'] },
         server: { name: 'Your server', tag: 'Optional', text: 'The web board, run by you on a VPS or a Raspberry Pi.', items: ['Jobs and notes', 'Status history', 'Schedule', 'Job-related email, 12 months'] },
         gmail: { name: 'Gmail', tag: 'Optional', text: 'Read-only, to suggest status changes.' },
-        model: { name: 'A model provider', tag: 'Only if you choose one', text: 'Gets emails that look like applications, to sort them.' },
+        model: { name: 'A model provider', tag: 'Only if you choose one', text: 'Gets emails that name a company on your list, to sort them.' },
         sync: 'Sync, when you turn it on',
       },
       table: {
@@ -220,7 +220,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       text: 'izipply liest die Antworten in deinem Gmail und schlägt einen Status für den Job vor. Der Job wechselt erst, wenn du übernimmst.',
       points: [
         { name: 'Standardmäßig Wortabgleich.', text: 'Antworten werden auf deinem eigenen Server sortiert, und nichts geht nach draußen.' },
-        { name: 'Ein Modell, wenn du willst.', text: 'Wählst du ein Modell, gehen E-Mails, die nach einer Bewerbung aussehen, zum Sortieren an dessen Anbieter. Der Wortabgleich, die Voreinstellung, sendet nichts.' },
+        { name: 'Ein Modell, wenn du willst.', text: 'Wählst du ein Modell, gehen E-Mails, die eine Firma von deiner Liste nennen, zum Sortieren an dessen Anbieter. Andere Mails nie. Der Wortabgleich, die Voreinstellung, sendet nichts.' },
         { name: 'Nur lesend.', text: 'izipply fragt bei Gmail nur Lesezugriff an. Es sendet, ändert und löscht keine Mails.' },
       ],
       figure: 'Eine Antwort aus der Personalabteilung kommt an, izipply schlägt „Im Gespräch“ vor, und der Job wechselt erst, nachdem „Übernehmen“ gedrückt wurde.',
@@ -254,7 +254,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         browser: { name: 'Dein Browser', text: 'Funktioniert allein, ohne Konto und ohne Server.', items: ['Profil', 'Lebenslauf und Anschreiben', 'Gespeicherte Antworten', 'Einstellungen'] },
         server: { name: 'Dein Server', tag: 'Optional', text: 'Das Web-Board, von dir betrieben, auf einem VPS oder Raspberry Pi.', items: ['Jobs und Notizen', 'Statusverlauf', 'Termine', 'Job-Mails, 12 Monate'] },
         gmail: { name: 'Gmail', tag: 'Optional', text: 'Nur lesend, um Statusänderungen vorzuschlagen.' },
-        model: { name: 'Ein Modellanbieter', tag: 'Nur wenn du eins wählst', text: 'Bekommt E-Mails, die nach Bewerbung aussehen, zum Sortieren.' },
+        model: { name: 'Ein Modellanbieter', tag: 'Nur wenn du eins wählst', text: 'Bekommt E-Mails, die eine Firma von deiner Liste nennen, zum Sortieren.' },
         sync: 'Sync, wenn du ihn einschaltest',
       },
       table: {
