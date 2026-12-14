@@ -13,7 +13,7 @@ English postings side by side, and need to know at a glance what needs them toda
 
 ## Product Purpose
 
-Jobfill has two parts. The browser extension fills application forms from details saved once and
+izipply has two parts. The browser extension fills application forms from details saved once and
 tracks every job applied to. It keeps data in the browser by default and can sync jobs to the
 owner’s server. The private web app is the home for the job list: what needs attention today, a board of every job, and one page per job. Success is
 never losing track of an application or missing a reply.
@@ -22,6 +22,7 @@ never losing track of an application or missing a reply.
 
 Local-first and private: the extension works without a server or an account. When sync is on,
 the web app’s PostgreSQL database holds the shared job list. The web app is single-owner and reads Gmail only to suggest status changes; a job's status changes only when the owner confirms.
+A remote MCP client never writes to the job list: its additions, edits and soft deletes wait as suggestions until the owner accepts them in the web app.
 
 ## Operating Context
 
@@ -32,7 +33,8 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
 - Web app: Today (replies to check, the schedule — follow-ups, application deadlines and
   interviews that are overdue, due today or in the next seven days — waiting to hear with a 14-day
   follow-up threshold, in conversation, not sent yet, and Found in your email: past applications
-  discovered in the last 12 months of mail, added to the board when the owner confirms), Jobs board
+  discovered in the last 12 months of mail, added to the board when the owner confirms, and Agent suggestions:
+  changes a remote MCP client asked for, each accepted or dismissed by the owner, one or several at once), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   job page (status, schedule, timeline of status changes and emails, editable details, company details,
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
@@ -42,14 +44,25 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   English, sign out), Google sign-in limited to the owner.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
-  by Jev (TypeSafe’s decision model) or another model. Rejections found in mail appear in the
+  by Jev (TypeSafe’s decision model) or another model, with word matching checking its answers. The
+  owner may turn that check off and let the model sort alone; one of the two is always on. The owner
+  can add watch phrases, excluded phrases and ignored senders or domains. Automated mail recognised by
+  sender and subject (job alerts, unfinished-application reminders, codes, consent requests, surveys
+  and job-board nudges), and mail from an ignored sender, is never filed or sent to a model. Rejections found in mail appear in the
   Rejected column.
 - The web app and worker can run on a VPS or a 64-bit Raspberry Pi. The browser uses the server’s
   HTTPS address to sync. Setup and releases (Docker Compose, Cloudflare Tunnel, tag-driven
-  images on GHCR) are in [web/DEPLOY.md](web/DEPLOY.md).
+  images on GHCR) are in [web/DEPLOY.md](web/DEPLOY.md). Optional post-production monitoring
+  (Settings → System health, worker dead-man’s-switch via `JOBFILL_WORKER_PING_URL`, and optional
+  Sentry error reporting via `SENTRY_DSN`, off unless set) is documented in [docs/MONITORING.md](docs/MONITORING.md).
 
 ## Capabilities and Constraints
 
+- Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
+  be reached for waits unsorted.
+- Only mail that names a company on the list is ever sent to a model. Past applications to companies
+  not on the board are found by word matching on the server, with the owner's phrases and exceptions,
+  whichever model is chosen and even with word matching switched off.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
@@ -63,7 +76,7 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   first response, and compares sources by known job board or applicant tracking system, with every
   other address under Direct / Other.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
-  later or submitting it), Jobfill reads company details (website, industry, size, description,
+  later or submitting it), izipply reads company details (website, industry, size, description,
   employment type, salary, work mode), requirements and tasks from the open page and keeps them with
   the job. Nothing extra is fetched, browsing alone stores nothing, and recording the job again only
   adds details it doesn't have yet. They are matched from the page's own wording, so they can be
@@ -74,11 +87,16 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
 - Resume fit (on the web job page, and in the extension’s popup and job drawer) is keyword matching done in
   the browser. The web app and the extension each keep their own copy of the resume text in their own
   browser storage; neither sends it to the server.
+- Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
+  the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
+  stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
 - Posting text and recruiter contacts are typed or pasted by the owner and kept with the job;
   neither is read from a page, and no contact is ever messaged automatically. Posting text may also
   be pasted in the extension with a job and carried by sync. Interview preparation adds notes and
   questions over time; a scheduled interview downloads as a local `.ics` file, with no calendar
   account connected.
+- The accent colour (teal by default, picked under Appearance in either app's settings) is kept in each browser's own storage. It is not synced, exported or sent to the server.
+- Job lists, on the web and in the extension, open on the newest application; a sort the owner picks still wins. The web Jobs page shows as a board or as a list, kept in that browser's own storage and not synced, exported or sent to the server. Mail lists (replies, found applications) keep their own newest-first order.
 - Extension backups include the profile, resume and resume text. Sync and web imports send only the job list.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page
@@ -94,8 +112,8 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
   updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
   tasks read from the posting when the job was recorded or edited on the job page, and the status history
   (status and time), plus deletes. Profile, resume, resume text, saved answers, settings and the values filled into a job page never
-  sync, and the posting text saved on the web, contacts, the schedule, preparation notes and email stay
-  web-only.
+  sync, and the posting text saved on the web, contacts, the schedule, preparation notes, email and agent
+  suggestions stay web-only. A change reaches the extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.
 - A change that can't be sent stays in this browser, and sync settings name its job until a later change to it
@@ -103,12 +121,13 @@ the web app’s PostgreSQL database holds the shared job list. The web app is si
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in
   a row it sends nothing and says so, while automatic sync keeps retrying.
 - A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
+- The brand rename changed only visible copy; no synced key, value or protocol field changed.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 
 ## Brand Commitments
 
-- Name: Jobfill. Plain, direct, second-person copy ("Your jobs couldn't be loaded").
+- Name: izipply. Plain, direct, second-person copy ("Your jobs couldn't be loaded").
 - Both the web app and the extension are dark only, in a SaaS product register whose polish
   matches Linear and the Vercel dashboard (confirmed by the owner, 2026-12-11).
 

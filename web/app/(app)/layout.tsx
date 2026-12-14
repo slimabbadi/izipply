@@ -1,26 +1,15 @@
-import { LiveRefresh } from '@/components/live-refresh';
-import { Nav } from '@/components/nav';
-import { NoticeProvider } from '@/components/notice';
-import { requireOwner } from '@/lib/auth';
-import { db } from '@/lib/db';
-import { pendingEmailCount } from '@/lib/emails';
+import type { Metadata, Viewport } from 'next';
+import { APP_TITLE, PRIVATE_ROBOTS } from '@/lib/site';
+import { RootDocument } from '../root-document';
 
-export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  await requireOwner();
-  const version = process.env.JOBFILL_TAG || process.env.JOBFILL_VERSION || 'dev';
-  return (
-    <div className="shell">
-      <Nav waiting={await pendingEmailCount(db)} />
-      <NoticeProvider>
-        <main className="main">
-          {children}
-          <footer className="app-footer">
-            <span>Jobfill</span>
-            <span className="version">{version}</span>
-          </footer>
-        </main>
-      </NoticeProvider>
-      <LiveRefresh />
-    </div>
-  );
+// The private app, its sign-in page and the API are not for search engines.
+export const metadata: Metadata = {
+  title: APP_TITLE,
+  description: 'Your job applications and the replies to them.',
+  robots: PRIVATE_ROBOTS,
+};
+export const viewport: Viewport = { themeColor: '#0d0c0f', colorScheme: 'dark' };
+
+export default function AppRootLayout({ children }: { children: React.ReactNode }) {
+  return <RootDocument lang="en" ownerAccent>{children}</RootDocument>;
 }

@@ -22,7 +22,7 @@ body:has(.bulk-bar) .toast-area { bottom: 88px; }
 .card:hover .pick-hit, .card:focus-within .pick-hit, .card[data-selected] .pick-hit, [data-selecting] .card .pick-hit { opacity: 1; }
 @media (hover: none) { .card .pick-hit { opacity: 1; } }
 .card[data-pickable] > a, .card[data-pickable] > .found-body { padding-right: 34px; }
-.card[data-selected] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg-raised)); }
+.card[data-selected] { border-color: var(--accent); background: var(--bg-hover); }
 
 /* Reply and found cards always show theirs: picking is how a pile of them gets cleared. */
 .reply .lead { display: flex; align-items: center; gap: 6px; margin-left: -6px; }
@@ -35,9 +35,10 @@ body:has(.bulk-bar) .toast-area { bottom: 88px; }
 }
 
 /* Board columns fold only where all five sit side by side. */
-.column-tools { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; }
+.column-tools { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; }
 .board > section { position: relative; }
-.column-head { padding-right: 52px; }
+.column-head { padding-right: 44px; gap: 4px 5px; font-size: 12.5px; }
+.column-head .count { min-width: 18px; padding: 0 4px; }
 .column-tools .pick-hit { opacity: 0; transition: opacity 120ms; }
 .board > section:hover .column-tools .pick-hit, .column-tools:focus-within .pick-hit, [data-selecting] .column-tools .pick-hit { opacity: 1; }
 @media (hover: none) { .column-tools .pick-hit { opacity: 1; } }

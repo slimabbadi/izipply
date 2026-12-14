@@ -1,4 +1,6 @@
 import type { UploadPrompt } from '@/lib/fill';
+import { launch } from '@/lib/tasks';
+import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 
 const DOCUMENT_NAME = { resume: 'résumé', coverLetter: 'cover letter' } as const;
 
@@ -27,10 +29,10 @@ button {
 }
 .skip { color: #ececef; background: #15161a; border: 1px solid rgb(255 255 255 / 0.13); }
 .skip:hover { background: #1b1c21; }
-.attach { color: #fff; background: #4560e0; border: 1px solid #4560e0; }
-.attach:hover { background: #4a69e8; }
-.attach:active { background: #3f5bd9; }
-button:focus-visible { outline: 2px solid #5c7cfa; outline-offset: 2px; }
+.attach { color: var(--on-accent); background: var(--accent-fill); border: 1px solid var(--accent-fill); }
+.attach:hover { background: var(--accent-fill-hover); }
+.attach:active { background: var(--accent-fill-active); }
+button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .dialog { animation: rise 160ms cubic-bezier(0.16, 1, 0.3, 1); }
   @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
@@ -57,8 +59,9 @@ export function confirmUpload(prompt: UploadPrompt, returnFocus?: HTMLElement | 
   host.setAttribute('data-jobfill-ui', '');
   host.style.cssText = 'all: initial; position: fixed; inset: 0; z-index: 2147483647;';
   const root = host.attachShadow({ mode: 'closed' });
+  launch('applying the accent colour', () => applyAccent(host));
   root.innerHTML = `
-    <style>${CSS}</style>
+    <style>${ACCENT_CSS}${CSS}</style>
     <div class="backdrop">
       <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="jobfill-upload-title" aria-describedby="jobfill-upload-body" tabindex="-1">
         <h2 id="jobfill-upload-title" class="title"></h2>
@@ -80,7 +83,7 @@ export function confirmUpload(prompt: UploadPrompt, returnFocus?: HTMLElement | 
   const which = DOCUMENT_NAME[prompt.document];
   title.textContent = `Attach your ${which} (${prompt.fileName}) to this upload field?`;
   const field = prompt.label && prompt.label !== 'File upload' ? `“${prompt.label}” doesn’t say` : 'This upload field doesn’t say';
-  body.textContent = `${field} which document it wants. Jobfill attaches the file only when you confirm.`;
+  body.textContent = `${field} which document it wants. izipply attaches the file only when you confirm.`;
 
   let settled = false;
   let resolve!: (value: boolean) => void;

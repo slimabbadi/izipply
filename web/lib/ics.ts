@@ -103,7 +103,7 @@ export function buildEventIcs(event: IcsEvent): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Jobfill//Jobfill//EN',
+    'PRODID:-//izipply//izipply//EN',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     line('UID', escapeText(event.uid)),

@@ -22,7 +22,7 @@ export function AnswersPage({ answers }: { answers: SavedAnswer[] }) {
   const attempt = (what: string, work: () => Promise<unknown>) => {
     setProblem('');
     work().catch((error) => {
-      console.error(`Jobfill: could not ${what}:`, error);
+      console.error(`izipply: could not ${what}:`, error);
       setProblem(`Couldn’t ${what}. Your saved answers are unchanged. Try again.`);
     });
   };
@@ -34,7 +34,7 @@ export function AnswersPage({ answers }: { answers: SavedAnswer[] }) {
           <h1>Saved answers</h1>
           <p className="muted">
             Answers to questions your profile doesn’t cover, like “How did you hear about us?”. When you submit an
-            application, Jobfill keeps what you typed so the next form with the same question is filled for you.
+            application, izipply keeps what you typed so the next form with the same question is filled for you.
           </p>
         </div>
       </header>

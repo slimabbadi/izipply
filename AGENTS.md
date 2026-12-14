@@ -1,4 +1,4 @@
-# Jobfill
+# izipply
 
 - Read [PRODUCT.md](PRODUCT.md) for owner confirmation, Gmail, and sync constraints. Read [DESIGN.md](DESIGN.md) before UI work.
 - Use SQL counts for badges, and select only the columns a list or batch consumes. Pin important query counts in [web/tests/data.test.ts](web/tests/data.test.ts). For growing tables, compare `EXPLAIN (ANALYZE, BUFFERS)` on seeded Postgres and verify new indexes through the Drizzle migrations.
@@ -19,3 +19,11 @@ Fill in the [PR template](.github/pull_request_template.md); `Closes #N` needs e
 - New data: list every place it enters and leaves (sync push and pull, export, import, sanitizers on every write path, soft delete and undelete) and cover each. A table or column derived from existing rows needs a backfill in its migration and a test of it. [src/lib/sync-contract.ts](src/lib/sync-contract.ts) and `export completeness` in [web/tests/data.test.ts](web/tests/data.test.ts) fail when keys or columns are added without a decision. `tests/sync.test.ts` replays the queue in `tests/fixtures/sync-mutations.json` (never edit it) through the current loader and sender, so a new protocol field must be optional or come with a migration of stored queues. No test runs another release: check by hand that an older extension can still push to and pull from the new server.
 - Jobs are soft-deleted (`markDeleted`). Test delete behaviour through the production path, never a hard `DELETE`.
 - If the spec assumes something that does not exist, or would send new data to the server, stop and report.
+
+## CI budget
+
+- Target PR critical path: **≤ 2 min** with warm caches (≤ 2m 30s cold). Every PR commit runs CI once (never duplicate `push` + `pull_request` runs).
+- Put every new test in the fastest layer that covers the behaviour: prefer Vitest unit/PGlite tests over browser E2E, and never add a Playwright E2E test when a unit test can prove the same contract.
+- Keep `e2e/global-setup.ts` to a single Postgres container and a single Next dev server; never add another long-running server to global setup (spawn one-off servers inside the single spec that needs them).
+- Every workflow must define top-level `concurrency` (with `cancel-in-progress` gated on `pull_request`, never cancelling `master` or release runs), every non-reusable job must set `timeout-minutes`, every `actions/setup-node` step must enable caching (`cache: pnpm`), and expensive jobs (E2E, Docker builds, CodeQL, OSV) must use path filters on PRs where safe. [scripts/check-workflows.mjs](scripts/check-workflows.mjs) enforces the structural rules in `pnpm check` and CI.
+- Measure before and after any CI change (per-job median/p90 from `gh run view --json jobs`, plus at least one warm-cache PR run) and include the numbers in the PR body.

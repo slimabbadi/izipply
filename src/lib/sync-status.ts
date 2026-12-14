@@ -54,7 +54,7 @@ export async function getSyncStatus(): Promise<SyncStatus> {
 }
 
 export const UNREACHABLE = 'Couldn’t reach the server. Check the address and your connection.';
-export const DOWN = 'Your server isn’t responding. Jobfill will try again.';
+export const DOWN = 'Your server isn’t responding. izipply will try again.';
 export const isUnreachable = (status: Pick<SyncStatus, 'enabled' | 'error'>) =>
   status.enabled && (status.error === UNREACHABLE || status.error === DOWN);
 

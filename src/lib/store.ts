@@ -5,6 +5,8 @@ import type { Application, JobInfo, Profile, Resume, SavedAnswer, Settings, Stat
 import { DEFAULT_SETTINGS, STATUSES } from './types';
 import type { SyncMutation } from './sync-protocol';
 import { norm } from './text';
+import { toAccent } from './accent';
+import type { Accent } from './accent';
 
 /**
  * The local copy stays in this browser even when job sync is enabled.
@@ -86,6 +88,20 @@ export const saveSettings = (s: Settings) => set('settings', s);
  */
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   await sendToExtension({ type: 'update-settings', patch });
+}
+
+/** The accent theme lives under its own key, outside `Shape`, so backups and restores never carry it. */
+const ACCENT = 'accent';
+export const getAccent = async (): Promise<Accent> => toAccent((await browser.storage.local.get(ACCENT))[ACCENT]);
+export const saveAccent = async (accent: Accent): Promise<void> => browser.storage.local.set({ [ACCENT]: accent });
+
+/** Calls `fn` when another page of the extension picks a theme. */
+export function onAccentChange(fn: (accent: Accent) => void): () => void {
+  const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+    if (area === 'local' && ACCENT in changes) fn(toAccent(changes[ACCENT]!.newValue));
+  };
+  browser.storage.onChanged.addListener(listener);
+  return () => browser.storage.onChanged.removeListener(listener);
 }
 
 export async function getAll(): Promise<Shape> {

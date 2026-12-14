@@ -148,7 +148,7 @@ async function request(config: Credentials, cursor: number, mutation?: SyncMutat
   if (response.status === 401) throw new Error('The server rejected this token. Create a new device token and update sync.');
   // Only for pushes: a 404 on a pull or connection test means a wrong address, not a bad change.
   if (mutation && [400, 404, 413, 422].includes(response.status)) throw new Refused();
-  if (!response.ok) throw new Error('The server couldn’t sync your jobs. Check that it is running the latest Jobfill version.');
+  if (!response.ok) throw new Error('The server couldn’t sync your jobs. Check that it is running the latest izipply version.');
   // eslint-disable-next-line jobfill/no-swallowed-rejection -- an empty or non-JSON body is "no reply"; callers validate the reply with zod
   return response.json().catch(() => undefined);
 }
@@ -157,7 +157,7 @@ export async function testConnection(url: string, token: string): Promise<void> 
   const current = await readState();
   const config = credentials(url, token || (URL.parse(url.trim())?.origin === current?.url ? current?.token ?? '' : ''));
   if (!syncPull.safeParse(await request(config, 0)).success) {
-    throw new Error('This address didn’t return a Jobfill job list. Check the server address.');
+    throw new Error('This address didn’t return an izipply job list. Check the server address.');
   }
 }
 
@@ -268,7 +268,7 @@ async function acceptPush(generation: string, sent: SyncMutation, change: SyncCh
 
 async function pullPage(config: Credentials, cursor: number) {
   const page = syncPull.safeParse(await request(config, cursor));
-  if (!page.success) throw new Error('The server returned an invalid job list. Check that it is running the latest Jobfill version.');
+  if (!page.success) throw new Error('The server returned an invalid job list. Check that it is running the latest izipply version.');
   return page.data;
 }
 
@@ -315,7 +315,7 @@ async function syncOnce(): Promise<SyncRun> {
         continue;
       }
       const change = syncChange.safeParse(reply);
-      if (!change.success) throw new Error('The server returned an invalid job. Check that it is running the latest Jobfill version.');
+      if (!change.success) throw new Error('The server returned an invalid job. Check that it is running the latest izipply version.');
       if (!(await acceptPush(generation, sent, change.data))) return { outcome: 'synced' };
       state = await readState();
     }
@@ -353,7 +353,7 @@ async function syncOnce(): Promise<SyncRun> {
       if (current?.generation !== generation) return undefined;
       const failures = (current.failures ?? 0) + 1;
       const retryAt = Date.now() + Math.min(30 * 60_000, 30_000 * 2 ** (failures - 1));
-      const message = error instanceof Error ? error.message : 'Sync failed. Jobfill will try again.';
+      const message = error instanceof Error ? error.message : 'Sync failed. izipply will try again.';
       await browser.storage.local.set({ syncState: { ...current, failures, retryAt, error: message } });
       await browser.alarms.create(SYNC_RETRY, { when: retryAt });
       return { outcome: 'failed' as const, error: message, retryAt, failures };
@@ -389,7 +389,7 @@ function syncNowResult(run: SyncRun): SyncNowResult {
     case 'failed':
       return {
         ok: false,
-        error: (run.failures ?? 0) >= SYNC_RETRY_LIMIT ? retryLimitMessage(run.failures!) : run.error ?? 'Sync failed. Jobfill will try again.',
+        error: (run.failures ?? 0) >= SYNC_RETRY_LIMIT ? retryLimitMessage(run.failures!) : run.error ?? 'Sync failed. izipply will try again.',
         ...(run.retryAt ? { retryAt: run.retryAt } : {}),
       };
   }
@@ -421,7 +421,7 @@ const SEVERITY: Record<SyncOutcome, number> = { disabled: 0, synced: 1, waiting:
 
 /** Starts a sync pass after a local change without making the change wait for it. syncOnce records sync failures in the sync state, so only a failure of that bookkeeping is logged. */
 function syncSoon(): void {
-  kickSync().catch((error) => console.error('Jobfill sync failed:', error));
+  kickSync().catch((error) => console.error('izipply sync failed:', error));
 }
 
 export function kickSync(): Promise<SyncRun | undefined> {

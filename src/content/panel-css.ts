@@ -1,7 +1,9 @@
 /**
- * Styles for the injected panel, in its shadow root. Dark-only app tokens straight from
- * `DESIGN.md`: three stepped grounds, white-alpha hairlines, one signal blue, amber for
- * what needs the owner. No page colours leak in, and nothing here is a filled status pill.
+ * Styles for the injected panel, in its shadow root. Dark only, still on the palette from before the
+ * design kit (see "Not canonized" in DESIGN.md): stepped grounds, white-alpha hairlines, amber for what
+ * needs the owner.
+ * The accent colours come from src/ui/accents.css, placed before this. No page colours leak in,
+ * and nothing here is a filled status pill.
  */
 export const PANEL_CSS = `
 :host {
@@ -16,25 +18,20 @@ export const PANEL_CSS = `
   --text: #ececef;
   --text-muted: #a0a3ad;
   --text-faint: #7d818c;
-  --accent: #5c7cfa;
-  --accent-text: #a5b6ff;
-  --accent-fill: #4560e0;
-  --accent-fill-hover: #4a69e8;
-  --accent-fill-active: #3f5bd9;
   --attention: #f5b544;
   --danger: #f2727f;
-  --success: #4cc38a;
+  --success: #60b46f;
   --s-saved: #8b8f9a;
   --s-filled: #a48bfa;
   --s-applied: #5c9dfa;
   --s-interviewing: #4cc0d9;
-  --s-offer: #4cc38a;
+  --s-offer: #60b46f;
   --s-rejected: #f2727f;
   --s-withdrawn: #5d616b;
   --line: rgb(255 255 255 / 0.07);
   --line-strong: rgb(255 255 255 / 0.13);
   --line-focus: rgb(255 255 255 / 0.24);
-  --focus-glow: 0 0 0 3px rgb(92 124 250 / 0.14);
+  --focus-glow: 0 0 0 3px var(--accent-soft);
   --pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35);
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -105,7 +102,7 @@ export const PANEL_CSS = `
 .btn:active { background: var(--ground-active); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primary {
-  background: var(--accent-fill); border-color: var(--accent-fill); color: #fff;
+  background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
 }
 .btn.primary:hover { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
@@ -163,7 +160,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .link:hover { text-decoration: underline; }
 
 .link:focus-visible, .btn:focus-visible, .close:focus-visible, .last-fill h3:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
 }
 .link:focus-visible { border-radius: 4px; }
 

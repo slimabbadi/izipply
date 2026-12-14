@@ -14,8 +14,7 @@ import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
 import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, ignoreEmail, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
-import { JUDGES } from './db/schema';
-import { availableJudges, chooseJudge, currentJudge } from './judge';
+import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
 import { saveJobReference } from './references';
@@ -23,6 +22,8 @@ import { addPrepNote, deletePrepNote, readPrepNote, updatePrepNote } from './pre
 import { importFollowUpTemplates, storeFollowUpTemplates } from './template-store';
 import type { TemplatesSaveResult } from './templates';
 import * as store from './jobs';
+import { errorLabel } from './mcp/errors';
+import { MAX_PENDING_PROPOSALS, acceptProposals, dismissProposals } from './mcp/proposals';
 
 // Actions are public endpoints: check who is calling, and what they sent, in each one.
 const id = z.string().min(1).max(200);
@@ -298,13 +299,35 @@ export async function ignoreFoundAction(form: FormData): Promise<void> {
   refresh();
 }
 
-export async function chooseJudgeAction(form: FormData): Promise<void> {
+const proposalIds = z.array(id).min(1).max(MAX_PENDING_PROPOSALS).transform((ids) => [...new Set(ids)]);
+
+/** Applies the agent suggestions the owner approved. Each result says whether it was applied. */
+export async function acceptProposalsAction(ids: string[]) {
   await requireOwner();
-  const name = z.enum(JUDGES).parse(form.get('judge'));
-  // Only a judge this install has a key for.
-  if (!availableJudges().some((j) => j.name === name)) return;
-  await chooseJudge(db, name);
+  const outcomes = await acceptProposals(db, proposalIds.parse(ids));
+  if (outcomes.some((outcome) => outcome.ok && outcome.kind !== 'delete')) {
+    // The jobs are already saved, so a failed mail match must not be reported as a lost change.
+    await currentJudge(db)
+      .then((judge) => rematchCached(db, undefined, judge))
+      .catch((error) => console.error('Could not match cached mail after accepting suggestions:', errorLabel(error)));
+  }
   refresh();
+  return outcomes;
+}
+
+/** Turns suggestions down. No job changes. */
+export async function dismissProposalsAction(ids: string[]) {
+  await requireOwner();
+  const dismissed = await dismissProposals(db, proposalIds.parse(ids));
+  refresh();
+  return dismissed;
+}
+
+export async function saveSortingSettingsAction(input: unknown): Promise<SortingSaveResult> {
+  await requireOwner();
+  const result = await storeSortingSettings(db, input);
+  if (result.ok) refresh();
+  return result;
 }
 
 export async function disconnectGmailAction(): Promise<void> {

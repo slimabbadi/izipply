@@ -9,7 +9,8 @@ import { scoreAtsFit } from '@/lib/ats-fit';
 import type { AtsFitResult } from '@/lib/ats-fit';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { useStore } from '@/ui/useStore';
-import { Icon, Mark } from '@/ui/icons';
+import { Lockup } from '@/ui/brand';
+import { Icon } from '@/ui/icons';
 import { statusColor } from '@/ui/status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
@@ -105,7 +106,7 @@ export function Popup() {
   const loadForm = () =>
     send<FormInfo>({ type: 'form-info' }).then(
       (info) => setForm(typeof info?.fields === 'number' ? info : null),
-      (error) => console.warn('Jobfill: couldn’t count the form fields', error),
+      (error) => console.warn('izipply: couldn’t count the form fields', error),
     );
 
   useEffect(() => {
@@ -122,7 +123,7 @@ export function Popup() {
     if (!data.settings.dailyGoalPrompt || data.settings.dailyGoal <= 0 || data.settings.lastGoalSeen === day) return;
     setGoal({ count: sentSince(data.applications, day), target: data.settings.dailyGoal });
     void updateSettings({ lastGoalSeen: day }).catch((error) => {
-      console.error('Jobfill: couldn’t record that today’s goal was shown', error);
+      console.error('izipply: couldn’t record that today’s goal was shown', error);
     });
   }, [data]);
 
@@ -134,7 +135,7 @@ export function Popup() {
       if (!report) say('No application form found on this page.');
       else say(`Filled ${report.filled} fields.${report.needsYou ? ` ${report.needsYou} required ones need you.` : ''}`);
     } catch {
-      say('No application form found on this page. If you just installed Jobfill, reload the page.');
+      say('No application form found on this page. If you just installed izipply, reload the page.');
     } finally {
       setBusy(false);
       launch('reading the page', loadPage);
@@ -145,7 +146,7 @@ export function Popup() {
   function changeStatus(job: Application, status: Status) {
     setNotice(null);
     updateApplication(job.id, { status }).catch((error) => {
-      console.error('Jobfill: could not change the status:', error);
+      console.error('izipply: could not change the status:', error);
       say('Couldn’t change the status. Try again.', true);
     });
   }
@@ -181,7 +182,7 @@ export function Popup() {
     setNotice(null);
     try {
       await updateSettings({ enabled: on });
-      say(on ? 'Jobfill is on.' : 'Jobfill is off. Your saved data is kept.');
+      say(on ? 'izipply is on.' : 'izipply is off. Your saved data is kept.');
     } catch {
       say('Could not save the switch. Try again.', true);
     } finally { setBusy(false); }
@@ -221,8 +222,8 @@ export function Popup() {
     <div className="popup">
       <div className="popup-head">
         <span className="popup-wordmark">
-          <Mark />
-          Jobfill
+          <Lockup />
+          <span className="sr-only">izipply</span>
         </span>
         {target > 0 && (
           <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
@@ -239,14 +240,14 @@ export function Popup() {
           <span aria-hidden="true">{enabled ? 'Active' : 'Paused'}</span>
           <input type="checkbox" role="switch" aria-label="Fill and track on all sites" checked={data?.settings.enabled ?? true}
             disabled={!data || busy}
-            onChange={(e) => launch('switching Jobfill', () => toggleEnabled(e.target.checked))} />
+            onChange={(e) => launch('switching izipply', () => toggleEnabled(e.target.checked))} />
         </label>
       </div>
 
       <div className="popup-body">
         {!enabled && (
           <p className="popup-note" role="status">
-            Filling and tracking are paused on every site. Turn Jobfill back on to fill applications and save jobs.
+            Filling and tracking are paused on every site. Turn izipply back on to fill applications and save jobs.
           </p>
         )}
 
@@ -270,7 +271,7 @@ export function Popup() {
                 <p className="popup-job-company">Can’t read this page</p>
                 <p className="popup-note">
                   Browser pages and the Chrome Web Store are off-limits, so the panel can’t open here. Pages opened
-                  before installing Jobfill need a reload.
+                  before installing izipply need a reload.
                 </p>
               </div>
             ) : loading ? (
@@ -307,7 +308,7 @@ export function Popup() {
                 </div>
               </div>
             ) : (
-              <p className="popup-note">No job details on this page. Open the panel to see what Jobfill can fill.</p>
+              <p className="popup-note">No job details on this page. Open the panel to see what izipply can fill.</p>
             )}
 
             {canAct && data && (
