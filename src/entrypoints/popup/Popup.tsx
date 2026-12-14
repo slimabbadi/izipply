@@ -1,22 +1,22 @@
 import { launch } from '@/lib/tasks';
 import { sendToTab } from '@/lib/messaging';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { browser } from 'wxt/browser';
 import type { Application, FillReport, FormInfo, Message, PageInfo, Status } from '@/lib/types';
 import { STATUSES, STATUS_LABEL } from '@/lib/types';
-import { scoreAtsFit } from '@/lib/ats-fit';
-import type { AtsFitResult } from '@/lib/ats-fit';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { useStore } from '@/ui/useStore';
 import { Lockup } from '@/ui/brand';
-import { Icon } from '@/ui/icons';
+import { LazyBoundary } from '@/ui/LazyBoundary';
 import { statusColor } from '@/ui/status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
 import { RESUME_FIT } from '@/lib/vocab';
+
+const PopupFit = lazy(() => import('./PopupFit').then((module) => ({ default: module.PopupFit })));
 
 /** The injected panel answers this in the page's top frame. */
 const OPEN_PANEL: Message = { type: 'open-panel' };
@@ -44,38 +44,6 @@ const openTab = (url: string) => {
   window.close();
 };
 const openDashboard = (hash = '') => openTab(browser.runtime.getURL(`/dashboard.html#${hash}`));
-
-/** The keywords a resume lacks are what the owner can act on, so they open under the score. */
-function AtsRow({ fit }: { fit: AtsFitResult }) {
-  const [open, setOpen] = useState(false);
-  const missing = fit.missingKeywords.slice(0, 8);
-  return (
-    <li>
-      <button type="button" className="popup-fit" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="popup-ready-label">{RESUME_FIT}</span>
-        <span className="popup-score">{fit.score}</span>
-        <span className="popup-ready-value">
-          {fit.matchedKeywords.length} matched, {fit.missingKeywords.length} missing
-        </span>
-        <Icon name="chevron" />
-      </button>
-      {open && (
-        <div className="popup-keywords">
-          {missing.length ? (
-            <>
-              <p>Not in your resume text:</p>
-              <ul aria-label="Missing keywords">
-                {missing.map((word) => <li key={word}>{word}</li>)}
-              </ul>
-            </>
-          ) : (
-            <p>Your resume text covers every keyword found.</p>
-          )}
-        </div>
-      )}
-    </li>
-  );
-}
 
 export function Popup() {
   const data = useStore();
@@ -211,10 +179,6 @@ export function Popup() {
   const postingText = tracked?.postingText;
   const hasPosting = !!(requirements?.length || tasks?.length || postingText?.trim());
   const resumeText = data?.resumeText.trim() ?? '';
-  const fit = useMemo(
-    () => (hasPosting && resumeText ? scoreAtsFit({ resumeText, title, postingText, requirements, tasks }) : undefined),
-    [hasPosting, resumeText, title, postingText, requirements, tasks],
-  );
   const canAct = !!page && !unreachable;
   const locked = busy || opening;
   const sentToday = sentSince(apps, startOfDay());
@@ -333,8 +297,19 @@ export function Popup() {
                     <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add</button>
                   )}
                 </li>
-                {fit ? (
-                  <AtsRow fit={fit} />
+                {hasPosting && resumeText ? (
+                  <LazyBoundary
+                    errorAs="li"
+                    fallback={
+                      <li>
+                        <span className="dot todo" aria-hidden="true" />
+                        <span className="popup-ready-label">{RESUME_FIT}</span>
+                        <span className="popup-ready-value">Scoring…</span>
+                      </li>
+                    }
+                  >
+                    <PopupFit resumeText={resumeText} title={title} postingText={postingText} requirements={requirements} tasks={tasks} />
+                  </LazyBoundary>
                 ) : hasPosting && (
                   <li>
                     <span className="dot todo" aria-hidden="true" />
