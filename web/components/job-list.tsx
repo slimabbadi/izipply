@@ -81,7 +81,7 @@ export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFol
         </td>
         <td className="col-status">
           <span className={`status-select s-${job.status}`}>
-            <select aria-label={`Status of ${job.company || job.title}`} value={job.status} onChange={(e) => onChange(job, e.target.value as Status)}>
+            <select aria-label={`Status of ${job.company || job.title || 'Untitled job'}`} value={job.status} onChange={(e) => onChange(job, e.target.value as Status)}>
               {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
           </span>
@@ -144,7 +144,7 @@ export function FoundList({ rejections, query, picks }: { rejections: ListReject
   const picked = rejections.filter((r) => picks.has(r.key)).length;
   const all = rejections.length > 0 && picked === rejections.length;
   return (
-    <section className="found-list" aria-labelledby="found-list-h">
+    <section className="found-list" aria-labelledby="found-list-h" onKeyDown={picks.onKeyDown}>
       <h2 id="found-list-h" className="group">From your email, not on the board yet <span className="count">{rejections.length}</span></h2>
       <div className="table-wrap">
         <table className="job-table" aria-labelledby="found-list-h">

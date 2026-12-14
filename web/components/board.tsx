@@ -284,7 +284,7 @@ function JobCard({ job, query, onChange, selected, onPick }: { job: Card; query:
       </Link>
       <div className="card-foot">
         <span className={`status-select s-${job.status}`}>
-          <select aria-label={`Status of ${job.company || job.title}`} value={job.status} onChange={(e) => onChange(job, e.target.value as Status)}>
+          <select aria-label={`Status of ${job.company || job.title || 'Untitled job'}`} value={job.status} onChange={(e) => onChange(job, e.target.value as Status)}>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
         </span>

@@ -324,7 +324,6 @@ option { background: var(--bg-raised); color: var(--text); }
 @media (pointer: coarse) {
   .btn, input:not([type='file']), select { min-height: 44px; }
   .status-select select, .picker button { min-height: 40px; }
-  .segmented button { height: 40px; min-width: 56px; }
 }
 
 @media (max-width: 1100px) {

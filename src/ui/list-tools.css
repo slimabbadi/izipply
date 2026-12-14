@@ -32,7 +32,8 @@
 .segmented button[aria-pressed='true'] { background: var(--bg-active); color: var(--text); }
 @media (max-width: 500px) { .list-search { flex-basis: 100%; max-width: none; } }
 @media (pointer: coarse) {
-  .list-search input[type='search'], .list-search button, .list-checks label, .list-chips .btn { min-height: 44px; }
+  .list-search input[type='search'], .list-search button, .list-checks label, .list-chips .btn, .segmented button { min-height: 44px; }
+  .segmented button { min-width: 56px; }
   .list-search button { min-width: 44px; }
   .list-search input[type='search'] { padding-right: 48px; }
 }

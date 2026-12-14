@@ -938,3 +938,45 @@ test('the list fits a phone without sideways scrolling and keeps the role under 
     await forget(ids);
   }
 });
+
+test('Ctrl+A in the list’s mail rejections picks only those rows, not jobs', async ({ page }) => {
+  const ids = await seedDated('layout-mail-picks', [{ name: 'Findpick Job', daysAgo: 0 }]);
+  const mail = [
+    { id: 'layout-mail-picks-a', company: 'Findpick Mail A', role: 'Engineer', subject: 'Application update A', kind: 'rejected', state: 'found', receivedAt: Date.now() },
+    { id: 'layout-mail-picks-b', company: 'Findpick Mail B', role: 'Developer', subject: 'Application update B', kind: 'rejected', state: 'found', receivedAt: Date.now() - 1000 },
+  ];
+  const emails = (args: string[]) =>
+    run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
+      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+    });
+  await emails([JSON.stringify(mail)]);
+  try {
+    await openList(page, 'q=Findpick');
+    await expect(jobTable(page).getByLabel('Select Findpick Job')).toBeVisible();
+    const first = page.getByLabel('Select Findpick Mail A from your email');
+    await expect(first).toBeVisible();
+    await first.focus();
+    await page.keyboard.press('Control+A');
+    await expect(first).toBeChecked();
+    await expect(page.getByLabel('Select Findpick Mail B from your email')).toBeChecked();
+    await expect(page.getByLabel('Select Findpick Job')).not.toBeChecked();
+    await expect(page.getByRole('region', { name: 'Selected rejections from your email' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Selected jobs' })).toHaveCount(0);
+    await expect(page.getByText('2 selected')).toBeVisible();
+  } finally {
+    await emails(['--delete', JSON.stringify(mail.map((row) => row.id))]);
+    await forget(ids);
+  }
+});
+
+test.describe('coarse pointer controls', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('the View toggle is at least 40px high on a touch screen', async ({ page }) => {
+    await page.goto(`${server()}/board`);
+    const toggle = page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' });
+    await expect(toggle).toBeVisible();
+    const box = await toggle.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(40);
+  });
+});
