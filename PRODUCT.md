@@ -59,9 +59,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 ## Capabilities and Constraints
 
 - Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
-  be reached for waits unsorted, and a possible past application waits to be read again. A local
-  check still picks which mail about companies not on the board is worth reading, so turning word
-  matching off doesn't send the model more of the inbox.
+  be reached for waits unsorted.
+- Only mail that names a company on the list is ever sent to a model. Past applications to companies
+  not on the board are found by word matching on the server, with the owner's phrases and exceptions,
+  whichever model is chosen and even with word matching switched off.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or

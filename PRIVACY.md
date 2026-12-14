@@ -28,8 +28,10 @@ If you connect Gmail to your own copy of the web app:
 - The Google refresh token is stored encrypted. Disconnecting Gmail in Settings revokes it and
   deletes the kept emails. Emails you filed under a job stay with that job until you delete it.
 - If you choose a model to sort replies in Settings, emails that name a company on your list are
-  sent to that model's provider (for example TypeSafe or OpenCode) to be classified. Word
-  matching, the default, sends nothing.
+  sent to that model's provider (for example TypeSafe or OpenCode) to be classified. An email that
+  names no company on your list is never sent to a model: izipply looks for applications in it with
+  word matching on your own server, even if you switched word matching off. Word matching, the
+  default, sends nothing.
 - Nothing is sold, used for advertising, or used by izipply to train AI models.
 
 izipply's use and transfer of information received from Google APIs adheres to the
