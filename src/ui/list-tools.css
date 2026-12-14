@@ -20,7 +20,7 @@
 .list-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--s, var(--text-3)); }
 .list-fields { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 .list-fields input[type='date'] { color-scheme: dark; }
-.list-chips .list-chip { border: 1px solid var(--line-strong); min-height: 28px; height: auto; border-radius: 99px; white-space: normal; text-align: left; overflow-wrap: anywhere; max-width: 100%; }
+.list-chips .list-chip { border: 1px solid var(--line-strong); min-height: 28px; height: auto; border-radius: var(--radius-s); white-space: normal; text-align: left; overflow-wrap: anywhere; max-width: 100%; }
 .list-chips .list-chip span { flex: none; }
 .list-empty { color: var(--text-2); font-size: 13px; }
 .list-empty .btn { color: var(--accent-text); }

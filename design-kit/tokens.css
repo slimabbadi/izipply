@@ -1,0 +1,132 @@
+/* izipply design kit, "Yard" direction: tokens.
+   Parallel kit, taken from the FleetOS reference shots. Nothing in the app reads this file yet.
+   Prefix --iz- so it can sit next to src/ui/tokens.css without collisions. Dark only.
+   Contrast ratios are WCAG 2.x, measured with kit.py contrast; "worst" is the lightest ground the role may sit on (#26272e). */
+:root {
+  /* Primitives: graphite with a faint violet cast, sampled from the reference */
+  --iz-graphite-950: #0d0c0f; /* sidebar ground */
+  --iz-graphite-925: #0e0d12; /* canvas ground */
+  --iz-graphite-900: #141318; /* card surface */
+  --iz-graphite-850: #1c1b20; /* default button face */
+  --iz-graphite-800: #212329; /* row hover and selected row */
+  --iz-graphite-750: #26272e; /* active nav item, pressed */
+  --iz-yellow-300: #fee346; /* the one accent */
+  --iz-orange-400: #f49d3a; /* attention */
+  --iz-red-400: #f0625b; /* danger, rejected */
+  --iz-blue-400: #5a9df7; /* applied, info */
+  --iz-green-400: #58b58e; /* offer, positive change */
+  --iz-violet-400: #a48bfa; /* filled, carried over from the house palette */
+  --iz-teal-400: #4cc0d9; /* interviewing, carried over from the house palette */
+  --iz-grey-400: #8f8e94; /* saved, low */
+
+  /* Grounds */
+  --iz-bg: var(--iz-graphite-925); /* page canvas */
+  --iz-bg-sidebar: var(--iz-graphite-950); /* sidebar, phone tab bar */
+  --iz-surface: var(--iz-graphite-900); /* cards, tables, panels */
+  --iz-surface-solid: var(--iz-graphite-900); /* opaque surface for menus and the specimen chrome */
+  --iz-surface-2: var(--iz-graphite-850); /* default buttons, chips at rest */
+  --iz-hover: var(--iz-graphite-800); /* row and control hover, selected row */
+  --iz-active: var(--iz-graphite-750); /* current nav item, pressed control */
+  --iz-input: var(--iz-graphite-925); /* fields: one step below the card they sit in */
+
+  /* Lines */
+  --iz-line: rgb(255 255 255 / 0.07); /* hairlines between rows and around cards (#202024 on surface) */
+  --iz-line-strong: rgb(255 255 255 / 0.12); /* control borders */
+  --iz-line-hover: rgb(255 255 255 / 0.22); /* control border on hover */
+
+  /* Text */
+  --iz-text: #f9f9fa; /* primary · 17.57:1 on surface, 14.13:1 worst */
+  --iz-text-2: #99989c; /* secondary, meta lines, nav items · 6.45:1 on surface, 5.19:1 worst */
+  --iz-text-3: #8f8e94; /* tertiary, table heads, sub-lines · lifted from sampled #76757a (4.05:1) · 5.60:1 on surface, 4.58:1 worst */
+
+  /* Accent: yellow means "do this" or "this is now" */
+  --iz-accent: var(--iz-yellow-300); /* primary fill, current bar, unread dot, focus ring · 14.34:1 on surface */
+  --iz-accent-hover: #fff06e; /* primary hover, lighter step of the same hue · 16.54:1 with on-accent */
+  --iz-accent-active: #ecd03a; /* primary pressed · 12.58:1 with on-accent */
+  --iz-accent-soft: rgb(254 227 70 / 0.14); /* selected checkbox row wash, focus halo */
+  --iz-accent-text: var(--iz-yellow-300); /* accent as text: passes as small text, so no separate step · 11.54:1 worst */
+  --iz-on-accent: #0e0d12; /* text on the yellow fill · 15.01:1 */
+  --iz-focus: var(--iz-yellow-300); /* 2px focus outline · 11.54:1 against the lightest ground */
+
+  /* Signals */
+  --iz-attention: var(--iz-orange-400); /* needs the owner: unanswered reply, follow-up due · 7.98:1 on surface */
+  --iz-attention-text: #e19c4e; /* attention as chip label · 5.43:1 on its tint over hover */
+  --iz-danger: var(--iz-red-400); /* destructive, errors · 5.81:1 on surface */
+  --iz-danger-text: #f07a76; /* danger as chip label · lifted from sampled #e36667 (4.06:1) · 4.72:1 on its tint over active */
+  --iz-success: var(--iz-green-400); /* positive change, confirmation · 7.41:1 on surface */
+
+  /* Job status: tinted dot chip, dot + label. --iz-s-* is the dot and tint, --iz-s-*-text the label */
+  --iz-s-saved: var(--iz-grey-400); /* saved */
+  --iz-s-saved-text: #a4a3a9; /* · 5.27:1 on its tint over hover */
+  --iz-s-filled: var(--iz-violet-400); /* filled, not sent */
+  --iz-s-filled-text: #b3a0fb; /* · 5.78:1 on its tint over hover, 5.45:1 over active */
+  --iz-s-applied: var(--iz-blue-400); /* applied */
+  --iz-s-applied-text: #6aa6f5; /* lifted from sampled #6297df · 5.16:1 on its tint over hover */
+  --iz-s-interviewing: var(--iz-teal-400); /* interviewing */
+  --iz-s-interviewing-text: #5ac8df; /* · 6.41:1 on its tint over hover, 6.08:1 over active */
+  --iz-s-offer: var(--iz-green-400); /* offer */
+  --iz-s-offer-text: #62bd97; /* · 5.60:1 on its tint over hover, 5.33:1 over active */
+  --iz-s-rejected: var(--iz-red-400); /* rejected */
+  --iz-s-rejected-text: var(--iz-danger-text); /* · 4.72:1 on its tint over active */
+  --iz-s-withdrawn: #5d5c63; /* withdrawn: dot only goes dim */
+  --iz-s-withdrawn-text: #99989c; /* · 5.07:1 on its tint over hover, 4.85:1 over active */
+
+  /* Type: one grotesque family; numbers are tabular, not mono */
+  --iz-font-text: 'Geist Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif; /* substitute for the reference's Inter-like grotesque */
+  --iz-font-display: var(--iz-font-text); /* headings use the same family at 600 */
+  --iz-fs-title: 24px; /* page title */
+  --iz-fs-stat: 30px; /* summary values */
+  --iz-fs-stat-s: 20px; /* side stat, impact values */
+  --iz-fs-card: 15px; /* card title */
+  --iz-fs-body: 14px; /* body, table main line */
+  --iz-fs-meta: 13px; /* meta line, buttons, chips at 12.5 */
+  --iz-fs-small: 12px; /* sub-lines, table heads, axis */
+  --iz-weight-regular: 400;
+  --iz-weight-medium: 500;
+  --iz-weight-strong: 600;
+
+  /* Space: 4px rhythm */
+  --iz-space-1: 4px;
+  --iz-space-2: 8px;
+  --iz-space-3: 12px;
+  --iz-space-4: 16px;
+  --iz-space-5: 20px; /* card padding */
+  --iz-space-6: 24px; /* gap between cards */
+  --iz-space-8: 32px; /* page padding */
+
+  /* Size */
+  --iz-control: 36px; /* buttons, filters, search (sampled ~37px) */
+  --iz-control-s: 30px; /* row actions */
+  --iz-hit: 44px; /* coarse-pointer minimum */
+  --iz-row: 60px; /* two-line table row */
+  --iz-sidebar: 248px;
+  --iz-topbar: 56px;
+
+  /* Shape */
+  --iz-radius-xs: 5px; /* chips, count badges */
+  --iz-radius-s: 8px; /* buttons, fields, nav items */
+  --iz-radius: 14px; /* cards and the table container */
+
+  /* Depth: flat; only the primary button glows and floating things lift */
+  --iz-shadow-accent: 0 0 0 1px rgb(254 227 70 / 0.35), 0 4px 18px -4px rgb(254 227 70 / 0.35); /* primary button halo */
+  --iz-shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4); /* menus, toast, selection bar */
+
+  /* Motion */
+  --iz-ease: cubic-bezier(0.2, 0, 0, 1);
+  --iz-dur: 120ms; /* hover, press */
+  --iz-dur-in: 220ms; /* toast rise, menu open */
+}
+
+@media (pointer: coarse) {
+  :root {
+    --iz-control: 44px;
+    --iz-control-s: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --iz-dur: 0ms;
+    --iz-dur-in: 0ms;
+  }
+}
