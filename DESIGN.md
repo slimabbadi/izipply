@@ -264,6 +264,8 @@ Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px
 
 Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
 
+**Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
+
 **Responsive.** At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control, stats become a 2×2 grid and forms one column. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
 
 ## Elevation and depth
@@ -300,6 +302,9 @@ Input ground, strong hairline, 8px radius, 36px high (34px in the extension). La
 ### Accent picker
 A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
+### Segmented control
+Two or three buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List), not what is shown.
+
 ### Navigation
 The web sidebar groups its links under quiet labels (Daily, Review, Workspace). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Today count is the orange badge. On phones the current tab's icon takes the accent.
 
@@ -307,6 +312,7 @@ The web sidebar groups its links under quiet labels (Daily, Review, Workspace). 
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
 - **Board card:** raised, 10px, company over role, a foot with the status select and the date. Hover lifts it.
 - **List:** one raised container, 14px, rows divided by hairlines.
+- **Job table:** a list container holding a table: company (the row's link, stretched over the whole row), role with its place beneath, the status select, applied, last activity, source. 52px rows, hairline-divided, a header row in caption weight and faint text. A reply is marked by a small count-style chip beside the company; a wait past the follow-up threshold is orange. Withdrawn rows sit below a fold row. On phones the role moves under the company and the role, last activity and source columns drop out; at 1100px and below source drops out.
 - **Panel and setting:** raised, 14px, 20px padding; settings add a faintly lighter footer for actions.
 - **Reply card:** source and time, subject, two-line excerpt, then a hairline-divided row with the decision. This is the primary action surface on Today.
 - **Wait track:** a 4px bar from clear to applied blue, with a tick at the follow-up threshold; quiet entries turn the bar and day count orange.

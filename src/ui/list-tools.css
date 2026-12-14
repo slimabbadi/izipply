@@ -25,9 +25,15 @@
 .list-empty { color: var(--text-2); font-size: 13px; }
 .list-empty .btn { color: var(--accent-text); }
 .list-match { background: var(--bg-active); color: inherit; border-radius: 2px; }
+/* The Board and List toggle of the extension dashboard and the web app. */
+.segmented { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg-input); }
+.segmented button { font: inherit; font-size: 13px; font-weight: 500; border: 0; border-radius: 4px; background: none; height: 28px; padding: 0 12px; cursor: pointer; color: var(--text-2); }
+.segmented button:hover { color: var(--text); }
+.segmented button[aria-pressed='true'] { background: var(--bg-active); color: var(--text); }
 @media (max-width: 500px) { .list-search { flex-basis: 100%; max-width: none; } }
 @media (pointer: coarse) {
-  .list-search input[type='search'], .list-search button, .list-checks label, .list-chips .btn { min-height: 44px; }
+  .list-search input[type='search'], .list-search button, .list-checks label, .list-chips .btn, .segmented button { min-height: 44px; }
+  .segmented button { min-width: 56px; }
   .list-search button { min-width: 44px; }
   .list-search input[type='search'] { padding-right: 48px; }
 }
