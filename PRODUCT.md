@@ -102,6 +102,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   shows when the browser connected. Only a keyed hash of the code is stored, and expired codes are deleted.
   Pasting a device token stays a way in, for older extensions and as a fallback. Nothing about a job crosses
   this route: no job data, only the code in and the token out.
+- Job lists, on the web and in the extension, open on the newest application; a sort the owner picks still wins. The web Jobs page shows as a board or as a list, kept in that browser's own storage and not synced, exported or sent to the server. Mail lists (replies, found applications) keep their own newest-first order.
 - Extension backups include the profile, resume and resume text. Sync and web imports send only the job list.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page

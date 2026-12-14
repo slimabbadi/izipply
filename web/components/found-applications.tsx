@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { Fold, PickBox, SelectionBar } from '@/components/bulk';
+import { JobBasics } from '@/components/job-basics';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useAddFound, useIgnore } from '@/components/use-bulk';
 import { addFoundAction, ignoreFoundAction, loadFoundEvidenceAction } from '@/lib/actions';
@@ -15,13 +16,6 @@ import { MAIL_SORTS, MAIL_STATUSES, filterItems, sortItems } from '@shared/list-
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
 import { useListView } from '@/components/use-list-view';
 import { useSelection } from '@shared-ui/useSelection';
-
-const STAGE: Partial<Record<Status, string>> = {
-  applied: 'Applied',
-  interviewing: 'Interviewing',
-  offer: 'Offer',
-  rejected: 'Rejected',
-};
 
 /** The dot colour a reading gets. An email with no clear meaning stays neutral. */
 const KIND_STATUS: Partial<Record<FoundEmail['kind'], Status>> = {
@@ -222,7 +216,7 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
               <header>
                 <div className="lead">
                   <PickBox checked={picks.has(app.key)} label={`Select ${app.company || app.subject || 'application'}`} onPick={(range) => picks.toggle(app.key, range)} />
-                  <h4 className={`status s-${app.status}`}>{STAGE[app.status] ?? STATUS_LABEL[app.status]}</h4>
+                  <JobBasics company={nameOf(app)} title={roleOf(app)} status={app.status} />
                 </div>
                 <span className="when">
                   {emails} {emails === 1 ? 'email' : 'emails'}, last {app.last}

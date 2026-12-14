@@ -25,12 +25,3 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
     </svg>
   );
 }
-
-/** The wordmark's tally: four strokes and a slash. */
-export function Mark() {
-  return (
-    <svg className="mark" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 4v16M10 4v16M15 4v16M2 17 18 7" />
-    </svg>
-  );
-}

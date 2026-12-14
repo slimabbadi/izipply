@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { sendToExtension } from '@/lib/messaging';
 import { launch } from '@/lib/tasks';
-import { Mark } from '@/ui/icons';
+import { Lockup } from '@/ui/brand';
 
 /** Where a new install goes next: the profile is what fills forms, whichever choice was made. */
 const next = () => {
@@ -37,8 +37,8 @@ export function Welcome() {
   return (
     <main className="welcome">
       <div className="wordmark">
-        <Mark />
-        izipply
+        <Lockup />
+        <span className="sr-only">izipply</span>
       </div>
       <h1>Welcome to izipply</h1>
       <p>Fill application forms from details you save once, and keep track of every job you apply to. Where should your job list live?</p>

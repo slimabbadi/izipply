@@ -218,6 +218,10 @@ export interface PendingProposal {
   reason: string;
   tokenName: string;
   createdAt: Date;
+  /** The job's current status, or the status an addition would give it. Null when unknown. */
+  status: Status | null;
+  /** The job's applied date, or the one an addition would give it. Null when none or unknown. */
+  appliedAt: Date | null;
   /** Why it can't be accepted any more, if it can't. */
   problem: 'changed' | 'gone' | 'unreadable' | null;
   changes: ProposalChange[];
@@ -242,7 +246,10 @@ function readProposal({ kind, payload, snapshot }: ProposalRow) {
     }
     changes.push({ label: 'Status', before: null, after: status });
     changes.push({ label: 'Date sent', before: null, after: day(job.appliedAt) });
-    return { changes, reason: why, company: job.company, title: job.title };
+    return {
+      changes, reason: why, company: job.company, title: job.title,
+      status, appliedAt: job.appliedAt ? new Date(job.appliedAt) : null,
+    };
   }
   const before = snapshotFields.safeParse(snapshot);
   if (!before.success) return undefined;
@@ -277,6 +284,8 @@ export async function pendingProposals(db: Db): Promise<PendingProposal[]> {
       createdAt: mcpProposals.createdAt,
       company: jobs.company,
       title: jobs.title,
+      status: jobs.status,
+      appliedAt: jobs.appliedAt,
       revision: jobs.revision,
       deleted: sql<boolean>`${jobs.deletedAt} is not null`,
     })
@@ -289,6 +298,7 @@ export async function pendingProposals(db: Db): Promise<PendingProposal[]> {
     const said = readProposal(row);
     const gone = row.kind !== 'add' && (row.revision === null || row.deleted);
     const moved = row.kind !== 'add' && row.revision !== row.expectedRevision;
+    const proposed = said && 'status' in said ? said : undefined;
     return {
       id: row.id,
       kind: row.kind,
@@ -299,6 +309,8 @@ export async function pendingProposals(db: Db): Promise<PendingProposal[]> {
       reason: said?.reason ?? '',
       tokenName: row.tokenName,
       createdAt: row.createdAt,
+      status: row.kind === 'add' ? proposed?.status ?? null : row.status,
+      appliedAt: row.kind === 'add' ? proposed?.appliedAt ?? null : row.appliedAt,
       problem: !said ? 'unreadable' : gone ? 'gone' : moved ? 'changed' : null,
       changes: said?.changes ?? [],
     };

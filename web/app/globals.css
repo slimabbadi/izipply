@@ -18,9 +18,9 @@ a:hover { text-decoration-color: currentColor; }
 /* Shell: sidebar and canvas */
 .shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100dvh; }
 .sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 16px; padding: 16px 12px; background: var(--bg-sidebar); border-right: 1px solid var(--line); }
-.wordmark { display: flex; align-items: center; gap: 10px; padding: 4px 6px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
-.mark { width: 20px; height: 20px; fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linecap: round; }
-.wordmark .mark { width: 30px; height: 30px; padding: 5px; border-radius: var(--radius-s); background: var(--accent); stroke: var(--on-accent); }
+.wordmark { display: flex; align-items: center; padding: 4px 6px; color: var(--text); text-decoration: none; }
+.wordmark .brand-lockup { width: auto; height: 26px; }
+.wordmark .brand-lockup-mark { fill: var(--accent); }
 .sidebar nav { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; }
 .nav-group { display: grid; gap: 2px; }
 .nav-label { margin: 8px 0 4px; padding: 0 10px; font-size: 12px; color: var(--text-3); }
@@ -113,6 +113,16 @@ option { background: var(--bg-raised); color: var(--text); }
 .list-more { justify-self: start; }
 .list-more .icon { transform: rotate(90deg); }
 .list-more[aria-expanded='true'] .icon { transform: rotate(-90deg); }
+
+/* Job base facts shown with each update entry: one line, cutting long names short. */
+.job-basics { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; font-size: 12.5px; color: var(--text-3); }
+.job-basics-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
+.job-basics-name a { color: inherit; text-decoration: none; }
+.job-basics-name a:hover { text-decoration: underline; }
+.job-basics .status { flex: none; }
+.job-basics-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The applied date is the owner's anchor; the reply age yields first when a narrow row runs out of room. */
+.job-basics-applied { flex: none; }
 
 /* Today */
 .lede { display: grid; gap: 16px; }
@@ -216,6 +226,42 @@ option { background: var(--bg-raised); color: var(--text); }
 .closed[open] summary .icon { transform: rotate(90deg); }
 .closed ul { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-top: 8px; }
 .column-note { padding: 8px 4px 0; font-size: 12px; color: var(--text-3); }
+/* Jobs as a table: the board's jobs, one dense row each. The whole row opens the job; the link in the first cell stretches over it. */
+.table-wrap { overflow-x: auto; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.job-table { width: 100%; border-collapse: collapse; }
+.job-table th { padding: 8px 12px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--text-3); white-space: nowrap; border-bottom: 1px solid var(--line); }
+.job-table td { height: 52px; padding: 6px 12px; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.job-table tbody:last-of-type tr:last-child td { border-bottom: 0; }
+.job-table tbody tr { position: relative; transition: background-color 120ms; }
+.job-table tbody tr:hover { background: var(--bg-hover); }
+.job-table tbody tr[data-selected] { background: color-mix(in srgb, var(--accent) 9%, var(--bg-raised)); }
+.job-table .pick-col { width: 1%; padding-inline: 8px 0; }
+.job-table .col-company { min-width: 0; overflow-wrap: break-word; }
+.job-table .col-source { white-space: nowrap; }
+.job-table .col-role { color: var(--text-2); overflow-wrap: break-word; }
+.row-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.row-link { font-weight: 500; color: var(--text); text-decoration: none; }
+.row-link::after { content: ''; position: absolute; inset: 0; }
+.row-link:focus-visible { outline: none; }
+.row-link:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.row-role, .row-when { display: none; color: var(--text-2); font-size: 13px; }
+.row-place { display: block; color: var(--text-3); font-size: 12.5px; }
+.row-flag { display: inline-grid; place-items: center; height: 20px; padding: 0 6px; border-radius: var(--radius-xs); background: var(--bg-control); color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1; }
+.job-table .pick-hit, .job-table .status-select, .job-table .found-actions { position: relative; z-index: 1; }
+.job-table .when[data-quiet] { color: var(--attention); font-weight: 500; }
+.job-table .col-found-actions { width: 1%; }
+.job-table .found-actions { justify-content: flex-end; }
+.job-table tbody.fold-row td { height: 40px; padding-block: 0; }
+.found-list { display: grid; gap: 8px; }
+@media (max-width: 1100px) { .job-table .col-source { display: none; } }
+@media (max-width: 760px) {
+  .job-table .col-role, .job-table .col-applied, .job-table .col-activity { display: none; }
+  .row-role, .row-when { display: block; }
+  .row-when.when { font-size: 12.5px; color: var(--text-3); }
+  .row-when.when[data-quiet] { color: var(--attention); }
+  .job-table td, .job-table th { padding-inline: 8px; }
+  .job-table .pick-col { padding-inline: 4px 0; }
+}
 /* Found in the mail, not a job yet: dashed, and not draggable. */
 .found-card { border-style: dashed; cursor: default; }
 .found-body { display: grid; gap: 1px; padding: 11px 12px 6px; line-height: 1.4; }
@@ -279,7 +325,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .main > .centered { flex: 1; min-height: 0; }
 .sign-in { width: min(100%, 380px); display: grid; justify-items: center; gap: 12px; text-align: center; }
 .sign-in .logo { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: var(--radius-l); background: var(--accent); }
-.sign-in .logo .mark { width: 24px; height: 24px; stroke: var(--on-accent); }
+.sign-in .logo .mark { width: 24px; height: 24px; color: var(--on-accent); }
 .sign-in h1 { font-size: 22px; letter-spacing: -0.02em; }
 .sign-in p { color: var(--text-2); margin-bottom: 12px; }
 .sign-in form, .sign-in form .btn { width: 100%; }
