@@ -12,6 +12,7 @@ import { addActivity, completeActivity, deleteActivity, reopenActivity, updateAc
 import { dayMoment } from './dates';
 import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
+import { restoreJobs } from './bulk';
 import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, ignoreEmail, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
@@ -23,6 +24,7 @@ import { addPrepNote, deletePrepNote, readPrepNote, updatePrepNote } from './pre
 import { importFollowUpTemplates, storeFollowUpTemplates } from './template-store';
 import type { TemplatesSaveResult } from './templates';
 import * as store from './jobs';
+import { purgeJobs } from './purge-jobs';
 import { errorLabel } from './mcp/errors';
 import { MAX_PENDING_PROPOSALS, acceptProposals, dismissProposals } from './mcp/proposals';
 
@@ -83,7 +85,31 @@ export async function deleteJobAction(jobId: string): Promise<void> {
   await requireOwner();
   await store.deleteJob(db, id.parse(jobId));
   refresh();
-  redirect('/board');
+  redirect('/trash');
+}
+
+/** Brings one job back from Trash, unless it was erased or the same job was added again. */
+export async function restoreTrashAction(jobId: string): Promise<boolean> {
+  await requireOwner();
+  const { restored } = await restoreJobs(db, [id.parse(jobId)]);
+  refresh();
+  return restored.length > 0;
+}
+
+/** Delete forever, with the confirmation taken on the page. */
+export async function purgeTrashAction(jobId: string): Promise<boolean> {
+  await requireOwner();
+  const erased = await purgeJobs(db, [id.parse(jobId)]);
+  refresh();
+  return erased > 0;
+}
+
+/** Empty Trash: erases the jobs the page showed. Returns how many this call erased. */
+export async function emptyTrashAction(jobIds: string[]): Promise<number> {
+  await requireOwner();
+  const erased = await purgeJobs(db, z.array(id).min(1).max(10_000).parse(jobIds));
+  refresh();
+  return erased;
 }
 
 /** Puts an application an older add dated with its own run back on the job's own application date. */

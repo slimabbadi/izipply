@@ -11,6 +11,7 @@ import {
   bulkAddFoundAction, bulkDeleteJobsAction, bulkIgnoreEmailsAction, bulkMoveJobsAction, bulkRestoreIgnoredAction,
   bulkRestoreJobsAction, bulkRevertMovesAction, bulkUndoAddedFoundAction,
 } from '@/lib/bulk-actions';
+import { TRASH_DAYS } from '@/lib/trash';
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -92,7 +93,7 @@ export function useJobBulk(picks: Selection, optimistic: Optimistic) {
 
   const deleteSelected = () => {
     const ids = picks.ids;
-    if (!confirm(`Delete ${plural(ids.length, 'job')}? You can undo this right after.`)) return;
+    if (!confirm(`Delete ${plural(ids.length, 'job')}? Deleted jobs stay in Trash for ${TRASH_DAYS} days.`)) return;
     return run(async () => {
       optimistic({ ids, status: 'deleted' });
       const { deleted } = await bulkDeleteJobsAction(ids);

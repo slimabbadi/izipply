@@ -94,7 +94,8 @@ export async function deleteUnfiledEmails(db: Db, receivedBefore?: Date): Promis
  * an email from it, so the second delete sees that email too.
  */
 export async function deleteMail(db: Db): Promise<void> {
-  await db.delete(gmailMessages);
+  // The ids of erased emails stay, with nothing else, so reconnecting doesn't bring them back.
+  await db.delete(gmailMessages).where(isNull(gmailMessages.erasedAt));
   await deleteUnfiledEmails(db);
 }
 
@@ -106,20 +107,32 @@ interface Origin {
   connection?: Connection;
 }
 
-/** Whether the downloaded mail is still here. Disconnecting removes it. */
+/** Whether the downloaded mail is still here. Disconnecting removes it, and erasing its job blanks it. */
 async function isCached(db: Db, id: string): Promise<boolean> {
   return (await db.$count(gmailMessages, eq(gmailMessages.id, id))) > 0;
 }
 
 /**
- * Stores an email once, and says whether it did. Disconnecting deletes the cache first, so a run
- * that is already reading the mail can't put an email back afterwards.
+ * Stores an email once, and says whether it did. Disconnecting deletes the cache first, and erasing a job
+ * blanks the cache row of each of its emails, so a run that is already reading the mail can't put an email
+ * back afterwards.
+ *
+ * Lock order, for every writer that takes more than one of these: the writeJobs advisory lock, then the Gmail
+ * connection (whileConnected), then the job row, then the downloaded mail (gmail_messages), then emails, then the
+ * tables that hang off a job. Erasing a job (purge-jobs.ts) and disconnecting (deleteMail) follow it too. Taking
+ * the mail before the job here, while an erase takes the job before the mail, would let two transactions each
+ * wait for the row the other holds. tests/data.test.ts pins the order of the statements.
  */
 function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connection }: Origin): Promise<boolean> {
   const store = async (tx: Db) => {
+    // The job can be erased while the email is being judged. Nothing is stored under it then.
+    if (row.jobId) {
+      const [job] = await tx.select({ purgedAt: jobs.purgedAt }).from(jobs).where(eq(jobs.id, row.jobId)).for('share');
+      if (job?.purgedAt) return false;
+    }
     if (cached) {
       const [message] = await tx.select({ id: gmailMessages.id }).from(gmailMessages)
-        .where(eq(gmailMessages.id, row.id)).for('share');
+        .where(and(eq(gmailMessages.id, row.id), isNull(gmailMessages.erasedAt))).for('share');
       if (!message) return false;
     }
     const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
@@ -272,6 +285,7 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
     .where(and(
       isNull(emails.id),
       isNotNull(gmailMessages.fetchedAt),
+      isNull(gmailMessages.erasedAt),
       gte(gmailMessages.receivedAt, since),
       or(ne(gmailMessages.from, ''), ne(gmailMessages.subject, ''), ne(gmailMessages.text, '')),
     ));
@@ -350,6 +364,7 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   const since = new Date(now.getTime() - KEEP_DAYS * 86_400_000);
   const unchecked = and(
     isNotNull(gmailMessages.fetchedAt),
+    isNull(gmailMessages.erasedAt),
     isNull(gmailMessages.judgedAt),
     ne(gmailMessages.text, ''),
     gte(gmailMessages.receivedAt, since),
@@ -554,6 +569,8 @@ export function pendingEmailCount(db: Db): Promise<number> {
 /** Files an email under a job and applies the status the user confirmed. Null keeps the status. */
 export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<void> {
   await writeJobs(db, async (tx) => {
+    // A page drawn before the job was erased can still offer it. The email stays waiting.
+    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.purgedAt)))) return;
     const [email] = await tx
       .update(emails)
       .set({ state: 'accepted', jobId })

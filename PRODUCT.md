@@ -70,6 +70,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Only mail that names a company on the list is ever sent to a model. Past applications to companies
   not on the board are found by word matching on the server, with the owner's phrases and exceptions,
   whichever model is chosen and even with word matching switched off.
+- Trash: deleting a job in the web app moves it to Trash, off the board, Today and Analytics. The owner can
+  restore it for 90 days. After that, or at once with Delete forever or Empty Trash, the job is erased: its
+  details, notes, status history, posting text, contacts, schedule, preparation, emails and agent suggestions go. A
+  tombstone stays (id, delete date, Trash clock, update time, erase time) so no sync push, restore or import can bring the job
+  back. Trash shows the days each job has left. The 90 days count on a server-set clock (`trashedAt`, which stops on
+  restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
+  was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
@@ -124,7 +131,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Sync carries, per job, only: id, company, title, location, url, urlKey, source, status, appliedAt, createdAt,
   updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
   tasks read from the posting when the job was recorded or edited on the job page, and the status history
-  (status and time), plus deletes. Profile, resume, resume text, saved answers, settings and the values filled into a job page never
+  (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing. Profile, resume, resume text, saved answers, settings and the values filled into a job page never
   sync, and the posting text saved on the web, contacts, the schedule, preparation notes, email and agent
   suggestions stay web-only. A change reaches the extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
