@@ -153,7 +153,7 @@ it('keeps the limiter bounded however many callers arrive', () => {
   expect(limiter.allow('ip-99', 1004)).toBe(false);
 });
 
-it.each([['en', 'Fill in applications faster'], ['de', 'Bewerbungen schneller ausfüllen']])(
+it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird automatisch. Abgeschickt von dir.']])(
   'serves /%s without asking who is signed in or touching the database',
   async (locale, headline) => {
     getDb.mockImplementation(() => { throw new Error('the waitlist page must not read the database'); });
@@ -162,9 +162,14 @@ it.each([['en', 'Fill in applications faster'], ['de', 'Bewerbungen schneller au
       await SiteLayout({ params, children: await Landing({ params } as Parameters<typeof Landing>[0]) } as Parameters<typeof SiteLayout>[0]),
     );
     expect(html).toContain(`lang="${locale}"`);
-    expect(html).toContain(headline);
+    // The headline sets each sentence on its own line, so compare the text without the markup.
+    expect(html.replace(/<[^>]+>/g, '')).toContain(headline);
     expect(html).toContain('name="website"');
     expect(html).toContain(`href="/${locale === 'en' ? 'de' : 'en'}"`);
+    // The main action goes to the repository, and the footer reaches both legal pages.
+    expect(html).toContain('href="https://github.com/slimabbadi/jobfill"');
+    expect(html).toContain(locale === 'en' ? 'href="/en/imprint"' : 'href="/de/impressum"');
+    expect(html).toContain(locale === 'en' ? 'href="/en/privacy"' : 'href="/de/datenschutz"');
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
     const jsonLd = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)?.[1];
     expect(jsonLd).toBeDefined();

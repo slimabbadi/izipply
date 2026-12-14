@@ -94,3 +94,113 @@ test('the social image, icon and crawler files are reachable without signing in'
     expect(response.status(), path).toBe(200);
   }
 });
+
+const LEGAL = { en: ['/en/imprint', '/en/privacy'], de: ['/de/impressum', '/de/datenschutz'] } as const;
+
+test('the landing page shows every section and reaches the repository and both legal pages', async ({ page, request }) => {
+  for (const locale of ['en', 'de'] as const) {
+    await page.goto(`${server}/${locale}`);
+    for (const id of ['how', 'forms', 'board', 'privacy', 'self-host']) {
+      await expect(page.locator(`section#${id} > .lp-wrap h2#${id}-title`), `${locale} #${id}`).toBeVisible();
+    }
+    // The main action, in the header, the hero and the close.
+    await expect(page.locator('a.lp-cta[href="https://github.com/slimabbadi/jobfill"]')).toHaveCount(3);
+    // The in-page link lands on the first section.
+    await page.locator('.lp-hero a[href="#how"]').click();
+    await expect(page).toHaveURL(/#how$/);
+
+    const footer = page.locator('footer');
+    for (const path of LEGAL[locale]) {
+      await expect(footer.locator(`a[href="${path}"]`)).toBeVisible();
+      const response = await request.get(`${server}${path}`);
+      expect(response.status(), path).toBe(200);
+    }
+  }
+});
+
+test('the legal pages render in both languages and stay noindex while the operator details are missing', async ({ page }) => {
+  for (const locale of ['en', 'de'] as const) {
+    for (const path of LEGAL[locale]) {
+      await page.goto(`${server}${path}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      expect(await page.locator('h1').count()).toBe(1);
+      // web/lib/legal.ts ships empty, so every page says so and asks not to be indexed.
+      await expect(page.locator('.lp-legal-pending')).toBeVisible();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+      await expect(page.locator('footer a[href="' + LEGAL[locale][0] + '"]')).toBeVisible();
+      await expect(page.locator('footer a[href="' + LEGAL[locale][1] + '"]')).toBeVisible();
+    }
+  }
+});
+
+test('the public pages set no cookies and load nothing from another server', async ({ page, context }) => {
+  const origin = new URL(server).origin;
+  const elsewhere: string[] = [];
+  page.on('request', (req) => {
+    const url = req.url();
+    if (!url.startsWith('data:') && new URL(url).origin !== origin) elsewhere.push(url);
+  });
+  for (const path of ['/en', '/de', ...LEGAL.en, ...LEGAL.de]) {
+    await page.goto(`${server}${path}`);
+    await page.waitForLoadState('networkidle');
+    // Scroll through, so anything loaded lazily is loaded too.
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += 600) {
+        window.scrollTo(0, y);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    });
+    await page.waitForLoadState('networkidle');
+  }
+  expect(elsewhere).toEqual([]);
+  expect(await context.cookies()).toEqual([]);
+});
+
+test('the reply loop plays once in view and ends with the job moved', async ({ page }) => {
+  await page.goto(`${server}/en`);
+  const loop = page.locator('figure.lp-loop');
+  // Hydrated and waiting below the fold: the reply has not arrived yet.
+  await expect(loop).toHaveAttribute('data-step', '0');
+  await loop.scrollIntoViewIfNeeded();
+  await expect(loop).toHaveAttribute('data-step', '4');
+  await expect(loop.locator('.lp-loop-to-slot .lp-job')).toBeVisible();
+  await expect(loop.locator('.lp-loop-done')).toBeVisible();
+  // It can be watched again.
+  await loop.getByRole('button', { name: 'Play again' }).click();
+  await expect(loop).not.toHaveAttribute('data-step', '4');
+  await expect(loop).toHaveAttribute('data-step', '4');
+});
+
+test('reduced motion shows the final frame of the reply loop and nothing to replay', async ({ browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${server}/de`);
+    const loop = page.locator('figure.lp-loop');
+    await expect(loop).toHaveAttribute('data-step', '4');
+    await loop.scrollIntoViewIfNeeded();
+    await expect(loop.locator('.lp-loop-to-slot .lp-job')).toBeVisible();
+    await expect(loop.locator('.lp-loop-done')).toBeVisible();
+    await expect(loop.getByRole('button')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the public pages fit a 390px phone without sideways scrolling', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  try {
+    for (const path of ['/en', '/de', ...LEGAL.de]) {
+      await page.goto(`${server}${path}`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, path).toBe(0);
+    }
+    // Phones get the reply card, not a shrunken desktop screen, and no hero picture download.
+    await page.goto(`${server}/en`);
+    await expect(page.locator('.lp-shot--phone')).toBeVisible();
+    await expect(page.locator('.lp-shot--today')).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});

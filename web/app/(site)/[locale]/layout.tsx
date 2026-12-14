@@ -9,7 +9,7 @@ import './site.css';
 // They render per request so SITE_URL, set when the container starts, reaches the hreflang links.
 export const dynamic = 'force-dynamic';
 
-export const viewport: Viewport = { themeColor: '#08090a', colorScheme: 'dark' };
+export const viewport: Viewport = { themeColor: '#0e0d12', colorScheme: 'dark' };
 
 // The app's root layout asks search engines to stay away; these pages are meant to be found.
 // A dynamic segment above a root layout is the supported way to put the locale on `<html lang>`.
