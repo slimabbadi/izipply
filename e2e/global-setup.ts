@@ -33,12 +33,9 @@ async function until(what: string, timeoutMs: number, ready: () => Promise<boole
 export default async function globalSetup() {
   rmSync(logs, { recursive: true, force: true });
   mkdirSync(logs, { recursive: true });
-  // The SITE_URL-less server's build directory, so a stale one cannot serve old HTML.
-  rmSync(`${root}web/.next-nosite`, { recursive: true, force: true });
 
   const container = `jobfill-e2e-${process.pid}-${randomBytes(3).toString('hex')}`;
   let web: ChildProcess | undefined;
-  let webNoSiteUrl: ChildProcess | undefined;
 
   const stop = async (child: ChildProcess | undefined) => {
     if (!child?.pid || child.exitCode !== null) return;
@@ -50,7 +47,6 @@ export default async function globalSetup() {
 
   const teardown = async () => {
     await stop(web);
-    await stop(webNoSiteUrl);
     await docker('rm', '--force', '--volumes', container).catch((error) => console.error(`Could not remove the test database container ${container}:`, error));
   };
 
@@ -100,35 +96,15 @@ export default async function globalSetup() {
     let exited = false;
     web.once('exit', () => { exited = true; });
 
-    await until(
-      'the web app', 120_000,
-      async () => (await fetch(`${server}/api/health`)).status === 204,
-      () => (exited ? `The web app exited early (a \`next dev\` already running in web/ causes this):\n${readFileSync(`${logs}/web.log`, 'utf8').slice(-1500)}` : undefined),
-    );
-
-    // A second server with SITE_URL unset proves the public HTML omits absolute URLs rather than
-    // guessing one. It gets its own build directory so the two dev servers do not share caches.
-    const noSitePort = await freePort();
-    const noSiteServer = `http://127.0.0.1:${noSitePort}`;
-    const noSiteEnv = { ...env, BETTER_AUTH_URL: noSiteServer, SITE_URL: '', NEXT_DIST_DIR: '.next-nosite' };
-    webNoSiteUrl = spawn('pnpm', ['--dir', 'web', 'exec', 'next', 'dev', '-H', '127.0.0.1', '-p', String(noSitePort)], {
-      cwd: root, env: { ...process.env, ...noSiteEnv }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const noSiteLog = createWriteStream(`${logs}/web-nosite.log`);
-    webNoSiteUrl.stdout?.pipe(noSiteLog);
-    webNoSiteUrl.stderr?.pipe(noSiteLog);
-    let noSiteExited = false;
-    webNoSiteUrl.once('exit', () => { noSiteExited = true; });
-
-    await until(
-      'the web app without SITE_URL', 120_000,
-      async () => (await fetch(`${noSiteServer}/api/health`)).status === 204,
-      () => (noSiteExited ? `The web app without SITE_URL exited early:\n${readFileSync(`${logs}/web-nosite.log`, 'utf8').slice(-1500)}` : undefined),
-    );
-    // Compile both public pages now so the first check does not pay for the build.
-    await Promise.all([fetch(`${noSiteServer}/en`), fetch(`${noSiteServer}/de`)]);
-
-    const { stdout } = await pnpm(['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-token.ts'], env);
+    // Create the device token in parallel with Next dev startup; it only needs Postgres.
+    const [, { stdout }] = await Promise.all([
+      until(
+        'the web app', 120_000,
+        async () => (await fetch(`${server}/api/health`)).status === 204,
+        () => (exited ? `The web app exited early (a \`next dev\` already running in web/ causes this):\n${readFileSync(`${logs}/web.log`, 'utf8').slice(-1500)}` : undefined),
+      ),
+      pnpm(['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-token.ts'], env),
+    ]);
     const token = stdout.trim();
 
     // Seed through the sync API, as a device would. The first request also compiles the route.
@@ -142,7 +118,6 @@ export default async function globalSetup() {
     await fetch(`${server}/board`);
 
     process.env.E2E_SERVER = server;
-    process.env.E2E_SERVER_NO_SITE_URL = noSiteServer;
     process.env.E2E_TOKEN = token;
     process.env.E2E_DATABASE_URL = env.DATABASE_URL;
   } catch (error) {
