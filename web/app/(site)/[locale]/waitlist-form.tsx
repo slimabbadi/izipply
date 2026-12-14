@@ -28,14 +28,14 @@ export function WaitlistForm({ locale, copy }: { locale: WaitlistLocale; copy: C
       <div ref={done} className="wl-done" role="status" aria-live="polite" tabIndex={-1}>
         {state.status === 'done' && (
           <>
-            <h2>{copy.doneTitle}</h2>
+            <h3>{copy.doneTitle}</h3>
             <p>{copy.done}</p>
           </>
         )}
       </div>
       {state.status !== 'done' && (
         <form action={action} noValidate aria-labelledby="waitlist-heading">
-          <h2 id="waitlist-heading">{copy.heading}</h2>
+          <h3 id="waitlist-heading">{copy.heading}</h3>
           <input type="hidden" name="locale" value={locale} />
           <div className="wl-trap" aria-hidden="true">
             <label>

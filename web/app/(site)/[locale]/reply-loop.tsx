@@ -1,0 +1,165 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { WaitlistLocale } from '@/lib/waitlist';
+import { COPY } from './copy';
+import { DEMO } from './demo';
+
+/**
+ * The page's one animation: a reply arrives, izipply suggests a status, Accept is pressed and only
+ * then does the job move. Step 4 is the finished picture. It is what the server renders, what
+ * reduced motion keeps and where every run ends; steps 0–3 exist only while it plays.
+ */
+export const FINAL_STEP = 4;
+/** When each step starts, in ms after the run begins. */
+const TIMELINE = [0, 350, 1350, 2700, 3050] as const;
+
+export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
+  const copy = COPY[locale].loop;
+  const demo = DEMO[locale];
+  const [step, setStep] = useState(FINAL_STEP);
+  const [canPlay, setCanPlay] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const timers = useRef<number[]>([]);
+
+  const stop = useCallback(() => {
+    timers.current.forEach((timer) => window.clearTimeout(timer));
+    timers.current = [];
+  }, []);
+
+  const play = useCallback(() => {
+    stop();
+    setStep(0);
+    TIMELINE.forEach((at, index) => {
+      if (index > 0) timers.current.push(window.setTimeout(() => setStep(index), at));
+    });
+  }, [stop]);
+
+  useEffect(() => {
+    const element = root.current;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!element || reduce.matches || typeof IntersectionObserver === 'undefined') return stop;
+    setCanPlay(true);
+    // Hold the first frame until the picture is in view, then play it once.
+    setStep(0);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          play();
+        }
+      },
+      { threshold: 0.6 },
+    );
+    observer.observe(element);
+    // Turning reduced motion on mid-run skips to the end.
+    const onChange = () => {
+      if (!reduce.matches) return;
+      observer.disconnect();
+      stop();
+      setCanPlay(false);
+      setStep(FINAL_STEP);
+    };
+    reduce.addEventListener('change', onChange);
+    return () => {
+      observer.disconnect();
+      reduce.removeEventListener('change', onChange);
+      stop();
+    };
+  }, [play, stop]);
+
+  const moved = step >= FINAL_STEP;
+  return (
+    <figure ref={root} className="lp-shot lp-loop" data-step={step}>
+      <div className="iz-app lp-shot-frame lp-loop-frame" aria-hidden="true">
+        <div className="iz-card lp-loop-mail">
+          <p className="lp-loop-from">
+            <span className="lp-reply-icon"><MailIcon /></span>
+            <b>{demo.loop.from}</b>
+            <span className="lp-row-when">{demo.loop.time}</span>
+          </p>
+          <p className="lp-loop-subject">{demo.loop.subject}</p>
+          <p className="lp-loop-quote">{demo.loop.quote}</p>
+          <div className="lp-loop-decide">
+            <span className="lp-loop-choice">
+              <span className="lp-suggest">
+                {demo.today.suggested} <span className="iz-chip" data-s="interviewing">{demo.status.interviewing}</span>
+              </span>
+              <span className="lp-reply-actions">
+                <span className={`iz-btn iz-btn--sm iz-btn--primary ${step === 3 ? 'is-pressed' : ''}`}>{demo.today.accept}</span>
+                <span className="iz-btn iz-btn--sm iz-btn--quiet">{demo.today.ignore}</span>
+              </span>
+            </span>
+            <span className="lp-loop-done">
+              <CheckIcon />
+              {demo.loop.accepted}
+            </span>
+          </div>
+        </div>
+        <div className="lp-loop-board">
+          <div className="lp-column">
+            <p className="lp-column-head">
+              <span className="iz-dot" data-s="applied" />
+              {demo.status.applied}
+              <span className="iz-count">{demo.loop.other.length + (moved ? 0 : 1)}</span>
+            </p>
+            <div className="lp-loop-slot lp-loop-from-slot">
+              <div className="lp-loop-clip">
+                <div className="lp-job lp-job--moving">
+                  <b>{demo.loop.role}</b>
+                  <span>{demo.loop.company}</span>
+                </div>
+              </div>
+            </div>
+            {demo.loop.other.map((card) => (
+              <div key={card.company} className="lp-job">
+                <b>{card.role}</b>
+                <span>{card.company}</span>
+              </div>
+            ))}
+          </div>
+          <div className="lp-column">
+            <p className="lp-column-head">
+              <span className="iz-dot" data-s="interviewing" />
+              {demo.status.interviewing}
+              <span className="iz-count">{moved ? 1 : 0}</span>
+            </p>
+            <div className="lp-loop-slot lp-loop-to-slot">
+              <div className="lp-loop-clip">
+                <div className="lp-job lp-job--moving">
+                  <b>{demo.loop.role}</b>
+                  <span>{demo.loop.company}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        <span className="lp-sr">{copy.figure} </span>
+        {COPY[locale].exampleData}
+        {canPlay && (
+          <button type="button" className="lp-replay" onClick={play} disabled={!moved}>
+            {copy.replay}
+          </button>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
+
+function MailIcon() {
+  return (
+    <svg className="iz-ico" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2 4h12v8.5H2zM2 4.5l6 4.5 6-4.5" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg className="iz-ico" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="m3.5 8.5 3 3 6-7" />
+    </svg>
+  );
+}
