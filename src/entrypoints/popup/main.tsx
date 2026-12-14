@@ -1,6 +1,7 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '@/ui/base.css';
+import '@/ui/sync-pill.css';
 import './popup.css';
 import { startAccent } from '@/ui/apply-accent';
 import { createRoot } from 'react-dom/client';

@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
 import { Icon } from '@shared-ui/icons';
 
-export function Nav({ waiting }: { waiting: number }) {
+export function Nav({ waiting, children }: { waiting: number; children?: React.ReactNode }) {
   const path = usePathname();
   const groups = [
     {
@@ -38,6 +38,7 @@ export function Nav({ waiting }: { waiting: number }) {
           </div>
         ))}
       </nav>
+      {children}
     </header>
   );
 }

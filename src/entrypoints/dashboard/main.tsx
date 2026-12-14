@@ -4,6 +4,7 @@ import '@/ui/base.css';
 import '@/ui/bulk.css';
 import '@/ui/list-tools.css';
 import '@/ui/accent-picker.css';
+import '@/ui/sync-pill.css';
 import './dashboard.css';
 import { startAccent } from '@/ui/apply-accent';
 import { createRoot } from 'react-dom/client';
