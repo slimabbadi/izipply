@@ -275,7 +275,7 @@ describe('the posting-paste shortcut', () => {
     await click(buttons(container).find((button) => button.textContent === 'Use posting text from izipply')!);
 
     expect(container.textContent).toContain('No posting text is saved with this job in izipply.');
-    expect(container.textContent).toContain('open Applications');
+    expect(container.textContent).toContain('open Jobs');
     expect(container.textContent).toContain('paste the posting into Posting text and save');
     expect(maybeByText(container, 'Replace')).toBeUndefined();
     expect(maybeByText(container, 'Merge')).toBeUndefined();

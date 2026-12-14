@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { createContext, useContext } from 'react';
-import { CONNECT_PATH } from '@shared/connection-copy';
+import { CONNECT_PATH } from '@shared/vocab';
 
 const Connected = createContext(true);
 

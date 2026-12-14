@@ -17,7 +17,7 @@ import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { DeleteJob, StatusPicker } from '@/components/job-status';
 import { requireOwner } from '@/lib/auth';
-import { FILL_COPY } from '@shared/connection-copy';
+import { FILL_COPY } from '@shared/vocab';
 import { ACTIVITY_LABEL } from '@/lib/activity-kind';
 import { listJobActivities } from '@/lib/activities';
 import { dayOf, dayLabel, daysSince, clockTime, shortDate, timeZone } from '@/lib/dates';

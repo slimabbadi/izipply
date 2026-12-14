@@ -5,6 +5,7 @@ import { scoreAtsFit, type AtsFitResult, type AtsRequirementMatch } from '@share
 import { extractResumeText } from '@shared/resume-text';
 import { readStorage, writeStorage } from '@shared/safe-storage';
 import { launch } from '@shared/tasks';
+import { RESUME_FIT } from '@shared/vocab';
 import styles from './job-detail.module.css';
 
 /** One resume for every job, in this browser only. */
@@ -86,7 +87,7 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
   return (
     <section className={styles.panel} aria-labelledby={`${id}-title`}>
       <header className={styles.head}>
-        <h2 id={`${id}-title`} className="panel-title">Resume fit</h2>
+        <h2 id={`${id}-title`} className="panel-title">{RESUME_FIT}</h2>
         {resume !== null && (
           <button type="button" className={`btn quiet ${styles.tool}`} aria-expanded={open} aria-controls={`${id}-drawer`} onClick={() => setOpen(!open)}>
             {open ? 'Close resume text' : resume.trim() ? 'Edit resume text' : 'Add resume text'}
@@ -99,7 +100,7 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
           {scored ? (
             <div>
               <p className={styles.score}><strong>{result.score}%</strong><span>{BAND[result.band]}</span></p>
-              <div className={styles.bar} role="meter" aria-label="Resume fit score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.score}>
+              <div className={styles.bar} role="meter" aria-label={`${RESUME_FIT} score`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.score}>
                 <span style={{ width: `${result.score}%` }} />
               </div>
             </div>

@@ -28,8 +28,12 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 
 - Extension: popup on the current tab (fill, open the field panel, mark applied, save for
   later), a field-by-field panel injected into the job page and opened on request from the popup
-  or the fill message, and a dashboard page (Applications, Profile, Saved answers, Tools, Backup
-  and settings).
+  or the fill message, and a dashboard page (Jobs, Profile, Saved answers, Tools, Settings, which
+  includes backup). Jobs is a board with the web app's five columns (To send, Applied, Interviewing,
+  Offer, Rejected) and a collapsible Withdrawn section, or a table. With sync on and the server
+  answering, the web board owns the list: Jobs shows a short list of company, role, stage and applied
+  date with an "Open in izipply" link for each job. Offline, unreachable or with sync off, the full
+  board stays. Both halves use the same names, defined once in `src/lib/vocab.ts`.
 - Web app: Today (replies to check, the schedule — follow-ups, application deadlines and
   interviews that are overdue, due today or in the next seven days — waiting to hear with a 14-day
   follow-up threshold, in conversation, not sent yet, and Found in your email: past applications
@@ -112,7 +116,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - The accent colour (teal by default, picked under Appearance in either app's settings) is kept in each browser's own storage. It is not synced, exported or sent to the server.
 - Connecting a browser: Settings → Connect a browser shows the server address and a one-time code (8 symbols,
   used once, valid 10 minutes, ended by 5 wrong tries). The extension, on its welcome page after install or in
-  Backup and settings, trades the address and code at `POST /api/pair` for a `sync` device token, and Settings
+  Settings, trades the address and code at `POST /api/pair` for a `sync` device token, and Settings
   shows when the browser connected. Only a keyed hash of the code is stored, and expired codes are deleted.
   Pasting a device token stays a way in, for older extensions and as a fallback. Nothing about a job crosses
   this route: no job data, only the code in and the token out.

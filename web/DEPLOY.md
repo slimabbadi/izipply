@@ -84,7 +84,7 @@ to Cloudflare.
 Open your public HTTPS address, sign in, and click **Connect Gmail** in Settings. In the web
 app’s **Connect a browser** section, name the device and choose **Create code**. The page shows the
 server address and a code that works once and expires after 10 minutes. In the extension, choose
-**Connect your server** on the welcome page, or open **Backup and settings** → **Sync with your izipply
+**Connect your server** on the welcome page, or open **Settings** → **Sync with your izipply
 server**, enter the address and the code, and the page shows when the browser has connected. Repeat with
 a new code on each browser. Revoke a device’s token from the web app when you stop using it.
 

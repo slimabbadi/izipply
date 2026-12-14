@@ -108,7 +108,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <div className="setting-body">
             <h2 id="import-h">Import jobs</h2>
             <p>
-              In the extension, open Backup and settings, then Export backup. Choose that file here, or a JSON file from
+              In the extension, open Settings, then Export backup. Choose that file here, or a JSON file from
               Export your jobs. Only your job list is uploaded. Your profile and resume stay on your device.
             </p>
           </div>
