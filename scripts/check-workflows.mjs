@@ -1,0 +1,196 @@
+// Mechanical guard for .github/workflows/*.yml so CI stays lean and bounded.
+// Checks every workflow for:
+//   1. Top-level `concurrency` (and never unconditional `cancel-in-progress: true` on `push` workflows)
+//   2. No duplicate PR + wildcard-branch `push` triggers
+//   3. `timeout-minutes` on every non-reusable job (jobs without job-level `uses:`)
+//   4. `cache:` on every `actions/setup-node` step
+import { globSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const stripComment = (line) => {
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) inDouble = !inDouble;
+    else if (ch === '#' && !inSingle && !inDouble && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i).trimEnd();
+    }
+  }
+  return line.trimEnd();
+};
+
+const indentOf = (line) => line.length - line.trimStart().length;
+
+/** Extracts lines belonging to a top-level YAML block (`key:`), excluding blank/comment-only lines. */
+function topLevelBlock(lines, key) {
+  const header = new RegExp(`^${key}\\s*:(.*)$`);
+  const start = lines.findIndex((line) => header.test(line));
+  if (start < 0) return undefined;
+  const inline = header.exec(lines[start])[1].trim();
+  const body = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    if (indentOf(line) === 0) break;
+    body.push(line);
+  }
+  return { inline, body };
+}
+
+/** Splits an indented YAML mapping into `[key, { inline, body }]` entries at the first child indentation level. */
+function childBlocks(lines) {
+  const first = lines.find((line) => line.trim());
+  if (!first) return [];
+  const baseIndent = indentOf(first);
+  const entries = [];
+  let current = undefined;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const indent = indentOf(line);
+    if (indent === baseIndent) {
+      const match = /^([A-Za-z0-9_.-]+)\s*:(.*)$/.exec(line.trim());
+      if (match) {
+        current = { key: match[1], inline: match[2].trim(), body: [] };
+        entries.push(current);
+      } else {
+        current = undefined;
+      }
+    } else if (indent > baseIndent && current) {
+      current.body.push(line);
+    }
+  }
+  return entries;
+}
+
+/** Splits a `steps:` sequence into arrays of lines, one per step item (`- ...`). */
+function stepItems(lines) {
+  const first = lines.find((line) => line.trim());
+  if (!first) return [];
+  const baseIndent = indentOf(first);
+  const items = [];
+  let current = undefined;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const indent = indentOf(line);
+    if (indent === baseIndent && line.trimStart().startsWith('-')) {
+      current = [line];
+      items.push(current);
+    } else if (indent > baseIndent && current) {
+      current.push(line);
+    }
+  }
+  return items;
+}
+
+/** Checks a single workflow YAML string and returns a list of human-readable problems. */
+export function checkWorkflowContent(file, content) {
+  const problems = [];
+  const lines = content.split(/\r?\n/).map(stripComment);
+
+  // 1. Triggers (`on:`)
+  const onBlock = topLevelBlock(lines, 'on');
+  let hasPullRequest = false;
+  let hasPush = false;
+  if (onBlock) {
+    if (onBlock.inline) {
+      const inlineTriggers = onBlock.inline.replace(/^\[|\]$/g, '').split(',').map((s) => s.trim());
+      hasPullRequest = inlineTriggers.includes('pull_request');
+      hasPush = inlineTriggers.includes('push');
+    } else {
+      const triggers = childBlocks(onBlock.body);
+      hasPullRequest = triggers.some((t) => t.key === 'pull_request');
+      const pushTrigger = triggers.find((t) => t.key === 'push');
+      hasPush = Boolean(pushTrigger);
+      if (hasPullRequest && pushTrigger) {
+        const pushChildren = childBlocks(pushTrigger.body);
+        const branches = pushChildren.find((c) => c.key === 'branches');
+        const tags = pushChildren.find((c) => c.key === 'tags');
+        const branchText = branches ? `${branches.inline}\n${branches.body.join('\n')}` : '';
+        const hasWildcard = /['"]?\*+['"]?/.test(branchText);
+        if ((!branches && !tags) || hasWildcard) {
+          problems.push(`${file}: triggers on both pull_request and unrestricted/wildcard push (runs CI twice per PR commit); restrict push to branches: [master]`);
+        }
+      }
+    }
+    if (hasPullRequest && hasPush && onBlock.inline) {
+      problems.push(`${file}: triggers on both pull_request and unrestricted push; restrict push to branches: [master]`);
+    }
+  }
+
+  // 2. Concurrency
+  const concurrency = topLevelBlock(lines, 'concurrency');
+  if (!concurrency) {
+    problems.push(`${file}: missing top-level concurrency group`);
+  } else if (hasPush) {
+    const cancelLine = concurrency.body.find((line) => /^\s*cancel-in-progress\s*:/.test(line));
+    if (cancelLine && /^\s*cancel-in-progress\s*:\s*true\s*$/i.test(cancelLine)) {
+      problems.push(`${file}: cancel-in-progress: true on a push workflow would cancel master/release runs; gate it on github.event_name == 'pull_request'`);
+    }
+  }
+
+  // 3. Jobs: timeout-minutes & setup-node cache
+  const jobsBlock = topLevelBlock(lines, 'jobs');
+  if (jobsBlock) {
+    for (const job of childBlocks(jobsBlock.body)) {
+      const fields = childBlocks(job.body);
+      const isReusableCall = fields.some((f) => f.key === 'uses');
+      if (!isReusableCall) {
+        const timeout = fields.find((f) => f.key === 'timeout-minutes');
+        const minutes = timeout ? Number(timeout.inline) : NaN;
+        if (!timeout || !Number.isFinite(minutes) || minutes <= 0) {
+          problems.push(`${file}: job "${job.key}" is missing a positive timeout-minutes`);
+        }
+      }
+
+      const stepsField = fields.find((f) => f.key === 'steps');
+      if (!stepsField) continue;
+      for (const item of stepItems(stepsField.body)) {
+        const text = item.join('\n');
+        const usesSetupNode = /(?:^|\n)\s*(?:-\s+)?uses\s*:\s*actions\/setup-node@/m.test(text);
+        if (!usesSetupNode) continue;
+        // Check that `with:` contains a non-empty `cache:` key.
+        const withIdx = item.findIndex((line) => /^\s*(?:-\s+)?with\s*:/.test(line));
+        let hasCache = false;
+        if (withIdx >= 0) {
+          const withIndent = indentOf(item[withIdx].replace(/^(\s*)-\s+/, '$1  '));
+          for (let i = withIdx + 1; i < item.length; i += 1) {
+            const line = item[i];
+            if (!line.trim()) continue;
+            if (indentOf(line) <= withIndent) break;
+            if (/^\s*cache\s*:\s*\S+/.test(line)) {
+              hasCache = true;
+              break;
+            }
+          }
+        }
+        if (!hasCache) {
+          problems.push(`${file}: job "${job.key}" uses actions/setup-node without a cache (e.g. cache: pnpm)`);
+        }
+      }
+    }
+  }
+
+  return problems;
+}
+
+/** Checks every workflow file in `workflowsDir` and returns all problems found. */
+export function checkWorkflowsDir(workflowsDir) {
+  const files = globSync(['*.yml', '*.yaml'], { cwd: workflowsDir }).sort();
+  if (!files.length) return [`No workflow files found in ${workflowsDir}`];
+  return files.flatMap((name) =>
+    checkWorkflowContent(`.github/workflows/${name}`, readFileSync(join(workflowsDir, name), 'utf8')));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dir = process.argv[2] ?? fileURLToPath(new URL('../.github/workflows', import.meta.url));
+  const problems = checkWorkflowsDir(dir);
+  if (problems.length) {
+    for (const problem of problems) console.error(`::error title=Workflow guard::${problem}`);
+    process.exitCode = 1;
+  } else {
+    console.log('All workflow files pass CI guard checks (concurrency, triggers, timeout-minutes, setup-node cache).');
+  }
+}
