@@ -183,7 +183,7 @@ A restrained graphite palette, one accent the owner picks, and a single warm sig
 
 ### Accent themes
 
-The accent is a theme, chosen under Appearance in the web app's Settings or the extension's, and kept per browser. It is never synced or exported. `data-accent` on `<html>` (or on the shadow host of the in-page UI) selects it, and [src/ui/accents.css](src/ui/accents.css), imported by `tokens.css`, holds the values. **Teal is the default.** The public pages have no picker and always show teal.
+The accent is a theme, chosen under Appearance in the web app's Settings or the extension's. It is one owner setting: the server keeps it (last pick wins), the web app renders it on the server so the first paint has it, and sync carries it to the extension, so the other app turns the same colour. A browser's own copy (`localStorage` on the web, extension storage) is a fallback for the sign-in page and for the extension with sync off, and it is never exported. The web boot script in `<head>` runs only when the server has no choice to render, and it accepts only the five ids. `data-accent` on `<html>` (or on the shadow host of the in-page UI) selects it, and [src/ui/accents.css](src/ui/accents.css), imported by `tokens.css`, holds the values. **Teal is the default.** The public pages have no picker and always show teal.
 
 | Theme | `--accent` | `--accent-text` | Text, lowest | Focus ring, lowest | On fill / hover / pressed |
 | --- | --- | --- | --- | --- | --- |

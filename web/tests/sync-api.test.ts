@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -8,13 +8,20 @@ import { GET, POST } from '@/app/api/sync/route';
 import { createDeviceTokenAction } from '@/lib/actions';
 import { createDeviceToken, listDeviceTokens, revokeDeviceToken, verifyDeviceToken } from '@/lib/device-tokens';
 import * as schema from '@/lib/db/schema';
+import { z } from 'zod/mini';
 import { syncPull } from '@shared/sync-protocol';
 import { urlKey } from '@shared/job';
-import { SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_PULL_KEYS } from '@shared/sync-contract';
+import {
+  SYNC_ACCENT_KEYS, SYNC_ACCENT_MUTATION_KEYS, SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_PULL_KEYS,
+} from '@shared/sync-contract';
+import { ACCENTS } from '@shared/accent';
+import { readAccent } from '@/lib/accent-store';
+import { saveAccentAction } from '@/lib/actions';
 
 const { getDb, viewer } = vi.hoisted(() => ({ getDb: vi.fn(), viewer: vi.fn() }));
 vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
 vi.mock('@/lib/auth', () => ({ viewer, requireOwner: vi.fn(), getAuth: vi.fn() }));
+vi.mock('@/lib/live', () => ({ CHANNEL: { sync: 'sync', changed: 'changed' }, notify: vi.fn(async () => undefined) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 const memory = new PGlite();
@@ -175,4 +182,137 @@ it('gives back every synced value it was sent, through the database', async () =
 
   const pulled = syncPull.parse(await (await send()).json());
   expect(pulled.changes.find((change) => change.kind === 'upsert' && change.job.id === job.id)).toEqual({ kind: 'upsert', job });
+});
+
+describe('the accent colour', () => {
+  const pushAccent = (accent: unknown, updatedAt: unknown = Date.now()) => send(undefined, { kind: 'accent', accent, updatedAt });
+  const pull = async () => syncPull.parse(await (await send()).json());
+  const stored = () => db.select({ accent: schema.appSettings.accent, at: schema.appSettings.accentUpdatedAt }).from(schema.appSettings);
+  // What an extension from before accents parses a pull with: the same schema without the field.
+  const legacyPull = z.omit(syncPull, { accent: true });
+
+  beforeEach(async () => {
+    viewer.mockResolvedValue('owner');
+    await db.update(schema.appSettings).set({ accent: null, accentUpdatedAt: null });
+  });
+
+  it('is null in a pull until the owner picks one, so every reader shows teal', async () => {
+    expect((await pull()).accent).toBeNull();
+    expect(await readAccent(db)).toBeNull();
+  });
+
+  it('migrates the settings row an install already has to “never chosen”, which every reader shows as teal', async () => {
+    await pushAccent('rose', 1_000);
+    // Back to the table as it was before this column, holding the row an existing install has.
+    await memory.exec('ALTER TABLE app_settings DROP CONSTRAINT app_settings_accent, DROP COLUMN accent, DROP COLUMN accent_updated_at');
+    const [{ syncEpoch }] = await db.select({ syncEpoch: schema.appSettings.syncEpoch }).from(schema.appSettings);
+    await memory.exec(readFileSync('drizzle/0022_accent_sync.sql', 'utf8'));
+
+    expect(await stored()).toEqual([{ accent: null, at: null }]);
+    expect((await db.select({ syncEpoch: schema.appSettings.syncEpoch }).from(schema.appSettings))[0].syncEpoch).toBe(syncEpoch);
+    expect((await pull()).accent).toBeNull();
+  });
+
+  it('goes from the extension to the web app, and from the web app to the extension', async () => {
+    const response = await pushAccent('rose', 1_700_000_000_000);
+    expect(response.status).toBe(200);
+    const answer = await response.json();
+    expect(answer).toEqual({ value: 'rose', at: 1_700_000_000_000 });
+    expect(Object.keys(answer).sort()).toEqual(SYNC_ACCENT_KEYS);
+    expect(await readAccent(db)).toEqual({ value: 'rose', at: 1_700_000_000_000 });
+
+    expect(await saveAccentAction('orchid')).toBe(true);
+    const pulled = await pull();
+    expect(pulled.accent).toMatchObject({ value: 'orchid' });
+    expect(pulled.accent!.at).toBeGreaterThan(1_700_000_000_000);
+    expect(Object.keys(pulled.accent!).sort()).toEqual(SYNC_ACCENT_KEYS);
+    expect(Object.keys({ kind: 'accent', accent: 'rose', updatedAt: 1 }).sort()).toEqual(SYNC_ACCENT_MUTATION_KEYS);
+  });
+
+  it('keeps the later choice, whichever side made it and in whatever order they arrive', async () => {
+    await pushAccent('indigo', 2_000);
+    // An older choice arriving late is answered with the one that beat it, and changes nothing.
+    expect(await (await pushAccent('yellow', 1_000)).json()).toEqual({ value: 'indigo', at: 2_000 });
+    expect(await (await pushAccent('yellow', 2_000)).json()).toEqual({ value: 'indigo', at: 2_000 });
+    expect(await readAccent(db)).toEqual({ value: 'indigo', at: 2_000 });
+    expect(await (await pushAccent('yellow', 3_000)).json()).toEqual({ value: 'yellow', at: 3_000 });
+
+    // The web app's pick is stamped now, so a push dated before it loses.
+    expect(await saveAccentAction('teal')).toBe(true);
+    const picked = (await readAccent(db))!;
+    expect(picked.value).toBe('teal');
+    expect(await (await pushAccent('rose', picked.at - 1)).json()).toEqual(picked);
+    expect(await readAccent(db)).toEqual(picked);
+  });
+
+  it('refuses a value that is not one of the five themes on every write path, and stores nothing', async () => {
+    await pushAccent('rose', 1_000);
+    const before = await stored();
+    for (const bad of ['mauve', 'Teal', 'teal ', '', '<script>', null, 5, ['rose'], { id: 'rose' }]) {
+      expect((await pushAccent(bad, 5_000)).status, JSON.stringify(bad)).toBe(400);
+      expect(await saveAccentAction(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect((await send(undefined, { kind: 'accent', updatedAt: 5_000 })).status).toBe(400);
+    for (const badTime of [-1, 1.5, '5000', null, 9e15]) expect((await pushAccent('teal', badTime)).status, String(badTime)).toBe(400);
+    expect((await send(undefined, { kind: 'accent', accent: 'teal' })).status).toBe(400);
+    expect(await stored()).toEqual(before);
+    // The database refuses it as well, whatever code reaches it.
+    await expect(db.update(schema.appSettings).set({ accent: 'mauve' as never, accentUpdatedAt: new Date() })).rejects.toThrow();
+    await expect(db.update(schema.appSettings).set({ accent: 'rose', accentUpdatedAt: null })).rejects.toThrow();
+    await expect(db.update(schema.appSettings).set({ accent: null, accentUpdatedAt: new Date() })).rejects.toThrow();
+  });
+
+  it('accepts exactly the themes the apps list', async () => {
+    for (const [index, { id }] of ACCENTS.entries()) {
+      expect(await (await pushAccent(id, 10_000 + index)).json()).toEqual({ value: id, at: 10_000 + index });
+    }
+  });
+
+  it('needs the owner or a device token, and not an MCP token, to write it', async () => {
+    viewer.mockResolvedValue('nobody');
+    expect((await pushAccent('rose')).status).toBe(401);
+    const mcp = `Bearer ${await createDeviceToken(db, 'Agent for accent', 'mcp')}`;
+    expect((await send(mcp, { kind: 'accent', accent: 'rose', updatedAt: Date.now() })).status).toBe(401);
+    expect(await readAccent(db)).toBeNull();
+    await expect(saveAccentAction('rose')).resolves.toBe(true);
+  });
+
+  it('counts a time in the future as now, so a device with a wrong clock can’t lock the choice', async () => {
+    const before = Date.now();
+    const answer = await (await pushAccent('rose', 8_000_000_000_000_000)).json();
+    expect(answer.value).toBe('rose');
+    expect(answer.at).toBeGreaterThanOrEqual(before);
+    expect(answer.at).toBeLessThanOrEqual(Date.now());
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await saveAccentAction('indigo')).toBe(true);
+    expect((await readAccent(db))!.value).toBe('indigo');
+  });
+
+  it('leaves it alone for a push from an older extension, which never sends it, and for every old mutation kind', async () => {
+    await pushAccent('orchid', 4_000);
+    const before = await stored();
+    // Frozen: the queue an extension from before accents holds, and the shapes it sends.
+    const queued = JSON.parse(readFileSync('../tests/fixtures/sync-mutations.json', 'utf8'));
+    for (const mutation of queued) expect((await send(undefined, mutation)).status).toBe(200);
+    expect(await stored()).toEqual(before);
+    expect(await readAccent(db)).toEqual({ value: 'orchid', at: 4_000 });
+  });
+
+  it('is a field an older extension’s parser ignores, in a pull that is otherwise unchanged', async () => {
+    await pushAccent('orchid', 4_000);
+    const raw = await (await send()).json();
+    expect(raw.accent).toEqual({ value: 'orchid', at: 4_000 });
+    const old = legacyPull.parse(raw);
+    expect(old).not.toHaveProperty('accent');
+    expect(Object.keys(old).sort()).toEqual(SYNC_PULL_KEYS.filter((key) => key !== 'accent'));
+  });
+
+  it('tells open pages when the extension changed it, and not when the choice was refused', async () => {
+    const { notify } = await import('@/lib/live');
+    vi.mocked(notify).mockClear();
+    await pushAccent('mauve', 9_000);
+    await pushAccent('rose', 9_000);
+    await pushAccent('yellow', 8_000);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+  });
 });

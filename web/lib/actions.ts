@@ -20,6 +20,7 @@ import { parseJobReference, type JobReferenceSaveResult } from './job-reference'
 import { saveJobReference } from './references';
 import { addPrepNote, deletePrepNote, readPrepNote, updatePrepNote } from './prep';
 import { importFollowUpTemplates, storeFollowUpTemplates } from './template-store';
+import { writeAccent } from './accent-store';
 import type { TemplatesSaveResult } from './templates';
 import * as store from './jobs';
 import { errorLabel } from './mcp/errors';
@@ -231,6 +232,15 @@ export async function ignoreEmailAction(emailId: string): Promise<void> {
   await requireOwner();
   await ignoreEmail(db, id.parse(emailId));
   refresh();
+}
+
+/** The owner's accent theme. True once it is stored, or when a newer choice from the extension already is. False for any other value. */
+export async function saveAccentAction(value: unknown): Promise<boolean> {
+  await requireOwner();
+  const stored = await writeAccent(db, value, Date.now());
+  if (!stored) return false;
+  refresh();
+  return true;
 }
 
 export async function importAction(jobs: unknown, templates?: unknown): Promise<string> {

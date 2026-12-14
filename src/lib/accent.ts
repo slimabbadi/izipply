@@ -1,6 +1,8 @@
 /**
- * The accent themes the owner can pick. Their colours are in src/ui/accents.css. The choice is per browser: it is
- * never synced, exported or sent to the server.
+ * The accent themes the owner can pick. Their colours are in src/ui/accents.css. The choice is one owner setting:
+ * the server keeps it (last write wins), sync carries it to the extension, and each browser keeps a local copy for
+ * pages that render before or without the server (the sign-in page, the extension with sync off). It is not in
+ * any export or backup.
  */
 export const ACCENTS = [
   { id: 'teal', name: 'Teal' },
@@ -14,12 +16,23 @@ export type Accent = (typeof ACCENTS)[number]['id'];
 
 export const DEFAULT_ACCENT: Accent = 'teal';
 
+/** The ids as a tuple, for schemas that whitelist them. */
+export const ACCENT_IDS = ACCENTS.map((accent) => accent.id) as [Accent, ...Accent[]];
+
 /** The web app's localStorage key. */
 export const ACCENT_KEY = 'jobfill:accent';
 
-/** A stored or attribute value as a theme. Anything unknown, or nothing, is the default. */
+/** A value to show as a theme. Anything unknown, or nothing, is the default. */
 export function toAccent(value: unknown): Accent {
-  return ACCENTS.find((accent) => accent.id === value)?.id ?? DEFAULT_ACCENT;
+  return parseAccent(value) ?? DEFAULT_ACCENT;
+}
+
+/**
+ * A value to store or send as a theme: undefined unless it is exactly one of the five. Every write path uses this,
+ * so a made-up value is refused instead of turning into teal.
+ */
+export function parseAccent(value: unknown): Accent | undefined {
+  return ACCENTS.find((accent) => accent.id === value)?.id;
 }
 
 /**

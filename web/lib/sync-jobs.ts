@@ -41,7 +41,8 @@ function history(db: Db, ids: string[]) {
 export function pullChanges(db: Db, cursor: number) {
   const size = 100;
   return db.transaction(async (tx) => {
-    const [settings] = await tx.select({ epoch: appSettings.syncEpoch }).from(appSettings).where(eq(appSettings.id, 'app'));
+    const [settings] = await tx.select({ epoch: appSettings.syncEpoch, accent: appSettings.accent, accentAt: appSettings.accentUpdatedAt })
+      .from(appSettings).where(eq(appSettings.id, 'app'));
     if (!settings) throw new Error('Sync settings are missing. Run the database migrations.');
     const rows = await tx.select().from(jobs).where(gt(jobs.revision, cursor)).orderBy(asc(jobs.revision)).limit(size + 1);
     const page = rows.slice(0, size);
@@ -49,6 +50,8 @@ export function pullChanges(db: Db, cursor: number) {
     const byJob = Map.groupBy(events, (event) => event.jobId);
     return {
       epoch: settings.epoch,
+      // Every page carries the owner's accent, so the extension reads it on any pull. Null until the owner picks one.
+      accent: settings.accent && settings.accentAt ? { value: settings.accent, at: settings.accentAt.getTime() } : null,
       changes: page.map((job) => toChange(job, byJob.get(job.id) ?? [])),
       cursor: page.at(-1)?.revision ?? cursor,
       more: rows.length > size,

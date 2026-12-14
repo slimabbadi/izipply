@@ -1028,6 +1028,32 @@ test('Undo fill never clicks a checkbox, so it cannot submit the application', a
   expect(await statuses()).toEqual(['filled']);
 });
 
+test('with sync on, an accent picked in the extension reaches the server, and one picked there reaches the extension', async ({ context, extensionId, server, token }) => {
+  const onServer = async () => (await (await fetch(`${server}/api/sync?cursor=0`, { headers: { authorization: `Bearer ${token}` } })).json()).accent;
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await turnOnSync(dashboard, server, token);
+  const radio = (name: string) => dashboard.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
+
+  await radio('Orchid').check();
+  await expect.poll(async () => (await onServer())?.value).toBe('orchid');
+
+  // The web app's pick comes later, so it wins on the next sync.
+  const response = await fetch(`${server}/api/sync`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'accent', accent: 'rose', updatedAt: Date.now() }),
+  });
+  expect(await response.json()).toMatchObject({ value: 'rose' });
+  await dashboard.getByRole('button', { name: 'Sync now' }).click();
+  await expect(dashboard.locator('html')).toHaveAttribute('data-accent', 'rose');
+  await expect(radio('Rose')).toBeChecked();
+
+  // Back to the default, so the web tests that read the server's choice start from teal.
+  await radio('Teal').check();
+  await expect.poll(async () => (await onServer())?.value).toBe('teal');
+});
+
 test('an accent picked in the dashboard settings reaches the popup, survives a reload and stays out of backups', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);

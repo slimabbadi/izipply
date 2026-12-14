@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, index, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { ACCENT_IDS } from '@shared/accent';
 import { STATUSES } from '@shared/types';
 import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
@@ -271,7 +272,15 @@ export const appSettings = pgTable('app_settings', {
   /** The owner's watch phrases, excluded phrases and ignored senders. Web-only. */
   wordRules: jsonb('word_rules').$type<WordRules>().notNull()
     .default({ watch: { rejection: [], interview: [], offer: [], received: [] }, excludePhrases: [], ignoreSenders: [] }),
+  /**
+   * The owner's accent theme, one setting for the web app and the extension. Null until the owner picks one, which
+   * every reader shows as teal, so no row needs a backfill. Last write wins by `accentUpdatedAt`.
+   */
+  accent: text('accent', { enum: ACCENT_IDS }),
+  /** When the owner chose it. Null exactly when `accent` is. */
+  accentUpdatedAt: at('accent_updated_at'),
 }, (t) => [
+  check('app_settings_accent', sql`(${t.accent} is null and ${t.accentUpdatedAt} is null) or (${t.accentUpdatedAt} is not null and ${t.accent} is not null and ${t.accent} in ('teal', 'yellow', 'indigo', 'orchid', 'rose'))`),
   // Something always sorts replies: with no model, the phrase lists can't be off.
   check('app_settings_one_sorter', sql`${t.judge} <> 'words' or ${t.wordMatchingEnabled}`),
 ]);

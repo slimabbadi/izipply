@@ -147,8 +147,10 @@ test('an export imports back through Settings, posting text, contacts and schedu
   }
 });
 
-test('an accent picked on Settings shows at once, by keyboard too, and is on the page before it hydrates', async ({ page }) => {
-  // The server can't know the choice: it sends the default and a script in <head> that applies the stored one.
+test('an accent picked on Settings shows at once, by keyboard too, is stored on the server and is on the page before it hydrates', async ({ page }) => {
+  const accentOnServer = async () => (await (await fetch(`${server()}/api/sync?cursor=0`, { headers: headers() })).json()).accent;
+  // Never picked: the server has nothing to render, so it sends the default and a script in <head> that applies this browser's copy.
+  expect(await accentOnServer()).toBeNull();
   const html = await (await page.request.get(`${server()}/settings`)).text();
   expect(html).toMatch(/<html[^>]* data-accent="teal"/);
   expect(html.indexOf('jobfill:accent')).toBeGreaterThan(0);
@@ -164,6 +166,8 @@ test('an accent picked on Settings shows at once, by keyboard too, and is on the
   await radio('Rose').check();
   await expect(root).toHaveAttribute('data-accent', 'rose');
   expect(await accent()).toBe('#f77aa9');
+  // The pick is the owner's setting now, so the extension reads it from the next pull.
+  await expect.poll(async () => (await accentOnServer())?.value).toBe('rose');
 
   // Arrow keys move through the group and pick as they go; the chip shows the focus ring.
   await radio('Rose').press('ArrowLeft');
@@ -171,9 +175,16 @@ test('an accent picked on Settings shows at once, by keyboard too, and is on the
   await expect(radio('Orchid')).toBeChecked();
   await expect(root).toHaveAttribute('data-accent', 'orchid');
   expect(await radio('Orchid').evaluate((input) => getComputedStyle(input.parentElement!).outlineStyle)).toBe('solid');
+  await expect.poll(async () => (await accentOnServer())?.value).toBe('orchid');
 
-  // With every script file blocked nothing hydrates, so only the inline script can have set it, and it has done so
-  // by the time <body> first exists.
+  // The server renders the choice, so the markup has it and needs no script to apply it.
+  const rendered = await (await page.request.get(`${server()}/settings`)).text();
+  expect(rendered).toMatch(/<html[^>]* data-accent="orchid"/);
+  expect(rendered).not.toContain('jobfill:accent');
+
+  // One the extension picked later wins. With every script file blocked nothing hydrates, so only the server's markup
+  // can have set it, and it is there by the time <body> first exists.
+  await push({ kind: 'accent', accent: 'indigo', updatedAt: Date.now() });
   await page.addInitScript(() => {
     new MutationObserver((_, observer) => {
       if (!document.body) return;
@@ -183,16 +194,22 @@ test('an accent picked on Settings shows at once, by keyboard too, and is on the
   });
   await page.route('**/_next/**/*.js*', (route) => route.abort());
   await page.reload();
-  await expect(root).toHaveAttribute('data-accent-at-first-body', 'orchid');
-  await expect(radio('Orchid')).not.toBeChecked();
+  await expect(root).toHaveAttribute('data-accent-at-first-body', 'indigo');
+  await expect(radio('Indigo')).not.toBeChecked();
   await page.unroute('**/_next/**/*.js*');
 
   await page.reload();
-  await expect(radio('Orchid')).toBeChecked();
-  await expect(root).toHaveAttribute('data-accent', 'orchid');
+  await expect(radio('Indigo')).toBeChecked();
+  await expect(root).toHaveAttribute('data-accent', 'indigo');
 
+  // This browser's copy follows the server's choice, and a stale or damaged one never beats it.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('jobfill:accent'))).toBe('indigo');
   await page.evaluate(() => localStorage.setItem('jobfill:accent', 'chartreuse'));
   await page.reload();
-  await expect(radio('Teal')).toBeChecked();
-  await expect(root).toHaveAttribute('data-accent', 'teal');
+  await expect(radio('Indigo')).toBeChecked();
+  await expect(root).toHaveAttribute('data-accent', 'indigo');
+
+  // Back to the default, so the extension tests that sync against this server start from teal.
+  await radio('Teal').check();
+  await expect.poll(async () => (await accentOnServer())?.value).toBe('teal');
 });
