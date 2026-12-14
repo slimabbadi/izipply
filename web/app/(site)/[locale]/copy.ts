@@ -125,7 +125,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       figure: 'Where data goes. The browser keeps the profile, resume and saved answers. Turning on sync sends the job list to your own server. Gmail is read there, read-only, to suggest changes. A model provider is involved only if you choose a model.',
       flow: {
         browser: { name: 'Your browser', text: 'Works on its own, with no account and no server.', items: ['Profile', 'Resume and cover letter', 'Saved answers', 'Settings'] },
-        server: { name: 'Your server', tag: 'Optional', text: 'The web board, run by you on a VPS or a Raspberry Pi.', items: ['Jobs and notes', 'Status history', 'Schedule', 'Job-related email, 12 months'] },
+        server: { name: 'Your server', tag: 'Optional', text: 'The web board, run by you on a VPS or a Raspberry Pi.', items: ['Jobs and notes', 'Status history', 'Schedule', 'Job-related email'] },
         gmail: { name: 'Gmail', tag: 'Optional', text: 'Read-only, to suggest status changes.' },
         model: { name: 'A model provider', tag: 'Only if you choose one', text: 'Gets emails that name a company on your list, to sort them.' },
         sync: 'Sync, when you turn it on',
@@ -252,7 +252,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       figure: 'Wohin Daten gehen. Der Browser behält Profil, Lebenslauf und gespeicherte Antworten. Mit Sync geht die Jobliste an deinen eigenen Server. Dort wird Gmail nur lesend gelesen, um Änderungen vorzuschlagen. Ein Modellanbieter ist nur beteiligt, wenn du ein Modell wählst.',
       flow: {
         browser: { name: 'Dein Browser', text: 'Funktioniert allein, ohne Konto und ohne Server.', items: ['Profil', 'Lebenslauf und Anschreiben', 'Gespeicherte Antworten', 'Einstellungen'] },
-        server: { name: 'Dein Server', tag: 'Optional', text: 'Das Web-Board, von dir betrieben, auf einem VPS oder Raspberry Pi.', items: ['Jobs und Notizen', 'Statusverlauf', 'Termine', 'Job-Mails, 12 Monate'] },
+        server: { name: 'Dein Server', tag: 'Optional', text: 'Das Web-Board, von dir betrieben, auf einem VPS oder Raspberry Pi.', items: ['Jobs und Notizen', 'Statusverlauf', 'Termine', 'Job-Mails'] },
         gmail: { name: 'Gmail', tag: 'Optional', text: 'Nur lesend, um Statusänderungen vorzuschlagen.' },
         model: { name: 'Ein Modellanbieter', tag: 'Nur wenn du eins wählst', text: 'Bekommt E-Mails, die eine Firma von deiner Liste nennen, zum Sortieren.' },
         sync: 'Sync, wenn du ihn einschaltest',
