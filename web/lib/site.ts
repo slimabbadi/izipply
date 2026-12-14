@@ -22,3 +22,9 @@ export const APP_TITLE = { default: SITE_NAME, template: `%s – ${SITE_NAME}` }
 
 /** The private app, its sign-in page and the global 404 stay out of search indexes. */
 export const PRIVATE_ROBOTS = { index: false, follow: false } as const;
+
+/** The public repository: the page's main action, the source and the docs all point here. */
+export const REPO_URL = 'https://github.com/slimabbadi/jobfill';
+
+/** A file in the repository on its default branch. */
+export const repoFile = (path: string) => `${REPO_URL}/blob/master/${path}`;
