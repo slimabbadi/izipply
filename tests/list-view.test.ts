@@ -192,7 +192,7 @@ describe('job and mail list views', () => {
 
   it('labels every job list with the same default and leaves the mail lists on newest first', () => {
     const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
-    for (const path of ['web/components/board.tsx', 'web/components/today-jobs.tsx', 'src/entrypoints/dashboard/Applications.tsx']) {
+    for (const path of ['web/components/board.tsx', 'web/components/today-jobs.tsx', 'src/entrypoints/dashboard/LocalBoard.tsx']) {
       const source = read(path);
       expect(source, path).toContain('defaultSort="Newest applied"');
       expect(source, path).toContain('JOB_SORT_CHOICES');

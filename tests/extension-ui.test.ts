@@ -130,6 +130,7 @@ describe('popup', () => {
     h.storage.set('resume', { name: 'cv.pdf', type: 'application/pdf', size: 1, dataUrl: 'data:application/pdf;base64,' });
     await render(createElement(Popup));
     await settle(() => expect(text()).toContain('5 of 8 fields ready to fill'));
+    await settle(() => expect(container.querySelector('.popup-fit')).not.toBeNull());
     expect(Array.from(container.querySelectorAll('.popup-chips li'), (li) => li.textContent)).toEqual(['Remote', 'Full-time', '€70k']);
     expect(text()).toContain('cv.pdf');
     expect(text()).not.toContain('Kubernetes');
@@ -239,6 +240,7 @@ describe('drawer', () => {
   it('links to the profile for a missing resume text, and scores once there is one', async () => {
     await openDrawer({ requirements: ['TypeScript', 'Kubernetes'] });
     await tab('Resume fit');
+    await settle(() => expect(container.querySelector('a[href="#profile"]')).not.toBeNull());
     expect(container.querySelector('a[href="#profile"]')?.getAttribute('target')).toBe('_blank');
     await act(async () => {
       const { browser } = await import('wxt/browser');

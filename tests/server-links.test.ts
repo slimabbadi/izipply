@@ -1,7 +1,6 @@
 import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { renderToStaticMarkup } from 'react-dom/server';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Application } from '../src/lib/types';
@@ -65,6 +64,17 @@ async function render(element: ReturnType<typeof createElement>) {
 const button = (label: string) =>
   [...container.querySelectorAll('button')].find((el) => el.textContent === label);
 const click = (label: string) => act(async () => button(label)?.click());
+/** Retries `check`, letting React apply updates between tries: inside one `act` they would be held back. */
+async function settle(check: () => void) {
+  for (let tries = 0; tries < 100; tries++) {
+    try {
+      return check();
+    } catch {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+  }
+  check();
+}
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -127,8 +137,14 @@ async function applications(sync?: SyncStatus) {
 
 const hrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
 
+async function renderApplications(sync: SyncStatus | undefined, ready: () => void) {
+  await render(await applications(sync));
+  await settle(ready);
+  return container.innerHTML;
+}
+
 it('applications, sync on and reachable: a compact list with a link to each job and to the board', async () => {
-  const html = renderToStaticMarkup(await applications(status()));
+  const html = await renderApplications(status(), () => expect(container.querySelector('.compact-jobs')).not.toBeNull());
   expect(html).toContain('class="compact-jobs"');
   expect(html).toContain('Acme');
   expect(html).toContain('Developer');
@@ -143,14 +159,14 @@ it('applications, sync on and reachable: a compact list with a link to each job 
 });
 
 it('applications, sync on and reachable: a job with a change waiting has no link yet, the board link stays', async () => {
-  const html = renderToStaticMarkup(await applications(status({ pending: 1, pendingIds: ['job-1'] })));
+  const html = await renderApplications(status({ pending: 1, pendingIds: ['job-1'] }), () => expect(container.querySelector('.compact-jobs')).not.toBeNull());
   expect(hrefs(html)).toEqual([`${server}/board`]);
   expect(html).toContain('Waiting to sync');
 });
 
 it('applications, sync on and server unreachable: keeps the full local board with a note', async () => {
   const unreachable = status({ error: 'Couldn’t reach the server. Check the address and your connection.' });
-  const html = renderToStaticMarkup(await applications(unreachable));
+  const html = await renderApplications(unreachable, () => expect(container.querySelector('.board')).not.toBeNull());
   expect(html).toContain('class="board"');
   expect(html).toContain('Couldn’t reach your server, so this is the copy saved in this browser.');
   expect(html).not.toContain('compact-jobs');
@@ -159,20 +175,23 @@ it('applications, sync on and server unreachable: keeps the full local board wit
 });
 
 it('applications, sync on with another error: the server is reachable, so the list stays compact', async () => {
-  const html = renderToStaticMarkup(await applications(status({ error: 'The server rejected this token. Create a new device token and update sync.' })));
+  const html = await renderApplications(status({ error: 'The server rejected this token. Create a new device token and update sync.' }), () => expect(container.querySelector('.compact-jobs')).not.toBeNull());
   expect(html).toContain('compact-jobs');
   expect(html).not.toContain('copy saved in this browser');
 });
 
 it('applications, sync off: the full local board and no server links', async () => {
   for (const sync of [undefined, status({ enabled: false, error: 'Couldn’t reach the server. Check the address and your connection.' })]) {
-    const html = renderToStaticMarkup(await applications(sync));
+    const html = await renderApplications(sync, () => expect(container.querySelector('.board')).not.toBeNull());
     expect(html).toContain('class="board"');
     expect(html).not.toContain('compact-jobs');
     expect(html).not.toContain('izipply server');
     expect(html).not.toContain('in izipply');
     expect(hrefs(html)).not.toContain(`${server}/board`);
     expect(html).toContain('class="btn primary"');
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
   }
 });
 
