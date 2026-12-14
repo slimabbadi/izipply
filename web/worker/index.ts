@@ -13,7 +13,7 @@ import { gmailAccount } from '../lib/db/schema';
 import type { LiveGmailClient } from '../lib/gmail-account';
 import { getAccount, gmailClient, unseal } from '../lib/gmail-account';
 import { discoverCached } from '../lib/emails';
-import { syncGmail } from '../lib/gmail-sync';
+import { pruneExpired, syncGmail } from '../lib/gmail-sync';
 import { currentJudge } from '../lib/judge';
 import { CHANNEL, notify } from '../lib/live';
 import { logError, logInfo, pingHeartbeat, reportError } from '../lib/telemetry';
@@ -54,7 +54,8 @@ let backlog: NodeJS.Timeout | undefined;
 
 async function checkOnce(reason: string): Promise<void> {
   const account = await getAccount(db);
-  if (!account) return;
+  // With no mailbox there is nothing to read, but old mail still has to go.
+  if (!account) return pruneExpired(db);
   const gmail = gmailFor(account);
   // Without the watch, the hourly check still finds new mail, only later.
   await keepWatching(account, gmail).catch((error) => {

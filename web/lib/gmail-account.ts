@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { Db } from './db';
-import { gmailAccount, gmailMessages } from './db/schema';
+import { gmailAccount } from './db/schema';
+import { deleteMail } from './emails';
 import type { GmailClient } from './gmail-sync';
 import { GmailProblem, HistoryGone } from './gmail-sync';
 
@@ -189,12 +190,12 @@ export async function connectedMailbox(db: Db): Promise<string> {
   return account?.email ?? '';
 }
 
-/** Removes the connection and the cached emails. Emails already filed under jobs stay. */
+/** Removes the connection, the downloaded mail and every email not filed under a job. */
 export async function forgetAccount(db: Db): Promise<string | null> {
   const account = await getAccount(db);
   await db.transaction(async (tx) => {
     await tx.delete(gmailAccount);
-    await tx.delete(gmailMessages);
+    await deleteMail(tx);
   });
   return account ? unseal(account.refreshToken) : null;
 }

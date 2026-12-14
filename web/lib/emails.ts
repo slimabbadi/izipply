@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
 import { cleanTitle } from '@shared/job';
@@ -73,6 +73,47 @@ const isLater = (next: Status, current: Status) => STATUSES.indexOf(next) > STAT
 
 const EXCERPT_CHARS = 600;
 
+/** How far back job emails are looked for, and how long they're kept unless filed under a job. */
+export const KEEP_DAYS = 365;
+
+/**
+ * Deletes emails not filed under a job: replies waiting, applications found and ignored mail.
+ * All of them, or only those received before a moment. Filed emails stay with their job, a deleted
+ * one included, so undoing the delete brings them back.
+ */
+export async function deleteUnfiledEmails(db: Db, receivedBefore?: Date): Promise<void> {
+  await db.delete(emails).where(and(
+    or(ne(emails.state, 'accepted'), isNull(emails.jobId)),
+    receivedBefore && lt(emails.receivedAt, receivedBefore),
+  ));
+}
+
+/**
+ * What disconnecting removes. The downloaded mail goes first: that waits for a run that is storing
+ * an email from it, so the second delete sees that email too.
+ */
+export async function deleteMail(db: Db): Promise<void> {
+  await db.delete(gmailMessages);
+  await deleteUnfiledEmails(db);
+}
+
+/**
+ * Stores an email once, and says whether it did. One read from the cache is only stored while it
+ * is still cached: disconnecting deletes the cache first, so a run that is already reading the
+ * mail can't put an email back afterwards.
+ */
+function storeEmail(db: Db, row: typeof emails.$inferInsert, cached: boolean): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (cached) {
+      const [message] = await tx.select({ id: gmailMessages.id }).from(gmailMessages)
+        .where(eq(gmailMessages.id, row.id)).for('share');
+      if (!message) return false;
+    }
+    const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
+    return inserted.length > 0;
+  });
+}
+
 /** The stored excerpt stopped at the cap, so the rest of the message is only in Gmail. */
 export function isPartialExcerpt(excerpt: string): boolean {
   return excerpt.length >= EXCERPT_CHARS;
@@ -119,19 +160,21 @@ export async function fileEmail(
   db: Db,
   email: IncomingEmail,
   judge: Judge = byWords,
-  options: { discover?: boolean; sorting?: Sorting } = {},
+  options: { discover?: boolean; sorting?: Sorting; cached?: boolean } = {},
 ): Promise<Outcome> {
   const sorting = options.sorting ?? (await sortingSettings(db));
-  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, options.discover ?? false);
+  const { discover = false, cached = false } = options;
+  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, { discover, cached });
 }
 
 async function fileAgainstCompanies(
-  db: Db, email: IncomingEmail, companies: Company[], judge: Judge, sorting: Sorting, discover: boolean,
+  db: Db, email: IncomingEmail, companies: Company[], judge: Judge, sorting: Sorting,
+  { discover, cached }: { discover: boolean; cached: boolean },
 ): Promise<Outcome> {
   // Automated noise is neither filed nor judged, so it costs no model call.
   if (isNoise(email, sorting.wordRules)) return 'no_match';
   const { found, isSender } = jobsMentioned(companies, email);
-  if (!found.length) return discover ? discoverApplication(db, email, sorting) : 'no_match';
+  if (!found.length) return discover ? discoverApplication(db, email, sorting, cached) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
 
   const job = pickJob(found, email);
@@ -154,27 +197,23 @@ async function fileAgainstCompanies(
   // unless word matching reads it differently.
   const settled =
     !!job && !contradicts({ kind, wordsKind }) && (kind === 'received' || kind === 'rejected') && !!next && !isLater(next, job.status);
-  const inserted = await db
-    .insert(emails)
-    .values({
-      id: email.id,
-      from: email.from,
-      subject: email.subject,
-      excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
-      receivedAt: email.receivedAt,
-      kind,
-      phrase: words?.phrase ?? '',
-      wordsKind,
-      judgedBy: verdict.judgedBy,
-      confidence: verdict.confidence,
-      reason: verdict.reason,
-      jobId: job?.id ?? null,
-      // A dismissed email is kept as ignored, so it isn't judged again each time a job changes.
-      state: dismissed ? 'ignored' : settled ? 'accepted' : 'pending',
-    })
-    .onConflictDoNothing()
-    .returning({ id: emails.id });
-  if (!inserted.length) return 'duplicate';
+  const stored = await storeEmail(db, {
+    id: email.id,
+    from: email.from,
+    subject: email.subject,
+    excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
+    receivedAt: email.receivedAt,
+    kind,
+    phrase: words?.phrase ?? '',
+    wordsKind,
+    judgedBy: verdict.judgedBy,
+    confidence: verdict.confidence,
+    reason: verdict.reason,
+    jobId: job?.id ?? null,
+    // A dismissed email is kept as ignored, so it isn't judged again each time a job changes.
+    state: dismissed ? 'ignored' : settled ? 'accepted' : 'pending',
+  }, cached);
+  if (!stored) return 'duplicate';
   return dismissed ? 'dismissed' : settled ? 'linked' : 'needs_review';
 }
 
@@ -185,33 +224,27 @@ async function fileAgainstCompanies(
  * It names no listed company, so it is never sent to a model: only word matching reads it, with the
  * owner's rules, whichever judge is chosen and even with word matching switched off for replies.
  */
-async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sorting): Promise<Outcome> {
+async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sorting, cached: boolean): Promise<Outcome> {
   // Only clear signs of an application: a receipt, interview, offer or rejection.
   const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, sorting.wordRules);
   if (!meaning) return 'no_match';
   const company = guessCompany(email);
-  const inserted = await db
-    .insert(emails)
-    .values({
-      id: email.id,
-      from: email.from,
-      subject: email.subject,
-      excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
-      receivedAt: email.receivedAt,
-      kind: meaning.meaning,
-      phrase: meaning.phrase,
-      wordsKind: meaning.meaning,
-      jobId: null,
-      company,
-      role: guessRole(email, company),
-      state: 'found',
-    })
-    .onConflictDoNothing()
-    .returning({ id: emails.id });
-  return inserted.length ? 'found' : 'duplicate';
+  const stored = await storeEmail(db, {
+    id: email.id,
+    from: email.from,
+    subject: email.subject,
+    excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
+    receivedAt: email.receivedAt,
+    kind: meaning.meaning,
+    phrase: meaning.phrase,
+    wordsKind: meaning.meaning,
+    jobId: null,
+    company,
+    role: guessRole(email, company),
+    state: 'found',
+  }, cached);
+  return stored ? 'found' : 'duplicate';
 }
-
-const KEEP_DAYS = 365;
 
 /**
  * Matches cached emails that no job claimed yet against the current job list, without asking
@@ -234,7 +267,7 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   let filed = 0;
   for (const { message: { receivedAt, ...message } } of unclaimed) {
     if (!receivedAt) continue;
-    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, false);
+    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: false, cached: true });
     if (outcome === 'linked' || outcome === 'needs_review') filed++;
   }
   // Applications found earlier whose company is on the board now become replies to check.
@@ -321,7 +354,7 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   let checked = 0;
   for (const { message: { receivedAt, ...message } } of batch) {
     if (!receivedAt) continue;
-    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, true);
+    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: true, cached: true });
     checked++;
     if (outcome === 'found') found++;
     await db.update(gmailMessages).set({ judgedAt: now }).where(eq(gmailMessages.id, message.id));
