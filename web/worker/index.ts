@@ -1,5 +1,5 @@
 /**
- * Keeps Jobfill up to date with Gmail. Gmail pushes a note to Pub/Sub when the inbox changes; the
+ * Keeps izipply up to date with Gmail. Gmail pushes a note to Pub/Sub when the inbox changes; the
  * worker then reads what arrived, files job emails, and tells open pages to refresh. Run it next
  * to the web app with `pnpm worker`.
  */
@@ -150,7 +150,7 @@ listenToGmail();
 check('start');
 // In case a push was missed. Reading the history costs one request when nothing changed.
 setInterval(() => check('hourly'), 60 * MINUTE);
-console.log('Jobfill worker is running.');
+console.log('izipply worker is running.');
 
 if (process.env.NODE_ENV === 'production') {
   const health = async (response: ServerResponse) => {

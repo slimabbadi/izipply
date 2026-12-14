@@ -191,7 +191,7 @@ export interface ActivityItem {
 
 /**
  * The most recent local change to a job: a saved edit or a status change. The extension keeps no
- * email data, so replies recorded on a Jobfill server never appear here.
+ * email data, so replies recorded on an izipply server never appear here.
  */
 export function lastActivityAt(job: ActivityItem): number | undefined {
   let latest = job.updatedAt;

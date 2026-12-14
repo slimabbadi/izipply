@@ -16,7 +16,7 @@ export function ImportBackup() {
     try {
       const backup = JSON.parse(await file.text());
       if (!IMPORTABLE.includes(backup?.format)) {
-        setMessage('This isn’t a Jobfill backup or export. Choose a backup from Downloads, in jobfill-backups, or a jobfill-jobs file.');
+        setMessage('This isn’t an izipply backup or export. Choose a backup from Downloads, in jobfill-backups, or a jobfill-jobs file.');
       }
       // Only the job list and the templates leave this device; the backup also holds your profile and resume.
       else setMessage(await importAction(backup.applications ?? [], backup.templates));

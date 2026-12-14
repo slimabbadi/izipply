@@ -84,7 +84,7 @@ afterEach(async () => {
   await Promise.all(closers.splice(0).map((close) => close()));
 });
 
-describe('what the Jobfill MCP server exposes', () => {
+describe('what the izipply MCP server exposes', () => {
   it('offers only the five job tools, with no confirmation or SQL argument', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
@@ -483,7 +483,7 @@ describe('adding jobs', () => {
       { status: 'applied', on: '2026-09-05', at: expect.any(String) },
     ]);
     expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain('Add this job to Jobfill?');
+    expect(prompts[0]).toContain('Add this job to izipply?');
     expect(prompts[0]).toContain('Acme');
     expect(prompts[0]).toContain('2026-09-05');
 

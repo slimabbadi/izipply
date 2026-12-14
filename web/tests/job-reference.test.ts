@@ -229,7 +229,7 @@ describe('the posting-paste shortcut', () => {
   it('previews the posting text the extension saved, without changing the field', async () => {
     const { container, save } = await panel(null, synced);
     await openEditor(container);
-    await click(buttons(container).find((button) => button.textContent === 'Use posting text from Jobfill')!);
+    await click(buttons(container).find((button) => button.textContent === 'Use posting text from izipply')!);
 
     expect(container.textContent).toContain('We build things. Ask about on-call.');
     expect(container.textContent).toContain(`${synced.trim().length} characters`);
@@ -243,7 +243,7 @@ describe('the posting-paste shortcut', () => {
   it('replaces the description only when Replace is chosen', async () => {
     const { container } = await panel({ description: 'My own notes', contacts: [] }, synced);
     await openEditor(container);
-    await click(buttons(container).find((button) => button.textContent === 'Use posting text from Jobfill')!);
+    await click(buttons(container).find((button) => button.textContent === 'Use posting text from izipply')!);
     expect(description(container).value).toBe('My own notes');
 
     await click(buttons(container).find((button) => button.textContent === 'Replace')!);
@@ -253,7 +253,7 @@ describe('the posting-paste shortcut', () => {
   it('merges the posting text below what the owner already wrote', async () => {
     const { container } = await panel({ description: 'My own notes', contacts: [] }, synced);
     await openEditor(container);
-    await click(buttons(container).find((button) => button.textContent === 'Use posting text from Jobfill')!);
+    await click(buttons(container).find((button) => button.textContent === 'Use posting text from izipply')!);
     await click(buttons(container).find((button) => button.textContent === 'Merge')!);
 
     expect(description(container).value).toBe(`My own notes\n\n${synced.trim()}`);
@@ -262,7 +262,7 @@ describe('the posting-paste shortcut', () => {
   it('leaves the description alone when the preview is cancelled', async () => {
     const { container } = await panel(null, synced);
     await openEditor(container);
-    await click(buttons(container).find((button) => button.textContent === 'Use posting text from Jobfill')!);
+    await click(buttons(container).find((button) => button.textContent === 'Use posting text from izipply')!);
     await click(buttons(container).find((button) => button.textContent === 'Cancel')!);
 
     expect(description(container).value).toBe('');
@@ -272,9 +272,9 @@ describe('the posting-paste shortcut', () => {
   it('says where to paste the text when the extension has none', async () => {
     const { container } = await panel(null, '');
     await openEditor(container);
-    await click(buttons(container).find((button) => button.textContent === 'Use posting text from Jobfill')!);
+    await click(buttons(container).find((button) => button.textContent === 'Use posting text from izipply')!);
 
-    expect(container.textContent).toContain('No posting text is saved with this job in Jobfill.');
+    expect(container.textContent).toContain('No posting text is saved with this job in izipply.');
     expect(container.textContent).toContain('open Applications');
     expect(container.textContent).toContain('paste the posting into Posting text and save');
     expect(maybeByText(container, 'Replace')).toBeUndefined();

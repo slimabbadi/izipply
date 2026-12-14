@@ -32,14 +32,14 @@ export async function exportBackupFile(
   try {
     steps.download(await steps.build(), backupFileName(), 'application/json');
   } catch (error) {
-    console.error('Jobfill: could not export the backup:', error);
+    console.error('izipply: could not export the backup:', error);
     return { downloaded: false };
   }
   try {
     await steps.remember();
     return { downloaded: true, reminderSaved: true };
   } catch (error) {
-    console.error('Jobfill: could not record the backup date:', error);
+    console.error('izipply: could not record the backup date:', error);
     return { downloaded: true, reminderSaved: false };
   }
 }
@@ -47,12 +47,12 @@ export async function exportBackupFile(
 /** What to tell the owner after an export; empty when nothing needs saying. */
 export function exportMessage(outcome: ExportOutcome): string {
   if (!outcome.downloaded) return 'Couldn’t export the backup. Try again.';
-  if (!outcome.reminderSaved) return 'Backup downloaded. Jobfill couldn’t record the date, so the backup reminder may stay. Don’t export again.';
+  if (!outcome.reminderSaved) return 'Backup downloaded. izipply couldn’t record the date, so the backup reminder may stay. Don’t export again.';
   return '';
 }
 
 export function backupFileName(date = new Date()): string {
-  return `jobfill-backup-${date.toISOString().slice(0, 10)}.json`;
+  return `izipply-backup-${date.toISOString().slice(0, 10)}.json`;
 }
 
 /** Replace everything with a backup's contents. Throws with a readable message on bad input. */
@@ -61,9 +61,9 @@ export async function restoreJson(text: string): Promise<{ applications: number;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error('This file isn’t valid JSON. Choose a file exported from Jobfill.');
+    throw new Error('This file isn’t valid JSON. Choose a file exported from izipply.');
   }
-  if (parsed.format !== FORMAT) throw new Error('This file isn’t a Jobfill backup.');
+  if (parsed.format !== FORMAT) throw new Error('This file isn’t an izipply backup.');
   const applications = parsed.applications ?? [];
   const answers = Array.isArray(parsed.answers) ? parsed.answers : [];
   await replaceAll({

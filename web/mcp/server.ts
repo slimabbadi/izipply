@@ -30,11 +30,11 @@ import { confirmWithOwner } from './confirm';
 const VERSION = '0.1.0';
 const DEFAULT_CONFIRM_TIMEOUT_MS = 5 * 60_000;
 
-/** `elicit` asks the owner in the client and writes at once; `queue` leaves the write for Jobfill to approve. */
+/** `elicit` asks the owner in the client and writes at once; `queue` leaves the write for izipply to approve. */
 export type WriteMode = 'elicit' | 'queue';
 
 const instructions = (writes: string[]) => [
-  'Jobfill is a single-owner job board. This server reads and writes that owner’s jobs.',
+  'izipply is a single-owner job board. This server reads and writes that owner’s jobs.',
   'Reads return job fields, a short status history and checks for missing data, date inconsistencies and duplicate jobs.',
   'They never return Gmail messages, posting text, recruiter contacts, credentials, profile or resume data.',
   ...writes,
@@ -47,7 +47,7 @@ const WRITE_RULES: Record<WriteMode, string[]> = {
     'After a write, read the job again to get its new revision.',
   ],
   queue: [
-    'No write changes a job here. It is queued as a suggestion that the owner accepts or dismisses in Jobfill, on Today.',
+    'No write changes a job here. It is queued as a suggestion that the owner accepts or dismisses in izipply, on Today.',
     'Edits and deletes need the job’s current revision, and are refused at approval if the job has changed by then.',
     'A queued result is not a completed change: tell the owner it is waiting for them, and read the job later to see whether it happened.',
   ],
@@ -102,7 +102,7 @@ async function safely(run: () => Promise<CallToolResult>): Promise<CallToolResul
   } catch (error) {
     // The error's message can carry the query, its parameters or connection detail; log only its
     // class and SQLSTATE, never the text.
-    console.error('Jobfill MCP tool failed:', errorLabel(error));
+    console.error('izipply MCP tool failed:', errorLabel(error));
     return failure('failed', 'The request could not be completed, so nothing was changed.');
   }
 }
@@ -119,7 +119,7 @@ const jobName = (job: JobDetail) =>
 
 function addSummary(input: { company: string; title: string; location: string; url: string; notes: string; appliedAt: Date | null }, status: Status) {
   const lines = [
-    'Add this job to Jobfill?',
+    'Add this job to izipply?',
     '',
     `Company: ${quoted(label(input.company))}`,
     `Role: ${quoted(label(input.title))}`,
@@ -130,7 +130,7 @@ function addSummary(input: { company: string; title: string; location: string; u
   lines.push(`Date sent: ${input.appliedAt ? dayOf(input.appliedAt) : 'none'}`);
   // Notes are shown whole: a clipped tail is text the owner was never asked to approve.
   if (input.notes.trim()) lines.push(`Notes: ${quoted(input.notes)}`);
-  lines.push('', 'This writes a new job to your Jobfill database.');
+  lines.push('', 'This writes a new job to your izipply database.');
   return lines.join('\n');
 }
 
@@ -179,7 +179,7 @@ const queued = (proposalId: string) => ok({
   queued: true,
   proposalId,
   status: 'pending',
-  message: 'Queued for the owner to approve in Jobfill, on Today. Nothing has changed yet.',
+  message: 'Queued for the owner to approve in izipply, on Today. Nothing has changed yet.',
 });
 
 const notFound = (jobId: string) => failure('not_found', `No job with id ${jobId} is on the board.`);
@@ -211,7 +211,7 @@ export interface JobfillMcpOptions {
   confirmationTimeoutMs?: number;
 }
 
-/** The Jobfill MCP server, with the database injected so tests can use an isolated one. */
+/** The izipply MCP server, with the database injected so tests can use an isolated one. */
 export function createJobfillMcpServer({
   db,
   writeMode = 'elicit',
@@ -227,7 +227,7 @@ export function createJobfillMcpServer({
     {
       title: 'Search jobs',
       description:
-        'Search live Jobfill jobs by company, role or location, and optionally by status. ' +
+        'Search live izipply jobs by company, role or location, and optionally by status. ' +
         `Returns at most ${MAX_SEARCH_LIMIT} compact rows, newest first. Deleted jobs are left out.`,
       inputSchema: {
         query: z.string().trim().max(200).optional().describe('Text to find in the company, role or location.'),
@@ -263,7 +263,7 @@ export function createJobfillMcpServer({
     {
       title: 'Add a job',
       description: queue
-        ? 'Suggest a new job. It is added only when the owner accepts the suggestion in Jobfill. A duplicate ' +
+        ? 'Suggest a new job. It is added only when the owner accepts the suggestion in izipply. A duplicate ' +
           'link or company and role is refused.'
         : 'Add a job after the owner confirms it. The input is checked against the app’s rules and ' +
           'existing jobs; a duplicate link or company and role is refused. The owner answers a ' +
@@ -338,7 +338,7 @@ export function createJobfillMcpServer({
       title: 'Edit a job',
       description:
         (queue
-          ? 'Suggest a change to one live job. It applies only when the owner accepts the suggestion in Jobfill. '
+          ? 'Suggest a change to one live job. It applies only when the owner accepts the suggestion in izipply. '
           : 'Change details of one live job after the owner confirms them. ') +
         'Supply the revision from get_job; if the job changed since then, the edit is refused. Only the ' +
         'fields you supply change, and the status is not edited here.',
@@ -405,7 +405,7 @@ export function createJobfillMcpServer({
       title: 'Delete a job',
       description:
         (queue
-          ? 'Suggest soft-deleting one live job. It is deleted only when the owner accepts the suggestion in Jobfill. '
+          ? 'Suggest soft-deleting one live job. It is deleted only when the owner accepts the suggestion in izipply. '
           : 'Soft-delete one live job after the owner confirms it. ') +
         'Supply the revision from get_job; if the job changed since then, the deletion is refused. The row ' +
         'and its history stay in the database and the deletion syncs to the extension.',
