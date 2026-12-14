@@ -154,14 +154,14 @@ izipply is one person's job-search desk: a dark app used daily, in short session
 
 The look comes from the kit in [design-kit/](design-kit/README.md). The kit is the reference it was drawn from; no product code reads it, and where the two differ, this file and the code win. In particular the kit's yellow accent is now one theme of five, and teal is the default.
 
-The product is dark only (an owner decision, not a light theme waiting to happen). The private web app and the extension's dashboard and popup share one token file, `src/ui/tokens.css` (the web app imports it as `@shared-ui/tokens.css`). The extension's pages add `src/ui/base.css`; the web app has its own `web/app/globals.css` instead. The public pages under `web/app/(site)/` carry their own `--iz-*` values in `site.css` and take the accent, offer and success colours from the shared tokens.
+The product is dark only (an owner decision, not a light theme waiting to happen). The private web app and the extension's dashboard and popup share one token file, `src/ui/tokens.css` (the web app imports it as `@shared-ui/tokens.css`) and one stylesheet per shared component: `btn.css`, `status-chip.css`, `status-select.css`, `setting.css`, `stat.css` and `empty.css` under `src/ui/`. The extension's pages add `src/ui/base.css`; the web app has its own `web/app/globals.css` instead. The public pages under `web/app/(site)/` carry their own `--iz-*` values in `site.css` and take the accent, offer and success colours from the shared tokens.
 
 **Key characteristics**
 - Graphite grounds with a faint violet cast, in steps (sidebar, canvas, raised, control, hover, active); hairline white-alpha borders.
 - One accent, teal unless the owner picks another, for actions and selection. Orange means "needs you".
 - Geist for everything in the web app, with tabular numerals wherever digits line up.
 - Status as a tinted chip holding a dot and a label.
-- 5px chips, 8px controls, 10px cards, 14px panels; 36px controls in the web app.
+- 5px chips, 8px controls, 10px cards, 14px panels; 36px controls in both apps.
 
 ## Colors
 
@@ -291,10 +291,10 @@ Borders are 1px in the line tokens; the dashed `--line-strong` border is for emp
 ## Components
 
 ### Buttons
-- 36px high in the web app and 32px in the extension, 8px radius, 13px label at weight 500.
+- 36px high, 8px radius, 13px label at weight 500, in both apps.
 - **Default:** control graphite with a strong hairline; hover steps to hover graphite with a focus-strength border; pressed to active graphite.
 - **Primary:** accent fill, `--on-accent` text, accent halo. One primary per view.
-- **Quiet:** transparent, muted text. **Danger:** danger text, tinted on hover.
+- **Quiet:** transparent, muted text. **Danger:** ghost-style with transparent border and danger text, tinted on hover.
 - **Disabled:** 45% opacity. A disabled primary turns into a muted default button, so it cannot be read as live.
 
 ### Fields
@@ -336,34 +336,34 @@ A vertical hairline joining 9px status-coloured dots; email entries use a ring. 
 ### Inventory
 
 Reuse before you build. If what you need is in these tables, use it. If it is nearly right, extend it and keep its other uses working. Add a new shared component or class here in the same PR.
-[tests/design-inventory.test.ts](tests/design-inventory.test.ts) fails when a component exported from `src/ui/` or `web/components/` is missing from the component table, or a class listed here no longer exists in the stylesheet named beside it. [stylelint.config.mjs](stylelint.config.mjs) holds the token rules for CSS, and `jobfill/no-literal-colour-in-style` the one for inline styles.
+[tests/design-inventory.test.ts](tests/design-inventory.test.ts) fails when a component exported from `src/ui/` or `web/components/` is missing from the component table, or a class listed here no longer exists in the stylesheet named beside it. [stylelint.config.mjs](stylelint.config.mjs) holds the token rules for CSS, and `jobfill/no-literal-colour-in-style` the one for inline styles. [tests/shared-components.test.ts](tests/shared-components.test.ts) guards the shared component stylesheets: top-level definitions of a shared class (including variants, states and media blocks) live only in that primitive's `src/ui/*.css`; contextual overrides (`.drawer .btn`) are allowed. It also checks `:is()`/`:where()` arguments, `:global()` in CSS modules and native nesting.
 
 #### Classes
 
-Plain classes in the shared stylesheets. `web/app/globals.css` serves the web app; `src/ui/base.css` and the entrypoints' own stylesheets serve the extension. Where both sides have a class of one name, they are two implementations of one design (see Not canonized).
+Plain classes in the shared stylesheets. The primitives both apps render live in one stylesheet each under `src/ui/` and are imported by both apps; `web/app/globals.css` serves the web app's own classes, and `src/ui/base.css` plus the entrypoints' own stylesheets serve the extension. Where both sides still have a class of one name, they are two implementations of one design (see Not canonized).
 
 | Primitive | Classes | Defined in | Use for |
 | --- | --- | --- | --- |
-| Button | `.btn` `.primary` `.quiet` `.danger` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | Every action. One `.primary` per view. |
+| Button | `.btn` `.primary` `.quiet` `.danger` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
 | Field | `.field` `.hint` `.problem` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
-| Status chip | `.status` | [web/app/globals.css](web/app/globals.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
-| Status select | `.status-select` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | Changing a status in place, on a card or row. |
+| Status chip | `.status` | [src/ui/status-chip.css](src/ui/status-chip.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
+| Status select | `.status-select` | [src/ui/status-select.css](src/ui/status-select.css) | Changing a status in place, on a card or row. |
 | Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
 | Count and badge | `.count` `.badge` | [web/app/globals.css](web/app/globals.css) | A number in a 5px chip; the badge is the orange "needs you" one. |
 | Page header | `.page-head` `.topbar` `.crumb` `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Navigation | `.sidebar` `.nav-group` `.nav-label` `.stage-tabs` | [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, and the phone stage tabs. |
 | Panel | `.panel` `.panel-title` `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
-| Setting | `.setting` `.setting-body` `.setting-foot` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | One setting: body over a faintly lighter footer. |
+| Setting | `.setting` `.setting-body` `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | List | `.list` `.list-more` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
 | Card | `.card` `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
 | Board | `.board` `.column-head` `.column-note` `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
-| Stat strip | `.stats` `.stat` `.stat-link` | [web/app/globals.css](web/app/globals.css) | The four Today values. |
+| Stat strip | `.stats` `.stat` `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Reply card | `.reply` `.reply-excerpt` `.decide` `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
 | Found card | `.found-card` `.found-body` `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Evidence | `.evidence` `.evidence-item` `.evidence-mark` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
 | Wait track | `.track` `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited. |
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
-| Empty state | `.empty` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | A dashed block that says what is missing and the next action. |
+| Empty state | `.empty` | [src/ui/empty.css](src/ui/empty.css) | A dashed block that says what is missing and the next action. |
 | Skeleton | `.skeleton` `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
 | Toast | `.toast` `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
@@ -427,7 +427,7 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 - **Public landing page** — `web/app/(site)/[locale]/site.css` keeps the lighter text tints of the status colours (`--iz-attention-text`, `--iz-danger-text`, `--iz-s-*-text`) for 4.5:1 contrast, the 30% white link underline, the 16px hero frame radius and shadow, the alpha-only masks, the 6px bar-fill corner, and the light picture of someone else's application form. `web/app/(site)/[locale]/og/route.tsx` holds the share image's fixed colours because an image cannot read CSS; the share-card check in [tests/accent.test.ts](tests/accent.test.ts) compares them to the default theme.
 - **Extension notice** — `src/entrypoints/dashboard/dashboard.css` and `src/entrypoints/popup/popup.css` keep the notice amber (border and text) and the dashboard's 0.018 wash from before tokens, plus the popup hover wash and white text.
 - **Arrival flash** — `web/components/whats-new.module.css` starts at the notice amber edge rather than `--attention`.
-- **Off-scale sizes** — the 18px empty-state heading and 11.5px evidence mark in `web/app/globals.css`, the 11.5px phone tab labels, the 16px field floor that stops iOS zooming, the 19px clear-search glyph in `src/ui/list-tools.css`, the 28px one-time code in `web/components/connect-browser.module.css`, the 10px error bang in `site.css`, the 2px match-highlight corner in `src/ui/list-tools.css`, the 2px swatch and 3px half-track corners in `web/app/(app)/(shell)/analytics/analytics.module.css`, and the 6px bar-fill corner on the landing page. Each is a measured one-off; change it to a token only with a matching visual baseline update.
+- **Off-scale sizes** — the 18px empty-state headings in `src/ui/empty.css`, the 11.5px evidence mark in `web/app/globals.css`, the 11.5px phone tab labels, the 16px field floor that stops iOS zooming, the 19px clear-search glyph in `src/ui/list-tools.css`, the 28px one-time code in `web/components/connect-browser.module.css`, the 10px error bang in `site.css`, the 2px match-highlight corner in `src/ui/list-tools.css`, the 2px swatch and 3px half-track corners in `web/app/(app)/(shell)/analytics/analytics.module.css`, and the 6px bar-fill corner on the landing page. Each is a measured one-off; change it to a token only with a matching visual baseline update.
 
 ## Motion
 
@@ -458,4 +458,3 @@ Known gaps, recorded so they are not copied as house style:
 - The in-page field panel (`src/content/panel-css.ts`), the upload dialog and the toast in `filler.ts` follow the accent theme but still use the previous grounds, amber and status colours.
 - Outlines drawn on third-party pages (`reveal-field.ts`, `fill.ts`) have fixed colours.
 - The extension dashboard and popup still set counts and stats in Geist Mono, and use `.rail` where the web app uses `.sidebar`.
-- The web `.btn.danger` is ghost-style while the extension's only recolours its text.

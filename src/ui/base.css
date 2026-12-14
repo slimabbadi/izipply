@@ -85,91 +85,6 @@ a {
 
 /* Controls */
 
-.btn {
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--radius-s);
-  border: 1px solid var(--line-strong);
-  background: var(--bg-control);
-  color: var(--text);
-  cursor: pointer;
-  white-space: nowrap;
-  text-decoration: none;
-  transition:
-    background-color 120ms,
-    border-color 120ms;
-}
-
-.btn:hover {
-  background: var(--bg-hover);
-  border-color: var(--line-focus);
-}
-
-.btn:active {
-  background: var(--bg-active);
-}
-
-.btn.primary {
-  background: var(--accent-fill);
-  border-color: transparent;
-  color: var(--on-accent);
-  box-shadow: var(--shadow-accent);
-}
-
-.btn.primary:hover {
-  background: var(--accent-fill-hover);
-}
-
-.btn.primary:active {
-  background: var(--accent-fill-active);
-}
-
-/* The ring and the fill share a hue: a dark gap between them replaces the glow while focused. */
-.btn.primary:focus-visible {
-  box-shadow: 0 0 0 2px var(--on-accent);
-}
-
-.btn.quiet {
-  border-color: transparent;
-  background: none;
-  color: var(--text-2);
-  padding-inline: 8px;
-}
-
-.btn.quiet:hover {
-  color: var(--text);
-  background: var(--bg-hover);
-}
-
-.btn.danger {
-  color: var(--danger);
-}
-
-.btn.quiet.danger:hover {
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-
-.btn.primary:disabled {
-  background: var(--bg-control);
-  border-color: var(--line-strong);
-  color: var(--text-2);
-  box-shadow: none;
-}
-
-.btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-  pointer-events: none;
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -274,44 +189,6 @@ textarea:focus {
   flex: none;
 }
 
-/* A select that shows a status as dot and label; set --s on the wrapper. */
-.status-select {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.status-select::before {
-  content: '';
-  position: absolute;
-  left: 9px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--s);
-  pointer-events: none;
-}
-
-.status-select select {
-  width: auto;
-  height: 28px;
-  padding: 0 28px 0 21px;
-  font-size: 13px;
-  font-weight: 500;
-  border-radius: var(--radius-xs);
-  color: color-mix(in srgb, var(--s) 65%, var(--text));
-  background-color: color-mix(in srgb, var(--s) 12%, transparent);
-  border-color: color-mix(in srgb, var(--s) 30%, transparent);
-}
-
-.status-select select:hover {
-  border-color: color-mix(in srgb, var(--s) 55%, transparent);
-}
-
-.status-select select:focus-visible {
-  border-color: var(--accent);
-}
-
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -320,11 +197,3 @@ textarea:focus {
 }
 
 .hint { font-size: 12.5px; color: var(--text-3); }
-
-.setting { gap: 0; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; }
-.setting-body { display: grid; gap: 8px; padding: 20px; }
-.setting > form { display: contents; }
-.setting .field { max-width: 340px; }
-.setting h2 { font-size: 15px; }
-.setting-body p { color: var(--text-2); }
-.setting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px; background: var(--wash); border-top: 1px solid var(--line); }

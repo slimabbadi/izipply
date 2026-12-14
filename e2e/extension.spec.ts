@@ -827,11 +827,27 @@ test('the real toolbar popup opens the panel on the page and renders at 340px', 
       .toContain('apply.jobfill.test');
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
       .toContain('Not tracked yet');
-    const size = await popup.inspect<{ width: number; height: number; body: string }>(
-      '({ width: innerWidth, height: innerHeight, body: getComputedStyle(document.body).width })',
+    const size = () => popup.inspect<{ width: number; height: number; body: string; scrollHeight: number; clientHeight: number }>(
+      '({ width: innerWidth, height: innerHeight, body: getComputedStyle(document.body).width, scrollHeight: document.documentElement.scrollHeight, clientHeight: document.documentElement.clientHeight })',
     );
-    expect(size).toMatchObject({ width: 340, body: '340px' });
-    expect(size.height).toBeGreaterThan(200);
+    // The goal banner is shown on a fresh profile (dailyGoalPrompt defaults on); the popup must fit with it.
+    await expect.poll(() => popup.inspect<boolean>("Boolean(document.querySelector('.popup-goal'))")).toBe(true);
+    const withGoal = await size();
+    expect(withGoal).toMatchObject({ width: 340, body: '340px' });
+    expect(withGoal.height).toBeGreaterThan(200);
+    expect(withGoal.scrollHeight).toBeLessThanOrEqual(withGoal.clientHeight);
+    const buttonHeights = await popup.inspect<{ actions: number[]; footer: number[] }>(
+      '({ actions: [...document.querySelectorAll(\'.popup-actions .btn\')].map((el) => el.getBoundingClientRect().height), footer: [...document.querySelectorAll(\'.popup-foot .btn\')].map((el) => el.getBoundingClientRect().height) })',
+    );
+    expect(buttonHeights.actions).toEqual([36, 36, 36, 36]);
+    expect(buttonHeights.footer).toEqual([28, 28]);
+
+    // Dismissing leaves the default state, which must fit without a scrollbar too.
+    await popup.click('Dismiss');
+    await expect.poll(() => popup.inspect<boolean>("Boolean(document.querySelector('.popup-goal'))")).toBe(false);
+    const withoutGoal = await size();
+    expect(withoutGoal).toMatchObject({ width: 340, body: '340px' });
+    expect(withoutGoal.scrollHeight).toBeLessThanOrEqual(withoutGoal.clientHeight);
     await popup.screenshot('e2e/output/extension/popup-340.png');
     // The file itself is 340 wide, so a regression in the popup shell is visible in the pixels.
     const png = await readFile('e2e/output/extension/popup-340.png');

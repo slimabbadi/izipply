@@ -1,0 +1,2 @@
+.empty { padding: 4px; }
+.surface :global(.btn) { height: auto; }

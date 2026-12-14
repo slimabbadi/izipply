@@ -73,21 +73,6 @@ a:hover { text-decoration-color: currentColor; }
 section { display: grid; gap: 12px; align-content: start; min-width: 0; }
 
 /* Controls */
-.btn { font: inherit; font-size: 13px; font-weight: 500; height: 36px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--bg-control); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
-@media (hover: hover) { .btn:hover { background: var(--bg-hover); border-color: var(--line-focus); } }
-.btn:active { background: var(--bg-active); }
-.btn .icon { color: var(--text-2); }
-.btn.primary { background: var(--accent-fill); border-color: transparent; color: var(--on-accent); box-shadow: var(--shadow-accent); }
-.btn.primary .icon { color: var(--on-accent); }
-@media (hover: hover) { .btn.primary:hover { background: var(--accent-fill-hover); } }
-.btn.primary:active { background: var(--accent-fill-active); box-shadow: none; }
-/* The ring and the fill share a hue: a dark gap between them replaces the glow while focused. */
-.btn.primary:focus-visible { box-shadow: 0 0 0 2px var(--on-accent); }
-.btn.primary:disabled { opacity: 1; background: var(--bg-control); border-color: var(--line-strong); color: var(--text-2); box-shadow: none; }
-.btn.primary:disabled .icon { color: var(--text-2); }
-.btn.danger { background: none; border-color: transparent; color: var(--danger); padding-inline: 8px; }
-.btn.danger:hover { background: var(--danger-soft); }
-.btn:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 .file { position: relative; }
 .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .file:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -102,17 +87,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 input[type='date'] { color-scheme: dark; }
 ::placeholder { color: var(--text-3); opacity: 1; }
 option { background: var(--bg-raised); color: var(--text); }
-
-/* Status: a tinted chip holding a dot and a label */
-.s-saved { --s: var(--s-saved); }
-.s-filled { --s: var(--s-filled); }
-.s-applied { --s: var(--s-applied); }
-.s-interviewing { --s: var(--s-interviewing); }
-.s-offer { --s: var(--s-offer); }
-.s-rejected { --s: var(--s-rejected); }
-.s-withdrawn { --s: var(--s-withdrawn); }
-.status { --chip: var(--s, var(--text-3)); display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 8px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--chip) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip) 30%, transparent); color: color-mix(in srgb, var(--chip) 65%, var(--text)); font-size: 13px; font-weight: 500; line-height: 1.25; justify-self: start; }
-.status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--chip); }
 
 /* Groups and lists */
 .group { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text); }
@@ -144,23 +118,6 @@ option { background: var(--bg-raised); color: var(--text); }
 /* Today */
 .lede { display: grid; gap: 16px; }
 .headline { font-size: 17px; font-weight: 500; letter-spacing: -0.011em; }
-.stats { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--bg-raised); overflow: hidden; }
-.stat { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 20px; }
-.stat + .stat { border-left: 1px solid var(--line); }
-/* The label is the link; its box stretches over the whole cell. */
-.stat-link { color: inherit; text-decoration: none; }
-.stat-link::after { content: ''; position: absolute; inset: 0; }
-.stat-link:focus-visible { outline: 0; }
-@media (hover: hover) { .stat:has(.stat-link):hover { background: var(--bg-hover); } }
-.stat:has(.stat-link:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.stat dt { font-size: 13px; color: var(--text-2); }
-.stat dd { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 30px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.stat dd[data-loud] { color: var(--attention); }
-.stat dd span { font: 12px var(--font); color: var(--text-3); letter-spacing: 0; }
-.empty { padding: 28px; border: 1px dashed var(--line-strong); border-radius: var(--radius-l); gap: 14px; justify-items: start; }
-/* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the empty state renders as shipped */
-.empty h1 { font-size: 18px; }
-.empty p { color: var(--text-2); }
 .prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text-2); font-size: 13px; }
 .panel > .prompt { padding: 0; border: 0; background: none; }
 
@@ -232,12 +189,6 @@ option { background: var(--bg-raised); color: var(--text); }
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 4px; padding: 2px 8px 8px 6px; }
 .card-foot .when { margin-left: auto; font-size: 12px; }
 .card-foot .when[data-quiet] { color: var(--attention); font-weight: 500; }
-.status-select { position: relative; display: inline-flex; flex: none; align-items: center; }
-.status-select::before { content: ''; position: absolute; left: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--s); pointer-events: none; }
-.status-select select { field-sizing: content; height: 24px; width: auto; padding: 0 22px 0 21px; font-size: 12px; font-weight: 500; border-radius: var(--radius-xs); color: color-mix(in srgb, var(--s) 65%, var(--text)); background-color: color-mix(in srgb, var(--s) 12%, transparent); border-color: color-mix(in srgb, var(--s) 30%, transparent); background-position: right 4px center; }
-@media (hover: hover) { .status-select select:not(:hover, :focus) { background-image: none; padding-right: 8px; } }
-.status-select select:hover { border-color: color-mix(in srgb, var(--s) 55%, transparent); }
-.status-select select:focus-visible { border-color: var(--accent); }
 .closed summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 6px 0; list-style: none; }
 .closed summary::-webkit-details-marker { display: none; }
 .closed summary .icon { transition: transform 160ms; }
@@ -352,11 +303,11 @@ option { background: var(--bg-raised); color: var(--text); }
 .sign-in .btn { height: 38px; }
 
 @media (pointer: coarse) {
-  .btn, input:not([type='file']), select { min-height: 44px; }
-  .status-select select, .picker button { min-height: 40px; }
+  input:not([type='file']), select { min-height: 44px; }
+  .picker button { min-height: 40px; }
   /* Under 16px, iOS Safari zooms the page when a field takes focus. */
   /* stylelint-disable-next-line izipply/font-size-scale -- iOS focus-zoom floor: 16px keeps field focus from zooming the page */
-  input:not([type='file']), select, textarea, .status-select select, .timeline .event-date input { font-size: 16px; }
+  input:not([type='file']), select, textarea, .timeline .event-date input { font-size: 16px; }
 }
 
 @media (max-width: 1100px) {
@@ -386,9 +337,6 @@ option { background: var(--bg-raised); color: var(--text); }
   .topbar.page-head { padding: 24px 16px 0; }
   .page-head .btn.primary { display: none; }
   .content { padding: 24px 16px 120px; gap: 32px; }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stat:nth-child(3) { border-left: 0; }
-  .stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .decide .field { flex-basis: 100%; max-width: none; }
   .decide-actions { width: 100%; }
   .decide-actions .btn { flex: 1; }
@@ -420,14 +368,5 @@ option { background: var(--bg-raised); color: var(--text); }
 
 /* Shared with the extension's base.css, which the web app doesn't load. */
 .hint { font-size: 12.5px; color: var(--text-3); }
-.setting { gap: 0; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; }
-.setting-body { display: grid; gap: 8px; padding: 20px; }
-.setting > form { display: contents; }
-.setting .field { max-width: 340px; }
-.setting h2 { font-size: 15px; }
-.setting-body p:not(.status) { color: var(--text-2); }
-.setting-body .problem { color: var(--danger); }
-.setting-body + form > .setting-body { padding-top: 0; }
-.setting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px; background: var(--wash); border-top: 1px solid var(--line); }
 
 .today-jobs { display: grid; gap: 20px; }

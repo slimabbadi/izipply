@@ -1,0 +1,21 @@
+/* Every action, shared by the web app and the extension. One .primary per view. */
+.btn { font: inherit; font-size: 13px; font-weight: 500; height: 36px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: var(--bg-control); color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
+@media (hover: hover) { .btn:hover { background: var(--bg-hover); border-color: var(--line-focus); } }
+.btn:active { background: var(--bg-active); }
+.btn .icon { color: var(--text-2); }
+.btn.primary { background: var(--accent-fill); border-color: transparent; color: var(--on-accent); box-shadow: var(--shadow-accent); }
+.btn.primary .icon { color: var(--on-accent); }
+@media (hover: hover) { .btn.primary:hover { background: var(--accent-fill-hover); } }
+.btn.primary:active { background: var(--accent-fill-active); box-shadow: none; }
+/* The ring and the fill share a hue: a dark gap between them replaces the glow while focused. */
+.btn.primary:focus-visible { box-shadow: 0 0 0 2px var(--on-accent); }
+.btn.primary:disabled { opacity: 1; background: var(--bg-control); border-color: var(--line-strong); color: var(--text-2); box-shadow: none; }
+.btn.primary:disabled .icon { color: var(--text-2); }
+.btn.quiet { background: none; border-color: transparent; color: var(--text-2); padding-inline: 8px; }
+@media (hover: hover) { .btn.quiet:hover { background: var(--bg-hover); color: var(--text); border-color: transparent; } }
+.btn.danger { background: none; border-color: transparent; color: var(--danger); padding-inline: 8px; }
+@media (hover: hover) { .btn.danger:hover { background: var(--danger-soft); color: var(--danger); } }
+.btn:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
+@media (pointer: coarse) {
+  .btn { min-height: 44px; }
+}

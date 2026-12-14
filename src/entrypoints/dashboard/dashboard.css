@@ -135,47 +135,9 @@
   border-bottom: 1px solid var(--line);
 }
 
-.stats {
-  margin: 0;
-  display: flex;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--bg-raised);
-  overflow: hidden;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 14px 16px;
-  min-width: 132px;
-}
-
-.stat + .stat {
-  border-left: 1px solid var(--line);
-}
-
-.stat dt {
-  font-size: 12.5px;
-  color: var(--text-3);
-}
-
-.stat dd {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font: 500 22px/1.2 var(--mono);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.stat dd span {
-  font: 12.5px var(--font);
-  color: var(--text-3);
-  letter-spacing: 0;
+/* The dashboard header shows two stats in its own row, in the shared strip's style. */
+.week .stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .notice {
@@ -239,20 +201,6 @@
 
 .toolbar-actions .btn.primary {
   margin-inline-start: 0;
-}
-
-.empty {
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-l);
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.empty p {
-  max-width: 62ch;
 }
 
 /* Board */
