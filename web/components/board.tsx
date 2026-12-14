@@ -108,12 +108,18 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
 
   return (
     <>
-      <div className="topbar">
-        <h1 className="crumb">Jobs <span className="count">{shown.length}</span></h1>
+      <div className="topbar page-head wide">
+        <div>
+          <h1 className="crumb">Jobs</h1>
+          <p className="page-meta">
+            {plural(shown.length, 'job')} · {shown.filter((j) => j.status === 'applied').length} waiting to hear
+          </p>
+        </div>
         <div className="topbar-actions">
           <button type="button" className="btn quiet fold-wide" onClick={() => folds.setMany(STAGES.map((s) => s.label), foldedAll)}>
             {foldedAll ? 'Expand all' : 'Collapse all'}
           </button>
+          <Link href="/jobs/new" className="btn primary"><Icon name="plus" />Add job</Link>
         </div>
       </div>
 

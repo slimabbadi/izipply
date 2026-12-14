@@ -1,6 +1,6 @@
 /*
  * Analytics. Scoped to the route; colours, type and shapes come from the shared tokens.
- * Blue marks the ranges you can pick and the applications themselves; status colour names a stage.
+ * Blue marks the applications themselves; status colour names a stage.
  */
 
 .page { gap: 16px; }
@@ -30,11 +30,10 @@
   white-space: nowrap;
 }
 .presets a:hover { background: var(--bg-hover); color: var(--text); }
-.presets a[aria-current] { background: var(--accent-soft); color: var(--accent-text); }
+.presets a[aria-current] { background: var(--bg-active); color: var(--text); }
 
 .range { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .dateField { width: 150px; }
-.rangeNote { color: var(--text-3); font-size: 12.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 
@@ -43,7 +42,7 @@
   align-content: start;
   gap: 16px;
   min-width: 0;
-  padding: 18px 20px 20px;
+  padding: 20px;
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
@@ -64,7 +63,7 @@
 .plot { position: relative; min-width: 0; }
 .plot svg { display: block; overflow: visible; touch-action: pan-y; }
 .gridline { stroke: var(--line); stroke-width: 1; }
-.tick { fill: var(--text-3); font: 500 11px var(--mono); font-variant-numeric: tabular-nums; }
+.tick { fill: var(--text-3); font: 500 11px var(--font); font-variant-numeric: tabular-nums; }
 .average { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
 .column { outline: none; }
 .hit { fill: transparent; }
@@ -109,15 +108,15 @@
 .numbers thead th { color: var(--text-3); font-size: 12px; font-weight: 500; }
 .numbers tbody th { font-weight: 500; }
 .numbers th:first-child { padding-left: 0; color: var(--text-2); text-align: left; }
-.numbers td { font: 500 12px/1.4 var(--mono); }
+.numbers td { font: 500 12px/1.4 var(--font); }
 
 /* Funnel */
 .funnel { display: grid; gap: 16px; }
 .step { display: grid; gap: 6px; min-width: 0; }
 .stepHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .stepValue { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
-.stepValue strong { color: var(--text); font: 500 14px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
-.stepValue > span { min-width: 4.5ch; color: var(--text-3); font: 500 12px/1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.stepValue strong { color: var(--text); font: 500 14px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+.stepValue > span { min-width: 4.5ch; color: var(--text-3); font: 500 12px/1 var(--font); text-align: right; font-variant-numeric: tabular-nums; }
 .funnelTrack { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .funnelTrack > span { position: absolute; inset: 0 auto 0 0; border-radius: 0 4px 4px 0; }
 .ghost { background: var(--line-strong); }
@@ -144,9 +143,9 @@
 .barCell { display: flex; align-items: center; gap: 8px; }
 .track { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .track > span { display: block; height: 100%; border-radius: 0 3px 3px 0; }
-.volume { background: var(--accent); }
+.volume { background: var(--s-applied); }
 .rate { background: var(--text-3); }
-.number { min-width: 4ch; color: var(--text-2); font: 500 12px/1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.number { min-width: 4ch; color: var(--text-2); font: 500 12px/1 var(--font); text-align: right; font-variant-numeric: tabular-nums; }
 
 .empty {
   display: grid;

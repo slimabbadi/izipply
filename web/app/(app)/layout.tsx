@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: 'Your job applications and the replies to them.',
   robots: PRIVATE_ROBOTS,
 };
-export const viewport: Viewport = { themeColor: '#08090a', colorScheme: 'dark' };
+export const viewport: Viewport = { themeColor: '#0d0c0f', colorScheme: 'dark' };
 
 export default function AppRootLayout({ children }: { children: React.ReactNode }) {
   return <RootDocument lang="en">{children}</RootDocument>;

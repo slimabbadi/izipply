@@ -6,12 +6,17 @@ import { Icon, Mark } from '@shared-ui/icons';
 
 export function Nav({ waiting }: { waiting: number }) {
   const path = usePathname();
-  const links = [
-    { href: '/', label: 'Today', icon: 'today', on: path === '/', count: waiting },
-    { href: '/board', label: 'Jobs', icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
-    { href: '/jobs/new', label: 'Add job', icon: 'plus', on: path === '/jobs/new', phoneOnly: true },
-    { href: '/analytics', label: 'Analytics', icon: 'analytics', on: path === '/analytics' },
-    { href: '/settings', label: 'Settings', icon: 'settings', on: path === '/settings' },
+  const groups = [
+    {
+      label: 'Daily',
+      links: [
+        { href: '/', label: 'Today', icon: 'today', on: path === '/', count: waiting },
+        { href: '/board', label: 'Jobs', icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
+        { href: '/jobs/new', label: 'Add job', icon: 'plus', on: path === '/jobs/new' },
+      ],
+    },
+    { label: 'Review', links: [{ href: '/analytics', label: 'Analytics', icon: 'analytics', on: path === '/analytics' }] },
+    { label: 'Workspace', links: [{ href: '/settings', label: 'Settings', icon: 'settings', on: path === '/settings' }] },
   ] as const;
   return (
     <header className="sidebar">
@@ -19,22 +24,18 @@ export function Nav({ waiting }: { waiting: number }) {
         <Mark />
         izipply
       </Link>
-      <Link href="/jobs/new" className="btn add-job" aria-current={path === '/jobs/new' ? 'page' : undefined}>
-        <Icon name="plus" />
-        Add job
-      </Link>
       <nav aria-label="Main">
-        {links.map((l) => (
-          <Link
-            key={l.href}
-            href={l.href}
-            aria-current={l.on ? 'page' : undefined}
-            className={'phoneOnly' in l ? 'phone-only' : undefined}
-          >
-            <Icon name={l.icon} />
-            <span>{l.label}</span>
-            {'count' in l && l.count ? <span className="badge" aria-label={`${l.count} to check`}>{l.count}</span> : null}
-          </Link>
+        {groups.map((group) => (
+          <div key={group.label} className="nav-group" role="group" aria-label={group.label}>
+            <p className="nav-label" aria-hidden="true">{group.label}</p>
+            {group.links.map((l) => (
+              <Link key={l.href} href={l.href} aria-current={l.on ? 'page' : undefined}>
+                <Icon name={l.icon} />
+                <span>{l.label}</span>
+                {'count' in l && l.count ? <span className="badge" aria-label={`${l.count} to check`}>{l.count}</span> : null}
+              </Link>
+            ))}
+          </div>
         ))}
       </nav>
     </header>
