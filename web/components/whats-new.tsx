@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
 import type { Status } from '@shared/types';
-import { STATUS_LABEL } from '@shared/types';
-import { SUGGESTED } from '@/components/review-email';
+import { JobBasics } from '@/components/job-basics';
 import { READS_AS } from '@/lib/email-kinds';
+import type { JobBasicsData } from '@/lib/job-basics';
 import type { EmailKind } from '@/lib/db/schema';
 import { SEEN_KEY, SHOWN_KEY, eventKey, readKeys, step, summary, writeKeys } from '@/lib/whats-new';
 import styles from './whats-new.module.css';
@@ -16,14 +16,17 @@ export interface NewReply {
   label: string;
   kind: EmailKind;
   when: string;
+  /** The linked job's facts; null for an email with no job and no known name. */
+  basics: JobBasicsData | null;
 }
 
 export interface NewFound {
   key: string;
   ids: string[];
-  label: string;
+  subject: string;
   status: Status;
   when: string;
+  basics: JobBasicsData;
 }
 
 /** Rows a group lists before it says how many more there are. */
@@ -140,7 +143,9 @@ export function WhatsNew({ replies, found }: { replies: NewReply[]; found: NewFo
           <Group title="Replies to check" href="#replies" link="Review replies" total={newReplies.length}>
             {newReplies.slice(0, ROWS).map((r) => (
               <li key={r.id} className={styles.row} {...enter(r.keys)}>
-                <span className={`status s-${SUGGESTED[r.kind] ?? 'saved'} ${styles.what}`}><span>{r.label}</span></span>
+                <span className={styles.what}>
+                  {r.basics ? <JobBasics {...r.basics} /> : <span className={styles.label}>{r.label}</span>}
+                </span>
                 <span className={styles.meta}>{READS_AS[r.kind]}</span>
                 <span className={styles.when}>{r.when}</span>
               </li>
@@ -151,8 +156,8 @@ export function WhatsNew({ replies, found }: { replies: NewReply[]; found: NewFo
           <Group title="Found in your email" href="#found" link="Review found applications" total={newFound.length}>
             {newFound.slice(0, ROWS).map((f) => (
               <li key={f.key} className={styles.row} {...enter(f.keys)}>
-                <span className={`status s-${f.status} ${styles.what}`}><span>{f.label}</span></span>
-                <span className={styles.meta}>{STATUS_LABEL[f.status]}</span>
+                <span className={styles.what}><JobBasics {...f.basics} /></span>
+                <span className={styles.meta}>{f.subject}</span>
                 <span className={styles.when}>{f.when}</span>
               </li>
             ))}
