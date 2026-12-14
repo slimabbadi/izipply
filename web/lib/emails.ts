@@ -562,4 +562,3 @@ export async function acceptEmail(db: Db, emailId: string, jobId: string, status
     if (email && status) await setStatus(tx, jobId, status, email.receivedAt);
   });
 }
-
