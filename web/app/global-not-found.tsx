@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Page not found – izipply', robots:
  */
 export default function GlobalNotFound() {
   return (
-    <RootDocument lang="en">
+    <RootDocument lang="en" ownerAccent>
       <main className="centered">
         <NotFoundCard />
       </main>

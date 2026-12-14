@@ -1027,3 +1027,29 @@ test('Undo fill never clicks a checkbox, so it cannot submit the application', a
   expect(await submits()).toBe(0);
   expect(await statuses()).toEqual(['filled']);
 });
+
+test('an accent picked in the dashboard settings reaches the popup, survives a reload and stays out of backups', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  const radio = (name: string) => dashboard.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
+  await expect(radio('Teal')).toBeChecked();
+
+  await radio('Indigo').check();
+  await expect(dashboard.locator('html')).toHaveAttribute('data-accent', 'indigo');
+  await expect(popup.locator('html')).toHaveAttribute('data-accent', 'indigo');
+  await radio('Indigo').press('ArrowRight');
+  await expect(radio('Orchid')).toBeChecked();
+  await expect(popup.locator('html')).toHaveAttribute('data-accent', 'orchid');
+
+  await dashboard.reload();
+  await expect(radio('Orchid')).toBeChecked();
+  await expect(dashboard.locator('html')).toHaveAttribute('data-accent', 'orchid');
+
+  const [file] = await Promise.all([
+    dashboard.waitForEvent('download'),
+    dashboard.getByRole('button', { name: 'Export backup' }).click(),
+  ]);
+  expect(await readFile(await file.path(), 'utf8')).not.toMatch(/accent|orchid/);
+});

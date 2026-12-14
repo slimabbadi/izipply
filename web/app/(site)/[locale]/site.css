@@ -1,8 +1,9 @@
 /*
   Public pages. Values come from the izipply design kit (PR #49, design-kit/tokens.css and
-  components.css): graphite grounds, one yellow accent for actions and light, orange only for
-  "needs you", tinted dot chips, Geist. Everything sits under .site, so the private app's
-  tokens (src/ui/tokens.css) are untouched.
+  components.css): graphite grounds, one accent for actions and light (the default theme,
+  teal, from src/ui/accents.css; the public site has no picker), orange only for
+  "needs you", tinted dot chips, Geist. Everything sits under .site. The accent, offer and
+  success colours are the shared tokens in src/ui/tokens.css; the rest is the page's own.
   `lp-` classes are the page; `iz-` classes are kit components used in the product pictures.
 */
 .site {
@@ -18,16 +19,16 @@
   --iz-text: #f9f9fa;
   --iz-text-2: #99989c;
   --iz-text-3: #8f8e94;
-  --iz-accent: #fee346;
-  --iz-accent-hover: #fff06e;
-  --iz-accent-active: #ecd03a;
-  --iz-on-accent: #0e0d12;
-  --iz-focus: #fee346;
+  --iz-accent: var(--accent);
+  --iz-accent-hover: var(--accent-fill-hover);
+  --iz-accent-active: var(--accent-fill-active);
+  --iz-on-accent: var(--on-accent);
+  --iz-focus: var(--focus-ring);
   --iz-attention: #f49d3a;
   --iz-attention-text: #e19c4e;
   --iz-danger: #f0625b;
   --iz-danger-text: #f07a76;
-  --iz-success: #58b58e;
+  --iz-success: var(--success);
   --iz-s-saved: #8f8e94;
   --iz-s-saved-text: #a4a3a9;
   --iz-s-filled: #a48bfa;
@@ -36,8 +37,8 @@
   --iz-s-applied-text: #6aa6f5;
   --iz-s-interviewing: #4cc0d9;
   --iz-s-interviewing-text: #5ac8df;
-  --iz-s-offer: #58b58e;
-  --iz-s-offer-text: #62bd97;
+  --iz-s-offer: var(--s-offer);
+  --iz-s-offer-text: color-mix(in srgb, var(--s-offer) 90%, var(--iz-text));
   --iz-s-rejected: #f0625b;
   --iz-s-rejected-text: #f07a76;
   --iz-radius-xs: 5px;
@@ -45,7 +46,7 @@
   --iz-radius: 14px;
   --iz-control: 36px;
   --iz-control-s: 30px;
-  --iz-shadow-accent: 0 0 0 1px rgb(254 227 70 / 0.35), 0 4px 18px -4px rgb(254 227 70 / 0.35);
+  --iz-shadow-accent: var(--shadow-accent);
   --iz-ease: cubic-bezier(0.2, 0, 0, 1);
   --iz-dur: 120ms;
   --lp-pad: 20px;
@@ -91,7 +92,7 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .site .lp-nav-link:hover { color: var(--iz-text); background: var(--iz-hover); }
 .lp-wide-only { display: none !important; }
 
-/* The one action: yellow, with the kit's soft glow */
+/* The one action: the accent, with the kit's soft glow */
 .site .lp-cta {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
   min-height: 44px; padding: 0 18px; border-radius: var(--iz-radius-s);
@@ -392,7 +393,7 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .wl-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
 /* Close */
-.lp-close { padding-block: calc(var(--lp-section) * 1.3); border-top: 1px solid var(--iz-line); text-align: center; background: radial-gradient(60% 80% at 50% 100%, rgb(254 227 70 / 0.07), transparent 70%); }
+.lp-close { padding-block: calc(var(--lp-section) * 1.3); border-top: 1px solid var(--iz-line); text-align: center; background: radial-gradient(60% 80% at 50% 100%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%); }
 .lp-close .lp-wrap { display: grid; justify-items: center; gap: 32px; }
 .lp-close h2 { font-size: clamp(36px, 9vw, 80px); line-height: 1.02; letter-spacing: -0.045em; font-weight: 620; text-wrap: balance; max-width: 14ch; }
 

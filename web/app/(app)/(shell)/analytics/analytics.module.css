@@ -68,7 +68,7 @@
 .column { outline: none; }
 .hit { fill: transparent; }
 .column[data-active] .hit { fill: var(--line); }
-.column:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
+.column:focus-visible .hit { stroke: var(--focus-ring); stroke-width: 2; }
 .column path[data-part='quiet'] { fill: var(--s-applied); }
 .column path[data-part='heard'] { fill: var(--text-3); }
 .column path[data-part='interviewing'] { fill: var(--s-interviewing); }

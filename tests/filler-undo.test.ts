@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   learnAnswers: vi.fn(async () => 0),
   hasForm: true,
   rows: [] as { status: string }[],
+  accent: 'orchid',
 }));
 
 vi.mock('wxt/utils/define-content-script', () => ({ defineContentScript: (config: unknown) => config }));
@@ -31,6 +32,7 @@ vi.mock('../src/lib/store', () => ({
   }),
   getSettings: async () => ({ enabled: true, showFloatingButton: true, learnAnswers: false }),
   getApplications: async () => [],
+  getAccent: async () => state.accent,
   findApplication: () => undefined,
   recordJob: state.recordJob,
   learnAnswers: state.learnAnswers,
@@ -58,6 +60,7 @@ beforeEach(() => {
   state.cleanups = [];
   state.hasForm = true;
   state.rows = [];
+  state.accent = 'orchid';
   document.body.replaceChildren();
   history.replaceState({}, '', '/start');
   navigation = new EventTarget();
@@ -102,6 +105,17 @@ async function fillOnce() {
   expect(state.fillPageWithUndo).toHaveBeenCalledOnce();
 }
 
+it('wears a colour picked after the page loaded on its next toast, without a reload', async () => {
+  start();
+  const host = () => document.querySelector<HTMLElement>('[data-jobfill-ui]');
+  await vi.waitFor(() => expect(host()?.dataset.accent).toBe('orchid'));
+
+  state.accent = 'rose';
+  await fillOnce();
+
+  await vi.waitFor(() => expect(host()?.dataset.accent).toBe('rose'));
+});
+
 // The mocked settings keep `showFloatingButton: true`, as stored settings from an earlier version do.
 it('paints no Fill application button on an application form, and still fills, toasts and undoes', async () => {
   const root = start();
@@ -114,6 +128,7 @@ it('paints no Fill application button on an application form, and still fills, t
 
   await fillOnce();
 
+  expect(document.querySelector<HTMLElement>('[data-jobfill-ui]')!.dataset.accent).toBe('orchid');
   expect(root.textContent).toContain('Filled 1 field.');
   expect(buttons()).not.toContain('Fill application');
   expect(undoButton(root).hidden).toBe(false);

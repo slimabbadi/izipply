@@ -1,39 +1,46 @@
 ---
 name: izipply
-description: A calm, dark command surface for one job search, shared by the web app and the browser extension.
+description: A calm, dark command surface for one job search, shared by the web app, the browser extension and the public pages.
 colors:
-  ground-sidebar: "#08090a"
-  ground-canvas: "#0d0e10"
-  ground-raised: "#15161a"
-  ground-hover: "#1b1c21"
-  ground-active: "#22232a"
-  ground-input: "#0a0b0d"
-  text: "#ececef"
-  text-muted: "#a0a3ad"
-  text-faint: "#7d818c"
-  accent: "#5c7cfa"
-  accent-text: "#a5b6ff"
-  accent-fill: "#4560e0"
-  accent-fill-hover: "#4a69e8"
-  accent-fill-active: "#3f5bd9"
-  on-accent: "#ffffff"
-  attention: "#f5b544"
-  danger: "#f2727f"
-  success: "#4cc38a"
-  status-saved: "#8b8f9a"
+  ground-sidebar: "#0d0c0f"
+  ground-canvas: "#0e0d12"
+  ground-raised: "#141318"
+  ground-control: "#1c1b20"
+  ground-hover: "#212329"
+  ground-active: "#26272e"
+  ground-input: "#0e0d12"
+  text: "#f9f9fa"
+  text-muted: "#99989c"
+  text-faint: "#8f8e94"
+  accent: "#56ceb7"
+  accent-text: "#78e1ca"
+  accent-fill: "#56ceb7"
+  accent-fill-hover: "#72e2ca"
+  accent-fill-active: "#3dbca5"
+  on-accent: "#0e0d12"
+  attention: "#f49d3a"
+  danger: "#f0625b"
+  success: "#60b46f"
+  status-saved: "#8f8e94"
   status-filled: "#a48bfa"
-  status-applied: "#5c9dfa"
+  status-applied: "#5a9df7"
   status-interviewing: "#4cc0d9"
-  status-offer: "#4cc38a"
-  status-rejected: "#f2727f"
-  status-withdrawn: "#5d616b"
+  status-offer: "#60b46f"
+  status-rejected: "#f0625b"
+  status-withdrawn: "#5d5c63"
 typography:
-  headline:
+  page-title:
     fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "24px"
     fontWeight: 600
-    lineHeight: 1.25
+    lineHeight: 1.2
     letterSpacing: "-0.02em"
+  headline:
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 500
+    lineHeight: 1.25
+    letterSpacing: "-0.011em"
   title:
     fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "15px"
@@ -57,67 +64,63 @@ typography:
     fontWeight: 400
     lineHeight: 1.4
   stat:
-    fontFamily: "Geist Mono Variable, ui-monospace, SF Mono, monospace"
-    fontSize: "22px"
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "30px"
     fontWeight: 500
-    lineHeight: 1.2
+    lineHeight: 1.1
     letterSpacing: "-0.02em"
+    fontVariation: "tabular-nums"
   count:
-    fontFamily: "Geist Mono Variable, ui-monospace, SF Mono, monospace"
+    fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 500
     lineHeight: 1
+    fontVariation: "tabular-nums"
 rounded:
-  sm: "6px"
-  md: "8px"
-  lg: "12px"
+  xs: "5px"
+  sm: "8px"
+  md: "10px"
+  lg: "14px"
   pill: "99px"
 spacing:
   xs: "4px"
   sm: "8px"
   md: "12px"
   lg: "16px"
-  xl: "24px"
-  xxl: "36px"
+  xl: "20px"
+  xxl: "32px"
 components:
   button-primary:
     backgroundColor: "{colors.accent-fill}"
     textColor: "{colors.on-accent}"
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
-    padding: "0 12px"
-    height: "32px"
+    padding: "0 14px"
+    height: "36px"
   button-primary-hover:
     backgroundColor: "{colors.accent-fill-hover}"
   button-primary-active:
     backgroundColor: "{colors.accent-fill-active}"
   button-default:
-    backgroundColor: "{colors.ground-raised}"
+    backgroundColor: "{colors.ground-control}"
     textColor: "{colors.text}"
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
-    padding: "0 12px"
-    height: "32px"
+    padding: "0 14px"
+    height: "36px"
   button-default-hover:
     backgroundColor: "{colors.ground-hover}"
-  button-quiet:
-    backgroundColor: "transparent"
-    textColor: "{colors.text-muted}"
-    rounded: "{rounded.sm}"
-    padding: "0 8px"
-    height: "32px"
   input:
     backgroundColor: "{colors.ground-input}"
     textColor: "{colors.text}"
     rounded: "{rounded.sm}"
-    padding: "0 10px"
-    height: "34px"
+    padding: "0 12px"
+    height: "36px"
   nav-item:
     textColor: "{colors.text-muted}"
-    typography: "{typography.label}"
     rounded: "{rounded.sm}"
-    padding: "0 8px"
-    height: "32px"
+    padding: "0 10px"
+    height: "34px"
   nav-item-active:
     backgroundColor: "{colors.ground-active}"
     textColor: "{colors.text}"
@@ -128,12 +131,16 @@ components:
   panel:
     backgroundColor: "{colors.ground-raised}"
     rounded: "{rounded.lg}"
-    padding: "18px 20px"
+    padding: "20px"
+  status-chip:
+    rounded: "{rounded.xs}"
+    padding: "2px 8px"
+    height: "24px"
   badge-attention:
     textColor: "{colors.attention}"
     typography: "{typography.count}"
-    rounded: "{rounded.pill}"
-    height: "18px"
+    rounded: "{rounded.xs}"
+    height: "20px"
     padding: "0 6px"
 ---
 
@@ -143,167 +150,206 @@ components:
 
 **Creative North Star: "The Quiet Command Surface"**
 
-izipply is one person's job-search desk rendered as a dark SaaS app, finished to the Linear and Vercel dashboard bar. It is an Operate-mode product: daily, short sessions, many repeats. The interface stays calm and dense so the only loud thing on screen is whatever needs the owner now. Everything else recedes into graphite grounds and hairline borders.
+izipply is one person's job-search desk: a dark app used daily, in short sessions, with many repeats. The interface stays calm and dense so that the loud thing on screen is whatever needs the owner now. Everything else recedes into graphite grounds and hairline borders.
 
-The system is dark only (an owner decision, not a theme toggle waiting to happen) and is shared by the private web app and the browser extension's dashboard and popup through one token file (`src/ui/tokens.css`, imported by the web app as `@shared-ui/tokens.css`). The extension's pages add `src/ui/base.css`; the web app has its own `web/app/globals.css` instead. Depth comes from three stepped grounds and white-alpha hairlines, not from shadows or gradients. Status is never a filled badge: it is a coloured dot plus a text label.
+The look comes from the kit in [design-kit/](design-kit/README.md). The kit is the reference it was drawn from; no product code reads it, and where the two differ, this file and the code win. In particular the kit's yellow accent is now one theme of five, and teal is the default.
 
-It refuses the marketing-dashboard template: no hero metrics, no gradient cards, no decorative colour. Anything coloured is carrying meaning.
+The product is dark only (an owner decision, not a light theme waiting to happen). The private web app and the extension's dashboard and popup share one token file, `src/ui/tokens.css` (the web app imports it as `@shared-ui/tokens.css`). The extension's pages add `src/ui/base.css`; the web app has its own `web/app/globals.css` instead. The public pages under `web/app/(site)/` carry their own `--iz-*` values in `site.css` and take the accent, offer and success colours from the shared tokens.
 
-**Key Characteristics:**
-- Near-black graphite grounds in steps (sidebar, canvas, raised, hover, active); hairline `rgb(255 255 255 / 0.07)` borders.
-- One brand blue for actions and selection; amber reserved for "needs you".
-- Geist Variable for all UI text; Geist Mono Variable only for numeric counts and stats.
-- 6px controls, 8px cards, 12px panels; 32px control height.
-- Status as a coloured dot plus label, never a filled pill.
-- 232px sidebar shell with a sticky 52px topbar; bottom tab bar on phones.
+**Key characteristics**
+- Graphite grounds with a faint violet cast, in steps (sidebar, canvas, raised, control, hover, active); hairline white-alpha borders.
+- One accent, teal unless the owner picks another, for actions and selection. Orange means "needs you".
+- Geist for everything in the web app, with tabular numerals wherever digits line up.
+- Status as a tinted chip holding a dot and a label.
+- 5px chips, 8px controls, 10px cards, 14px panels; 36px controls in the web app.
 
 ## Colors
 
-A restrained graphite palette with a single cool accent and a single warm signal. Text sits on three ground steps; colour appears only as accent, attention, status, or error.
+A restrained graphite palette, one accent the owner picks, and a single warm signal. Colour appears only as accent, attention, status or error.
 
-### Primary
-- **Signal Blue** (#5c7cfa): the only accent. Focus ring, selected and drag-over states, checkbox/range accent and switches. Links and the toast action use **Signal Blue Text** (#a5b6ff), a lighter tint chosen for legibility on dark grounds. The soft tint `rgb(92 124 250 / 0.14)` backs focus glows and drop targets.
-- **Signal Blue Fill** (#4560e0, `--accent-fill`): the fill behind white button text. White 13px text on Signal Blue itself is only 3.67:1, so primary buttons use this deeper step of the same hue (5.25:1 with `--on-accent`, white). Hover is **Fill Lifted** (#4a69e8, `--accent-fill-hover`, 4.69:1) and pressed is **Fill Pressed** (#3f5bd9, `--accent-fill-active`, 5.66:1). Hover must stay above 4.5:1, so it lifts only slightly; do not brighten it toward the old #6f8bff (3.08:1). Use these only behind button text; every non-text accent keeps Signal Blue.
+### Grounds, lines and text
 
-### Secondary
-- **Attention Amber** (#f5b544): reserved for "needs you": the Today count badge, loud stat values, quiet (overdue) wait tracks and day counts. The soft tint `rgb(245 181 68 / 0.12)` backs the badge.
+| Token | Value | Used for |
+| --- | --- | --- |
+| `--bg-sidebar` | #0d0c0f | sidebar, board columns, phone tab bar |
+| `--bg` | #0e0d12 | page ground |
+| `--bg-raised` | #141318 | cards, panels, lists, stat strip |
+| `--bg-control` | #1c1b20 | default button face, count chips |
+| `--bg-hover` | #212329 | hover on rows, nav items, buttons |
+| `--bg-active` | #26272e | current nav item, pressed state, toast, selection bar |
+| `--bg-input` | #0e0d12 | form fields |
+| `--text` / `--text-2` / `--text-3` | #f9f9fa / #99989c / #8f8e94 | primary, secondary, tertiary copy; tertiary is the floor for readable text |
+| `--line` / `--line-strong` / `--line-focus` | 7% / 12% / 22% white | hairlines, control borders, hover borders |
 
-### Tertiary
-- **Danger Coral** (#f2727f): destructive actions, error text, and the "rejected" status. Soft tint `rgb(242 114 127 / 0.12)` for destructive hover.
-- **Success Green** (#4cc38a): confirmation and the "offer" status.
+### Accent themes
+
+The accent is a theme, chosen under Appearance in the web app's Settings or the extension's, and kept per browser. It is never synced or exported. `data-accent` on `<html>` (or on the shadow host of the in-page UI) selects it, and [src/ui/accents.css](src/ui/accents.css), imported by `tokens.css`, holds the values. **Teal is the default.** The public pages have no picker and always show teal.
+
+| Theme | `--accent` | `--accent-text` | Text, lowest | Focus ring, lowest | On fill / hover / pressed |
+| --- | --- | --- | --- | --- | --- |
+| **Teal** (default) | #56ceb7 | #78e1ca | 7.15 | 7.72 | 10.05 / 12.39 / 8.24 |
+| Yellow | #fee346 | #fee346 | 7.96 | 11.54 | 15.01 / 16.54 / 12.58 |
+| Indigo | #8c9cf8 | #a2b2ff | 5.78 | 5.83 | 7.58 / 9.55 / 6.08 |
+| Orchid | #d689e3 | #e6a0f1 | 5.89 | 6.05 | 7.88 / 9.80 / 6.28 |
+| Rose | #f77aa9 | #ff97bc | 5.83 | 5.89 | 7.66 / 9.59 / 6.10 |
+
+- `--accent`: selection borders, checkboxes, switches, field focus, drag-over states, the wordmark tile. `--accent-soft` (14%) backs focus glows and drop targets.
+- `--accent-text`: links and the toast action.
+- `--accent-fill`, `-hover`, `-active`: filled primary buttons, always with `--on-accent` (the dark ground), never white.
+- `--shadow-accent`: the soft halo under a resting primary button.
+- `--focus-ring`: the accent. A filled button shares its hue, so a 2px `--on-accent` gap separates ring and fill.
+- `--selection` (30%): selected text, which stays `--text`.
+
+There is no orange, red or green theme: each would sit on "needs you", rejected or offer. To add a theme, add its block to `accents.css` and its name to [src/lib/accent.ts](src/lib/accent.ts). Never write a theme's value anywhere else. The one exception is the social share image, which cannot read CSS; a test holds it to the default.
+
+The landing page's raster art (`web/public/site/`) has teal light baked in. It does not follow the tokens, so changing the default theme means recolouring those files too.
+
+### Contrast
+
+These are requirements, and [tests/accent.test.ts](tests/accent.test.ts) computes the accent ones from the CSS and fails a theme that misses:
+
+- Accent text is at least 4.5:1 on every ground and on its own tint.
+- `--on-accent` is at least 4.5:1 on each fill state; `--text` is at least 4.5:1 on a selection.
+- The focus ring is at least 3:1 against every ground, and against the gap that parts it from a filled button.
+- An accent's hue stays at least 15° (OKLCH) from every status, attention and danger colour, so selection never reads as a status.
+
+All other readable text also meets WCAG AA (4.5:1 small, 3:1 large). Check a new text and ground pair before using it; no test covers the fixed colours' pairs.
+
+### Attention, danger and success
+- **Attention orange** (#f49d3a, soft 14%): reserved for "needs you": the Today count badge, loud stat values, overdue follow-ups and quiet waits, a reply word matching flagged.
+- **Danger coral** (#f0625b, soft 12%): destructive actions, error text, the "rejected" status.
+- **Success green** (#60b46f): confirmation and the "offer" status. Its hue (148°) is kept clear of the teal accent (178°).
 
 ### Status
-Dot colours: saved #8b8f9a, filled #a48bfa, applied #5c9dfa, interviewing #4cc0d9, offer #4cc38a, rejected #f2727f, withdrawn #5d616b. A status always renders as an 8px dot (with an 18% halo in the web app) next to its label.
+Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewing #4cc0d9, offer #60b46f, rejected #f0625b, withdrawn #5d5c63.
 
-### Neutral
-- **Sidebar Black** (#08090a): sidebar, extension popup header and footer.
-- **Canvas Graphite** (#0d0e10): page ground.
-- **Raised Graphite** (#15161a): cards, panels, lists, stat strip, default buttons.
-- **Hover Graphite** (#1b1c21): hover on rows, nav items, buttons.
-- **Active Graphite** (#22232a): selected nav item, pressed state, toast.
-- **Input Well** (#0a0b0d): form fields, darker than the canvas so they read as inset.
-- **Text** (#ececef), **Text Muted** (#a0a3ad), **Text Faint** (#7d818c): primary, secondary, tertiary copy. Faint is the floor for any readable text.
-- **Lines:** `--line` 7% white (hairlines), `--line-strong` 13% (control borders), `--line-focus` 24% (hover border).
+A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough.
 
-### Named Rules
-**The One Blue Rule.** Blue means "you can act on this" or "this is selected". Never use it for decoration, status, or emphasis.
+### Named rules
+**The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The wordmark tile is its one brand use.
 
-**The Amber Is Attention Rule.** Amber means the owner has to do something. If it is not an unread reply, a quiet application, or a count of them, it is not amber.
+**The Orange Is Attention Rule.** If the owner does not have to do something, it is not orange.
 
-**The Dot And Label Rule.** Status is a coloured dot beside a text label. Never a solid filled badge, never colour alone.
+**The Dot And Label Rule.** Status is never colour alone: every status carries its name, with its dot.
 
 ## Typography
 
-**UI Font:** Geist Variable (with ui-sans-serif, system-ui, sans-serif), stylistic sets `ss01` and `cv11` on.
-**Mono Font:** Geist Mono Variable (with ui-monospace, SF Mono, monospace), numerals only.
+**UI font:** Geist Variable (with ui-sans-serif, system-ui, sans-serif), stylistic sets `ss01` and `cv11` on.
+**Mono font:** Geist Mono Variable. The web app does not use it. The extension's dashboard, popup and panel still use it for counts, stats and key hints.
 
-**Character:** One neutral, precise family does all the work; weight and colour step (text, muted, faint) carry hierarchy rather than size jumps. Mono appears only where digits must align.
+One neutral family does the work; weight and the three text colours carry hierarchy more than size does.
 
 ### Hierarchy
-- **Headline** (600, 24px, 1.25, -0.02em): the Today sentence and job-page title. One per screen. Sign-in and base `h1` use 22px.
-- **Title** (600, 15px, 1.25, -0.011em): section and setting headings, wordmark, reply subject.
-- **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch (reply excerpts 76ch).
-- **Label** (500, 13px): buttons, nav items, status labels, group headings (600, muted).
+- **Page title** (600, 24px, -0.02em): Today, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
+- **Stat** (500, 30px, tabular): the four values of the Today stat strip. The label sits above the value.
+- **Headline** (500, 17px): the Today sentence.
+- **Title** (600, 15px): section, group and setting headings, the wordmark, a reply's subject.
+- **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
+- **Label** (500, 13px): buttons, status chips, fields' values in chips.
 - **Caption** (400, 12.5px): field labels (500, muted), hints, timestamps, sender lines.
-- **Stat** (Geist Mono 500, 22px, -0.02em, tabular): the four-cell stat strip values.
-- **Count** (Geist Mono 500, 12px, tabular): sidebar and column counts; the amber badge uses 600 at 11.5px.
+- **Count** (500, 12px, tabular): column counts and the sidebar badge.
 
-### Named Rules
-**The Mono Is For Numbers Rule.** Geist Mono is used only for counts and stats. Names, dates in prose, and labels stay in Geist; use `font-variant-numeric: tabular-nums` for dates and day tallies.
+### Named rules
+**The Tabular Rule.** Digits that line up or change in place use `font-variant-numeric: tabular-nums`.
 
-**The Weight Ladder Rule.** Only 400, 500, and 600 are used. 600 for headings and emphasis, 500 for controls and labels, 400 for reading text.
+**The Weight Ladder Rule.** 400, 500 and 600 only, in the app. The public pages' display type is heavier and set larger in `site.css`.
 
 ## Layout
 
-An app shell: a fixed 232px sidebar (sticky, full height) beside a fluid canvas. The canvas begins with a sticky 52px topbar (breadcrumb or page name left, actions right, translucent canvas colour with a 10px blur and a hairline below). Content sits below in a centred column: 1040px max (wide pages use the full canvas, forms 720px), padded 32px top and 24px sides, with 36px between sections and 12px inside a section. The extension dashboard uses the same shell with a 1280px main column.
+An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the extension dashboard) beside a fluid canvas.
 
-Spacing is a 4px-based rhythm (4, 8, 12, 16, 24, 36) used consistently; lists use 52px minimum row height, controls 32-34px. The Today page leads with one headline sentence and a four-cell stat strip, then the replies queue, then waiting and in-conversation lists in a two-up grid that collapses under 380px columns. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
+Index pages (Today, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. The extension dashboard's main column is 1280px max.
 
-Responsive: at 1100px the board becomes two columns and the job page stacks. At 760px and below the sidebar becomes a sticky brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, 92% black with blur, safe-area aware), the board collapses to a single stage shown via a segmented tab control, stats become a 2x2 grid, and forms go single column. On coarse pointers, controls grow to 44px minimum (40px for in-card selects and chips). The extension popup is a fixed 340px column.
+Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
-## Elevation & Depth
+Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
 
-Flat and tonal. Depth is conveyed by stepping the ground (sidebar black, canvas, raised, hover, active) and by hairline borders, not shadows. Raised surfaces differ from the canvas by about 8 points of luminance plus a 7% white border.
+**Responsive.** At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control, stats become a 2×2 grid and forms one column. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
 
-### Shadow Vocabulary
-- **Pop** (`box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35)`): floating things only: toast and the dashboard drawer.
-- **Card lift** (`box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.6)`): board card hover, alongside a stronger border.
-- **Primary inset** (`inset 0 1px 0 rgb(255 255 255 / 0.14)`): a top highlight on the primary button.
-- **Focus glow** (`0 0 0 3px rgb(92 124 250 / 0.14)`): field focus, with a blue border.
+## Elevation and depth
 
-### Named Rules
-**The Flat At Rest Rule.** Surfaces carry no shadow at rest. A shadow appears only when something floats (toast, drawer) or is being lifted (card hover).
+Tonal. Depth comes from stepping the ground and from hairline borders, not from shadows on resting surfaces.
 
-## Shapes
+- **Pop** (`--shadow-pop`): floating things only: toast, selection bar, dashboard drawer.
+- **Card lift** (`0 4px 14px -6px rgb(0 0 0 / 0.6)`): board card hover, with a stronger border.
+- **Accent halo** (`--shadow-accent`): the primary button at rest. It is removed while pressed and replaced by the dark gap while focused.
+- **Focus glow** (`0 0 0 3px var(--accent-soft)`): field focus, with an accent border.
 
-Small, even radii, no pills except for deliberate chips. Controls and nav items use 6px; cards and menus 8px; panels, lists, the stat strip, and board columns 12px; stage chips and badges are fully round (99px); status dots are circles. Borders are always 1px hairlines in the line tokens, with the dashed `--line-strong` border reserved for empty states. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`, with the wordmark in a 24px grid at 2.2 stroke.
+## Shape and icons
+
+- 5px (`--radius-xs`): status chips, count chips, the badge.
+- 8px (`--radius-s`): buttons, fields, nav items, filter chips, menus, toast.
+- 10px (`--radius`): board cards, blocks inside a panel or reply card, the selection bar.
+- 14px (`--radius-l`): panels, lists, reply cards, the stat strip, board columns.
+- 99px: switches, progress bars and small extension tags only.
+
+Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`; the wordmark is drawn on a 24px grid at 2.2.
 
 ## Components
 
 ### Buttons
-- **Shape:** 6px radius, 32px high, 13px label at weight 500, 12px side padding, 7px icon gap (36px in the popup's primary action; 38px on sign-in).
-- **Default:** raised graphite with a strong hairline; hover steps to hover graphite and a focus-strength border; active to active graphite.
-- **Primary:** Signal Blue Fill, white text (`--on-accent`), top inset highlight; hover Fill Lifted, pressed Fill Pressed, each at 4.5:1 or better against the text. One primary per view.
-- **Quiet / Danger:** quiet is transparent with muted text, 8px padding; danger text is Danger Coral and tints its background on hover. Disabled is 45% opacity.
-- **Motion:** 120ms background and border transitions.
+- 36px high in the web app and 32px in the extension, 8px radius, 13px label at weight 500.
+- **Default:** control graphite with a strong hairline; hover steps to hover graphite with a focus-strength border; pressed to active graphite.
+- **Primary:** accent fill, `--on-accent` text, accent halo. One primary per view.
+- **Quiet:** transparent, muted text. **Danger:** danger text, tinted on hover.
+- **Disabled:** 45% opacity. A disabled primary turns into a muted default button, so it cannot be read as live.
 
-### Inputs / Fields
-- **Style:** Input Well fill, strong hairline, 6px radius, 34px high, 10px padding; labels sit above at 12.5px weight 500 muted, 6px gap. Selects use a custom 16px chevron in faint text. Placeholder is faint.
-- **Focus:** border turns Signal Blue with a 3px soft-blue glow; hover lifts the border to focus-strength. Keyboard focus elsewhere is a 2px Signal Blue outline with 2px offset.
-- **Error:** text in Danger Coral at 13px.
+### Fields
+Input ground, strong hairline, 8px radius, 36px high (34px in the extension). Labels sit above at 12.5px, weight 500, muted. Focus turns the border accent with the soft glow. Errors are danger text at 13px, next to the field or action that failed. Keyboard focus everywhere else is a 2px `--focus-ring` outline with 2px offset, inset where the row is clipped.
+
+### Accent picker
+A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
 ### Navigation
-- **Sidebar:** 32px items, 8px padding, 10px icon gap, muted text; hover on hover graphite; current page on active graphite with full-strength text. Counts sit right in mono; the Today count is the amber badge. The add-job button sits at the top, a settings link anchors the bottom.
-- **Topbar:** breadcrumb in muted links with a current item at weight 600; search field 32px high, up to 320px.
-- **Phone:** tabs along the bottom, icon over a 11.5px label, badge pinned to the icon.
+The web sidebar groups its links under quiet labels (Daily, Review, Workspace). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Today count is the orange badge. On phones the current tab's icon takes the accent.
 
-### Cards, Lists, and Panels
-- **Board card:** raised graphite, 8px radius, hairline border, grab cursor; the link area carries company (500) and role (muted), footer carries an inline status select. Drag-over columns tint soft blue with a blue border.
-- **List:** one raised container, 12px radius, rows divided by hairlines, 52px minimum row, hover graphite.
-- **Panel / Setting:** raised, 12px radius, 18-20px padding; settings add a faintly lighter footer bar for actions.
+### Cards, lists and panels
+- **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
+- **Board card:** raised, 10px, company over role, a foot with the status select and the date. Hover lifts it.
+- **List:** one raised container, 14px, rows divided by hairlines.
+- **Panel and setting:** raised, 14px, 20px padding; settings add a faintly lighter footer for actions.
+- **Reply card:** source and time, subject, two-line excerpt, then a hairline-divided row with the decision. This is the primary action surface on Today.
+- **Wait track:** a 4px bar from clear to applied blue, with a tick at the follow-up threshold; quiet entries turn the bar and day count orange.
 
-### Pick Box and Selection Bar
-A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, Signal Blue when checked or partly checked. On board cards it appears on hover, focus, once anything is picked, and always where there is no hover; on reply and found cards it is always there. A picked card gets a Signal Blue border and a 9% blue wash: blue means selected. While anything is picked, a floating bar (active graphite, strong hairline, Pop shadow, bottom-centred in the canvas) shows the count, an optional note about rows an action will leave alone, the actions, and Select all and Clear. The primary action carries its count ("Accept 5"). Shortcuts: Escape clears, Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
+### Pick box and selection bar
+A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, accent when checked or partly checked. On board cards it appears on hover, on focus, once anything is picked, and always where there is no hover; on reply and found cards it is always there. A picked card gets an accent border. While anything is picked, a floating bar at the bottom of the canvas shows the count, an optional note about rows an action will leave alone, the actions, Select all and Clear. The primary action carries its count ("Accept 5"). Escape clears; Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
 
 ### Fold
-A section heading is a button with a chevron that turns 90 degrees when open and `aria-expanded`; whether it is open is remembered per browser. Board columns fold to a 48px strip on wide screens only.
-
-### Status
-Dot (8px) and label (13px, 500, muted), coloured via a `--s` custom property per status. The inline status select shows the dot absolutely positioned inside the control and goes borderless until hover.
-
-### Stat Strip
-A single bordered raised container of four cells separated by hairlines. Value in mono 22px above a 12.5px faint label; a cell flips its value to amber when it signals something needing action.
-
-### Reply Card
-Raised 12px card: meta row (source, time), subject at 600, quoted excerpt clamped to two lines with a quiet toggle for the whole saved excerpt and a quiet Open in Gmail link, then a hairline-separated decision row with a field and accept actions inline. This is the primary action surface on Today.
-
-### Wait Track
-A 4px bar from translucent to full status-blue; a hairline tick marks the follow-up threshold. Quiet entries switch the bar and day count to amber.
+A section heading is a button with a chevron that turns 90° when open and `aria-expanded`; whether it is open is remembered per browser. Board columns fold to a narrow strip on wide screens only.
 
 ### Toast
-Active graphite, strong hairline, 8px radius, Pop shadow, bottom-centred in the canvas; the action is accent text. Rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), disabled under reduced motion.
+Active graphite, strong hairline, 8px radius, Pop shadow, bottom-centred in the canvas; its action is accent text.
 
 ### Timeline
-A vertical hairline joining 9px status-coloured dots; email entries use an empty (ring) dot. Dates are faint and tabular.
+A vertical hairline joining 9px status-coloured dots; email entries use a ring. Dates are faint and tabular.
 
-## Do's and Don'ts
+## Motion
 
-### Do:
-- **Do** step ground colour (sidebar, canvas, raised, hover, active) and use hairline borders to create depth.
-- **Do** keep amber for items that need the owner; keep blue for actions and selection.
-- **Do** show status as a coloured dot plus a text label, and keep mono for counts and stats.
-- **Do** keep controls at 32px (34px inputs), radii at 6/8/12px, and transitions at 120ms.
-- **Do** honour `prefers-reduced-motion` and the 44px coarse-pointer target size.
-- **Do** put new shared colour, radius, and font values in `src/ui/tokens.css` so the extension and the web app stay identical.
+- 120ms background, border and shadow transitions on controls; 160ms on the fold chevron and card lift; 240ms on a wait track's width.
+- Entrances only answer an action: the toast rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), as do the in-page panel and dialog.
+- Two things move unasked: the What's new dot pings twice when something arrived, and the landing page plays its reply-to-board loop, which has a replay button.
+- `prefers-reduced-motion` turns transitions and animations off.
 
-### Don't:
-- **Don't** add a light theme, a theme toggle, or any light-ground surface.
-- **Don't** use gradient cards, hero metrics, big decorative numbers, or coloured card backgrounds.
-- **Don't** fill status badges with solid colour or rely on colour alone.
-- **Don't** use blue or amber for decoration, or introduce a second accent.
-- **Don't** use shadows on resting surfaces, or side-stripe borders as accents.
-- **Don't** set Geist Mono on prose, names, or labels.
+## Do's and don'ts
 
-## Not Canonized
+**Do**
+- Step ground colour and use hairlines to make depth.
+- Put shared colour, radius and font values in `src/ui/tokens.css`, accent values in `src/ui/accents.css`.
+- Keep a visible focus ring on every control and 44px targets on coarse pointers.
+- Name things the way the owner would, in sentence case, and keep an action's name the same from button to toast.
 
-Observed defects, recorded so they are not inherited as house style: the dashboard's sidebar uses `.rail` while the web app uses `.sidebar` for the same pattern (two parallel class vocabularies), and the web `.btn.danger` is ghost-style while the extension's base `.btn.danger` only recolours text.
+**Don't**
+- Add a light theme or a light surface in the app. (The landing page's picture of someone else's application form is light because the thing it shows is.)
+- Use gradient cards, hero metrics or coloured card backgrounds in the app. The landing page may use its backdrop and one faint accent wash.
+- Fill a status chip with solid colour, or show status by colour alone.
+- Use the accent or orange for decoration, or show two accents at once.
+- Put shadows on resting surfaces (the primary button's halo is the one exception), or use side-stripe borders as accents.
+
+## Not canonized
+
+Known gaps, recorded so they are not copied as house style:
+
+- The in-page field panel (`src/content/panel-css.ts`), the upload dialog and the toast in `filler.ts` follow the accent theme but still use the previous grounds, amber and status colours.
+- Outlines drawn on third-party pages (`reveal-field.ts`, `fill.ts`) have fixed colours.
+- The extension dashboard and popup still set counts and stats in Geist Mono, and use `.rail` where the web app uses `.sidebar`.
+- The web `.btn.danger` is ghost-style while the extension's only recolours its text.

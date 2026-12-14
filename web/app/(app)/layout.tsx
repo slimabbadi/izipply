@@ -11,5 +11,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#0d0c0f', colorScheme: 'dark' };
 
 export default function AppRootLayout({ children }: { children: React.ReactNode }) {
-  return <RootDocument lang="en">{children}</RootDocument>;
+  return <RootDocument lang="en" ownerAccent>{children}</RootDocument>;
 }
