@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, max } from 'drizzle-orm';
 import type { Db } from './db';
 import { deviceTokens } from './db/schema';
 
@@ -26,6 +26,16 @@ export async function createDeviceToken(db: Db, name: string, scope: TokenScope 
 export function listDeviceTokens(db: Db) {
   const { id, name, scope, createdAt, lastUsedAt } = deviceTokens;
   return db.select({ id, name, scope, createdAt, lastUsedAt }).from(deviceTokens).orderBy(desc(createdAt));
+}
+
+/**
+ * When a browser extension last synced: the newest use of any `sync` token, or null when none has been used. One
+ * aggregate over the few tokens there are. A token is marked used only when the server accepts it, so a refused or
+ * revoked one never counts, and `mcp` tokens are another scope.
+ */
+export async function lastBrowserSync(db: Db): Promise<Date | null> {
+  const [row] = await db.select({ at: max(deviceTokens.lastUsedAt) }).from(deviceTokens).where(eq(deviceTokens.scope, 'sync'));
+  return row?.at ?? null;
 }
 
 export async function revokeDeviceToken(db: Db, id: string) {

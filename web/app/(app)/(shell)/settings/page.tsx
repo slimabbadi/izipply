@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { ConnectBrowser } from '@/components/connect-browser';
 import { CreateDeviceToken } from '@/components/create-device-token';
+import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { ImportBackup } from '@/components/import-backup';
 import { SortingSettings } from '@/components/sorting-settings';
@@ -11,6 +12,7 @@ import { requireOwner } from '@/lib/auth';
 import { agoInline, clockTime, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { listDeviceTokens } from '@/lib/device-tokens';
+import { browserSync } from '@/lib/extension-connection';
 import { getAccount } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
@@ -28,12 +30,13 @@ const RETURNED: Record<string, string> = {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   await requireOwner();
-  const [account, waiting, sorting, devices, templates, { gmail }] = await Promise.all([
+  const [account, waiting, sorting, devices, templates, lastSync, { gmail }] = await Promise.all([
     getAccount(db),
     waitingCount(db),
     sortingSettings(db),
     listDeviceTokens(db),
     readFollowUpTemplates(db),
+    browserSync(),
     searchParams,
   ]);
   const health = await getSystemHealth(db);
@@ -45,6 +48,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     <>
       <div className="topbar page-head narrow">
         <h1 className="crumb">Settings</h1>
+        <ExtensionConnection lastSync={lastSync} now={new Date()} variant="head" />
       </div>
       <div className="content narrow">
         <section className="setting" aria-labelledby="appearance-h">
