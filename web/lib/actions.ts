@@ -9,6 +9,10 @@ import { STATUSES } from '@shared/types';
 import type { PostingDetails } from '@shared/types';
 import { getAuth, requireOwner } from './auth';
 import { addActivity, completeActivity, deleteActivity, reopenActivity, updateActivity, readActivity } from './activities';
+import {
+  addCalendarEntry, calendarEntriesFile, deleteCalendarEntry, importCalendarEntriesParsed, readCalendarEntry,
+  updateCalendarEntry,
+} from './calendar';
 import { dayMoment } from './dates';
 import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
@@ -138,9 +142,11 @@ export async function setEventDateAction(jobId: string, eventId: string, expecte
 
 export async function addActivityAction(jobId: string, _: FormResult | null, form: FormData): Promise<FormResult> {
   await requireOwner();
+  const job = id.safeParse(jobId);
+  if (!job.success) return { message: 'Choose a job.' };
   const input = readActivity(form);
   if ('message' in input) return { message: input.message };
-  const added = await addActivity(db, id.parse(jobId), input.data);
+  const added = await addActivity(db, job.data, input.data);
   if (!added) return { message: 'This job is no longer on your list, so nothing was scheduled.' };
   refresh();
   return { message: 'Scheduled.' };
@@ -150,28 +156,69 @@ export async function saveActivityAction(activityId: string, _: FormResult | nul
   await requireOwner();
   const input = readActivity(form);
   if ('message' in input) return { message: input.message };
-  const saved = await updateActivity(db, id.parse(activityId), input.data);
+  const item = id.safeParse(activityId);
+  if (!item.success) return { message: 'This scheduled item is no longer on your list.' };
+  const saved = await updateActivity(db, item.data, input.data);
   if (!saved) return { message: 'This scheduled item is no longer on your list.' };
   refresh();
   return { message: 'Rescheduled.' };
 }
 
-export async function completeActivityAction(activityId: string): Promise<void> {
+export async function completeActivityAction(activityId: string): Promise<boolean> {
   await requireOwner();
-  await completeActivity(db, id.parse(activityId));
+  const item = id.safeParse(activityId);
+  if (!item.success) return false;
+  const done = await completeActivity(db, item.data);
   refresh();
+  return done;
 }
 
-export async function reopenActivityAction(activityId: string): Promise<void> {
+export async function reopenActivityAction(activityId: string): Promise<boolean> {
   await requireOwner();
-  await reopenActivity(db, id.parse(activityId));
+  const item = id.safeParse(activityId);
+  if (!item.success) return false;
+  const reopened = await reopenActivity(db, item.data);
   refresh();
+  return reopened;
 }
 
-export async function deleteActivityAction(activityId: string): Promise<void> {
+export async function deleteActivityAction(activityId: string): Promise<boolean> {
   await requireOwner();
-  await deleteActivity(db, id.parse(activityId));
+  const item = id.safeParse(activityId);
+  if (!item.success) return false;
+  const deleted = await deleteActivity(db, item.data);
   refresh();
+  return deleted;
+}
+
+export async function addCalendarEntryAction(_: FormResult | null, form: FormData): Promise<FormResult> {
+  await requireOwner();
+  const input = readCalendarEntry(form);
+  if ('message' in input) return { message: input.message };
+  await addCalendarEntry(db, input.data);
+  refresh();
+  return { message: 'Added.' };
+}
+
+export async function saveCalendarEntryAction(entryId: string, _: FormResult | null, form: FormData): Promise<FormResult> {
+  await requireOwner();
+  const input = readCalendarEntry(form);
+  if ('message' in input) return { message: input.message };
+  const entry = z.uuid().safeParse(entryId);
+  if (!entry.success) return { message: 'This entry is no longer on your calendar.' };
+  const saved = await updateCalendarEntry(db, entry.data, input.data);
+  if (!saved) return { message: 'This entry is no longer on your calendar.' };
+  refresh();
+  return { message: 'Saved.' };
+}
+
+export async function deleteCalendarEntryAction(entryId: string): Promise<boolean> {
+  await requireOwner();
+  const entry = z.uuid().safeParse(entryId);
+  if (!entry.success) return false;
+  const deleted = await deleteCalendarEntry(db, entry.data);
+  refresh();
+  return deleted;
 }
 
 /** Saves the posting text and contacts for one job, exactly as the panel sends them. */
@@ -265,11 +312,17 @@ export async function saveAccentAction(value: unknown): Promise<boolean> {
   return true;
 }
 
-export async function importAction(jobs: unknown, templates?: unknown): Promise<string> {
+export async function importAction(jobs: unknown, templates?: unknown, calendarEntries?: unknown): Promise<string> {
   await requireOwner();
   const parsed = store.backupJobs.safeParse(jobs);
   if (!parsed.success) return 'The job list in this backup is damaged, so nothing was imported.';
-  const { added, skipped, filled } = await store.importJobs(db, parsed.data);
+  const entries = calendarEntriesFile.safeParse(calendarEntries ?? []);
+  if (!entries.success) return 'The calendar entries in this backup are damaged, so nothing was imported.';
+  // One transaction under the writeJobs lock: a failed calendar insert rolls the imported jobs back too.
+  const { jobResult: { added, skipped, filled }, calendarResult } = await store.writeJobs(db, async (tx) => ({
+    jobResult: await store.importJobsIn(tx, parsed.data),
+    calendarResult: await importCalendarEntriesParsed(tx, entries.data),
+  }));
   // Imported before the pages are refreshed, so Settings shows what the file brought.
   const templatesResult = templates === undefined ? undefined : await importFollowUpTemplates(db, templates);
   await rematchCached(db, undefined, await currentJudge(db));
@@ -277,6 +330,9 @@ export async function importAction(jobs: unknown, templates?: unknown): Promise<
   let message = `Added ${added} ${added === 1 ? 'job' : 'jobs'}.`;
   if (skipped) message += ` ${skipped} ${skipped === 1 ? 'was' : 'were'} already here.`;
   if (filled) message += ` Posting details, schedule and preparation were added where they were missing, for ${filled} of ${skipped === 1 ? 'it' : 'them'}.`;
+  if (calendarResult.added) {
+    message += ` Added ${calendarResult.added} calendar ${calendarResult.added === 1 ? 'entry' : 'entries'}.`;
+  }
   if (templatesResult === 'imported') message += ' Follow-up templates were imported.';
   if (templatesResult === 'invalid') message += ' The follow-up templates in the file are damaged, so the ones here were kept.';
   return message;

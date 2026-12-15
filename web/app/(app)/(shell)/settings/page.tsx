@@ -91,8 +91,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <h2 id="export-h">Export your jobs</h2>
             <p>
               Download every job on your board with its notes. The JSON file also keeps each job’s status history,
-              posting text, contacts and schedule, and you can import it here again, for example on a new server.
-              The spreadsheet has one row per job.
+              posting text, contacts and schedule, plus your calendar entries, and you can import it here again, for
+              example on a new server. The spreadsheet has one row per job.
             </p>
             <p className="hint">
               Emails, Gmail details, device tokens, settings and deleted jobs aren’t included. Your profile and resume
@@ -109,7 +109,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <h2 id="import-h">Import jobs</h2>
             <p>
               In the extension, open Settings, then Export backup. Choose that file here, or a JSON file from
-              Export your jobs. Only your job list is uploaded. Your profile and resume stay on your device.
+              Export your jobs. Only your job list, follow-up templates and calendar entries are uploaded. Your
+              profile and resume stay on your device.
             </p>
           </div>
           <div className="setting-foot">

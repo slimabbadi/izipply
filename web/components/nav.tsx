@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
 import { Icon } from '@shared-ui/icons';
 import {
-  NAV_ADD_JOB, NAV_ANALYTICS, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_JOBS, NAV_SETTINGS, NAV_TODAY,
+  NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_JOBS, NAV_SETTINGS, NAV_TODAY,
 } from '@shared/vocab';
 
 export function Nav({ waiting, children }: { waiting: number; children?: React.ReactNode }) {
@@ -16,6 +16,7 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
       links: [
         { href: '/', label: NAV_TODAY, icon: 'today', on: path === '/', count: waiting },
         { href: '/board', label: NAV_JOBS, icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
+        { href: '/calendar', label: NAV_CALENDAR, icon: 'calendar', on: path.startsWith('/calendar') },
         { href: '/jobs/new', label: NAV_ADD_JOB, icon: 'plus', on: path === '/jobs/new' },
       ],
     },

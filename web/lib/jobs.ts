@@ -616,60 +616,66 @@ async function attachExtras(
 }
 
 /** Adds jobs from a backup. Jobs already here are left alone, so importing twice is safe. */
-export async function importJobs(
+export function importJobs(
   db: Db,
+  backup: z.infer<typeof backupJobs>,
+): Promise<{ added: number; skipped: number; filled: number }> {
+  return writeJobs(db, (tx) => importJobsIn(tx, backup));
+}
+
+/** The import body, for callers that already hold the writeJobs transaction. */
+export async function importJobsIn(
+  tx: Db,
   backup: z.infer<typeof backupJobs>,
 ): Promise<{ added: number; skipped: number; filled: number }> {
   let added = 0;
   let filled = 0;
-  await writeJobs(db, async (tx) => {
-    for (const { history, appliedAt, reference, activities, prepNotes, ...job } of backup) {
-      const safeUrl = /^https?:\/\//i.test(job.url) ? job.url : '';
-      const key = safeUrl ? urlKey(safeUrl) : '';
-      const knownId = await resolveJobId(tx, job.id);
-      if (knownId !== job.id) {
-        if (await attachExtras(tx, knownId, reference, activities, job, prepNotes)) filled++;
-        continue;
-      }
-      const [existing] = await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, job.id));
-      if (existing) {
-        if (await attachExtras(tx, job.id, reference, activities, job, prepNotes)) filled++;
-        continue;
-      }
-      const twin = await findDuplicate(tx, key, job.company, job.title);
-      if (twin) {
-        await tx.insert(jobAliases).values({ id: job.id, jobId: twin.id });
-        if (await attachExtras(tx, twin.id, reference, activities, job, prepNotes)) filled++;
-        continue;
-      }
-      const inserted = await tx
-        .insert(jobs)
-        .values({ ...job, url: safeUrl, urlKey: key, appliedAt: appliedAt ?? null })
-        .onConflictDoNothing()
-        .returning({ id: jobs.id });
-      if (!inserted.length) continue;
-      added++;
-      if (history.length) {
-        await tx.insert(statusEvents).values(history.map((h) => ({ id: newId(), jobId: job.id, ...h })));
-      }
-      if (hasJobReference(reference)) {
-        await tx.insert(jobReferences).values({ jobId: job.id, ...reference, updatedAt: new Date() });
-      }
-      if (activities.length) {
-        const now = new Date();
-        await tx.insert(jobActivities).values(activities.map((a) => ({
-          jobId: job.id, kind: a.kind, day: a.day, time: a.time, notes: a.notes,
-          completedAt: a.completedAt != null ? new Date(a.completedAt) : null,
-          createdAt: now, updatedAt: now,
-        })));
-      }
-      if (prepNotes.length) {
-        await tx.insert(jobPrepNotes).values(prepNotes.map((note) => ({
-          jobId: job.id, notes: note.notes, questions: note.questions,
-          createdAt: note.createdAt, updatedAt: note.createdAt,
-        })));
-      }
+  for (const { history, appliedAt, reference, activities, prepNotes, ...job } of backup) {
+    const safeUrl = /^https?:\/\//i.test(job.url) ? job.url : '';
+    const key = safeUrl ? urlKey(safeUrl) : '';
+    const knownId = await resolveJobId(tx, job.id);
+    if (knownId !== job.id) {
+      if (await attachExtras(tx, knownId, reference, activities, job, prepNotes)) filled++;
+      continue;
     }
-  });
+    const [existing] = await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, job.id));
+    if (existing) {
+      if (await attachExtras(tx, job.id, reference, activities, job, prepNotes)) filled++;
+      continue;
+    }
+    const twin = await findDuplicate(tx, key, job.company, job.title);
+    if (twin) {
+      await tx.insert(jobAliases).values({ id: job.id, jobId: twin.id });
+      if (await attachExtras(tx, twin.id, reference, activities, job, prepNotes)) filled++;
+      continue;
+    }
+    const inserted = await tx
+      .insert(jobs)
+      .values({ ...job, url: safeUrl, urlKey: key, appliedAt: appliedAt ?? null })
+      .onConflictDoNothing()
+      .returning({ id: jobs.id });
+    if (!inserted.length) continue;
+    added++;
+    if (history.length) {
+      await tx.insert(statusEvents).values(history.map((h) => ({ id: newId(), jobId: job.id, ...h })));
+    }
+    if (hasJobReference(reference)) {
+      await tx.insert(jobReferences).values({ jobId: job.id, ...reference, updatedAt: new Date() });
+    }
+    if (activities.length) {
+      const now = new Date();
+      await tx.insert(jobActivities).values(activities.map((a) => ({
+        jobId: job.id, kind: a.kind, day: a.day, time: a.time, notes: a.notes,
+        completedAt: a.completedAt != null ? new Date(a.completedAt) : null,
+        createdAt: now, updatedAt: now,
+      })));
+    }
+    if (prepNotes.length) {
+      await tx.insert(jobPrepNotes).values(prepNotes.map((note) => ({
+        jobId: job.id, notes: note.notes, questions: note.questions,
+        createdAt: note.createdAt, updatedAt: note.createdAt,
+      })));
+    }
+  }
   return { added, skipped: backup.length - added, filled };
 }

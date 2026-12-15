@@ -7,13 +7,23 @@ import { JobAtsFit } from '@/components/job-ats-fit';
 import { JobCompany } from '@/components/job-company';
 import { JobFold } from '@/components/job-fold';
 import { JobRequirements } from '@/components/job-requirements';
+import { JobSchedule } from '@/components/job-schedule';
 import { postingFor } from '@/lib/job-reference';
 import { readStorage, writeStorage } from '@shared/safe-storage';
 import { buttons, click, mount, settle, submit, type } from './fixtures/dom';
 
 const save = vi.hoisted(() => vi.fn());
 const show = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/actions', () => ({ saveJobDetailsAction: save }));
+const scheduleAction = vi.hoisted(() => vi.fn());
+const removeActivity = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/actions', () => ({
+  saveJobDetailsAction: save,
+  addActivityAction: scheduleAction,
+  saveActivityAction: scheduleAction,
+  completeActivityAction: scheduleAction,
+  reopenActivityAction: scheduleAction,
+  deleteActivityAction: removeActivity,
+}));
 vi.mock('@/components/notice', () => ({ useNotice: () => show }));
 
 const RESUME_KEY = 'jobfill:resume-text';
@@ -38,6 +48,8 @@ beforeEach(() => {
   save.mockReset();
   save.mockImplementation((_: string, change: object) => Promise.resolve({ ok: true, value: change }));
   show.mockReset();
+  scheduleAction.mockReset();
+  removeActivity.mockReset();
   fetched.mockReset();
   vi.stubGlobal('fetch', fetched);
 });
@@ -286,6 +298,24 @@ describe('the rest of the job page', () => {
     expect(postingFor({ description: 'Web', contacts: [] }, 'Synced')).toBe('Web');
     expect(postingFor({ description: '  ', contacts: [] }, 'Synced')).toBe('Synced');
     expect(postingFor(null, 'Synced')).toBe('Synced');
+  });
+
+  it('shows the failure message when a schedule delete is refused or fails', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const item = {
+      id: 'activity-1', kind: 'follow-up' as const, day: '2026-12-14', time: null, notes: '',
+      done: false, label: 'Follow-up', when: 'Mon 14 Dec', over: false,
+    };
+    removeActivity.mockResolvedValueOnce(false);
+    const view = await open(createElement(JobSchedule, { jobId: 'job-1', closed: false, today: '2026-12-14', items: [item] }));
+    await click(button(view.container, 'Delete'));
+    await settle();
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toBe('That didn’t save. Check your connection and try again.');
+    removeActivity.mockRejectedValueOnce(new Error('offline'));
+    await click(button(view.container, 'Delete'));
+    await settle();
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toBe('That didn’t save. Check your connection and try again.');
+    expect(confirm).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the editor closed until asked, without unmounting its fields', async () => {

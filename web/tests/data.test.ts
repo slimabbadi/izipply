@@ -27,6 +27,7 @@ import { findMeaning, isNoise } from '@/lib/keywords';
 import { dayMoment, dayOf } from '@/lib/dates';
 import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, markDeleted, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
+import { calendarItems, exportCalendarEntries, importCalendarEntries, listCalendarJobs } from '@/lib/calendar';
 import { readJobReference, saveJobReference } from '@/lib/references';
 import { addPrepNote, deletePrepNote, listPrepNotes, prepNoteInput, updatePrepNote } from '@/lib/prep';
 import { parseJobReference } from '@/lib/job-reference';
@@ -331,7 +332,7 @@ describe('jobs', () => {
     expect(JSON.stringify(exported)).not.toMatch(/Gone|Private subject|private excerpt|hr@acme/);
 
     const file = JSON.parse(exportJson(exported, new Date('2026-12-12T10:00:00Z')));
-    expect(file).toMatchObject({ format: 'jobfill-jobs', version: 3, exportedAt: '2026-12-12T10:00:00.000Z' });
+    expect(file).toMatchObject({ format: 'jobfill-jobs', version: 4, exportedAt: '2026-12-12T10:00:00.000Z', calendarEntries: [] });
     // Nothing was saved on Settings, so the starter text is not written as the owner's own.
     expect(file).not.toHaveProperty('templates');
     await db.delete(schema.emails);
@@ -2481,9 +2482,9 @@ describe('scheduled activities', () => {
     // Today shows nothing of it; the row itself is left for the day the job comes back.
     expect(await dueActivities(db, now)).toEqual([]);
     expect(await listJobActivities(db, id)).toHaveLength(1);
-    // Deleting the item is still the owner's call.
-    await deleteActivity(db, added.id);
-    expect(await listJobActivities(db, id)).toEqual([]);
+    // A trashed job's item cannot be deleted either, so restoring the job brings its schedule back.
+    expect(await deleteActivity(db, added.id)).toBe(false);
+    expect(await listJobActivities(db, id)).toHaveLength(1);
   });
 
   it('an interview needs a time of day; the other kinds are date-only', () => {
@@ -2611,7 +2612,7 @@ describe('saved posting text and contacts', () => {
     expect(JSON.stringify(exported)).not.toMatch(/Private posting|Private preparation|Gone Co|deadline/);
 
     const json = JSON.parse(exportJson(exported, now));
-    expect(json).toMatchObject({ format: 'jobfill-jobs', version: 3 });
+    expect(json).toMatchObject({ format: 'jobfill-jobs', version: 4 });
     expect(json).not.toHaveProperty('templates');
     await db.delete(schema.statusEvents);
     // eslint-disable-next-line jobfill/no-job-hard-delete -- the test empties the table to prove an import restores it; no device syncs here
@@ -3537,10 +3538,11 @@ describe('export completeness', () => {
     'job_activities.kind': 'interview',
     'job_activities.time': '14:30',
     'job_references.contacts': [{ name: 'Sentinel Contact', role: 'Recruiter', email: 'sentinel@example.de' }],
+    'calendar_entries.time': '14:30',
   };
 
   const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];
-  const exported = ['jobs', 'job_activities', 'job_references', 'job_prep_notes', 'status_events'];
+  const exported = ['jobs', 'job_activities', 'job_references', 'job_prep_notes', 'status_events', 'calendar_entries'];
   const name = (table: PgTable) => getTableConfig(table).name;
   const columnsOf = (table: PgTable) => Object.entries(getTableColumns(table))
     .map(([key, column]) => ({ key, column, id: `${name(table)}.${column.name}` }));
@@ -3590,13 +3592,50 @@ describe('export completeness', () => {
       }));
 
     const now = new Date('2026-12-12T10:00:00Z');
-    const first = JSON.parse(exportJson(await exportJobs(db), now));
+    const first = JSON.parse(exportJson(await exportJobs(db), now, undefined, await exportCalendarEntries(db)));
     expect(missing(first), 'Not in the export: add each to web/lib/export.ts and the import, or to COLUMNS_NOT_EXPORTED with a reason').toEqual([]);
 
     // eslint-disable-next-line jobfill/no-job-hard-delete -- reset the isolated export fixture before restoring it
     await db.delete(schema.jobs);
+    await db.delete(schema.calendarEntries);
     await importJobs(db, backupJobs.parse(first.applications));
-    const second = JSON.parse(exportJson(await exportJobs(db), now));
+    await importCalendarEntries(db, first.calendarEntries);
+    const second = JSON.parse(exportJson(await exportJobs(db), now, undefined, await exportCalendarEntries(db)));
     expect(missing(second), 'Not restored by the import: a backup would lose these').toEqual([]);
+  });
+});
+
+describe('calendar queries', () => {
+  it('reads one visible range in five narrow bounded queries without deleted jobs or extra columns', async () => {
+    const live = await add('Acme');
+    const gone = await add('Gone Co');
+    await setStatus(db, live, 'interviewing', new Date('2026-12-03T10:00:00Z'));
+    await addActivity(db, live, { kind: 'interview', day: '2026-12-04', time: '14:30', notes: 'Panel' });
+    await db.insert(schema.emails).values({
+      id: 'calendar-mail', jobId: live, from: 'HR <hr@acme.de>', subject: 'Interview', excerpt: 'Come in',
+      receivedAt: new Date('2026-12-02T10:00:00Z'), kind: 'interview', phrase: '', state: 'accepted',
+    });
+    await addActivity(db, gone, { kind: 'follow-up', day: '2026-12-05', time: null, notes: '' });
+    await deleteJob(db, gone);
+    await db.insert(schema.calendarEntries).values({ id: '11111111-1111-4111-8111-111111111111', title: 'Career fair', day: '2026-12-06', time: null, notes: '' });
+    queries.length = 0;
+
+    const items = await calendarItems(db, { from: '2026-12-01', to: '2026-12-31' });
+    expect(items.map((item) => item.type).sort()).toEqual(['applied', 'email', 'interview', 'mine', 'status']);
+    expect(queries).toHaveLength(5);
+    for (const query of queries) expect(query).toMatch(/^select/i);
+    const selected = queries.map((query) => query.slice(0, query.indexOf(' from '))).join('\n');
+    expect(selected).not.toMatch(/"(excerpt|from|subject|posting_text|company_meta|requirements|tasks|revision|url_key|location)"/);
+    expect(queries.join('\n')).toMatch(/at time zone/);
+    expect(queries.join('\n')).not.toMatch(/Gone Co/);
+    // Every query over a job table filters to live jobs; calendar entries need no job join.
+    expect(queries.filter((query) => /"jobs"/.test(query))).toHaveLength(4);
+    expect(queries.join('\n')).toMatch(/"calendar_entries"\."day" >= \$/);
+
+    queries.length = 0;
+    const jobs = await listCalendarJobs(db);
+    expect(jobs.map((job) => job.id)).toEqual([live]);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).not.toMatch(/"(notes|location|url|posting_text|revision)"/);
   });
 });

@@ -176,6 +176,13 @@
       "when": 1797288718379,
       "tag": "0024_accent_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797331629616,
+      "tag": "0025_calendar_entries",
+      "breakpoints": true
     }
   ]
 }

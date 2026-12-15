@@ -316,10 +316,9 @@ option { background: var(--bg-raised); color: var(--text); }
   .ext-conn-side { display: none; }
   .ext-conn-head { justify-items: start; text-align: left; }
   .shell .nav-label { display: none; }
-  .shell .sidebar nav { position: fixed; inset: auto 0 0; z-index: 4; flex-direction: row; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg-sidebar) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
+  .shell .sidebar nav { position: fixed; inset: auto 0 0; z-index: 4; flex-direction: row; gap: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg-sidebar) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
   .shell .sidebar nav { overflow: visible; }
-  /* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the phone tab labels render as shipped */
-  .shell .sidebar nav a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; height: 52px; padding-inline: 2px; overflow-wrap: normal; font-size: 11.5px; position: relative; }
+  .shell .sidebar nav a { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; height: 52px; padding-inline: 0; overflow-wrap: normal; white-space: nowrap; font-size: 11px; position: relative; }
   .shell .sidebar nav a[aria-current] { background: none; color: var(--text); }
   .shell .sidebar nav a[aria-current] .icon { color: var(--accent); }
   .shell .sidebar nav a .icon { width: 20px; height: 20px; }

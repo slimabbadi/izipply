@@ -40,7 +40,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   discovered in the last 12 months of mail, added to the board when the owner confirms, and Agent suggestions:
   changes a remote MCP client asked for, each accepted or dismissed by the owner, one or several at once), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
-  job page (status, schedule, timeline of status changes and emails, editable details, company details,
+  Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
+  deadline and interview, and your own entries, in month, week or list view with type filters and add, edit and
+  delete), job page (status, schedule, timeline of status changes and emails, editable details, company details,
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
   (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
@@ -86,7 +88,11 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension.
+  not synced to the extension. Calendar entries of your own (a career fair, a networking call) are
+  web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
+  and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
+  page shows them alongside the job schedule and the derived history; nothing scheduled there changes
+  a job's status.
 - Analytics counts the applications sent inside a range the owner picks (the last 12 weeks by
   default) and how far those jobs got, from the status changes the owner confirmed, not from email.
   Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out. Quick ranges cover
@@ -140,7 +146,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
   tasks read from the posting when the job was recorded or edited on the job page, and the status history
   (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing. Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled into a job page never
-  sync, and the posting text saved on the web, contacts, the schedule, preparation notes, email and agent
+  sync, and the posting text saved on the web, contacts, the schedule, own calendar entries, preparation notes, email and agent
   suggestions stay web-only. A change reaches the extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.

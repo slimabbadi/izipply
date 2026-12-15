@@ -8,6 +8,7 @@ export { STATUS_LABEL } from './types';
 /** Navigation and page names. The extension has Profile, Saved answers and Tools; the web app has the rest. */
 export const NAV_TODAY = 'Today';
 export const NAV_JOBS = 'Jobs';
+export const NAV_CALENDAR = 'Calendar';
 export const NAV_ADD_JOB = 'Add job';
 export const NAV_ANALYTICS = 'Analytics';
 export const NAV_SETTINGS = 'Settings';
