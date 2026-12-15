@@ -310,7 +310,7 @@ Settings → Connect a browser shows the server address and the code in two inse
 Two or three buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List), not what is shown.
 
 ### Navigation
-Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. Counts sit in the orange badge, as the web app's Today count does. On phones the current tab's icon takes the accent.
+Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Today count, and only a count that needs action, is the orange badge; inventory counts such as the extension's Jobs and Saved answers sit in the neutral count chip. On phones the current tab's icon takes the accent.
 
 ### Cards, lists and panels
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
@@ -349,7 +349,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Status chip | `.status` | [src/ui/status-chip.css](src/ui/status-chip.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
 | Status select | `.status-select` | [src/ui/status-select.css](src/ui/status-select.css) | Changing a status in place, on a card or row. |
 | Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
-| Count and badge | `.count` `.badge` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars. |
+| Count and badge | `.count` `.badge` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
 | Page header | `.page-head` `.topbar` `.crumb` `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Navigation | `.sidebar` `.nav-group` `.nav-label` `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, and the phone stage tabs. |
 | Panel | `.panel` `.panel-title` `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |

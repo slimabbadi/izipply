@@ -465,14 +465,16 @@ describe('dashboard sidebar', () => {
       href: link.getAttribute('href'),
       shortcut: link.getAttribute('aria-keyshortcuts'),
       badge: link.querySelector('.badge')?.textContent ?? null,
+      count: link.querySelector('.count')?.textContent ?? null,
     }));
     expect(links).toEqual([
-      { href: '#applications', shortcut: 'Alt+Shift+1', badge: '2' },
-      { href: '#profile', shortcut: 'Alt+Shift+2', badge: null },
-      { href: '#answers', shortcut: 'Alt+Shift+3', badge: '3' },
-      { href: '#tools', shortcut: 'Alt+Shift+4', badge: null },
-      { href: '#settings', shortcut: 'Alt+Shift+5', badge: null },
+      { href: '#applications', shortcut: 'Alt+Shift+1', badge: null, count: '2' },
+      { href: '#profile', shortcut: 'Alt+Shift+2', badge: null, count: null },
+      { href: '#answers', shortcut: 'Alt+Shift+3', badge: null, count: '3' },
+      { href: '#tools', shortcut: 'Alt+Shift+4', badge: null, count: null },
+      { href: '#settings', shortcut: 'Alt+Shift+5', badge: null, count: null },
     ]);
+    expect(container.querySelectorAll('.sidebar .badge')).toHaveLength(0);
   });
 });
 
@@ -494,6 +496,7 @@ describe('extension numerals and readiness labels', () => {
       ['src/entrypoints/dashboard/dashboard.css', '.fit-score strong'],
       ['src/entrypoints/popup/popup.css', '.popup-meter-count'],
       ['src/entrypoints/popup/popup.css', '.popup-score'],
+      ['src/ui/sidebar.css', '.sidebar .count'],
       ['src/ui/sidebar.css', '.badge'],
     ];
     for (const [file, selector] of checked) {
@@ -508,6 +511,8 @@ describe('extension numerals and readiness labels', () => {
     const label = rulesOf(read('src/entrypoints/popup/popup.css')).find((rule) => rule.selector === '.popup-ready-label');
     expect(label).toBeDefined();
     expect(label!.body).toContain('white-space: nowrap');
+    expect(label!.body).toContain('overflow: hidden');
+    expect(label!.body).toContain('text-overflow: ellipsis');
     const width = /width:\s*(\d+(?:\.\d+)?)px/.exec(label!.body)?.[1];
     expect(Number(width)).toBeGreaterThanOrEqual(64);
     expect(read('src/entrypoints/popup/popup.css')).not.toContain('.popup-fit .popup-ready-label');

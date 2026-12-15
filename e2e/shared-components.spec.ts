@@ -113,13 +113,17 @@ test('the extension dashboard sidebar has the web sidebar’s item height and ba
   await expect(extension.locator('.sidebar')).toBeVisible();
 
   const sidebar = (page: Page) => page.evaluate(() => {
-    document.querySelectorAll('.p-badge-probe').forEach((node) => node.remove());
+    document.querySelectorAll('.p-sidebar-probe').forEach((node) => node.remove());
     const link = document.querySelector('.sidebar nav a');
     if (!link) throw new Error('Missing sidebar link');
     const badge = document.createElement('span');
-    badge.className = 'badge p-badge-probe';
+    badge.className = 'badge p-sidebar-probe';
     badge.textContent = '3';
     link.appendChild(badge);
+    const count = document.createElement('span');
+    count.className = 'count p-sidebar-probe';
+    count.textContent = '4';
+    link.appendChild(count);
     const read = (element: Element) => {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -133,7 +137,7 @@ test('the extension dashboard sidebar has the web sidebar’s item height and ba
         shadow: style.boxShadow,
       };
     };
-    return { link: read(link), badge: read(badge) };
+    return { link: read(link), badge: read(badge), count: read(count) };
   });
 
   const webSidebar = await sidebar(web);
@@ -142,4 +146,6 @@ test('the extension dashboard sidebar has the web sidebar’s item height and ba
   expect(webSidebar.link.height).toBe('34px');
   expect(webSidebar.badge.height).toBe('20px');
   expect(webSidebar.badge.radius).toBe('5px');
+  expect(webSidebar.count.height).toBe('20px');
+  expect(webSidebar.count.radius).toBe('5px');
 });

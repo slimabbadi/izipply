@@ -127,7 +127,7 @@ export function App() {
                 >
                   <Icon name={p.icon} />
                   <span>{p.label}</span>
-                  {counts[p.id] ? <span className="badge">{counts[p.id]}</span> : null}
+                  {counts[p.id] ? <span className="count">{counts[p.id]}</span> : null}
                 </a>
               ) : null)}
             </div>

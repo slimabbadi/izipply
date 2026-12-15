@@ -7,4 +7,6 @@
 @media (hover: hover) { .sidebar nav a:hover { background: var(--bg-hover); color: var(--text); } }
 .sidebar nav a[aria-current] { background: var(--bg-active); color: var(--text); font-weight: 500; }
 .sidebar nav a:focus-visible { outline-offset: -2px; }
+/* Neutral chip for navigation inventory counts; orange .badge stays for counts that need action. */
+.sidebar .count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--radius-xs); background: var(--bg-control); color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--radius-xs); background: var(--attention-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--attention) 30%, transparent); color: var(--attention); font-size: 12px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }

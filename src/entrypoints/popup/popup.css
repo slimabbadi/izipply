@@ -249,6 +249,8 @@ body {
 .popup-ready-label {
   flex: none;
   width: 66px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
   color: var(--text-2);
