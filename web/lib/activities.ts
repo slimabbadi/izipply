@@ -8,14 +8,16 @@ import { ACTIVITY_LABEL } from './activity-kind';
 import { CLOSED_STATUSES } from './stages';
 
 /** A calendar day, 2026-12-14. Must be a real date: the round trip catches 31 Nov and 30 Feb. */
-const dayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date.')
+export const dayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date.')
   .refine((day) => {
+    // Postgres has no year 0000, though it keeps every other four-digit year.
+    if (day.startsWith('0000-')) return false;
     const at = calendarDay(day).getTime();
     return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day;
   }, 'Pick a real date.');
 
 /** Wall-clock time as entered, 24 hours: 14:30. */
-const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time, like 14:30.');
+export const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time, like 14:30.');
 
 export const activityInput = z.object({
   kind: z.enum(ACTIVITY_KINDS),
@@ -63,11 +65,14 @@ export function readActivity(form: FormData): { data: ActivityInput } | { messag
   return clash ? { message: clash } : { data: parsed.data };
 }
 
-/** Only a job the owner still tracks can be scheduled around. */
-async function liveJob(db: Db, activityId: string): Promise<boolean> {
+const activityId = z.uuid();
+
+/** Only a job the owner still tracks can be scheduled around. A malformed id names no item. */
+async function liveJob(db: Db, id: string): Promise<boolean> {
+  if (!activityId.safeParse(id).success) return false;
   const [row] = await db.select({ id: jobActivities.id }).from(jobActivities)
     .innerJoin(jobs, eq(jobs.id, jobActivities.jobId))
-    .where(and(eq(jobActivities.id, activityId), isNull(jobs.deletedAt)));
+    .where(and(eq(jobActivities.id, id), isNull(jobs.deletedAt)));
   return !!row;
 }
 
@@ -102,8 +107,11 @@ export async function reopenActivity(db: Db, id: string): Promise<boolean> {
   return !!reopened.length;
 }
 
-export async function deleteActivity(db: Db, id: string): Promise<void> {
-  await db.delete(jobActivities).where(eq(jobActivities.id, id));
+/** Deletes one scheduled item on a live job. Returns false when there was no such item. */
+export async function deleteActivity(db: Db, id: string): Promise<boolean> {
+  if (!(await liveJob(db, id))) return false;
+  const deleted = await db.delete(jobActivities).where(eq(jobActivities.id, id)).returning({ id: jobActivities.id });
+  return deleted.length > 0;
 }
 
 /** The whole schedule of one job, open items first, soonest first. */
