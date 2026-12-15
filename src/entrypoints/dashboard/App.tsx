@@ -8,7 +8,9 @@ import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
 import { isStale } from '@/lib/dates';
 import { launch } from '@/lib/tasks';
-import { NAV_ANSWERS, NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TOOLS } from '@/lib/vocab';
+import {
+  NAV_ANSWERS, NAV_GROUP_DAILY, NAV_GROUP_TOOLS, NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TOOLS,
+} from '@/lib/vocab';
 import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
@@ -21,15 +23,20 @@ const ToolsPage = lazy(() => import('./ToolsPage').then((module) => ({ default: 
 const SettingsPage = lazy(() => import('./SettingsPage').then((module) => ({ default: module.SettingsPage })));
 
 const PAGES = [
-  { id: 'applications', label: NAV_JOBS, icon: 'board' },
-  { id: 'profile', label: NAV_PROFILE, icon: 'user' },
-  { id: 'answers', label: NAV_ANSWERS, icon: 'answers' },
-  { id: 'tools', label: NAV_TOOLS, icon: 'tools' },
-  { id: 'settings', label: NAV_SETTINGS, icon: 'settings' },
+  { id: 'applications', label: NAV_JOBS, icon: 'board', group: 'daily' },
+  { id: 'profile', label: NAV_PROFILE, icon: 'user', group: 'daily' },
+  { id: 'answers', label: NAV_ANSWERS, icon: 'answers', group: 'daily' },
+  { id: 'tools', label: NAV_TOOLS, icon: 'tools', group: 'tools' },
+  { id: 'settings', label: NAV_SETTINGS, icon: 'settings', group: 'tools' },
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
-/** The install page has no place in the rail: it is shown alone, once, and every choice on it leads to the profile. */
+const GROUPS = [
+  { id: 'daily', label: NAV_GROUP_DAILY },
+  { id: 'tools', label: NAV_GROUP_TOOLS },
+] as const;
+
+/** The install page has no place in the sidebar: it is shown alone, once, and every choice on it leads to the profile. */
 const isWelcome = () => location.hash === '#welcome';
 
 function pageFromHash(): PageId {
@@ -84,7 +91,7 @@ export function App() {
       event.preventDefault();
       const target = PAGES[index]!;
       location.hash = target.id;
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.rail a[href="#${target.id}"]`)?.focus());
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.sidebar a[href="#${target.id}"]`)?.focus());
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
@@ -101,34 +108,38 @@ export function App() {
 
   return (
     <div className="shell">
-      <nav className="rail" aria-label="Sections">
+      <header className="sidebar ext-sidebar">
         <div className="wordmark">
           <Lockup />
           <span className="sr-only">izipply</span>
         </div>
-        <ul>
-          {PAGES.map((p, index) => (
-            <li key={p.id}>
-              <a
-                href={`#${p.id}`}
-                aria-current={page === p.id ? 'page' : undefined}
-                title={`Alt+Shift+${index + 1}`}
-                aria-keyshortcuts={`Alt+Shift+${index + 1}`}
-              >
-                <Icon name={p.icon} />
-                <span>{p.label}</span>
-                {counts[p.id] ? <span className="count">{counts[p.id]}</span> : null}
-              </a>
-            </li>
+        <nav aria-label="Sections">
+          {GROUPS.map((group) => (
+            <div key={group.id} className="nav-group" role="group" aria-label={group.label}>
+              <p className="nav-label" aria-hidden="true">{group.label}</p>
+              {PAGES.map((p, index) => p.group === group.id ? (
+                <a
+                  key={p.id}
+                  href={`#${p.id}`}
+                  aria-current={page === p.id ? 'page' : undefined}
+                  title={`Alt+Shift+${index + 1}`}
+                  aria-keyshortcuts={`Alt+Shift+${index + 1}`}
+                >
+                  <Icon name={p.icon} />
+                  <span>{p.label}</span>
+                  {counts[p.id] ? <span className="count">{counts[p.id]}</span> : null}
+                </a>
+              ) : null)}
+            </div>
           ))}
-        </ul>
+        </nav>
         {sync && (
-          <div className="rail-status">
+          <div className="sidebar-status">
             <SyncPill status={sync} href="#settings" />
           </div>
         )}
-        <p className="rail-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
-      </nav>
+        <p className="sidebar-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
+      </header>
       <main className="main">
         {backupDue && page !== 'settings' && (
           <div className="notice" role="status">

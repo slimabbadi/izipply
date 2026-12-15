@@ -54,7 +54,7 @@ body {
 }
 
 .popup-meter-count {
-  font: 500 12px var(--mono);
+  font: 500 12px var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -247,7 +247,11 @@ body {
 }
 
 .popup-ready-label {
-  width: 52px;
+  flex: none;
+  width: 66px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 500;
   color: var(--text-2);
 }
@@ -293,12 +297,8 @@ body {
   background: var(--bg-hover);
 }
 
-.popup-fit .popup-ready-label {
-  width: auto;
-}
-
 .popup-score {
-  font: 500 15px var(--mono);
+  font: 500 15px var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
