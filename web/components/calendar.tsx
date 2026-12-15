@@ -18,6 +18,7 @@ import {
   monthYearLabel, shiftCalendarDate, shortDayLabel, weekDays, weekdayShort,
 } from '@/lib/calendar-view';
 import type { CalendarFilter, CalendarItem, CalendarJob, CalendarView } from '@/lib/calendar-view';
+import { InterviewInvite } from '@/components/interview-invite';
 import { useMediaQuery } from '@/lib/use-media-query';
 import styles from './calendar.module.css';
 
@@ -60,16 +61,18 @@ const itemTypeLabel = (item: CalendarItem) => item.type === 'mine' ? 'My entry' 
 /** The full name read by screen readers and shown in the pill's tooltip: type, company, role, time, done. */
 function itemName(item: CalendarItem): string {
   const hasJob = !!(item.jobName || item.jobCompany || item.jobRole);
+  const kind = item.suggested ? 'Suggested' : itemTypeLabel(item);
   if (hasJob) {
     return [
-      itemTypeLabel(item),
+      kind,
+      item.suggested ? item.title : null,
       item.jobCompany || item.jobRole || item.jobName,
       item.jobCompany && item.jobRole ? item.jobRole : null,
       item.time,
       item.done ? 'Done' : null,
     ].filter(Boolean).join(' · ');
   }
-  return [itemTypeLabel(item), item.type === 'mine' ? item.title : null, item.time, item.done ? 'Done' : null]
+  return [kind, item.type === 'mine' || item.suggested ? item.title : null, item.time, item.done ? 'Done' : null]
     .filter(Boolean).join(' · ');
 }
 
@@ -628,6 +631,7 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
       className={`${styles.pill} ${toneClass(item)}`}
       data-type={item.type}
       data-done={item.done || undefined}
+      data-suggested={item.suggested || undefined}
       aria-label={name}
       title={name}
       onClick={(event) => {
@@ -637,6 +641,7 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
     >
       <span className={styles.pillIcon} aria-hidden="true"><Icon name={itemIcon(item)} size={12} /></span>
       <span className={styles.pillText}>
+        {item.suggested && <span className={styles.pillSuggested} aria-hidden="true">?</span>}
         <span className={styles.pillPrimary}>{primary}</span>
         {secondary && <span className={styles.pillSecondary}>{secondary}</span>}
       </span>
@@ -646,13 +651,14 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
 }
 
 function EventRow({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTMLElement) => void }) {
-  const label = item.done ? `Done · ${item.title}` : item.title;
+  const label = item.suggested ? `Suggested · ${item.title}` : item.done ? `Done · ${item.title}` : item.title;
   return (
     <button
       type="button"
       className={`${styles.row} ${toneClass(item)}`}
       data-type={item.type}
       data-done={item.done || undefined}
+      data-suggested={item.suggested || undefined}
       onClick={(event) => onOpen(event.currentTarget)}
     >
       <span className={styles.rowTime}>{item.time ?? 'All day'}</span>
@@ -677,6 +683,7 @@ function DetailBody({ item, onClose, onEdit }: { item: CalendarItem; onClose: ()
   const deleteRef = useRef<HTMLButtonElement>(null);
   const hadConfirm = useRef(false);
   const derived = item.source === 'derived';
+  const invitation = item.source === 'invitation' && item.invitation ? item.invitation : null;
 
   useEffect(() => {
     if (confirming) {
@@ -736,7 +743,14 @@ function DetailBody({ item, onClose, onEdit }: { item: CalendarItem; onClose: ()
         {item.jobName && <div><dt>Job</dt><dd>{item.jobName}</dd></div>}
       </dl>
       {item.type === 'email' && <p className="hint">An email about this job arrived on this day. It is not the interview itself.</p>}
+      {item.suggested && invitation && (
+        <p className={styles.suggestedNote}>
+          <span className={styles.suggestedTag}>Suggested</span>
+          From an email. Nothing changes on your calendar until you choose.
+        </p>
+      )}
       {item.notes && <p className={styles.notes}>{item.notes}</p>}
+      {invitation && <InterviewInvite invite={invitation} onDone={onClose} />}
       {error && <p role="alert" className="problem">{error}</p>}
       {confirming ? (
         <div className={styles.confirm}>
@@ -748,7 +762,7 @@ function DetailBody({ item, onClose, onEdit }: { item: CalendarItem; onClose: ()
         </div>
       ) : (
         <div className={styles.dialogFoot}>
-          {derived ? (
+          {derived || invitation ? (
             item.jobId ? <Link className="btn" href={`/jobs/${item.jobId}`} onClick={onClose}>Open job</Link> : null
           ) : (
             <>

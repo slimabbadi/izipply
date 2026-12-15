@@ -1,19 +1,23 @@
 import { z } from 'zod';
 
-interface Part {
+export interface GmailPart {
   mimeType?: string;
   filename?: string;
   headers?: { name: string; value: string }[];
-  body?: { data?: string };
-  parts?: Part[];
+  body?: { data?: string; attachmentId?: string; size?: number };
+  parts?: GmailPart[];
 }
 
-const part: z.ZodType<Part> = z.lazy(() =>
+const part: z.ZodType<GmailPart> = z.lazy(() =>
   z.object({
     mimeType: z.string().optional(),
     filename: z.string().optional(),
     headers: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
-    body: z.object({ data: z.string().optional() }).optional(),
+    body: z.object({
+      data: z.string().optional(),
+      attachmentId: z.string().optional(),
+      size: z.number().optional(),
+    }).optional(),
     parts: z.array(part).optional(),
   }),
 );
@@ -24,10 +28,11 @@ export const gmailMessage = z.object({
   internalDate: z.string().regex(/^\d+$/),
   payload: part,
 });
+export type GmailMessage = z.infer<typeof gmailMessage>;
 
-const header = (p: Part, name: string) => p.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? '';
+export const header = (p: GmailPart, name: string) => p.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? '';
 
-function decode(p: Part): string {
+export function decode(p: GmailPart): string {
   const bytes = Buffer.from(p.body?.data ?? '', 'base64url');
   const charset = /charset="?([\w-]+)/i.exec(header(p, 'content-type'))?.[1] ?? 'utf-8';
   try {
@@ -37,7 +42,7 @@ function decode(p: Part): string {
   }
 }
 
-function bodies(p: Part, type: string): string[] {
+function bodies(p: GmailPart, type: string): string[] {
   if (p.parts) return p.parts.flatMap((child) => bodies(child, type));
   return p.mimeType === type && !p.filename && p.body?.data ? [decode(p)] : [];
 }

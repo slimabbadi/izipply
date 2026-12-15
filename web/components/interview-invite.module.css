@@ -1,0 +1,30 @@
+/* An interview invitation inside a reply card, timeline entry or calendar detail.
+   Scoped to the component; buttons and colours come from the shared styles. */
+
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash);
+  min-width: 0;
+}
+
+.info { display: grid; gap: 2px; min-width: 0; }
+.line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.line strong { color: var(--text); font-weight: 500; }
+.title { color: var(--text-2); overflow-wrap: anywhere; }
+.who { color: var(--text-3); font-size: 12.5px; }
+.scheduled { margin: 0; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.notes { margin: 4px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.actions { display: flex; flex: none; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.error { flex-basis: 100%; margin: 0; }
+
+@media (max-width: 760px) {
+  .actions { flex: 1 1 100%; width: 100%; margin-left: 0; }
+  .actions :global(.btn) { flex: 1; }
+}

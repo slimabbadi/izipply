@@ -196,6 +196,17 @@
 .pill[data-done] { background: var(--wash); color: var(--text-3); }
 .pill[data-done] .pillPrimary { text-decoration: line-through; text-decoration-color: var(--text-3); }
 .pill[data-done] .pillIcon { color: var(--text-3); }
+/* An unconfirmed suggestion from mail: dashed and named, never colour alone. */
+.pill[data-suggested] { border: 1px dashed var(--line-strong); background: transparent; }
+.pillSuggested {
+  flex: none;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.pill[data-suggested] .pillSecondary { display: none; }
+.row[data-suggested] strong { color: var(--text-2); font-weight: 500; }
 .more {
   justify-self: start;
   padding: 2px 4px;
@@ -317,6 +328,15 @@
 .details dt { color: var(--text-3); font-size: 12.5px; font-weight: 500; }
 .details dd { margin: 0; overflow-wrap: anywhere; font-size: 13px; font-variant-numeric: tabular-nums; }
 .notes { color: var(--text-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.suggestedNote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; color: var(--text-2); font-size: 13px; }
+.suggestedTag {
+  padding: 1px 7px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-xs);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
 .confirm { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .dialogFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .form { display: grid; gap: 12px; }

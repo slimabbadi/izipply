@@ -26,6 +26,7 @@
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "html-to-text": "^10.0.1",
+    "ical.js": "2.2.1",
     "next": "^16.5.1",
     "pg": "^8.23.1",
     "postal-mime": "^4.2.1",

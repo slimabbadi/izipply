@@ -5,7 +5,7 @@ import { cleanTitle } from '@shared/job';
 import { norm } from '@shared/text';
 import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
-import { emails, gmailMessages, jobs } from './db/schema';
+import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/schema';
 import { shortDate } from './dates';
 import { whileConnected, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
@@ -97,6 +97,7 @@ export async function deleteUnfiledEmails(db: Db, receivedBefore?: Date): Promis
 export async function deleteMail(db: Db): Promise<void> {
   // The ids of erased emails stay, with nothing else, so reconnecting doesn't bring them back.
   await db.delete(gmailMessages).where(isNull(gmailMessages.erasedAt));
+  await db.delete(interviewInvitationDecisions);
   await deleteUnfiledEmails(db);
 }
 

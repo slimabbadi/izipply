@@ -4,9 +4,13 @@
 import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ReviewEmail } from '@/components/review-email';
+import type { InvitationView } from '@/lib/invitation-view';
 import { buttons, click, mount } from './fixtures/dom';
 
-vi.mock('@/lib/actions', () => ({ acceptEmailAction: vi.fn(), ignoreEmailAction: vi.fn() }));
+vi.mock('@/lib/actions', () => ({
+  acceptEmailAction: vi.fn(), ignoreEmailAction: vi.fn(),
+  addInvitationAction: vi.fn(), updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
+}));
 
 const email = {
   id: 'mail-1',
@@ -23,6 +27,7 @@ const email = {
   title: '',
   receivedAt: 0,
   partial: false,
+  invites: [] as InvitationView[],
 };
 
 type Props = Parameters<typeof ReviewEmail>[0];
@@ -105,6 +110,22 @@ describe('review email excerpt', () => {
     expect(container.querySelector<HTMLAnchorElement>('.reply-excerpt a')!.getAttribute('href'))
       .toBe('https://mail.google.com/mail/#all/mail-1');
     expect(container.querySelector('.reply-excerpt .hint')).toBeNull();
+    await unmount();
+  });
+
+  it('shows the invitation line and its actions on the reply card', async () => {
+    const { container, unmount } = await open({
+      invites: [{
+        uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0, kind: 'add',
+        title: 'Interview with Acme', who: 'Anna Weber', day: '2026-12-15', time: '14:30',
+        when: 'Tue 15 Dec, 14:30', calendarHref: '/calendar?date=2026-12-15',
+      }],
+    });
+    expect(container.textContent).toContain('Interview invitation: Tue 15 Dec, 14:30');
+    expect(container.textContent).toContain('Anna Weber');
+    expect(buttons(container).map((button) => button.textContent?.trim())).toEqual(
+      expect.arrayContaining(['Add to calendar', 'Dismiss']),
+    );
     await unmount();
   });
 });

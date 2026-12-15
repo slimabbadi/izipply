@@ -15,6 +15,7 @@ import { ago, agoInline, dayLabel, dayOf, daysSince, isThisWeek, longDate, timeZ
 import { db } from '@/lib/db';
 import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
 import { connectedMailbox } from '@/lib/gmail-account';
+import { invitationViewsForMessages } from '@/lib/invitations';
 import { jobCard, listJobCards } from '@/lib/jobs';
 import { jobBasics } from '@/lib/job-basics';
 import { pendingProposals } from '@/lib/mcp/proposals';
@@ -26,6 +27,7 @@ export const metadata: Metadata = { title: 'Today' };
 
 export default async function Today() {
   await requireOwner();
+  const now = new Date();
   const [jobs, emails, found, mailbox, due, proposals] = await Promise.all([
     listJobCards(db),
     pendingEmails(db),
@@ -34,7 +36,7 @@ export default async function Today() {
     dueActivities(db),
     pendingProposals(db),
   ]);
-  const now = new Date();
+  const invites = await invitationViewsForMessages(db, emails.map((email) => email.id), now);
   const todayDay = dayOf(now);
   const sent = jobs.flatMap((j) => (j.appliedAt ? [j.appliedAt] : []));
   const thisWeek = sent.filter((d) => isThisWeek(d)).length;
@@ -174,6 +176,7 @@ export default async function Today() {
               when: ago(e.receivedAt),
               receivedAt: e.receivedAt.getTime(), company: e.company, title: e.role,
               partial: e.partial,
+              invites: invites.get(e.id) ?? [],
             }))}
             jobs={choices}
             timeZone={timeZone}
