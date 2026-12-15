@@ -182,7 +182,7 @@ test('the Analytics tab fits the phone navigation', async ({ page }) => {
 
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 812 });
-    await expect(nav.getByRole('link')).toHaveCount(5);
+    await expect(nav.getByRole('link')).toHaveCount(6);
 
     const boxes = await nav.getByRole('link').evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();

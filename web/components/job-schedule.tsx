@@ -114,7 +114,17 @@ function ScheduleRow({ item }: { item: ScheduleItem }) {
           type="button"
           className="btn danger"
           disabled={working}
-          onClick={() => confirm(`Delete ${item.label}? You can’t undo this.`) && start(() => deleteActivityAction(item.id))}
+          onClick={() => {
+            if (!confirm(`Delete ${item.label}? You can’t undo this.`)) return;
+            start(async () => {
+              setFailed(false);
+              try {
+                if (!await deleteActivityAction(item.id)) setFailed(true);
+              } catch {
+                setFailed(true);
+              }
+            });
+          }}
         >
           Delete
         </button>

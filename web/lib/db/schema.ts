@@ -59,6 +59,8 @@ export const jobs = pgTable('jobs', {
   revision: bigint('revision', { mode: 'number' }).notNull().default(0),
 }, (t) => [
   index('jobs_revision').on(t.revision),
+  // The Calendar page reads applied dates inside a visible range; deleted jobs are left out.
+  index('jobs_applied_at').on(t.appliedAt).where(sql`${t.appliedAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
   // Every path that deletes or restores a job must also start or stop the retention clock.
   check('jobs_trash_clock', sql`(${t.deletedAt} is null) = (${t.trashedAt} is null)`),
 ]);
@@ -121,7 +123,30 @@ export const jobActivities = pgTable(
   (t) => [
     index('job_activities_due').on(t.day).where(sql`${t.completedAt} IS NULL`),
     index('job_activities_job').on(t.jobId),
+    // The Calendar page shows done items too, so the partial due index above cannot answer its range.
+    index('job_activities_day').on(t.day),
   ],
+);
+
+/**
+ * One of the owner's own calendar entries that is not tied to a job: a career fair, a networking
+ * call, anything else on the calendar. Web-only like the schedule, never synced to the extension
+ * and never sent to a model or an MCP client. A new table, so no backfill is needed.
+ */
+export const calendarEntries = pgTable(
+  'calendar_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    /** Calendar day in the owner's time zone, as 2026-12-14. A day, never a moment in time. */
+    day: date('day', { mode: 'string' }).notNull(),
+    /** Wall-clock time as entered, 14:30, or null for an all-day entry. */
+    time: text('time'),
+    notes: text('notes').notNull().default(''),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('calendar_entries_day').on(t.day)],
 );
 
 /**
@@ -162,7 +187,12 @@ export const statusEvents = pgTable(
     status: text('status', { enum: STATUSES }).notNull(),
     at: at('at').notNull(),
   },
-  (t) => [index('status_events_job').on(t.jobId)],
+  (t) => [
+    index('status_events_job').on(t.jobId),
+    // Status changes shown on the Calendar page are read by day across every live job.
+    index('status_events_at').on(t.at)
+      .where(sql`${t.status} IN ('interviewing', 'offer', 'rejected', 'withdrawn')`),
+  ],
 );
 
 /**
@@ -208,7 +238,12 @@ export const emails = pgTable(
     /** found: an application not on the board yet, waiting to be added. */
     state: text('state', { enum: ['pending', 'found', 'accepted', 'ignored'] }).notNull(),
   },
-  (t) => [index('emails_state').on(t.state), index('emails_job').on(t.jobId)],
+  (t) => [
+    index('emails_state').on(t.state), index('emails_job').on(t.jobId),
+    // Interview emails the Calendar page shows, read by the day they arrived.
+    index('emails_interview_received').on(t.receivedAt)
+      .where(sql`${t.kind} = 'interview' AND ${t.state} <> 'ignored'`),
+  ],
 );
 
 /**
