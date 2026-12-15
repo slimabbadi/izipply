@@ -68,4 +68,4 @@ including the Limited Use requirements.
 
 ## Questions
 
-Open an issue at [github.com/slimabbadi/jobfill](https://github.com/slimabbadi/jobfill/issues).
+Open an issue at [github.com/slimabbadi/izipply](https://github.com/slimabbadi/izipply/issues).
