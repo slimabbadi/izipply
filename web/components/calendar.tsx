@@ -112,11 +112,11 @@ export function Calendar({
   const [navigating, startNavigation] = useTransition();
   const [filters, showFilters] = useOptimistic(initialFilters);
   const latest = useRef<CalendarState>({ view, date, filters: initialFilters });
-  const propKey = `${view}|${date}|${initialFilters.join(',')}`;
-  const lastPropKey = useRef(propKey);
+  const rangeKey = `${view}|${date}`;
+  const lastRangeKey = useRef(rangeKey);
   const [dialogState, setDialogState] = useState<DialogState | null>(null);
-  const dialogRange = useRef(propKey);
-  const dialog = dialogState && dialogRange.current === propKey ? dialogState : null;
+  const dialogRange = useRef(rangeKey);
+  const dialog = dialogState && (dialogState.kind === 'add' || dialogRange.current === rangeKey) ? dialogState : null;
   const [selectedDay, setSelectedDay] = useState(today);
   const opener = useRef<HTMLElement | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -127,12 +127,13 @@ export function Calendar({
     if (!navigating) latest.current = { view, date, filters: initialFilters };
   }, [navigating, view, date, initialFilters]);
 
-  // A range change closes any open dialog instead of leaving it pointing at an item that is gone.
+  // A range change closes a dialog about an item or day that may be gone. A new entry depends on neither, so what
+  // the owner is typing stays.
   useEffect(() => {
-    if (lastPropKey.current === propKey) return;
-    lastPropKey.current = propKey;
-    setDialogState(null);
-  }, [propKey]);
+    if (lastRangeKey.current === rangeKey) return;
+    lastRangeKey.current = rangeKey;
+    setDialogState((current) => (current?.kind === 'add' ? current : null));
+  }, [rangeKey]);
 
   // The chosen phone day follows the month it belongs to; a day outside the grid falls back to today or the anchor.
   const grid = monthGrid(date);
@@ -160,7 +161,7 @@ export function Calendar({
     if (!dialogState) {
       const active = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       opener.current = active && active !== document.body ? active : null;
-      dialogRange.current = propKey;
+      dialogRange.current = rangeKey;
     }
     setDialogState(next);
   };

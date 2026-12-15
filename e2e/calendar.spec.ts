@@ -255,6 +255,35 @@ test('a slow or replaced month change never shows one month over another, and di
   await expect(entry).toHaveCount(0);
 });
 
+test('a filter or month change that lands late keeps a new entry the owner is typing', async ({ page }) => {
+  await page.goto(`${server()}/calendar?date=2025-01-15`);
+  const dialog = page.getByRole('dialog');
+  for (const change of [
+    { button: 'Emails', request: /[?&]f=/ },
+    { button: 'Next month', request: /date=2025-02-15/ },
+  ]) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(change.request, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const requested = page.waitForRequest(change.request);
+    await page.getByRole('button', { name: change.button, exact: true }).click();
+    await requested;
+    await page.getByRole('button', { name: 'Add entry', exact: true }).first().click();
+    await dialog.getByLabel('Type').selectOption('mine');
+    await dialog.getByLabel('Title').fill('Half-typed title');
+    release();
+    await expect(page).toHaveURL(change.request);
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    await expect(dialog.getByLabel('Title')).toHaveValue('Half-typed title');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.unroute(change.request);
+  }
+});
+
 test('closes a detail or edit dialog when the range changes with Back', async ({ page }) => {
   const day = ownerDay(4);
   const title = 'Back button note';
