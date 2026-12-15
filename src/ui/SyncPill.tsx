@@ -3,7 +3,7 @@ import { syncPill } from '../lib/sync-status';
 import type { SyncStatus } from '../lib/sync-status';
 
 /**
- * Whether this browser is syncing with the owner's server, for the popup header and the dashboard rail. Pass `href`
+ * Whether this browser is syncing with the owner's server, for the popup header and the dashboard sidebar. Pass `href`
  * (a link) or `onClick` (a button) to send the owner to the sync settings; with neither it is plain text.
  */
 export function SyncPill({ status, href, onClick }: { status: SyncStatus; href?: string; onClick?: () => void }) {

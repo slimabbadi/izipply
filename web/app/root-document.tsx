@@ -10,6 +10,7 @@ import '@shared-ui/status-select.css';
 import '@shared-ui/setting.css';
 import '@shared-ui/stat.css';
 import '@shared-ui/empty.css';
+import '@shared-ui/sidebar.css';
 import '@shared-ui/bulk.css';
 import './globals.css';
 import './bulk.css';

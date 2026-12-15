@@ -6,18 +6,6 @@
 
 /* Sidebar */
 
-.rail {
-  background: var(--bg-sidebar);
-  border-right: 1px solid var(--line);
-  padding: 14px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  position: sticky;
-  top: 0;
-  height: 100vh;
-}
-
 .wordmark {
   display: flex;
   align-items: center;
@@ -34,54 +22,12 @@
   fill: var(--accent);
 }
 
-.rail ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.rail a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--radius-s);
-  color: var(--text-2);
-  text-decoration: none;
-  font-weight: 500;
-  transition:
-    background-color 120ms,
-    color 120ms;
-}
-
-.rail a:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.rail a[aria-current='page'] {
-  background: var(--bg-active);
-  color: var(--text);
-}
-
-.rail .count {
-  margin-left: auto;
-  font: 500 12px var(--mono);
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.rail-status {
-  margin-top: auto;
+.sidebar-status {
   padding: 0 8px;
 }
 
-/* The pill is a link, so it must not take the rail links' full-width row. */
-.rail .sync-pill {
+/* The pill is a link, so it must not take the sidebar links' full-width row. */
+.sidebar-status .sync-pill {
   display: inline-flex;
   height: auto;
   padding: 2px 8px;
@@ -89,16 +35,11 @@
   font-weight: 500;
 }
 
-.rail .sync-pill:hover {
+.sidebar-status .sync-pill:hover {
   background: color-mix(in srgb, var(--dot) 20%, transparent);
 }
 
-.rail-status + .rail-note {
-  margin-top: 0;
-}
-
-.rail-note {
-  margin-top: auto;
+.sidebar-note {
   color: var(--text-3);
   padding: 0 8px;
 }
@@ -246,7 +187,7 @@
 }
 
 .column-head .count {
-  font: 500 12px var(--mono);
+  font: 500 12px var(--font);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -750,8 +691,9 @@ body:has(.bulk-bar) .toast-area {
 
 .drawer-section .count {
   margin-inline-start: 4px;
-  font: 500 12px var(--mono);
+  font: 500 12px var(--font);
   color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .company-card {
@@ -820,7 +762,7 @@ body:has(.bulk-bar) .toast-area {
 }
 
 .fit-score strong {
-  font: 500 22px/1.2 var(--mono);
+  font: 500 22px/1.2 var(--font);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1100,7 +1042,7 @@ kbd {
     grid-template-columns: 1fr;
   }
 
-  .rail {
+  .ext-sidebar {
     position: static;
     height: auto;
     flex-direction: row;
@@ -1111,12 +1053,26 @@ kbd {
     border-bottom: 1px solid var(--line);
   }
 
-  .rail ul {
+  .ext-sidebar nav {
+    flex: none;
     flex-direction: row;
     flex-wrap: wrap;
+    gap: 4px;
+    overflow: visible;
   }
 
-  .rail-note {
+  .ext-sidebar .nav-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .ext-sidebar .nav-label {
+    display: none;
+  }
+
+  .sidebar-note {
     display: none;
   }
 
