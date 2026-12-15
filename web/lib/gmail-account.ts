@@ -78,11 +78,12 @@ export async function exchangeCode(code: string) {
 
 class NotFound extends Error {}
 
-async function call(accessToken: string, path: string, body?: object): Promise<unknown> {
+async function call(accessToken: string, path: string, body?: object, signal?: AbortSignal): Promise<unknown> {
   const response = await fetch(`${API}/${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { authorization: `Bearer ${accessToken}`, ...(body && { 'content-type': 'application/json' }) },
     body: body && JSON.stringify(body),
+    signal,
   });
   if (response.ok) {
     // stop answers with an empty body.
@@ -133,6 +134,14 @@ export function gmailClient(refreshToken: string): LiveGmailClient {
         if (error instanceof NotFound) return null;
         throw error;
       });
+    },
+    async attachment(messageId, attachmentId, signal) {
+      return call(
+        await accessToken(),
+        `messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        undefined,
+        signal,
+      );
     },
     async historyId() {
       const profile = (await call(await accessToken(), 'profile')) as { historyId: string };

@@ -24,6 +24,7 @@ import { dayOf, dayLabel, daysSince, clockTime, shortDate, timeZone } from '@/li
 import { db } from '@/lib/db';
 import { connectedMailbox } from '@/lib/gmail-account';
 import { gmailJobSearchUrl, gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
+import { invitationViewsForMessages } from '@/lib/invitations';
 import { getJob, importedAppliedEvent } from '@/lib/jobs';
 import { jobBasics } from '@/lib/job-basics';
 import { listPrepNotes } from '@/lib/prep';
@@ -49,19 +50,20 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
   const id = (await params).id;
   const found = await loadJob(id);
   if (!found) notFound();
-  const [mailbox, activities, reference, prepNotes, templates] = await Promise.all([
+  const now = new Date();
+  const { job, events, emails } = found;
+  const [mailbox, activities, reference, prepNotes, templates, invites] = await Promise.all([
     connectedMailbox(db),
     listJobActivities(db, id),
     readJobReference(db, id),
     listPrepNotes(db, id),
     readFollowUpTemplates(db),
+    invitationViewsForMessages(db, emails.map((email) => email.id), now),
   ]);
-  const { job, events, emails } = found;
-  const now = new Date();
   const today = dayOf(now);
   const timeline = [
     ...events.map((e) => ({ id: e.id, updatedAt: e.at.getTime(), day: dayOf(e.at), when: shortDate(e.at), status: e.status, email: null, source: 'Status change' })),
-    ...emails.map((e) => ({ id: e.id, updatedAt: e.receivedAt.getTime(), receivedAt: e.receivedAt.getTime(), when: shortDate(e.receivedAt), status: null, email: { from: e.from, excerpt: e.excerpt, open: gmailMessageUrl(e.id, mailbox), search: gmailSearchUrl(e, mailbox) }, subject: e.subject, source: 'Email' })),
+    ...emails.map((e) => ({ id: e.id, updatedAt: e.receivedAt.getTime(), receivedAt: e.receivedAt.getTime(), when: shortDate(e.receivedAt), status: null, email: { from: e.from, excerpt: e.excerpt, open: gmailMessageUrl(e.id, mailbox), search: gmailSearchUrl(e, mailbox), invites: invites.get(e.id) ?? [] }, subject: e.subject, source: 'Email' })),
   ];
 
   const basics = jobBasics({

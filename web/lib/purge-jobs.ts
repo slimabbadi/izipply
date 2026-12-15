@@ -1,8 +1,8 @@
 import { and, desc, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from './db';
 import {
-  emails, gmailMessages, jobActivities, jobAliases, jobPrepNotes, jobReferences, jobs, mcpProposals,
-  statusEvents, supersededStatusEvents,
+  emails, gmailMessages, interviewInvitations, jobActivities, jobAliases, jobPrepNotes, jobReferences, jobs,
+  mcpProposals, statusEvents, supersededStatusEvents,
 } from './db/schema';
 import { daysBefore } from './dates';
 import { writeJobs } from './jobs';
@@ -79,6 +79,10 @@ async function erase(tx: Db, ids: string[], now: Date): Promise<number> {
     .where(inArray(emails.jobId, erased));
   if (mail.length) await keepIdsOnly(tx, mail, now);
   await tx.delete(emails).where(inArray(emails.jobId, erased));
+  // Invitations hang off the downloaded mail (which keeps erased ids) and the schedule items.
+  if (mail.length) await tx.delete(interviewInvitations).where(inArray(interviewInvitations.messageId, mail.map((row) => row.id)));
+  const erasedActivities = await tx.select({ id: jobActivities.id }).from(jobActivities).where(inArray(jobActivities.jobId, erased));
+  if (erasedActivities.length) await tx.delete(interviewInvitations).where(inArray(interviewInvitations.activityId, erasedActivities.map((row) => row.id)));
   await deleteAdditionsOf(tx, rows);
   for (const table of ERASED_CHILDREN) await tx.delete(table).where(inArray(table.jobId, erased));
   await tx.update(jobs).set({ ...ERASED_COLUMNS, purgedAt: now }).where(inArray(jobs.id, erased));

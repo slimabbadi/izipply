@@ -14,10 +14,11 @@ export default async function CalendarPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireOwner();
-  const today = dayOf(new Date());
+  const now = new Date();
+  const today = dayOf(now);
   const params = resolveCalendarParams(await searchParams, today);
   const [items, jobs] = await Promise.all([
-    calendarItems(db, { from: params.from, to: params.to }),
+    calendarItems(db, { from: params.from, to: params.to }, now),
     listCalendarJobs(db),
   ]);
   return (

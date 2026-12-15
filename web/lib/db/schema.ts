@@ -276,6 +276,42 @@ export const gmailMessages = pgTable(
   ],
 );
 
+export const INVITATION_METHODS = ['REQUEST', 'CANCEL', 'PUBLISH'] as const;
+export type InvitationMethod = (typeof INVITATION_METHODS)[number];
+export const INVITATION_STATES = ['offered', 'dismissed', 'added', 'cancelled'] as const;
+export type InvitationState = (typeof INVITATION_STATES)[number];
+
+/**
+ * One interview invitation parsed from a job email. Web-only, like the schedule: never synced to the
+ * extension, sent to a model, exposed to MCP or exported. One row per UID holds the newest invitation
+ * (by SEQUENCE, then when it arrived); the email it came from links it to a job, so an email filed
+ * later still brings its offer. Minimum only: no attendees, description or raw calendar data.
+ */
+export const interviewInvitations = pgTable(
+  'interview_invitations',
+  {
+    uid: text('uid').primaryKey(),
+    /** The newest message carrying this UID. Deleting the downloaded message removes the invitation. */
+    messageId: text('message_id').notNull().references(() => gmailMessages.id, { onDelete: 'cascade' }),
+    sequence: integer('sequence').notNull().default(0),
+    method: text('method', { enum: INVITATION_METHODS }).notNull(),
+    /** The invited start as an instant; null for a cancellation that carries none. */
+    startsAt: at('starts_at'),
+    title: text('title').notNull().default(''),
+    /** The organizer, or the sender when the invitation names none, for the card's line. */
+    organizer: text('organizer').notNull().default(''),
+    state: text('state', { enum: INVITATION_STATES }).notNull(),
+    /** The interview added through this offer; null before it was added, or once the owner removed it. */
+    activityId: uuid('activity_id'),
+    /** The invitation start last applied to the activity, so an owner edit is detected and deferred to them. */
+    appliedStart: at('applied_start'),
+  },
+  (t) => [
+    index('interview_invitations_message').on(t.messageId),
+    index('interview_invitations_offered').on(t.startsAt).where(sql`${t.state} = 'offered'`),
+  ],
+);
+
 /** The connected Gmail account and how far the sync got. At most one row. */
 export const gmailAccount = pgTable('gmail_account', {
   id: text('id').primaryKey(),

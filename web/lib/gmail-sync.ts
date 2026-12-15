@@ -4,6 +4,7 @@ import { gmailAccount, gmailMessages } from './db/schema';
 import { deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
 import { gmailMessage, readGmail } from './gmail';
 import { sameConnection, Superseded, whileConnected } from './gmail-connection';
+import { extractInvitations, saveInvitations } from './invitations';
 import type { Judge } from './judge';
 import { byWords, sortingSettings } from './judge';
 import { JOB_WORDS, mentionsJob } from './keywords';
@@ -14,6 +15,8 @@ export interface GmailClient {
   list(query: string, pageToken?: string): Promise<{ ids: string[]; nextPageToken?: string }>;
   /** One message in Gmail's format=full shape, or null when it was deleted meanwhile. */
   get(id: string): Promise<unknown>;
+  /** One attachment's bytes as Gmail returns them. Optional so older fakes and clients keep working. */
+  attachment?(messageId: string, attachmentId: string, signal?: AbortSignal): Promise<unknown>;
   /** Where Gmail's change history stands now. */
   historyId(): Promise<string>;
   /** Messages added since a point in the history. Throws HistoryGone when Gmail no longer has it. */
@@ -61,6 +64,8 @@ interface Options {
   judge?: Judge;
   /** Wait between downloads, so Gmail sees a trickle, not a burst. */
   pause?: () => Promise<void>;
+  /** How long a calendar attachment may take before the invitation is ignored. */
+  attachmentTimeoutMs?: number;
 }
 
 const wait = (ms: number) => () => new Promise<void>((done) => setTimeout(done, ms));
@@ -196,16 +201,28 @@ export async function syncGmail(
       });
       // Other mail is remembered by id only, so it's never downloaded twice and never kept.
       const keep = outcome !== 'no_match' || mentionsJob(cached, sorting.wordRules);
-      await connected((tx) => tx
-        .update(gmailMessages)
-        .set({
-          ...(keep ? cached : {}),
-          receivedAt: email.receivedAt,
-          fetchedAt: now,
-          judgedAt: now,
-        })
-        // Erased with its job since it was filed: nothing of it is written back.
-        .where(and(eq(gmailMessages.id, id), isNull(gmailMessages.erasedAt))));
+      // Calendar invitations are read only for mail that stays: a failing or hostile invitation
+      // is ignored and never stops the message from being filed.
+      let invitations: Awaited<ReturnType<typeof extractInvitations>> = [];
+      if (keep) {
+        await stillConnected();
+        invitations = await extractInvitations(parsed.data, gmail, { timeoutMs: options.attachmentTimeoutMs });
+        await stillConnected();
+      }
+      await connected(async (tx) => {
+        const updated = await tx
+          .update(gmailMessages)
+          .set({
+            ...(keep ? cached : {}),
+            receivedAt: email.receivedAt,
+            fetchedAt: now,
+            judgedAt: now,
+          })
+          // Erased with its job since it was filed: nothing of it is written back.
+          .where(and(eq(gmailMessages.id, id), isNull(gmailMessages.erasedAt)))
+          .returning({ id: gmailMessages.id });
+        if (updated.length && invitations.length) await saveInvitations(tx, id, invitations, email.receivedAt, now);
+      });
       result.downloaded++;
       if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') result.filed++;
     }

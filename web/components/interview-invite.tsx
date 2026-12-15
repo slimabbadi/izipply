@@ -1,0 +1,90 @@
+'use client';
+
+import Link from 'next/link';
+import { useRef, useState, useTransition } from 'react';
+import { addInvitationAction, dismissInvitationAction, removeInvitationAction, updateInvitationAction } from '@/lib/actions';
+import type { InvitationView } from '@/lib/invitation-view';
+import styles from './interview-invite.module.css';
+
+const FAILED = 'That didn’t save. Check your connection and try again.';
+
+/**
+ * One interview invitation from an email: the day, time and sender, with the owner's choice. Nothing
+ * is added, moved or removed until a click here, and errors stay beside the button that failed.
+ */
+export function InterviewInvite({ invite, onDone }: { invite: InvitationView; onDone?: () => void }) {
+  const [failed, setFailed] = useState('');
+  const [busy, start] = useTransition();
+  const acting = useRef(false);
+  const ref = { uid: invite.uid, messageId: invite.messageId, sequence: invite.sequence };
+
+  const run = (work: () => Promise<{ ok: true } | { ok: false; message: string }>) => {
+    if (acting.current) return;
+    acting.current = true;
+    setFailed('');
+    start(async () => {
+      try {
+        const result = await work();
+        if (!result.ok) {
+          setFailed(result.message);
+          return;
+        }
+        onDone?.();
+      } catch {
+        setFailed(FAILED);
+      } finally {
+        acting.current = false;
+      }
+    });
+  };
+
+  const action = invite.kind === 'add' ? () => run(() => addInvitationAction(ref))
+    : invite.kind === 'update' ? () => run(() => updateInvitationAction(ref))
+      : invite.kind === 'remove' ? () => run(() => removeInvitationAction(ref))
+        : null;
+  const label = invite.kind === 'add' ? 'Add to calendar'
+    : invite.kind === 'update' ? 'Update the time'
+      : invite.kind === 'remove' ? 'Remove from calendar'
+        : '';
+  const actionClass = invite.kind === 'remove' ? 'btn danger' : 'btn';
+
+  return (
+    <div className={styles.invite} data-kind={invite.kind}>
+      <div className={styles.info}>
+        <p className={styles.line}>
+          {invite.kind === 'added' && <strong>Added to your calendar</strong>}
+          {invite.kind === 'update' && <strong>New interview time: {invite.when}</strong>}
+          {invite.kind === 'remove' && <strong>Cancelled interview: {invite.when}</strong>}
+          {invite.kind === 'add' && <strong>Interview invitation: {invite.when}</strong>}
+          {invite.kind === 'added' && <span>{invite.when}</span>}
+          {invite.title && <span className={styles.title}>{invite.title}</span>}
+          {invite.who && <span className={styles.who}>from {invite.who}</span>}
+        </p>
+        {(invite.kind === 'update' || invite.kind === 'remove') && invite.scheduledWhen && (
+          <p className={styles.scheduled}>
+            {invite.edited ? 'You changed this on your calendar: ' : 'On your calendar now: '}
+            {invite.scheduledWhen}
+          </p>
+        )}
+      </div>
+      <div className={styles.actions}>
+        {invite.kind === 'added' ? (
+          <Link className="btn quiet" href={invite.calendarHref}>Open in Calendar</Link>
+        ) : (
+          <>
+            <button type="button" className={actionClass} disabled={busy} onClick={action ?? undefined}>{label}</button>
+            <button
+              type="button"
+              className="btn quiet"
+              disabled={busy}
+              onClick={() => run(() => dismissInvitationAction(ref))}
+            >
+              Dismiss
+            </button>
+          </>
+        )}
+      </div>
+      {failed && <p role="alert" className={`problem ${styles.error}`}>{failed}</p>}
+    </div>
+  );
+}

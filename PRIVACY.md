@@ -25,7 +25,13 @@ If you connect Gmail to your own copy of the web app:
 
 - It asks Google only for read access (`gmail.readonly`). It never sends, changes or deletes mail.
 - It reads new messages to find replies about jobs on your list: receipts, interview invitations,
-  offers and rejections.
+  offers and rejections. When a job email carries a real iCalendar invitation (an inline
+  text/calendar part or a `.ics` attachment), izipply reads it on your own server to offer adding
+  the interview to the job's schedule. It keeps only the message id, UID, sequence, method, start,
+  title, organizer or sender, state and linked interview; it does not keep attendees, the
+  description or the calendar file. Invitations are not sent to a model, synced to the browser
+  extension or exported. They are deleted with the downloaded copy of the mail, when you
+  disconnect Gmail, after 12 months, or when the job is erased from Trash.
 - Job-related emails are kept in your own database. An email that isn't filed under a job (a reply
   waiting for you, an application found in your mail, or one you ignored) is deleted 12 months after
   you received it. The downloaded copy of each email is deleted then too, filed or not. For other

@@ -41,8 +41,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   changes a remote MCP client asked for, each accepted or dismissed by the owner, one or several at once), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
-  deadline and interview, and your own entries, in month, week or list view with type filters and add, edit and
-  delete), job page (status, schedule, timeline of status changes and emails, editable details, company details,
+  deadline and interview, Suggested interview invitations from mail, and your own entries, in month, week or list view
+  with type filters and add, edit and delete), job page (status, schedule, timeline of status changes and emails, editable details, company details,
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
   (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
@@ -93,6 +93,23 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
   a job's status.
+- Interview invitations: when a job email carries real iCalendar data (an inline text/calendar part or
+  a `.ics` attachment), izipply reads a timed, non-recurring event and offers Add to calendar on the reply
+  card on Today, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
+  Only the owner's click adds, updates or removes the interview on the job's schedule; it never changes the
+  job's status or settles the reply. UTC, IANA and Windows zones and VTIMEZONE definitions are converted to
+  the owner's time zone; all-day, recurring, unknown-zone, malformed and oversized invitations make no offer,
+  and a failed or slow attachment fetch is ignored while the email is still filed. An offer appears only for
+  an email linked to a live job and a start in the future, including when an email is linked later. Updates
+  and cancellations follow UID and SEQUENCE, and an older message never overrides a newer one. An interview
+  already added shows Update the time or Remove from calendar on a later invitation; one the owner edited
+  shows both times and is changed only on click, and one the owner deleted is not offered again unless a
+  newer invitation arrives. The owner can also dismiss an offer. Only the message id, UID, sequence, method,
+  start, title, organizer or sender, state and linked activity are kept; no attendees, description or raw
+  calendar file are stored. Invitations are web-only: never synced to the extension, sent to a model,
+  exposed to an MCP client or exported (the added interview is exported with the job). They are hidden
+  while a job is in Trash and removed with the mail on disconnect, 12-month retention or erasing a job.
+  Mail cached before this existed is not backfilled because it did not keep invitations.
 - Analytics counts the applications sent inside a range the owner picks (the last 12 weeks by
   default) and how far those jobs got, from the status changes the owner confirmed, not from email.
   Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out. Quick ranges cover

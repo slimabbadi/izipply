@@ -8,8 +8,10 @@ import type { Status } from '@shared/types';
 import { Icon } from '@shared-ui/icons';
 import { Highlight, ListControls } from '@shared-ui/ListControls';
 import { ExpandEmails } from '@/components/expand-emails';
+import { InterviewInvite } from '@/components/interview-invite';
 import { JobBasics } from '@/components/job-basics';
 import { useNotice } from '@/components/notice';
+import type { InvitationView } from '@/lib/invitation-view';
 import type { JobBasicsData } from '@/lib/job-basics';
 import { useListView } from '@/components/use-list-view';
 import { correctAppliedDateAction, setEventDateAction } from '@/lib/actions';
@@ -24,7 +26,7 @@ interface Event {
   subject?: string;
   status: Status | null;
   /** `open` and `search` are Gmail links; search is null when the email has no subject or sender to search by. */
-  email: { from: string; excerpt: string; open: string; search: string | null } | null;
+  email: { from: string; excerpt: string; open: string; search: string | null; invites?: InvitationView[] } | null;
   source: string;
 }
 
@@ -112,6 +114,7 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
                 <summary><Icon name="mail" /><span><Highlight text={event.subject || 'Email'} query={view.query} /></span></summary>
                 <p className="from">{event.email.from}</p>
                 <p><Highlight text={event.email.excerpt} query={view.query} /></p>
+                {event.email.invites?.map((invite) => <InterviewInvite key={invite.uid} invite={invite} />)}
                 <div className="row evidence-links">
                   <a className="btn quiet" href={event.email.open} target="_blank" rel="noopener noreferrer">Open in Gmail</a>
                   {event.email.search && (
