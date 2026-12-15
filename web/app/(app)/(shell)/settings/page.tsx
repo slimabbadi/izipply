@@ -6,6 +6,7 @@ import { CreateDeviceToken } from '@/components/create-device-token';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { ImportBackup } from '@/components/import-backup';
+import { SettingsTabs } from '@/components/settings-tabs';
 import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
 import { disconnectGmailAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
@@ -19,6 +20,7 @@ import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
 import { trashCount } from '@/lib/purge-jobs';
 import { getSystemHealth } from '@/lib/system-health';
+import { initialSettingsTab } from '@/lib/settings-tabs';
 import { readFollowUpTemplates } from '@/lib/template-store';
 import { TRASH_DAYS } from '@/lib/trash';
 
@@ -31,9 +33,9 @@ const RETURNED: Record<string, string> = {
   failed: 'Google didn’t finish connecting Gmail. Try again.',
 };
 
-export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
+export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string; tab?: string }> }) {
   await requireOwner();
-  const [account, waiting, sorting, devices, templates, trashed, lastSync, { gmail }] = await Promise.all([
+  const [account, waiting, sorting, devices, templates, trashed, lastSync, { gmail, tab }] = await Promise.all([
     getAccount(db),
     waitingCount(db),
     sortingSettings(db),
@@ -46,6 +48,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const health = await getSystemHealth(db);
   const judges = availableJudges().map(({ name, label }) => ({ name, label }));
   const returned = gmail ? RETURNED[gmail] : undefined;
+  const activeTab = initialSettingsTab({ tab, gmail });
   // The worker renews the watch daily, so an expired one means it isn't running.
   const live = !!account?.watchExpiresAt && account.watchExpiresAt > new Date();
   return (
@@ -55,134 +58,175 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <ExtensionConnection lastSync={lastSync} now={new Date()} variant="head" />
       </div>
       <div className="content narrow">
-        <section className="setting" aria-labelledby="appearance-h">
-          <AppearanceSettings />
-        </section>
-        <section className="setting" aria-labelledby="connect-h">
-          <ConnectBrowser />
-        </section>
-        <section className="setting" aria-labelledby="devices-h">
-          <div className="setting-body">
-            <h2 id="devices-h">Device tokens</h2>
-            <p>
-              Connecting a browser above makes its token for you. Create one by hand for an MCP client, or for an
-              extension that can’t use a code. A token works only for the type you choose. To use one in the
-              extension, paste it and this site’s URL into the extension’s settings.
-            </p>
-            {devices.map((device) => (
-              <div className="row device" key={device.id}>
-                <div>
-                  <strong>{device.name}</strong> <span className="hint">{device.scope === 'mcp' ? 'MCP client' : 'Browser extension'}</span>
-                  <p className="hint">
-                    Created {shortDate(device.createdAt)}. {device.lastUsedAt ? `Last used ${shortDate(device.lastUsedAt)}.` : 'Never used.'}
-                  </p>
-                </div>
-                <form action={revokeDeviceTokenAction}>
-                  <input type="hidden" name="id" value={device.id} />
-                  <button type="submit" className="btn danger" aria-label={`Revoke token for ${device.name}`}>Revoke</button>
-                </form>
-              </div>
-            ))}
-          </div>
-          <CreateDeviceToken />
-        </section>
-        <section className="setting" aria-labelledby="export-h">
-          <div className="setting-body">
-            <h2 id="export-h">Export your jobs</h2>
-            <p>
-              Download every job on your board with its notes. The JSON file also keeps each job’s status history,
-              posting text, contacts and schedule, plus your calendar entries, and you can import it here again, for
-              example on a new server. The spreadsheet has one row per job.
-            </p>
-            <p className="hint">
-              Emails, Gmail details, device tokens, settings and deleted jobs aren’t included. Your profile and resume
-              stay in the extension’s own backup.
-            </p>
-          </div>
-          <div className="setting-foot">
-            <a className="btn" href="/api/export?format=json">Download JSON</a>
-            <a className="btn" href="/api/export?format=csv">Download spreadsheet (CSV)</a>
-          </div>
-        </section>
-        <section className="setting" aria-labelledby="import-h">
-          <div className="setting-body">
-            <h2 id="import-h">Import jobs</h2>
-            <p>
-              In the extension, open Settings, then Export backup. Choose that file here, or a JSON file from
-              Export your jobs. Only your job list, follow-up templates and calendar entries are uploaded. Your
-              profile and resume stay on your device.
-            </p>
-          </div>
-          <div className="setting-foot">
-            <ImportBackup />
-          </div>
-        </section>
-        <section className="setting" aria-labelledby="trash-h">
-          <div className="setting-body">
-            <h2 id="trash-h">Trash</h2>
-            <p>
-              A job you delete moves here. You can restore it for {TRASH_DAYS} days, then the job and its emails are
-              erased for good.
-            </p>
-          </div>
-          <div className="setting-foot">
-            <Link className="btn" href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link>
-          </div>
-        </section>
-        <section className="setting" aria-labelledby="gmail-h">
-          <div className="setting-body">
-            <h2 id="gmail-h">Gmail</h2>
-            {returned && <p role="status">{returned}</p>}
-            {account ? (
-              <>
-                <p className={`status ${live ? 's-offer' : 's-withdrawn'}`}>
-                  {live ? `Watching ${account.email}` : `Connected to ${account.email}, not watching`}
-                </p>
-                <p>
-                  {live
-                    ? 'Replies appear on Today as they arrive.'
-                    : 'New mail isn’t arriving live. Start the worker with pnpm worker.'}{' '}
-                  {account.lastRunAt
-                    ? `Last checked ${agoInline(account.lastRunAt)} at ${clockTime(account.lastRunAt)}.`
-                    : 'Waiting for the first check.'}
-                  {waiting > 0 && ` ${waiting} older ${waiting === 1 ? 'email' : 'emails'} left to read, a few at a time.`}
-                </p>
-                <p>Disconnecting deletes downloaded mail and every email you haven’t filed under a job.</p>
-                {account.problem && <p role="alert" className="problem">{account.problem}</p>}
-              </>
-            ) : (
-              <p>
-                Connect Gmail so replies to your applications show up on Today. izipply can only read mail, and keeps job
-                emails for 12 months. Those filed under a job stay with it.
-              </p>
-            )}
-          </div>
-          <div className="setting-foot">
-            {account ? (
-              <>
-                <form action={disconnectGmailAction}><button type="submit" className="btn danger">Disconnect</button></form>
-                <form action={syncGmailAction}><button type="submit" className="btn">Check now</button></form>
-              </>
-            ) : (
-              <a className="btn primary" href="/api/gmail/connect">Connect Gmail</a>
-            )}
-          </div>
-        </section>
-        <section className="setting" aria-labelledby="judge-h">
-          <SortingSettings initial={sorting} judges={judges} />
-        </section>
-        <section className="setting" aria-labelledby="templates-h">
-          <FollowUpTemplatesForm initial={templates} />
-        </section>
-        <SystemHealthCard health={health} />
-        <section className="setting" aria-labelledby="account-h">
-          <div className="setting-body">
-            <h2 id="account-h">Account</h2>
-          </div>
-          <div className="setting-foot">
-            <form action={signOutAction}><button type="submit" className="btn">Sign out</button></form>
-          </div>
-        </section>
+        <SettingsTabs
+          initialTab={activeTab}
+          panels={[
+            {
+              id: 'appearance',
+              content: (
+                <section className="setting" aria-labelledby="appearance-h">
+                  <AppearanceSettings />
+                </section>
+              ),
+            },
+            {
+              id: 'connection',
+              content: (
+                <>
+                  <section className="setting" aria-labelledby="connect-h">
+                    <ConnectBrowser />
+                  </section>
+                  <section className="setting" aria-labelledby="gmail-h">
+                    <div className="setting-body">
+                      <h2 id="gmail-h">Gmail</h2>
+                      {returned && <p role="status">{returned}</p>}
+                      {account ? (
+                        <>
+                          <p className={`status ${live ? 's-offer' : 's-withdrawn'}`}>
+                            {live ? `Watching ${account.email}` : `Connected to ${account.email}, not watching`}
+                          </p>
+                          <p>
+                            {live
+                              ? 'Replies appear on Today as they arrive.'
+                              : 'New mail isn’t arriving live. Start the worker with pnpm worker.'}{' '}
+                            {account.lastRunAt
+                              ? `Last checked ${agoInline(account.lastRunAt)} at ${clockTime(account.lastRunAt)}.`
+                              : 'Waiting for the first check.'}
+                            {waiting > 0 && ` ${waiting} older ${waiting === 1 ? 'email' : 'emails'} left to read, a few at a time.`}
+                          </p>
+                          <p>Disconnecting deletes downloaded mail and every email you haven’t filed under a job.</p>
+                          {account.problem && <p role="alert" className="problem">{account.problem}</p>}
+                        </>
+                      ) : (
+                        <p>
+                          Connect Gmail so replies to your applications show up on Today. izipply can only read mail, and keeps job
+                          emails for 12 months. Those filed under a job stay with it.
+                        </p>
+                      )}
+                    </div>
+                    <div className="setting-foot">
+                      {account ? (
+                        <>
+                          <form action={disconnectGmailAction}><button type="submit" className="btn danger">Disconnect</button></form>
+                          <form action={syncGmailAction}><button type="submit" className="btn">Check now</button></form>
+                        </>
+                      ) : (
+                        <a className="btn primary" href="/api/gmail/connect">Connect Gmail</a>
+                      )}
+                    </div>
+                  </section>
+                  <section className="setting" aria-labelledby="devices-h">
+                    <div className="setting-body">
+                      <h2 id="devices-h">Device tokens</h2>
+                      <p>
+                        Connecting a browser above makes its token for you. Create one by hand for an MCP client, or for an
+                        extension that can’t use a code. A token works only for the type you choose. To use one in the
+                        extension, paste it and this site’s URL into the extension’s settings.
+                      </p>
+                      {devices.map((device) => (
+                        <div className="row device" key={device.id}>
+                          <div>
+                            <strong>{device.name}</strong> <span className="hint">{device.scope === 'mcp' ? 'MCP client' : 'Browser extension'}</span>
+                            <p className="hint">
+                              Created {shortDate(device.createdAt)}. {device.lastUsedAt ? `Last used ${shortDate(device.lastUsedAt)}.` : 'Never used.'}
+                            </p>
+                          </div>
+                          <form action={revokeDeviceTokenAction}>
+                            <input type="hidden" name="id" value={device.id} />
+                            <button type="submit" className="btn danger" aria-label={`Revoke token for ${device.name}`}>Revoke</button>
+                          </form>
+                        </div>
+                      ))}
+                    </div>
+                    <CreateDeviceToken />
+                  </section>
+                </>
+              ),
+            },
+            {
+              id: 'sorting',
+              content: (
+                <section className="setting" aria-labelledby="judge-h">
+                  <SortingSettings initial={sorting} judges={judges} />
+                </section>
+              ),
+            },
+            {
+              id: 'templates',
+              content: (
+                <section className="setting" aria-labelledby="templates-h">
+                  <FollowUpTemplatesForm initial={templates} />
+                </section>
+              ),
+            },
+            {
+              id: 'data',
+              content: (
+                <>
+                  <section className="setting" aria-labelledby="export-h">
+                    <div className="setting-body">
+                      <h2 id="export-h">Export your jobs</h2>
+                      <p>
+                        Download every job on your board with its notes. The JSON file also keeps each job’s status history,
+                        posting text, contacts and schedule, plus your calendar entries, and you can import it here again, for
+                        example on a new server. The spreadsheet has one row per job.
+                      </p>
+                      <p className="hint">
+                        Emails, Gmail details, device tokens, settings and deleted jobs aren’t included. Your profile and resume
+                        stay in the extension’s own backup.
+                      </p>
+                    </div>
+                    <div className="setting-foot">
+                      <a className="btn" href="/api/export?format=json">Download JSON</a>
+                      <a className="btn" href="/api/export?format=csv">Download spreadsheet (CSV)</a>
+                    </div>
+                  </section>
+                  <section className="setting" aria-labelledby="import-h">
+                    <div className="setting-body">
+                      <h2 id="import-h">Import jobs</h2>
+                      <p>
+                        In the extension, open Settings, then Export backup. Choose that file here, or a JSON file from
+                        Export your jobs. Only your job list, follow-up templates and calendar entries are uploaded. Your
+                        profile and resume stay on your device.
+                      </p>
+                    </div>
+                    <div className="setting-foot">
+                      <ImportBackup />
+                    </div>
+                  </section>
+                  <section className="setting" aria-labelledby="trash-h">
+                    <div className="setting-body">
+                      <h2 id="trash-h">Trash</h2>
+                      <p>
+                        A job you delete moves here. You can restore it for {TRASH_DAYS} days, then the job and its emails are
+                        erased for good.
+                      </p>
+                    </div>
+                    <div className="setting-foot">
+                      <Link className="btn" href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link>
+                    </div>
+                  </section>
+                </>
+              ),
+            },
+            {
+              id: 'system',
+              content: (
+                <>
+                  <SystemHealthCard health={health} />
+                  <section className="setting" aria-labelledby="account-h">
+                    <div className="setting-body">
+                      <h2 id="account-h">Account</h2>
+                    </div>
+                    <div className="setting-foot">
+                      <form action={signOutAction}><button type="submit" className="btn">Sign out</button></form>
+                    </div>
+                  </section>
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
     </>
   );

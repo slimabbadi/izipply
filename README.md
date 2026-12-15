@@ -78,7 +78,7 @@ izipply has three parts, and you can use as many as you want:
 | Part | What it does | Needs |
 | --- | --- | --- |
 | **Browser extension** | Fills application forms from your saved profile and answers, tracks each job from *Filled, not sent* to *Applied*, and keeps a local dashboard with Jobs, Profile, Saved answers, Tools and Settings. It never submits for you. | Nothing. No AI, account, server or weekly limit. |
-| **Self-hosted web app** | A private, single-owner home for your job list: Today, a Jobs board, one page per job, Add job, Analytics, Trash, schedule, and optional Gmail replies sorted by word matching or a model you choose. Syncs with the extension. | Your own server, a VPS or a 64-bit Raspberry Pi, or a local Docker setup to try it. See the [deployment guide](web/DEPLOY.md). |
+| **Self-hosted web app** | A private, single-owner home for your job list: Today, a Jobs board, a Calendar, one page per job, Add job, Analytics, Trash, schedule, and optional Gmail replies sorted by word matching or a model you choose. Syncs with the extension. | Your own server, a VPS or a 64-bit Raspberry Pi, or a local Docker setup to try it. See the [deployment guide](web/DEPLOY.md). |
 | **MCP server** | Lets an AI assistant search and read your jobs. Additions, edits and deletes wait for you to accept them on Today. | The web app. See [web/MCP.md](web/MCP.md). |
 
 ![The izipply extension's local Jobs board with the same six example jobs](docs/images/extension-jobs.png)
@@ -100,6 +100,9 @@ izipply has three parts, and you can use as many as you want:
 - **Today and the board:** the web app shows what needs you today, replies to check, follow-ups,
   deadlines and interviews, the Jobs board, a page per job with notes, posting text, contacts,
   schedule and interview preparation, plus Analytics.
+- **Calendar:** when you applied, interviews, deadlines and follow-ups in one place, plus entries you add,
+  edit or delete yourself. When a job email carries a calendar invitation, izipply offers to add the
+  interview; nothing is added until you accept.
 - **Backups:** the extension saves a backup every week to `Downloads/jobfill-backups/`, and
   Settings has export, restore and CSV. Uninstalling the extension deletes its data, so export
   before removing it.

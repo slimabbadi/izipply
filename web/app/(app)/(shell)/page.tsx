@@ -19,6 +19,7 @@ import { invitationViewsForMessages } from '@/lib/invitations';
 import { jobCard, listJobCards } from '@/lib/jobs';
 import { jobBasics } from '@/lib/job-basics';
 import { pendingProposals } from '@/lib/mcp/proposals';
+import { settingsTabHref } from '@/lib/settings-tabs';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
 import { ExtensionLink } from '@/components/extension-link';
 import { TodaySchedule } from '@/components/today-schedule';
@@ -144,7 +145,7 @@ export default async function Today() {
           <section className="empty">
             <p>Bring over the jobs you track <ExtensionLink>in the extension</ExtensionLink>, or add your first one.</p>
             <div className="row">
-              <Link href="/settings" className="btn primary"><Icon name="upload" />Import a backup</Link>
+              <Link href={settingsTabHref('data')} className="btn primary"><Icon name="upload" />Import a backup</Link>
               <Link href="/jobs/new" className="btn"><Icon name="plus" />Add job</Link>
             </div>
           </section>

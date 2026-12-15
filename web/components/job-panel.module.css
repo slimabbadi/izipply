@@ -1,0 +1,50 @@
+/* One-collapsible-section shell on the job page. Colours, type and shapes come from the shared tokens. */
+
+.panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 28px; }
+.head > :global(.btn) { height: 28px; margin-right: -4px; }
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.toggle:hover { color: var(--text); }
+.toggle :global(.icon) { color: var(--text-3); transition: transform 160ms; }
+.toggle[aria-expanded='true'] :global(.icon) { transform: rotate(90deg); }
+
+.body { display: grid; gap: 16px; min-width: 0; }
+.body[hidden] { display: none; }
+.body > :global(.prompt) { padding: 0; border: 0; background: none; }
+
+@media (max-width: 760px) {
+  .panel { padding: 16px; }
+}
+
+@media (pointer: coarse) {
+  .head > :global(.btn) { height: 44px; }
+  .toggle { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle :global(.icon) { transition: none; }
+}

@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react';
 import { formatCalendarDay } from '@shared/calendar-day';
 import { PRIVACY_UPDATED, type LegalPage, type Operator } from '@/lib/legal';
-import { REPO_URL, repoFile } from '@/lib/site';
+import { isLandingOnly, REPO_URL, repoFile, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 
 /**
  * The imprint and the website's privacy notice. A careful draft, not legal advice: the owner has
- * them checked before launch. Every statement about the site is one the build backs: no cookies,
- * no analytics and no requests to other servers are checked in e2e/site-seo.spec.ts.
+ * them checked before launch.
  */
 
 const filled = (value: string) => value.trim() !== '';
@@ -64,7 +63,7 @@ export function legalText(locale: WaitlistLocale, page: LegalPage, operator: Ope
 function german(page: LegalPage, operator: Operator): LegalText {
   const pending = {
     title: 'Angaben folgen',
-    text: 'Die Angaben zum Betreiber dieser Website werden vor dem öffentlichen Start ergänzt. Bis dahin ist diese Seite unvollständig.',
+    text: 'Die Angaben zum Betreiber dieser Website sind noch unvollständig.',
   };
   const contact = { email: 'E-Mail', phone: 'Telefon' };
   if (page === 'imprint') {
@@ -96,7 +95,7 @@ function german(page: LegalPage, operator: Operator): LegalText {
   }
   return {
     title: 'Datenschutzerklärung',
-    description: 'Wie die Website izipply mit deinen Daten umgeht: keine Cookies, kein Tracking, keine Inhalte von anderen Servern.',
+    description: 'Wie die Website izipply mit deinen Daten umgeht.',
     pending,
     body: (
       <>
@@ -109,11 +108,16 @@ function german(page: LegalPage, operator: Operator): LegalText {
         <Address operator={operator} />
         <Contact operator={operator} labels={contact} />
 
-        <h2>Keine Cookies, kein Tracking</h2>
-        <p>
-          Diese Website setzt keine Cookies und nutzt keine Analyse- oder Tracking-Werkzeuge. Schriften, Bilder und Skripte
-          kommen vom selben Server wie die Seite. Beim Aufruf werden keine Inhalte von anderen Servern geladen.
-        </p>
+        <h2>Cookies und Website-Statistik</h2>
+        <p>Diese Website setzt keine Cookies. Schriften und Bilder werden von dieser Website geladen.</p>
+        {webAnalyticsToken() ? (
+          <p>
+            Auf den Startseiten nutzen wir Cloudflare Web Analytics, um Besuche und Ladezeiten zu messen. Dein Browser lädt dazu
+            ein Skript von Cloudflare, Inc. und sendet Messdaten an Cloudflare. Das Skript verwendet keine Cookies oder andere
+            Browserspeicher. Wir nutzen die Statistik, um die Website zu verbessern.
+            Weitere Informationen findest du in der <a href="https://www.cloudflare.com/privacypolicy/">Datenschutzerklärung von Cloudflare</a>.
+          </p>
+        ) : <p>Wir verwenden keine Analysewerkzeuge. Auch Skripte werden von dieser Website geladen.</p>}
 
         <h2>Hosting und Server-Protokolle</h2>
         <p>
@@ -130,19 +134,23 @@ function german(page: LegalPage, operator: Operator): LegalText {
             : 'Diese Fehlerberichte gehen an keinen externen Dienst.'}
         </p>
 
-        <h2>Warteliste für izipply Cloud</h2>
-        <p>
-          Trägst du dich auf die Warteliste ein, speichern wir deine E-Mail-Adresse, die Sprache der Seite, den Zeitpunkt der
-          Anmeldung und welche Fassung des Einwilligungstexts du bestätigt hast. Wir nutzen das nur, um dir Neuigkeiten zum Start von
-          izipply Cloud zu schicken. Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie jederzeit
-          widerrufen. Dann löschen wir deinen Eintrag. Ohne Widerruf löschen wir ihn, sobald die Warteliste nicht mehr gebraucht
-          wird.
-        </p>
-        <p>
-          Um Missbrauch des Formulars zu verhindern, zählt der Server die Anmeldungen je IP-Adresse über zehn Minuten. Die
-          IP-Adresse hält er dafür nur im Arbeitsspeicher. Sie kommt nicht in die Datenbank und wird spätestens beim Neustart des
-          Servers verworfen (Art. 6 Abs. 1 lit. f DSGVO).
-        </p>
+        {!isLandingOnly() && (
+          <>
+            <h2>Warteliste für izipply Cloud</h2>
+            <p>
+              Trägst du dich auf die Warteliste ein, speichern wir deine E-Mail-Adresse, die Sprache der Seite, den Zeitpunkt der
+              Anmeldung und welche Fassung des Einwilligungstexts du bestätigt hast. Wir nutzen das nur, um dir Neuigkeiten zum Start von
+              izipply Cloud zu schicken. Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie jederzeit
+              widerrufen. Dann löschen wir deinen Eintrag. Ohne Widerruf löschen wir ihn, sobald die Warteliste nicht mehr gebraucht
+              wird.
+            </p>
+            <p>
+              Um Missbrauch des Formulars zu verhindern, zählt der Server die Anmeldungen je IP-Adresse über zehn Minuten. Die
+              IP-Adresse hält er dafür nur im Arbeitsspeicher. Sie kommt nicht in die Datenbank und wird spätestens beim Neustart des
+              Servers verworfen (Art. 6 Abs. 1 lit. f DSGVO).
+            </p>
+          </>
+        )}
 
         <h2>Links zu GitHub</h2>
         <p>
@@ -171,7 +179,7 @@ function german(page: LegalPage, operator: Operator): LegalText {
 function english(page: LegalPage, operator: Operator): LegalText {
   const pending = {
     title: 'Details to follow',
-    text: 'The details of who runs this website will be added before the public launch. Until then this page is incomplete.',
+    text: 'The information about who runs this website is incomplete.',
   };
   const contact = { email: 'Email', phone: 'Phone' };
   if (page === 'imprint') {
@@ -203,7 +211,7 @@ function english(page: LegalPage, operator: Operator): LegalText {
   }
   return {
     title: 'Privacy notice',
-    description: 'How the izipply website handles your data: no cookies, no tracking, nothing loaded from other servers.',
+    description: 'How the izipply website handles your data.',
     pending,
     body: (
       <>
@@ -216,11 +224,16 @@ function english(page: LegalPage, operator: Operator): LegalText {
         <Address operator={operator} />
         <Contact operator={operator} labels={contact} />
 
-        <h2>No cookies, no tracking</h2>
-        <p>
-          This website sets no cookies and uses no analytics or tracking tools. Fonts, images and scripts come from the same
-          server as the page. Nothing is loaded from other servers when you visit.
-        </p>
+        <h2>Cookies and website analytics</h2>
+        <p>This website sets no cookies. It serves fonts and images itself.</p>
+        {webAnalyticsToken() ? (
+          <p>
+            We use Cloudflare Web Analytics on the landing pages to measure visits and page load times. Your browser loads a
+            script from Cloudflare, Inc. and sends measurements to Cloudflare. The script uses no cookies or other browser
+            storage. We use these measurements to improve the site.
+            See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a> for more information.
+          </p>
+        ) : <p>We use no analytics tools. This website also serves its own scripts.</p>}
 
         <h2>Hosting and server logs</h2>
         <p>
@@ -237,17 +250,21 @@ function english(page: LegalPage, operator: Operator): LegalText {
             : 'These error reports are not sent to any outside service.'}
         </p>
 
-        <h2>izipply Cloud waitlist</h2>
-        <p>
-          If you join the waitlist, we store your email address, the language of the page, when you signed up and which version
-          of the consent text you agreed to. We use them only to send you news about the izipply Cloud launch. The legal basis is
-          your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time, and we then delete your entry. Otherwise we delete it
-          once the waitlist is no longer needed.
-        </p>
-        <p>
-          To stop abuse of the form, the server counts sign-ups per IP address over ten minutes. It keeps the IP address in memory
-          only. It never goes into the database and is discarded when the server restarts, if not before (Art. 6(1)(f) GDPR).
-        </p>
+        {!isLandingOnly() && (
+          <>
+            <h2>izipply Cloud waitlist</h2>
+            <p>
+              If you join the waitlist, we store your email address, the language of the page, when you signed up and which version
+              of the consent text you agreed to. We use them only to send you news about the izipply Cloud launch. The legal basis is
+              your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time, and we then delete your entry. Otherwise we delete it
+              once the waitlist is no longer needed.
+            </p>
+            <p>
+              To stop abuse of the form, the server counts sign-ups per IP address over ten minutes. It keeps the IP address in memory
+              only. It never goes into the database and is discarded when the server restarts, if not before (Art. 6(1)(f) GDPR).
+            </p>
+          </>
+        )}
 
         <h2>Links to GitHub</h2>
         <p>

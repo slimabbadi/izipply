@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, useTransition } from 'react';
 import { ACTIVITY_KINDS, ACTIVITY_LABEL, type ActivityKind } from '@/lib/activity-kind';
 import type { FormResult } from '@/lib/actions';
 import { addActivityAction, completeActivityAction, deleteActivityAction, reopenActivityAction, saveActivityAction } from '@/lib/actions';
+import { JobPanel } from '@/components/job-panel';
 import styles from './job-schedule.module.css';
 
 /** One scheduled item, labels ready to draw; raw day and time keep the edit form honest. */
@@ -36,8 +37,12 @@ export function JobSchedule({ jobId, closed, today, items }: {
   const [adding, addAction, addBusy] = useActionState<FormResult | null, FormData>(addActivityAction.bind(null, jobId), null);
   const open = items.filter((i) => !i.done);
   return (
-    <section className={styles.panel} aria-labelledby="schedule-h">
-      <h2 id="schedule-h" className="panel-title">Schedule</h2>
+    <JobPanel
+      name="schedule"
+      title="Schedule"
+      titleId="schedule-h"
+      toggleLabel="Schedule section"
+    >
       {closed && open.length > 0 && (
         <p className="hint">This job is closed, so these no longer appear on Today.</p>
       )}
@@ -59,7 +64,7 @@ export function JobSchedule({ jobId, closed, today, items }: {
         submit="Schedule"
         result={adding}
       />
-    </section>
+    </JobPanel>
   );
 }
 

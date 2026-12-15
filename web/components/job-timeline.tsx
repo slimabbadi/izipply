@@ -10,6 +10,8 @@ import { Highlight, ListControls } from '@shared-ui/ListControls';
 import { ExpandEmails } from '@/components/expand-emails';
 import { InterviewInvite } from '@/components/interview-invite';
 import { JobBasics } from '@/components/job-basics';
+import styles from '@/components/job-detail.module.css';
+import { JobPanel } from '@/components/job-panel';
 import { useNotice } from '@/components/notice';
 import type { InvitationView } from '@/lib/invitation-view';
 import type { JobBasicsData } from '@/lib/job-basics';
@@ -82,11 +84,13 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
   }));
   const visible = sortItems(filterItems(rows, view, { timeZone, dateField: 'activity' }), view.sort || 'activity');
   return (
-    <section className="panel" aria-labelledby="history-h">
-      <div className="panel-head">
-        <h2 id="history-h" className="panel-title">What’s happened</h2>
-        {visible.filter((event) => event.email).length > 1 && <ExpandEmails target="timeline" />}
-      </div>
+    <JobPanel
+      name="history"
+      title="What’s happened"
+      titleId="history-h"
+      className={styles.history}
+      actions={visible.filter((event) => event.email).length > 1 ? <ExpandEmails target="timeline" /> : undefined}
+    >
       <JobBasics {...basics} />
       {correction && (
         <div className="prompt" role="note">
@@ -147,6 +151,6 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
         {timeline.length === 0 && <li><strong>Added</strong><time>{added}</time></li>}
       </ol>
       {footer}
-    </section>
+    </JobPanel>
   );
 }

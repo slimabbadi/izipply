@@ -9,6 +9,7 @@ import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { TEMPLATE_LABEL, TEMPLATE_LANGUAGES, fillTemplate, templateText } from '@/lib/templates';
 import type { FollowUpTemplate, FollowUpTemplates, TemplateLanguage } from '@/lib/templates';
 import { ExtensionLink } from '@/components/extension-link';
+import { JobPanel } from '@/components/job-panel';
 import { timedEnd } from '@/lib/zone';
 import { launch } from '@shared/tasks';
 import styles from './interview-prep.module.css';
@@ -61,11 +62,13 @@ export interface InterviewPrepProps {
  */
 export function InterviewPrep({ jobId, company, role, link, location, posting, interviews, notes, templates, timeZone }: InterviewPrepProps) {
   return (
-    <section className={styles.panel} aria-labelledby="prep-h">
-      <div className={styles.head}>
-        <h2 id="prep-h" className="panel-title">Interview preparation</h2>
-        <p className="hint">Reading, questions and your message. Nothing leaves this page on its own.</p>
-      </div>
+    <JobPanel
+      name="prep"
+      title="Interview preparation"
+      titleId="prep-h"
+      defaultOpen={interviews.length > 0 || notes.length > 0}
+    >
+      <p className={styles.intro}>Reading, questions and your message. Nothing leaves this page on its own.</p>
 
       <div className={styles.sections}>
         <section className={styles.block} aria-labelledby="prep-posting-h">
@@ -127,7 +130,7 @@ export function InterviewPrep({ jobId, company, role, link, location, posting, i
           <FollowUpMessage templates={templates} values={{ company, role, link }} />
         </section>
       </div>
-    </section>
+    </JobPanel>
   );
 }
 
