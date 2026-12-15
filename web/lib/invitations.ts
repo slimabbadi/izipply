@@ -88,10 +88,12 @@ function resolveIana(tzid: string): string | null {
   if (mapped && isValidIana(mapped)) return mapped;
   if (isValidIana(cleaned)) return cleaned;
   // Apple and Mozilla wrap an IANA name in their own prefix, such as
-  // /mozilla.org/20070129_1/Europe/Berlin. Only a suffix that is itself a known IANA zone counts.
-  for (let slash = cleaned.indexOf('/'); slash >= 0; slash = cleaned.indexOf('/', slash + 1)) {
+  // /mozilla.org/20070129_1/Europe/Berlin. Only that leading slash marks a prefix, and only a full
+  // Area/Location name counts: "GMT+02:00/UTC" or "Custom/EST" would otherwise read as the wrong zone.
+  if (!cleaned.startsWith('/')) return null;
+  for (let slash = 0; slash >= 0; slash = cleaned.indexOf('/', slash + 1)) {
     const suffix = cleaned.slice(slash + 1);
-    if (suffix && suffix !== cleaned && isValidIana(suffix)) return suffix;
+    if (suffix.includes('/') && isValidIana(suffix)) return suffix;
   }
   return null;
 }
@@ -771,8 +773,9 @@ export function respondToInvitation(
         if (activity) return { ok: true, action: 'added' };
         return { ok: false, reason: 'stale' };
       }
-      if (decision?.appliedStart !== null && decision?.appliedStart !== undefined && activity) {
-        // An existing interview changes through Update, never by adding a second one.
+      if (decision?.appliedStart !== null && decision?.appliedStart !== undefined && activity && activity.time !== null) {
+        // An existing interview changes through Update, never by adding a second one. One the owner turned
+        // into a follow-up or deadline has no time and is no longer the interview, as in the view.
         return { ok: false, reason: 'stale' };
       }
       if (applied && !newerThanApplied) return { ok: false, reason: 'stale' };

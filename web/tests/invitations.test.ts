@@ -784,6 +784,11 @@ describe('safe parsing and named time zones', () => {
     expect(at('GMT')).toEqual(new Date('2026-12-15T14:30:00.000Z'));
     expect(at('Custom/Hostile')).toBeUndefined();
     expect(at('/vendor/prefix/Not/AZone')).toBeUndefined();
+    // A known zone at the end of some other name says nothing about the name as a whole.
+    for (const unclear of [
+      'GMT+02:00/UTC', 'UTC+05:30/GMT', 'Europe/Paris/UTC', 'My Customized Time Zone/UTC', 'Custom/EST',
+      'Office/Singapore', '/vendor/EST', 'Custom/Europe/Berlin',
+    ]) expect(at(unclear), unclear).toBeUndefined();
     // A VTIMEZONE's own offsets are ignored: the zone name decides, using the IANA rules.
     const summer = parseInvitations(
       googleIcs
@@ -965,6 +970,28 @@ describe('invitation ownership, decisions and shared offers', () => {
     expect(await respondToInvitation(db, refFor(offer), 'update', NOW)).toEqual({ ok: true, action: 'updated' });
     expect((await listJobActivities(db, jobId))[0]).toMatchObject({ day: '2026-12-15', time: '14:30' });
     expect(await viewFor('m2')).toMatchObject({ kind: 'added', time: '14:30' });
+  });
+
+  it('adds a newer invitation after the owner turned the added interview into a follow-up', async () => {
+    const jobId = await addJobFor();
+    await seedMessage('m1');
+    await seedMail('m1', jobId);
+    await storeInvite('m1', googleIcs);
+    await respondToInvitation(db, refFor((await viewFor('m1'))!), 'add', NOW);
+    const [activity] = await listJobActivities(db, jobId);
+    await updateActivity(db, activity!.id, { kind: 'follow-up', day: '2026-12-14', time: null, notes: 'Call instead' });
+
+    const later = new Date(RECEIVED.getTime() + 1000);
+    await seedMessage('m2', { receivedAt: later });
+    await seedMail('m2', jobId);
+    await storeInvite('m2', googleIcs.replace('SEQUENCE:0', 'SEQUENCE:1'), { receivedAt: later });
+    const offer = (await viewFor('m2'))!;
+    expect(offer.kind).toBe('add');
+    expect(await respondToInvitation(db, refFor(offer), 'add', NOW)).toEqual({ ok: true, action: 'added' });
+    const items = await listJobActivities(db, jobId);
+    expect(items).toHaveLength(2);
+    expect(items).toContainEqual(expect.objectContaining({ kind: 'follow-up', day: '2026-12-14', notes: 'Call instead' }));
+    expect(items).toContainEqual(expect.objectContaining({ kind: 'interview', day: '2026-12-15', time: '14:30' }));
   });
 
   it('never reports a successful update without changing the interview, and says past updates differently', async () => {
