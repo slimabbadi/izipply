@@ -62,9 +62,14 @@ export function InterviewInvite({ invite, onDone }: { invite: InvitationView; on
         </p>
         {(invite.kind === 'update' || invite.kind === 'remove') && invite.scheduledWhen && (
           <p className={styles.scheduled}>
-            {invite.edited ? 'You changed this on your calendar: ' : 'On your calendar now: '}
+            {invite.kind === 'remove' && invite.ownEntry
+              ? 'This is an entry you made yourself on your calendar: '
+              : invite.edited ? 'You changed this on your calendar: ' : 'On your calendar now: '}
             {invite.scheduledWhen}
           </p>
+        )}
+        {invite.kind === 'remove' && invite.notes && (
+          <p className={styles.notes}>{invite.notes}</p>
         )}
       </div>
       <div className={styles.actions}>

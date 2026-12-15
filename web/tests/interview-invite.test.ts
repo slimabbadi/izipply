@@ -120,6 +120,20 @@ describe('the interview invitation line', () => {
     expect(actions.removeInvitationAction).toHaveBeenCalledWith({ uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 2 });
   });
 
+  it('says a cancellation would remove an entry the owner made, and shows its notes first', async () => {
+    actions.removeInvitationAction.mockResolvedValue({ ok: true });
+    const remove = await open({
+      kind: 'remove', when: 'Tue 15 Dec, 14:30', scheduledWhen: 'Tue 15 Dec, 14:30',
+      ownEntry: true, notes: 'Bring portfolio and references',
+    });
+    expect(remove.container.textContent).toContain('Cancelled interview: Tue 15 Dec, 14:30');
+    expect(remove.container.textContent).toContain('This is an entry you made yourself on your calendar: Tue 15 Dec, 14:30');
+    expect(remove.container.textContent).toContain('Bring portfolio and references');
+    await click(button(remove.container, 'Remove from calendar'));
+    await settle();
+    expect(actions.removeInvitationAction).toHaveBeenCalledWith({ uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 2 });
+  });
+
   it('says when it is added and links to that day in Calendar, with no action buttons', async () => {
     const { container } = await open({ kind: 'added', scheduledWhen: undefined });
     expect(container.textContent).toContain('Added to your calendar');

@@ -198,7 +198,14 @@
 .pill[data-done] .pillIcon { color: var(--text-3); }
 /* An unconfirmed suggestion from mail: dashed and named, never colour alone. */
 .pill[data-suggested] { border: 1px dashed var(--line-strong); background: transparent; }
-.pillSuggested { flex: none; color: var(--text-2); font-size: 11px; font-weight: 500; }
+.pillSuggested {
+  flex: none;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.pill[data-suggested] .pillSecondary { display: none; }
 .row[data-suggested] strong { color: var(--text-2); font-weight: 500; }
 .more {
   justify-self: start;

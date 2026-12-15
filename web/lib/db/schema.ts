@@ -278,21 +278,19 @@ export const gmailMessages = pgTable(
 
 export const INVITATION_METHODS = ['REQUEST', 'CANCEL', 'PUBLISH'] as const;
 export type InvitationMethod = (typeof INVITATION_METHODS)[number];
-export const INVITATION_STATES = ['offered', 'dismissed', 'added', 'cancelled'] as const;
-export type InvitationState = (typeof INVITATION_STATES)[number];
 
 /**
- * One interview invitation parsed from a job email. Web-only, like the schedule: never synced to the
- * extension, sent to a model, exposed to MCP or exported. One row per UID holds the newest invitation
- * (by SEQUENCE, then when it arrived); the email it came from links it to a job, so an email filed
- * later still brings its offer. Minimum only: no attendees, description or raw calendar data.
+ * The facts parsed from one interview invitation message. Web-only, like the schedule: never synced
+ * to the extension, sent to a model, exposed to MCP or exported. Keyed by message and UID, so one
+ * message never rewrites another message's facts; a later message with the same UID is a separate
+ * row. Minimum only: no attendees, description or raw calendar data.
  */
 export const interviewInvitations = pgTable(
   'interview_invitations',
   {
-    uid: text('uid').primaryKey(),
-    /** The newest message carrying this UID. Deleting the downloaded message removes the invitation. */
+    /** The message carrying this UID. Deleting the downloaded message removes its facts. */
     messageId: text('message_id').notNull().references(() => gmailMessages.id, { onDelete: 'cascade' }),
+    uid: text('uid').notNull(),
     sequence: integer('sequence').notNull().default(0),
     method: text('method', { enum: INVITATION_METHODS }).notNull(),
     /** The invited start as an instant; null for a cancellation that carries none. */
@@ -300,15 +298,42 @@ export const interviewInvitations = pgTable(
     title: text('title').notNull().default(''),
     /** The organizer, or the sender when the invitation names none, for the card's line. */
     organizer: text('organizer').notNull().default(''),
-    state: text('state', { enum: INVITATION_STATES }).notNull(),
-    /** The interview added through this offer; null before it was added, or once the owner removed it. */
-    activityId: uuid('activity_id'),
-    /** The invitation start last applied to the activity, so an owner edit is detected and deferred to them. */
-    appliedStart: at('applied_start'),
   },
   (t) => [
-    index('interview_invitations_message').on(t.messageId),
-    index('interview_invitations_offered').on(t.startsAt).where(sql`${t.state} = 'offered'`),
+    primaryKey({ columns: [t.messageId, t.uid] }),
+    index('interview_invitations_uid').on(t.uid),
+  ],
+);
+
+/**
+ * The owner's decisions for one invitation UID on one job: the linked interview, the invitation last
+ * applied, and the invitation last dismissed. Web-only and deleted with the job, with the mail on a
+ * Gmail disconnect, and when the job is erased from Trash. Keeping decisions per job means refiling
+ * a message moves its offer to the new job without touching what the owner already has on the old.
+ */
+export const interviewInvitationDecisions = pgTable(
+  'interview_invitation_decisions',
+  {
+    jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
+    uid: text('uid').notNull(),
+    /** The interview added through this offer; null before it was added, once removed, or when it was deleted. */
+    activityId: uuid('activity_id').references(() => jobActivities.id, { onDelete: 'set null' }),
+    /** The invitation start last applied to the activity, so an owner edit is detected and deferred to them. */
+    appliedStart: at('applied_start'),
+    /** The invitation whose start added or last updated the activity. */
+    appliedMessageId: text('applied_message_id'),
+    appliedSequence: integer('applied_sequence'),
+    appliedReceivedAt: at('applied_received_at'),
+    /** The invitation the owner dismissed; offers up to it stay hidden until a newer one arrives. */
+    dismissedMessageId: text('dismissed_message_id'),
+    dismissedSequence: integer('dismissed_sequence'),
+    dismissedReceivedAt: at('dismissed_received_at'),
+    /** True when Add linked an interview the owner had already made instead of creating one. */
+    linkedOwnEntry: boolean('linked_own_entry').notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.jobId, t.uid] }),
+    index('interview_invitation_decisions_activity').on(t.activityId),
   ],
 );
 

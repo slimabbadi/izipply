@@ -1,14 +1,15 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { testDatabase } from './fixtures/database';
 import * as schema from '@/lib/db/schema';
 import { addJob, deleteJob, getJob } from '@/lib/jobs';
 import { addActivity, deleteActivity, listJobActivities, updateActivity } from '@/lib/activities';
-import { acceptEmail, rematchCached } from '@/lib/emails';
+import { acceptEmail, pendingEmails, rematchCached } from '@/lib/emails';
 import { forgetAccount, saveAccount } from '@/lib/gmail-account';
 import { syncGmail, type GmailClient } from '@/lib/gmail-sync';
 import { gmailMessage, readGmail } from '@/lib/gmail';
-import { parseInvitations, extractInvitations, saveInvitations, invitationViewsForMessages, respondToInvitation, MAX_ICS_BYTES, MAX_ICS_LINES, MAX_MIME_PARTS, MAX_EVENTS } from '@/lib/invitations';
+import { parseInvitations, extractInvitations, saveInvitations, invitationViewsForMessages, respondToInvitation, invitationFailureMessage, MAX_ICS_BYTES, MAX_ICS_LINES, MAX_MIME_PARTS, MAX_EVENTS } from '@/lib/invitations';
 import { calendarItems } from '@/lib/calendar';
 import { exportJobs, exportJson } from '@/lib/export';
 import { pullChanges } from '@/lib/sync-jobs';
@@ -219,7 +220,7 @@ describe('reading interview invitations', () => {
       .toBe('Recruiter <r@example.test>');
   });
 
-  it('handles DST edges in a VTIMEZONE and refuses a zone or a skipped hour it cannot resolve', () => {
+  it('handles DST edges by zone name and refuses a zone or a skipped hour it cannot resolve', () => {
     const at = (value: string) => parseInvitations(googleIcs.replace('20261215T143000', value), { ownerZone: timeZone })[0]?.startsAt;
     expect(at('20261024T143000')).toEqual(new Date('2026-10-24T12:30:00.000Z'));
     expect(at('20261026T143000')).toEqual(new Date('2026-10-26T13:30:00.000Z'));
@@ -373,8 +374,10 @@ describe('storing and applying invitations', () => {
     expect(activities).toHaveLength(1);
     expect(activities[0]!.id).toBe(existing!.id);
     expect(activities[0]!.notes).toBe('Owner’s own note');
-    const [invite] = await db.select().from(schema.interviewInvitations).where(eq(schema.interviewInvitations.uid, offer.uid));
-    expect(invite!.activityId).toBe(existing!.id);
+    const [decision] = await db.select().from(schema.interviewInvitationDecisions)
+      .where(eq(schema.interviewInvitationDecisions.jobId, jobId));
+    expect(decision!.activityId).toBe(existing!.id);
+    expect(decision!.linkedOwnEntry).toBe(true);
   });
 
   it('shows the offer once a cached or unlinked email is linked to a job later', async () => {
@@ -615,30 +618,40 @@ describe('storing and applying invitations', () => {
       expect.objectContaining({ kind: 'interview', day: '2026-12-15', time: '14:30' }),
     ]);
 
-    // Disconnecting removes the downloaded message and its invitation.
+    // Disconnecting removes the downloaded message, its facts and the owner's decisions.
+    expect(await db.$count(schema.interviewInvitationDecisions)).toBe(1);
     await saveAccount(db, 'owner@example.test', 'refresh');
     await forgetAccount(db);
     expect(await db.$count(schema.interviewInvitations)).toBe(0);
+    expect(await db.$count(schema.interviewInvitationDecisions)).toBe(0);
 
-    // A job erased from Trash takes its invitations with it.
+    // A job erased from Trash takes its invitations, facts and decisions with it.
     await seedMessage('m2');
     await seedMail('m2', jobId, { state: 'accepted' });
     await storeInvite('m2', googleIcs.replace('google-interview-1', 'erase-me'));
+    const secondOffer = (await viewFor('m2'))!;
+    await respondToInvitation(db, refFor(secondOffer), 'add', NOW);
     await deleteJob(db, jobId);
     expect(await db.$count(schema.interviewInvitations)).toBe(1);
+    expect(await db.$count(schema.interviewInvitationDecisions)).toBe(1);
     expect(await purgeJobs(db, [jobId], NOW)).toBe(1);
     expect(await db.$count(schema.interviewInvitations)).toBe(0);
+    expect(await db.$count(schema.interviewInvitationDecisions)).toBe(0);
     expect(await db.$count(schema.jobActivities)).toBe(0);
   });
 
-  it('cleans old invitations with the retention prune', async () => {
-    await addJobFor();
+  it('cleans old invitations and their decisions with the retention prune', async () => {
+    const jobId = await addJobFor();
     await seedMessage('old', { receivedAt: new Date('2025-01-01T00:00:00Z'), fetchedAt: new Date('2025-01-01T00:00:00Z') });
-    await seedMail('old', null, { state: 'found', receivedAt: new Date('2025-01-01T00:00:00Z') });
+    await seedMail('old', jobId, { state: 'pending', receivedAt: new Date('2025-01-01T00:00:00Z') });
     await storeInvite('old', googleIcs, { receivedAt: new Date('2025-01-01T00:00:00Z'), now: new Date('2024-12-01T00:00:00Z') });
+    const oldOffer = (await viewFor('old'))!;
+    expect(await respondToInvitation(db, refFor(oldOffer), 'dismiss', NOW)).toEqual({ ok: true, action: 'dismissed' });
     expect(await db.$count(schema.interviewInvitations)).toBe(1);
+    expect(await db.$count(schema.interviewInvitationDecisions)).toBe(1);
     await syncGmail(db, () => { throw new Error('no mailbox'); }, { now: new Date('2026-12-15T00:00:00Z') });
     expect(await db.$count(schema.interviewInvitations)).toBe(0);
+    expect(await db.$count(schema.interviewInvitationDecisions)).toBe(0);
   });
 
   it('reads invitations during sync, never sends them to the model, and files the email when an attachment fails', async () => {
@@ -704,7 +717,8 @@ describe('storing and applying invitations', () => {
     queries.length = 0;
     const offer = (await viewFor('m1'))!;
     expect(queries).toHaveLength(1);
-    expect(queries[0]).not.toMatch(/"(text|excerpt|subject|notes|company_meta|requirements|tasks|url_key|location|description|attendees)"/);
+    expect(queries[0]).not.toMatch(/"(text|excerpt|subject|company_meta|requirements|tasks|url_key|location|description|attendees)"/);
+    expect(queries[0]).not.toMatch(/"emails"\."notes"|"gmail_messages"/);
     expect(offer.kind).toBe('add');
 
     queries.length = 0;
@@ -729,7 +743,7 @@ describe('storing and applying invitations', () => {
     const suggested = items.filter((item) => item.suggested);
     expect(suggested).toHaveLength(1);
     expect(suggested[0]).toMatchObject({
-      key: 'invitation:google-interview-1@example.test',
+      key: `invitation:${jobId}:google-interview-1@example.test`,
       type: 'interview', source: 'invitation', day: '2026-12-15', time: '14:30',
       jobId, title: 'Interview, panel; Senior Engineer Acme',
       invitation: { kind: 'add', when: 'Tue 15 Dec, 14:30', who: 'Anna Weber' },
@@ -751,5 +765,341 @@ describe('storing and applying invitations', () => {
     // And another tool asking the database about deleted jobs sees none.
     const rows = await db.select({ count: sql<number>`count(*)::int` }).from(schema.interviewInvitations);
     expect(rows[0]!.count).toBe(0);
+  });
+});
+
+describe('safe parsing and named time zones', () => {
+  const webRoot = new URL('..', import.meta.url).pathname;
+
+  it('resolves vendor-prefixed IANA names, CLDR Windows names, Outlook names and UTC, and refuses unknown ones', () => {
+    const at = (tzid: string, value = '20261215T143000') =>
+      parseInvitations(plainEvent({ [`DTSTART;TZID=${tzid}`]: value }), { ownerZone: timeZone })[0]?.startsAt;
+
+    expect(at('/mozilla.org/20070129_1/Europe/Berlin')).toEqual(new Date(BERLIN_WINTER_1430));
+    expect(at('/freeassociation.sourceforge.net/Tzfile/America/New_York')).toEqual(new Date('2026-12-15T19:30:00.000Z'));
+    expect(at('Tokyo Standard Time')).toEqual(new Date('2026-12-15T05:30:00.000Z'));
+    expect(at('India Standard Time')).toEqual(new Date('2026-12-15T09:00:00.000Z'));
+    expect(at('"(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna"')).toEqual(new Date(BERLIN_WINTER_1430));
+    expect(at('UTC')).toEqual(new Date('2026-12-15T14:30:00.000Z'));
+    expect(at('GMT')).toEqual(new Date('2026-12-15T14:30:00.000Z'));
+    expect(at('Custom/Hostile')).toBeUndefined();
+    expect(at('/vendor/prefix/Not/AZone')).toBeUndefined();
+    // A VTIMEZONE's own offsets are ignored: the zone name decides, using the IANA rules.
+    const summer = parseInvitations(
+      googleIcs
+        .replace('DTSTART;TZID=Europe/Berlin:20261215T143000', 'DTSTART;TZID=Europe/Berlin:20260715T143000')
+        .replace('TZOFFSETTO:+0100', 'TZOFFSETTO:+0900'),
+      { ownerZone: timeZone },
+    )[0]!;
+    expect(summer.startsAt).toEqual(new Date('2026-07-15T12:30:00.000Z'));
+  });
+
+  it('never evaluates a hostile VTIMEZONE rule and stays fast even in a child process with a real timeout', () => {
+    const hostile = (rule: string[], tzid = 'Europe/Berlin', extraEvent: string[] = []) => [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'METHOD:REQUEST',
+      'BEGIN:VTIMEZONE', `TZID:${tzid}`, 'BEGIN:STANDARD', 'DTSTART:00010101T000000',
+      'TZOFFSETFROM:+0000', 'TZOFFSETTO:+0100', ...rule, 'END:STANDARD', 'END:VTIMEZONE',
+      'BEGIN:VEVENT', 'UID:hostile', `DTSTART;TZID=${tzid}:20261215T143000`, ...extraEvent, 'END:VEVENT',
+      'END:VCALENDAR', '',
+    ].join('\r\n');
+    const manyRdates = Array.from({ length: 80 }, (_, i) => `RDATE:202612${String((i % 28) + 1).padStart(2, '0')}T143000Z`);
+    const dense = 'RRULE:FREQ=YEARLY;BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12;BYDAY=MO,TU,WE,TH,FR,SA,SU';
+    const payloads = [
+      hostile([dense]),
+      hostile([`${dense};COUNT=999999999`]),
+      hostile(['RRULE:FREQ=YEARLY']),
+      hostile(['RRULE:FREQ=YEARLY;COUNT=999999999']),
+      hostile(['RRULE:FREQ=YEARLY;INTERVAL=999999999']),
+      hostile(['RRULE:FREQ=SECONDLY;COUNT=999999999']),
+      hostile([dense], 'Custom/Hostile'),
+      hostile([`${dense};COUNT=999999999`], 'Custom/Hostile'),
+      hostile(['RRULE:FREQ=YEARLY'], 'Custom/Hostile'),
+      hostile(['RRULE:FREQ=YEARLY;COUNT=999999999'], 'Custom/Hostile'),
+      hostile([], 'Custom/Hostile', manyRdates),
+      plainEvent({ DTSTART: '20261215T143000Z', RRULE: 'FREQ=YEARLY;INTERVAL=999999999' }),
+      plainEvent({ DTSTART: '20261215T143000Z', RRULE: 'FREQ=YEARLY;COUNT=999999999' }),
+    ];
+    const script = `
+      import { parseInvitations } from './lib/invitations.ts';
+      const payloads = JSON.parse(process.env.HOSTILE_PAYLOADS ?? '[]');
+      const started = Date.now();
+      const results = payloads.map((text) => parseInvitations(text, { ownerZone: 'Europe/Berlin' }));
+      console.log(JSON.stringify({ ms: Date.now() - started, results }));
+    `;
+    const stdout = execFileSync('pnpm', ['exec', 'tsx', '-e', script], {
+      cwd: webRoot,
+      env: { ...process.env, HOSTILE_PAYLOADS: JSON.stringify(payloads) },
+      encoding: 'utf8',
+      timeout: 8_000,
+    });
+    const answer = JSON.parse(stdout.trim()) as {
+      ms: number;
+      results: { uid: string; startsAt: string | null }[][];
+    };
+    expect(answer.ms).toBeLessThan(2_000);
+    // The same zone name still resolves by name, quickly, whether or not the rule has COUNT.
+    for (let i = 0; i < 6; i++) {
+      expect(answer.results[i]!.map((invite) => [invite.uid, invite.startsAt])).toEqual([
+        ['hostile', '2026-12-15T13:30:00.000Z'],
+      ]);
+    }
+    for (let i = 6; i < answer.results.length; i++) expect(answer.results[i]).toEqual([]);
+  });
+
+  it('parses worst-case calendars within the size limits quickly', () => {
+    const timed = (middle: string[]) => [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'METHOD:REQUEST', 'BEGIN:VEVENT',
+      'UID:worst', 'DTSTART:20261215T143000Z', ...middle, 'END:VEVENT', 'END:VCALENDAR', '',
+    ].join('\r\n');
+
+    const foldedParts = ['SUMMARY:Interview'];
+    let size = 200;
+    while (size < MAX_ICS_BYTES - 512) {
+      const chunk = 'A'.repeat(70);
+      foldedParts.push(` ${chunk}`);
+      size += chunk.length + 3;
+    }
+    const folded = timed(foldedParts);
+    expect(Buffer.byteLength(folded)).toBeLessThanOrEqual(MAX_ICS_BYTES);
+
+    const many = timed(Array.from({ length: 5_800 }, (_, i) => `X-PROP-${i}:value`));
+
+    const deep = timed([
+      ...Array.from({ length: 2_900 }, () => 'BEGIN:X-NESTED'),
+      ...Array.from({ length: 2_900 }, () => 'END:X-NESTED'),
+    ]);
+    expect(Buffer.byteLength(deep)).toBeLessThan(MAX_ICS_BYTES);
+
+    for (const payload of [folded, many, deep]) {
+      const started = Date.now();
+      const parsed = parseInvitations(payload, { ownerZone: timeZone });
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(parsed.every((invite) => invite.uid === 'worst')).toBe(true);
+    }
+  });
+});
+
+describe('invitation ownership, decisions and shared offers', () => {
+  it('keeps offers and the added link isolated from other-job, found and ignored mail with the same UID', async () => {
+    const jobA = await addJobFor('Acme');
+    const jobB = await addJobFor('Globex');
+    await seedMessage('m1');
+    await seedMail('m1', jobA);
+    await storeInvite('m1', googleIcs);
+    const first = (await viewFor('m1'))!;
+    expect(await respondToInvitation(db, refFor(first), 'add', NOW)).toEqual({ ok: true, action: 'added' });
+    const [activityA] = await listJobActivities(db, jobA);
+
+    const otherJob = googleIcs.replace('20261215T143000', '20261216T090000').replace('SEQUENCE:0', 'SEQUENCE:9');
+    await seedMessage('m2', { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    await seedMail('m2', jobB);
+    await storeInvite('m2', otherJob, { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+
+    // The other job gets its own offer; the first job keeps its added interview and its link.
+    expect(await viewFor('m1')).toMatchObject({ kind: 'added', day: '2026-12-15', time: '14:30' });
+    expect(await viewFor('m2')).toMatchObject({ kind: 'add', day: '2026-12-16', time: '09:00' });
+    const [decisionA] = await db.select().from(schema.interviewInvitationDecisions)
+      .where(eq(schema.interviewInvitationDecisions.jobId, jobA));
+    expect(decisionA!.activityId).toBe(activityA!.id);
+
+    // Found or ignored mail, even with a higher sequence, has no influence at all.
+    const newer = googleIcs.replace('20261215T143000', '20261217T090000').replace('SEQUENCE:0', 'SEQUENCE:20');
+    await seedMessage('m3', { receivedAt: new Date(RECEIVED.getTime() + 2000) });
+    await seedMail('m3', null, { state: 'found', receivedAt: new Date(RECEIVED.getTime() + 2000) });
+    await storeInvite('m3', newer, { receivedAt: new Date(RECEIVED.getTime() + 2000) });
+    await seedMessage('m4', { receivedAt: new Date(RECEIVED.getTime() + 3000) });
+    await seedMail('m4', jobA, { state: 'ignored', receivedAt: new Date(RECEIVED.getTime() + 3000) });
+    await storeInvite('m4', newer.replace('SEQUENCE:20', 'SEQUENCE:21'), { receivedAt: new Date(RECEIVED.getTime() + 3000) });
+    expect(await viewFor('m3')).toBeUndefined();
+    expect(await viewFor('m4')).toBeUndefined();
+    expect(await viewFor('m1')).toMatchObject({ kind: 'added', day: '2026-12-15', time: '14:30' });
+    expect(await listJobActivities(db, jobA)).toHaveLength(1);
+  });
+
+  it('moves an offer to the new job on refiling and leaves the added interview on the old job', async () => {
+    const jobA = await addJobFor('Acme');
+    const jobB = await addJobFor('Globex');
+    await seedMessage('m1');
+    await seedMail('m1', jobA);
+    await storeInvite('m1', googleIcs);
+    const offerA = (await viewFor('m1'))!;
+    expect(await respondToInvitation(db, refFor(offerA), 'add', NOW)).toEqual({ ok: true, action: 'added' });
+    expect(await listJobActivities(db, jobA)).toHaveLength(1);
+
+    // Refiling under another job changes the email's job; the old job keeps its interview as the owner's entry.
+    await acceptEmail(db, 'm1', jobB, null);
+    expect(await viewFor('m1')).toMatchObject({ kind: 'add', day: '2026-12-15', time: '14:30' });
+    const oldActivities = await listJobActivities(db, jobA);
+    expect(oldActivities).toHaveLength(1);
+    expect(oldActivities[0]).toMatchObject({ kind: 'interview', day: '2026-12-15', time: '14:30' });
+
+    const offerB = (await viewFor('m1'))!;
+    expect(await respondToInvitation(db, refFor(offerB), 'add', NOW)).toEqual({ ok: true, action: 'added' });
+    expect(await listJobActivities(db, jobB)).toHaveLength(1);
+    expect(await listJobActivities(db, jobA)).toHaveLength(1);
+  });
+
+  it('compares a newer invitation with the interview’s present time, never offering a hand edit back from the same one', async () => {
+    const jobId = await addJobFor();
+    await seedMessage('m1');
+    await seedMail('m1', jobId);
+    await storeInvite('m1', googleIcs);
+    const first = (await viewFor('m1'))!;
+    await respondToInvitation(db, refFor(first), 'add', NOW);
+    const [activity] = await listJobActivities(db, jobId);
+    await updateActivity(db, activity!.id, { kind: 'interview', day: '2026-12-14', time: '09:00', notes: 'Moved by owner' });
+
+    // The same accepted invitation does not immediately offer to move the owner's edit back.
+    expect(await viewFor('m1')).toMatchObject({ kind: 'added', day: '2026-12-14', time: '09:00' });
+
+    // A newer invitation with the same time as the first is still different from the present interview.
+    const sameTimeNewer = googleIcs.replace('SEQUENCE:0', 'SEQUENCE:1');
+    await seedMessage('m2', { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    await seedMail('m2', jobId);
+    await storeInvite('m2', sameTimeNewer, { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    const offer = (await viewFor('m2'))!;
+    expect(offer).toMatchObject({
+      kind: 'update', day: '2026-12-15', time: '14:30',
+      scheduledDay: '2026-12-14', scheduledTime: '09:00', edited: true,
+    });
+    expect(await respondToInvitation(db, refFor(offer), 'update', NOW)).toEqual({ ok: true, action: 'updated' });
+    expect((await listJobActivities(db, jobId))[0]).toMatchObject({ day: '2026-12-15', time: '14:30' });
+    expect(await viewFor('m2')).toMatchObject({ kind: 'added', time: '14:30' });
+  });
+
+  it('never reports a successful update without changing the interview, and says past updates differently', async () => {
+    const jobId = await addJobFor();
+    await seedMessage('m1');
+    await seedMail('m1', jobId);
+    await storeInvite('m1', googleIcs);
+    const first = (await viewFor('m1'))!;
+    await respondToInvitation(db, refFor(first), 'add', NOW);
+
+    const newer = googleIcs.replace('20261215T143000', '20261215T173000').replace('SEQUENCE:0', 'SEQUENCE:1');
+    await seedMessage('m2', { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    await seedMail('m2', jobId);
+    await storeInvite('m2', newer, { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    const offer = (await viewFor('m2'))!;
+    expect(offer.kind).toBe('update');
+
+    // The owner has already moved the interview to that time: the stale click changes nothing and is refused.
+    const [activity] = await listJobActivities(db, jobId);
+    await updateActivity(db, activity!.id, { kind: 'interview', day: '2026-12-15', time: '17:30', notes: activity!.notes });
+    expect(await respondToInvitation(db, refFor(offer), 'update', NOW)).toEqual({ ok: false, reason: 'stale' });
+    expect((await listJobActivities(db, jobId))[0]).toMatchObject({ day: '2026-12-15', time: '17:30' });
+
+    // A past time during an update has its own wording, not the Add wording.
+    expect(await respondToInvitation(db, refFor(offer), 'update', new Date('2026-12-16T00:00:00Z')))
+      .toEqual({ ok: false, reason: 'past' });
+    expect(invitationFailureMessage('update', 'past')).toBe('That new time has already passed, so the interview was not changed.');
+    expect(invitationFailureMessage('add', 'past')).toBe('This interview has already passed, so nothing was added.');
+  });
+
+  it('remembers a cancellation of an identical interview the owner made and shows its notes before removal', async () => {
+    const jobId = await addJobFor();
+    await seedMessage('m1');
+    await seedMail('m1', jobId);
+    await storeInvite('m1', googleIcs);
+    await addActivity(db, jobId, {
+      kind: 'interview', day: '2026-12-15', time: '14:30', notes: 'Bring portfolio and references',
+    });
+    const [existing] = await listJobActivities(db, jobId);
+    const offer = (await viewFor('m1'))!;
+    expect(await respondToInvitation(db, refFor(offer), 'add', NOW)).toEqual({ ok: true, action: 'added' });
+    expect((await listJobActivities(db, jobId))[0]!.id).toBe(existing!.id);
+
+    const cancelled = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'METHOD:CANCEL', 'BEGIN:VEVENT',
+      'UID:google-interview-1@example.test', 'SEQUENCE:1', 'END:VEVENT', 'END:VCALENDAR', '',
+    ].join('\r\n');
+    await seedMessage('m2', { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    await seedMail('m2', jobId);
+    await storeInvite('m2', cancelled, { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    expect(await viewFor('m2')).toMatchObject({
+      kind: 'remove', scheduledTime: '14:30', ownEntry: true, notes: 'Bring portfolio and references',
+    });
+    const removal = (await viewFor('m2'))!;
+    expect(await respondToInvitation(db, refFor(removal), 'remove', NOW)).toEqual({ ok: true, action: 'removed' });
+    expect(await listJobActivities(db, jobId)).toEqual([]);
+  });
+
+  it('derives Today, the job page and Calendar offers from the same selector for PUBLISH, updates, cancellations and dismissal', async () => {
+    const jobId = await addJobFor('Acme');
+    await seedMessage('m1');
+    await seedMail('m1', jobId);
+    await storeInvite('m1', googleIcs.replace('METHOD:REQUEST', 'METHOD:PUBLISH'));
+
+    const surfaces = async () => {
+      const today = await invitationViewsForMessages(db, (await pendingEmails(db)).map((email) => email.id), NOW);
+      const job = (await getJob(db, jobId))!;
+      const timeline = await invitationViewsForMessages(db, job.emails.map((email) => email.id), NOW);
+      const calendar = (await calendarItems(db, { from: '2026-12-01', to: '2026-12-31' }, NOW))
+        .filter((item) => item.source === 'invitation').map((item) => item.invitation!);
+      const key = (view: InvitationView) => `${view.messageId}|${view.uid}|${view.kind}|${view.day}|${view.time}`;
+      const todayShape = [...today.values()].flat().map(key).sort();
+      const jobShape = [...timeline.values()].flat().map(key).sort();
+      const calendarShape = calendar.map(key).sort();
+      const union = [...new Set([...todayShape, ...jobShape])].sort();
+      return { today: todayShape, job: jobShape, calendar: calendarShape, union };
+    };
+
+    // Today sees a pending message; the job page sees the same message once it is accepted.
+    const pending = await surfaces();
+    expect(pending.today).toEqual(['m1|google-interview-1@example.test|add|2026-12-15|14:30']);
+    expect(pending.job).toEqual([]);
+    expect(pending.calendar).toEqual(pending.today);
+    expect(pending.union).toEqual(pending.calendar);
+    await acceptEmail(db, 'm1', jobId, null);
+    const accepted = await surfaces();
+    expect(accepted.job).toEqual(['m1|google-interview-1@example.test|add|2026-12-15|14:30']);
+    expect(accepted.calendar).toEqual(accepted.job);
+    expect(accepted.union).toEqual(accepted.calendar);
+
+    const updated = googleIcs.replace('20261215T143000', '20261215T173000').replace('SEQUENCE:0', 'SEQUENCE:1');
+    await seedMessage('m2', { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    await seedMail('m2', jobId, { state: 'accepted', receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    await storeInvite('m2', updated, { receivedAt: new Date(RECEIVED.getTime() + 1000) });
+    const publishOffer = (await viewFor('m2'))!;
+    expect(publishOffer.kind).toBe('add');
+    const offered = await surfaces();
+    expect(offered.job).toEqual(['m2|google-interview-1@example.test|add|2026-12-15|17:30']);
+    expect(offered.calendar).toEqual(offered.job);
+    expect(offered.union).toEqual(offered.calendar);
+    expect(await respondToInvitation(db, refFor(publishOffer), 'dismiss', NOW)).toEqual({ ok: true, action: 'dismissed' });
+    expect(await surfaces()).toEqual({ today: [], job: [], calendar: [], union: [] });
+
+    const lower = googleIcs.replace('20261215T143000', '20261215T173000').replace('SEQUENCE:0', 'SEQUENCE:2');
+    await seedMessage('m3', { receivedAt: new Date(RECEIVED.getTime() + 2000) });
+    await seedMail('m3', jobId, { state: 'accepted', receivedAt: new Date(RECEIVED.getTime() + 2000) });
+    await storeInvite('m3', lower, { receivedAt: new Date(RECEIVED.getTime() + 2000) });
+    const addOffer = (await viewFor('m3'))!;
+    expect(addOffer.kind).toBe('add');
+    expect(await respondToInvitation(db, refFor(addOffer), 'add', NOW)).toEqual({ ok: true, action: 'added' });
+
+    const moved = googleIcs.replace('20261215T143000', '20261216T090000').replace('SEQUENCE:0', 'SEQUENCE:3');
+    await seedMessage('m4', { receivedAt: new Date(RECEIVED.getTime() + 3000) });
+    await seedMail('m4', jobId, { state: 'accepted', receivedAt: new Date(RECEIVED.getTime() + 3000) });
+    await storeInvite('m4', moved, { receivedAt: new Date(RECEIVED.getTime() + 3000) });
+    const updateOffer = (await viewFor('m4'))!;
+    expect(updateOffer.kind).toBe('update');
+    const updating = await surfaces();
+    expect(updating.job).toEqual(['m4|google-interview-1@example.test|update|2026-12-16|09:00']);
+    expect(updating.calendar).toEqual(updating.job);
+    expect(updating.union).toEqual(updating.calendar);
+    expect(await respondToInvitation(db, refFor(updateOffer), 'update', NOW)).toEqual({ ok: true, action: 'updated' });
+
+    const cancelled = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'METHOD:CANCEL', 'BEGIN:VEVENT',
+      'UID:google-interview-1@example.test', 'SEQUENCE:4', 'END:VEVENT', 'END:VCALENDAR', '',
+    ].join('\r\n');
+    await seedMessage('m5', { receivedAt: new Date(RECEIVED.getTime() + 4000) });
+    await seedMail('m5', jobId, { state: 'accepted', receivedAt: new Date(RECEIVED.getTime() + 4000) });
+    await storeInvite('m5', cancelled, { receivedAt: new Date(RECEIVED.getTime() + 4000) });
+    const removeOffer = (await viewFor('m5'))!;
+    expect(removeOffer.kind).toBe('remove');
+    const cancelling = await surfaces();
+    expect(cancelling.job).toEqual(['m5|google-interview-1@example.test|remove|2026-12-16|09:00']);
+    expect(cancelling.calendar).toEqual(cancelling.job);
+    expect(cancelling.union).toEqual(cancelling.calendar);
   });
 });

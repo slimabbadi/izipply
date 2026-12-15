@@ -1,6 +1,6 @@
-import { and, desc, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Db } from './db';
-import { gmailAccount, gmailMessages } from './db/schema';
+import { gmailAccount, gmailMessages, interviewInvitationDecisions } from './db/schema';
 import { deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
 import { gmailMessage, readGmail } from './gmail';
 import { sameConnection, Superseded, whileConnected } from './gmail-connection';
@@ -75,6 +75,11 @@ export async function pruneExpired(db: Db, now = new Date()): Promise<void> {
   const cutoff = new Date(now.getTime() - KEEP_DAYS * DAY);
   await db.transaction(async (tx) => {
     await tx.delete(gmailMessages).where(lt(gmailMessages.receivedAt, cutoff));
+    // Decisions whose invitation UID no longer has any facts go with the mail's 12-month retention.
+    await tx.delete(interviewInvitationDecisions).where(sql`not exists (
+      select 1 from interview_invitations
+      where interview_invitations.uid = ${interviewInvitationDecisions.uid}
+    )`);
     await deleteUnfiledEmails(tx, cutoff);
   });
 }

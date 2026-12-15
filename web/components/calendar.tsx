@@ -641,7 +641,7 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
     >
       <span className={styles.pillIcon} aria-hidden="true"><Icon name={itemIcon(item)} size={12} /></span>
       <span className={styles.pillText}>
-        {item.suggested && <span className={styles.pillSuggested}>Suggested</span>}
+        {item.suggested && <span className={styles.pillSuggested} aria-hidden="true">?</span>}
         <span className={styles.pillPrimary}>{primary}</span>
         {secondary && <span className={styles.pillSecondary}>{secondary}</span>}
       </span>

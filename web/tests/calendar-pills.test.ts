@@ -153,8 +153,19 @@ describe('calendar pills and filter legend', () => {
     expect(filtered.container.querySelector('[data-suggested]')).toBeNull();
     const { container } = await render('week', [suggested]);
     const pill = container.querySelector<HTMLButtonElement>('button[data-suggested]')!;
-    expect(pill.getAttribute('aria-label')).toBe('Suggested · Interview with Acme · Acme · Developer · 14:30');
-    expect(pill.textContent).toContain('Suggested');
+    const full = 'Suggested · Interview with Acme · Acme · Developer · 14:30';
+    expect(pill.getAttribute('aria-label')).toBe(full);
+    expect(pill.getAttribute('title')).toBe(full);
+    expect(pill.textContent).toContain('Acme');
+    expect(pill.textContent).toContain('14:30');
+    expect(pill.textContent).not.toContain('Suggested');
+    expect([...pill.querySelectorAll('[aria-hidden="true"]')].some((node) => node.textContent === '?')).toBe(true);
+
+    // List view keeps the full Suggested wording beside the company.
+    const list = await render('list', [suggested]);
+    const row = [...list.container.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.includes('Suggested · Interview with Acme'));
+    expect(row?.textContent).toContain('Acme');
 
     await click(pill);
     const dialog = container.querySelector('dialog')!;

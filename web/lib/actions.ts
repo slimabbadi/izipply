@@ -27,7 +27,7 @@ import { saveJobReference } from './references';
 import { addPrepNote, deletePrepNote, readPrepNote, updatePrepNote } from './prep';
 import { importFollowUpTemplates, storeFollowUpTemplates } from './template-store';
 import { writeAccent } from './accent-store';
-import { INVITATION_UID_MAX, respondToInvitation, type InvitationAction } from './invitations';
+import { invitationFailureMessage, INVITATION_UID_MAX, respondToInvitation, type InvitationAction } from './invitations';
 import type { TemplatesSaveResult } from './templates';
 import * as store from './jobs';
 import { purgeJobs } from './purge-jobs';
@@ -235,14 +235,7 @@ async function respondInvitation(value: unknown, action: InvitationAction): Prom
   const ref = invitationRef.safeParse(value);
   if (!ref.success) return { ok: false, message: 'That invitation couldn’t be read.' };
   const result = await respondToInvitation(db, ref.data, action);
-  if (!result.ok) {
-    const message = result.reason === 'gone'
-      ? 'This job is no longer on your list, so nothing changed.'
-      : result.reason === 'past'
-        ? 'This interview has already passed, so nothing was added.'
-        : 'This invitation changed. Check the newer email.';
-    return { ok: false, message };
-  }
+  if (!result.ok) return { ok: false, message: invitationFailureMessage(action, result.reason) };
   refresh();
   return { ok: true };
 }

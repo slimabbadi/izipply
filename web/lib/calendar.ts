@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
 import type { AnyColumn } from 'drizzle-orm';
 import { z } from 'zod';
 import { STATUS_LABEL } from '@shared/types';
@@ -8,9 +8,9 @@ import { dayString, timeString } from './activities';
 import { CALENDAR_MAX_DATE, CALENDAR_MIN_DATE } from './calendar-view';
 import type { CalendarItem, CalendarJob, CalendarRange } from './calendar-view';
 import type { Db } from './db';
-import { calendarEntries, emails, interviewInvitations, jobActivities, jobs, statusEvents } from './db/schema';
+import { calendarEntries, emails, jobActivities, jobs, statusEvents } from './db/schema';
 import { dayOf, timeZone } from './dates';
-import { buildInvitationView, type InvitationActivity } from './invitation-view';
+import { invitationOffersInRange } from './invitations';
 import { UNPRINTABLE } from './unprintable';
 
 /** What the calendar shows from the board's own history, plus the owner's scheduled and own entries. */
@@ -76,31 +76,7 @@ export async function calendarItems(db: Db, range: CalendarRange, now = new Date
       time: calendarEntries.time, notes: calendarEntries.notes,
     }).from(calendarEntries)
       .where(and(gte(calendarEntries.day, range.from), lte(calendarEntries.day, range.to))),
-    db.select({
-      uid: interviewInvitations.uid, messageId: interviewInvitations.messageId,
-      sequence: interviewInvitations.sequence, method: interviewInvitations.method,
-      startsAt: interviewInvitations.startsAt, inviteTitle: interviewInvitations.title,
-      organizer: interviewInvitations.organizer, state: interviewInvitations.state,
-      activityId: interviewInvitations.activityId, appliedStart: interviewInvitations.appliedStart,
-      linkedId: jobActivities.id, linkedDay: jobActivities.day, linkedTime: jobActivities.time,
-      linkedJobId: jobActivities.jobId,
-      jobId: jobs.id, company: jobs.company, title: jobs.title,
-    }).from(interviewInvitations)
-      .innerJoin(emails, eq(emails.id, interviewInvitations.messageId))
-      .innerJoin(jobs, eq(jobs.id, emails.jobId))
-      .leftJoin(jobActivities, and(
-        eq(jobActivities.id, interviewInvitations.activityId),
-        eq(jobActivities.jobId, emails.jobId),
-      ))
-      .where(and(
-        isNull(jobs.deletedAt),
-        isNull(jobs.purgedAt),
-        inArray(emails.state, ['pending', 'accepted']),
-        eq(interviewInvitations.state, 'offered'),
-        eq(interviewInvitations.method, 'REQUEST'),
-        isNotNull(interviewInvitations.startsAt),
-        inInstantRange(interviewInvitations.startsAt),
-      )),
+    invitationOffersInRange(db, range, now),
   ]);
 
   const items: CalendarItem[] = [
@@ -133,19 +109,12 @@ export async function calendarItems(db: Db, range: CalendarRange, now = new Date
       title: row.title, notes: row.notes, entryId: row.id, source: 'entry',
     })),
     ...invitations.flatMap((row): CalendarItem[] => {
-      const activity: InvitationActivity | null = row.linkedId && row.linkedDay && row.linkedTime && row.linkedJobId
-        ? { id: row.linkedId, day: row.linkedDay, time: row.linkedTime, jobId: row.linkedJobId }
-        : null;
-      const view = buildInvitationView({
-        uid: row.uid, messageId: row.messageId, sequence: row.sequence, method: row.method,
-        startsAt: row.startsAt, title: row.inviteTitle, organizer: row.organizer,
-        state: row.state, activityId: row.activityId, appliedStart: row.appliedStart,
-      }, activity, now, zone);
-      if (!view || (view.kind !== 'add' && view.kind !== 'update')) return [];
+      const { view } = row;
+      if (view.kind !== 'add' && view.kind !== 'update' && view.kind !== 'remove') return [];
       return [{
-        key: `invitation:${row.uid}`, type: 'interview', day: view.day, time: view.time,
-        title: view.title || 'Interview invitation', jobId: row.jobId, jobName: jobName(row.company, row.title),
-        jobCompany: row.company || undefined, jobRole: row.title || undefined,
+        key: `invitation:${row.jobId}:${view.uid}`, type: 'interview', day: view.day, time: view.time,
+        title: view.title || 'Interview invitation', jobId: row.jobId, jobName: jobName(row.company, row.jobTitle),
+        jobCompany: row.company || undefined, jobRole: row.jobTitle || undefined,
         suggested: true, invitation: view, source: 'invitation',
       }];
     }),

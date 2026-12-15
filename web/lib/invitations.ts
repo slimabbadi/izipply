@@ -1,14 +1,20 @@
 import ICAL from 'ical.js';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { cleanLine } from '@shared/job-details';
+import windowsZones from './windows-zones.json';
 import type { Db } from './db';
-import { emails, gmailMessages, interviewInvitations, jobActivities, jobs } from './db/schema';
+import {
+  emails, interviewInvitationDecisions, interviewInvitations, jobActivities, jobs,
+} from './db/schema';
 import type { InvitationMethod } from './db/schema';
 import { timeZone } from './dates';
 import { header, type GmailMessage, type GmailPart } from './gmail';
 import { dayTimeIn, zonedMoment } from './zone';
-import { buildInvitationView, type InvitationActivity, type InvitationView } from './invitation-view';
+import {
+  buildInvitationView, compareInvitations, type InvitationActivity, type InvitationDecisionRow, type InvitationRow,
+  type InvitationView,
+} from './invitation-view';
 import { writeJobs } from './jobs';
 import { stripUnprintable } from './unprintable';
 
@@ -28,84 +34,35 @@ const MAX_SEQUENCE = 2_147_483_647;
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2199;
 
-/** Common Windows zone ids Outlook sends as TZID, mapped to the IANA zones Node knows. */
-const WINDOWS_ZONES: Record<string, string> = {
-  'w. europe standard time': 'Europe/Berlin',
-  'central europe standard time': 'Europe/Budapest',
-  'central european standard time': 'Europe/Warsaw',
-  'romance standard time': 'Europe/Paris',
-  'gmt standard time': 'Europe/London',
-  'greenwich standard time': 'Atlantic/Reykjavik',
-  'gtb standard time': 'Europe/Bucharest',
-  'fle standard time': 'Europe/Kiev',
-  'e. europe standard time': 'Europe/Chisinau',
-  'eastern europe standard time': 'Europe/Minsk',
-  'kaliningrad standard time': 'Europe/Kaliningrad',
-  'russian standard time': 'Europe/Moscow',
-  'belarus standard time': 'Europe/Minsk',
-  'turkey standard time': 'Europe/Istanbul',
-  'israel standard time': 'Asia/Jerusalem',
-  'arab standard time': 'Asia/Riyadh',
-  'egypt standard time': 'Africa/Cairo',
-  'south africa standard time': 'Africa/Johannesburg',
-  'morocco standard time': 'Africa/Casablanca',
-  'west asia standard time': 'Asia/Tashkent',
-  'india standard time': 'Asia/Kolkata',
-  'sri lanka standard time': 'Asia/Colombo',
-  'bangladesh standard time': 'Asia/Dhaka',
-  'se asia standard time': 'Asia/Bangkok',
-  'china standard time': 'Asia/Shanghai',
-  'taipei standard time': 'Asia/Taipei',
-  'tokyo standard time': 'Asia/Tokyo',
-  'korea standard time': 'Asia/Seoul',
-  'singapore standard time': 'Asia/Singapore',
-  'w. australia standard time': 'Australia/Perth',
-  'aus eastern standard time': 'Australia/Sydney',
-  'aus central standard time': 'Australia/Darwin',
-  'new zealand standard time': 'Pacific/Auckland',
-  'hawaiian standard time': 'Pacific/Honolulu',
-  'alaskan standard time': 'America/Anchorage',
-  'pacific standard time': 'America/Los_Angeles',
-  'us mountain standard time': 'America/Phoenix',
-  'mountain standard time': 'America/Denver',
-  'central standard time': 'America/Chicago',
-  'central america standard time': 'America/Guatemala',
-  'canada central standard time': 'America/Regina',
-  'eastern standard time': 'America/New_York',
-  'us eastern standard time': 'America/Indianapolis',
-  'atlantic standard time': 'America/Halifax',
-  'newfoundland standard time': 'America/St_Johns',
-  'argentina standard time': 'America/Buenos_Aires',
-  'e. south america standard time': 'America/Sao_Paulo',
-  'sa pacific standard time': 'America/Bogota',
-  'venezuela standard time': 'America/Caracas',
-  'central standard time (mexico)': 'America/Mexico_City',
-  'mountain standard time (mexico)': 'America/Chihuahua',
-  'pacific standard time (mexico)': 'America/Tijuana',
-  'eastern standard time (mexico)': 'America/Cancun',
-  'cuba standard time': 'America/Havana',
-  'haiti standard time': 'America/Port-au-Prince',
-  'montevideo standard time': 'America/Montevideo',
-  'paraguay standard time': 'America/Asuncion',
-  'sa eastern standard time': 'America/Cayenne',
-  'pacific sa standard time': 'America/Santiago',
-  'azores standard time': 'Atlantic/Azores',
-  'cape verde standard time': 'Atlantic/Cape_Verde',
-  'utc': 'Etc/UTC',
-  'coordinated universal time': 'Etc/UTC',
-  'tzone://microsoft/utc': 'Etc/UTC',
-  '(utc) coordinated universal time': 'Etc/UTC',
+/** UTC names some senders write as TZID, including Outlook's Microsoft UTC form. */
+const UTC_ZONE_NAMES = new Set([
+  'utc', 'gmt', 'z', 'etc/utc', 'etc/gmt', 'etc/universal', 'etc/zulu', 'etc/gmt0', 'etc/gmt+0', 'etc/gmt-0',
+  'universal', 'zulu', 'gmt0', 'gmt+0', 'gmt-0', 'coordinated universal time', 'universal time',
+  'tzone://microsoft/utc', '(utc) coordinated universal time',
+]);
+
+/**
+ * Complete CLDR windowsZones default (territory 001) mapping, kept as data in windows-zones.json
+ * with its source and license. Lookups are by name only; a calendar's own VTIMEZONE is never read.
+ */
+const WINDOWS_ZONES: Record<string, string> = windowsZones.zones;
+
+/** Outlook's English display names and legacy aliases that are not Windows zone keys. */
+const OUTLOOK_DISPLAY_NAMES: Record<string, string> = {
   '(utc+01:00) amsterdam, berlin, bern, rome, stockholm, vienna': 'Europe/Berlin',
   '(utc+01:00) brussels, copenhagen, madrid, paris': 'Europe/Paris',
   '(utc) greenwich mean time: dublin, edinburgh, lisbon, london': 'Europe/London',
   '(utc-05:00) eastern time (us & canada)': 'America/New_York',
   '(utc-08:00) pacific time (us & canada)': 'America/Los_Angeles',
+  // Older Outlook builds spell this one out; CLDR's Windows key is "E. Europe Standard Time".
+  'eastern europe standard time': 'Europe/Minsk',
 };
 
 const normalZoneName = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
 
 const ianaCache = new Map<string, boolean>();
 function isValidIana(zone: string): boolean {
+  if (!zone || zone.length > 200 || !/^[A-Za-z0-9_+\-/]+$/.test(zone)) return false;
   const cached = ianaCache.get(zone);
   if (cached !== undefined) return cached;
   let valid = true;
@@ -114,18 +71,29 @@ function isValidIana(zone: string): boolean {
   } catch {
     valid = false;
   }
-  if (ianaCache.size < 200) ianaCache.set(zone, valid);
+  if (ianaCache.size < 400) ianaCache.set(zone, valid);
   return valid;
 }
 
 function resolveIana(tzid: string): string | null {
-  const cleaned = stripUnprintable(tzid).trim().replace(/^"(.*)"$/, '$1').trim();
+  const cleaned = stripUnprintable(tzid).trim().replace(/^"(.*)"$/, '$1').trim().slice(0, 200);
   if (!cleaned) return null;
-  if (cleaned === 'UTC' || cleaned === 'GMT' || cleaned === 'Etc/UTC' || cleaned === 'Etc/GMT') return 'Etc/UTC';
+  const lower = cleaned.toLowerCase();
+  if (UTC_ZONE_NAMES.has(lower)) return 'Etc/UTC';
   if (/^(?:tzone:\/\/microsoft\/custom|customized time zone)/i.test(cleaned)) return null;
-  const mapped = WINDOWS_ZONES[normalZoneName(cleaned)];
-  if (mapped) return mapped;
-  return isValidIana(cleaned) ? cleaned : null;
+  const name = normalZoneName(cleaned);
+  const display = OUTLOOK_DISPLAY_NAMES[name];
+  if (display && isValidIana(display)) return display;
+  const mapped = WINDOWS_ZONES[name];
+  if (mapped && isValidIana(mapped)) return mapped;
+  if (isValidIana(cleaned)) return cleaned;
+  // Apple and Mozilla wrap an IANA name in their own prefix, such as
+  // /mozilla.org/20070129_1/Europe/Berlin. Only a suffix that is itself a known IANA zone counts.
+  for (let slash = cleaned.indexOf('/'); slash >= 0; slash = cleaned.indexOf('/', slash + 1)) {
+    const suffix = cleaned.slice(slash + 1);
+    if (suffix && suffix !== cleaned && isValidIana(suffix)) return suffix;
+  }
+  return null;
 }
 
 export interface ParsedInvitation {
@@ -179,59 +147,6 @@ function ianaInstant(t: WallTime, zone: string): Date | null {
   return base ? new Date(base.getTime() + t.second * 1000) : null;
 }
 
-function safeVtimezone(component: InstanceType<typeof ICAL.Component>, tzid: string): InstanceType<typeof ICAL.Timezone> | null {
-  const observances = [
-    ...component.getAllSubcomponents('standard'),
-    ...component.getAllSubcomponents('daylight'),
-  ];
-  if (!observances.length) return null;
-  for (const observance of observances) {
-    if (!observance.hasProperty('dtstart') || !observance.hasProperty('tzoffsetto') || !observance.hasProperty('tzoffsetfrom')) return null;
-    for (const rule of observance.getAllProperties('rrule')) {
-      const parsed = rule.getFirstValue() as { freq?: unknown } | null;
-      if (typeof parsed?.freq !== 'string' || parsed.freq.toUpperCase() !== 'YEARLY') return null;
-    }
-  }
-  return new ICAL.Timezone({ component, tzid });
-}
-
-function wallAt(t: WallTime): InstanceType<typeof ICAL.Time> {
-  return new ICAL.Time({
-    year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, second: t.second, isDate: false,
-  }, ICAL.Timezone.localTimezone);
-}
-
-function wallFromUtc(at: Date): WallTime {
-  return {
-    year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate(),
-    hour: at.getUTCHours(), minute: at.getUTCMinutes(), second: at.getUTCSeconds(),
-  };
-}
-
-function vtimezoneInstant(t: WallTime, tz: InstanceType<typeof ICAL.Timezone>): Date | null {
-  const offset = tz.utcOffset(wallAt(t));
-  if (!Number.isFinite(offset)) return null;
-  const wallMs = utcInstant(t);
-  if (!wallMs) return null;
-  // ical.js maps a wall time inside a spring-forward gap to the new offset, which would silently
-  // move it earlier. Detect that gap by looking the jump's width back from the wall time.
-  const threeHoursBefore = new Date(wallMs.getTime() - 3 * 3_600_000);
-  const earlierOffset = tz.utcOffset(wallAt(wallFromUtc(threeHoursBefore)));
-  if (offset > earlierOffset) {
-    const probe = new Date(wallMs.getTime() - (offset - earlierOffset) * 1000);
-    if (tz.utcOffset(wallAt(wallFromUtc(probe))) < offset) return null;
-  }
-  const instant = new Date(wallMs.getTime() - offset * 1000);
-  return Number.isFinite(instant.getTime()) ? instant : null;
-}
-
-function wallFromIcal(time: InstanceType<typeof ICAL.Time>): WallTime {
-  return {
-    year: Number(time.year), month: Number(time.month), day: Number(time.day),
-    hour: Number(time.hour), minute: Number(time.minute), second: Number(time.second),
-  };
-}
-
 /** True when the text is within the line and event bounds, scanned before the parser sees it. */
 function withinBounds(text: string): boolean {
   let lines = 0;
@@ -256,19 +171,55 @@ function withinBounds(text: string): boolean {
   return events > 0;
 }
 
-function valueText(value: unknown): string {
+type JCalProperty = [string, Record<string, unknown>?, string?, unknown?, ...unknown[]];
+type JCalComponent = [string, JCalProperty[], JCalComponent[]];
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+function jcalText(value: unknown): string {
+  return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
+}
+
+function jcalParam(params: unknown, name: string): string {
+  if (!isObject(params)) return '';
+  const value = params[name.toLowerCase()];
   if (typeof value === 'string') return value;
-  if (value && typeof value === 'object' && 'val' in value) {
-    const inner = (value as { val?: unknown }).val;
-    return typeof inner === 'string' ? inner : '';
-  }
+  if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
   return '';
+}
+
+function propertiesOf(component: JCalComponent): JCalProperty[] {
+  return Array.isArray(component[1]) ? component[1] : [];
+}
+
+function findProperty(properties: JCalProperty[], name: string): JCalProperty | null {
+  for (const property of properties) {
+    if (Array.isArray(property) && typeof property[0] === 'string' && property[0].toLowerCase() === name) return property;
+  }
+  return null;
+}
+
+function hasProperty(properties: JCalProperty[], name: string): boolean {
+  return findProperty(properties, name) !== null;
+}
+
+function parseWall(value: string): { wall: WallTime; utc: boolean } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z)?$/.exec(value);
+  if (!match) return null;
+  const wall: WallTime = {
+    year: Number(match[1]), month: Number(match[2]), day: Number(match[3]),
+    hour: Number(match[4]), minute: Number(match[5]), second: Number(match[6]),
+  };
+  if (!validWall(wall)) return null;
+  return { wall, utc: !!match[7] };
 }
 
 /**
  * Reads the interview invitations in one iCalendar payload. Only timed, non-recurring events with a
- * resolvable zone become offers; all-day, recurring, malformed or unresolvable ones are ignored.
- * Returns [] on any parse problem: an untrusted invitation can never break the caller.
+ * zone resolvable by name become offers; all-day, recurring, malformed or unresolvable ones are
+ * ignored. VTIMEZONE components are never evaluated, so a message can never make a recurrence
+ * expander run. Returns [] on any parse problem: an untrusted invitation can never break the caller.
  */
 export function parseInvitations(text: string, options: { ownerZone?: string; sender?: string } = {}): ParsedInvitation[] {
   try {
@@ -283,17 +234,19 @@ export function parseInvitations(text: string, options: { ownerZone?: string; se
       return [];
     }
     if (!Array.isArray(jcal) || jcal[0] !== 'vcalendar') return [];
-    const calendar = new ICAL.Component(jcal as never);
-    const rawMethod = valueText(calendar.getFirstPropertyValue('method')).trim().toUpperCase();
+    const calendar = jcal as unknown as JCalComponent;
+    const calendarProperties = propertiesOf(calendar);
+    const rawMethod = jcalText(findProperty(calendarProperties, 'method')?.[3]).trim().toUpperCase();
     let baseMethod: InvitationMethod;
     if (rawMethod === '' || rawMethod === 'REQUEST') baseMethod = 'REQUEST';
     else if (rawMethod === 'CANCEL') baseMethod = 'CANCEL';
     else if (rawMethod === 'PUBLISH') baseMethod = 'PUBLISH';
     else return [];
 
-    const vtimezones = calendar.getAllSubcomponents('vtimezone');
-    if (vtimezones.length > MAX_VTIMEZONES) return [];
-    const events = calendar.getAllSubcomponents('vevent');
+    const components = Array.isArray(calendar[2]) ? calendar[2] : [];
+    const events = components.filter((component): component is JCalComponent => (
+      Array.isArray(component) && typeof component[0] === 'string' && component[0].toLowerCase() === 'vevent'
+    ));
     if (!events.length || events.length > MAX_EVENTS) return [];
 
     const ownerZone = options.ownerZone ?? timeZone;
@@ -302,20 +255,22 @@ export function parseInvitations(text: string, options: { ownerZone?: string; se
     const out: ParsedInvitation[] = [];
 
     for (const event of events) {
-      if (event.hasProperty('rrule') || event.hasProperty('rdate') || event.hasProperty('recurrence-id')) continue;
-      const rawConfigMethod = baseMethod;
-      const status = valueText(event.getFirstPropertyValue('status')).trim().toUpperCase();
-      const cancelled = rawConfigMethod === 'CANCEL' || status === 'CANCELLED';
-      const method: InvitationMethod = cancelled ? 'CANCEL' : rawConfigMethod;
+      const properties = propertiesOf(event);
+      if (hasProperty(properties, 'rrule') || hasProperty(properties, 'rdate') || hasProperty(properties, 'recurrence-id')) continue;
+      const status = jcalText(findProperty(properties, 'status')?.[3]).trim().toUpperCase();
+      const cancelled = baseMethod === 'CANCEL' || status === 'CANCELLED';
+      const method: InvitationMethod = cancelled ? 'CANCEL' : baseMethod;
 
-      const uidValue = event.getFirstPropertyValue('uid');
+      const uidProp = findProperty(properties, 'uid');
+      const uidValue = uidProp ? uidProp[3] : undefined;
       if (typeof uidValue !== 'string') continue;
       const uid = stripUnprintable(uidValue).trim().slice(0, INVITATION_UID_MAX);
       if (!uid || seen.has(uid)) continue;
 
       let sequence = 0;
-      if (event.hasProperty('sequence')) {
-        const sequenceValue = event.getFirstPropertyValue('sequence');
+      const sequenceProp = findProperty(properties, 'sequence');
+      if (sequenceProp) {
+        const sequenceValue = sequenceProp[3];
         const numeric = typeof sequenceValue === 'number' ? sequenceValue
           : typeof sequenceValue === 'string' && /^\d+$/.test(sequenceValue.trim()) ? Number(sequenceValue.trim()) : NaN;
         if (!Number.isInteger(numeric) || numeric < 0 || numeric > MAX_SEQUENCE) continue;
@@ -323,35 +278,25 @@ export function parseInvitations(text: string, options: { ownerZone?: string; se
       }
 
       let startsAt: Date | null = null;
-      const dtstart = event.getFirstProperty('dtstart');
+      const dtstart = findProperty(properties, 'dtstart');
       if (!dtstart) {
         if (!cancelled) continue;
       } else {
-        const dateValue = dtstart.getFirstValue();
-        const explicitDate = valueText(dtstart.getParameter('value')).trim().toUpperCase() === 'DATE';
-        if (!(dateValue instanceof ICAL.Time) || dateValue.isDate || explicitDate) continue;
-        const wall = wallFromIcal(dateValue);
-        if (!validWall(wall)) continue;
-        const tzidRaw = dtstart.getParameter('tzid');
-        const tzid = typeof tzidRaw === 'string' ? stripUnprintable(tzidRaw).trim().replace(/^"(.*)"$/, '$1').slice(0, 200) : '';
-        if (tzid) {
-          const vtimezone = vtimezones.find((zone) => {
-            const id = valueText(zone.getFirstPropertyValue('tzid')).trim();
-            return id === tzid;
-          }) ?? vtimezones.find((zone) => valueText(zone.getFirstPropertyValue('tzid')).trim().toLowerCase() === tzid.toLowerCase());
-          const timezone = vtimezone ? safeVtimezone(vtimezone, tzid) : null;
-          if (timezone) {
-            startsAt = vtimezoneInstant(wall, timezone);
-            if (!startsAt) continue;
-          } else {
-            const iana = resolveIana(tzid);
-            if (!iana) continue;
-            startsAt = ianaInstant(wall, iana);
-            if (!startsAt) continue;
-          }
-        } else if (dateValue.zone === ICAL.Timezone.utcTimezone) {
-          // UTC instant.
+        const params = dtstart[1];
+        const type = typeof dtstart[2] === 'string' ? dtstart[2].toLowerCase() : '';
+        const explicitDate = jcalParam(params, 'value').trim().toUpperCase() === 'DATE';
+        if (type === 'date' || explicitDate) continue;
+        const parsed = parseWall(jcalText(dtstart[3]));
+        if (!parsed) continue;
+        const { wall, utc } = parsed;
+        const tzid = stripUnprintable(jcalParam(params, 'tzid')).trim().replace(/^"(.*)"$/, '$1').trim().slice(0, 200);
+        if (utc) {
           startsAt = utcInstant(wall);
+          if (!startsAt) continue;
+        } else if (tzid) {
+          const iana = resolveIana(tzid);
+          if (!iana) continue;
+          startsAt = ianaInstant(wall, iana);
           if (!startsAt) continue;
         } else {
           // Floating time: the wall clock is the organizer's intended local time. Read it in the
@@ -361,11 +306,10 @@ export function parseInvitations(text: string, options: { ownerZone?: string; se
         }
       }
 
-      const summary = valueText(event.getFirstPropertyValue('summary'));
-      const title = cleanLine(summary, INVITATION_TITLE_MAX);
-      const organizerProperty = event.getFirstProperty('organizer');
-      const organizerName = cleanLine(valueText(organizerProperty?.getParameter('cn')), INVITATION_ORGANIZER_MAX);
-      const organizerValue = cleanLine(valueText(organizerProperty?.getFirstValue()).replace(/^mailto:/i, ''), INVITATION_ORGANIZER_MAX);
+      const title = cleanLine(jcalText(findProperty(properties, 'summary')?.[3]), INVITATION_TITLE_MAX);
+      const organizerProp = findProperty(properties, 'organizer');
+      const organizerName = cleanLine(jcalParam(organizerProp?.[1], 'cn'), INVITATION_ORGANIZER_MAX);
+      const organizerValue = cleanLine(jcalText(organizerProp?.[3]).replace(/^mailto:/i, ''), INVITATION_ORGANIZER_MAX);
       const organizer = organizerName || organizerValue || sender;
 
       seen.add(uid);
@@ -492,74 +436,175 @@ export async function extractInvitations(
   }
 }
 
-function isNewer(
-  invitation: ParsedInvitation,
-  existing: typeof interviewInvitations.$inferSelect,
-  existingReceivedAt: Date | null,
-  incomingReceivedAt: Date,
-  incomingMessageId: string,
-): boolean {
-  if (invitation.sequence !== existing.sequence) return invitation.sequence > existing.sequence;
-  const incoming = incomingReceivedAt.getTime();
-  const current = existingReceivedAt?.getTime() ?? 0;
-  if (incoming !== current) return incoming > current;
-  return incomingMessageId > existing.messageId;
-}
-
 /**
- * Stores parsed invitations for one downloaded message. The newest message for a UID wins by
- * SEQUENCE, then arrival time. A newer invitation after the owner deleted the added interview
- * starts a fresh offer; an older one never overwrites a newer one or a decision the owner made.
+ * Stores the invitation facts parsed from one downloaded message. Rows are keyed by message and
+ * UID, so a message never rewrites facts from another; the newest linked invitation is chosen when
+ * offers are read. A new time already past is not stored; cancellations still withdraw an offer.
  */
 export async function saveInvitations(
   db: Db,
   messageId: string,
   invitations: readonly ParsedInvitation[],
-  receivedAt: Date,
+  _receivedAt: Date,
   now = new Date(),
 ): Promise<void> {
   for (const invitation of invitations) {
-    // A new time already past can never be offered; cancellations still withdraw an existing offer.
     if (invitation.method !== 'CANCEL' && (invitation.startsAt === null || invitation.startsAt.getTime() <= now.getTime())) continue;
-    const [existing] = await db.select().from(interviewInvitations)
-      .where(eq(interviewInvitations.uid, invitation.uid)).for('update');
-    if (existing) {
-      const [current] = await db.select({ receivedAt: gmailMessages.receivedAt }).from(gmailMessages)
-        .where(eq(gmailMessages.id, existing.messageId));
-      if (!isNewer(invitation, existing, current?.receivedAt ?? null, receivedAt, messageId)) continue;
-      let activityAlive = false;
-      if (existing.activityId) {
-        activityAlive = (await db.select({ id: jobActivities.id }).from(jobActivities)
-          .where(eq(jobActivities.id, existing.activityId))).length > 0;
-      }
-      const keepActivity = existing.appliedStart !== null && activityAlive;
-      const fields = {
-        messageId,
-        sequence: invitation.sequence,
-        method: invitation.method,
-        startsAt: invitation.startsAt ?? (keepActivity ? existing.startsAt : null),
-        title: invitation.title || existing.title,
-        organizer: invitation.organizer || existing.organizer,
-        state: keepActivity ? 'offered' as const : invitation.method === 'CANCEL' ? 'cancelled' as const : 'offered' as const,
-        activityId: keepActivity ? existing.activityId : null,
-        appliedStart: keepActivity ? existing.appliedStart : null,
-      };
-      await db.update(interviewInvitations).set(fields).where(eq(interviewInvitations.uid, invitation.uid));
-    } else {
-      await db.insert(interviewInvitations).values({
-        uid: invitation.uid,
-        messageId,
-        sequence: invitation.sequence,
-        method: invitation.method,
-        startsAt: invitation.startsAt,
-        title: invitation.title,
-        organizer: invitation.organizer,
-        state: invitation.method === 'CANCEL' ? 'cancelled' : 'offered',
-        activityId: null,
-        appliedStart: null,
-      });
-    }
+    await db.insert(interviewInvitations).values({
+      messageId,
+      uid: invitation.uid,
+      sequence: invitation.sequence,
+      method: invitation.method,
+      startsAt: invitation.startsAt,
+      title: invitation.title,
+      organizer: invitation.organizer,
+    }).onConflictDoNothing();
   }
+}
+
+export interface CurrentInvitationView {
+  view: InvitationView;
+  jobId: string;
+  company: string;
+  jobTitle: string;
+}
+
+interface CurrentInvitationOptions {
+  now?: Date;
+  messageIds?: readonly string[];
+  from?: string;
+  to?: string;
+}
+
+/**
+ * The one selector for current invitations everywhere: the newest linked message (pending or
+ * accepted) per job and UID by SEQUENCE, arrival time and message id, joined to the owner's
+ * decision and linked activity in one bounded query. Unlinked, found, ignored or other-job mail
+ * takes no part.
+ */
+async function currentInvitationRows(db: Db, options: CurrentInvitationOptions) {
+  const zone = timeZone;
+  const messageIds = options.messageIds ? [...new Set(options.messageIds)] : null;
+  if (messageIds && !messageIds.length) return [];
+  const ranked = db.select({
+    uid: interviewInvitations.uid,
+    messageId: interviewInvitations.messageId,
+    sequence: interviewInvitations.sequence,
+    method: interviewInvitations.method,
+    startsAt: interviewInvitations.startsAt,
+    title: sql<string>`${interviewInvitations.title}`.as('invitation_title'),
+    organizer: interviewInvitations.organizer,
+    receivedAt: emails.receivedAt,
+    jobId: sql<string | null>`${emails.jobId}`.as('email_job_id'),
+    company: jobs.company,
+    jobTitle: sql<string>`${jobs.title}`.as('job_title'),
+    decisionJobId: sql<string | null>`${interviewInvitationDecisions.jobId}`.as('decision_job_id'),
+    decisionActivityId: interviewInvitationDecisions.activityId,
+    appliedStart: interviewInvitationDecisions.appliedStart,
+    appliedMessageId: interviewInvitationDecisions.appliedMessageId,
+    appliedSequence: interviewInvitationDecisions.appliedSequence,
+    appliedReceivedAt: interviewInvitationDecisions.appliedReceivedAt,
+    dismissedMessageId: interviewInvitationDecisions.dismissedMessageId,
+    dismissedSequence: interviewInvitationDecisions.dismissedSequence,
+    dismissedReceivedAt: interviewInvitationDecisions.dismissedReceivedAt,
+    linkedOwnEntry: interviewInvitationDecisions.linkedOwnEntry,
+    linkedId: sql<string | null>`${jobActivities.id}`.as('linked_id'),
+    linkedDay: sql<string | null>`${jobActivities.day}`.as('linked_day'),
+    linkedTime: sql<string | null>`${jobActivities.time}`.as('linked_time'),
+    linkedJobId: sql<string | null>`${jobActivities.jobId}`.as('linked_job_id'),
+    linkedNotes: sql<string | null>`${jobActivities.notes}`.as('linked_notes'),
+    offerAt: sql<Date | null>`coalesce(${interviewInvitations.startsAt}, ${interviewInvitationDecisions.appliedStart})`.as('offer_at'),
+    rank: sql<number>`row_number() over (partition by ${emails.jobId}, ${interviewInvitations.uid} order by ${interviewInvitations.sequence} desc, ${emails.receivedAt} desc, ${interviewInvitations.messageId} collate "C" desc)`.as('rank'),
+  }).from(interviewInvitations)
+    .innerJoin(emails, eq(emails.id, interviewInvitations.messageId))
+    .innerJoin(jobs, eq(jobs.id, emails.jobId))
+    .leftJoin(interviewInvitationDecisions, and(
+      eq(interviewInvitationDecisions.jobId, emails.jobId),
+      eq(interviewInvitationDecisions.uid, interviewInvitations.uid),
+    ))
+    .leftJoin(jobActivities, and(
+      eq(jobActivities.id, interviewInvitationDecisions.activityId),
+      eq(jobActivities.jobId, emails.jobId),
+    ))
+    .where(and(
+      inArray(emails.state, ['pending', 'accepted']),
+      isNull(jobs.deletedAt),
+      isNull(jobs.purgedAt),
+    )).as('ranked');
+
+  const conditions = [sql`${ranked.rank} = 1`];
+  if (messageIds) conditions.push(inArray(ranked.messageId, messageIds));
+  if (options.from && options.to) {
+    const start = sql`(${options.from}::date::timestamp at time zone ${zone})`;
+    const end = sql`((${options.to}::date + 1)::timestamp at time zone ${zone})`;
+    conditions.push(sql`${ranked.offerAt} >= ${start}`, sql`${ranked.offerAt} < ${end}`);
+  }
+  return db.select({
+    uid: ranked.uid,
+    messageId: ranked.messageId,
+    sequence: ranked.sequence,
+    method: ranked.method,
+    startsAt: ranked.startsAt,
+    title: ranked.title,
+    organizer: ranked.organizer,
+    receivedAt: ranked.receivedAt,
+    jobId: ranked.jobId,
+    company: ranked.company,
+    jobTitle: ranked.jobTitle,
+    decisionJobId: ranked.decisionJobId,
+    decisionActivityId: ranked.decisionActivityId,
+    appliedStart: ranked.appliedStart,
+    appliedMessageId: ranked.appliedMessageId,
+    appliedSequence: ranked.appliedSequence,
+    appliedReceivedAt: ranked.appliedReceivedAt,
+    dismissedMessageId: ranked.dismissedMessageId,
+    dismissedSequence: ranked.dismissedSequence,
+    dismissedReceivedAt: ranked.dismissedReceivedAt,
+    linkedOwnEntry: ranked.linkedOwnEntry,
+    linkedId: ranked.linkedId,
+    linkedDay: ranked.linkedDay,
+    linkedTime: ranked.linkedTime,
+    linkedJobId: ranked.linkedJobId,
+    linkedNotes: ranked.linkedNotes,
+  }).from(ranked).where(and(...conditions)).orderBy(asc(ranked.jobId), asc(ranked.uid));
+}
+
+async function currentInvitationViews(
+  db: Db,
+  options: CurrentInvitationOptions,
+): Promise<CurrentInvitationView[]> {
+  const now = options.now ?? new Date();
+  const zone = timeZone;
+  const rows = await currentInvitationRows(db, options);
+  const out: CurrentInvitationView[] = [];
+  for (const row of rows) {
+    if (!row.jobId || !row.receivedAt) continue;
+    const decision: InvitationDecisionRow | null = row.decisionJobId ? {
+      activityId: row.decisionActivityId,
+      appliedStart: row.appliedStart,
+      appliedMessageId: row.appliedMessageId,
+      appliedSequence: row.appliedSequence,
+      appliedReceivedAt: row.appliedReceivedAt,
+      dismissedMessageId: row.dismissedMessageId,
+      dismissedSequence: row.dismissedSequence,
+      dismissedReceivedAt: row.dismissedReceivedAt,
+      linkedOwnEntry: row.linkedOwnEntry ?? false,
+    } : null;
+    const activity: InvitationActivity | null = row.linkedId && row.linkedDay && row.linkedTime && row.linkedJobId
+      ? {
+          id: row.linkedId, day: row.linkedDay, time: row.linkedTime, jobId: row.linkedJobId,
+          notes: row.linkedNotes ?? '',
+        }
+      : null;
+    const invitation: InvitationRow = {
+      uid: row.uid, messageId: row.messageId, sequence: row.sequence, method: row.method,
+      startsAt: row.startsAt, title: row.title, organizer: row.organizer, receivedAt: row.receivedAt,
+    };
+    const view = buildInvitationView(invitation, decision, activity, now, zone);
+    if (!view) continue;
+    out.push({ view, jobId: row.jobId, company: row.company, jobTitle: row.jobTitle });
+  }
+  return out;
 }
 
 /** Offers for a set of emails, only while their job is live and the email is still filed or waiting. */
@@ -571,46 +616,23 @@ export async function invitationViewsForMessages(
   const ids = [...new Set(messageIds)];
   const byMessage = new Map<string, InvitationView[]>();
   if (!ids.length) return byMessage;
-  const rows = await db.select({
-    uid: interviewInvitations.uid,
-    messageId: interviewInvitations.messageId,
-    sequence: interviewInvitations.sequence,
-    method: interviewInvitations.method,
-    startsAt: interviewInvitations.startsAt,
-    title: interviewInvitations.title,
-    organizer: interviewInvitations.organizer,
-    state: interviewInvitations.state,
-    activityId: interviewInvitations.activityId,
-    appliedStart: interviewInvitations.appliedStart,
-    linkedId: jobActivities.id,
-    linkedDay: jobActivities.day,
-    linkedTime: jobActivities.time,
-    linkedJobId: jobActivities.jobId,
-  }).from(interviewInvitations)
-    .innerJoin(emails, eq(emails.id, interviewInvitations.messageId))
-    .innerJoin(jobs, eq(jobs.id, emails.jobId))
-    .leftJoin(jobActivities, and(
-      eq(jobActivities.id, interviewInvitations.activityId),
-      eq(jobActivities.jobId, emails.jobId),
-    ))
-    .where(and(
-      inArray(interviewInvitations.messageId, ids),
-      inArray(emails.state, ['pending', 'accepted']),
-      isNull(jobs.deletedAt),
-      isNull(jobs.purgedAt),
-    ));
-  for (const row of rows) {
-    const activity: InvitationActivity | null = row.linkedId && row.linkedDay && row.linkedTime && row.linkedJobId
-      ? { id: row.linkedId, day: row.linkedDay, time: row.linkedTime, jobId: row.linkedJobId }
-      : null;
-    const view = buildInvitationView(row, activity, now, timeZone);
-    if (!view) continue;
-    const list = byMessage.get(row.messageId);
+  const rows = await currentInvitationViews(db, { messageIds: ids, now });
+  for (const { view } of rows) {
+    const list = byMessage.get(view.messageId);
     if (list) list.push(view);
-    else byMessage.set(row.messageId, [view]);
+    else byMessage.set(view.messageId, [view]);
   }
   for (const list of byMessage.values()) list.sort((a, b) => (a.day + a.time + a.uid).localeCompare(b.day + b.time + b.uid));
   return byMessage;
+}
+
+/** Current offers whose invitation falls inside a calendar range, from the same selector as Today and the job page. */
+export async function invitationOffersInRange(
+  db: Db,
+  range: { from: string; to: string },
+  now = new Date(),
+): Promise<CurrentInvitationView[]> {
+  return currentInvitationViews(db, { now, from: range.from, to: range.to });
 }
 
 export type InvitationAction = 'add' | 'update' | 'remove' | 'dismiss';
@@ -624,9 +646,38 @@ export type InvitationActionResult =
   | { ok: true; action: 'added' | 'updated' | 'removed' | 'dismissed' }
   | { ok: false; reason: InvitationReason };
 
+/** What the owner reads when a click was refused; a past update says the interview was kept. */
+export function invitationFailureMessage(action: InvitationAction, reason: InvitationReason): string {
+  if (reason === 'gone') return 'This job is no longer on your list, so nothing changed.';
+  if (reason === 'past') {
+    return action === 'update'
+      ? 'That new time has already passed, so the interview was not changed.'
+      : 'This interview has already passed, so nothing was added.';
+  }
+  return 'This invitation changed. Check the newer email.';
+}
+
+function decisionApplies(row: InvitationRow, decision: typeof interviewInvitationDecisions.$inferSelect | undefined): boolean {
+  if (!decision?.dismissedMessageId || decision.dismissedSequence === null) return false;
+  return compareInvitations(row, {
+    sequence: decision.dismissedSequence,
+    receivedAt: decision.dismissedReceivedAt ?? new Date(0),
+    messageId: decision.dismissedMessageId,
+  }) <= 0;
+}
+
+function appliedKey(decision: typeof interviewInvitationDecisions.$inferSelect | undefined) {
+  if (!decision || decision.appliedMessageId === null || decision.appliedSequence === null) return null;
+  return {
+    sequence: decision.appliedSequence,
+    receivedAt: decision.appliedReceivedAt ?? new Date(0),
+    messageId: decision.appliedMessageId,
+  };
+}
+
 /**
  * Applies the owner's click to one invitation in one writeJobs transaction: checks the job is
- * live, the offer is still the current one, and never creates a second interview for a double
+ * live, the invitation is still the current one, and never creates a second interview for a double
  * click or an identical existing one. It changes no job status and leaves the email as it was.
  */
 export function respondToInvitation(
@@ -646,47 +697,86 @@ export function respondToInvitation(
     if (!linked?.jobId || (linked.state !== 'pending' && linked.state !== 'accepted')) {
       return { ok: false, reason: 'stale' };
     }
-    // Lock order: job first, then the invitation, then its schedule item.
+    // Lock order: job first, then the invitation, then its decision and schedule item.
     const [job] = await tx.select({ id: jobs.id }).from(jobs)
       .where(and(eq(jobs.id, linked.jobId), isNull(jobs.deletedAt), isNull(jobs.purgedAt))).for('share');
     if (!job) return { ok: false, reason: 'gone' };
     const jobId = job.id;
     const [invite] = await tx.select().from(interviewInvitations)
-      .where(eq(interviewInvitations.uid, input.uid)).for('update');
-    if (!invite || invite.messageId !== input.messageId || invite.sequence !== input.sequence) {
-      return { ok: false, reason: 'stale' };
-    }
-    const [mail] = await tx.select({ jobId: emails.jobId, state: emails.state }).from(emails)
-      .where(eq(emails.id, input.messageId));
+      .where(and(eq(interviewInvitations.messageId, input.messageId), eq(interviewInvitations.uid, input.uid))).for('update');
+    if (!invite || invite.sequence !== input.sequence) return { ok: false, reason: 'stale' };
+    const [mail] = await tx.select({ jobId: emails.jobId, state: emails.state, receivedAt: emails.receivedAt })
+      .from(emails).where(eq(emails.id, input.messageId));
     if (!mail || mail.jobId !== jobId || (mail.state !== 'pending' && mail.state !== 'accepted')) {
       return { ok: false, reason: 'stale' };
     }
+    const [current] = await tx.select({
+      messageId: interviewInvitations.messageId,
+      sequence: interviewInvitations.sequence,
+      method: interviewInvitations.method,
+      startsAt: interviewInvitations.startsAt,
+      title: interviewInvitations.title,
+      organizer: interviewInvitations.organizer,
+      receivedAt: emails.receivedAt,
+    }).from(interviewInvitations)
+      .innerJoin(emails, eq(emails.id, interviewInvitations.messageId))
+      .where(and(
+        eq(emails.jobId, jobId),
+        eq(interviewInvitations.uid, input.uid),
+        inArray(emails.state, ['pending', 'accepted']),
+      ))
+      .orderBy(desc(interviewInvitations.sequence), desc(emails.receivedAt), sql`${interviewInvitations.messageId} collate "C" desc`)
+      .limit(1);
+    if (!current || current.messageId !== input.messageId || current.sequence !== input.sequence) {
+      return { ok: false, reason: 'stale' };
+    }
+    const row: InvitationRow = {
+      uid: input.uid, messageId: current.messageId, sequence: current.sequence, method: current.method,
+      startsAt: current.startsAt, title: current.title, organizer: current.organizer, receivedAt: current.receivedAt,
+    };
+    const [decision] = await tx.select().from(interviewInvitationDecisions)
+      .where(and(eq(interviewInvitationDecisions.jobId, jobId), eq(interviewInvitationDecisions.uid, input.uid)))
+      .for('update');
 
     if (action === 'dismiss') {
-      if (invite.state !== 'dismissed') {
-        await tx.update(interviewInvitations).set({ state: 'dismissed' })
-          .where(eq(interviewInvitations.uid, invite.uid));
+      const dismissed = {
+        dismissedMessageId: row.messageId,
+        dismissedSequence: row.sequence,
+        dismissedReceivedAt: row.receivedAt,
+      };
+      if (decision) {
+        await tx.update(interviewInvitationDecisions).set(dismissed)
+          .where(and(eq(interviewInvitationDecisions.jobId, jobId), eq(interviewInvitationDecisions.uid, row.uid)));
+      } else {
+        await tx.insert(interviewInvitationDecisions).values({ jobId, uid: row.uid, ...dismissed });
       }
       return { ok: true, action: 'dismissed' };
     }
 
     let activity: typeof jobActivities.$inferSelect | undefined;
-    if (invite.activityId) {
+    if (decision?.activityId) {
       [activity] = await tx.select().from(jobActivities)
-        .where(and(eq(jobActivities.id, invite.activityId), eq(jobActivities.jobId, jobId))).for('update');
+        .where(and(eq(jobActivities.id, decision.activityId), eq(jobActivities.jobId, jobId))).for('update');
     }
+    const applied = appliedKey(decision);
+    const sameAsApplied = !!applied && applied.messageId === row.messageId && applied.sequence === row.sequence;
+    const newerThanApplied = !applied || compareInvitations(row, applied) > 0;
 
     if (action === 'add') {
-      if (invite.method === 'CANCEL' || invite.state === 'dismissed' || invite.startsAt === null) {
+      if (row.method === 'CANCEL' || row.startsAt === null) return { ok: false, reason: 'stale' };
+      if (row.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'past' };
+      if (decisionApplies(row, decision)) return { ok: false, reason: 'stale' };
+      if (sameAsApplied) {
+        // Double click on the same accept changes nothing more, and a deleted interview stays deleted.
+        if (activity) return { ok: true, action: 'added' };
         return { ok: false, reason: 'stale' };
       }
-      if (invite.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'past' };
-      if (invite.appliedStart !== null) {
-        if (activity && invite.startsAt.getTime() === invite.appliedStart.getTime()) return { ok: true, action: 'added' };
+      if (decision?.appliedStart !== null && decision?.appliedStart !== undefined && activity) {
+        // An existing interview changes through Update, never by adding a second one.
         return { ok: false, reason: 'stale' };
       }
-      if (invite.state !== 'offered') return { ok: false, reason: 'stale' };
-      const target = dayTimeIn(invite.startsAt, timeZone);
+      if (applied && !newerThanApplied) return { ok: false, reason: 'stale' };
+      const target = dayTimeIn(row.startsAt, timeZone);
       let existing: typeof jobActivities.$inferSelect | undefined;
       [existing] = await tx.select().from(jobActivities)
         .where(and(
@@ -696,52 +786,84 @@ export function respondToInvitation(
           eq(jobActivities.time, target.time),
         )).orderBy(asc(jobActivities.createdAt), asc(jobActivities.id)).limit(1).for('update');
       let activityId: string;
+      let linkedOwnEntry = false;
       if (existing) {
         activityId = existing.id;
+        // Only an interview no other invitation already links counts as the owner's own entry.
+        const [linkedElsewhere] = await tx.select({ uid: interviewInvitationDecisions.uid })
+          .from(interviewInvitationDecisions)
+          .where(and(
+            eq(interviewInvitationDecisions.jobId, jobId),
+            eq(interviewInvitationDecisions.activityId, existing.id),
+          )).limit(1);
+        linkedOwnEntry = !linkedElsewhere;
       } else {
         const [created] = await tx.insert(jobActivities).values({
           jobId,
           kind: 'interview',
           day: target.day,
           time: target.time,
-          notes: invite.title.slice(0, 2_000),
+          notes: row.title.slice(0, 2_000),
           createdAt: now,
           updatedAt: now,
         }).returning({ id: jobActivities.id });
         activityId = created!.id;
       }
-      await tx.update(interviewInvitations).set({
-        state: 'added', activityId, appliedStart: invite.startsAt,
-      }).where(eq(interviewInvitations.uid, invite.uid));
+      const fields = {
+        activityId,
+        appliedStart: row.startsAt,
+        appliedMessageId: row.messageId,
+        appliedSequence: row.sequence,
+        appliedReceivedAt: row.receivedAt,
+        linkedOwnEntry,
+      };
+      if (decision) {
+        await tx.update(interviewInvitationDecisions).set(fields)
+          .where(and(eq(interviewInvitationDecisions.jobId, jobId), eq(interviewInvitationDecisions.uid, row.uid)));
+      } else {
+        await tx.insert(interviewInvitationDecisions).values({ jobId, uid: row.uid, ...fields });
+      }
       return { ok: true, action: 'added' };
     }
 
     if (action === 'update') {
-      if (invite.method === 'CANCEL' || invite.state === 'dismissed' || invite.startsAt === null) {
+      if (row.method === 'CANCEL' || row.startsAt === null) return { ok: false, reason: 'stale' };
+      if (row.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'past' };
+      if (decisionApplies(row, decision)) return { ok: false, reason: 'stale' };
+      if (!decision || !applied || !newerThanApplied || !activity || decision.appliedStart === null) {
         return { ok: false, reason: 'stale' };
       }
-      if (invite.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'past' };
-      if (invite.appliedStart === null || !activity) return { ok: false, reason: 'stale' };
-      if (invite.startsAt.getTime() !== invite.appliedStart.getTime()) {
-        const target = dayTimeIn(invite.startsAt, timeZone);
-        await tx.update(jobActivities).set({ day: target.day, time: target.time, updatedAt: now })
-          .where(and(eq(jobActivities.id, activity.id), eq(jobActivities.jobId, jobId)));
+      const target = dayTimeIn(row.startsAt, timeZone);
+      if (activity.day === target.day && activity.time === target.time) {
+        // Never report success without moving the interview.
+        return { ok: false, reason: 'stale' };
       }
-      await tx.update(interviewInvitations).set({
-        state: 'added', activityId: activity.id, appliedStart: invite.startsAt,
-      }).where(eq(interviewInvitations.uid, invite.uid));
+      await tx.update(jobActivities).set({ day: target.day, time: target.time, updatedAt: now })
+        .where(and(eq(jobActivities.id, activity.id), eq(jobActivities.jobId, jobId)));
+      await tx.update(interviewInvitationDecisions).set({
+        appliedStart: row.startsAt,
+        appliedMessageId: row.messageId,
+        appliedSequence: row.sequence,
+        appliedReceivedAt: row.receivedAt,
+      }).where(and(eq(interviewInvitationDecisions.jobId, jobId), eq(interviewInvitationDecisions.uid, row.uid)));
       return { ok: true, action: 'updated' };
     }
 
     if (action === 'remove') {
-      if (invite.method !== 'CANCEL') return { ok: false, reason: 'stale' };
-      if (activity) {
-        await tx.delete(jobActivities)
-          .where(and(eq(jobActivities.id, activity.id), eq(jobActivities.jobId, jobId)));
-      }
-      // Keep appliedStart non-null so this cancellation is not offered again as a new invitation.
-      await tx.update(interviewInvitations).set({ state: 'cancelled', activityId: null })
-        .where(eq(interviewInvitations.uid, invite.uid));
+      if (row.method !== 'CANCEL') return { ok: false, reason: 'stale' };
+      if (sameAsApplied) return { ok: true, action: 'removed' };
+      if (decisionApplies(row, decision)) return { ok: false, reason: 'stale' };
+      if (!decision || !activity) return { ok: false, reason: 'stale' };
+      if (applied && !newerThanApplied) return { ok: false, reason: 'stale' };
+      await tx.delete(jobActivities)
+        .where(and(eq(jobActivities.id, activity.id), eq(jobActivities.jobId, jobId)));
+      await tx.update(interviewInvitationDecisions).set({
+        activityId: null,
+        linkedOwnEntry: false,
+        appliedMessageId: row.messageId,
+        appliedSequence: row.sequence,
+        appliedReceivedAt: row.receivedAt,
+      }).where(and(eq(interviewInvitationDecisions.jobId, jobId), eq(interviewInvitationDecisions.uid, row.uid)));
       return { ok: true, action: 'removed' };
     }
     return { ok: false, reason: 'stale' };

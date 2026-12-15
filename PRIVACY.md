@@ -27,11 +27,17 @@ If you connect Gmail to your own copy of the web app:
 - It reads new messages to find replies about jobs on your list: receipts, interview invitations,
   offers and rejections. When a job email carries a real iCalendar invitation (an inline
   text/calendar part or a `.ics` attachment), izipply reads it on your own server to offer adding
-  the interview to the job's schedule. It keeps only the message id, UID, sequence, method, start,
-  title, organizer or sender, state and linked interview; it does not keep attendees, the
-  description or the calendar file. Invitations are not sent to a model, synced to the browser
-  extension or exported. They are deleted with the downloaded copy of the mail, when you
-  disconnect Gmail, after 12 months, or when the job is erased from Trash.
+  the interview to the job's schedule. For each message it keeps only the message id, UID,
+  sequence, method, start, title, organizer or sender, and per job and UID your decisions: the
+  linked interview, the invitation start applied, the message and sequence you dismissed, and
+  whether the linked interview was already your own. It does not keep attendees, the description
+  or the calendar file; only named time zones are read, and it never evaluates a
+  VTIMEZONE definition from a message. Invitations
+  are not sent to a model, synced to the browser extension or exported. Message facts are deleted
+  with the downloaded copy of the mail, when you disconnect Gmail, after 12 months, or when the
+  job is erased from Trash. Your per-job decisions are deleted when you disconnect Gmail, when the
+  job is erased from Trash, and with the 12-month cleanup once their UID has no invitation facts
+  left.
 - Job-related emails are kept in your own database. An email that isn't filed under a job (a reply
   waiting for you, an application found in your mail, or one you ignored) is deleted 12 months after
   you received it. The downloaded copy of each email is deleted then too, filed or not. For other
