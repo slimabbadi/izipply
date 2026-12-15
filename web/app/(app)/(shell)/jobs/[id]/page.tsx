@@ -160,6 +160,22 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
 
         <div className={styles.workspace}>
           <div className={styles.column}>
+            <JobTimeline jobId={job.id} basics={basics} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} />
+            <JobSchedule
+              jobId={job.id}
+              closed={isClosed(job.status)}
+              today={today}
+              items={schedule}
+            />
+            <JobFold key={`fold-${job.id}`} name="details" title="Edit details">
+              <JobForm job={{ id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, notes: job.notes, appliedOn: job.appliedAt ? dayOf(job.appliedAt) : '' }} />
+              <div className="panel-foot">
+                <DeleteJob jobId={job.id} name={job.title || job.company} />
+              </div>
+            </JobFold>
+          </div>
+
+          <div className={styles.column}>
             <JobCompany key={`company-${job.id}`} jobId={job.id} companyMeta={meta} />
             <JobRequirements key={`lists-${job.id}`} jobId={job.id} requirements={job.requirements} tasks={job.tasks} posting={posting} />
             <JobAtsFit key={`fit-${job.id}`} title={job.title} requirements={job.requirements} tasks={job.tasks} posting={posting} />
@@ -182,22 +198,6 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
               templates={templates}
               timeZone={timeZone}
             />
-          </div>
-
-          <div className={styles.column}>
-            <JobSchedule
-              jobId={job.id}
-              closed={isClosed(job.status)}
-              today={today}
-              items={schedule}
-            />
-            <JobTimeline jobId={job.id} basics={basics} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} />
-            <JobFold key={`fold-${job.id}`} name="details" title="Edit details">
-              <JobForm job={{ id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, notes: job.notes, appliedOn: job.appliedAt ? dayOf(job.appliedAt) : '' }} />
-              <div className="panel-foot">
-                <DeleteJob jobId={job.id} name={job.title || job.company} />
-              </div>
-            </JobFold>
           </div>
         </div>
       </div>

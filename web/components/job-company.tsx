@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DETAIL_LIMITS, sanitizeCompanyMeta } from '@shared/job-details';
 import type { CompanyMeta } from '@shared/types';
 import { ExtensionLink } from '@/components/extension-link';
+import { JobPanel } from '@/components/job-panel';
 import { useSaveDetails } from '@/components/use-save-details';
 import styles from './job-detail.module.css';
 
@@ -27,7 +28,6 @@ export function JobCompany({ jobId, companyMeta }: { jobId: string; companyMeta:
   const { busy, problem, setProblem, save } = useSaveDetails(jobId);
   /** Null while reading. `seen` is what the form was opened on. */
   const [editing, setEditing] = useState<{ draft: CompanyMeta; seen: CompanyMeta } | null>(null);
-  const id = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLInputElement>(null);
   const wasOpen = useRef(false);
@@ -54,16 +54,24 @@ export function JobCompany({ jobId, companyMeta }: { jobId: string; companyMeta:
   };
 
   return (
-    <section className={styles.panel} aria-labelledby={`${id}-title`}>
-      <header className={styles.head}>
-        <h2 id={`${id}-title`} className="panel-title">Company and role</h2>
-        {!editing && (
-          <button ref={toggle} type="button" className={`btn quiet ${styles.tool}`} onClick={() => setEditing({ draft: meta, seen: meta })}>
-            {known ? 'Edit company info' : 'Add company info'}
-          </button>
-        )}
-      </header>
-
+    <JobPanel
+      name="company"
+      title="Company and role"
+      defaultOpen={known}
+      actions={(openPanel) => !editing && (
+        <button
+          ref={toggle}
+          type="button"
+          className={`btn quiet ${styles.tool}`}
+          onClick={() => {
+            openPanel();
+            setEditing({ draft: meta, seen: meta });
+          }}
+        >
+          {known ? 'Edit company info' : 'Add company info'}
+        </button>
+      )}
+    >
       {editing ? (
         <form className={styles.form} onSubmit={submit}>
           {FACTS.map(([key, label], index) => (
@@ -119,6 +127,6 @@ export function JobCompany({ jobId, companyMeta }: { jobId: string; companyMeta:
           Nothing about this company yet. izipply reads it when you record a job <ExtensionLink>in the extension</ExtensionLink>, or you can add it here.
         </p>
       )}
-    </section>
+    </JobPanel>
   );
 }

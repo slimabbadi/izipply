@@ -2,7 +2,8 @@
 .status-select { position: relative; display: inline-flex; flex: none; align-items: center; }
 .status-select::before { content: ''; position: absolute; left: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--s); pointer-events: none; }
 .status-select select { field-sizing: content; height: 24px; width: auto; padding: 0 22px 0 21px; font-size: 12px; font-weight: 500; border-radius: var(--radius-xs); color: color-mix(in srgb, var(--s) 65%, var(--text)); background-color: color-mix(in srgb, var(--s) 12%, transparent); border-color: color-mix(in srgb, var(--s) 30%, transparent); background-position: right 4px center; }
-@media (hover: hover) { .status-select select:not(:hover, :focus) { background-image: none; padding-right: 8px; } }
+/* Keep the arrow's room in every state: revealing it on hover or focus never changes the chip's width. */
+@media (hover: hover) { .status-select select:not(:hover, :focus) { background-image: none; } }
 .status-select select:hover { border-color: color-mix(in srgb, var(--s) 55%, transparent); }
 .status-select select:focus-visible { border-color: var(--accent); }
 @media (pointer: coarse) {

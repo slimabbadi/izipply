@@ -50,7 +50,7 @@ export const FILL_COPY = {
 } as const;
 
 /** Where the web app's Settings explains how to pair a browser. */
-export const CONNECT_PATH = '/settings#devices-h';
+export const CONNECT_PATH = '/settings?tab=connection#devices-h';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

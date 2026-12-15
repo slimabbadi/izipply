@@ -22,7 +22,8 @@ describe('Browser extension row', () => {
     expect(html).toContain(CONNECTION_EXTENSION);
     expect(html).toContain(CONNECTION_NEVER);
     expect(html).toContain('data-link="never"');
-    expect(html).toMatch(new RegExp(`<a [^>]*href="${CONNECT_PATH}"[^>]*>${CONNECTION_CONNECT}</a>`));
+    expect(html).toContain(`href="${CONNECT_PATH}"`);
+    expect(html).toContain(`>${CONNECTION_CONNECT}</a>`);
   });
 
   it('synced minutes ago: names how long ago, with no connect link', () => {

@@ -55,6 +55,7 @@ test('preparation keeps every round, exports the interview locally, and offers n
   const id = await seedJob('prep-notes', 'Prep Co');
   await page.goto(`${server()}/jobs/${id}`);
   const card = prep(page);
+  await card.getByRole('button', { name: 'Interview preparation' }).click();
 
   await expect(card).toContainText('No interview is scheduled');
   await expect(card.getByRole('button', { name: 'Export .ics' })).toHaveCount(0);
@@ -73,7 +74,7 @@ test('preparation keeps every round, exports the interview locally, and offers n
   await schedule(page).getByLabel('Kind').selectOption('interview');
   await schedule(page).getByLabel('When').fill('2026-12-20');
   await schedule(page).getByLabel('Time of day').fill('14:30');
-  await schedule(page).getByRole('button', { name: 'Schedule' }).click();
+  await schedule(page).getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(card.getByRole('button', { name: 'Export .ics' })).toBeVisible();
 
   await card.getByRole('button', { name: 'Export .ics' }).click();
@@ -98,7 +99,7 @@ test('a rescheduled interview downloads with a higher SEQUENCE, also after a rel
   await schedule(page).getByLabel('Kind').selectOption('interview');
   await schedule(page).getByLabel('When').fill('2026-12-20');
   await schedule(page).getByLabel('Time of day').fill('14:30');
-  await schedule(page).getByRole('button', { name: 'Schedule' }).click();
+  await schedule(page).getByRole('button', { name: 'Schedule', exact: true }).click();
 
   /** The revision in the file the freshly loaded page builds. */
   const sequence = async () => {
@@ -127,6 +128,7 @@ test('a rescheduled interview downloads with a higher SEQUENCE, also after a rel
 test('the templates saved on Settings fill the message on a job, with no send action', async ({ page }) => {
   const id = await seedJob('prep-templates', 'Template Co');
   await page.goto(`${server()}/settings`);
+  await page.getByRole('link', { name: 'Templates' }).click();
   const templates = page.getByRole('region', { name: 'Follow-up templates' });
   const german = templates.getByRole('group').first();
 
@@ -136,6 +138,7 @@ test('the templates saved on Settings fill the message on a job, with no send ac
 
   await page.goto(`${server()}/jobs/${id}`);
   const card = prep(page);
+  await card.getByRole('button', { name: 'Interview preparation' }).click();
   await card.getByRole('button', { name: 'Deutsch' }).click();
   await expect(card.getByLabel('Subject', { exact: true })).toHaveValue('Rückfrage zu Engineer bei Template Co');
   await expect(card.getByRole('textbox', { name: 'Message' })).toHaveValue(/Sehr geehrte Damen und Herren/);

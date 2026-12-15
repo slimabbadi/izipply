@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { act, createElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SettingsTabs } from '@/components/settings-tabs';
+import { SETTINGS_SECTION_TAB, SETTINGS_TABS, initialSettingsTab, settingsTabForSection, settingsTabHref } from '@/lib/settings-tabs';
+import { click, mount } from './fixtures/dom';
+
+vi.mock('next/link', () => ({
+  default: ({ href, onNavigate, children, ...rest }: {
+    href: string;
+    onNavigate?: () => void;
+    children: React.ReactNode;
+  } & Record<string, unknown>) => createElement('a', {
+    ...rest,
+    href,
+    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+      event.preventDefault();
+      if (!event.metaKey && !event.ctrlKey) onNavigate?.();
+    },
+  }, children),
+}));
+
+const css = readFileSync('app/globals.css', 'utf8');
+let mounted: Awaited<ReturnType<typeof mount>>[] = [];
+
+const open = async (initialTab: Parameters<typeof SettingsTabs>[0]['initialTab']) => {
+  const view = await mount(createElement(SettingsTabs, {
+    initialTab,
+    panels: [
+      { id: 'appearance', content: createElement('p', null, 'Appearance body') },
+      { id: 'connection', content: createElement('section', null, createElement('h2', { id: 'devices-h' }, 'Device tokens')) },
+    ],
+  }));
+  mounted.push(view);
+  return view;
+};
+
+afterEach(async () => {
+  for (const view of mounted) await view.unmount();
+  mounted = [];
+  document.body.innerHTML = '';
+  window.history.replaceState(null, '', '/settings');
+});
+
+describe('Settings link tabs', () => {
+  it('opens Appearance by default, selects a tab by its link, and hides the other panel', async () => {
+    expect(initialSettingsTab({})).toBe('appearance');
+    expect(initialSettingsTab({ tab: 'sorting' })).toBe('sorting');
+    expect(initialSettingsTab({ tab: 'not-a-tab' })).toBe('appearance');
+    expect(settingsTabHref('data')).toBe('/settings?tab=data');
+
+    const { container } = await open('appearance');
+    expect([...container.querySelectorAll('nav a')].map((link) => link.textContent)).toEqual(SETTINGS_TABS.map((tab) => tab.label));
+    expect(container.querySelector('#settings-tab-appearance')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(false);
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(true);
+
+    await click(container.querySelector('#settings-tab-connection')!);
+    expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(false);
+    expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('keeps the Gmail callback on Connection and every old section anchor pointing at its tab', () => {
+    expect(initialSettingsTab({ gmail: 'connected' })).toBe('connection');
+    expect(initialSettingsTab({ gmail: 'failed', tab: 'sorting' })).toBe('connection');
+    expect(initialSettingsTab({ tab: ['connection'] })).toBe('connection');
+    expect(Object.keys(SETTINGS_SECTION_TAB).sort()).toEqual([
+      'account-h', 'appearance-h', 'connect-h', 'devices-h', 'export-h', 'gmail-h',
+      'health-h', 'import-h', 'judge-h', 'templates-h', 'trash-h',
+    ]);
+    for (const id of ['devices-h', 'connect-h', 'gmail-h']) expect(settingsTabForSection(id)).toBe('connection');
+    expect(settingsTabForSection('export-h')).toBe('data');
+    expect(settingsTabForSection('missing')).toBeUndefined();
+  });
+
+  it('opens the panel holding a link target, as the extension sidebar link still does', async () => {
+    window.history.replaceState(null, '', '/settings#devices-h');
+    const { container } = await open('appearance');
+    expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(false);
+    expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('restores the URL tab when a legacy hash is removed or names no section', async () => {
+    window.history.replaceState(null, '', '/settings?tab=appearance#devices-h');
+    const { container } = await open('appearance');
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(false);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/settings?tab=appearance#constructor');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(false);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/settings?tab=appearance#devices-h');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(false);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/settings?tab=appearance');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('keeps hidden panels from showing through the grid display rule', () => {
+    expect(css).toMatch(/\.settings-panel\s*\{[^}]*display:\s*grid/);
+    expect(css).toMatch(/\.settings-panel\[hidden\]\s*\{\s*display:\s*none;/);
+  });
+});

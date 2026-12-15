@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobAtsFit } from '@/components/job-ats-fit';
 import { JobCompany } from '@/components/job-company';
 import { JobFold } from '@/components/job-fold';
+import { JobPanel } from '@/components/job-panel';
 import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { JobTimeline } from '@/components/job-timeline';
@@ -357,5 +358,50 @@ describe('the rest of the job page', () => {
     expect(buttons(view.container).map((button) => button.textContent?.trim())).toEqual(
       expect.arrayContaining(['Add to calendar', 'Dismiss']),
     );
+  });
+
+  it('keeps secondary sections closed until asked and opens them when their action starts an edit', async () => {
+    const { container } = await open(createElement(JobPanel, {
+      name: 'secondary-test',
+      title: 'Secondary',
+      defaultOpen: false,
+      actions: (openPanel: () => void) => createElement('button', { type: 'button', className: 'btn quiet', onClick: openPanel }, 'Edit it'),
+      children: createElement('input', { 'aria-label': 'Draft' }),
+    }));
+    const toggle = button(container, 'Secondary');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('input')!.closest('[hidden]')).not.toBeNull();
+    await click(button(container, 'Edit it'));
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('input')!.closest('[hidden]')).toBeNull();
+  });
+
+  it('keeps an empty company section folded while a filled one opens by default', async () => {
+    writeStorage('local', 'jobfill:fold:job', '');
+    const empty = await open(createElement(JobCompany, { jobId: 'job-1', companyMeta: {} }));
+    expect(button(empty.container, 'Company and role').getAttribute('aria-expanded')).toBe('false');
+    const filled = await open(createElement(JobCompany, { jobId: 'job-1', companyMeta: { industry: 'Logistics' } }));
+    expect(button(filled.container, 'Company and role').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('can open and close a section while browser storage is unavailable', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
+    const { container } = await open(createElement(JobPanel, {
+      name: 'unavailable-storage',
+      title: 'Secondary',
+      defaultOpen: false,
+      children: createElement('input', { 'aria-label': 'Draft' }),
+    }));
+    const toggle = button(container, 'Secondary');
+    const draft = field(container, 'Draft');
+    expect(draft.closest('[hidden]')).not.toBeNull();
+    await click(toggle);
+    await type(draft, 'Keep this draft');
+    expect(draft.closest('[hidden]')).toBeNull();
+    await click(toggle);
+    expect(draft.closest('[hidden]')).not.toBeNull();
+    await click(toggle);
+    expect(draft.closest('[hidden]')).toBeNull();
+    expect(draft.value).toBe('Keep this draft');
   });
 });

@@ -14,6 +14,15 @@ export function absoluteSiteUrl(path: string): string | undefined {
   return base ? new URL(path, base).href : undefined;
 }
 
+export function webAnalyticsToken(): string | undefined {
+  const token = process.env.CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim();
+  return token && /^[a-f0-9]{32}$/i.test(token) ? token : undefined;
+}
+
+export function isLandingOnly(): boolean {
+  return process.env.SITE_LANDING_ONLY === '1';
+}
+
 /** The wordmark. Lowercase everywhere, even at the start of a sentence or in a title. */
 export const SITE_NAME = 'izipply';
 

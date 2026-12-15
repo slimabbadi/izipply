@@ -10,6 +10,7 @@
 }
 
 .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.intro { color: var(--text-3); font-size: 12.5px; }
 .title { font-size: 13px; font-weight: 600; color: var(--text-2); }
 .sections { display: grid; gap: 18px; }
 .block { display: grid; gap: 10px; min-width: 0; }

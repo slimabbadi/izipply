@@ -10,6 +10,7 @@ import {
   parseJobReference,
 } from '@/lib/job-reference';
 import { ExtensionLink } from '@/components/extension-link';
+import { JobPanel } from '@/components/job-panel';
 import type { JobContact, JobReference, SaveJobReference } from '@/lib/job-reference';
 import styles from './job-reference.module.css';
 
@@ -211,16 +212,25 @@ export function JobReferencePanel({ jobId, initialValue, syncedPostingText = '',
   const over = length > JOB_REFERENCE_LIMITS.description;
 
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <header className={styles.head}>
-        <h2 id={titleId} className={styles.title}>{editing ? (hasContent ? 'Edit posting & contacts' : 'Add posting & contacts') : 'Posting & contacts'}</h2>
-        {!editing && (
-          <button ref={editRef} type="button" className={`btn quiet ${styles.edit}`} onClick={enterEdit}>
-            {hasContent ? 'Edit' : 'Add details'}
-          </button>
-        )}
-      </header>
-
+    <JobPanel
+      name="posting"
+      title={editing ? (hasContent ? 'Edit posting & contacts' : 'Add posting & contacts') : 'Posting & contacts'}
+      titleId={titleId}
+      defaultOpen={hasContent}
+      actions={(openPanel) => !editing && (
+        <button
+          ref={editRef}
+          type="button"
+          className={`btn quiet ${styles.edit}`}
+          onClick={() => {
+            openPanel();
+            enterEdit();
+          }}
+        >
+          {hasContent ? 'Edit' : 'Add details'}
+        </button>
+      )}
+    >
       {editing ? (
         <form className={styles.form} onSubmit={submit} noValidate aria-busy={busy || undefined}>
           {failure && (
@@ -337,7 +347,7 @@ export function JobReferencePanel({ jobId, initialValue, syncedPostingText = '',
           )}
         </div>
       )}
-    </section>
+    </JobPanel>
   );
 }
 
