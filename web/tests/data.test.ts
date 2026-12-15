@@ -2940,6 +2940,14 @@ describe('trash', () => {
       });
     }
     await acceptEmail(db, 'zebra-filed', zebra.id, null);
+    await db.insert(schema.interviewInvitations).values({
+      uid: 'zebra-uid', messageId: 'zebra-filed', sequence: 0, method: 'REQUEST',
+      startsAt: new Date('2027-01-06T09:00:00Z'), title: 'Zebra interview', organizer: 'Zebra organizer',
+    });
+    await db.insert(schema.interviewInvitationDecisions).values({
+      jobId: zebra.id, uid: 'zebra-uid', appliedStart: new Date('2027-01-06T09:00:00Z'),
+      appliedMessageId: 'zebra-filed', appliedSequence: 0, appliedReceivedAt: rejection.receivedAt,
+    });
     const [{ revision }] = await db.select({ revision: schema.jobs.revision }).from(schema.jobs);
     await proposeEditJob(db, zebra.id, revision, { notes: 'Zebra proposed' }, source);
   }
@@ -2955,7 +2963,7 @@ describe('trash', () => {
     expect(children.map(name).sort(), 'Add the new table to ERASED_CHILDREN or KEPT_CHILDREN in web/lib/purge-jobs.ts')
       .toEqual([...ERASED_CHILDREN, ...KEPT_CHILDREN, schema.emails].map(name).sort());
     // A table under one of these would need the same decision.
-    expect(tables.filter((table) => getTableConfig(table).foreignKeys
+    expect(tables.filter((table) => !children.includes(table) && getTableConfig(table).foreignKeys
       .some((key) => children.includes(key.reference().foreignTable as PgTable)))).toEqual([]);
   });
 
@@ -2965,7 +2973,9 @@ describe('trash', () => {
     const before = await row(zebra.id);
     const now = new Date('2027-01-01T00:00:00Z');
     // Every table that should lose something has something to lose.
-    for (const table of [...ERASED_CHILDREN, schema.emails]) expect(await db.$count(table), getTableConfig(table).name).toBeGreaterThan(0);
+    for (const table of [...ERASED_CHILDREN, schema.emails, schema.interviewInvitations]) {
+      expect(await db.$count(table), getTableConfig(table).name).toBeGreaterThan(0);
+    }
 
     expect(await purgeJobs(db, [zebra.id], now)).toBe(1);
 
@@ -2976,7 +2986,9 @@ describe('trash', () => {
       createdAt: before.deletedAt, updatedAt: before.updatedAt, deletedAt: before.deletedAt, trashedAt: before.trashedAt, purgedAt: now,
       revision: expect.any(Number),
     });
-    for (const table of [...ERASED_CHILDREN, schema.emails]) expect(await db.$count(table), getTableConfig(table).name).toBe(0);
+    for (const table of [...ERASED_CHILDREN, schema.emails, schema.interviewInvitations]) {
+      expect(await db.$count(table), getTableConfig(table).name).toBe(0);
+    }
     expect(await db.select().from(schema.jobAliases)).toEqual([{ id: 'zebra-second-browser', jobId: zebra.id }]);
     // Ids, aliases and the cache's blank rows are all that may still name it.
     expect((await everything()).replace(/zebra-(job|second-browser|pending|filed)/g, '').toLowerCase()).not.toMatch(/zebra|quagga/);
@@ -3449,6 +3461,30 @@ describe('trash', () => {
     expect(await everything()).toBe(erased);
   });
 
+  it('keeps the invitation query out of the extension sync and MCP job details', async () => {
+    const id = await addJob(db, { ...blank, company: 'Acme', title: 'Developer' }, 'applied').then((job) => job.id);
+    await db.insert(schema.gmailMessages).values({
+      id: 'invite-mail', from: 'Anna <anna@example.test>', subject: 'Interview', text: 'Interview',
+      receivedAt: new Date('2026-12-01'), fetchedAt: new Date('2026-12-01'),
+    });
+    await db.insert(schema.emails).values({
+      id: 'invite-mail', jobId: id, from: 'Anna <anna@example.test>', subject: 'Interview', excerpt: 'Interview',
+      receivedAt: new Date('2026-12-01'), kind: 'interview', phrase: '', state: 'accepted',
+    });
+    await db.insert(schema.interviewInvitations).values({
+      uid: 'secret-uid', messageId: 'invite-mail', sequence: 0, method: 'REQUEST',
+      startsAt: new Date('2026-12-15T13:30:00Z'), title: 'Private invitation title', organizer: 'Private organizer',
+    });
+    await db.insert(schema.interviewInvitationDecisions).values({
+      jobId: id, uid: 'secret-uid', appliedStart: new Date('2026-12-15T13:30:00Z'),
+      appliedMessageId: 'invite-mail', appliedSequence: 0, appliedReceivedAt: new Date('2026-12-01'),
+    });
+    const pulled = await pullChanges(db, 0);
+    expect(JSON.stringify(pulled)).not.toMatch(/secret-uid|Private invitation|Private organizer/);
+    const detail = await import('@/lib/mcp/jobs').then((mcp) => mcp.readJob(db, id));
+    expect(JSON.stringify(detail)).not.toMatch(/secret-uid|Private invitation|Private organizer/);
+  });
+
   it('files no email under an erased job from a page drawn before', async () => {
     const id = await add('Acme');
     await db.insert(schema.emails).values({
@@ -3510,6 +3546,8 @@ describe('export completeness', () => {
     waitlist_signups: 'public sign-ups, not the owner’s job data',
     pairing_codes: 'one-time codes that die in ten minutes; a restore must never revive one',
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
+    interview_invitations: 'calendars read from mail, web-only like the schedule; the interview the owner adds is exported with the job, the offer itself is not',
+    interview_invitation_decisions: 'the owner’s per-job choices about invitations (linked interview, applied start, dismissal), web-only; the linked interview is exported with the job',
   };
   const COLUMNS_NOT_EXPORTED: Record<string, string> = {
     'jobs.deleted_at': 'deleted jobs stay out of the file; the column only marks them',
@@ -3606,7 +3644,7 @@ describe('export completeness', () => {
 });
 
 describe('calendar queries', () => {
-  it('reads one visible range in five narrow bounded queries without deleted jobs or extra columns', async () => {
+  it('reads one visible range in six narrow bounded queries without deleted jobs or extra columns', async () => {
     const live = await add('Acme');
     const gone = await add('Gone Co');
     await setStatus(db, live, 'interviewing', new Date('2026-12-03T10:00:00Z'));
@@ -3622,15 +3660,18 @@ describe('calendar queries', () => {
 
     const items = await calendarItems(db, { from: '2026-12-01', to: '2026-12-31' });
     expect(items.map((item) => item.type).sort()).toEqual(['applied', 'email', 'interview', 'mine', 'status']);
-    expect(queries).toHaveLength(5);
+    expect(queries).toHaveLength(6);
     for (const query of queries) expect(query).toMatch(/^select/i);
     const selected = queries.map((query) => query.slice(0, query.indexOf(' from '))).join('\n');
     expect(selected).not.toMatch(/"(excerpt|from|subject|posting_text|company_meta|requirements|tasks|revision|url_key|location)"/);
     expect(queries.join('\n')).toMatch(/at time zone/);
     expect(queries.join('\n')).not.toMatch(/Gone Co/);
     // Every query over a job table filters to live jobs; calendar entries need no job join.
-    expect(queries.filter((query) => /"jobs"/.test(query))).toHaveLength(4);
+    expect(queries.filter((query) => /"jobs"/.test(query))).toHaveLength(5);
     expect(queries.join('\n')).toMatch(/"calendar_entries"\."day" >= \$/);
+    expect(queries.join('\n')).toMatch(/row_number\(\) over \(partition by "emails"\."job_id", "interview_invitations"\."uid"/);
+    expect(queries.join('\n')).toMatch(/"emails"\."state" in/);
+    expect(queries.join('\n')).toMatch(/"interview_invitation_decisions"/);
 
     queries.length = 0;
     const jobs = await listCalendarJobs(db);

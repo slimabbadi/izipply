@@ -1,6 +1,7 @@
 import type { Status } from '@shared/types';
 import { calendarDay, formatCalendarDay } from '@shared/calendar-day';
 import type { ActivityKind } from './activity-kind';
+import type { InvitationView } from './invitation-view';
 import { addDays } from './zone';
 
 /**
@@ -59,7 +60,10 @@ export interface CalendarItem {
   activityId?: string;
   /** Present for one of the owner's own entries, so it can be edited or deleted. */
   entryId?: string;
-  source: 'derived' | 'activity' | 'entry';
+  /** A pending interview invitation, drawn unconfirmed until the owner adds it. */
+  suggested?: boolean;
+  invitation?: InvitationView;
+  source: 'derived' | 'activity' | 'entry' | 'invitation';
 }
 
 export const isActivityType = (type: CalendarItemType): type is ActivityKind => type === 'interview' || type === 'follow-up' || type === 'deadline';

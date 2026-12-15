@@ -3,14 +3,18 @@ import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Calendar } from '@/components/calendar';
 import { ALL_CALENDAR_FILTERS } from '@/lib/calendar-view';
-import type { CalendarItem } from '@/lib/calendar-view';
-import { click, mount } from './fixtures/dom';
+import type { CalendarFilter, CalendarItem } from '@/lib/calendar-view';
+import { buttons, click, mount, settle } from './fixtures/dom';
 
+const inviteActions = vi.hoisted(() => ({
+  addInvitationAction: vi.fn(), updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/actions', () => ({
   addActivityAction: vi.fn(), addCalendarEntryAction: vi.fn(), completeActivityAction: vi.fn(),
   deleteActivityAction: vi.fn(), deleteCalendarEntryAction: vi.fn(), reopenActivityAction: vi.fn(),
   saveActivityAction: vi.fn(), saveCalendarEntryAction: vi.fn(),
+  ...inviteActions,
 }));
 
 let mounted: Awaited<ReturnType<typeof mount>>[] = [];
@@ -38,13 +42,13 @@ const items: CalendarItem[] = [
   item({ key: 'entry:1', type: 'mine', title: 'Career fair', time: '09:00', source: 'entry' }),
 ];
 
-const render = async (view: 'week' | 'list') => {
+const render = async (view: 'week' | 'list', shown: CalendarItem[] = items, filters: CalendarFilter[] = [...ALL_CALENDAR_FILTERS]) => {
   const mountedView = await mount(createElement(Calendar, {
     today: '2026-12-15',
     view,
     date: '2026-12-15',
-    filters: [...ALL_CALENDAR_FILTERS],
-    items,
+    filters,
+    items: shown,
     jobs: [{ id: 'job-1', label: 'Acme · Developer' }],
   }));
   mounted.push(mountedView);
@@ -128,5 +132,51 @@ describe('calendar pills and filter legend', () => {
     const dialog = container.querySelector('dialog');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Interview email');
     expect(dialog?.textContent).toContain('Emails');
+  });
+
+  it('shows a pending invitation as Suggested, follows the Interviews filter, and offers its actions in the detail dialog', async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function showModal(this: HTMLDialogElement) { this.open = true; } });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function close(this: HTMLDialogElement) { this.open = false; } });
+    inviteActions.addInvitationAction.mockResolvedValue({ ok: true });
+    const invitation = {
+      uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0, kind: 'add' as const,
+      title: 'Interview with Acme', who: 'Anna Weber', day: '2026-12-15', time: '14:30',
+      when: 'Tue 15 Dec, 14:30', calendarHref: '/calendar?date=2026-12-15',
+    };
+    const suggested = item({
+      key: 'invitation:uid-1@example.test', type: 'interview', title: 'Interview with Acme', time: '14:30',
+      source: 'invitation', suggested: true, invitation, ...job,
+    });
+
+    // Hidden when the Interviews filter is off, shown when it is on.
+    const filtered = await render('week', [suggested], ['applied']);
+    expect(filtered.container.querySelector('[data-suggested]')).toBeNull();
+    const { container } = await render('week', [suggested]);
+    const pill = container.querySelector<HTMLButtonElement>('button[data-suggested]')!;
+    const full = 'Suggested · Interview with Acme · Acme · Developer · 14:30';
+    expect(pill.getAttribute('aria-label')).toBe(full);
+    expect(pill.getAttribute('title')).toBe(full);
+    expect(pill.textContent).toContain('Acme');
+    expect(pill.textContent).toContain('14:30');
+    expect(pill.textContent).not.toContain('Suggested');
+    expect([...pill.querySelectorAll('[aria-hidden="true"]')].some((node) => node.textContent === '?')).toBe(true);
+
+    // List view keeps the full Suggested wording beside the company.
+    const list = await render('list', [suggested]);
+    const row = [...list.container.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.includes('Suggested · Interview with Acme'));
+    expect(row?.textContent).toContain('Acme');
+
+    await click(pill);
+    const dialog = container.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('Suggested');
+    expect(dialog.textContent).toContain('Tue 15 Dec, 14:30');
+    expect(buttons(dialog).map((button) => button.textContent?.trim())).toEqual(
+      expect.arrayContaining(['Add to calendar', 'Dismiss']),
+    );
+    await click(buttons(dialog).find((button) => button.textContent?.trim() === 'Add to calendar')!);
+    await settle();
+    expect(inviteActions.addInvitationAction).toHaveBeenCalledWith({ uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0 });
+    expect(container.querySelector('dialog')).toBeNull();
   });
 });

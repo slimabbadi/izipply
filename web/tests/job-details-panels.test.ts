@@ -8,6 +8,7 @@ import { JobCompany } from '@/components/job-company';
 import { JobFold } from '@/components/job-fold';
 import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
+import { JobTimeline } from '@/components/job-timeline';
 import { postingFor } from '@/lib/job-reference';
 import { readStorage, writeStorage } from '@shared/safe-storage';
 import { buttons, click, mount, settle, submit, type } from './fixtures/dom';
@@ -23,8 +24,12 @@ vi.mock('@/lib/actions', () => ({
   completeActivityAction: scheduleAction,
   reopenActivityAction: scheduleAction,
   deleteActivityAction: removeActivity,
+  addInvitationAction: vi.fn(), updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
 }));
 vi.mock('@/components/notice', () => ({ useNotice: () => show }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn() }), unstable_rethrow: () => {},
+}));
 
 const RESUME_KEY = 'jobfill:resume-text';
 const fetched = vi.fn();
@@ -326,5 +331,31 @@ describe('the rest of the job page', () => {
     await click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('input')!.closest('[hidden]')).toBeNull();
+  });
+
+  it('shows an email’s interview invitation inside its timeline entry', async () => {
+    const view = await open(createElement(JobTimeline, {
+      jobId: 'job-1',
+      basics: { company: 'Acme', title: 'Engineer', status: 'applied', applied: null, reply: null },
+      timeline: [{
+        id: 'mail-1', when: '1 Dec 2026', updatedAt: 1, subject: 'Interview invitation',
+        status: null, source: 'Email',
+        email: {
+          from: 'Anna Weber <anna@example.test>', excerpt: 'Please join us.', open: 'https://mail.example.test', search: null,
+          invites: [{
+            uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0, kind: 'add',
+            title: 'Interview with Acme', who: 'Anna Weber', day: '2026-12-15', time: '14:30',
+            when: 'Tue 15 Dec, 14:30', calendarHref: '/calendar?date=2026-12-15',
+          }],
+        },
+      }],
+      added: '1 Dec 2026',
+      timeZone: 'Europe/Berlin',
+    }));
+    expect(view.container.textContent).toContain('Interview invitation: Tue 15 Dec, 14:30');
+    expect(view.container.textContent).toContain('Anna Weber');
+    expect(buttons(view.container).map((button) => button.textContent?.trim())).toEqual(
+      expect.arrayContaining(['Add to calendar', 'Dismiss']),
+    );
   });
 });

@@ -27,6 +27,7 @@ import { saveJobReference } from './references';
 import { addPrepNote, deletePrepNote, readPrepNote, updatePrepNote } from './prep';
 import { importFollowUpTemplates, storeFollowUpTemplates } from './template-store';
 import { writeAccent } from './accent-store';
+import { invitationFailureMessage, INVITATION_UID_MAX, respondToInvitation, type InvitationAction } from './invitations';
 import type { TemplatesSaveResult } from './templates';
 import * as store from './jobs';
 import { purgeJobs } from './purge-jobs';
@@ -219,6 +220,44 @@ export async function deleteCalendarEntryAction(entryId: string): Promise<boolea
   const deleted = await deleteCalendarEntry(db, entry.data);
   refresh();
   return deleted;
+}
+
+export type InvitationActionResult = { ok: true } | { ok: false; message: string };
+
+const invitationRef = z.object({
+  uid: z.string().min(1).max(INVITATION_UID_MAX),
+  messageId: id,
+  sequence: z.number().int().min(0).max(2_147_483_647),
+});
+
+async function respondInvitation(value: unknown, action: InvitationAction): Promise<InvitationActionResult> {
+  await requireOwner();
+  const ref = invitationRef.safeParse(value);
+  if (!ref.success) return { ok: false, message: 'That invitation couldn’t be read.' };
+  const result = await respondToInvitation(db, ref.data, action);
+  if (!result.ok) return { ok: false, message: invitationFailureMessage(action, result.reason) };
+  refresh();
+  return { ok: true };
+}
+
+/** Adds the invitation's interview to the job's schedule. Never changes status or settles the reply. */
+export async function addInvitationAction(value: unknown): Promise<InvitationActionResult> {
+  return respondInvitation(value, 'add');
+}
+
+/** Moves the interview already added from this offer to the new invited time. */
+export async function updateInvitationAction(value: unknown): Promise<InvitationActionResult> {
+  return respondInvitation(value, 'update');
+}
+
+/** Removes the interview added from this offer when a cancellation is confirmed. */
+export async function removeInvitationAction(value: unknown): Promise<InvitationActionResult> {
+  return respondInvitation(value, 'remove');
+}
+
+/** Hides this offer without changing the schedule. A newer invitation can offer again. */
+export async function dismissInvitationAction(value: unknown): Promise<InvitationActionResult> {
+  return respondInvitation(value, 'dismiss');
 }
 
 /** Saves the posting text and contacts for one job, exactly as the panel sends them. */

@@ -10,6 +10,7 @@ import type { CalendarItem, CalendarJob, CalendarRange } from './calendar-view';
 import type { Db } from './db';
 import { calendarEntries, emails, jobActivities, jobs, statusEvents } from './db/schema';
 import { dayOf, timeZone } from './dates';
+import { invitationOffersInRange } from './invitations';
 import { UNPRINTABLE } from './unprintable';
 
 /** What the calendar shows from the board's own history, plus the owner's scheduled and own entries. */
@@ -24,7 +25,7 @@ const jobName = (company: string, title: string) => [company, title].filter(Bool
  * queries — applied dates, status changes, interview emails, scheduled items and own entries —
  * joined only to live jobs. Deleted, trashed and erased jobs contribute nothing.
  */
-export async function calendarItems(db: Db, range: CalendarRange): Promise<CalendarItem[]> {
+export async function calendarItems(db: Db, range: CalendarRange, now = new Date()): Promise<CalendarItem[]> {
   const zone = timeZone;
   const start = sql`(${range.from}::date::timestamp at time zone ${zone})`;
   const end = sql`((${range.to}::date + 1)::timestamp at time zone ${zone})`;
@@ -33,7 +34,7 @@ export async function calendarItems(db: Db, range: CalendarRange): Promise<Calen
     sql`${column} < ${end}`,
   );
 
-  const [applied, statuses, mail, activities, entries] = await Promise.all([
+  const [applied, statuses, mail, activities, entries, invitations] = await Promise.all([
     db.select({
       id: jobs.id, company: jobs.company, title: jobs.title, at: jobs.appliedAt,
     }).from(jobs)
@@ -75,6 +76,7 @@ export async function calendarItems(db: Db, range: CalendarRange): Promise<Calen
       time: calendarEntries.time, notes: calendarEntries.notes,
     }).from(calendarEntries)
       .where(and(gte(calendarEntries.day, range.from), lte(calendarEntries.day, range.to))),
+    invitationOffersInRange(db, range, now),
   ]);
 
   const items: CalendarItem[] = [
@@ -106,6 +108,16 @@ export async function calendarItems(db: Db, range: CalendarRange): Promise<Calen
       key: `entry:${row.id}`, type: 'mine', day: row.day, time: row.time,
       title: row.title, notes: row.notes, entryId: row.id, source: 'entry',
     })),
+    ...invitations.flatMap((row): CalendarItem[] => {
+      const { view } = row;
+      if (view.kind !== 'add' && view.kind !== 'update' && view.kind !== 'remove') return [];
+      return [{
+        key: `invitation:${row.jobId}:${view.uid}`, type: 'interview', day: view.day, time: view.time,
+        title: view.title || 'Interview invitation', jobId: row.jobId, jobName: jobName(row.company, row.jobTitle),
+        jobCompany: row.company || undefined, jobRole: row.jobTitle || undefined,
+        suggested: true, invitation: view, source: 'invitation',
+      }];
+    }),
   ];
   return items.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.title.localeCompare(b.title) || a.key.localeCompare(b.key)));
 }

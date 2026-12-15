@@ -5,8 +5,10 @@ import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { Highlight } from '@shared-ui/ListControls';
 import { PickBox } from '@/components/bulk';
+import { InterviewInvite } from '@/components/interview-invite';
 import { JobBasics } from '@/components/job-basics';
 import { duringListMutation } from '@/components/use-list-view';
+import type { InvitationView } from '@/lib/invitation-view';
 import { READS_AS } from '@/lib/email-kinds';
 import { acceptEmailAction } from '@/lib/actions';
 import { gmailMessageUrl } from '@/lib/gmail-link';
@@ -38,6 +40,8 @@ interface Props {
     receivedAt: number;
     /** The stored excerpt stopped at the cap, so the rest is only in Gmail. */
     partial: boolean;
+    /** Interview offers from real calendar data on this message, when its job is live. */
+    invites?: InvitationView[];
   };
   jobs: { id: string; label: string; status: Status; basics: JobBasicsData }[];
   query: string;
@@ -117,6 +121,7 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
       ) : null}
       <h4 className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></h4>
       <p className="from">{email.from}</p>
+      {email.invites?.map((invite) => <InterviewInvite key={invite.uid} invite={invite} />)}
       {email.contradicts && (
         <p className="flag">
           Word matching reads this as {READS_AS[email.contradicts.kind].toLowerCase()}, from “
