@@ -1,3 +1,5 @@
+> **Installing izipply for someone?** If you were asked to install izipply for a person rather than change its code, follow [SETUP-AGENT.md](SETUP-AGENT.md). **Changing the code?** Read on.
+
 # izipply
 
 - Read [PRODUCT.md](PRODUCT.md) for owner confirmation, Gmail, and sync constraints. Read [DESIGN.md](DESIGN.md) before UI work.
