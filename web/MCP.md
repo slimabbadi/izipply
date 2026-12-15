@@ -39,8 +39,8 @@ finds the repository itself, so it works whatever directory the client starts in
 ```json
 {
   "mcpServers": {
-    "jobfill": {
-      "command": "/absolute/path/to/jobfill/web/scripts/mcp",
+    "izipply": {
+      "command": "/absolute/path/to/izipply/web/scripts/mcp",
       "env": { "DATABASE_URL": "postgres://jobfill:jobfill@127.0.0.1:5434/jobfill" }
     }
   }
@@ -68,7 +68,7 @@ client connects to your published address and needs no checkout or database acce
    Claude Code:
 
    ```sh
-   claude mcp add --transport http jobfill https://<your-domain>/api/mcp \
+   claude mcp add --transport http izipply https://<your-domain>/api/mcp \
      --header "Authorization: Bearer <token>"
    ```
 
@@ -77,7 +77,7 @@ client connects to your published address and needs no checkout or database acce
    ```json
    {
      "mcpServers": {
-       "jobfill": {
+       "izipply": {
          "type": "http",
          "url": "https://<your-domain>/api/mcp",
          "headers": { "Authorization": "Bearer <token>" }

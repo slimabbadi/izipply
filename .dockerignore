@@ -10,3 +10,4 @@
 **/*.key
 **/jobfill-backup*
 **/*.tsbuildinfo
+docs/images

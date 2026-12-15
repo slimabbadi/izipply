@@ -26,8 +26,8 @@ backup cron job below. Install Git if needed, then clone and use a revision cont
 production Compose file:
 
 ```sh
-git clone https://github.com/slimabbadi/jobfill.git
-cd jobfill
+git clone https://github.com/slimabbadi/izipply.git
+cd izipply
 install -m 600 web/.env.example .env
 ```
 
@@ -111,7 +111,8 @@ services:
 ```
 
 Include `-f compose.loopback.yml` after the production Compose file in commands that start or
-update izipply.
+update izipply. `deploy/pi-update.sh` doesn't include it, so it would take the site offline here:
+update by hand, as described in [SETUP-AGENT.md](../SETUP-AGENT.md#how-to-update).
 
 - **VPS with a public IP:** Point your domain at that IP and open ports 80 and 443 for Caddy.
   Configure Caddy with your domain and `reverse_proxy 127.0.0.1:3400`. Use the resulting HTTPS
@@ -139,7 +140,7 @@ The server follows releases with `deploy/pi-update.sh`. Once it's on a release, 
 so updates take seconds even on a Raspberry Pi. Run it from cron every 10 minutes:
 
 ```sh
-*/10 * * * * /srv/jobfill/deploy/pi-update.sh >> /srv/jobfill-update.log 2>&1
+*/10 * * * * /opt/jobfill/app/deploy/pi-update.sh >> /opt/jobfill/update.log 2>&1
 ```
 
 Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use the default
