@@ -1,3 +1,5 @@
+import { isLandingOnly } from './site';
+
 /**
  * The operator of the public website, for the Impressum (§ 5 DDG, § 18 Abs. 2 MStV) and the
  * website's privacy notice. The owner fills this in; nothing here is guessed or read from elsewhere.
@@ -30,17 +32,17 @@ export interface Operator {
 }
 
 export const OPERATOR: Operator = {
-  name: '',
+  name: 'Slim Abbadi',
   register: '',
   street: '',
-  postalCode: '',
-  city: '',
+  postalCode: '85276',
+  city: 'Pfaffenhofen',
   country: '',
-  email: '',
+  email: 'slim.abbadi@gmail.com',
   phone: '',
   vatId: '',
   contentResponsible: '',
-  hostingProvider: '',
+  hostingProvider: isLandingOnly() ? 'Vercel Inc.' : '',
   errorReporting: '',
 };
 
@@ -58,4 +60,4 @@ export function missingFields(page: LegalPage, operator: Operator = OPERATOR): (
 }
 
 /** When the privacy notice was last changed. Update it with every change to its text. */
-export const PRIVACY_UPDATED = '2026-12-14';
+export const PRIVACY_UPDATED = '2026-12-15';

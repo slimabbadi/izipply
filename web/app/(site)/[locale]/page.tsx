@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
-import { absoluteSiteUrl, REPO_URL, repoFile, SITE_NAME } from '@/lib/site';
+import { absoluteSiteUrl, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { GithubCta, SiteFooter, SiteHeader } from './chrome';
 import { COPY, isLocale, TESTED_SYSTEMS, type Head, type Point } from './copy';
@@ -111,10 +111,15 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
   if (!isLocale(locale)) notFound();
   const copy = COPY[locale];
   const other = copy.other.locale;
+  const analyticsToken = webAnalyticsToken();
 
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData(locale) }} />
+      {analyticsToken && (
+        <script defer src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon={JSON.stringify({ token: analyticsToken })} />
+      )}
       {/* React hoists this into <head>. Only wide screens show the picture, so only they fetch it. */}
       <link rel="preload" as="image" imageSrcSet={HERO_SRCSET} imageSizes={HERO_SIZES} media={HERO_MEDIA} fetchPriority="high" />
       {/* The hero's backdrop (9 KB) is its largest paint, and CSS alone would find it late. */}
@@ -275,11 +280,13 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               </ol>
               <p className="lp-note">{copy.selfHost.install.note}</p>
             </div>
-            <details className="lp-cloud">
-              <summary>{copy.selfHost.cloud.summary}</summary>
-              <p>{copy.selfHost.cloud.text}</p>
-              <WaitlistForm locale={locale} copy={copy.form} />
-            </details>
+            {!isLandingOnly() && (
+              <details className="lp-cloud">
+                <summary>{copy.selfHost.cloud.summary}</summary>
+                <p>{copy.selfHost.cloud.text}</p>
+                <WaitlistForm locale={locale} copy={copy.form} />
+              </details>
+            )}
           </div>
         </section>
 

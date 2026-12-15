@@ -119,7 +119,7 @@ test('a scheduled item syncs with its job page, is shown done, and dialog errors
   await schedule.getByLabel('When').fill(day);
   await schedule.getByLabel('Time of day').fill('14:30');
   await schedule.getByLabel('Notes', { exact: true }).fill('Panel round');
-  await schedule.getByRole('button', { name: 'Schedule' }).click();
+  await schedule.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(schedule.getByRole('status')).toContainText('Scheduled.');
 
   await page.goto(`${server()}/calendar?date=${day}`);

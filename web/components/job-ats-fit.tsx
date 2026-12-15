@@ -6,6 +6,7 @@ import { extractResumeText } from '@shared/resume-text';
 import { readStorage, writeStorage } from '@shared/safe-storage';
 import { launch } from '@shared/tasks';
 import { RESUME_FIT } from '@shared/vocab';
+import { JobPanel } from '@/components/job-panel';
 import styles from './job-detail.module.css';
 
 /** One resume for every job, in this browser only. */
@@ -85,16 +86,26 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
   const scored = scoredResume.trim() !== '' && result.matchedKeywords.length + result.missingKeywords.length > 0;
 
   return (
-    <section className={styles.panel} aria-labelledby={`${id}-title`}>
-      <header className={styles.head}>
-        <h2 id={`${id}-title`} className="panel-title">{RESUME_FIT}</h2>
-        {resume !== null && (
-          <button type="button" className={`btn quiet ${styles.tool}`} aria-expanded={open} aria-controls={`${id}-drawer`} onClick={() => setOpen(!open)}>
-            {open ? 'Close resume text' : resume.trim() ? 'Edit resume text' : 'Add resume text'}
-          </button>
-        )}
-      </header>
-
+    <JobPanel
+      name="fit"
+      title={RESUME_FIT}
+      titleId={`${id}-title`}
+      defaultOpen={false}
+      actions={(openPanel) => resume !== null && (
+        <button
+          type="button"
+          className={`btn quiet ${styles.tool}`}
+          aria-expanded={open}
+          aria-controls={`${id}-drawer`}
+          onClick={() => {
+            openPanel();
+            setOpen(!open);
+          }}
+        >
+          {open ? 'Close resume text' : resume.trim() ? 'Edit resume text' : 'Add resume text'}
+        </button>
+      )}
+    >
       {resume !== null && (
         <>
           {scored ? (
@@ -158,7 +169,7 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
           <Coverage title="Task coverage" lines={result.taskMatches} />
         </>
       )}
-    </section>
+    </JobPanel>
   );
 }
 

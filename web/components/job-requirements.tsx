@@ -5,6 +5,7 @@ import { DETAIL_LIMITS, sanitizeItems } from '@shared/job-details';
 import { parsePostingSections } from '@shared/posting-sections';
 import { launch } from '@shared/tasks';
 import type { PostingDetails } from '@shared/types';
+import { JobPanel } from '@/components/job-panel';
 import { useNotice } from '@/components/notice';
 import { useSaveDetails } from '@/components/use-save-details';
 import { saveJobDetailsAction } from '@/lib/actions';
@@ -38,7 +39,6 @@ export function JobRequirements({ jobId, requirements, tasks, posting }: {
   const { busy, problem, setProblem, save } = useSaveDetails(jobId);
   const show = useNotice();
   const [found, setFound] = useState<Lists | null>(null);
-  const id = useId();
 
   /** Saves a change that adds or removes several items, and offers to put the lists back. */
   const apply = (change: PostingDetails, said: string, done?: () => void) => {
@@ -92,16 +92,24 @@ export function JobRequirements({ jobId, requirements, tasks, posting }: {
   };
 
   return (
-    <section className={styles.panel} aria-labelledby={`${id}-title`}>
-      <header className={styles.head}>
-        <h2 id={`${id}-title`} className="panel-title">Requirements and tasks</h2>
-        {posting.trim() && (
-          <button type="button" className={`btn quiet ${styles.tool}`} disabled={busy} onClick={parse}>
-            Parse from posting text
-          </button>
-        )}
-      </header>
-
+    <JobPanel
+      name="requirements"
+      title="Requirements and tasks"
+      defaultOpen={requirements.length > 0 || tasks.length > 0}
+      actions={(openPanel) => posting.trim() && (
+        <button
+          type="button"
+          className={`btn quiet ${styles.tool}`}
+          disabled={busy}
+          onClick={() => {
+            openPanel();
+            parse();
+          }}
+        >
+          Parse from posting text
+        </button>
+      )}
+    >
       {problem && <p role="alert" className="problem">{problem}</p>}
 
       {found && (
@@ -140,7 +148,7 @@ export function JobRequirements({ jobId, requirements, tasks, posting }: {
           />
         ))}
       </div>
-    </section>
+    </JobPanel>
   );
 }
 

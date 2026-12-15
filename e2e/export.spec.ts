@@ -30,6 +30,7 @@ test('Settings downloads the owner’s jobs as JSON and CSV, without deleted job
   await push({ kind: 'delete', id: removed.id, updatedAt: Date.now() + 60_000 });
   try {
     await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
     const today = new Date().toISOString().slice(0, 10);
 
     const json = await download(page, 'Download JSON');
@@ -84,13 +85,14 @@ test('an export imports back through Settings, posting text, contacts and schedu
     await schedule().getByLabel('Kind').selectOption('Follow-up');
     await schedule().getByLabel('When').fill(day);
     await schedule().getByLabel('Notes', { exact: true }).fill('Send the writing sample');
-    await schedule().getByRole('button', { name: 'Schedule' }).click();
+    await schedule().getByRole('button', { name: 'Schedule', exact: true }).click();
     await expect(schedule().getByRole('status')).toContainText('Scheduled.');
     await schedule().getByRole('button', { name: 'Done' }).click();
     await expect(schedule().getByText(/^Done · /)).toBeVisible();
 
     // The exported file carries all of it.
     await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
     const json = await download(page, 'Download JSON');
     const exported = (JSON.parse(json.text).applications as { id: string }[]).find((entry) => entry.id === job.id) as typeof job & {
       reference: { description: string; contacts: { name: string; email: string }[] };
@@ -117,6 +119,7 @@ test('an export imports back through Settings, posting text, contacts and schedu
 
     // The same file, imported through Settings, fills in only what is missing.
     await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
     const chooser = page.getByLabel('Choose backup file');
     // The input's change handler attaches when React hydrates; a file set before that is silently ignored.
     await expect.poll(() => chooser.evaluate((input) => Object.keys(input).some((key) => key.startsWith('__reactProps')))).toBe(true);

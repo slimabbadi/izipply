@@ -36,8 +36,9 @@ export function useDisclosure(scope: string) {
   const isOpen = useCallback((id: string, fallback = true) => saved[id] ?? fallback, [saved]);
   const setMany = useCallback((ids: readonly string[], open: boolean) => {
     const next = { ...parse(read(scope)), ...Object.fromEntries(ids.map((id) => [id, open])) };
-    if (!writeStorage('local', keyOf(scope), JSON.stringify(next))) return;
+    if (!writeStorage('local', keyOf(scope), JSON.stringify(next))) return false;
     for (const listener of listeners) listener();
+    return true;
   }, [scope]);
   const setOpen = useCallback((id: string, open: boolean) => setMany([id], open), [setMany]);
   return { isOpen, setOpen, setMany };

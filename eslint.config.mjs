@@ -22,7 +22,7 @@ const WEB = 'web/**/*.{ts,tsx}';
 const APP = ['web/**/*.{ts,tsx}', 'src/**/*.{ts,tsx}'];
 
 export const lintConfig = tseslint.config(
-  { ignores: ['**/node_modules/', '**/.output/', '**/.wxt/', '**/.next*/', '**/.wrangler/', '**/dist/', 'web/drizzle/', 'e2e/output/'] },
+  { ignores: ['**/node_modules/', '**/.output/', '**/.wxt/', '**/.next*/', '**/.wrangler/', '**/dist/', 'web/drizzle/', 'e2e/output/', 'video/'] },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   // Plain .mjs (the lint rules, their tests, build scripts) has no TypeScript project, so it only gets this.
   { files: ['**/*.mjs'], rules: { 'no-unused-vars': 'error' } },

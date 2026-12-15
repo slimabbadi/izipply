@@ -15,6 +15,28 @@ test.afterEach(async () => {
   await forget(seeded.splice(0));
 });
 
+test('job history comes first visually and the schedule disclosure works by keyboard', async ({ page }) => {
+  const id = 'activity-layout';
+  await seedJob(id, 'Activity layout company');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${server()}/jobs/${id}`);
+  const history = page.getByRole('region', { name: 'What’s happened' });
+  const company = page.getByRole('region', { name: 'Company and role' });
+  const schedule = page.getByRole('region', { name: 'Schedule' });
+  const toggle = schedule.getByRole('button', { name: 'Schedule section' });
+
+  expect((await history.boundingBox())!.x).toBeLessThan((await company.boundingBox())!.x);
+  await toggle.focus();
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(schedule.getByLabel('Kind')).toBeHidden();
+  await toggle.press('Enter');
+  await expect(schedule.getByLabel('Kind')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await history.boundingBox())!.y).toBeLessThan((await company.boundingBox())!.y);
+});
+
 /** What the server holds for a job, so a test checks what was saved, not just what is drawn. */
 async function serverStatus(id: string) {
   const changes = await pullAllChanges(server(), process.env.E2E_TOKEN!);
@@ -28,7 +50,7 @@ async function scheduleItem(page: Page, kind: string, day: string, notes: string
   if (time !== undefined) await form.getByLabel('Time of day').fill(time);
   await form.getByLabel('When').fill(day);
   if (notes) await form.getByLabel('Notes', { exact: true }).fill(notes);
-  await form.getByRole('button', { name: 'Schedule' }).click();
+  await form.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(form.getByRole('status')).toContainText('Scheduled.');
 }
 

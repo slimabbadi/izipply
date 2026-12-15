@@ -22,6 +22,7 @@ vi.mock('@/lib/legal', async (importOriginal) => {
 });
 afterEach(() => {
   operator.current = undefined;
+  vi.unstubAllEnvs();
 });
 
 const EMPTY: Operator = {
@@ -113,6 +114,19 @@ describe('the legal pages', () => {
     expect(html).toContain('also sent to Sentry (Functional Software, Inc.)');
     expect(html).not.toContain('not sent to any outside service');
   });
+
+  it.each([['en', 'privacy'], ['de', 'datenschutz']])(
+    '/%s/%s discloses Cloudflare only when analytics is enabled',
+    async (locale, legal) => {
+      vi.stubEnv('CLOUDFLARE_WEB_ANALYTICS_TOKEN', '');
+      expect(await render(locale, legal)).not.toContain('Cloudflare Web Analytics');
+      vi.stubEnv('CLOUDFLARE_WEB_ANALYTICS_TOKEN', 'a1'.repeat(16));
+      const html = await render(locale, legal);
+      expect(html).toContain('Cloudflare Web Analytics');
+      expect(html).toContain('https://www.cloudflare.com/privacypolicy/');
+      expect(html).not.toContain('data-cf-beacon=');
+    },
+  );
 
   it('matches the committed operator: noindex exactly while a required field is empty', async () => {
     for (const [locale, legal, page] of PAGES) {

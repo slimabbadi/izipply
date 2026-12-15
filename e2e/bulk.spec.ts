@@ -892,7 +892,7 @@ test('the list layout opens on the newest application, is remembered per browser
     await expect(jobTable(page)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Applied' })).toHaveCount(0);
     expect(await listedCompanies(page)).toEqual(['Layoutco New', 'Layoutco Mid', 'Layoutco Old']);
-    await expect(jobTable(page).getByRole('columnheader')).toHaveText(['', 'Company', 'Role', 'Status', 'Applied', 'Last activity', 'Source']);
+    await expect(jobTable(page).getByRole('columnheader')).toHaveText(['', 'Company', 'Role', 'Location', 'Status', 'Applied', 'Last activity', 'Source']);
 
     // The choice stays in this browser's storage and survives a reload.
     await page.reload();
@@ -933,6 +933,26 @@ test('the list layout opens on the newest application, is remembered per browser
   } finally {
     await forget(ids);
   }
+});
+
+test('revealing the list status arrow keeps the picker and its neighboring cell in place', async ({ page }) => {
+  await openList(page, new URLSearchParams({ q: seedJob.company }).toString());
+  const row = jobTable(page).getByRole('row', { name: new RegExp(seedJob.company) });
+  const status = row.getByRole('combobox');
+  const applied = row.locator('.col-applied');
+  await page.getByRole('heading', { name: 'Jobs', exact: true }).hover();
+  const dimensions = async () => ({ status: await status.boundingBox(), applied: await applied.boundingBox() });
+  const before = await dimensions();
+  await expect(status).toHaveCSS('background-image', 'none');
+
+  await status.hover();
+  await expect(status).not.toHaveCSS('background-image', 'none');
+  expect(await dimensions()).toEqual(before);
+
+  await page.getByRole('heading', { name: 'Jobs', exact: true }).hover();
+  await status.focus();
+  await expect(status).not.toHaveCSS('background-image', 'none');
+  expect(await dimensions()).toEqual(before);
 });
 
 test('filters and search narrow the list, and its count follows', async ({ page }) => {

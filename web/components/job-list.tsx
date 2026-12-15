@@ -73,11 +73,15 @@ export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFol
             {job.hasReplies && <span className="row-flag">Replies</span>}
           </div>
           <span className="row-role"><Highlight text={role} query={query} /></span>
+          {job.location && <span className="row-place row-place-mobile"><Highlight text={job.location} query={query} /></span>}
           <span className="row-when when" data-quiet={(job.quiet && job.status === 'applied') || undefined}>{applied}</span>
         </td>
         <td className="col-role">
           <Highlight text={role} query={query} />
           {job.location && <span className="row-place"><Highlight text={job.location} query={query} /></span>}
+        </td>
+        <td className="col-location">
+          {job.location && <Highlight text={job.location} query={query} />}
         </td>
         <td className="col-status">
           <span className={`status-select s-${job.status}`}>
@@ -112,6 +116,7 @@ export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFol
             </th>
             <th scope="col" className="col-company">Company</th>
             <th scope="col" className="col-role">Role</th>
+            <th scope="col" className="col-location">Location</th>
             <th scope="col" className="col-status">Status</th>
             <th scope="col" className="col-applied">Applied</th>
             <th scope="col" className="col-activity">Last activity</th>
@@ -123,7 +128,7 @@ export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFol
           <>
             <tbody className="fold-row">
               <tr>
-                <td colSpan={7}>
+                <td colSpan={8}>
                   <button type="button" className="fold" aria-expanded={withdrawnOpen} disabled={!canFold} onClick={() => onFold(!withdrawnOpen)}>
                     <Icon name="chevron" />
                     Withdrawn <span className="count">{withdrawn.length}</span>

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
+import { NextRequest } from 'next/server';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { metadata as appMetadata } from '@/app/(app)/layout';
@@ -12,6 +13,7 @@ import Landing, { generateMetadata as landingMetadata } from '@/app/(site)/[loca
 import { metadata as notFoundMetadata } from '@/app/global-not-found';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
+import { proxy } from '@/proxy';
 import * as schema from '@/lib/db/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
@@ -197,6 +199,44 @@ it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird aut
     expect(requireOwner).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  ['en', '0123456789abcdef0123456789abcdef', true],
+  ['de', '0123456789abcdef0123456789abcdef', true],
+  ['en', '', false],
+  ['de', 'invalid token', false],
+])('renders the analytics beacon on /%s for a valid site token (%s)', async (locale, token, enabled) => {
+  vi.stubEnv('CLOUDFLARE_WEB_ANALYTICS_TOKEN', token);
+  try {
+    const params = Promise.resolve({ locale });
+    const html = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
+    expect(html.includes('https://static.cloudflareinsights.com/beacon.min.js')).toBe(enabled);
+    expect(html.includes('data-cf-beacon=')).toBe(enabled);
+    if (enabled) expect(html).toContain(token);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('serves the landing site without the job app or waitlist in landing-only mode', async () => {
+  vi.stubEnv('SITE_LANDING_ONLY', '1');
+  try {
+    const request = (path: string, method = 'GET') => new NextRequest(`https://izipply.com${path}`, { method });
+    const redirect = proxy(request('/?source=example'));
+    expect(redirect.status).toBe(308);
+    expect(redirect.headers.get('location')).toBe('https://izipply.com/en?source=example');
+    expect(proxy(request('/de')).headers.get('x-middleware-next')).toBe('1');
+    expect(proxy(request('/de/datenschutz')).headers.get('x-middleware-next')).toBe('1');
+    expect(proxy(request('/api/sync')).status).toBe(404);
+    expect(proxy(request('/settings')).status).toBe(404);
+    expect(proxy(request('/en', 'POST')).status).toBe(405);
+    const params = Promise.resolve({ locale: 'en' });
+    const html = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
+    expect(html).not.toContain('name="website"');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 it.each([
   ['en', 'https://izipply.example/en', 'en_US'],

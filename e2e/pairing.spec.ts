@@ -11,13 +11,36 @@ const exchange = (server: string, code: string) =>
 
 /** From the web app's Settings, makes a code for a device and returns it as shown. */
 async function createCode(page: Page, server: string, deviceName: string) {
-  await page.goto(`${server}/settings`);
+  // The old anchor still opens Connection and brings the device tokens section into view.
+  await page.goto(`${server}/settings#devices-h`);
+  await expect(page.getByRole('link', { name: 'Connection' })).toHaveAttribute('aria-current', 'page');
   await page.getByLabel('Device name').first().fill(deviceName);
   await page.getByRole('button', { name: /^Create (a new )?code$/ }).click();
   const code = page.getByRole('img', { name: /^One-time code / });
   await expect(code).toBeVisible();
   return (await code.textContent())!.trim();
 }
+
+test('Settings restores the tab for an old connection link through browser history', async ({ page, server }) => {
+  await page.goto(`${server}/settings#devices-h`);
+  const connection = page.getByRole('link', { name: 'Connection', exact: true });
+  const sorting = page.getByRole('link', { name: 'Sorting', exact: true });
+  const tokens = page.getByRole('heading', { name: 'Device tokens' });
+  await expect(connection).toHaveAttribute('aria-current', 'page');
+  await expect(tokens).toBeVisible();
+  await sorting.click();
+  await expect(page).toHaveURL(/\?tab=sorting$/);
+  await expect(tokens).toBeHidden();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/settings#devices-h$/);
+  await expect(connection).toHaveAttribute('aria-current', 'page');
+  await expect(tokens).toBeVisible();
+
+  await page.goForward();
+  await expect(sorting).toHaveAttribute('aria-current', 'page');
+  await expect(tokens).toBeHidden();
+});
 
 test('pairs a browser with a one-time code, shows it on the web, and cannot be replayed', async ({ context, extensionId, server }) => {
   const web = await context.newPage();
