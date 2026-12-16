@@ -30,6 +30,9 @@ comes from sharing one machine with other agents and handing work back.
 2. On that merged head: `pnpm check` exits 0, and after extension changes `pnpm build && node scripts/check-extension-size.mjs`
    exits 0. Run the e2e specs your change touches. Capture real exit codes (`set -o pipefail`).
 3. Read your full diff once.
+4. Any merge you make only to measure or try something, in a throwaway worktree, runs as
+   `git -c rerere.enabled=false merge …`. Recorded conflict resolutions are shared by every worktree of the
+   repository, and a one-sided resolution from a throwaway merge was once replayed silently into a real branch.
 
 ## Report
 
