@@ -13,7 +13,9 @@ const id = z.string().min(1).max(200);
 const status = z.enum(STATUSES);
 const ids = z.array(id).min(1).max(bulk.MAX_BULK).transform((list) => [...new Set(list)]);
 const waiting = z.enum(['pending', 'found']);
-const moved = z.object({ id, from: status, to: status, appliedAt: z.number().nullable() });
+const moved = z.object({
+  id, from: status, to: status, appliedAt: z.number().nullable(), eventId: id, updatedAt: z.number(),
+});
 const accepted = z.object({ emailId: id, jobId: id, previousJobId: id.nullable(), moved: moved.nullable() });
 const added = z.object({ ids, jobId: id, created: z.boolean() });
 const decisions = z.array(z.object({ emailId: id, jobId: id, status: status.nullable() })).min(1).max(bulk.MAX_BULK);

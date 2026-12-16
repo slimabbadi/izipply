@@ -5,6 +5,7 @@ import type { CSSProperties, MouseEvent } from 'react';
 import type { Status } from '@shared/types';
 import { JobBasics } from '@/components/job-basics';
 import { READS_AS } from '@/lib/email-kinds';
+import { NOTIFICATION_KIND_STATUS } from '@shared/notifications';
 import type { JobBasicsData } from '@/lib/job-basics';
 import type { EmailKind } from '@/lib/db/schema';
 import { SEEN_KEY, SHOWN_KEY, eventKey, readKeys, step, summary, writeKeys } from '@/lib/whats-new';
@@ -146,7 +147,7 @@ export function WhatsNew({ replies, found }: { replies: NewReply[]; found: NewFo
                 <span className={styles.what}>
                   {r.basics ? <JobBasics {...r.basics} /> : <span className={styles.label}>{r.label}</span>}
                 </span>
-                <span className={styles.meta}>{READS_AS[r.kind]}</span>
+                <span className={`status s-${NOTIFICATION_KIND_STATUS[r.kind]} ${styles.kind}`}>{READS_AS[r.kind]}</span>
                 <span className={styles.when}>{r.when}</span>
               </li>
             ))}

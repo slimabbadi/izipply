@@ -341,3 +341,54 @@ test('the month grid fits a 390px phone with dots and a selected day list', asyn
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   expect(id).toBeTruthy();
 });
+
+test('the calendar stays compact beside the sidebar and keeps week dates and dot counts on one line', async ({ page }) => {
+  for (const suffix of ['a', 'b', 'c', 'd']) await seedJob(`calendar-dots-${suffix}`, `Dotco ${suffix.toUpperCase()}`);
+  const day = ownerDay(0);
+  const fullDay = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  }).format(new Date(`${day}T12:00:00Z`));
+
+  // At 900px the sidebar leaves only about 590px for the page, so the month grid keeps its phone
+  // dots and selected-day list instead of squeezing pills into 80px columns.
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.goto(`${server()}/calendar?date=${day}`);
+  await expect(page.getByRole('region', { name: fullDay })).toBeVisible();
+
+  // The week's stacked day headers keep the weekday and date on one line.
+  await page.goto(`${server()}/calendar?view=week&date=${day}`);
+  const week = await page.evaluate(() => {
+    const lines = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set([...range.getClientRects()]
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+        .map((rect) => Math.round(rect.top / 4))).size;
+    };
+    const dates = [...document.querySelectorAll('button[aria-label]')]
+      .filter((button) => /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /.test(button.getAttribute('aria-label') ?? ''));
+    return {
+      count: dates.length,
+      wrapped: dates.flatMap((button) => [...button.children].some((child) => lines(child) > 1) ? [button.getAttribute('aria-label') ?? ''] : []),
+    };
+  });
+  expect(week.count).toBeGreaterThanOrEqual(7);
+  expect(week.wrapped).toEqual([]);
+
+  // At 320px the month's "+N" counts stay on one line beside their dots.
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`${server()}/calendar?date=${day}`);
+  const dots = await page.evaluate(() => {
+    const lines = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set([...range.getClientRects()]
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+        .map((rect) => Math.round(rect.top / 4))).size;
+    };
+    const counts = [...document.querySelectorAll('[role="grid"] span')].filter((span) => /^\+\d+$/.test(span.textContent?.trim() ?? ''));
+    return { count: counts.length, wrapped: counts.filter((span) => lines(span) > 1).map((span) => span.textContent?.trim()) };
+  });
+  expect(dots.count).toBeGreaterThan(0);
+  expect(dots.wrapped).toEqual([]);
+});

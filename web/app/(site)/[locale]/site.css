@@ -488,3 +488,17 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 @media (pointer: coarse) {
   .site .lp-nav-link, .site .lp-cta--sm, .lp-replay { min-height: 44px; }
 }
+
+/* At 320px the header wraps the language link and GitHub button to a second row instead of clipping them. */
+@media (max-width: 360px) {
+  .lp-lockup { height: 20px; }
+  .lp-header-row { flex-wrap: wrap; gap: 4px 6px; }
+  .lp-nav { gap: 2px; }
+  .site .lp-nav-link { padding-inline: 5px; font-size: 13px; }
+  .site .lp-cta--sm { margin-left: 0; padding: 0 8px; font-size: 13px; gap: 5px; }
+  /* The analytics picture is narrowest here: give its three columns and bar labels room. */
+  .lp-analytics { padding: 14px; gap: 14px; }
+  .iz-kpis { gap: 10px; }
+  .iz-bars { gap: 4px; }
+  .iz-bar:has(+ .iz-bar[aria-current]) .iz-bar-label { visibility: hidden; }
+}

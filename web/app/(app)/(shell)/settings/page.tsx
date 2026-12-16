@@ -4,6 +4,7 @@ import { AppearanceSettings } from '@/components/appearance-settings';
 import { CalendarSubscription } from '@/components/calendar-subscription';
 import { ConnectBrowser } from '@/components/connect-browser';
 import { CreateDeviceToken } from '@/components/create-device-token';
+import { DesktopNotifications } from '@/components/desktop-notifications';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { ImportBackup } from '@/components/import-backup';
@@ -223,6 +224,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               content: (
                 <>
                   <SystemHealthCard health={health} />
+                  <section className="setting" aria-labelledby="notifications-h">
+                    <DesktopNotifications />
+                  </section>
                   <section className="setting" aria-labelledby="account-h">
                     <div className="setting-body">
                       <h2 id="account-h">Account</h2>

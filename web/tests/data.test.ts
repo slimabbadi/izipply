@@ -33,6 +33,8 @@ import { addPrepNote, deletePrepNote, listPrepNotes, prepNoteInput, updatePrepNo
 import { parseJobReference } from '@/lib/job-reference';
 import type { JobReference } from '@/lib/job-reference';
 import { exportJobs, exportJson } from '@/lib/export';
+import { waitingNotifications } from '@/lib/notifications';
+import { eventKey } from '@/lib/whats-new';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import { syncMutation } from '@shared/sync-protocol';
 import type { SyncMutation } from '@shared/sync-protocol';
@@ -266,7 +268,7 @@ describe('jobs', () => {
 
     expect((await supersededEvents(db, id)).keys.size).toBe(0);
     expect(queries).toHaveLength(1);
-    expect(queries[0]).toMatch(/^select "status", "at" from "superseded_status_events" where "superseded_status_events"\."job_id" = \$1$/);
+    expect(queries[0]).toMatch(/^select "status", "at", "reason" from "superseded_status_events" where "superseded_status_events"\."job_id" = \$1$/);
   });
 
   it('migrates the per-job superseded timestamp key', async () => {
@@ -2302,16 +2304,102 @@ describe('bulk actions', () => {
     expect(await deleteJobs(db, [a, b])).toEqual({ deleted: [a] });
   });
 
-  it('undoes a move, keeps the date sent, and skips a job moved again since', async () => {
+  it('undoes a move by taking its timeline entry back, and skips a job moved again and back since', async () => {
     const [a, b] = [await add('A'), await add('B')];
-    const sent = (await getJob(db, a))!.job.appliedAt;
+    const before = (await getJob(db, a))!;
     const { moved } = await moveJobs(db, [a, b], 'saved');
+    expect((await getJob(db, a))!.events).toContainEqual(
+      expect.objectContaining({ id: moved.find((move) => move.id === a)!.eventId, status: 'saved' }),
+    );
     expect((await getJob(db, a))!.job.appliedAt).toBeNull();
+
+    // b left saved and came back to it: its destination matches the bulk move, but its timeline moved on.
     await setStatus(db, b, 'offer');
+    await setStatus(db, b, 'saved');
+    const bMovedOn = (await getJob(db, b))!;
+
     expect(await revertMoves(db, moved)).toEqual({ reverted: 1 });
-    expect(await statusOf(a)).toBe('applied');
-    expect((await getJob(db, a))!.job.appliedAt).toEqual(sent);
-    expect(await statusOf(b)).toBe('offer');
+    expect((await getJob(db, a))!.job).toMatchObject({ status: 'applied', appliedAt: before.job.appliedAt });
+    expect((await getJob(db, a))!.events).toEqual(before.events);
+    // b's newer move is kept, not overwritten by an undo of the older bulk change.
+    expect((await getJob(db, b))!.job).toMatchObject({ status: 'saved', appliedAt: null });
+    expect((await getJob(db, b))!.events).toEqual(bMovedOn.events);
+  });
+
+  it('sends the undone timeline entry away, and a stale push cannot bring it back', async () => {
+    const [a, b] = [await add('A'), await add('B')];
+    const sent = (await getJob(db, b))!.job.appliedAt;
+    const pulledBefore = await pullChanges(db, 0);
+    const { moved: movedA } = await moveJobs(db, [a], 'interviewing');
+    const { moved: movedB } = await moveJobs(db, [b], 'saved');
+    const afterMove = await pullChanges(db, pulledBefore.cursor);
+    const stale = (id: string) => {
+      const change = afterMove.changes.find((item) => item.kind === 'upsert' && item.job.id === id);
+      if (change?.kind !== 'upsert') throw new Error('Expected the moved job in the pull.');
+      return change.job;
+    };
+    expect(stale(a)).toMatchObject({ status: 'interviewing' });
+    expect(stale(b)).toMatchObject({ status: 'saved' });
+
+    // One job goes back to applied, the other back through saved, which also restores its date sent.
+    expect(await revertMoves(db, [...movedA, ...movedB])).toEqual({ reverted: 2 });
+    const afterUndo = await pullChanges(db, afterMove.cursor);
+    const undone = (id: string) => {
+      const change = afterUndo.changes.find((item) => item.kind === 'upsert' && item.job.id === id);
+      if (change?.kind !== 'upsert') throw new Error('Expected the undone job in the pull.');
+      return change.job;
+    };
+    expect(undone(a)).toMatchObject({ status: 'applied', history: [expect.objectContaining({ status: 'applied' })] });
+    expect(undone(b)).toMatchObject({ status: 'applied', appliedAt: sent?.getTime(), history: [expect.objectContaining({ status: 'applied' })] });
+
+    // Devices that sent before they pulled the undo still carry the undone events and the old statuses.
+    const [liveA, liveB] = await Promise.all([a, b].map(async (id) =>
+      (await db.select({ updatedAt: schema.jobs.updatedAt }).from(schema.jobs).where(eq(schema.jobs.id, id)))[0]!));
+    const retryA = await mutateJob(db, {
+      kind: 'upsert',
+      job: { ...stale(a), updatedAt: liveA.updatedAt.getTime() + 60_000 },
+    });
+    const retryB = await mutateJob(db, {
+      kind: 'upsert',
+      job: { ...stale(b), updatedAt: liveB.updatedAt.getTime() + 60_000 },
+    });
+
+    expect(retryA).toMatchObject({ kind: 'upsert', job: { status: 'applied' } });
+    expect(retryB).toMatchObject({ kind: 'upsert', job: { status: 'applied', appliedAt: sent?.getTime() } });
+    expect((await getJob(db, a))!).toMatchObject({ job: { status: 'applied' }, events: [expect.objectContaining({ status: 'applied' })] });
+    expect((await getJob(db, b))!).toMatchObject({
+      job: { status: 'applied', appliedAt: sent },
+      events: [expect.objectContaining({ status: 'applied' })],
+    });
+  });
+
+  it('lets a job be applied again on the same day after that move was undone', async () => {
+    const id = await add('Same Day Co', 'Dev', 'saved');
+    const pulledBefore = await pullChanges(db, 0);
+    const { moved } = await moveJobs(db, [id], 'applied');
+    const movedAt = (await getJob(db, id))!.events.find((event) => event.id === moved[0]!.eventId)!.at;
+    expect(await revertMoves(db, moved)).toEqual({ reverted: 1 });
+    expect((await getJob(db, id))!).toMatchObject({ job: { status: 'saved', appliedAt: null } });
+    const [saved] = (await pullChanges(db, pulledBefore.cursor)).changes;
+    if (saved?.kind !== 'upsert') throw new Error('Expected the undone job in the pull.');
+    const later = new Date(movedAt.getTime() + 1_000);
+    const [live] = await db.select({ updatedAt: schema.jobs.updatedAt }).from(schema.jobs).where(eq(schema.jobs.id, id));
+
+    await mutateJob(db, {
+      kind: 'upsert',
+      job: {
+        ...saved.job,
+        status: 'applied',
+        appliedAt: later.getTime(),
+        updatedAt: live!.updatedAt.getTime() + 60_000,
+        history: [...saved.job.history, { status: 'applied', at: later.getTime() }],
+      },
+    });
+
+    expect((await getJob(db, id))!).toMatchObject({
+      job: { status: 'applied', appliedAt: later },
+      events: [expect.objectContaining({ status: 'saved' }), expect.objectContaining({ status: 'applied', at: later })],
+    });
   });
 
   it('deletes jobs, tells the extension, and brings them back when undone', async () => {
@@ -2337,6 +2425,7 @@ describe('bulk actions', () => {
 
   it('files replies under the jobs chosen, applies the statuses chosen, and undoes both', async () => {
     const [a, b] = [await add('A'), await add('B')];
+    const original = (await getJob(db, a))!;
     await mail('m1', { jobId: a, receivedAt: new Date('2026-12-01') });
     await mail('m2', { jobId: a, kind: 'offer', receivedAt: new Date('2026-12-02') });
     await mail('m3', { jobId: b });
@@ -2354,6 +2443,8 @@ describe('bulk actions', () => {
 
     expect(await undoAcceptedReplies(db, result.accepted)).toEqual({ restored: 3 });
     expect(await statusOf(a)).toBe('applied');
+    expect((await getJob(db, a))!.job).toMatchObject({ appliedAt: original.job.appliedAt });
+    expect((await getJob(db, a))!.events).toEqual(original.events);
     expect((await pendingEmails(db)).map((e) => e.id).sort()).toEqual(['m1', 'm2', 'm3']);
   });
 
@@ -3731,6 +3822,112 @@ describe('export completeness', () => {
     await importCalendarEntries(db, first.calendarEntries);
     const second = JSON.parse(exportJson(await exportJobs(db), now, undefined, await exportCalendarEntries(db)));
     expect(missing(second), 'Not restored by the import: a backup would lose these').toEqual([]);
+  });
+});
+
+describe('waiting notifications', () => {
+  const mail = (overrides: Partial<typeof schema.emails.$inferInsert> & { id: string }) => ({
+    from: 'HR <hr@secret.test>',
+    subject: 'Secret subject',
+    excerpt: 'private excerpt',
+    receivedAt: new Date('2026-12-01T10:00:00Z'),
+    kind: 'rejected' as const,
+    phrase: '',
+    state: 'pending' as const,
+    ...overrides,
+  });
+
+  it('reads the waiting set in two narrow queries, matches Today, and never exposes mail content', async () => {
+    const live = (await addJob(db, { ...blank, company: 'Acme', title: 'Developer' }, 'applied')).id;
+    const trashed = await add('Old Co', 'Analyst');
+    await deleteJob(db, trashed);
+    await db.insert(schema.emails).values([
+      mail({ id: 'reply-live', jobId: live, kind: 'rejected', receivedAt: new Date('2026-12-02T10:00:00Z') }),
+      mail({ id: 'reply-unlinked', jobId: null, kind: 'interview', company: 'Leak Co', role: 'Leak Role', receivedAt: new Date('2026-12-04T10:00:00Z') }),
+      mail({ id: 'reply-trashed', jobId: trashed, kind: 'offer', receivedAt: new Date('2026-12-03T10:00:00Z') }),
+      mail({
+        id: 'found-1', jobId: null, kind: 'received', state: 'found', company: 'Foundco', role: 'Analyst',
+        receivedAt: new Date('2026-12-05T10:00:00Z'),
+      }),
+      mail({
+        id: 'found-2', jobId: null, kind: 'rejected', state: 'found', company: 'Foundco GmbH', role: '',
+        receivedAt: new Date('2026-12-06T10:00:00Z'),
+      }),
+      mail({
+        id: 'found-3', jobId: null, kind: 'offer', state: 'found', company: '', role: '',
+        receivedAt: new Date('2026-12-07T10:00:00Z'),
+      }),
+    ]);
+    const todayReplies = await pendingEmails(db);
+    const todayFound = await foundApplications(db);
+    expect(todayReplies.map((email) => email.id)).toContain('reply-trashed');
+    queries.length = 0;
+
+    const feed = await waitingNotifications(db);
+
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toMatch(/^select/i);
+    expect(queries[0]).toMatch(/"emails"\."id", "emails"\."kind", "emails"\."received_at", "jobs"\."id", "jobs"\."company", "jobs"\."title"/);
+    expect(queries[0]).toMatch(/left join "jobs" on .*"jobs"\."deleted_at" is null/);
+    expect(queries[1]).toMatch(/^select "id", "company", "role", "kind", "received_at" from "emails"/);
+    expect(queries.join('\n')).not.toMatch(/"(subject|excerpt|from|reason|phrase|words_kind|confidence)"/);
+
+    // Newest first: found-3, found-2 (group), reply-unlinked, reply-live. Foundco's two emails are one event.
+    expect(feed).toEqual({
+      total: 4,
+      events: [
+        { id: eventKey('found-3'), type: 'found', kind: 'offer', at: new Date('2026-12-07T10:00:00Z').getTime() },
+        {
+          id: eventKey('found-2'), type: 'found', kind: 'rejected', company: 'Foundco', title: 'Analyst',
+          at: new Date('2026-12-06T10:00:00Z').getTime(),
+        },
+        { id: eventKey('reply-unlinked'), type: 'reply', kind: 'interview', at: new Date('2026-12-04T10:00:00Z').getTime() },
+        {
+          id: eventKey('reply-live'), type: 'reply', kind: 'rejected', jobId: live, company: 'Acme', title: 'Developer',
+          at: new Date('2026-12-02T10:00:00Z').getTime(),
+        },
+      ],
+    });
+    // The same found group Today shows, with the deciding (last) email's kind and id.
+    const group = todayFound.find((found) => found.company === 'Foundco')!;
+    expect(group.ids).toEqual(['found-1', 'found-2']);
+    expect(group.role).toBe('Analyst');
+    expect(feed.events.find((event) => event.type === 'found' && event.company === 'Foundco')?.id).toBe(eventKey(group.ids.at(-1)!));
+    const text = JSON.stringify(feed);
+    expect(text).not.toContain('Secret');
+    expect(text).not.toContain('private excerpt');
+    expect(text).not.toContain('hr@secret.test');
+    expect(text).not.toContain('Leak');
+    expect(text).not.toContain('reply-live');
+    for (const event of feed.events) {
+      expect(Object.keys(event).sort()).toEqual(expect.arrayContaining(['at', 'id', 'kind', 'type']));
+      for (const key of Object.keys(event)) {
+        expect(['at', 'company', 'id', 'jobId', 'kind', 'title', 'type']).toContain(key);
+      }
+    }
+  });
+
+  it('caps the events at 50 newest first and keeps the full total', async () => {
+    const start = Date.parse('2026-12-01T10:00:00Z');
+    await db.insert(schema.emails).values(Array.from({ length: 55 }, (_, index) => mail({
+      id: `many-${index}`,
+      jobId: null,
+      kind: 'received',
+      state: 'pending',
+      receivedAt: new Date(start + index * 60_000),
+    })));
+    queries.length = 0;
+
+    const feed = await waitingNotifications(db);
+
+    expect(queries).toHaveLength(2);
+    expect(feed.total).toBe(55);
+    expect(feed.events).toHaveLength(50);
+    expect(feed.events[0]!.id).toBe(eventKey('many-54'));
+    expect(feed.events.at(-1)!.id).toBe(eventKey('many-5'));
+    for (let index = 1; index < feed.events.length; index++) {
+      expect(feed.events[index - 1]!.at).toBeGreaterThanOrEqual(feed.events[index]!.at);
+    }
   });
 });
 
