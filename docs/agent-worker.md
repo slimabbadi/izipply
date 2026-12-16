@@ -22,6 +22,7 @@ comes from sharing one machine with other agents and handing work back.
 - Bundle limits in [scripts/check-extension-size.mjs](../scripts/check-extension-size.mjs) are shared by every branch
   in flight. Trim or load lazily before raising one; a raise needs its reason in the comment beside it.
 - A new migration: generate exactly one file with Drizzle. Other branches may add one too; the lead renumbers on merge.
+- Insert new items in sorted position and on one line in DESIGN.md's Inventory, PRODUCT.md's What syncs list and docs/USAGE.md feature lists; tests/docs-structure.test.ts checks each order and one line per item.
 
 ## Before you report
 
