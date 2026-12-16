@@ -170,7 +170,7 @@ export function object<const S extends Shape>(shape: S): ObjectSchema<S> {
     const source = input as Record<string, unknown>;
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(shape) as (keyof S)[]) {
-      const present = Object.prototype.hasOwnProperty.call(source, key);
+      const present = key in source;
       const fieldSchema = shape[key] as AnySchema & { optional?: true };
       if (!present && fieldSchema.optional) continue;
       const parsed = fieldSchema.safeParse(present ? source[key as string] : undefined);
