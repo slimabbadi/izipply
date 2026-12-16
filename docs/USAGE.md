@@ -68,6 +68,17 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
   local backups, and is never synced. On Workday’s experience step, **Fill** fills the rows already on the
   page in order and never clicks Add, Next, Save or Submit; fields that already have a value are left alone.
   If you have more entries than rows, the panel says how many rows to add, then fill again.
+- **Tracking fields:** in the web app, Add job and the job page record optional salary, work
+  arrangement (on-site, hybrid or remote) and comma-separated tags, plus a favourite flag. They
+  show on the job page, board cards and list rows; tags are searchable and filterable, and favourite
+  has its own filter. Company names already on the board are suggested as you type. These fields
+  stay in the web app, travel in the JSON export and import, and are erased with the job in Trash.
+- **Spreadsheet import:** open **Settings → Export & data → Import from a spreadsheet**, choose a CSV
+  file up to 2 MB, match its columns, then press **Preview import** for a dry run. Malformed rows
+  are listed with their line and reason. Choose **Keep the status from the file** to import statuses
+  and applied dates; otherwise every row lands as a saved job with no date sent. Nothing is written
+  until **Import**, and **Cancel** discards the preview first. Jobs already on the board (by link or
+  by company and role) are left untouched, and the first of two repeated rows wins.
 - **Already applied:** opening a posting you already applied to shows a notice.
 
 ## Install on your phone
