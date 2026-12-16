@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createLinkedInHighlights, LINKEDIN_JOB_ATTRIBUTES } from '@/content/linkedin-highlights';
 import { createLinkedInMatcher, isLinkedInJobsPage, LINKEDIN_HOST } from '@/lib/linkedin-match';
-import { getApplications } from '@/lib/store';
+import { getApplications } from '@/lib/applications-store';
 import { getSyncStatus, serverJobLink } from '@/lib/sync-status';
 import type { TrackedJob } from '@/lib/linkedin-match';
 import { TOOLS, watchToolEnabled } from '@/lib/tools';

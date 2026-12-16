@@ -912,13 +912,36 @@ it('keeps posting details through an older server’s answers, and takes an expl
 it('cleans a restored backup’s details before they are stored or pushed', async () => {
   const engine = await import('../src/lib/sync-client');
   const backup = {
-    profile: {}, resume: null, coverLetter: null, answers: [], settings: {},
+    profile: {}, experience: [], education: [], resume: null, coverLetter: null, answers: [], settings: {},
     applications: [{ ...local, companyMeta: { website: 'javascript:alert(1)', salary: 'a\u0000b' }, requirements: [' x ', 'x', ''] }],
   };
   expect(await engine.restoreLocalBackup(backup)).toEqual({ ok: true });
   expect(storage.get('applications')).toEqual([expect.objectContaining({ companyMeta: { salary: 'ab' }, requirements: ['x'] })]);
 });
 
+it('never sends work history values in a sync push', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const marker = 'MARKER-WORK-HISTORY-9f3';
+  storage.set('experience', [{
+    title: marker, company: `${marker} GmbH`, location: 'Hamburg', startMonth: '2021-03', endMonth: '', current: true, description: marker,
+  }]);
+  storage.set('education', [{
+    school: `${marker} Universität`, degree: marker, field: 'Informatik', startMonth: '2015-10', endMonth: '2017-09', years: '', grade: marker,
+  }]);
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => (
+    init.method === 'POST' ? Response.json(JSON.parse(String(init.body))) : Response.json({ changes: [], cursor: 0, more: false, epoch: originalEpoch })
+  ));
+  await engine.configureSync(server, token);
+  await engine.editLocalApplication({ kind: 'record', job, status: 'saved' });
+  await engine.kickSync();
+
+  expect(fetchServer.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true);
+  const sent = fetchServer.mock.calls.map(([url, init]) => `${String(url)} ${init?.body ?? ''}`).join('\n');
+  expect(sent).not.toContain(marker);
+  expect(sent).not.toContain('jobTitle');
+  expect(JSON.stringify(storage.get('syncState'))).not.toContain(marker);
+  expect(storage.get('experience')).toMatchObject([{ title: marker }]);
+});
 // The accent colour: one setting the extension and the web app share. The server is src/lib/sync-protocol.ts's other end.
 describe('the accent colour', () => {
   type Remote = { value: string; at: number } | null | undefined;

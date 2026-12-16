@@ -103,9 +103,12 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
     const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
     // `resumeText` stays absent for an older backup, so the stored text is left alone.
     // Only the keys a backup holds are written, so a message can't reach the accent, the sync state or any other key.
+    // Work history follows the profile, which restore always replaces; restoreJson sanitizes it first and an older backup without it restores empty history.
     const { profile, resume, coverLetter, answers, resumeText } = backup;
+    const experience = Array.isArray(backup.experience) ? backup.experience : [];
+    const education = Array.isArray(backup.education) ? backup.education : [];
     const data: Omit<Shape, 'resumeText'> & { resumeText?: string } = {
-      profile, resume, coverLetter, answers, ...(resumeText !== undefined && { resumeText }),
+      profile, experience, education, resume, coverLetter, answers, ...(resumeText !== undefined && { resumeText }),
       applications: jobs.data.map(withCleanDetails), settings,
     };
     const state = await readState();
