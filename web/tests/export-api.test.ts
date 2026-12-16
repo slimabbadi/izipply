@@ -42,7 +42,7 @@ it('downloads an uncached JSON file the import recognizes', async () => {
   expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
   expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="jobfill-jobs-\d{4}-\d{2}-\d{2}\.json"$/);
   const data = await response.json();
-  expect(data).toMatchObject({ format: 'jobfill-jobs', version: 4, applications: [], calendarEntries: [] });
+  expect(data).toMatchObject({ format: 'jobfill-jobs', version: 5, applications: [], calendarEntries: [], effortEntries: [] });
   // Nothing was saved on Settings, so the starter text is not in the file.
   expect(data).not.toHaveProperty('templates');
 });

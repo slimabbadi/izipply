@@ -36,6 +36,27 @@ describe('the unprintable-character rule', () => {
   });
 });
 
+/**
+ * Most database tests boot from the template the global setup migrated once. Only tests that
+ * exercise migrations themselves may build and migrate their own PGlite.
+ */
+describe('the web database tests', () => {
+  const MIGRATION_TESTS = new Set(['data.test.ts']);
+
+  it('use the migrated template instead of migrating a new PGlite', () => {
+    const offenders = sources(join(web, 'tests'))
+      .filter((path) => path.endsWith('.test.ts'))
+      .filter((path) => {
+        const source = readFileSync(path, 'utf8');
+        return /new PGlite\(/.test(source) && /\bmigrate\(/.test(source);
+      })
+      .map((path) => relative(join(web, 'tests'), path))
+      .filter((name) => !MIGRATION_TESTS.has(name));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('the worker’s erase of Trash', () => {
   it('goes through the function that logs how many jobs it erased', () => {
     const worker = readFileSync(join(web, 'worker', 'index.ts'), 'utf8');
@@ -80,5 +101,22 @@ describe('the API routes', () => {
     // A code or its hash is never matched with an operator or a query on the hash column.
     expect(source).not.toMatch(/[!=]==?\s*(?:row|match|candidate)\.hash|\.hash\s*[!=]==?/);
     expect(source).not.toMatch(/eq\(pairingCodes\.hash/);
+  });
+});
+
+/**
+ * The database refuses a no-response closure on any status but applied, so a status write that
+ * leaves the closure in place fails at runtime. Every update of jobs that sets a status must also
+ * say what happens to noResponseAt.
+ */
+describe('status writes on jobs', () => {
+  it('each say what happens to the no-response closure', () => {
+    const misses = sources(join(web, 'lib')).flatMap((path) => {
+      const text = readFileSync(path, 'utf8');
+      return [...text.matchAll(/update\(jobs\)([\s\S]*?)\.where\(/g)]
+        .filter(([, set]) => /\bstatus\b|\.\.\.fields/.test(set!) && !/noResponseAt/.test(set!))
+        .map((match) => `${relative(web, path)}:${text.slice(0, match.index).split('\n').length}`);
+    });
+    expect(misses).toEqual([]);
   });
 });

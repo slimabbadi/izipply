@@ -38,6 +38,8 @@ export interface FlowPrep {
   skip: (t: Target) => boolean;
   /** Last change to a resolved value before it is written. False leaves the field alone. */
   adjust: (t: Target, r: Resolved) => boolean;
+  /** A short message for the panel after this fill, such as asking for more Workday rows. */
+  note?: string;
 }
 
 /**
@@ -60,6 +62,10 @@ export interface Flow {
   control: (el: HTMLElement, field: HTMLElement | null, tools: TargetTools) => Target | 'skip' | undefined;
   /** Profile key for a control the engine's label rules can't identify. */
   key: (el: HTMLElement) => string | undefined;
+  /** A value from site-specific data (Workday's work history rows); undefined lets the profile answer. */
+  resolve?: (t: Target, data: FillData) => Resolved | null | undefined;
+  /** The local history section a target belongs to, for the panel's list. */
+  history?: (t: Target) => 'experience' | 'education' | null;
   answer: (el: HTMLElement, answers: SavedAnswer[]) => SavedAnswer | undefined;
   value: (t: Target) => string;
   option: (t: Target, r: Resolved, country: string, labels: string[]) => number;
@@ -260,6 +266,12 @@ export function collectTargets(doc: Document, opts: EngineOptions = {}): Target[
         continue;
       }
       if (type === 'radio' || type === 'checkbox') {
+        const custom = flow?.control(el, field, tools);
+        if (custom === 'skip') continue;
+        if (custom) {
+          targets.push(custom);
+          continue;
+        }
         // Styled radios hide the real input; what matters is whether its label shows.
         const shown = !!flow || visible(el) || Array.from(el.labels ?? []).some(visible) || (el.parentElement && visible(el.parentElement));
         if (!shown) continue;
@@ -379,6 +391,8 @@ function answerFor(t: Target, answers: SavedAnswer[]): SavedAnswer | undefined {
 
 export function resolve(t: Target, data: FillData, key = profileKeyFor(t), german = false): Resolved | null {
   if (t.kind === 'consent') return null;
+  const fromSite = site?.resolve?.(t, data);
+  if (fromSite !== undefined) return fromSite;
   if (key) {
     const raw = profileValue(data.profile, key);
     if (raw) {
@@ -883,6 +897,7 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
 
   const prep = flow && await flow.prepare(page, { analyse: () => analyse(doc, opts), record, choose: fillChoice }, data);
   if (prep) page = prep.page;
+  const flowNote = prep?.note;
 
   const { targets, keyOf, german } = page;
   for (const t of targets) {
@@ -965,7 +980,7 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
     writes: [...writes.values()].filter((write) => write.after !== write.before),
     notUndone: [...notUndone],
   };
-  return { report: { filled, needsYou, fields: results.map((r) => r.field) }, undo };
+  return { report: { filled, needsYou, ...(flowNote ? { note: flowNote } : {}), fields: results.map((r) => r.field) }, undo };
 }
 
 export type RowStatus = 'missing' | 'unknown' | 'ready' | 'confirm' | 'onPage';
@@ -976,6 +991,8 @@ export interface FieldRow {
   question: string;
   /** Profile key the field maps to, or null for questions the profile doesn't cover */
   key: string | null;
+  /** Workday history row fields: their values come from the local history, edited on the Profile page. */
+  history?: 'experience' | 'education';
   /** Saved answer used for a question the profile doesn't cover */
   answer?: SavedAnswer;
   /** Upload fields: which saved document belongs there */
@@ -1007,12 +1024,20 @@ const byPagePosition =(a: Target, b: Target) =>
 
 /** Every field on the page, in page order, with what izipply knows about it. */
 export function describePage(doc: Document, data: FillData, opts: EngineOptions = {}): FieldRow[] {
-  const { targets, keyOf } = analyse(doc, opts);
+  const { targets, keyOf, german } = analyse(doc, opts);
   const rows: FieldRow[] = [];
   for (const t of [...targets].sort(byPagePosition)) {
     const key = keyOf.get(t) ?? null;
     const question = cleanLabel(t.question);
     const pageValue = currentValue(t);
+    const history = site?.history?.(t) ?? null;
+    if (history) {
+      const resolved = resolve(t, data, key, german);
+      const value = resolved?.value ?? '';
+      const status: RowStatus = pageValue ? 'onPage' : value ? 'ready' : 'missing';
+      rows.push({ target: t, question: question || 'Field', key: null, history, value, pageValue, status, choices: choicesOf(t) });
+      continue;
+    }
     if (t.kind === 'file') {
       const guess = uploadFor(t, targets);
       const file = guess ? (guess.document === 'resume' ? data.resume : data.coverLetter) : undefined;

@@ -54,7 +54,36 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
 - **Saved answers:** when you submit, answers you typed to questions your profile doesn't cover
   ("How did you hear about us?") are saved and reused on the next form. Edit or delete them on the
   Saved answers page.
+- **Work history:** on the Profile page, add your jobs under **Work experience** and your degrees or schools
+  under **Education history**. Use the **Move up** and **Move down** buttons to reorder an entry, **Edit** to
+  change it, and **Remove** to delete it, with **Undo** right after. When a section is empty and your flat
+  profile has a current job or degree, **Start from your current job** / **Start from your degree** opens an
+  entry prefilled from those fields; it never changes them. Everything stays in this browser and in your
+  local backups, and is never synced. On Workday’s experience step, **Fill** fills the rows already on the
+  page in order and never clicks Add, Next, Save or Submit; fields that already have a value are left alone.
+  If you have more entries than rows, the panel says how many rows to add, then fill again.
 - **Already applied:** opening a posting you already applied to shows a notice.
+
+## Install on your phone
+
+In the web app, open **Settings → System → Install on your phone**. On Android, open the Chrome menu and
+choose **Install app**. On iPhone, open Safari, tap **Share**, then **Add to Home Screen**. Where the browser
+offers its install prompt, an **Install** button appears in that setting too. After installing, izipply opens
+as its own app with the bottom tab bar and page breadcrumbs for moving back. It needs a connection to your
+server and keeps nothing cached offline. Signing in and out works inside the app.
+
+## No response
+
+When an application never gets an answer, close it with **No response**: on the job page, on its
+row under **Waiting to hear** on Today, or by picking jobs on Today or the board and choosing **No
+response** in the selection bar. It stays out of Waiting to hear, Quiet, the Today schedule and the
+waiting counts, and on the board it folds below the columns as **No response**. Filters still find
+it. **Reopen** or **Undo** puts it back in Waiting to hear; Undo never overwrites a later change.
+
+A closure clears itself when the status changes, when a reply is accepted or matched to that job,
+or when an interview is scheduled; editing only its notes in the extension leaves it closed. In the
+extension the job keeps showing Applied. Analytics counts it as its own not-answered outcome, never
+as a rejection, and JSON export and import carry it.
 
 ## Calendar subscription
 
@@ -104,6 +133,20 @@ The web app has its own **Settings → System → Desktop notifications in this 
 default. It works only while izipply is open in a tab and shows notifications only when that tab is hidden;
 leave it off if the extension already notifies you in this browser. Refused permission keeps it off and
 shows the reason, and a browser without notifications shows that instead.
+
+## Proof of efforts (web app)
+
+**Report** on Analytics opens **Proof of efforts**: a dated list of applications for a job centre or
+agency (Agentur für Arbeit, Jobcenter, AMS, RAV) covering a month or a date range. It includes every
+application with an applied date in that range, with its place, how you applied and a result from
+its current status, plus records you add yourself for efforts outside izipply: calls, job fairs,
+agency visits, unsolicited applications and others. Saved jobs stay out.
+
+Add, edit or delete your own records on the page. They are kept only in the web app and are
+included in the JSON export and import. The name line is for the printout only and is never saved.
+Choose **Deutsch** or **English** for the sheet, **Print or save as PDF** for an A4 black-on-white
+printout, or **Download CSV** for a spreadsheet. izipply never submits anything; ask your adviser
+how many efforts and which form they need.
 
 ## Web app, MCP and self-hosting
 

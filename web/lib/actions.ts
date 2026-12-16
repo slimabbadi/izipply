@@ -10,6 +10,10 @@ import type { PostingDetails } from '@shared/types';
 import { getAuth, requireOwner } from './auth';
 import { addActivity, completeActivity, deleteActivity, reopenActivity, updateActivity, readActivity } from './activities';
 import { addCalendarEntry, deleteCalendarEntry, readCalendarEntry, updateCalendarEntry } from './calendar';
+import {
+  addEffortEntry, deleteEffortEntry, effortCsv, effortCsvInput, readEffortEntry, updateEffortEntry,
+} from './efforts';
+import { effortsCsvFileName } from './efforts-report';
 import { dayMoment, shortDate } from './dates';
 import { db } from './db';
 import { calendarFeedBaseUrl, createCalendarFeed, removeCalendarFeed } from './calendar-feed';
@@ -83,6 +87,29 @@ export async function setStatusAction(jobId: string, next: Status): Promise<void
   await requireOwner();
   await store.setStatus(db, id.parse(jobId), status.parse(next));
   refresh();
+}
+
+/** Closes an applied job that never got an answer. Returns the moment it was closed, or null when it didn't change. */
+export async function markNoResponseAction(jobId: string): Promise<number | null> {
+  await requireOwner();
+  const [marked] = await store.markNoResponses(db, [id.parse(jobId)]);
+  if (marked) refresh();
+  return marked?.at ?? null;
+}
+
+/** Returns a no-response job to waiting. With `expected` (Undo), only if it is still closed at that moment. */
+export async function reopenNoResponseAction(jobId: string, expected?: number | null): Promise<boolean> {
+  await requireOwner();
+  const jobId_ = id.parse(jobId);
+  if (expected !== undefined && expected !== null) {
+    const at = z.number().int().nonnegative().parse(expected);
+    const reverted = await store.undoNoResponses(db, [{ id: jobId_, at }]);
+    if (reverted) refresh();
+    return reverted > 0;
+  }
+  const reopened = await store.reopenNoResponses(db, [jobId_]);
+  if (reopened.length) refresh();
+  return reopened.length > 0;
 }
 
 export async function deleteJobAction(jobId: string): Promise<void> {
@@ -218,6 +245,46 @@ export async function deleteCalendarEntryAction(entryId: string): Promise<boolea
   const deleted = await deleteCalendarEntry(db, entry.data);
   refresh();
   return deleted;
+}
+
+export async function addEffortEntryAction(_: FormResult | null, form: FormData): Promise<FormResult> {
+  await requireOwner();
+  const input = readEffortEntry(form);
+  if ('message' in input) return { message: input.message };
+  await addEffortEntry(db, input.data);
+  refresh();
+  return { message: 'Added.' };
+}
+
+export async function saveEffortEntryAction(entryId: string, _: FormResult | null, form: FormData): Promise<FormResult> {
+  await requireOwner();
+  const input = readEffortEntry(form);
+  if ('message' in input) return { message: input.message };
+  const entry = z.uuid().safeParse(entryId);
+  if (!entry.success) return { message: 'This effort entry is no longer in your report.' };
+  const saved = await updateEffortEntry(db, entry.data, input.data);
+  if (!saved) return { message: 'This effort entry is no longer in your report.' };
+  refresh();
+  return { message: 'Saved.' };
+}
+
+export async function deleteEffortEntryAction(entryId: string): Promise<boolean> {
+  await requireOwner();
+  const entry = z.uuid().safeParse(entryId);
+  if (!entry.success) return false;
+  const deleted = await deleteEffortEntry(db, entry.data);
+  refresh();
+  return deleted;
+}
+
+export type EffortCsvResult = { csv: string; fileName: string } | { message: string };
+
+/** The current report as CSV, for the Download CSV button. Validated again here, like every action. */
+export async function downloadEffortsCsvAction(value: unknown): Promise<EffortCsvResult> {
+  await requireOwner();
+  const parsed = effortCsvInput.safeParse(value);
+  if (!parsed.success) return { message: 'Choose a valid date range.' };
+  return { csv: await effortCsv(db, parsed.data), fileName: effortsCsvFileName(parsed.data) };
 }
 
 export type InvitationActionResult = { ok: true } | { ok: false; message: string };

@@ -18,7 +18,7 @@ vi.mock('wxt/browser', () => ({
     },
   },
 }));
-import { editAnswer, getAll, getProfile, learnAnswers, replaceAll, updateProfile, updateSettings } from '../src/lib/store';
+import { editAnswer, getAll, getProfile, learnAnswers, replaceAll, updateProfile, updateSettings, updateWorkHistory } from '../src/lib/store';
 import type { Shape } from '../src/lib/store';
 import { editLocalAnswer, restoreLocalBackup, updateLocalProfile, updateLocalSettings } from '../src/lib/sync-client';
 import { profileValue } from '../src/lib/fields';
@@ -64,7 +64,7 @@ it('keeps both fields when the dashboard and the side panel save the profile at 
 it('applies a profile edit made during a backup restore on top of the restored profile', async () => {
   storage.set('profile', { firstName: 'Old', city: 'Hamburg' });
   const backup: Shape = {
-    profile: { firstName: 'Lena', lastName: 'Kraus' }, resume: null, coverLetter: null, resumeText: '',
+    profile: { firstName: 'Lena', lastName: 'Kraus' }, experience: [], education: [], resume: null, coverLetter: null, resumeText: '',
     answers: [], applications: [], settings: DEFAULT_SETTINGS,
   };
   await Promise.all([replaceAll(backup), updateProfile({ city: 'Berlin' })]);
@@ -173,6 +173,67 @@ it.each([
 it('reads a damaged stored resume text as empty', async () => {
   storage.set('resumeText', 42);
   expect((await getAll()).resumeText).toBe('');
+});
+
+const experienceEntry = {
+  title: 'Senior Frontend Engineer', company: 'Acme GmbH', location: 'Hamburg',
+  startMonth: '2021-03', endMonth: '', current: true, description: 'Built the design system.',
+};
+const educationEntry = {
+  school: 'Universität Hamburg', degree: 'Master of Science', field: 'Informatik',
+  startMonth: '2015-10', endMonth: '2017-09', years: '', grade: '1.3',
+};
+
+it('saves work history sanitized and keeps both lists when updating one', async () => {
+  await updateWorkHistory({ experience: [experienceEntry, { ...experienceEntry, title: '', company: '  ' }] });
+  await updateWorkHistory({ education: [educationEntry] });
+  await updateWorkHistory({ experience: [{ ...experienceEntry, endMonth: '2024-01' }, { ...experienceEntry, title: 'x'.repeat(500), company: 'Acme', location: '', startMonth: '', endMonth: '', current: false, description: '' }] });
+  expect(storage.get('experience')).toEqual([
+    { ...experienceEntry, endMonth: '' },
+    { title: 'x'.repeat(120), company: 'Acme', location: '', startMonth: '', endMonth: '', current: false, description: '' },
+  ]);
+  expect(storage.get('education')).toEqual([educationEntry]);
+  expect((await getAll())).toMatchObject({ experience: storage.get('experience'), education: [educationEntry] });
+});
+
+it('starts with empty work history when nothing is stored', async () => {
+  expect(await getAll()).toMatchObject({ experience: [], education: [] });
+});
+
+it('includes work history in a backup and restores it without queueing it for sync', async () => {
+  storage.set('experience', [experienceEntry]);
+  storage.set('education', [educationEntry]);
+  storage.set('syncState', { url: 'https://jobs.example.com', generation: 'g', cursor: 0, queue: [] });
+  const exported = await backupJson();
+  expect(JSON.parse(exported)).toMatchObject({ experience: [experienceEntry], education: [educationEntry] });
+  storage.set('experience', []);
+  storage.set('education', []);
+  await restoreJson(exported);
+  expect(storage.get('experience')).toEqual([experienceEntry]);
+  expect(storage.get('education')).toEqual([educationEntry]);
+  expect(JSON.stringify(storage.get('syncState'))).not.toContain('Acme GmbH');
+});
+
+it('replaces work history on restore and restores empty history from an older backup', async () => {
+  storage.set('experience', [experienceEntry]);
+  storage.set('education', [educationEntry]);
+  await restoreJson(JSON.stringify({ format: 'jobfill-backup', version: 1, profile: { firstName: 'Lena' } }));
+  expect(storage.get('experience')).toEqual([]);
+  expect(storage.get('education')).toEqual([]);
+});
+
+it('sanitizes work history from a restored backup', async () => {
+  const backup = JSON.stringify({
+    format: 'jobfill-backup', version: 1,
+    experience: [{ ...experienceEntry, title: ' x '.repeat(200), extra: 'drop' }, 7, { title: '' }, ...Array.from({ length: 25 }, (_, i) => ({ title: `Job ${i}` }))],
+    education: [{ ...educationEntry, degree: 'MSc', endMonth: 'not a month' }],
+  });
+  await restoreJson(backup);
+  const experience = storage.get('experience') as { title: string; extra?: string }[];
+  expect(experience).toHaveLength(20);
+  expect(experience[0]).toMatchObject({ title: ' x '.repeat(200).trim().slice(0, 120).trimEnd() });
+  expect(experience[0]?.extra).toBeUndefined();
+  expect(storage.get('education')).toEqual([{ ...educationEntry, degree: 'MSc', endMonth: '' }]);
 });
 
 it('keeps the seen and notified notification lists out of backups and restores', async () => {

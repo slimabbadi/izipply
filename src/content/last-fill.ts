@@ -70,6 +70,8 @@ export function sourceText(source: FillSource): string {
         : `Profile: ${FIELD_BY_KEY.get(source.key)?.label ?? source.key}`;
     case 'answer':
       return source.learnedFrom ? `Saved answer, learned from ${source.learnedFrom}` : 'Saved answer';
+    case 'history':
+      return source.section === 'education' ? 'Education' : 'Work experience';
     case 'resume':
       return 'Your résumé';
     case 'coverLetter':

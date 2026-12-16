@@ -92,6 +92,7 @@ export async function POST(request: Request) {
       applications: backup.applications ?? [],
       templates: backup.templates ?? undefined,
       calendarEntries: backup.calendarEntries,
+      effortEntries: backup.effortEntries,
     });
     if (!result.ok) return fail(400, result.message);
     revalidatePath('/', 'layout');

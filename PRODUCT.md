@@ -29,7 +29,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Extension: popup on the current tab (fill, open the field panel, mark applied, save for
   later), a field-by-field panel injected into the job page and opened on request from the popup
   or the fill message, and a dashboard page (Jobs, Profile, Saved answers, Tools, Settings, which
-  includes backup). Jobs is a board with the web app's five columns (To send, Applied, Interviewing,
+  includes backup). Profile holds the flat profile fields, local work experience and education
+  history, resume text and documents. Jobs is a board with the web app's five columns (To send, Applied, Interviewing,
   Offer, Rejected) and a collapsible Withdrawn section, or a table. With sync on and the server
   answering, the web board owns the list: Jobs shows a short list of company, role, stage and applied
   date with an "Open in izipply" link for each job. Offline, unreachable or with sync off, the full
@@ -45,11 +46,16 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   with type filters and add, edit and delete), job page (status, schedule, timeline of status changes and emails, editable details, company details,
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
-  (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
+  (applications per week, what came back and which sources answered, for a chosen range), Proof of efforts
+  (reached from Analytics: a printable dated list of applications and of the owner's own records of efforts
+  outside izipply, in German or English, for a chosen month or date range, with CSV download), Add job, Settings
   (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
   Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
-  moves to the phone brand bar with Trash in its menu.
+  moves to the phone brand bar with Trash in its menu. The web app can be installed on a phone's home screen as
+  izipply and then opens in standalone: Settings → System shows Android (Chrome menu → Install app) and iPhone
+  (Safari → Share → Add to Home Screen) steps, with an Install button when the browser offers its prompt, hidden
+  once already standalone. Sign-in and sign-out stay inside the app's scope.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
   by Jev (TypeSafe’s decision model) or another model, with word matching checking its answers. The
@@ -73,6 +79,11 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
 - A job page offers Fill this application when the job has a web address and isn't rejected or withdrawn. It opens the
   posting in a new tab; the extension fills the form from there, and the web app sends it nothing.
+- Phone app: the web app's manifest and icons are public brand files, served for the private app only and not the
+  public site (landing-only mode serves neither). No service worker is registered and nothing is cached offline,
+  because the pages hold private data. In standalone, the bottom tab bar, header, dialogs, toasts and bulk bar keep
+  clear of screen cutouts and home indicators (`viewport-fit=cover`), and every app page keeps a visible way back:
+  the tab bar or sidebar on top-level pages, and the breadcrumb on job, add-job and Trash pages.
 - Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
   be reached for waits unsorted.
 - Only mail that names a company on the list is ever sent to a model. Past applications to companies
@@ -86,6 +97,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
   was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
+- No response: the owner can close an application that never got an answer, from the job page, on Today’s waiting rows or in bulk selection on the board and Today. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Today schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
@@ -158,6 +170,18 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   other address under Direct / Other. Weekly activity draws as stacked bars, lines, overlaid areas or
   an open table, and where those jobs stand now as a bar or a donut; both choices stay in that
   browser's storage and are never synced, exported or sent to the server.
+- Proof of efforts (Eigenbemühungen), reached from Analytics by Report, lists applications and the
+  owner's own records of efforts for a chosen month or date range, to print for an Agentur für Arbeit,
+  Jobcenter, AMS or RAV. Applications count when they have an applied date inside the range and are
+  not deleted; saved-only jobs never count. Each row shows the date, employer, position, place, how
+  it was made and the result from the current status (applied without a reply is Offen / Open). The
+  owner can add, edit and delete their own records (application, call, job fair, agency, unsolicited
+  application or other, with day, employer, position and result), kept in the web app's
+  `effort_entries` table with soft delete. These records are web-only like the schedule: included in
+  the JSON export and import, never synced to the extension, sent to a model or an MCP client. The
+  sheet prints in German by default or English on A4, black on white, with a repeated header and no
+  row split across pages, and downloads as CSV. A name line typed on the page appears on the printout
+  only and is never stored on the server. The page only lists records and never submits anything.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
   later or submitting it), izipply reads company details (website, industry, size, description,
   employment type, salary, work mode), requirements and tasks from the open page and keeps them with
@@ -170,6 +194,19 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Resume fit (on the web job page, and in the extension’s popup and job drawer) is keyword matching done in
   the browser. The web app and the extension each keep their own copy of the resume text in their own
   browser storage; neither sends it to the server.
+- Work experience and education history: the extension Profile page holds several jobs and degrees, newest
+  first, with add, edit, remove with undo and reorder buttons. Each list holds at most 20 entries, whose text
+  is trimmed and limited in length on every save, restore and read. When a list is empty the editor can start
+  an entry from the flat current job or degree fields without changing them. The history stays only in this
+  browser, is included in local backups and restores, and is never synced or sent to the web app. The flat
+  profile fields (current employer, job title, school, degree, field of study) keep filling forms exactly as
+  before. On Workday’s experience step the filler fills the rows already on the page, in order, with title,
+  company, location, “I currently work here”, start and end month and year, description, school, degree
+  (including its prompt list), field of study and grade; it never clicks Add, Next, Save or Submit, never
+  overwrites a field that already has a value, and when the profile holds more entries than rows the panel
+  says to add more rows and fill again.
+- Extension backups include the profile, work experience and education history, resume and resume text. Sync
+  and web imports send only the job list.
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
@@ -190,7 +227,6 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   Pasting a device token stays a way in, for older extensions and as a fallback. Nothing about a job crosses
   this route: no job data, only the code in and the token out.
 - Job lists, on the web and in the extension, open on the newest application; a sort the owner picks still wins. The web Jobs page shows as a board or as a list, kept in that browser's own storage and not synced, exported or sent to the server. Mail lists (replies, found applications) keep their own newest-first order.
-- Extension backups include the profile, resume and resume text. Sync and web imports send only the job list.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page
   and drops them when the panel closes; it never holds values and is not stored or synced.
@@ -205,8 +241,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
   tasks read from the posting when the job was recorded or edited on the job page, and the status history
   (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing. Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled into a job page never
-  sync, and the posting text saved on the web, contacts, the schedule, own calendar entries, preparation notes, email and agent
-  suggestions stay web-only (the waiting-mail notification events above go only through their own read-only endpoint). A change reaches the extension only once the owner accepts it.
+  sync, and the posting text saved on the web, contacts, the schedule, own calendar entries, own effort entries, preparation notes, email and agent
+  suggestions stay web-only (the waiting-mail notification events above go only through their own read-only endpoint). The local work experience and education history never syncs, though local backups
+  include it. A change reaches the extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.
 - Sync also carries one owner setting, the accent colour: one of teal, yellow, indigo, orchid or rose, and when it was
@@ -225,6 +262,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw
   error text. The raw error is logged in the extension without the device token or pairing code.
 - The brand rename changed only visible copy; no synced key, value or protocol field changed.
+- A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync
+  field, and the extension keeps reading its unchanged status.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 

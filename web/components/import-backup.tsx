@@ -38,12 +38,13 @@ export function ImportBackup() {
         setMessage(IMPORT_NOT_BACKUP);
         return;
       }
-      // Only the job list, templates and calendar entries leave this device; the backup also holds your profile and resume.
+      // Only the job list, templates, calendar entries and effort records leave this device; the backup also holds your profile and resume.
       const payload = JSON.stringify({
         format: source.format,
         applications: source.applications ?? [],
         templates: source.templates ?? null,
         calendarEntries: source.calendarEntries ?? [],
+        effortEntries: source.effortEntries ?? [],
       });
       if (new TextEncoder().encode(payload).byteLength > MAX_IMPORT_BYTES) {
         setMessage(IMPORT_TOO_LARGE);

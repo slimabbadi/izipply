@@ -1,10 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
-import { metadata as appMetadata } from '@/app/(app)/layout';
+import { metadata as appMetadata, viewport as appViewport } from '@/app/(app)/layout';
 import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
 import { COPY } from '@/app/(site)/[locale]/copy';
@@ -18,6 +15,7 @@ import * as schema from '@/lib/db/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
+import { freshDb } from './pglite';
 
 const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
   getDb: vi.fn(),
@@ -29,11 +27,7 @@ vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
 vi.mock('@/lib/auth', () => ({ viewer, requireOwner }));
 vi.mock('next/headers', () => ({ headers: getHeaders }));
 
-const memory = new PGlite();
-const db = drizzle(memory, { schema });
-beforeAll(async () => {
-  await migrate(db, { migrationsFolder: 'drizzle' });
-});
+const { memory, db } = freshDb();
 afterAll(() => memory.close());
 beforeEach(async () => {
   getDb.mockReturnValue(db);
@@ -229,6 +223,8 @@ it('serves the landing site without the job app or waitlist in landing-only mode
     expect(proxy(request('/de/datenschutz')).headers.get('x-middleware-next')).toBe('1');
     expect(proxy(request('/api/sync')).status).toBe(404);
     expect(proxy(request('/settings')).status).toBe(404);
+    expect(proxy(request('/manifest.webmanifest')).status).toBe(404);
+    expect(proxy(request('/icons/icon-192.png')).headers.get('x-middleware-next')).toBe('1');
     // The private calendar feed belongs to the job app, so landing-only mode hides it too.
     expect(proxy(request(`/api/calendar/${'A'.repeat(43)}.ics`)).status).toBe(404);
     expect(proxy(request(`/api/calendar/${'A'.repeat(43)}.ics`, 'HEAD')).status).toBe(404);
@@ -338,6 +334,15 @@ it('keeps the private app, sign-in and global 404 out of search indexes', () => 
     expect(metadata.robots).toEqual(PRIVATE_ROBOTS);
   }
   expect(PRIVATE_ROBOTS).toEqual({ index: false, follow: false });
+});
+
+it('gives only the private app the install manifest, Apple web app and cover viewport', async () => {
+  expect(appMetadata.manifest).toBe('/manifest.webmanifest');
+  expect(appMetadata.appleWebApp).toEqual({ capable: true, title: 'izipply', statusBarStyle: 'black-translucent' });
+  expect(appViewport.viewportFit).toBe('cover');
+  const site = await siteMetadata();
+  expect(site.manifest).toBeUndefined();
+  expect(site.appleWebApp).toBeUndefined();
 });
 
 it('does not serve other languages', async () => {
