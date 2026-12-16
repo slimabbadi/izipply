@@ -192,7 +192,7 @@ export function AccountMenu({ account, signOut }: { account: AccountDetails | nu
               {NAV_TRASH}
             </Link>
           )}
-          <form action={signOut} role="presentation" onSubmit={() => setOpen(false)}>
+          <form action={signOut} role="presentation">
             <button type="submit" role="menuitem">Sign out</button>
           </form>
         </div>
