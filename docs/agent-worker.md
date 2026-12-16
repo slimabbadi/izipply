@@ -40,4 +40,6 @@ Your final message, short and factual:
 3. Each acceptance criterion: done or not, and the test that proves it.
 4. Commands run on the merged head, with exit codes and test counts.
 5. Anything unverified, any assumption, any unrelated problem you saw.
-6. For the PR template: the backfill answer for a new table or column, and before and after behaviour of shared paths.
+6. Every function you changed that other modules also call, with its callers and its behaviour before and after.
+   Reviews treat an unlisted change to a shared function as a blocker.
+7. For the PR template: the backfill answer for a new table or column.
