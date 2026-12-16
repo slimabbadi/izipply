@@ -16,7 +16,7 @@ import { softDeleteJob } from '@/lib/mcp/jobs';
 import { acceptReplies, addFoundGroups, deleteJobs, ignoreEmails, moveJobs, restoreIgnored, restoreIgnoredFound, restoreJobs, revertMoves, undoAcceptedReplies, undoAddedFound } from '@/lib/bulk';
 import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, ignoredApplications, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import { guessCompany, guessRole } from '@/lib/guess';
-import { forgetAccount, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
+import { GMAIL_STALE_MS, forgetAccount, gmailHealth, gmailHealthRow, gmailSettingsRow, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
 import type { GmailClient } from '@/lib/gmail-sync';
 import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, pruneExpired, syncGmail } from '@/lib/gmail-sync';
 import { gmailMessage, readGmail } from '@/lib/gmail';
@@ -25,7 +25,7 @@ import { availableJudges, byWords, chooseJudge, chosenJudge, sortingSettings, st
 import { emptyWordRules, ruleIssues, sanitizeWordRules, type WordRules } from '@/lib/word-rules';
 import { findMeaning, isNoise } from '@/lib/keywords';
 import { dayMoment, dayOf } from '@/lib/dates';
-import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, latestStatusChange, listJobCards, listJobs, markDeleted, markNoResponses, reopenNoResponses, retimeResponseEvent, setStatus, similarJobs, supersededEvents, undoNoResponses, undoStatusChange, updateJob } from '@/lib/jobs';
+import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, latestStatusChange, listJobCards, listJobs, markDeleted, markJobViewed, markNoResponses, reopenNoResponses, retimeResponseEvent, setStatus, similarJobs, supersededEvents, undoNoResponses, undoStatusChange, updateJob } from '@/lib/jobs';
 import { respondToInvitation } from '@/lib/invitations';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
 import { calendarItems, exportCalendarEntries, importCalendarEntries, listCalendarJobs } from '@/lib/calendar';
@@ -78,6 +78,205 @@ describe('jobs', () => {
     expect(cards.find((job) => job.id === otherId)).toMatchObject({ text: [], hasReplies: false, disputed: false });
     expect(queries).toHaveLength(1);
     expect(queries[0]).not.toMatch(/"(excerpt|revision|url_key|posting_text|company_meta|requirements|tasks)"/);
+  });
+
+  it('marks a reply as new until the owner opens the job, and never touches its state', async () => {
+    const id = await add('Acme');
+    const receivedAt = new Date('2026-12-01T08:00:00Z');
+    await db.insert(schema.emails).values({
+      id: 'first', jobId: id, subject: 'Re: application', state: 'pending', kind: 'received',
+      receivedAt, filedAt: receivedAt, from: '', excerpt: '', phrase: '',
+    });
+    const card = async () => (await listJobCards(db)).map(jobCard).find((job) => job.id === id)!;
+    const unseen = async () => (await getJob(db, id))!.emails.filter((email) => email.unseen).map((email) => email.id);
+    expect((await card()).newReplies).toBe(1);
+    expect(await unseen()).toEqual(['first']);
+
+    // Opening the job clears the marker. The email stays waiting and the status stays as it was.
+    expect(await markJobViewed(db, id, new Date('2026-12-02T08:00:00Z'))).toBe(true);
+    expect((await card()).newReplies).toBe(0);
+    expect(await unseen()).toEqual([]);
+    expect((await getJob(db, id))!.job.status).toBe('applied');
+    expect(await db.select({ state: schema.emails.state }).from(schema.emails).where(eq(schema.emails.id, 'first')))
+      .toEqual([{ state: 'pending' }]);
+
+    // Mail found after the visit counts again.
+    await db.insert(schema.emails).values({
+      id: 'second', jobId: id, subject: 'Interview invitation', state: 'pending', kind: 'interview',
+      receivedAt: new Date('2026-12-03T08:00:00Z'), filedAt: new Date('2026-12-03T08:00:00Z'),
+      from: '', excerpt: '', phrase: '',
+    });
+    expect((await card()).newReplies).toBe(1);
+    // A job that is no longer on the list is left alone.
+    expect(await markJobViewed(db, 'gone', new Date())).toBe(false);
+  });
+
+  const newReplies = async (id: string) => (await listJobCards(db)).map(jobCard).find((job) => job.id === id)!.newReplies;
+  const reply = (id: string, jobId: string | null, filed: string, state: 'pending' | 'found' | 'accepted' = 'pending') => ({
+    id, jobId, subject: id, state, kind: 'received' as const, receivedAt: new Date(filed), filedAt: new Date(filed),
+    from: '', excerpt: '', phrase: '',
+  });
+
+  it('never moves the seen mark backward, whichever order the visits arrive in', async () => {
+    const id = await add('Acme');
+    await db.insert(schema.emails).values([reply('first', id, '2026-12-01T08:00:00Z'), reply('second', id, '2026-12-02T08:00:00Z')]);
+    await markJobViewed(db, id, new Date('2026-12-02T08:00:00Z'));
+    // A slower request from an older page lands afterwards.
+    await markJobViewed(db, id, new Date('2026-12-01T08:00:00Z'));
+    expect(await newReplies(id)).toBe(0);
+    const [view] = await db.select().from(schema.jobViews);
+    expect(view!.viewedAt).toEqual(new Date('2026-12-02T08:00:00Z'));
+  });
+
+  it('clears a reply with the filing time the job page read, however finely Postgres timed it', async () => {
+    const id = await add('Acme');
+    // Postgres times to the microsecond and a Date holds milliseconds, so the column must not keep
+    // more than the job page can send back.
+    await db.insert(schema.emails).values({
+      ...reply('fine', id, '2026-12-01T08:00:00Z'), filedAt: sql`'2026-12-01T08:00:00.123456Z'::timestamptz`,
+    });
+    const [shown] = (await getJob(db, id))!.emails;
+    await markJobViewed(db, id, shown!.filedAt);
+    expect(await newReplies(id)).toBe(0);
+  });
+
+  it('counts exactly the linked states the job page shows', async () => {
+    const id = await add('Acme');
+    const filedAt = new Date('2026-12-01T08:00:00Z');
+    await db.insert(schema.emails).values([
+      ...schema.LINKED_EMAIL_STATES.map((state) => ({
+        id: `linked-${state}`, jobId: id, subject: `A ${state} email`, state, kind: 'received' as const,
+        receivedAt: filedAt, filedAt, from: '', excerpt: '', phrase: '',
+      })),
+      { id: 'ignored', jobId: id, subject: 'Ignored', state: 'ignored' as const, kind: 'received' as const, receivedAt: filedAt, filedAt, from: '', excerpt: '', phrase: '' },
+    ]);
+
+    const card = (await listJobCards(db)).map(jobCard).find((job) => job.id === id)!;
+    const shown = (await getJob(db, id))!.emails;
+    expect(card.newReplies).toBe(schema.LINKED_EMAIL_STATES.length);
+    // Every state the marker counts is on the job page; what it does not count is not there.
+    expect(new Set(shown.map((email) => email.state))).toEqual(new Set(schema.LINKED_EMAIL_STATES));
+    expect(shown.map((email) => email.id).sort()).toEqual(schema.LINKED_EMAIL_STATES.map((state) => `linked-${state}`).sort());
+  });
+
+  it('counts when the reply was found, not when it arrived', async () => {
+    const id = await add('Acme');
+    await markJobViewed(db, id, new Date('2026-12-10T00:00:00Z'));
+    await db.insert(schema.emails).values([
+      // An old email a later search reached: received before the visit, found after it.
+      {
+        id: 'found-later', jobId: id, subject: 'Old reply, found late', state: 'pending', kind: 'interview',
+        receivedAt: new Date('2026-11-01T08:00:00Z'), filedAt: new Date('2026-12-11T08:00:00Z'),
+        from: '', excerpt: '', phrase: '',
+      },
+      // A reply that was already there when the owner looked stays quiet.
+      {
+        id: 'found-before', jobId: id, subject: 'Seen already', state: 'accepted', kind: 'offer',
+        receivedAt: new Date('2026-11-20T08:00:00Z'), filedAt: new Date('2026-12-09T08:00:00Z'),
+        from: '', excerpt: '', phrase: '',
+      },
+    ]);
+    const card = (await listJobCards(db)).map(jobCard).find((job) => job.id === id)!;
+    expect(card.newReplies).toBe(1);
+  });
+
+  it('clears only through the filing time the page showed, keeping a later reply new', async () => {
+    const id = await add('Acme');
+    await db.insert(schema.emails).values([
+      reply('shown', id, '2026-12-01T08:00:00Z'),
+      reply('later', id, '2026-12-02T08:00:00Z'),
+    ]);
+    await markJobViewed(db, id, new Date('2026-12-01T08:00:00Z'));
+    expect(await newReplies(id)).toBe(1);
+    const [later] = (await getJob(db, id))!.emails.filter((email) => email.id === 'later');
+    expect(later!.unseen).toBe(true);
+  });
+
+  it('leaves no marker on a job the owner just acted on', async () => {
+    const unread = async (id: string) => (await listJobCards(db)).map(jobCard).find((job) => job.id === id)!.newReplies;
+    const filedAt = new Date('2026-12-01T08:00:00Z');
+    const mail = (id: string, jobId: string | null, state: 'pending' | 'found') => ({
+      id, jobId, subject: id, state, kind: 'received' as const, receivedAt: filedAt, filedAt, from: '', excerpt: '', phrase: '',
+    });
+
+    // One reply accepted on its own.
+    const single = await add('Single');
+    await db.insert(schema.emails).values(mail('m-single', single, 'pending'));
+    await acceptEmail(db, 'm-single', single, null);
+    expect(await unread(single)).toBe(0);
+
+    // Several replies accepted together.
+    const several = await add('Several');
+    await db.insert(schema.emails).values(mail('m-several', several, 'pending'));
+    await acceptReplies(db, [{ emailId: 'm-several', jobId: several, status: null }]);
+    expect(await unread(several)).toBe(0);
+
+    // A found application added to the board.
+    await db.insert(schema.emails).values(mail('m-found', null, 'found'));
+    const added = (await addFound(db, ['m-found'], 'Foundco', 'Engineer'))!;
+    expect(await unread(added)).toBe(0);
+  });
+
+  const acceptances = [
+    ['one reply on its own', 'pending', (jobId: string) => acceptEmail(db, 'acted', jobId, null)],
+    ['replies together', 'pending', (jobId: string) => acceptReplies(db, [{ emailId: 'acted', jobId, status: null }])],
+    ['a found application', 'found', () => addFound(db, ['acted'], 'Acme', 'Developer')],
+  ] as const;
+
+  it.each(acceptances)('keeps another reply marked when the owner accepts %s', async (_, state, accept) => {
+    // The other reply arrived after the one acted on, then before it: neither may be cleared.
+    for (const [other, left] of [['2026-12-03T08:00:00Z', 1], ['2026-12-01T08:00:00Z', 2]] as const) {
+      await db.delete(schema.emails);
+      await db.delete(schema.jobViews);
+      const id = await add('Acme');
+      await db.insert(schema.emails).values([
+        reply('acted', state === 'found' ? null : id, '2026-12-02T08:00:00Z', state),
+        reply('other', id, other),
+      ]);
+      await accept(id);
+      expect(await db.select({ jobId: schema.emails.jobId }).from(schema.emails).where(eq(schema.emails.id, 'acted')))
+        .toEqual([{ jobId: id }]);
+      // With an older reply still unseen, the mark stops short of it, so the job stays marked.
+      expect(await newReplies(id)).toBe(left);
+    }
+  });
+
+  it('marks a found email as new when a later check first links it to a job', async () => {
+    await db.insert(schema.emails).values({
+      ...reply('late', null, '2026-12-01T08:00:00Z', 'found'), company: 'Latelink', from: 'jobs@latelink.de',
+    });
+    const id = await add('Latelink');
+    await markJobViewed(db, id, new Date('2026-12-05T00:00:00Z'));
+    expect(await newReplies(id)).toBe(0);
+    expect(await rematchCached(db, new Date('2026-12-06T00:00:00Z'))).toBe(1);
+    expect(await newReplies(id)).toBe(1);
+  });
+
+  it('files nothing under a job deleted since the page was drawn, one reply or many', async () => {
+    const id = await add('Acme');
+    await db.insert(schema.emails).values(reply('stale', null, '2026-12-01T08:00:00Z'));
+    await deleteJob(db, id);
+    await acceptEmail(db, 'stale', id, 'offer');
+    expect(await acceptReplies(db, [{ emailId: 'stale', jobId: id, status: 'offer' }])).toEqual({ accepted: [], skipped: 1 });
+    expect(await db.select({ state: schema.emails.state, jobId: schema.emails.jobId }).from(schema.emails))
+      .toEqual([{ state: 'pending', jobId: null }]);
+    expect(await db.select().from(schema.jobViews)).toEqual([]);
+  });
+
+  it('accepts replies without reading their contents', async () => {
+    const id = await add('Acme');
+    await db.insert(schema.emails).values([reply('one', id, '2026-12-01T08:00:00Z'), reply('two', id, '2026-12-01T09:00:00Z')]);
+    queries.length = 0;
+    await acceptEmail(db, 'one', id, null);
+    await acceptReplies(db, [{ emailId: 'two', jobId: id, status: null }]);
+    const touched = queries.filter((query) => /"emails"/.test(query));
+    expect(touched.length).toBeGreaterThan(0);
+    for (const query of touched) expect(query).not.toMatch(/"(excerpt|from|subject|reason)"|refresh_token/);
+    expect(queries.filter((query) => /^select .* from "emails" where/.test(query)))
+      .toEqual([expect.stringMatching(/^select "id", "job_id" from "emails"/)]);
+    expect(queries.filter((query) => /^update "emails"/.test(query))).toEqual([
+      expect.stringMatching(/returning "received_at"$/), expect.stringMatching(/returning "received_at"$/),
+    ]);
   });
 
   it('does not add the same posting twice', async () => {
@@ -1967,6 +2166,50 @@ describe('syncing Gmail', () => {
     expect(unseal(account.refreshToken)).toBe('refresh-token');
   });
 
+  it('keeps the last successful read apart from a failed run, and flags a revoked token', async () => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    const [afterSuccess] = await db.select().from(schema.gmailAccount);
+    expect(afterSuccess).toMatchObject({ lastSuccessAt: start, problem: '', needsReauth: false });
+
+    // Google no longer accepts the token: the run read nothing, so the last success must not move.
+    const revoked: GmailClient = {
+      ...gmail.client,
+      async history() { throw new GmailProblem('Google no longer accepts this connection.', 0, true); },
+      async historyId() { throw new GmailProblem('Google no longer accepts this connection.', 0, true); },
+    };
+    expect(await syncGmail(db, () => revoked, { ...quick, now: later(1) })).toMatchObject({ state: 'problem' });
+    const [afterFailure] = await db.select().from(schema.gmailAccount);
+    expect(afterFailure).toMatchObject({ lastRunAt: later(1), lastSuccessAt: start, needsReauth: true });
+    expect(gmailHealth(afterFailure!, later(2))).toMatchObject({ state: 'reauth', lastSuccessAt: start });
+
+    // Connecting again clears the flag; the next check is what proves mail is being read.
+    await saveAccount(db, 'me@example.com', 'new-refresh-token');
+    const [reconnected] = await db.select().from(schema.gmailAccount);
+    expect(reconnected).toMatchObject({ needsReauth: false, problem: '', lastSuccessAt: start });
+  });
+
+  it('records a history read as a successful check even when a download after it fails', async () => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('m1');
+    gmail.failOn('m1');
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ state: 'problem', downloaded: 0 });
+    const [account] = await db.select().from(schema.gmailAccount);
+    expect(account).toMatchObject({ listedUntil: later(1), lastSuccessAt: later(1), problem: 'slow down' });
+  });
+
+  it('records a search as a successful check even when a download after it fails', async () => {
+    await add('Acme');
+    const gmail = fakeGmail(['m1']);
+    gmail.failOn('m1');
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'problem', downloaded: 0 });
+    const [account] = await db.select().from(schema.gmailAccount);
+    expect(account).toMatchObject({ listedUntil: start, lastSuccessAt: start, problem: 'slow down' });
+  });
+
   it('makes its Gmail client for the connection it runs on', async () => {
     await changes.switched();
     const connected: string[] = [];
@@ -2015,6 +2258,23 @@ describe('syncing Gmail', () => {
     expect(unseal(account.refreshToken)).toBe('refresh-token');
     const [iv, tag, data] = seal('x').split('.');
     expect(() => unseal([iv, tag, `A${data}`].join('.'))).toThrow();
+  });
+
+  it('reads only what a health line needs, never the sealed refresh token', async () => {
+    queries.length = 0;
+    const row = await gmailHealthRow(db);
+    expect(row).toMatchObject({ email: 'me@example.com', needsReauth: false, problem: '' });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/"email", "last_success_at", "needs_reauth", "problem"/);
+    expect(queries[0]).not.toMatch(/refresh_token/);
+  });
+
+  it('gives Settings its two extra columns and still not the token', async () => {
+    queries.length = 0;
+    expect(await gmailSettingsRow(db)).toMatchObject({ email: 'me@example.com', lastRunAt: null, watchExpiresAt: null });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/^select "email", "last_success_at", "needs_reauth", "problem", "last_run_at", "watch_expires_at" from "gmail_account"/);
+    expect(queries[0]).not.toMatch(/refresh_token/);
   });
   it('never downloads or suggests the mail of an erased job again', async () => {
     const jobId = await add('Acme');
@@ -2072,6 +2332,33 @@ describe('syncing Gmail', () => {
     await syncGmail(db, () => fakeGmail(['m1']).client, { ...quick, now: start });
 
     expect(await db.select().from(schema.gmailMessages)).toEqual([expect.objectContaining({ id: 'm1', from: '', text: '' })]);
+  });
+});
+
+describe('Gmail health', () => {
+  const now = new Date('2026-12-12T12:00:00Z');
+  const account = (patch: Record<string, unknown> = {}) => ({
+    email: 'me@example.com',
+    lastSuccessAt: new Date(now.getTime() - 60_000),
+    needsReauth: false,
+    problem: '',
+    ...patch,
+  });
+
+  it('tells never connected, connected, stale and needs re-auth apart', () => {
+    expect(gmailHealth(null, now)).toMatchObject({ state: 'never', email: '', lastSuccessAt: null });
+    expect(gmailHealth(account(), now)).toMatchObject({ state: 'ok', email: 'me@example.com' });
+
+    // Connected, but no check has succeeded for longer than the window.
+    expect(gmailHealth(account({ lastSuccessAt: new Date(now.getTime() - GMAIL_STALE_MS - 1) }), now))
+      .toMatchObject({ state: 'stale' });
+    // A mailbox that never finished a read says so instead of pretending it did.
+    expect(gmailHealth(account({ lastSuccessAt: null }), now)).toMatchObject({ state: 'stale', lastSuccessAt: null });
+
+    expect(gmailHealth(account({ needsReauth: true, problem: 'Revoked.' }), now))
+      .toMatchObject({ state: 'reauth', problem: 'Revoked.' });
+    expect(gmailHealth(account({ problem: 'Gmail answered 500' }), now))
+      .toMatchObject({ state: 'error', problem: 'Gmail answered 500' });
   });
 });
 
@@ -3342,6 +3629,77 @@ describe('trash', () => {
     expect((await old.select().from(schema.jobs).where(eq(schema.jobs.id, 'live')))[0]).toMatchObject({ company: '', purgedAt: expect.any(Date) });
   });
 
+  it('treats existing mail as seen and backfills Gmail health on the reply marker migration', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'reply-marker-migration-'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    mkdirSync(join(folder, 'meta'));
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
+    const target = journal.entries.findIndex((entry: { tag: string }) => entry.tag.endsWith('_bumpy_sway'));
+    expect(target).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, target);
+    writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
+    for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(folder, `${tag}.sql`));
+    const memory = new PGlite();
+    onTestFinished(() => memory.close());
+    const old = drizzle(memory, { schema });
+    await migrate(old, { migrationsFolder: folder });
+
+    const received = '2026-11-01T08:00:00Z';
+    // The last completed history read or search, and a later run that read nothing.
+    const listedAt = new Date('2026-11-30T09:00:00Z');
+    const runAt = new Date('2026-12-01T09:00:00Z');
+    await memory.exec(`
+      INSERT INTO jobs (id, company, title, location, url, url_key, source, status, notes, applied_at, created_at, updated_at, deleted_at, trashed_at)
+      VALUES
+        ('live', 'Acme', 'Engineer', '', '', '', '', 'applied', '', '${received}', '${received}', '${received}', NULL, NULL),
+        ('gone', 'Gone Co', 'Engineer', '', '', '', '', 'applied', '', '${received}', '${received}', '${received}', '${received}', '${received}');
+      INSERT INTO emails (id, "from", subject, excerpt, received_at, kind, phrase, job_id, state)
+      VALUES
+        ('mail-pending', 'jobs@acme.example', 'Interview', '', '${received}', 'interview', '', 'live', 'pending'),
+        ('mail-accepted', 'jobs@acme.example', 'Offer', '', '${received}', 'offer', '', 'live', 'accepted'),
+        ('mail-deleted', 'jobs@gone.example', 'Received', '', '${received}', 'received', '', 'gone', 'accepted');
+      INSERT INTO gmail_account (id, email, refresh_token, listed_until, last_run_at, problem)
+      VALUES
+        -- Reconnecting cleared the problem of a failed run: its empty problem proves nothing.
+        ('reconnected', 'a@example.com', 'sealed', '${listedAt.toISOString()}', '${runAt.toISOString()}', ''),
+        ('never-read', 'b@example.com', 'sealed', NULL, '${runAt.toISOString()}', ''),
+        ('download-failed', 'c@example.com', 'sealed', '${listedAt.toISOString()}', '${runAt.toISOString()}', 'Gmail could not be reached. Trying again soon.'),
+        ('signed-out', 'd@example.com', 'sealed', NULL, '${runAt.toISOString()}', 'Google disconnected Gmail. Connect it again below.');
+    `);
+
+    // This change and whatever came after it, which the current schema below expects.
+    await migrate(old, { migrationsFolder: 'drizzle' });
+    const db = drizzle(memory, { schema });
+
+    // Mail and jobs that existed before the change are not "new since you looked".
+    const cards = (await listJobCards(db)).map(jobCard);
+    expect(cards.find((job) => job.id === 'live')!.newReplies).toBe(0);
+    const views = await db.select().from(schema.jobViews).orderBy(schema.jobViews.jobId);
+    expect(views.map((view) => view.jobId)).toEqual(['gone', 'live']);
+    for (const view of views) expect(Math.abs(view.viewedAt.getTime() - Date.now())).toBeLessThan(60_000);
+
+    // Filing time is known from now on; for old rows the closest known moment is delivery.
+    const mail = await db.select({ id: schema.emails.id, filedAt: schema.emails.filedAt }).from(schema.emails).orderBy(schema.emails.id);
+    expect(mail.map((email) => email.id)).toEqual(['mail-accepted', 'mail-deleted', 'mail-pending']);
+    expect(mail.map((email) => email.filedAt.getTime())).toEqual(Array(3).fill(Date.parse(received)));
+
+    // Only a completed read counts as a successful check, never a run or an empty problem alone.
+    const accounts = await db.select({
+      id: schema.gmailAccount.id, lastSuccessAt: schema.gmailAccount.lastSuccessAt, needsReauth: schema.gmailAccount.needsReauth,
+    }).from(schema.gmailAccount).orderBy(schema.gmailAccount.id);
+    expect(accounts).toEqual([
+      { id: 'download-failed', lastSuccessAt: listedAt, needsReauth: false },
+      { id: 'never-read', lastSuccessAt: null, needsReauth: false },
+      { id: 'reconnected', lastSuccessAt: listedAt, needsReauth: false },
+      { id: 'signed-out', lastSuccessAt: null, needsReauth: true },
+    ]);
+
+    // A job deleted before the change comes back without its old mail marked new.
+    expect(await restoreJobs(db, ['gone'])).toEqual({ restored: ['gone'] });
+    const restored = (await listJobCards(db)).map(jobCard).find((job) => job.id === 'gone')!;
+    expect(restored).toMatchObject({ hasReplies: true, newReplies: 0 });
+  });
+
   it('refuses a job with a deletion date but no Trash clock, or the other way round', async () => {
     const id = await add('Acme');
     await expect(db.update(schema.jobs).set({ deletedAt: new Date() }).where(eq(schema.jobs.id, id))).rejects.toThrow();
@@ -3942,6 +4300,7 @@ describe('export completeness', () => {
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
     interview_invitations: 'calendars read from mail, web-only like the schedule; the interview the owner adds is exported with the job, the offer itself is not',
     interview_invitation_decisions: 'the owner’s per-job choices about invitations (linked interview, applied start, dismissal), web-only; the linked interview is exported with the job',
+    job_views: 'when the owner last opened each job on the web, display-only for reply markers; never synced or exported',
   };
   const COLUMNS_NOT_EXPORTED: Record<string, string> = {
     'jobs.deleted_at': 'deleted jobs stay out of the file; the column only marks them',

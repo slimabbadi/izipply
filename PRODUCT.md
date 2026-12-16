@@ -110,11 +110,21 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension. Calendar entries of your own (a career fair, a networking call) are
+  not synced to the extension. A waiting row on Today opens the same schedule form prefilled for
+  that job and today; nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
   web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
   a job's status.
+- Gmail health and reply markers: Today and Settings show what the worker recorded about the Gmail
+  connection — never connected, connected, stale, needs re-authentication or a last error — with the
+  last successful history read. A refused or revoked connection offers Reconnect and says the worker
+  catches up on job mail that arrived while it couldn't check, still only as suggestions. Replies found
+  after the owner last opened a job show **New reply** on Today and the board; opening the job clears
+  the marker without changing status or marking mail as read, and a saved search that hides a reply
+  keeps it marked until shown. Replies whose classification is uncertain filter on their own and say
+  why. Each list keeps its search and filters in the browser session, per list instance. None of
+  these read or send anything new, sync to the extension, or enter an export.
 - Calendar subscription: Settings → Connection → Calendar subscription creates a private `.ics` feed at
   `/api/calendar/<token>.ics` that brings the owner's interviews, follow-ups, application deadlines and own calendar
   entries into Google, Apple or Outlook calendar. The path works without a session because the 256-bit token is the
@@ -265,6 +275,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Effort entries of your own** — Stay web-only.
 - **Email** — Stays web-only.
 - **Failed sync copy** — A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw error text. The raw error is logged in the extension without the device token or pairing code.
+- **Gmail health and reply markers** — Stay web-only: recorded connection state and reply markers are display-only and never sync or export.
 - `id` — Sync carries it per job.
 - `location` — Sync carries it per job.
 - **No response** — A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync field, and the extension keeps reading its unchanged status.

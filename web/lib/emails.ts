@@ -9,7 +9,7 @@ import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/
 import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
-import { addJob, isSent, setStatus, writeJobs } from './jobs';
+import { addJob, isSent, seeMail, setStatus, writeJobs } from './jobs';
 import { clearNoResponse } from './no-response-db';
 import { findMeaning, isNoise } from './keywords';
 import { errorLabel } from './mcp/errors';
@@ -316,7 +316,7 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
     const { found } = jobsMentioned(jobsNow, mail);
     // Noise found before this filter existed stays where it is.
     if (!found.length || isNoise(mail, sorting.wordRules)) continue;
-    if (await linkFound(db, email.id, pickJob(found, mail)?.id ?? null)) filed++;
+    if (await linkFound(db, email.id, pickJob(found, mail)?.id ?? null, now)) filed++;
   }
   return filed;
 }
@@ -336,12 +336,13 @@ export async function rematchAfterRestore(db: Db, restored: string[]): Promise<v
  * Turns a found application into a reply to check, and says whether it did. Under writeJobs, because adding the
  * same application (addFoundJob) locks the email and then the job, the reverse of the order here.
  */
-function linkFound(db: Db, emailId: string, jobId: string | null): Promise<boolean> {
+function linkFound(db: Db, emailId: string, jobId: string | null, now: Date): Promise<boolean> {
   return writeJobs(db, async (tx) => {
     if (jobId && !(await lockBoardJob(tx, jobId))) return false;
     const linked = await tx
       .update(emails)
-      .set({ state: 'pending', jobId })
+      // Linking it to a job is when the owner can first see it there, so that is when it was filed.
+      .set({ state: 'pending', jobId, ...(jobId && { filedAt: now }) })
       .where(and(eq(emails.id, emailId), eq(emails.state, 'found')))
       .returning({ id: emails.id });
     if (linked.length && jobId) await clearNoResponse(tx, jobId);
@@ -657,6 +658,8 @@ export function addFoundJob(db: Db, ids: string[], company: string, role: string
       .update(emails)
       .set({ state: 'accepted', jobId: id })
       .where(inArray(emails.id, rows.map((r) => r.id)));
+    // The owner just read these emails to add the job, so they are not new to them.
+    await seeMail(tx, id, rows.map((r) => r.id));
     await clearNoResponse(tx, id);
     return { id, created: !existed };
   });
@@ -679,20 +682,35 @@ export function pendingEmailCount(db: Db): Promise<number> {
   return db.$count(emails, eq(emails.state, 'pending'));
 }
 
+/**
+ * The write every acceptance shares, inside the caller's writeJobs transaction. Says whether it
+ * filed the reply: one already decided, or for a job deleted since, is left alone. The caller
+ * records what the owner saw with seeMail, once for all the replies it filed under a job.
+ */
+export async function fileReply(tx: Db, emailId: string, jobId: string, status: Status | null): Promise<{
+  filed: boolean;
+  change: { eventId: string; updatedAt: Date } | null;
+}> {
+  // A page drawn before the job was deleted or erased can still offer it. The email stays waiting.
+  if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.deletedAt)))) return { filed: false, change: null };
+  const [email] = await tx
+    .update(emails)
+    .set({ state: 'accepted', jobId })
+    .where(and(eq(emails.id, emailId), eq(emails.state, 'pending')))
+    .returning({ receivedAt: emails.receivedAt });
+  if (!email) return { filed: false, change: null };
+  const change = status ? await setStatus(tx, jobId, status, email.receivedAt) : null;
+  // Accepting a reply under a job is real, even when it keeps the status as it is.
+  await clearNoResponse(tx, jobId);
+  return { filed: true, change };
+}
+
 /** Files an email under a job and applies the status the user confirmed. Null keeps the status. */
 export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<{ eventId: string; updatedAt: Date } | null> {
   return writeJobs(db, async (tx) => {
-    // A page drawn before the job was deleted or erased can still offer it. The email stays waiting.
-    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.deletedAt)))) return null;
-    const [email] = await tx
-      .update(emails)
-      .set({ state: 'accepted', jobId })
-      .where(and(eq(emails.id, emailId), eq(emails.state, 'pending')))
-      .returning();
-    if (!email) return null;
-    const change = status ? await setStatus(tx, jobId, status, email.receivedAt) : null;
-    // Accepting a reply under a job is real, even when it keeps the status as it is.
-    await clearNoResponse(tx, jobId);
+    const { filed, change } = await fileReply(tx, emailId, jobId, status);
+    // The owner just decided this reply, so it must not stay marked as new on that job.
+    if (filed) await seeMail(tx, jobId, [emailId]);
     return change;
   });
 }

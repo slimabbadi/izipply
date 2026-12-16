@@ -2,7 +2,7 @@ import { and, desc, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle
 import type { Db } from './db';
 import {
   emails, gmailMessages, interviewInvitationDecisions, interviewInvitations, jobActivities, jobAliases, jobPrepNotes,
-  jobReferences, jobs, mcpProposals, statusEvents, supersededStatusEvents,
+  jobReferences, jobViews, jobs, mcpProposals, statusEvents, supersededStatusEvents,
 } from './db/schema';
 import { daysBefore } from './dates';
 import { writeJobs } from './jobs';
@@ -43,7 +43,7 @@ export const TOMBSTONE_COLUMNS = ['id', 'updatedAt', 'deletedAt', 'trashedAt', '
 /** Tables whose rows go with their job. Filed emails go too, separately: the Gmail cache keeps their ids. */
 export const ERASED_CHILDREN = [
   statusEvents, supersededStatusEvents, jobActivities, jobReferences, jobPrepNotes, mcpProposals,
-  interviewInvitationDecisions,
+  interviewInvitationDecisions, jobViews,
 ] as const;
 
 /** Aliases are ids only. They keep a stale device or an old backup landing on the tombstone. */

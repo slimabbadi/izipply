@@ -55,6 +55,24 @@ or when an interview is scheduled; editing only its notes in the extension leave
 extension the job keeps showing Applied. Analytics counts it as its own not-answered outcome, never
 as a rejection, and JSON export and import carry it.
 
+## Replies and Gmail health
+
+A **Waiting to hear** row on Today has **Follow up**: it opens the schedule form prefilled for that
+job and today, and nothing is scheduled until you choose **Schedule**. The job's status is unchanged.
+
+Today and Settings show what the worker last recorded about your Gmail connection: connected and
+watching, connected but not checking recently, needs reconnecting, or a last error, together with the
+last successful check. When Google no longer accepts the connection, **Reconnect Gmail** starts the
+same read-only sign-in again and the worker catches up on the job mail that arrived while it couldn't
+check; replies still arrive as suggestions to confirm.
+
+Replies found after you last opened a job show **New reply** on Today and the board. Opening the job
+clears the marker without changing its status or marking any mail as read; a saved history search
+that hides a reply leaves it marked until you clear the search. On **Replies to check**, use the
+**Unclear classification** filter to see only replies the model was unsure about, each with its
+reason. Searches and filters on a list are remembered for the browser session, so leaving a list and
+coming back restores them; clearing a search or using Back forgets that search.
+
 ## Calendar subscription
 
 To see interviews, follow-ups, application deadlines and your own calendar entries in another calendar

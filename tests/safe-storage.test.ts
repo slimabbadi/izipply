@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { readStorage, writeStorage } from '../src/lib/safe-storage';
+import { readStorage, removeStorage, writeStorage } from '../src/lib/safe-storage';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -11,6 +11,8 @@ test('reads and writes through the browser storage', () => {
   expect(writeStorage('local', 'k', 'v')).toBe(true);
   expect(readStorage('local', 'k')).toBe('v');
   expect(readStorage('session', 'k')).toBeNull();
+  removeStorage('local', 'k');
+  expect(readStorage('local', 'k')).toBeNull();
 });
 
 test('blocked storage reads as empty and refuses writes instead of throwing', () => {
@@ -19,6 +21,7 @@ test('blocked storage reads as empty and refuses writes instead of throwing', ()
   });
   expect(readStorage('local', 'k')).toBeNull();
   expect(writeStorage('local', 'k', 'v')).toBe(false);
+  expect(() => removeStorage('local', 'k')).not.toThrow();
   vi.restoreAllMocks();
 });
 

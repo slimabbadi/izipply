@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@shared-ui/icons';
 import { FoldAll } from '@/components/bulk';
-import { GmailPrompt } from '@/components/gmail-prompt';
+import { GmailHealthPanel } from '@/components/gmail-health';
 import { McpProposals } from '@/components/mcp-proposals';
 import { FoundApplications } from '@/components/found-applications';
 import { TodayJobs } from '@/components/today-jobs';
@@ -14,13 +14,13 @@ import { dueActivities } from '@/lib/activities';
 import { ago, agoInline, dayLabel, dayOf, daysSince, isThisWeek, longDate, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
-import { connectedMailbox } from '@/lib/gmail-account';
+import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
 import { invitationViewsForMessages } from '@/lib/invitations';
 import { jobCard, listJobCards } from '@/lib/jobs';
 import { jobBasics } from '@/lib/job-basics';
 import { pendingProposals } from '@/lib/mcp/proposals';
 import { settingsTabHref } from '@/lib/settings-tabs';
-import { isClosed, QUIET_DAYS } from '@/lib/stages';
+import { isClosed, QUIET_DAYS, todayGroup } from '@/lib/stages';
 import { isNoResponse } from '@/lib/no-response';
 import { ExtensionLink } from '@/components/extension-link';
 import { TodaySchedule } from '@/components/today-schedule';
@@ -30,14 +30,17 @@ export const metadata: Metadata = { title: 'Today' };
 export default async function Today() {
   await requireOwner();
   const now = new Date();
-  const [jobs, emails, found, mailbox, due, proposals] = await Promise.all([
+  const [jobs, emails, found, account, due, proposals] = await Promise.all([
     listJobCards(db),
     pendingEmails(db),
     foundApplications(db),
-    connectedMailbox(db),
+    gmailHealthRow(db),
     dueActivities(db),
     pendingProposals(db),
   ]);
+  const mailbox = account?.email ?? '';
+  // What the worker last recorded, so the line below never claims more than happened.
+  const health = gmailHealth(account, now);
   const invites = await invitationViewsForMessages(db, emails.map((email) => email.id), now);
   const todayDay = dayOf(now);
   const sent = jobs.flatMap((j) => (j.appliedAt ? [j.appliedAt] : []));
@@ -49,6 +52,8 @@ export default async function Today() {
   const toSend = jobs.filter((j) => j.status === 'saved' || j.status === 'filled');
   const quiet = waiting.filter((j) => j.appliedAt && daysSince(j.appliedAt) >= QUIET_DAYS).length;
   const cards = jobs.map(jobCard);
+  // Jobs no stage list holds, such as a rejected one, that have a reply the owner has not seen.
+  const replied = cards.filter((j) => todayGroup(j) === 'replied').length;
   const choices = cards.map((j) => ({
     id: j.id, label: [j.company, j.title].filter(Boolean).join(', '), status: j.status,
     company: j.company, title: j.title, location: j.location, notes: j.notes,
@@ -85,6 +90,7 @@ export default async function Today() {
     proposals.length && 'suggestions',
     found.length && 'found',
     due.length && 'schedule',
+    replied && 'replied',
     waiting.length && 'waiting',
     interviewing.length && 'talking',
     toSend.length && 'unsent',
@@ -99,9 +105,11 @@ export default async function Today() {
         ? `${quiet} ${quiet === 1 ? 'application has' : 'applications have'} gone quiet`
         : found.length
           ? `${found.length} ${found.length === 1 ? 'application' : 'applications'} found in your email to review`
-          : jobs.length
-            ? 'You’re all caught up'
-            : 'Start your job list';
+          : replied
+            ? `${replied} ${replied === 1 ? 'job has' : 'jobs have'} a new reply`
+            : jobs.length
+              ? 'You’re all caught up'
+              : 'Start your job list';
 
   const stats = [
     { label: 'In conversation', value: interviewing.length, href: '#talking' },
@@ -152,7 +160,7 @@ export default async function Today() {
           </section>
         )}
 
-        {allClosed && !emails.length && !found.length && !proposals.length && (
+        {allClosed && !emails.length && !found.length && !proposals.length && !replied && (
           <section className="empty">
             <p>Every job on your list is closed. Add the next one, or look back at the board.</p>
             <div className="row">
@@ -232,11 +240,12 @@ export default async function Today() {
           }))}
         />
 
-        {(waiting.length > 0 || interviewing.length > 0 || toSend.length > 0) && (
+        {(waiting.length > 0 || interviewing.length > 0 || toSend.length > 0 || replied > 0) && (
           <TodayJobs jobs={cards} timeZone={timeZone} />
         )}
 
-        {jobs.length > 0 && !mailbox && <GmailPrompt>Connect Gmail so replies to your applications show up here.</GmailPrompt>}
+        {/* With no jobs left too: a refused connection still needs its way back. */}
+        <GmailHealthPanel health={health} />
       </div>
     </>
   );

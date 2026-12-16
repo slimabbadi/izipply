@@ -3,9 +3,9 @@ import type { Status } from '@shared/types';
 import { norm } from '@shared/text';
 import type { Db } from './db';
 import { emails, jobs, statusEvents } from './db/schema';
-import { acceptEmail, addFoundJob } from './emails';
+import { addFoundJob, fileReply } from './emails';
 import {
-  changeStatusEvent, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, supersede, undoNoResponses, writeJobs,
+  changeStatusEvent, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, seeMail, supersede, undoNoResponses, writeJobs,
 } from './jobs';
 import type { NoResponseMark } from './jobs';
 import { CHANNEL, notify } from './live';
@@ -162,17 +162,19 @@ export function acceptReplies(db: Db, decisions: ReplyDecision[]): Promise<{ acc
   return writeJobs(db, async (tx) => {
     const byEmail = new Map(decisions.map((d) => [d.emailId, d]));
     const waiting = await tx
-      .select()
+      .select({ id: emails.id, jobId: emails.jobId })
       .from(emails)
       .where(and(inArray(emails.id, [...byEmail.keys()]), eq(emails.state, 'pending')))
       .orderBy(asc(emails.receivedAt));
     const accepted: AcceptedReply[] = [];
     for (const email of waiting) {
       const { jobId, status } = byEmail.get(email.id)!;
-      const [job] = await tx.select().from(jobs).where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
+      const [job] = await tx.select({ status: jobs.status, appliedAt: jobs.appliedAt }).from(jobs)
+        .where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
       if (!job) continue;
       const changes = !!status && status !== job.status;
-      const change = await acceptEmail(tx, email.id, jobId, status);
+      const { filed, change } = await fileReply(tx, email.id, jobId, status);
+      if (!filed) continue;
       accepted.push({
         emailId: email.id,
         jobId,
@@ -184,6 +186,10 @@ export function acceptReplies(db: Db, decisions: ReplyDecision[]): Promise<{ acc
           }
           : null,
       });
+    }
+    // Once per job with all of its replies, so none of them counts against another.
+    for (const [jobId, filed] of Map.groupBy(accepted, (reply) => reply.jobId)) {
+      await seeMail(tx, jobId, filed.map((reply) => reply.emailId));
     }
     if (accepted.length) await notify(tx, CHANNEL.changed);
     return { accepted, skipped: decisions.length - accepted.length };
