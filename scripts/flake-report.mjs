@@ -77,15 +77,18 @@ function reportPass(name) {
   return match ? Number(match[1]) : null;
 }
 
-/** `order-dependent` when a test always fails in the same pass at the same position, otherwise `flaky`. */
-export function classifyFailure(occurrences) {
-  const passes = new Set(occurrences.map((occurrence) => occurrence.pass));
-  const positions = new Set(occurrences.map((occurrence) => occurrence.position));
-  return passes.size === 1 && positions.size === 1 ? 'order-dependent' : 'flaky';
+/**
+ * `fails every pass` when a test failed in each of the run's `passCount` passes (broken, or order-dependent at a
+ * fixed position), otherwise `flaky`. One run cannot tell order dependence from chance: compare pass and position
+ * across nightly issues for that.
+ */
+export function classifyFailure(occurrences, passCount) {
+  const passes = new Set(occurrences.map((occurrence) => occurrence.pass).filter((pass) => pass !== null));
+  return passCount > 1 && passes.size >= passCount ? 'fails every pass' : 'flaky';
 }
 
-function formatFailure(name, occurrences) {
-  const label = classifyFailure(occurrences);
+function formatFailure(name, occurrences, passCount) {
+  const label = classifyFailure(occurrences, passCount);
   const seen = new Set();
   const details = [];
   for (const occurrence of [...occurrences].sort((a, b) => (a.pass ?? 0) - (b.pass ?? 0) || a.position - b.position)) {
@@ -103,6 +106,7 @@ export function collectFailures(dir, root = process.cwd()) {
   const failures = new Map();
   const order = [];
   const files = existsSync(dir) ? globSync('**/*.json', { cwd: dir }).sort() : [];
+  const passCount = new Set(files.map(reportPass).filter((pass) => pass !== null)).size;
   for (const name of files) {
     let report;
     try {
@@ -123,7 +127,7 @@ export function collectFailures(dir, root = process.cwd()) {
       failures.get(entry.name).push({ pass, position: entry.position });
     }
   }
-  return order.map((item) => item.unreadable ?? formatFailure(item.name, failures.get(item.name)));
+  return order.map((item) => item.unreadable ?? formatFailure(item.name, failures.get(item.name), passCount));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

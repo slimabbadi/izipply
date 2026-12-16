@@ -74,8 +74,8 @@ describe('flake-report failure extraction', () => {
       writeFileSync(join(dir, 'broken.json'), '{');
       expect(collectFailures(dir, root)).toEqual([
         'broken.json (unreadable test report)',
-        'b.spec.ts › times out — order-dependent (pass 1, position 1)',
-        'tests/a.test.ts › flaky — flaky (pass 1, position 1; pass 2, position 1)',
+        'b.spec.ts › times out — flaky (pass 1, position 1)',
+        'tests/a.test.ts › flaky — fails every pass (pass 1, position 1; pass 2, position 1)',
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -95,6 +95,9 @@ describe('flake-report failure extraction', () => {
           suites: [{ title: 'flaky.spec.ts', file: 'flaky.spec.ts', specs, suites: [] }],
         }));
       }
+      writeFileSync(join(dir, 'e2e-3.json'), JSON.stringify({
+        suites: [{ title: 'flaky.spec.ts', file: 'flaky.spec.ts', specs: [{ title: 'sometimes fails', ok: true, file: 'flaky.spec.ts' }], suites: [] }],
+      }));
       expect(collectFailures(dir, root)).toEqual([
         'flaky.spec.ts › sometimes fails — flaky (pass 1, position 3; pass 2, position 5)',
       ]);
@@ -103,24 +106,25 @@ describe('flake-report failure extraction', () => {
     }
   });
 
-  it('labels the same test failing at the same position in the same pass as order-dependent', () => {
+  it('labels a test that fails in every pass, and a single failure as flaky rather than order-dependent', () => {
     const dir = mkdtempSync(join(tmpdir(), 'flake-report-'));
     try {
-      for (const file of ['order-1.json', 'copy-1.json']) {
-        writeFileSync(join(dir, file), JSON.stringify({
+      for (const pass of [1, 2, 3]) {
+        writeFileSync(join(dir, `e2e-${pass}.json`), JSON.stringify({
           suites: [{
             title: 'order.spec.ts',
             file: 'order.spec.ts',
             specs: [
-              { title: 'sets up state', ok: true, file: 'order.spec.ts' },
               { title: 'depends on prior test', ok: false, file: 'order.spec.ts' },
+              { title: 'once', ok: pass !== 1, file: 'order.spec.ts' },
             ],
             suites: [],
           }],
         }));
       }
       expect(collectFailures(dir, root)).toEqual([
-        'order.spec.ts › depends on prior test — order-dependent (pass 1, position 2)',
+        'order.spec.ts › depends on prior test — fails every pass (pass 1, position 1; pass 2, position 1; pass 3, position 1)',
+        'order.spec.ts › once — flaky (pass 1, position 2)',
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
