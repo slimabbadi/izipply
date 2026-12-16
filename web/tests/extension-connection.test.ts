@@ -8,7 +8,7 @@ import { CONNECT_PATH, CONNECTION_CONNECT, CONNECTION_EXTENSION, CONNECTION_NEVE
 import type { Status } from '@shared/types';
 
 // The web half of the connection status: the sidebar and Settings row in each state, the passing mentions of the
-// extension, and when the job page offers Fill this application. The query behind the row is pinned in data.test.ts.
+// extension, and when the job page offers Fill this application. The query behind the row is pinned in tests/data/connections.test.ts.
 const now = new Date('2026-12-14T12:00:00Z');
 const ago = (ms: number) => new Date(now.getTime() - ms);
 const MINUTE = 60_000;
