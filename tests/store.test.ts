@@ -1062,3 +1062,39 @@ it('refuses an undo whose expected change is no longer the latest', async () => 
   expect(await editLocalApplication({ kind: 'undo', id: saved.id, expected: 'interviewing' })).toBeUndefined();
   expect(storedApplications()[0]).toMatchObject({ status: 'offer' });
 });
+
+it('records and retimes the applied history entry on the applied date', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(5000);
+  const appliedAt = Date.parse('2026-10-21T10:00:00Z');
+  const added = await addApplication({
+    id: 'historical', ...localJob, status: 'applied', appliedAt, notes: '',
+    createdAt: 5000, updatedAt: 5000, history: [{ status: 'applied', at: 5000 }],
+  });
+  expect(added).toMatchObject({ appliedAt, history: [{ status: 'applied', at: appliedAt }] });
+
+  now.mockReturnValue(6000);
+  const correctedAt = Date.parse('2026-09-05T10:00:00Z');
+  const corrected = await editLocalApplication({ kind: 'update', id: 'historical', patch: { appliedAt: correctedAt } });
+  expect(corrected).toMatchObject({ appliedAt: correctedAt, history: [{ status: 'applied', at: correctedAt }] });
+
+  // A date-only save from the form on the same day keeps the stored instant.
+  now.mockReturnValue(7000);
+  const sameDay = await editLocalApplication({
+    kind: 'update', id: 'historical', patch: { appliedAt: Date.parse('2026-09-05T12:00:00Z') },
+  });
+  expect(sameDay?.appliedAt).toBe(correctedAt);
+  expect(sameDay?.history).toEqual([{ status: 'applied', at: correctedAt }]);
+});
+
+it('brings an older backup’s applied history entry onto its applied date', async () => {
+  const appliedAt = Date.parse('2026-10-21T10:00:00Z');
+  const recorded = Date.parse('2026-12-11T21:35:00Z');
+  const backup = backupFile([{
+    id: 'old-recording', ...localJob, status: 'applied', appliedAt, notes: '',
+    createdAt: recorded, updatedAt: recorded, history: [{ status: 'applied', at: recorded }],
+  }]);
+  await restoreJson(backup);
+  expect(storedApplications()[0]).toMatchObject({
+    appliedAt, history: [{ status: 'applied', at: appliedAt }],
+  });
+});

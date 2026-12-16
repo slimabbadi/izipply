@@ -73,8 +73,10 @@ Replies found after you last opened a job show **New reply** on Today and the bo
 clears the marker without changing its status or marking any mail as read; a saved history search
 that hides a reply leaves it marked until you clear the search. On **Replies to check**, use the
 **Unclear classification** filter to see only replies the model was unsure about, each with its
-reason. Searches and filters on a list are remembered for the browser session, so leaving a list and
-coming back restores them; clearing a search or using Back forgets that search.
+reason. A job’s applied date is its application date and its applied history entry follows it when the
+job is recorded, imported or corrected; a new rejection email for a job already rejected adds its own
+rejected event at the email’s time. Searches and filters on a list are remembered for the browser session,
+so leaving a list and coming back restores them; clearing a search or using Back forgets that search.
 
 ## Calendar subscription
 
