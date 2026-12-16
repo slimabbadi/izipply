@@ -13,7 +13,7 @@ vi.mock('next/cache', () => ({ revalidatePath }));
 vi.mock('@/lib/auth', () => ({ requireOwner, getAuth: vi.fn(), viewer: vi.fn() }));
 vi.mock('@/lib/db', () => ({ get db() { return db; } }));
 
-const { saveSortingSettingsAction, saveHomeLayoutAction, resetHomeLayoutAction, setHomeRangeAction } = await import('@/lib/actions');
+const { saveSortingSettingsAction, saveHomeLayoutAction, resetHomeLayoutAction, setHomeRangeAction, setHomeRangeFormAction } = await import('@/lib/actions');
 
 const input = (over: Record<string, unknown> = {}) => ({
   judge: 'words',
@@ -73,6 +73,9 @@ describe('saving the Home layout', () => {
     await expect(saveHomeLayoutAction(layout)).rejects.toThrow('NEXT_REDIRECT');
     await expect(resetHomeLayoutAction()).rejects.toThrow('NEXT_REDIRECT');
     await expect(setHomeRangeAction(1)).rejects.toThrow('NEXT_REDIRECT');
+    const form = new FormData();
+    form.set('range', '7');
+    await expect(setHomeRangeFormAction(form)).rejects.toThrow('NEXT_REDIRECT');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -100,6 +103,10 @@ describe('saving the Home layout', () => {
     expect(await setHomeRangeAction(1)).toMatchObject({ ok: true, layout: { range: 1 } });
     expect((await homeLayout(db)).widgets[0]).toEqual({ id: 'events', on: false });
     expect(await setHomeRangeAction(2)).toMatchObject({ ok: false });
+    const form = new FormData();
+    form.set('range', '7');
+    await setHomeRangeFormAction(form);
+    expect((await homeLayout(db)).range).toBe(7);
 
     const reset = await resetHomeLayoutAction();
     expect(reset).toMatchObject({ ok: true, layout: { range: 3 } });

@@ -537,6 +537,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
 | `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `PageHydration` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks one page's own client tree hydrated so the shell's HydrationMark waits for the streamed page too. Renders nothing visible. |
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ReviewEmail` | [web/components/review-email.tsx](web/components/review-email.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |

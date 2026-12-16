@@ -9,6 +9,7 @@ import { DesktopNotifications } from '@/components/desktop-notifications';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { GMAIL_HEALTH_DOT, gmailHeadline } from '@/components/gmail-health';
+import { PageHydration } from '@/components/hydration-mark';
 import { ImportBackup } from '@/components/import-backup';
 import { InstallPhone } from '@/components/install-phone';
 import { SettingsTabs } from '@/components/settings-tabs';
@@ -307,6 +308,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           ]}
         />
       </div>
+      <PageHydration />
     </>
   );
 }

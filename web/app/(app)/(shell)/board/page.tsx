@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Board } from '@/components/board';
+import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
 import { ago, daysSince, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -32,5 +33,10 @@ export default async function BoardPage() {
       appliedWhen: j.appliedAt ? ago(j.appliedAt) : '', activityWhen: ago(j.updatedAt),
     };
   });
-  return <Board jobs={jobs} rejections={rejections} timeZone={timeZone} />;
+  return (
+    <>
+      <Board jobs={jobs} rejections={rejections} timeZone={timeZone} />
+      <PageHydration />
+    </>
+  );
 }

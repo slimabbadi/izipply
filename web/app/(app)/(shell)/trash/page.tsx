@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@shared-ui/icons';
 import { Trash } from '@/components/trash';
+import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
 import { shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -38,6 +39,7 @@ export default async function TrashPage() {
           }))}
         />
       </div>
+      <PageHydration />
     </>
   );
 }

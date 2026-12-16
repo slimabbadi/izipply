@@ -649,6 +649,13 @@ export async function setHomeRangeAction(range: unknown): Promise<HomeLayoutSave
   return result;
 }
 
+/** The same range choice from the form on Home. */
+export async function setHomeRangeFormAction(form: FormData): Promise<void> {
+  const raw = form.get('range');
+  const range = typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+  await setHomeRangeAction(range);
+}
+
 export async function disconnectGmailAction(): Promise<void> {
   await requireOwner();
   const account = await getAccount(db);

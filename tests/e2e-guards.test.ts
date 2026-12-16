@@ -36,5 +36,7 @@ describe('the e2e hydration guard', () => {
   it('the fixture also waits before layout reads, which can measure a page still hidden under loading.tsx', () => {
     const actions = /const LOCATOR_ACTIONS = new Set\(\[([\s\S]*?)\]\)/.exec(read('e2e/test.ts'))?.[1] ?? '';
     for (const read of ['evaluate', 'evaluateAll', 'boundingBox']) expect(actions, read).toContain(`'${read}'`);
+    const pageActions = /const PAGE_ACTIONS = new Set\(\[([\s\S]*?)\]\)/.exec(read('e2e/test.ts'))?.[1] ?? '';
+    for (const read of ['evaluate', 'evaluateAll', 'evaluateHandle', 'boundingBox']) expect(pageActions, read).toContain(`'${read}'`);
   });
 });

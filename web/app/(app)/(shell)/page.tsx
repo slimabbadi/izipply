@@ -5,6 +5,7 @@ import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { Icon } from '@shared-ui/icons';
 import { FoldAll } from '@/components/bulk';
 import { GmailHealthPanel } from '@/components/gmail-health';
+import { PageHydration } from '@/components/hydration-mark';
 import { HomeCustomize } from '@/components/home-customize';
 import { HomeEvents } from '@/components/home-events';
 import { McpProposals } from '@/components/mcp-proposals';
@@ -330,8 +331,9 @@ export default async function Home() {
                     <Link href={href} className="line">
                       <span className="who">
                         <strong>{item.title}</strong>
-                        <span>{[when, item.jobName].filter(Boolean).join(' · ')}</span>
+                        {item.jobName && <span>{item.jobName}</span>}
                       </span>
+                      <time className="when" dateTime={item.day}>{when}</time>
                     </Link>
                   </li>
                 );
@@ -496,6 +498,7 @@ export default async function Home() {
           })}
         </div>
       </div>
+      <PageHydration />
     </>
   );
 }
