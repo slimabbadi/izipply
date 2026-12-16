@@ -97,8 +97,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                           <p>
                             {gmailState.state === 'ok'
                               ? live
-                                ? 'Replies appear on Today as they arrive.'
-                                : 'Replies appear on Today after each check. The live watch is off.'
+                                ? 'Replies appear on Home as they arrive.'
+                                : 'Replies appear on Home after each check. The live watch is off.'
                               : gmailState.state === 'reauth'
                                 ? 'Google no longer accepts this connection, so new mail isn’t being read. Reconnect below.'
                                 : gmailState.state === 'error'
@@ -119,14 +119,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                           {gmailState.state === 'reauth' && (
                             <p className="hint">
                               Reconnecting gives read-only access again. The worker then catches up on the job mail that
-                              arrived while it couldn’t check — replies still reach Today as suggestions, and nothing is
+                              arrived while it couldn’t check — replies still reach Home as suggestions, and nothing is
                               added to your board or changed without your confirmation.
                             </p>
                           )}
                         </>
                       ) : (
                         <p>
-                          Connect Gmail so replies to your applications show up on Today. izipply can only read mail, and keeps job
+                          Connect Gmail so replies to your applications show up on Home. izipply can only read mail, and keeps job
                           emails for 12 months. Those filed under a job stay with it.
                         </p>
                       )}

@@ -24,7 +24,7 @@ export default async function TrashPage() {
       </div>
       <div className="content narrow">
         <p className="hint">
-          Deleted jobs stay here for {TRASH_DAYS} days, off the board, Today and Analytics. After that the job and its
+          Deleted jobs stay here for {TRASH_DAYS} days, off the board, Home and Analytics. After that the job and its
           emails are erased for good.
         </p>
         <Trash

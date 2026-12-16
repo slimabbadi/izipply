@@ -25,6 +25,8 @@ import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchAfterRes
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
 import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
+import { homeLayout, resetHomeLayout, saveHomeLayout, type HomeLayoutSaveResult } from './home';
+import { isHomeRange } from './home-layout';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
 import { saveJobReference } from './references';
@@ -617,6 +619,32 @@ export async function dismissProposalsAction(ids: string[]) {
 export async function saveSortingSettingsAction(input: unknown): Promise<SortingSaveResult> {
   await requireOwner();
   const result = await storeSortingSettings(db, input);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Saves which Home widgets show, their order and the recent-events range. */
+export async function saveHomeLayoutAction(input: unknown): Promise<HomeLayoutSaveResult> {
+  await requireOwner();
+  const result = await saveHomeLayout(db, input);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Puts every Home widget back, in the default order and on, with the 3-day event range. */
+export async function resetHomeLayoutAction(): Promise<HomeLayoutSaveResult> {
+  await requireOwner();
+  const result = await resetHomeLayout(db);
+  refresh();
+  return result;
+}
+
+/** Saves the recent-events range without changing the widget choices or order. */
+export async function setHomeRangeAction(range: unknown): Promise<HomeLayoutSaveResult> {
+  await requireOwner();
+  if (!isHomeRange(range)) return { ok: false, message: 'Choose 1, 3 or 7 days.' };
+  const current = await homeLayout(db);
+  const result = await saveHomeLayout(db, { ...current, range });
   if (result.ok) refresh();
   return result;
 }

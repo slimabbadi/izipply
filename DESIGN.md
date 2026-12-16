@@ -503,9 +503,11 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
-| `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Today's Gmail connection state, last successful check, last error and reconnect path. |
+| `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail connection state, last successful check, last error and reconnect path. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
 | `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
+| `HomeCustomize` | [web/components/home-customize.tsx](web/components/home-customize.tsx) | The Customize Home dialog: widget switches with Move up, Move down and Reset to default. |
+| `HomeEvents` | [web/components/home-events.tsx](web/components/home-events.tsx) | Home's recent events list, grouped by day, with the 1/3/7-day range control. |
 | `HydrationMark` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks the document hydrated for browser tests so actions wait for React. Renders nothing. |
 | `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`). Add a path there; never inline an `<svg>`. |
 | `ImportBackup` | [web/components/import-backup.tsx](web/components/import-backup.tsx) | The Settings sections. Build a new one from `.setting`. |

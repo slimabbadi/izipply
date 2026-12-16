@@ -232,6 +232,13 @@
       "when": 1797435537781,
       "tag": "0032_tracking_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797442738950,
+      "tag": "0033_blue_christian_walker",
+      "breakpoints": true
     }
   ]
 }
