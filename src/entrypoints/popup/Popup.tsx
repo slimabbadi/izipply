@@ -284,6 +284,8 @@ export function Popup() {
   const hasForm = context?.hasForm ?? false;
   const fields = context?.fields;
   const canFill = hasForm && (fields === undefined || fields > 0);
+  // Applying happens on a posting or on its application form, so either can be marked or saved.
+  const canTrack = isJobPosting || hasForm;
   const noJobPage = !unreachable && !loading && !!page && !isJobPosting && !isJobSearchList && !hasForm;
   const sees = [
     isJobPosting && 'Job posting',
@@ -299,9 +301,9 @@ export function Popup() {
     : !page ? 'popup-no-page-note'
     : undefined;
   const fillReasonId = !canAct ? loadNoteId : !canFill ? 'popup-fill-reason' : undefined;
-  const markReasonId = !canAct ? loadNoteId : !isJobPosting ? 'popup-job-reason' : undefined;
+  const markReasonId = !canAct ? loadNoteId : !canTrack ? 'popup-job-reason' : undefined;
   const saveReasonId = !canAct ? loadNoteId
-    : [!isJobPosting && 'popup-job-reason', tracked && 'popup-save-reason'].filter(Boolean).join(' ') || undefined;
+    : [!canTrack && 'popup-job-reason', tracked && 'popup-save-reason'].filter(Boolean).join(' ') || undefined;
   const panelReasonId = !canAct ? loadNoteId : undefined;
 
   return (
@@ -485,22 +487,22 @@ export function Popup() {
               </button>
               <div className="pair">
                 <button className="btn" type="button" onClick={() => launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'))}
-                  disabled={locked || !canAct || !isJobPosting} aria-describedby={markReasonId}
-                  title={!isJobPosting ? 'Only available on a job posting' : undefined}>
+                  disabled={locked || !canAct || !canTrack} aria-describedby={markReasonId}
+                  title={!canTrack ? 'Only available on a job posting or application form' : undefined}>
                   Mark as applied
                 </button>
                 <button className="btn" type="button" onClick={() => launch('saving the job', () => act('save-job', 'Saved for later.'))}
-                  disabled={locked || !canAct || !isJobPosting || !!tracked}
+                  disabled={locked || !canAct || !canTrack || !!tracked}
                   aria-describedby={saveReasonId}
-                  title={tracked ? 'This job is already tracked' : !isJobPosting ? 'Only available on a job posting' : undefined}>
+                  title={tracked ? 'This job is already tracked' : !canTrack ? 'Only available on a job posting or application form' : undefined}>
                   Save for later
                 </button>
               </div>
               {canAct && !canFill && (
                 <p className="popup-reason" id="popup-fill-reason">No form fields on this page.</p>
               )}
-              {canAct && !isJobPosting && (
-                <p className="sr-only" id="popup-job-reason">Mark as applied and Save for later need a job posting.</p>
+              {canAct && !canTrack && (
+                <p className="sr-only" id="popup-job-reason">Mark as applied and Save for later need a job posting or application form.</p>
               )}
               {canAct && tracked && (
                 <p className="sr-only" id="popup-save-reason">This job is already tracked.</p>

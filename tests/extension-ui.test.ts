@@ -361,6 +361,26 @@ describe('popup', () => {
       .toBe('popup-unreachable-note');
   });
 
+  it('keeps Mark as applied and Save for later on an application form that is not a posting', async () => {
+    h.page = {
+      'page-info': {
+        job: {
+          ...job, company: '', title: 'Apply', location: '', url: 'https://apply.example.com/form',
+          urlKey: 'apply.example.com/form', source: 'apply.example.com', companyMeta: {}, requirements: undefined, tasks: undefined,
+        },
+        hasForm: true,
+      },
+      'form-info': { fields: 7, ready: 5 } satisfies FormInfo,
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Application form, 7 fields'));
+    expect(text()).not.toContain('Job posting');
+    expect(container.querySelector('.popup-eyes')).toBeNull();
+    expect(button('Mark as applied')?.disabled).toBe(false);
+    expect(button('Save for later')?.disabled).toBe(false);
+    expect(button('Mark as applied')?.getAttribute('aria-describedby')).toBeNull();
+  });
+
   it('disables Fill with a visible reason when the page has no fillable form fields', async () => {
     h.page = { 'page-info': { job, hasForm: false } };
     await render(createElement(Popup));
