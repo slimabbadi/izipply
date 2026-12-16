@@ -25,6 +25,7 @@ export const GUARD_FILES = [
   'scripts/pr-guards.mjs',
   'scripts/pr-guards.d.mts',
   'tests/pr-guards.test.ts',
+  'scripts/check-extension-size.mjs',
   'scripts/check-workflows.mjs',
   'scripts/check-workflows.d.mts',
   'tests/check-workflows.test.ts',

@@ -85,7 +85,7 @@ it('watches every module that imports from the protocol, so a new sender or rece
 });
 
 it('protects the guards themselves: the list names them, CODEOWNERS assigns them to the owner, and the workflow runs every command', () => {
-  for (const file of ['scripts/pr-guards.mjs', 'tests/pr-guards.test.ts', '.github/workflows/pr-guards.yml', '.github/pull_request_template.md', '.github/CODEOWNERS']) {
+  for (const file of ['scripts/pr-guards.mjs', 'tests/pr-guards.test.ts', 'scripts/check-extension-size.mjs', '.github/workflows/pr-guards.yml', '.github/pull_request_template.md', '.github/CODEOWNERS']) {
     expect(GUARD_FILES).toContain(file);
   }
   const owners = readFileSync('.github/CODEOWNERS', 'utf8').split('\n').filter((line) => !line.startsWith('#'));
@@ -263,6 +263,7 @@ const migrations: Record<string, string> = {
   'web/drizzle/0018_new_column.sql': 'ALTER TABLE "jobs" ADD COLUMN "seen_at" timestamp;',
   'web/drizzle/0019_index.sql': 'CREATE INDEX "jobs_seen" ON "jobs" ("seen_at");',
   'web/drizzle/0020_commented.sql': '-- ADD COLUMN later\nCREATE INDEX "x" ON "jobs" ("id");',
+  'web/drizzle/20261216000000_timestamped.sql': 'ALTER TABLE "jobs" ADD COLUMN "timestamped_at" timestamp;',
   'web/drizzle/meta/0017_snapshot.json': '{"CREATE TABLE": 1}',
 };
 const read = (file: string) => migrations[file] ?? '';
@@ -272,7 +273,7 @@ const sql = (statement: string) => schemaMigrations(['web/drizzle/0001_x.sql'], 
 
 it('finds only migrations that add a table or column, ignoring indexes, comments and snapshots', () => {
   expect(schemaMigrations(Object.keys(migrations), read)).toEqual([
-    'web/drizzle/0017_new_table.sql', 'web/drizzle/0018_new_column.sql',
+    'web/drizzle/0017_new_table.sql', 'web/drizzle/0018_new_column.sql', 'web/drizzle/20261216000000_timestamped.sql',
   ]);
   expect(schemaMigrations(['web/lib/x.sql', 'web/drizzle/0017_new_table.sql.bak'], () => 'CREATE TABLE a')).toEqual([]);
 });
@@ -312,7 +313,7 @@ it.each([
   expect(sql(statement)).toBe(false);
 });
 
-const added = ['web/drizzle/0018_new_column.sql'];
+const added = ['web/drizzle/0018_new_column.sql', 'web/drizzle/20261216000000_timestamped.sql'];
 
 it.each([
   ['no body', ''],
@@ -342,6 +343,7 @@ it.each([
   ['"No." on the next line after a blank one', `${question}\n\n**no**`],
   ['yes naming the file', answered(' yes, backfilled in 0018_new_column.sql, tested in web/tests/data.test.ts')],
   ['yes naming the path with a dash', answered(' Yes — backfilled in web/drizzle/0018_new_column.sql.')],
+  ['yes naming a timestamp migration', `${question} yes, backfilled in 20261216000000_timestamped.sql`],
   ['lower-case question', 'new column/table derived from existing data? no'],
 ])('passes a PR that adds a column and gives this answer: %s', (_name, body) => {
   expect(migrationProblem(added, read, body), body).toBeUndefined();
