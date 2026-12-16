@@ -22,6 +22,8 @@ export interface ListJob {
   /** When the owner closed it as no response, in milliseconds; null otherwise. */
   noResponseAt: number | null;
   hasReplies: boolean;
+  /** Replies filed since the owner last opened the job. */
+  newReplies?: number;
   /** "3 days waiting" once a wait passes the follow-up threshold, else when it was applied. */
   when: string;
   quiet: boolean;
@@ -83,6 +85,7 @@ export function JobList<T extends ListJob>({ jobs, noResponseOpen, onNoResponseF
               <Highlight text={name} query={query} />
             </Link>
             {job.hasReplies && <span className="row-flag">Replies</span>}
+            {!!job.newReplies && <span className="new-reply">New reply</span>}
           </div>
           <span className="row-role"><Highlight text={role} query={query} /></span>
           {job.location && <span className="row-place row-place-mobile"><Highlight text={job.location} query={query} /></span>}

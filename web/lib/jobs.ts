@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, not, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
@@ -8,7 +8,7 @@ import { sanitizeCompanyMeta, sanitizeItems, withCleanDetails } from '@shared/jo
 import { norm } from '@shared/text';
 import { activityFile, type ActivityFile } from './activities';
 import type { Db } from './db';
-import { emails, jobAliases, jobActivities, jobPrepNotes, jobs, jobReferences, statusEvents, supersededStatusEvents } from './db/schema';
+import { emails, jobAliases, jobActivities, jobPrepNotes, jobReferences, jobs, jobViews, LINKED_EMAIL_STATES, statusEvents, supersededStatusEvents } from './db/schema';
 import { dayMoment, dayOf } from './dates';
 import { fileTime } from './file-time';
 import { hasJobReference, jobReferenceSchema, type JobReference } from './job-reference';
@@ -115,24 +115,66 @@ export function listJobCards(db: Db) {
     subjects: sql<string[]>`array_agg(${emails.subject})`.as('subjects'),
     latest: sql`max(${emails.receivedAt})`.mapWith(emails.receivedAt).as('latest'),
     disputed: sql<boolean>`bool_or(${emails.wordsKind} is distinct from ${emails.kind} and ${emails.wordsKind} is not null)`.as('disputed'),
-  }).from(emails).where(and(sql`${emails.jobId} is not null`, inArray(emails.state, ['accepted', 'pending'])))
-    .groupBy(emails.jobId).as('job_mail');
+    // Replies found after the owner last opened the job. Filed time, not delivery: a reply can be
+    // days old when the job or the search reaches it. A job never opened counts them all.
+    unread: sql<number>`count(*) filter (where ${emails.filedAt} > coalesce(${jobViews.viewedAt}, 'epoch'::timestamptz))::int`.as('unread'),
+  }).from(emails).leftJoin(jobViews, eq(jobViews.jobId, emails.jobId))
+    .where(and(sql`${emails.jobId} is not null`, inArray(emails.state, LINKED_EMAIL_STATES)))
+    .groupBy(emails.jobId, jobViews.viewedAt).as('job_mail');
   return db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location,
     source: jobs.source, status: jobs.status, notes: jobs.notes, appliedAt: jobs.appliedAt,
     noResponseAt: jobs.noResponseAt, createdAt: jobs.createdAt,
     updatedAt: sql`greatest(${jobs.updatedAt}, ${mail.latest})`.mapWith(jobs.updatedAt),
-    subjects: mail.subjects, disputed: mail.disputed, latestEmail: mail.latest,
+    subjects: mail.subjects, disputed: mail.disputed, latestEmail: mail.latest, unread: mail.unread,
   }).from(jobs).leftJoin(mail, eq(mail.jobId, jobs.id)).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt), jobs.id);
 }
 
 export function jobCard(row: Awaited<ReturnType<typeof listJobCards>>[number]) {
-  const { appliedAt, noResponseAt, createdAt, updatedAt, subjects, disputed, latestEmail, ...job } = row;
+  const { appliedAt, noResponseAt, createdAt, updatedAt, subjects, disputed, latestEmail, unread, ...job } = row;
   return {
     ...job, appliedAt: appliedAt?.getTime() ?? null, noResponseAt: noResponseAt?.getTime() ?? null,
     createdAt: createdAt.getTime(), updatedAt: updatedAt.getTime(),
     receivedAt: latestEmail?.getTime(), text: subjects ?? [], hasReplies: !!subjects?.length, disputed: disputed ?? false,
+    newReplies: unread ?? 0,
   };
+}
+
+/**
+ * Records that the owner has seen one job's mail filed up to `through`, inside the caller's
+ * transaction. It only ever moves forward, so a late or repeated acknowledgement cannot bring back
+ * or hide anything. Display-only: no status, email state or timeline entry changes.
+ */
+export async function seeJob(db: Db, jobId: string, through: Date): Promise<void> {
+  await db.insert(jobViews).values({ jobId, viewedAt: through })
+    .onConflictDoUpdate({ target: jobViews.jobId, set: { viewedAt: sql`greatest(${jobViews.viewedAt}, excluded.viewed_at)` } });
+}
+
+/**
+ * seeJob for the replies an owner action just filed. It stops short of any other reply on the job
+ * that is still new, so acting on one never clears the marker for another.
+ */
+export async function seeMail(db: Db, jobId: string, emailIds: string[]): Promise<void> {
+  const acted = inArray(emails.id, emailIds);
+  const [mail] = await db
+    .select({
+      newest: sql`max(${emails.filedAt}) filter (where ${acted})`.mapWith(emails.filedAt),
+      otherNew: sql`min(${emails.filedAt}) filter (where ${not(acted)} and ${emails.filedAt} > coalesce(${jobViews.viewedAt}, 'epoch'::timestamptz))`.mapWith(emails.filedAt),
+    })
+    .from(emails)
+    .leftJoin(jobViews, eq(jobViews.jobId, emails.jobId))
+    .where(and(eq(emails.jobId, jobId), inArray(emails.state, LINKED_EMAIL_STATES)));
+  const { newest, otherNew } = mail!;
+  if (!newest) return;
+  await seeJob(db, jobId, otherNew && otherNew <= newest ? new Date(otherNew.getTime() - 1) : newest);
+}
+
+/** seeJob for a job that may be gone: a deleted job is left alone. */
+export async function markJobViewed(db: Db, jobId: string, through: Date): Promise<boolean> {
+  const [job] = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
+  if (!job) return false;
+  await seeJob(db, jobId, through);
+  return true;
 }
 
 export async function getJob(db: Db, id: string) {
@@ -145,8 +187,14 @@ export async function getJob(db: Db, id: string) {
   if (!job) return undefined;
   const [events, mail] = await Promise.all([
     db.select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at }).from(statusEvents).where(eq(statusEvents.jobId, id)),
-    db.select({ id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt, receivedAt: emails.receivedAt })
-      .from(emails).where(and(eq(emails.jobId, id), eq(emails.state, 'accepted'))),
+    // The same states the reply marker counts, so a marker never points at mail this page hides.
+    db.select({
+      id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt,
+      receivedAt: emails.receivedAt, state: emails.state, filedAt: emails.filedAt,
+      // Read with the mail itself, so what counts as new is exactly what this list holds.
+      unseen: sql<boolean>`${emails.filedAt} > coalesce(${jobViews.viewedAt}, 'epoch'::timestamptz)`,
+    }).from(emails).leftJoin(jobViews, eq(jobViews.jobId, emails.jobId))
+      .where(and(eq(emails.jobId, id), inArray(emails.state, LINKED_EMAIL_STATES))),
   ]);
   return {
     job: {
