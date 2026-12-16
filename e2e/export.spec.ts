@@ -161,7 +161,7 @@ test('a job export over 1 MB imports back through Settings', async ({ page }) =>
   const postingText = 'p'.repeat(20_000);
   const files = ids.map((id, i) => ({
     id, company: `Large Export ${i}`, title: 'Engineer', location: '', url: `https://jobs.example.com/${id}`,
-    urlKey: `jobs.example.com/${id}`, source: 'e2e', status: 'applied', notes, postingText,
+    urlKey: `jobs.example.com/${id}`, source: 'e2e', status: 'applied', notes, postingText, requirements: ['Own the queue'],
     appliedAt: now, createdAt: now, updatedAt: now, history: [{ status: 'applied', at: now }],
   }));
   const onServer = async (id: string) => (await pullAllChanges(server(), process.env.E2E_TOKEN!))
@@ -173,9 +173,11 @@ test('a job export over 1 MB imports back through Settings', async ({ page }) =>
     const json = await download(page, 'Download JSON');
     expect(Buffer.byteLength(json.text)).toBeGreaterThan(1024 * 1024);
 
+    // An emptied list is filled back from the file. Cleared posting text is not: that is the owner's own
+    // clear, which an import never overwrites (web/tests/data.test.ts).
     const cleared = files[0]!;
-    await push({ kind: 'upsert', job: { ...cleared, postingText: '', updatedAt: now + 10_000 } });
-    expect((await onServer(cleared.id))?.postingText).toBe('');
+    await push({ kind: 'upsert', job: { ...cleared, requirements: [], updatedAt: now + 10_000 } });
+    expect((await onServer(cleared.id))?.requirements).toEqual([]);
 
     await page.goto(`${server()}/settings`);
     await page.getByRole('link', { name: 'Export & data' }).click();
@@ -183,7 +185,7 @@ test('a job export over 1 MB imports back through Settings', async ({ page }) =>
     await expect.poll(() => chooser.evaluate((input) => Object.keys(input).some((key) => key.startsWith('__reactProps')))).toBe(true);
     await chooser.setInputFiles(json.path);
     await expect(page.locator('.file-status')).toContainText('for 1 of');
-    await expect.poll(async () => (await onServer(cleared.id))?.postingText).toBe(postingText);
+    await expect.poll(async () => (await onServer(cleared.id))?.requirements).toEqual(['Own the queue']);
   } finally {
     await forget(ids);
   }
