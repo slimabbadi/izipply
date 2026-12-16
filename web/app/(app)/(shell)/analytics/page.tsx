@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { STATUS_LABEL } from '@shared/types';
+import { sourceLabel } from '@shared/list-view';
 import { ChartTypePicker, OutcomeBreakdown, WeeklyActivity } from '@/components/AnalyticsCharts';
-import { analytics, rangeLabel, rangePresets, resolveRange, weekDays, weekLabel } from '@/lib/analytics';
+import { analytics, durationLabel, rangeLabel, rangePresets, resolveRange, weekDays, weekJobs, weekLabel } from '@/lib/analytics';
 import { oneDecimal, percent, width } from '@/lib/analytics-format';
 import { requireOwner } from '@/lib/auth';
-import { dayOf, timeZone } from '@/lib/dates';
+import { dayOf, shortDate, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
 import styles from './analytics.module.css';
 
@@ -17,13 +19,17 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 export default async function Analytics({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; to?: string | string[]; week?: string | string[] }>;
 }) {
   await requireOwner();
   const now = new Date();
   const params = await searchParams;
   const range = resolveRange(one(params.from), one(params.to), now);
   const data = await analytics(db, range);
+  const wantedWeek = one(params.week);
+  const selectedWeek = data.weeks.some((week) => week.week === wantedWeek) ? wantedWeek : undefined;
+  const countedJobs = selectedWeek ? await weekJobs(db, range, selectedWeek) : [];
+  const rangeQuery = `from=${range.from}&to=${range.to}`;
 
   const today = dayOf(now);
   const zone = timeZone.replace(/_/g, ' ');
@@ -39,6 +45,9 @@ export default async function Analytics({
     ...week,
     label: weekLabel(week.week, endYear),
     days: rangeLabel(weekDays(week.week, range)),
+    href: selectedWeek === week.week
+      ? `/analytics?${rangeQuery}`
+      : `/analytics?${rangeQuery}&week=${week.week}`,
   }));
   const chartLabel = `Applications sent each week from ${rangeLabel(range)}`;
 
@@ -226,6 +235,7 @@ export default async function Analytics({
                     <tr>
                       <th scope="col">Source</th>
                       <th scope="col">Applications</th>
+                      <th scope="col">Interviewed</th>
                       <th scope="col">Heard back</th>
                     </tr>
                   </thead>
@@ -244,6 +254,17 @@ export default async function Analytics({
                         <td>
                           <span className={styles.barCell}>
                             <span className={styles.track} aria-hidden="true">
+                              <span className={styles.rate} style={{ width: width(source.interviewing, source.sent) }} />
+                            </span>
+                            <span className={styles.number}>
+                              {percent(source.interviewing, source.sent)}
+                              <span className={styles.srOnly}>, {source.interviewing} of {source.sent} reached interviewing or later</span>
+                            </span>
+                          </span>
+                        </td>
+                        <td>
+                          <span className={styles.barCell}>
+                            <span className={styles.track} aria-hidden="true">
                               <span className={styles.rate} style={{ width: width(source.heard, source.sent) }} />
                             </span>
                             <span className={styles.number}>
@@ -256,8 +277,70 @@ export default async function Analytics({
                     ))}
                   </tbody>
                 </table>
+                <p className={styles.note}>
+                  Interviewed is the share that reached interviewing or offer; a rejection without an
+                  interview doesn’t count. Each source is the posting’s site, as recorded when the job was added.
+                </p>
               </section>
             </div>
+
+            <section className={styles.panel} aria-labelledby="stages-h">
+              <div className={styles.panelHead}>
+                <h2 id="stages-h">Average time in stage</h2>
+                <p>How long these applications sat in each stage before the next confirmed change.</p>
+              </div>
+              {data.stages.length ? (
+                <ul className={styles.stages}>
+                  {data.stages.map((stage) => (
+                    <li key={stage.status} className={`s-${stage.status}`} data-stage={stage.status}>
+                      <span className="status">{STATUS_LABEL[stage.status]}</span>
+                      <span className={styles.stageDays}>{durationLabel(stage.days)}</span>
+                      <span className={styles.stageSpans}>
+                        {stage.spans} {stage.spans === 1 ? 'change' : 'changes'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.note}>No stage has been completed yet in this range.</p>
+              )}
+              <p className={styles.note}>
+                Time in stage is worked out from the status timeline: the gap between one confirmed
+                change and the next. A stage that is still running has no end yet, so it isn’t
+                counted. Nothing is stored, so a corrected date moves the average too.
+              </p>
+            </section>
+
+            {selectedWeek && (
+              <section className={styles.panel} aria-labelledby="week-jobs-h">
+                <div className={styles.panelHead}>
+                  <h2 id="week-jobs-h">Week of {weekLabel(selectedWeek, endYear)}</h2>
+                  <p>
+                    The {countedJobs.length} {countedJobs.length === 1 ? 'application' : 'applications'} counted
+                    in that week. <Link href={`/analytics?${rangeQuery}`}>Close</Link>
+                  </p>
+                </div>
+                {countedJobs.length ? (
+                  <ul className={`list ${styles.weekList}`}>
+                    {countedJobs.map((job) => (
+                      <li key={job.id}>
+                        <Link href={`/jobs/${job.id}`}>
+                          <span className="who">
+                            <strong>{job.company || 'Unknown company'}</strong>
+                            <span>{job.title || 'Untitled role'}</span>
+                          </span>
+                          <span className={`status s-${job.status}`}>{STATUS_LABEL[job.status]}</span>
+                          <span className={styles.weekSource}>{job.source ? sourceLabel(job.source) : 'No source'}</span>
+                          <time dateTime={job.appliedAt.toISOString()}>{shortDate(job.appliedAt)}</time>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className={styles.note}>No applications were sent in that week inside this range.</p>
+                )}
+              </section>
+            )}
           </>
         )}
       </div>

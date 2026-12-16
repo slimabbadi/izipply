@@ -562,18 +562,55 @@ function comboboxValue(el: HTMLElement): string {
   return (el as HTMLInputElement).value?.trim() ?? '';
 }
 
-/** A value control the fill wrote, with the page's value at the moment it wrote. */
-export interface UndoWrite {
-  el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+/** A value control the fill wrote, with the values before and after. */
+export interface UndoTextWrite {
+  kind: 'value';
+  el: HTMLInputElement | HTMLTextAreaElement;
   label: string;
   before: string;
   after: string;
 }
 
-/** What one fill wrote: value controls it can put back, and controls Undo will not touch. */
+export interface UndoSelectWrite {
+  kind: 'select';
+  el: HTMLSelectElement;
+  label: string;
+  /** Selected option values, in order */
+  before: string[];
+  after: string[];
+}
+
+export interface UndoCheckableWrite {
+  kind: 'checkable';
+  el: HTMLElement;
+  label: string;
+  /** All radios or checkboxes in the logical control, in DOM order */
+  members: HTMLInputElement[];
+  before: boolean[];
+  after: boolean[];
+}
+
+export interface UndoFileWrite {
+  kind: 'file';
+  el: HTMLInputElement;
+  label: string;
+  before: File[];
+  after: string;
+}
+
+export interface UndoDatePartsWrite {
+  kind: 'dateParts';
+  el: HTMLElement;
+  label: string;
+  parts: { el: HTMLInputElement | HTMLSelectElement; before: string; after: string }[];
+}
+
+export type UndoWrite = UndoTextWrite | UndoSelectWrite | UndoCheckableWrite | UndoFileWrite | UndoDatePartsWrite;
+
+/** What one fill wrote, and the custom widgets Undo cannot put back without page clicks. */
 export interface FillUndo {
   writes: UndoWrite[];
-  /** Checkables, custom widgets, date parts and files the fill wrote; shown as "Not undone, check these". */
+  /** Custom ARIA widgets the fill wrote; shown as "Not undone, check these". */
   notUndone: string[];
 }
 
@@ -583,32 +620,149 @@ export interface RestoreUndoResult {
   notUndone: string[];
 }
 
+const sameStrings = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
+const sameBooleans = (a: readonly boolean[], b: readonly boolean[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
+
+const fileKey = (files: readonly File[]) =>
+  files.map((file) => `${file.name}\u0000${file.size}\u0000${file.lastModified}`).join('\n');
+
+function selectedValues(select: HTMLSelectElement): string[] {
+  return Array.from(select.options).filter((option) => option.selected).map((option) => option.value);
+}
+
+/** Set checked without a click, which can run a page's label or option handler. */
+function setNativeChecked(el: HTMLInputElement, checked: boolean): boolean {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.set;
+  if (!setter) return false;
+  setter.call(el, checked);
+  return true;
+}
+
+function setNativeSelect(select: HTMLSelectElement, values: readonly string[]) {
+  const options = Array.from(select.options);
+  const wanted = new Set(values);
+  if (select.multiple) {
+    for (const option of options) option.selected = wanted.has(option.value);
+  } else {
+    const index = options.findIndex((option) => values.includes(option.value));
+    options.forEach((option, at) => { option.selected = at === index; });
+  }
+  fire(select, 'input');
+  fire(select, 'change');
+}
+
+function setNativeFiles(el: HTMLInputElement, files: readonly File[]): boolean {
+  try {
+    if (typeof DataTransfer === 'function') {
+      const transfer = new DataTransfer();
+      for (const file of files) transfer.items.add(file);
+      el.files = transfer.files;
+    } else if (files.length === 0) {
+      el.value = '';
+    } else {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  fire(el, 'input');
+  fire(el, 'change');
+  return true;
+}
+
+function restoreValue(write: UndoTextWrite): boolean {
+  const { el } = write;
+  if (!el.isConnected || el.value !== write.after) return false;
+  setNativeValue(el, write.before);
+  return el.value === write.before;
+}
+
+function restoreSelect(write: UndoSelectWrite): boolean {
+  const { el } = write;
+  if (!el.isConnected || !sameStrings(selectedValues(el), write.after)) return false;
+  const options = Array.from(el.options);
+  if (write.before.some((value) => !options.some((option) => option.value === value))) return false;
+  setNativeSelect(el, write.before);
+  return sameStrings(selectedValues(el), write.before);
+}
+
+function restoreCheckable(write: UndoCheckableWrite): boolean {
+  if (!write.members.every((member) => member.isConnected)) return false;
+  const current = write.members.map((member) => member.checked);
+  if (!sameBooleans(current, write.after)) return false;
+  for (let i = 0; i < write.members.length; i++) {
+    const member = write.members[i]!;
+    if (member.checked !== write.before[i] && !setNativeChecked(member, write.before[i]!)) return false;
+  }
+  for (let i = 0; i < write.members.length; i++) {
+    const member = write.members[i]!;
+    if (member.checked !== current[i]) {
+      fire(member, 'input');
+      fire(member, 'change');
+    }
+  }
+  return sameBooleans(write.members.map((member) => member.checked), write.before);
+}
+
+function restoreFile(write: UndoFileWrite): boolean {
+  const { el } = write;
+  if (!el.isConnected || fileKey(Array.from(el.files ?? [])) !== write.after) return false;
+  return setNativeFiles(el, write.before) && fileKey(Array.from(el.files ?? [])) === fileKey(write.before);
+}
+
+function restoreDateParts(write: UndoDatePartsWrite): boolean {
+  if (!write.parts.every((part) => part.el.isConnected && part.el.value === part.after)) return false;
+  for (const part of write.parts) {
+    if (part.el instanceof HTMLSelectElement) setSelectValue(part.el, part.before);
+    else setNativeValue(part.el, part.before);
+  }
+  return write.parts.every((part) => part.el.value === part.before);
+}
+
+function writeChanged(write: UndoWrite): boolean {
+  switch (write.kind) {
+    case 'value': return write.before !== write.after;
+    case 'select': return !sameStrings(write.before, write.after);
+    case 'checkable': return !sameBooleans(write.before, write.after);
+    case 'file': return fileKey(write.before) !== write.after;
+    case 'dateParts': return write.parts.some((part) => part.before !== part.after);
+  }
+}
+
+function restoreWrite(write: UndoWrite): boolean {
+  switch (write.kind) {
+    case 'value': return restoreValue(write);
+    case 'select': return restoreSelect(write);
+    case 'checkable': return restoreCheckable(write);
+    case 'file': return restoreFile(write);
+    case 'dateParts': return restoreDateParts(write);
+  }
+}
+
 /**
- * Put back the value controls this fill wrote. Only a control that is still connected and still
+ * Put back the controls this fill wrote. Only a control that is still connected and still
  * holds exactly what the fill put there is restored; anything the owner touched is skipped.
- * Checkables and custom widgets are never driven from here: touching them could submit a form.
+ * Native controls are put back through property setters and events, never clicks, which can
+ * run a page handler that submits the form. Custom ARIA widgets are named in notUndone.
  */
 export function restoreUndo(undo: FillUndo): RestoreUndoResult {
+  const outcomes = undo.writes.map(() => false);
+  for (let i = 0; i < undo.writes.length; i++) {
+    const write = undo.writes[i]!;
+    if (write.kind !== 'checkable') outcomes[i] = restoreWrite(write);
+  }
+  // Checkables last, so a framework re-render from text or select events cannot put them back.
+  for (let i = 0; i < undo.writes.length; i++) {
+    const write = undo.writes[i]!;
+    if (write.kind === 'checkable') outcomes[i] = restoreWrite(write);
+  }
   let restored = 0;
   const skipped: string[] = [];
-  for (const write of undo.writes) {
-    const { el } = write;
-    if (!el.isConnected || el.value !== write.after) {
-      skipped.push(write.label);
-      continue;
-    }
-    if (el instanceof HTMLSelectElement) {
-      // An option the page replaced since the fill cannot be put back.
-      if (!Array.from(el.options).some((option) => option.value === write.before)) {
-        skipped.push(write.label);
-        continue;
-      }
-      setSelectValue(el, write.before);
-    } else {
-      setNativeValue(el, write.before);
-    }
-    if (el.value === write.before) restored++;
-    else skipped.push(write.label);
+  for (let i = 0; i < undo.writes.length; i++) {
+    if (outcomes[i]) restored++;
+    else skipped.push(undo.writes[i]!.label);
   }
   return { restored, skipped, notUndone: [...undo.notUndone] };
 }
@@ -821,7 +975,17 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
   const results: { target: Target; field: FillFieldResult }[] = [];
   const noted = new Set<HTMLElement>();
   // One record per control, so a second write keeps the value the page had before the first.
-  const writes = new Map<Element, UndoWrite>();
+  const writes = new Map<string, UndoWrite>();
+  const writeIds = new WeakMap<Element, number>();
+  let nextWriteId = 0;
+  const writeKey = (kind: UndoWrite['kind'], el: Element) => {
+    let id = writeIds.get(el);
+    if (id === undefined) {
+      id = nextWriteId++;
+      writeIds.set(el, id);
+    }
+    return `${kind}:${id}`;
+  };
   const notUndone = new Set<string>();
 
   function note(t: Target, outcome: FillOutcome, source: FillSource, reason?: string) {
@@ -853,29 +1017,88 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
   }
 
   /**
-   * Call just before writing a control, then call the result with whether the write worked. A text
-   * box or single select keeps its value for Undo; anything else the write touched is only named.
+   * Call just before writing a control, then call the result with whether the write worked.
+   * Write-time records keep the state before the first write and after the last change, by
+   * element identity, so Undo never touches fields the fill did not write.
    */
   function beforeWrite(t: Target): (ok: boolean) => void {
-    const el = t.el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-    if ((t.kind === 'text' || t.kind === 'select') && !(el instanceof HTMLSelectElement && el.multiple)) {
+    const label = labelOf(t);
+    if (t.kind === 'text') {
+      const el = t.el as HTMLInputElement | HTMLTextAreaElement;
       const before = el.value;
       return () => {
         const after = el.value;
         // A rejected write can still have changed the box, so the value decides, not `ok`. A write that
         // changed nothing must not claim a value someone else put there since the last one.
         if (after === before) return;
-        const earlier = writes.get(el);
+        const key = writeKey('value', el);
+        const earlier = writes.get(key) as UndoTextWrite | undefined;
         if (earlier) earlier.after = after;
-        else writes.set(el, { el, label: labelOf(t), before, after });
+        else writes.set(key, { kind: 'value', el, label, before, after });
       };
     }
-    const shown = () => t.kind === 'dateParts'
-      ? Array.from(t.el.querySelectorAll('input'), (part) => part.value).join('/')
-      : currentValue(t);
-    const before = shown();
+    if (t.kind === 'select') {
+      const el = t.el as HTMLSelectElement;
+      const before = selectedValues(el);
+      return () => {
+        const after = selectedValues(el);
+        if (sameStrings(after, before)) return;
+        const key = writeKey('select', el);
+        const earlier = writes.get(key) as UndoSelectWrite | undefined;
+        if (earlier) earlier.after = after;
+        else writes.set(key, { kind: 'select', el, label, before, after });
+      };
+    }
+    if (t.kind === 'radio' || t.kind === 'checkgroup') {
+      const members = [...t.group];
+      const before = members.map((member) => member.checked);
+      return () => {
+        const after = members.map((member) => member.checked);
+        if (sameBooleans(after, before)) return;
+        const key = writeKey('checkable', t.el);
+        const earlier = writes.get(key) as UndoCheckableWrite | undefined;
+        if (earlier) earlier.after = after;
+        else writes.set(key, { kind: 'checkable', el: t.el, label, members, before, after });
+      };
+    }
+    if (t.kind === 'file') {
+      const el = t.el as HTMLInputElement;
+      const before = Array.from(el.files ?? []);
+      const beforeKey = fileKey(before);
+      return () => {
+        const after = fileKey(Array.from(el.files ?? []));
+        if (after === beforeKey) return;
+        const key = writeKey('file', el);
+        const earlier = writes.get(key) as UndoFileWrite | undefined;
+        if (earlier) earlier.after = after;
+        else writes.set(key, { kind: 'file', el, label, before, after });
+      };
+    }
+    if (t.kind === 'dateParts') {
+      const parts = Array.from(t.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
+        .map((el) => ({ el, before: el.value }));
+      return () => {
+        const changed = parts
+          .map((part) => ({ el: part.el, before: part.before, after: part.el.value }))
+          .filter((part) => part.after !== part.before);
+        if (!changed.length) return;
+        const key = writeKey('dateParts', t.el);
+        const earlier = writes.get(key) as UndoDatePartsWrite | undefined;
+        if (earlier) {
+          for (const part of changed) {
+            const prior = earlier.parts.find((item) => item.el === part.el);
+            if (prior) prior.after = part.after;
+            else earlier.parts.push(part);
+          }
+          earlier.parts = earlier.parts.filter((part) => part.after !== part.before);
+        } else {
+          writes.set(key, { kind: 'dateParts', el: t.el, label, parts: changed });
+        }
+      };
+    }
+    const before = currentValue(t);
     // A widget the page re-rendered reads as unchanged, so a successful write is always named.
-    return (ok) => { if (ok || shown() !== before) notUndone.add(labelOf(t)); };
+    return (ok) => { if (ok || currentValue(t) !== before) notUndone.add(label); };
   }
 
   const savedCountry = profileValue(data.profile, 'country');
@@ -977,7 +1200,7 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
   }
   results.sort((a, b) => byPagePosition(a.target, b.target));
   const undo: FillUndo = {
-    writes: [...writes.values()].filter((write) => write.after !== write.before),
+    writes: [...writes.values()].filter(writeChanged),
     notUndone: [...notUndone],
   };
   return { report: { filled, needsYou, ...(flowNote ? { note: flowNote } : {}), fields: results.map((r) => r.field) }, undo };

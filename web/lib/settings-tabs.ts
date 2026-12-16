@@ -22,6 +22,7 @@ export const SETTINGS_SECTION_TAB: Record<string, SettingsTabId> = {
   'export-h': 'data',
   'ignored-h': 'data',
   'import-h': 'data',
+  'csv-h': 'data',
   'trash-h': 'data',
   'health-h': 'system',
   'account-h': 'system',

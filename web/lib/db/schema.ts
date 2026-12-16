@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, index, integer, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { ACCENT_IDS } from '@shared/accent';
-import { STATUSES } from '@shared/types';
+import { ARRANGEMENTS, STATUSES } from '@shared/types';
 import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
 import { EFFORT_KINDS } from '../effort-kind';
@@ -37,6 +37,13 @@ export const jobs = pgTable('jobs', {
   source: text('source').notNull(),
   status: text('status', { enum: STATUSES }).notNull(),
   notes: text('notes').notNull(),
+  /** Free text the owner typed, such as "80–95k €". Empty when not recorded. */
+  salary: text('salary').notNull().default(''),
+  /** On-site, hybrid or remote. Null when not recorded. */
+  arrangement: text('arrangement', { enum: ARRANGEMENTS }),
+  /** Free-form labels, stored as typed and searched and filtered on the board. */
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  favourite: boolean('favourite').notNull().default(false),
   /**
    * The posting's text: pasted or edited by the owner in the extension, or saved from the posting
    * page when a job is recorded or its link is read. It travels by sync so the job page can show it
@@ -256,7 +263,8 @@ export const statusEvents = pgTable(
     at: at('at').notNull(),
   },
   (t) => [
-    index('status_events_job').on(t.jobId),
+    // Covers per-job history reads and the ordered window behind time-in-stage.
+    index('status_events_job_at').on(t.jobId, t.at, t.id),
     // Status changes shown on the Calendar page are read by day across every live job.
     index('status_events_at').on(t.at)
       .where(sql`${t.status} IN ('interviewing', 'offer', 'rejected', 'withdrawn')`),

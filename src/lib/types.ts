@@ -8,6 +8,38 @@ export interface Resume {
   dataUrl: string;
 }
 
+/**
+ * One résumé the owner keeps for different kinds of application. The metadata is stored with the rest of
+ * the store; the bytes live under their own `variant:<id>` key, so renaming one never rewrites a PDF.
+ */
+export interface ResumeVariant {
+  /** `crypto.randomUUID()`, created once and never reused; a rename or a replacement keeps it */
+  id: string;
+  /** "Backend, English" */
+  name: string;
+  /** Optional, local only */
+  note?: string;
+  /** From the file the owner picked */
+  fileName: string;
+  type: string;
+  size: number;
+  createdAt: number;
+  updatedAt: number;
+  /** A tombstone: the bytes are gone, the name stays so a past link still reads */
+  deletedAt?: number;
+}
+
+/** Which résumé variant an application was sent with, and how that record was made or corrected. */
+export interface VariantLink {
+  variantId: string;
+  /** When this application was linked */
+  at: number;
+  /** Picked at fill time, or assumed as the last choice */
+  source: 'chosen' | 'default';
+  /** Owner corrections, oldest first. Never part of the job's `history`, which Analytics counts. */
+  corrections: { from?: string; to: string; at: number }[];
+}
+
 /** One job in the local work history. Months are "YYYY-MM" or empty. */
 export interface ExperienceEntry {
   title: string;
@@ -42,6 +74,19 @@ export interface SavedAnswer {
 
 export const STATUSES = ['saved', 'filled', 'applied', 'interviewing', 'offer', 'rejected', 'withdrawn'] as const;
 export type Status = (typeof STATUSES)[number];
+
+/** How the work is done. Optional on a job; unset is different from "on-site". */
+export const ARRANGEMENTS = ['on-site', 'hybrid', 'remote'] as const;
+export type Arrangement = (typeof ARRANGEMENTS)[number];
+
+export const ARRANGEMENT_LABEL: Record<Arrangement, string> = {
+  'on-site': 'On-site',
+  hybrid: 'Hybrid',
+  remote: 'Remote',
+};
+
+/** True once the application left the owner's hands: saved and filled are not sent yet. */
+export const isSent = (status: Status) => status !== 'saved' && status !== 'filled';
 
 export const STATUS_LABEL: Record<Status, string> = {
   saved: 'Saved',

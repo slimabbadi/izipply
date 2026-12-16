@@ -366,6 +366,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Selection | `.bulk-note` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Card | `.card` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
 | Card | `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
+| Job metadata | `.card-meta` | [web/app/globals.css](web/app/globals.css) | Optional salary and work arrangement on board cards. |
+| Job metadata | `.card-star` | [web/app/globals.css](web/app/globals.css) | The favourite star on board cards and list rows. |
+| Job metadata | `.card-tags` | [web/app/globals.css](web/app/globals.css) | Free-form tags on board cards. |
 | Fold | `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Board | `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-head` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
@@ -404,6 +407,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Job basics | `.job-basics` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
 | Job basics | `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
 | Job basics | `.job-basics-name` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
+| Job metadata | `.job-flag` | [web/app/globals.css](web/app/globals.css) | Favourite and job metadata on the job page header. |
+| Job metadata | `.job-meta` | [web/app/globals.css](web/app/globals.css) | Optional salary, work arrangement, tags and favourite on the job page. |
+| Job metadata | `.job-tag` | [web/app/globals.css](web/app/globals.css) | Free-form tags on the job page header. |
 | List | `.list` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
 | List toolbar | `.list-chips` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
 | List toolbar | `.list-count` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
@@ -443,7 +449,10 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Skeleton | `.skeleton` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
 | Skeleton | `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
+| Job metadata | `.stage-span-count` | [web/app/globals.css](web/app/globals.css) | The change count beside a stage average on the job timeline. |
 | Navigation | `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Job metadata | `.stage-time` | [web/app/globals.css](web/app/globals.css) | Time spent in a stage on the job timeline. |
+| Job metadata | `.stage-times` | [web/app/globals.css](web/app/globals.css) | The time-in-stage block under the job timeline. |
 | Stat strip | `.stat` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Stat strip | `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Stat strip | `.stats` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
@@ -457,6 +466,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Page header | `.topbar` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Page header | `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Wait track | `.track` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
+| Résumé outcomes | `.variant-meter` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
+| Résumé outcomes | `.variant-stats` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
+| Résumé outcomes | `.variant-stats-section` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Wait track | `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 | Wait track | `.wait-actions` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 
@@ -479,6 +491,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ChartTypePicker` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `CsvImport` | [web/components/csv-import.tsx](web/components/csv-import.tsx) | Importing a spreadsheet in Settings: column mapping, dry run and confirmed write. |
 | `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
 | `DesktopNotifications` | [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `EffortsReport` | [web/components/efforts-report.tsx](web/components/efforts-report.tsx) | Proof of efforts: month or date-range report, own entry add/edit/delete dialogs, A4 print sheet and CSV download. |

@@ -13,6 +13,9 @@ const state = vi.hoisted(() => ({
   hasForm: true,
   rows: [] as { status: string }[],
   accent: 'orchid',
+  variants: [] as { id: string; name: string; fileName: string; type: string; size: number; createdAt: number; updatedAt: number }[],
+  getVariantFile: vi.fn(async () => null as null | { name: string; type: string; size: number; dataUrl: string }),
+  panelFill: null as null | ((variantId?: string | null) => Promise<unknown>),
 }));
 
 vi.mock('wxt/utils/define-content-script', () => ({ defineContentScript: (config: unknown) => config }));
@@ -29,7 +32,9 @@ vi.mock('../src/lib/store', () => ({
   getAll: async () => ({
     profile: { firstName: 'Ada' }, answers: [], resume: null, coverLetter: null, applications: [],
     settings: { enabled: true, dailyGoal: 5, showFloatingButton: true, overwriteFilled: false, learnAnswers: false },
+    variants: state.variants, variantLinks: {},
   }),
+  getVariantFile: state.getVariantFile,
   getSettings: async () => ({ enabled: true, showFloatingButton: true, learnAnswers: false }),
   getApplications: async () => [],
   getAccent: async () => state.accent,
@@ -47,7 +52,10 @@ vi.mock('../src/lib/fill', () => ({
   describePage: () => state.rows,
 }));
 vi.mock('../src/content/panel-loader', () => ({
-  createPanelLoader: () => ({ setVisible: vi.fn(), refresh: vi.fn(), destroy: vi.fn(), isOpen: false, open: vi.fn(async () => {}) }),
+  createPanelLoader: (deps: { fill: (variantId?: string | null) => Promise<unknown> }) => {
+    state.panelFill = deps.fill;
+    return { setVisible: vi.fn(), refresh: vi.fn(), destroy: vi.fn(), isOpen: false, open: vi.fn(async () => {}) };
+  },
 }));
 
 import content from '../src/entrypoints/content';
@@ -61,6 +69,9 @@ beforeEach(() => {
   state.hasForm = true;
   state.rows = [];
   state.accent = 'orchid';
+  state.variants = [];
+  state.getVariantFile.mockResolvedValue(null);
+  state.panelFill = null;
   document.body.replaceChildren();
   history.replaceState({}, '', '/start');
   navigation = new EventTarget();
@@ -104,6 +115,33 @@ async function fillOnce() {
   await send('fill');
   expect(state.fillPageWithUndo).toHaveBeenCalledOnce();
 }
+
+it('claims no variant for a direct fill with the single saved résumé, and keeps that on submit', async () => {
+  state.variants = [{
+    id: 'v1', name: 'Backend', fileName: 'backend.pdf', type: 'application/pdf', size: 10, createdAt: 1, updatedAt: 1,
+  }];
+  start();
+  await fillOnce();
+  expect(state.recordJob).toHaveBeenCalledWith(expect.any(Object), 'filled', null);
+  await send('mark-applied');
+  expect(state.recordJob).toHaveBeenLastCalledWith(expect.any(Object), 'applied', null);
+});
+
+it('fills with the variant picked in the panel and records it for fill and submit', async () => {
+  state.variants = [{
+    id: 'v1', name: 'Backend', fileName: 'backend.pdf', type: 'application/pdf', size: 10, createdAt: 1, updatedAt: 1,
+  }];
+  const file = { name: 'backend.pdf', type: 'application/pdf', size: 10, dataUrl: 'data:application/pdf;base64,AAAA' };
+  state.getVariantFile.mockResolvedValue(file);
+  start();
+  if (!state.panelFill) throw new Error('The panel loader did not receive fill');
+  await vi.waitFor(() => expect(state.panelFill).not.toBeNull());
+  await state.panelFill('v1');
+  expect(state.getVariantFile).toHaveBeenCalledWith('v1');
+  expect(state.recordJob).toHaveBeenCalledWith(expect.any(Object), 'filled', 'v1');
+  await send('mark-applied');
+  expect(state.recordJob).toHaveBeenLastCalledWith(expect.any(Object), 'applied', 'v1');
+});
 
 it('wears a colour picked after the page loaded on its next toast, without a reload', async () => {
   start();

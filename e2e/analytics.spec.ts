@@ -152,7 +152,7 @@ test('a quick range moves the date fields with it', async ({ page }) => {
 test('the weekly chart answers the pointer and the arrow keys, and sources are compared', async ({ page }) => {
   await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
   const bars = page.getByRole('group', { name: /Applications sent each week/ });
-  const week = (days: string) => bars.getByRole('img', { name: new RegExp(`^${days}`) });
+  const week = (days: string) => bars.getByRole('link', { name: new RegExp(`^${days}`) });
 
   await week('7 Jan – 13 Jan 2019').hover();
   await expect(page.getByText('1 heard back, 1 interviewed')).toBeVisible();
@@ -172,6 +172,28 @@ test('the weekly chart answers the pointer and the arrow keys, and sources are c
   const sources = page.getByRole('region', { name: 'Sources' }).getByRole('row', { name: /Direct \/ Other/ });
   await expect(sources).toContainText('3');
   await expect(sources).toContainText('67%');
+  await expect(page.getByRole('region', { name: 'Sources' }).getByRole('columnheader', { name: 'Interviewed' })).toBeVisible();
+
+  // Average time in each completed stage comes from the confirmed timeline.
+  const stages = page.getByRole('region', { name: 'Average time in stage' });
+  await expect(stages).toContainText('Applied');
+  await expect(stages).toContainText('days');
+});
+
+test('a week link opens the jobs counted in it', async ({ page }) => {
+  await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
+  const bars = page.getByRole('group', { name: /Applications sent each week/ });
+
+  await bars.getByRole('link', { name: /^14 Jan – 20 Jan 2019/ }).click();
+  await expect(page).toHaveURL(/week=2019-01-14/);
+  const week = page.getByRole('region', { name: 'Week of 14 Jan' });
+  await expect(week.locator('ul a')).toHaveCount(1);
+  await expect(week.locator('ul a')).toContainText('offer');
+
+  // An empty week opens too and says so rather than showing another week's jobs.
+  await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
+  await bars.getByRole('link', { name: /^21 Jan – 27 Jan 2019/ }).click();
+  await expect(page.getByRole('region', { name: 'Week of 21 Jan' })).toContainText('No applications were sent in that week');
 });
 
 test('stat values never wrap at a medium window width and pages stay inside the viewport', async ({ page }) => {
@@ -255,7 +277,7 @@ test('the Chart type picker draws bars, lines, areas and the open table, and rem
     .toEqual(['sent', 'heard', 'interviewing']);
   await expect(bars.locator('[data-part]')).toHaveCount(0);
   await expect(weeklyKey(page).getByRole('listitem')).toHaveText(['Sent', 'Heard back', 'Interviewed', 'Average 0.8 sent a week']);
-  const lineWeek = (days: string) => bars.getByRole('img', { name: new RegExp(`^${days}`) });
+  const lineWeek = (days: string) => bars.getByRole('link', { name: new RegExp(`^${days}`) });
   await expect(lineWeek('7 Jan – 13 Jan 2019')).toHaveAttribute('aria-label', '7 Jan – 13 Jan 2019: 1 sent, 1 heard back, 1 interviewed');
   await expect(lineWeek('21 Jan – 27 Jan 2019')).toHaveAttribute('aria-label', '21 Jan – 27 Jan 2019: 0 sent, 0 heard back, 0 interviewed');
   await lineWeek('7 Jan – 13 Jan 2019').hover();
@@ -305,14 +327,14 @@ test('the Chart type picker draws bars, lines, areas and the open table, and rem
   await expect(chartType(page).getByRole('button', { name: 'Line' })).toHaveAttribute('aria-pressed', 'true');
   const yearBars = page.getByRole('group', { name: /Applications sent each week/ });
   await expect(yearBars).toHaveAttribute('data-chart', 'line');
-  await expect(yearBars.getByRole('img')).toHaveCount(52);
+  await expect(yearBars.getByRole('link')).toHaveCount(52);
 
   // One week draws its points and markers rather than an empty line.
   await page.goto(`${server()}/analytics?from=2019-01-14&to=2019-01-20`);
   await expect(chartType(page).getByRole('button', { name: 'Line' })).toHaveAttribute('aria-pressed', 'true');
   const oneBars = page.getByRole('group', { name: /Applications sent each week/ });
   await expect(oneBars).toHaveAttribute('data-chart', 'line');
-  await expect(oneBars.getByRole('img', { name: '14 Jan – 20 Jan 2019: 1 sent, 1 heard back, 1 interviewed' })).toBeVisible();
+  await expect(oneBars.getByRole('link', { name: '14 Jan – 20 Jan 2019: 1 sent, 1 heard back, 1 interviewed' })).toBeVisible();
   await expect(oneBars.locator('[data-points]')).toHaveCount(3);
   // Choosing Table turns the collapsible numbers into the only copy.
   await chartType(page).getByRole('button', { name: 'Table' }).click();

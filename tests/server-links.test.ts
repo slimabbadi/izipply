@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   storage: new Map<string, unknown>(),
   create: vi.fn(async () => undefined), // the real tabs.create returns a promise, and the UI handles its rejection
   onMessage: undefined as undefined | ((msg: unknown, sender: unknown) => unknown),
+  onCommand: undefined as undefined | ((command: string) => void),
   page: undefined as unknown,
 }));
 vi.mock('wxt/utils/define-background', () => ({ defineBackground: (main: () => void) => ({ main }) }));
@@ -36,7 +37,7 @@ vi.mock('wxt/browser', () => ({
       onMessage: { addListener: (fn: typeof h.onMessage) => { h.onMessage = fn; } },
     },
     alarms: { create: async () => {}, get: async () => undefined, onAlarm: { addListener: () => {} } },
-    commands: { onCommand: { addListener: () => {} } },
+    commands: { onCommand: { addListener: (fn: typeof h.onCommand) => { h.onCommand = fn; } } },
   },
 }));
 
@@ -131,7 +132,10 @@ it('popup, sync paused: keeps the extension dashboard', async () => {
 
 async function applications(sync?: SyncStatus) {
   const { Applications } = await import('../src/entrypoints/dashboard/Applications');
-  const data = { profile: {}, experience: [], education: [], resume: null, coverLetter: null, resumeText: '', answers: [], applications: [app], settings: DEFAULT_SETTINGS };
+  const data = {
+    profile: {}, experience: [], education: [], resume: null, coverLetter: null, resumeText: '',
+    variants: [], variantLinks: {}, answers: [], applications: [app], settings: DEFAULT_SETTINGS,
+  };
   return createElement(Applications, { data, sync });
 }
 
@@ -208,6 +212,14 @@ it('background: Dashboard actions open the board with sync on, but the profile s
   expect(h.create).toHaveBeenLastCalledWith({ url: `${server}/board` });
   await openFromBackground({ type: 'open-dashboard', tab: 'profile' });
   expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#profile' });
+});
+
+it('background: the open-dashboard shortcut opens the extension dashboard', async () => {
+  const background = (await import('../src/entrypoints/background')).default as unknown as { main: () => void };
+  background.main();
+  syncOn();
+  h.onCommand?.('open-dashboard');
+  await vi.waitFor(() => expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#applications' }));
 });
 
 it('background: Dashboard actions open the extension dashboard with sync off', async () => {
