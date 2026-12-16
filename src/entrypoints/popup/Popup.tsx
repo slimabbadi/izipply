@@ -320,11 +320,7 @@ export function Popup() {
           </span>
           <label className="popup-highlighter" title="Mark matching jobs on LinkedIn">
             <span className="popup-highlighter-label">Highlighter</span>
-            <span className="popup-highlighter-state" data-error={(highlighter && highlighterMismatch) || undefined}>
-              {highlighter === undefined ? '…'
-                : highlighter && highlighterMismatch ? 'Can\'t find jobs on this page'
-                : highlighter ? 'On' : 'Off'}
-            </span>
+            <span className="popup-highlighter-state">{highlighter === undefined ? '…' : highlighter ? 'On' : 'Off'}</span>
             <input type="checkbox" role="switch" aria-label="LinkedIn job highlighter" checked={highlighter ?? false}
               disabled={highlighter === undefined || highlighterBusy}
               onChange={(e) => launch('changing the LinkedIn highlighter', () => toggleHighlighter(e.target.checked))} />
@@ -363,6 +359,11 @@ export function Popup() {
           </div>
         )}
       </div>
+      {highlighter && highlighterMismatch && (
+        <p className="popup-alert" role="status">
+          {'Highlighter can\'t find jobs on this page. LinkedIn may have changed its layout.'}
+        </p>
+      )}
 
       <div className="popup-body">
         <p className="popup-context">
@@ -402,7 +403,11 @@ export function Popup() {
             ) : loading ? (
               <p className="popup-note" id="popup-loading-note">Looking at this page…</p>
             ) : page ? (
-              noJobPage ? (
+              isJobSearchList ? (
+                highlighterMismatch ? null : (
+                  <p className="popup-note">Job search list: {page.highlighterCount ?? 0} jobs highlighted</p>
+                )
+              ) : noJobPage ? (
                 <div className="popup-eyes">
                   <div className="popup-eyes-pair" aria-hidden="true">
                     <span className="popup-eye"><span className="popup-pupil" /></span>

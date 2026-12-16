@@ -429,6 +429,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Panel | `.panel-title` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Selection | `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Popup | `.popup-actions` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-alert` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 | Popup | `.popup-head` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 | Popup | `.popup-job` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 | Popup | `.popup-meter` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |

@@ -105,7 +105,7 @@ function undoButton(root: ShadowRoot): HTMLButtonElement {
   return button;
 }
 
-function send(type: 'fill' | 'mark-applied') {
+function send(type: 'fill' | 'mark-applied' | 'page-info') {
   return new Promise((resolve) => {
     expect(state.listener?.({ type }, {}, resolve)).toBe(true);
   });
@@ -352,4 +352,20 @@ it('leaves the form count unanswered in a frame without an application form', ()
   start();
   // Returning nothing lets the frame that does hold the form answer the popup.
   expect(state.listener?.({ type: 'form-info' }, {}, vi.fn())).toBeUndefined();
+});
+
+it('reports the highlighter mismatch and highlighted job count in page-info', async () => {
+  state.hasForm = false;
+  start();
+  document.documentElement.setAttribute('data-jobfill-mismatch', '');
+  document.body.innerHTML = '<span data-jobfill-linkedin-badge></span><span data-jobfill-linkedin-badge></span>';
+  try {
+    const info = await send('page-info') as Record<string, unknown>;
+    expect(info).toMatchObject({ highlighterMismatch: true, highlighterCount: 2 });
+    document.documentElement.removeAttribute('data-jobfill-mismatch');
+    const healthy = await send('page-info') as Record<string, unknown>;
+    expect(healthy).toMatchObject({ highlighterMismatch: false, highlighterCount: 2 });
+  } finally {
+    document.documentElement.removeAttribute('data-jobfill-mismatch');
+  }
 });
