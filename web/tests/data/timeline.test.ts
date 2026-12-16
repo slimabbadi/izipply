@@ -11,8 +11,9 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { acceptEmail, fileEmail } from '@/lib/emails';
 import { dayMoment, dayOf } from '@/lib/dates';
-import { addJob, backupJobs, correctImportedAppliedDate, getJob, importJobs, importedAppliedEvent, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
-import { mutateJob } from '@/lib/sync-jobs';
+import { addJob, backupJobs, correctImportedAppliedDate, getJob, importJobs, importedAppliedEvent, latestStatusChange, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
+import { readJob } from '@/lib/mcp/jobs';
+import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import type { Application, Status } from '@shared/types';
 import { blank, dataSuite } from '../fixtures/data';
 
@@ -236,6 +237,40 @@ describe('status timeline', () => {
   const moment = (iso: string) => new Date(iso);
   const ordered = async (id: string) =>
     (await getJob(db, id))!.events.sort((a, b) => a.at.getTime() - b.at.getTime() || (a.id < b.id ? -1 : 1));
+
+  it('orders same-instant status events by lifecycle before id on every server read', async () => {
+    const at = moment('2026-11-04T14:04:56Z');
+    for (const [appliedId, rejectedId] of [['a-applied', 'z-rejected'], ['z-applied', 'a-rejected']]) {
+      const id = (await addJob(db, {
+        ...blank, company: `Tie ${appliedId}`, title: 'Developer', appliedAt: at,
+      }, 'applied')).id;
+      await db.update(schema.jobs).set({ status: 'rejected' }).where(eq(schema.jobs.id, id));
+      await db.delete(schema.statusEvents).where(eq(schema.statusEvents.jobId, id));
+      await db.insert(schema.statusEvents).values([
+        { id: rejectedId, jobId: id, status: 'rejected', at },
+        { id: appliedId, jobId: id, status: 'applied', at },
+      ]);
+
+      const before = (await getJob(db, id))!;
+      expect(before.events.map((event) => event.status)).toEqual(['applied', 'rejected']);
+      expect(before.undo).toMatchObject({ eventId: rejectedId, from: 'applied', to: 'rejected' });
+      expect(latestStatusChange(before.job, [...before.events].reverse())).toMatchObject({
+        eventId: rejectedId, from: 'applied', to: 'rejected',
+      });
+      expect((await readJob(db, id))!.history.map((event) => event.status)).toEqual(['applied', 'rejected']);
+      const pulled = await pullChanges(db, 0);
+      const change = pulled.changes.find((item) => item.kind === 'upsert' && item.job.id === id);
+      expect(change?.kind === 'upsert' && change.job.history.map((event) => event.status)).toEqual(['applied', 'rejected']);
+
+      // The newest event is already this rejection at the same instant, so accepting it adds no second event.
+      await db.insert(schema.emails).values({
+        id: `tie-mail-${appliedId}`, jobId: id, from: 'HR <jobs@tie.example>', subject: 'Ihre Bewerbung',
+        excerpt: '', receivedAt: at, kind: 'rejected', phrase: '', state: 'pending',
+      });
+      await acceptEmail(db, `tie-mail-${appliedId}`, id, 'rejected');
+      expect((await getJob(db, id))!.events.filter((event) => event.status === 'rejected')).toHaveLength(1);
+    }
+  });
 
   it('dates a batch-recorded job’s applied event on its applied date and keeps its older rejection newest', async () => {
     const recorded = moment('2026-12-11T21:35:00Z');

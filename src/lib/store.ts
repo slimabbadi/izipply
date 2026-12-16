@@ -5,7 +5,7 @@ import type {
   Application, EducationEntry, ExperienceEntry, JobInfo, Profile, Resume, ResumeVariant, SavedAnswer,
   Settings, Status, VariantLink,
 } from './types';
-import { DEFAULT_SETTINGS, STATUSES } from './types';
+import { DEFAULT_SETTINGS, STATUSES, compareStatusEvents } from './types';
 import type { SyncMutation } from './sync-protocol';
 import { norm } from './text';
 import { parseAccent, toAccent } from './accent';
@@ -366,11 +366,12 @@ export type ApplicationEdit =
  * is ever offered; two applications at one company have nothing to swap.
  */
 export function undoStatus(app: Application): Status | undefined {
-  const latest = app.history.at(-1);
+  const ordered = [...app.history].sort(compareStatusEvents);
+  const latest = ordered.at(-1);
   if (!latest || latest.status !== app.status) return undefined;
   // One undo per change: nothing older is offered once an event has been taken back.
   if (app.undoneAt != null && app.undoneAt >= latest.at) return undefined;
-  const previous = app.history.at(-2);
+  const previous = ordered.at(-2);
   return previous && previous.status !== latest.status ? previous.status : undefined;
 }
 
@@ -405,7 +406,7 @@ export function alignAppliedHistory(job: Application, previous?: Application): A
   if (!target || target.event.at === sent) return job;
   const history = job.history
     .map((event, index) => (index === target.index ? { ...event, at: sent } : event))
-    .sort((a, b) => a.at - b.at);
+    .sort(compareStatusEvents);
   return { ...job, history };
 }
 
@@ -449,10 +450,11 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
   }
   if (edit.kind === 'undo') {
     if (!existing || existing.status !== edit.expected) return { apps };
+    const ordered = [...existing.history].sort(compareStatusEvents);
     const back = undoStatus(existing);
-    const undone = existing.history.at(-1);
+    const undone = ordered.at(-1);
     if (!back || !undone) return { apps };
-    const history = existing.history.slice(0, -1);
+    const history = ordered.slice(0, -1);
     const previous = history.at(-1);
     const job: Application = {
       ...existing,
