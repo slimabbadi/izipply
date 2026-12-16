@@ -5,24 +5,41 @@ import type { WaitlistLocale } from '@/lib/waitlist';
  * exist; the labels follow the web app's own wording, translated for the German page.
  */
 export type Status = 'saved' | 'filled' | 'applied' | 'interviewing' | 'offer' | 'rejected' | 'attention';
+export type JobStatus = Exclude<Status, 'attention'>;
 
 export interface Demo {
-  status: Record<Exclude<Status, 'attention'>, string>;
-  app: { today: string; jobs: string; analytics: string; settings: string; addJob: string; synced: string };
+  status: Record<JobStatus, string>;
+  app: {
+    today: string;
+    jobs: string;
+    analytics: string;
+    settings: string;
+    addJob: string;
+    synced: string;
+    nav: string;
+    reset: string;
+  };
   today: {
     title: string;
-    meta: string;
+    metaNone: string;
+    metaOne: string;
+    metaMany: string;
     replies: string;
+    allClear: string;
     schedule: string;
     waiting: string;
     suggested: string;
     accept: string;
     ignore: string;
     dismiss: string;
-    replyRows: { company: string; subject: string; status: Status }[];
+    replyRows: { company: string; subject: string; status: JobStatus }[];
     scheduleRows: { kind: string; company: string; when: string; due?: boolean }[];
     waitingRows: { company: string; role: string; when: string }[];
   };
+  jobsView: { meta: string; addedMeta: string };
+  settingsView: { meta: string; rows: { label: string; value: string }[] };
+  addJobForm: { heading: string; company: string; title: string; submit: string; cancel: string };
+  messages: { accepted: string; ignored: string; added: string; reset: string };
   loop: {
     from: string;
     time: string;
@@ -41,7 +58,7 @@ export interface Demo {
     submit: string;
     panel: { title: string; summary: string; rows: { label: string; source: string; state: 'filled' | 'missing' | 'kept' }[] };
   };
-  board: { columns: { status: Status; name: string; cards: { company: string; role: string; meta: string }[] }[] };
+  board: { columns: { status: JobStatus; name: string; cards: { company: string; role: string; meta: string }[] }[] };
   analytics: {
     title: string;
     range: string;
@@ -61,11 +78,14 @@ const PER_WEEK = [3, 5, 4, 7, 6, 8, 5, 6];
 export const DEMO: Record<WaitlistLocale, Demo> = {
   en: {
     status: { saved: 'Saved', filled: 'Filled, not sent', applied: 'Applied', interviewing: 'Interviewing', offer: 'Offer', rejected: 'Rejected' },
-    app: { today: 'Today', jobs: 'Jobs', analytics: 'Analytics', settings: 'Settings', addJob: 'Add job', synced: 'Synced' },
+    app: { today: 'Home', jobs: 'Jobs', analytics: 'Analytics', settings: 'Settings', addJob: 'Add job', synced: 'Synced', nav: 'Views', reset: 'Reset demo' },
     today: {
-      title: 'Today',
-      meta: '3 things need you',
+      title: 'Home',
+      metaNone: 'Nothing needs you',
+      metaOne: '1 thing needs you',
+      metaMany: '{n} things need you',
       replies: 'Replies to check',
+      allClear: 'All caught up.',
       schedule: 'Schedule',
       waiting: 'Waiting to hear',
       suggested: 'Suggested',
@@ -85,6 +105,22 @@ export const DEMO: Record<WaitlistLocale, Demo> = {
         { company: 'Brightwater Labs', role: 'Data Analyst', when: '16 days' },
         { company: 'Elbtal Energie', role: 'UX Researcher', when: '9 days' },
       ],
+    },
+    jobsView: { meta: 'Every application on one board.', addedMeta: 'Just added' },
+    settingsView: {
+      meta: 'Example settings. Nothing is saved.',
+      rows: [
+        { label: 'Gmail', value: 'Connected' },
+        { label: 'Suggestions', value: 'Word matching' },
+        { label: 'Sync', value: 'Off in this demo' },
+      ],
+    },
+    addJobForm: { heading: 'New job', company: 'Company', title: 'Title', submit: 'Add job', cancel: 'Cancel' },
+    messages: {
+      accepted: 'Filed under {company}',
+      ignored: 'Ignored {company}',
+      added: 'Added {title} at {company}',
+      reset: 'Demo reset',
     },
     loop: {
       from: 'Nordlicht Software',
@@ -138,11 +174,13 @@ export const DEMO: Record<WaitlistLocale, Demo> = {
             { company: 'Brightwater Labs', role: 'Data Analyst', meta: '16 days ago' },
             { company: 'Elbtal Energie', role: 'UX Researcher', meta: '9 days ago' },
             { company: 'Hafenwerk Studio', role: 'Frontend Developer', meta: 'Follow-up due' },
+            { company: 'Nordlicht Software', role: 'Frontend Developer', meta: 'Reply to check' },
+            { company: 'Kranich Logistik', role: 'Product Designer', meta: 'Reply to check' },
           ],
         },
-        { status: 'interviewing', name: 'Interviewing', cards: [{ company: 'Nordlicht Software', role: 'Frontend Developer', meta: 'Interview Thu 10:00' }] },
+        { status: 'interviewing', name: 'Interviewing', cards: [{ company: 'Küstenlicht Energie', role: 'Frontend Developer', meta: 'Interview Mon 14:00' }] },
         { status: 'offer', name: 'Offer', cards: [{ company: 'Seeblick Health', role: 'Product Engineer', meta: 'Answer by Dec 18' }] },
-        { status: 'rejected', name: 'Rejected', cards: [{ company: 'Kranich Logistik', role: 'Product Designer', meta: 'From email' }] },
+        { status: 'rejected', name: 'Rejected', cards: [{ company: 'Feldmark Verlag', role: 'Product Designer', meta: 'From email' }] },
       ],
     },
     analytics: {
@@ -173,11 +211,14 @@ export const DEMO: Record<WaitlistLocale, Demo> = {
   },
   de: {
     status: { saved: 'Gespeichert', filled: 'Ausgefüllt, nicht gesendet', applied: 'Beworben', interviewing: 'Im Gespräch', offer: 'Angebot', rejected: 'Absage' },
-    app: { today: 'Heute', jobs: 'Jobs', analytics: 'Auswertung', settings: 'Einstellungen', addJob: 'Job hinzufügen', synced: 'Synchron' },
+    app: { today: 'Start', jobs: 'Jobs', analytics: 'Auswertung', settings: 'Einstellungen', addJob: 'Job hinzufügen', synced: 'Synchron', nav: 'Ansichten', reset: 'Demo zurücksetzen' },
     today: {
-      title: 'Heute',
-      meta: '3 Dinge warten auf dich',
+      title: 'Start',
+      metaNone: 'Nichts wartet auf dich',
+      metaOne: '1 Sache wartet auf dich',
+      metaMany: '{n} Dinge warten auf dich',
       replies: 'Antworten prüfen',
+      allClear: 'Alles erledigt.',
       schedule: 'Termine',
       waiting: 'Warten auf Antwort',
       suggested: 'Vorschlag',
@@ -197,6 +238,22 @@ export const DEMO: Record<WaitlistLocale, Demo> = {
         { company: 'Brightwater Labs', role: 'Data Analyst', when: '16 Tage' },
         { company: 'Elbtal Energie', role: 'UX Researcher', when: '9 Tage' },
       ],
+    },
+    jobsView: { meta: 'Alle Bewerbungen auf einem Board.', addedMeta: 'Gerade hinzugefügt' },
+    settingsView: {
+      meta: 'Beispiel-Einstellungen. Nichts wird gespeichert.',
+      rows: [
+        { label: 'Gmail', value: 'Verbunden' },
+        { label: 'Vorschläge', value: 'Wortabgleich' },
+        { label: 'Sync', value: 'In dieser Demo aus' },
+      ],
+    },
+    addJobForm: { heading: 'Neuer Job', company: 'Unternehmen', title: 'Stelle', submit: 'Job hinzufügen', cancel: 'Abbrechen' },
+    messages: {
+      accepted: 'Abgelegt unter {company}',
+      ignored: '{company} ignoriert',
+      added: '{title} bei {company} hinzugefügt',
+      reset: 'Demo zurückgesetzt',
     },
     loop: {
       from: 'Nordlicht Software',
@@ -250,11 +307,13 @@ export const DEMO: Record<WaitlistLocale, Demo> = {
             { company: 'Brightwater Labs', role: 'Data Analyst', meta: 'vor 16 Tagen' },
             { company: 'Elbtal Energie', role: 'UX Researcher', meta: 'vor 9 Tagen' },
             { company: 'Hafenwerk Studio', role: 'Frontend-Entwicklerin', meta: 'Nachfassen fällig' },
+            { company: 'Nordlicht Software', role: 'Frontend-Entwicklerin', meta: 'Antwort prüfen' },
+            { company: 'Kranich Logistik', role: 'Product Designer', meta: 'Antwort prüfen' },
           ],
         },
-        { status: 'interviewing', name: 'Im Gespräch', cards: [{ company: 'Nordlicht Software', role: 'Frontend-Entwicklerin', meta: 'Gespräch Do. 10:00' }] },
+        { status: 'interviewing', name: 'Im Gespräch', cards: [{ company: 'Küstenlicht Energie', role: 'Frontend-Entwicklerin', meta: 'Gespräch Mo. 14:00' }] },
         { status: 'offer', name: 'Angebot', cards: [{ company: 'Seeblick Health', role: 'Product Engineer', meta: 'Antwort bis 18.12.' }] },
-        { status: 'rejected', name: 'Absage', cards: [{ company: 'Kranich Logistik', role: 'Product Designer', meta: 'Aus E-Mail' }] },
+        { status: 'rejected', name: 'Absage', cards: [{ company: 'Feldmark Verlag', role: 'Product Designer', meta: 'Aus E-Mail' }] },
       ],
     },
     analytics: {
