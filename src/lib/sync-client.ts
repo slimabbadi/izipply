@@ -5,8 +5,8 @@ import { array, enumOf, integer, nullable, object, optional, string, uuid } from
 import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
 import type { SyncAccent, SyncAccentMutation, SyncChange, SyncMutation, SyncPull } from './sync-protocol';
 import {
-  editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, getVariantLinks, getVariants,
-  mergeProfile, rank, saveAnswers, saveSettings, storeAccent, variantFileKey, wireApplication,
+  alignAppliedHistory, editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, getVariantLinks,
+  getVariants, mergeProfile, rank, saveAnswers, saveSettings, storeAccent, variantFileKey, wireApplication,
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, RestoreMessage, RestorePart, RestoreReply, VariantEdit } from './store';
 import type { Application, Resume, ResumeVariant, Settings, VariantLink } from './types';
@@ -372,7 +372,10 @@ function checkedBackup(backup: Backup): Checked {
     restored.push({ ...metadata, size: bytes });
     files.set(metadata.id, file);
   }
-  return { jobs: jobs.data.map((job) => wireApplication(withCleanDetails(job))), variants: restored, files, links };
+  return {
+    jobs: jobs.data.map((job) => wireApplication(alignAppliedHistory(withCleanDetails(job)))),
+    variants: restored, files, links,
+  };
 }
 
 /** When the owner last did something to a link: recorded it, or corrected it. */

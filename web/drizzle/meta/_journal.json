@@ -232,6 +232,13 @@
       "when": 1797435537781,
       "tag": "0032_tracking_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797445765014,
+      "tag": "20261216182925_repair_late_applied_events",
+      "breakpoints": true
     }
   ]
 }

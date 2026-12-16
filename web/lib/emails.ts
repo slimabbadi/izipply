@@ -9,7 +9,7 @@ import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/
 import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
-import { addJob, isSent, seeMail, setStatus, writeJobs } from './jobs';
+import { addJob, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
 import { clearNoResponse } from './no-response-db';
 import { findMeaning, isNoise } from './keywords';
 import { errorLabel } from './mcp/errors';
@@ -144,6 +144,10 @@ function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connectio
       if (!message) return false;
     }
     const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
+    // A new rejection is a status event the owner should see, even when the job is already rejected.
+    if (inserted.length && row.jobId && row.state === 'accepted' && row.kind === 'rejected') {
+      await setReplyStatus(tx, row.jobId, 'rejected', row.receivedAt, { onlyWhenStatus: 'rejected' });
+    }
     // A reply matched to this job is real, whether it waits for the owner or was filed quietly.
     if (inserted.length && row.jobId && (row.state === 'pending' || row.state === 'accepted')) {
       await clearNoResponse(tx, row.jobId);
@@ -699,7 +703,7 @@ export async function fileReply(tx: Db, emailId: string, jobId: string, status: 
     .where(and(eq(emails.id, emailId), eq(emails.state, 'pending')))
     .returning({ receivedAt: emails.receivedAt });
   if (!email) return { filed: false, change: null };
-  const change = status ? await setStatus(tx, jobId, status, email.receivedAt) : null;
+  const change = status ? await setReplyStatus(tx, jobId, status, email.receivedAt) : null;
   // Accepting a reply under a job is real, even when it keeps the status as it is.
   await clearNoResponse(tx, jobId);
   return { filed: true, change };
