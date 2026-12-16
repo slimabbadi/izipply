@@ -5,6 +5,7 @@ import { metadata as appMetadata, viewport as appViewport } from '@/app/(app)/la
 import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
 import { COPY } from '@/app/(site)/[locale]/copy';
+import { DataDiagram, FillDiagram, RepliesDiagram } from '@/app/(site)/[locale]/diagrams';
 import { DEMO } from '@/app/(site)/[locale]/demo';
 import DemoPage, { generateMetadata as demoMetadata } from '@/app/(site)/[locale]/demo/page';
 import SiteLayout, { generateMetadata as siteMetadata } from '@/app/(site)/[locale]/layout';
@@ -405,4 +406,28 @@ it('gives only the private app the install manifest, Apple web app and cover vie
 
 it('does not serve other languages', async () => {
   await expect(SiteLayout({ params: Promise.resolve({ locale: 'fr' }), children: null } as Parameters<typeof SiteLayout>[0])).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
+});
+
+it.each(['en', 'de'] as const)('renders the three how-it-works diagrams as figures with their steps in order', (locale) => {
+  const copy = COPY[locale].diagrams;
+  const diagrams = [
+    { id: 'fill', html: renderToStaticMarkup(FillDiagram({ locale })), steps: copy.fill.steps.map((step) => step.name), caption: copy.fill.caption },
+    { id: 'replies', html: renderToStaticMarkup(RepliesDiagram({ locale })), steps: copy.replies.steps.map((step) => step.name), caption: copy.replies.caption },
+    { id: 'data', html: renderToStaticMarkup(DataDiagram({ locale })), steps: copy.data.steps.map((step) => step.name), caption: copy.data.caption },
+  ];
+  for (const diagram of diagrams) {
+    expect(diagram.html).toContain(`<figure class="lp-dgm lp-dgm--${diagram.id}" data-diagram="${diagram.id}" data-theme="dark" lang="${locale}">`);
+    expect(diagram.html).toContain(`<figcaption class="lp-sr">${diagram.caption}</figcaption>`);
+    expect(diagram.html).toMatch(/<svg class="lp-dgm-arrows"[^>]*aria-hidden="true"/);
+    const list = /<ol class="lp-dgm-steps">([\s\S]*?)<\/ol>/.exec(diagram.html)?.[1];
+    expect(list, `${locale} ${diagram.id} ordered list`).toBeDefined();
+    const positions = diagram.steps.map((name) => list!.indexOf(`<p class="lp-dgm-name">${name}`));
+    for (const position of positions) expect(position, `${locale} ${diagram.id}`).toBeGreaterThan(-1);
+    expect(positions, `${locale} ${diagram.id} step order`).toEqual([...positions].sort((a, b) => a - b));
+  }
+});
+
+it('renders the light diagram variant for the fixture theme switch', () => {
+  const html = renderToStaticMarkup(FillDiagram({ locale: 'en', theme: 'light' }));
+  expect(html).toContain('data-theme="light"');
 });

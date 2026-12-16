@@ -83,6 +83,23 @@ izipply has three parts, and you can use as many as you want:
 
 ![The izipply extension's local Jobs board with the same six example jobs](docs/images/extension-jobs.png)
 
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-fill-dark.png">
+  <img src="docs/images/how-it-works-fill-light.png" alt="Filling a form: your profile, résumé and saved answers stay in the browser; izipply reads the form's fields and labels in German and English; each field gets a value with its source in Last fill; you press send because izipply never submits; the job lands on your board as Filled, not sent, and the board tracks what you send.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-replies-dark.png">
+  <img src="docs/images/how-it-works-replies-light.png" alt="Replies: Gmail is read-only; the worker on your server matches each reply to a job and sorts it into a rejection, interview, offer or receipt; you accept or ignore each suggestion under Replies to check; the accepted status and the email join the job's timeline on the board, and nothing changes without your accept.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-data-dark.png">
+  <img src="docs/images/how-it-works-data-light.png" alt="Where your data lives: the browser extension works locally first, with profile, résumé and saved answers never leaving the browser; sync sends the job list to your own server (Docker and Postgres, on a VPS or Raspberry Pi), which serves the web app; Gmail is read read-only and an optional model gets only mail that names a company on your list.">
+</picture>
+
 ## How it works day to day
 
 - **Fill:** press `Alt+Shift+F` on an application form, or click **Fill this form** in the toolbar
