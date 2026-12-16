@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, not, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Status } from '@shared/types';
-import { STATUSES } from '@shared/types';
+import { ARRANGEMENTS, STATUSES, isSent } from '@shared/types';
 import type { PostingDetails } from '@shared/types';
 import { urlKey } from '@shared/job';
 import { sanitizeCompanyMeta, sanitizeItems, withCleanDetails } from '@shared/job-details';
@@ -14,10 +14,11 @@ import { fileTime } from './file-time';
 import { hasJobReference, jobReferenceSchema, type JobReference } from './job-reference';
 import { prepNoteInput } from './prep';
 import { POSTING_TEXT_LIMIT, sanitizePostingText } from './posting-text';
+import { stripUnprintable } from './unprintable';
 import { CHANNEL, notify } from './live';
 
 const newId = () => crypto.randomUUID();
-export const isSent = (status: Status) => status !== 'saved' && status !== 'filled';
+export { isSent };
 
 /**
  * Runs a write that touches jobs. The advisory lock is held to commit, so these writes run one at a time.
@@ -75,6 +76,13 @@ const details = {
   tasks: z.array(z.string()).transform(sanitizeItems).optional(),
 };
 
+/** New job fields only; existing text fields keep the rules they had before these fields existed. */
+const cleanSalary = z.string().transform(stripUnprintable).transform((value) => value.trim()).pipe(z.string().max(120));
+const cleanTag = z.string().transform(stripUnprintable).transform((value) => value.trim())
+  .pipe(z.string().min(1).max(40));
+const arrangementSchema = z.enum(ARRANGEMENTS).nullable();
+const tagsSchema = z.array(cleanTag).max(20);
+
 export const jobInput = z.object({
   company: z.string().trim().max(200),
   title: z.string().trim().max(300),
@@ -82,11 +90,26 @@ export const jobInput = z.object({
   // Rendered as a link, so nothing but http(s).
   url: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]),
   notes: z.string().max(20_000),
+  salary: cleanSalary.default(''),
+  arrangement: arrangementSchema.default(null),
+  tags: tagsSchema.default([]),
+  favourite: z.boolean().default(false),
   appliedAt: z.date().nullable(),
   // Absent leaves a saved job's details alone.
   ...details,
 });
-export type JobInput = z.infer<typeof jobInput>;
+/** What callers may pass: the new fields are optional, so older callers stay valid. */
+export type JobInput = z.input<typeof jobInput>;
+
+/** Parses only the new fields, leaving everything master already accepted untouched. */
+function newFieldsOf(input: JobInput) {
+  return {
+    salary: input.salary === undefined ? '' : cleanSalary.parse(input.salary),
+    arrangement: input.arrangement === undefined ? null : arrangementSchema.parse(input.arrangement),
+    tags: input.tags === undefined ? [] : tagsSchema.parse(input.tags),
+    favourite: input.favourite === undefined ? false : z.boolean().parse(input.favourite),
+  };
+}
 
 /** The details the job page edits. A key that is present replaces that detail; an absent one is left alone. */
 export const jobDetailsInput = z.object(details);
@@ -124,6 +147,36 @@ export function listJobs(db: Db) {
   return db.select().from(jobs).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt));
 }
 
+/** Most companies the autocomplete offers; older names stay on the jobs but out of the list. */
+export const COMPANY_LIMIT = 500;
+
+/**
+ * Company names already on the board, for the Add job and job page autocomplete. Names that match
+ * after normalisation (case, umlauts, spacing) are one choice, keeping the most recently used
+ * spelling, and the list stops at 500 so it stays cheap to send and draw.
+ */
+export async function companyOptions(db: Db): Promise<{ company: string }[]> {
+  // Group raw spellings by recency first, then de-duplicate by their normalised form. Fetching
+  // twice the cap leaves room for variants without reading the whole table.
+  const rows = await db.select({ company: jobs.company }).from(jobs)
+    .where(and(isNull(jobs.deletedAt), sql`btrim(${jobs.company}) <> ''`))
+    .groupBy(jobs.company)
+    .orderBy(sql`max(${jobs.createdAt}) desc`, asc(jobs.company))
+    .limit(COMPANY_LIMIT * 2);
+
+  const seen = new Set<string>();
+  const options: { company: string }[] = [];
+  for (const row of rows) {
+    const company = row.company.trim();
+    const key = norm(company);
+    if (!company || seen.has(key)) continue;
+    seen.add(key);
+    options.push({ company });
+    if (options.length === COMPANY_LIMIT) break;
+  }
+  return options;
+}
+
 /** The board and Today need searchable job fields and only metadata from linked mail. */
 export function listJobCards(db: Db) {
   const mail = db.select({
@@ -139,8 +192,9 @@ export function listJobCards(db: Db) {
     .groupBy(emails.jobId, jobViews.viewedAt).as('job_mail');
   return db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location,
-    source: jobs.source, status: jobs.status, notes: jobs.notes, appliedAt: jobs.appliedAt,
-    noResponseAt: jobs.noResponseAt, createdAt: jobs.createdAt,
+    source: jobs.source, status: jobs.status, notes: jobs.notes, salary: jobs.salary,
+    arrangement: jobs.arrangement, tags: jobs.tags, favourite: jobs.favourite,
+    appliedAt: jobs.appliedAt, noResponseAt: jobs.noResponseAt, createdAt: jobs.createdAt,
     updatedAt: sql`greatest(${jobs.updatedAt}, ${mail.latest})`.mapWith(jobs.updatedAt),
     subjects: mail.subjects, disputed: mail.disputed, latestEmail: mail.latest, unread: mail.unread,
   }).from(jobs).leftJoin(mail, eq(mail.jobId, jobs.id)).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt), jobs.id);
@@ -196,9 +250,10 @@ export async function markJobViewed(db: Db, jobId: string, through: Date): Promi
 export async function getJob(db: Db, id: string) {
   const [job] = await db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location, url: jobs.url,
-    notes: jobs.notes, postingText: jobs.postingText, companyMeta: jobs.companyMeta, requirements: jobs.requirements,
-    tasks: jobs.tasks, status: jobs.status, createdAt: jobs.createdAt, appliedAt: jobs.appliedAt,
-    noResponseAt: jobs.noResponseAt,
+    notes: jobs.notes, salary: jobs.salary, arrangement: jobs.arrangement, tags: jobs.tags,
+    favourite: jobs.favourite, postingText: jobs.postingText, companyMeta: jobs.companyMeta,
+    requirements: jobs.requirements, tasks: jobs.tasks, status: jobs.status, createdAt: jobs.createdAt,
+    appliedAt: jobs.appliedAt, noResponseAt: jobs.noResponseAt,
   }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
   if (!job) return undefined;
   const [events, mail, blocked] = await Promise.all([
@@ -245,13 +300,14 @@ export function addJob(
       : await findDuplicate(tx, key, input.company, input.title);
     if (twin) return { id: twin.id, existed: true };
     const id = newId();
-    const appliedAt = isSent(status) ? (input.appliedAt ?? now) : null;
+    const data = { ...input, ...newFieldsOf(input) };
+    const appliedAt = isSent(status) ? (data.appliedAt ?? now) : null;
     await tx.insert(jobs).values({
-      ...input,
+      ...data,
       id,
       status,
       urlKey: key,
-      source: input.url ? new URL(input.url).hostname.replace(/^www\./, '') : '',
+      source: data.url ? new URL(data.url).hostname.replace(/^www\./, '') : '',
       appliedAt,
       createdAt: now,
       updatedAt: now,
@@ -457,18 +513,30 @@ export function importedAppliedEvent(
 }
 
 export async function updateJob(db: Db, id: string, input: JobInput): Promise<void> {
+  const parsedNew = newFieldsOf(input);
   await writeJobs(db, async (tx) => {
-    const [job] = await tx.select({ id: jobs.id, appliedAt: jobs.appliedAt, createdAt: jobs.createdAt }).from(jobs)
-      .where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
+    const [job] = await tx.select({
+      id: jobs.id, appliedAt: jobs.appliedAt, createdAt: jobs.createdAt,
+      salary: jobs.salary, arrangement: jobs.arrangement, tags: jobs.tags, favourite: jobs.favourite,
+    }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
     // The form always sends a day, turned into its moment at the input boundary. Saving notes on
     // the same day must not rewrite the moment the application actually went out; only a changed
     // day moves the date sent and its history.
     const next = input.appliedAt;
     const sameDay = !!job?.appliedAt && !!next && dayOf(job.appliedAt) === dayOf(next);
     const appliedAt = !next ? null : sameDay ? job!.appliedAt : next;
+    // A caller that leaves a new field out (an older MCP patch, say) keeps what is stored;
+    // the form always sends them, so clearing one is still possible on purpose.
+    const extras = {
+      salary: input.salary === undefined ? (job?.salary ?? '') : parsedNew.salary,
+      arrangement: input.arrangement === undefined ? (job?.arrangement ?? null) : parsedNew.arrangement,
+      tags: input.tags === undefined ? (job?.tags ?? []) : parsedNew.tags,
+      favourite: input.favourite === undefined ? (job?.favourite ?? false) : parsedNew.favourite,
+    };
     await tx.update(jobs)
       .set({
         ...input,
+        ...extras,
         appliedAt,
         urlKey: input.url ? urlKey(input.url) : '',
         updatedAt: sql`greatest(clock_timestamp(), ${jobs.updatedAt} + interval '1 millisecond')`,
@@ -740,6 +808,12 @@ const backupJob = z.object({
   createdAt: time,
   updatedAt: time,
   notes: z.string().default(''),
+  // The same rules as the form, so a backup can't smuggle in an empty tag, NUL or stray spacing.
+  // Every field has a default, so older files written before they existed still import.
+  salary: jobInput.shape.salary,
+  arrangement: jobInput.shape.arrangement,
+  tags: jobInput.shape.tags,
+  favourite: jobInput.shape.favourite,
   // Pasted in the extension or read from the posting when the job was recorded; absent from older
   // backups, which simply have none. The same cleaning as a sync push, so a hand-edited file
   // cannot put a NUL into Postgres.

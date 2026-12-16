@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useActionState } from 'react';
-import type { Status } from '@shared/types';
-import { STATUS_LABEL, STATUSES } from '@shared/types';
+import type { Arrangement, Status } from '@shared/types';
+import { ARRANGEMENT_LABEL, ARRANGEMENTS, STATUS_LABEL, STATUSES } from '@shared/types';
 import type { FormResult } from '@/lib/actions';
 import type { similarJobs } from '@/lib/jobs';
 import { addJobAction, findSimilarJobsAction, saveJobAction } from '@/lib/actions';
@@ -17,6 +17,10 @@ interface Values {
   url: string;
   notes: string;
   appliedOn: string;
+  salary?: string;
+  arrangement?: Arrangement | null;
+  tags?: string[];
+  favourite?: boolean;
 }
 
 interface Draft {
@@ -27,11 +31,15 @@ interface Draft {
   appliedOn: string;
   notes: string;
   status: Status;
+  salary: string;
+  arrangement: Arrangement | '';
+  tags: string;
+  favourite: boolean;
 }
 
 type Similar = Awaited<ReturnType<typeof similarJobs>>;
 
-export function JobForm({ job }: { job?: Values }) {
+export function JobForm({ job, companies = [] }: { job?: Values; companies?: string[] }) {
   const [result, action, busy] = useActionState<FormResult | null, FormData>(job ? saveJobAction.bind(null, job.id) : addJobAction, null);
   // Controlled, so a failed submit keeps everything the owner typed.
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -42,6 +50,10 @@ export function JobForm({ job }: { job?: Values }) {
     appliedOn: job?.appliedOn ?? '',
     notes: job?.notes ?? '',
     status: 'applied',
+    salary: job?.salary ?? '',
+    arrangement: job?.arrangement ?? '',
+    tags: job?.tags?.join(', ') ?? '',
+    favourite: job?.favourite ?? false,
   }));
   const [similar, setSimilar] = useState<Similar>([]);
   const [checkFailed, setCheckFailed] = useState(false);
@@ -84,7 +96,7 @@ export function JobForm({ job }: { job?: Values }) {
       <label className="field wide"><span>Link to the posting</span><input type="url" name="url" value={draft.url} onChange={(e) => set('url', e.target.value)} placeholder="https://" /></label>
       <label className="field">
         <span>Company</span>
-        <input type="text" name="company" value={draft.company} onChange={(e) => set('company', e.target.value)} />
+        <input type="text" name="company" value={draft.company} onChange={(e) => set('company', e.target.value)} list="jobfill-companies" autoComplete="off" />
       </label>
       <label className="field">
         <span>Role</span>
@@ -110,6 +122,22 @@ export function JobForm({ job }: { job?: Values }) {
       )}
       <label className="field"><span>Location</span><input type="text" name="location" value={draft.location} onChange={(e) => set('location', e.target.value)} /></label>
       <label className="field"><span>Applied on</span><input type="date" name="appliedOn" value={draft.appliedOn} onChange={(e) => set('appliedOn', e.target.value)} /></label>
+      <label className="field"><span>Salary</span><input type="text" name="salary" value={draft.salary} onChange={(e) => set('salary', e.target.value)} placeholder="80–95k €" /></label>
+      <label className="field">
+        <span>Work arrangement</span>
+        <select name="arrangement" value={draft.arrangement} onChange={(e) => set('arrangement', e.target.value as Arrangement | '')}>
+          <option value="">Not set</option>
+          {ARRANGEMENTS.map((a) => <option key={a} value={a}>{ARRANGEMENT_LABEL[a]}</option>)}
+        </select>
+      </label>
+      <label className="field wide">
+        <span>Tags</span>
+        <input type="text" name="tags" value={draft.tags} onChange={(e) => set('tags', e.target.value)} placeholder="Frontend, Berlin, Referral" />
+      </label>
+      <label className="check wide">
+        <input type="checkbox" name="favourite" checked={draft.favourite} onChange={(e) => set('favourite', e.target.checked)} />
+        <span>Favourite</span>
+      </label>
       {!job && (
         <label className="field">
           <span>Status</span>
@@ -125,6 +153,9 @@ export function JobForm({ job }: { job?: Values }) {
           {job ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Adding…' : similar.length ? 'Add anyway' : 'Add job'}
         </button>
       </div>
+      <datalist id="jobfill-companies">
+        {companies.map((company) => <option key={company} value={company} />)}
+      </datalist>
     </form>
   );
 }

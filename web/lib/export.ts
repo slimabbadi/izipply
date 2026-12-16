@@ -1,6 +1,6 @@
 import { asc, eq, isNull } from 'drizzle-orm';
 import { applicationsCsv } from '@shared/csv';
-import type { Application } from '@shared/types';
+import type { Application, Arrangement } from '@shared/types';
 import type { Db } from './db';
 import { jobs, jobActivities, jobPrepNotes, jobReferences, statusEvents } from './db/schema';
 import { hasJobReference, type JobReference } from './job-reference';
@@ -39,8 +39,16 @@ export interface ExportedPrepNote {
   createdAt: number;
 }
 
-/** A job in a JSON export: the board's fields plus the web-only details and schedule, when saved. */
+/**
+ * A job in a JSON export: the board's fields plus the web-only details and schedule, when saved.
+ * Salary, arrangement, tags and favourite are web-only too, so they travel in the file but never
+ * in a sync change.
+ */
 export type ExportedApplication = Application & {
+  salary: string;
+  arrangement: Arrangement | null;
+  tags: string[];
+  favourite: boolean;
   /** Web-only: when the owner closed an application that never got an answer. */
   noResponseAt?: number;
   reference?: JobReference;
@@ -64,6 +72,10 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
       source: jobs.source,
       status: jobs.status,
       notes: jobs.notes,
+      salary: jobs.salary,
+      arrangement: jobs.arrangement,
+      tags: jobs.tags,
+      favourite: jobs.favourite,
       postingText: jobs.postingText,
       companyMeta: jobs.companyMeta,
       requirements: jobs.requirements,

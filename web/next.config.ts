@@ -13,7 +13,12 @@ const config: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR?.trim() || '.next',
   // The public site and the private app have separate root layouts, so an unmatched URL needs a
   // document of its own rather than a `not-found.tsx` wrapped by one of them.
-  experimental: { globalNotFound: true },
+  experimental: {
+    globalNotFound: true,
+    // CSV import caps a chosen file at 2 MB (web/lib/csv-file.ts). Escaping can double the text
+    // in the action's JSON body, so it gets 6 MB; the zod row/cell caps are the per-row guard.
+    serverActions: { bodySizeLimit: '6mb' },
+  },
 };
 
 export default config;

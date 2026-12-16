@@ -25,10 +25,10 @@ class PhoneResizeObserver {
 }
 
 const weeks: ChartWeek[] = [
-  { week: '2026-01-05', label: '5 Jan', days: '5 Jan – 11 Jan 2026', count: 2, heard: 1, interviewing: 1 },
-  { week: '2026-01-12', label: '12 Jan', days: '12 Jan – 18 Jan 2026', count: 1, heard: 1, interviewing: 0 },
-  { week: '2026-01-19', label: '19 Jan', days: '19 Jan – 25 Jan 2026', count: 0, heard: 0, interviewing: 0 },
-  { week: '2026-01-26', label: '26 Jan', days: '26 Jan – 1 Feb 2026', count: 3, heard: 2, interviewing: 0 },
+  { week: '2026-01-05', label: '5 Jan', days: '5 Jan – 11 Jan 2026', count: 2, heard: 1, interviewing: 1, href: '/analytics?week=2026-01-05' },
+  { week: '2026-01-12', label: '12 Jan', days: '12 Jan – 18 Jan 2026', count: 1, heard: 1, interviewing: 0, href: '/analytics?week=2026-01-12' },
+  { week: '2026-01-19', label: '19 Jan', days: '19 Jan – 25 Jan 2026', count: 0, heard: 0, interviewing: 0, href: '/analytics?week=2026-01-19' },
+  { week: '2026-01-26', label: '26 Jan', days: '26 Jan – 1 Feb 2026', count: 3, heard: 2, interviewing: 0, href: '/analytics?week=2026-01-26' },
 ];
 
 const outcomes: OutcomeDatum[] = [
@@ -137,12 +137,16 @@ describe('Weekly activity', () => {
       .toBe('SentHeard backInterviewedAverage 1.5 sent a week');
     expect(container.querySelector('svg')!.getAttribute('aria-label'))
       .toBe('Applications sent each week. Use the left and right arrow keys to move between weeks.');
-    expect([...container.querySelectorAll('svg [role="img"]')].map((week) => week.getAttribute('aria-label'))).toEqual([
+    expect([...container.querySelectorAll('svg a[data-index]')].map((week) => week.getAttribute('aria-label'))).toEqual([
       '5 Jan – 11 Jan 2026: 2 sent, 1 heard back, 1 interviewed',
       '12 Jan – 18 Jan 2026: 1 sent, 1 heard back, 0 interviewed',
       '19 Jan – 25 Jan 2026: 0 sent, 0 heard back, 0 interviewed',
       '26 Jan – 1 Feb 2026: 3 sent, 2 heard back, 0 interviewed',
     ]);
+    // Each week links to its counted jobs, so both pointer and keyboard activation open them.
+    expect([...container.querySelectorAll('svg a[data-index]')].map((week) => week.getAttribute('href')))
+      .toEqual(weeks.map((week) => week.href));
+    expect(container.querySelectorAll('svg a[data-index][tabindex="0"]')).toHaveLength(1);
 
     await click(buttons(container).find((button) => button.textContent?.trim() === 'Area')!);
     expect(container.querySelector('svg')!.getAttribute('data-chart')).toBe('area');
@@ -156,6 +160,7 @@ describe('Weekly activity', () => {
     const rows = [...container.querySelectorAll('tbody tr')];
     expect(rows).toHaveLength(4);
     expect([...rows[0]!.querySelectorAll('th, td')].map((cell) => cell.textContent)).toEqual(['5 Jan', '2', '1', '1']);
+    expect(rows[0]!.querySelector('th a')?.getAttribute('href')).toBe('/analytics?week=2026-01-05');
     expect([...rows[3]!.querySelectorAll('th, td')].map((cell) => cell.textContent)).toEqual(['26 Jan', '3', '2', '0']);
     // The table still has one tab stop per week, not one per cell, and its caption names it.
     expect(container.querySelector('caption')!.textContent).toBe('Applications sent each week');

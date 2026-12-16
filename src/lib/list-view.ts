@@ -9,6 +9,7 @@ export const FLAGS = {
   disputed: 'Disputed by word matching',
   unsure: 'Unclear classification',
   unnamed: 'No company name',
+  favourite: 'Favourite only',
 };
 export const SORTS = {
   applied: 'Newest applied', 'applied-oldest': 'Oldest applied', activity: 'Last activity',
@@ -28,6 +29,7 @@ export interface ListView {
   statuses: Status[];
   source: string;
   company: string;
+  tag: string;
   dateField: DateField | '';
   date: DateRange | null;
   flags: Flag[];
@@ -35,7 +37,7 @@ export interface ListView {
 }
 
 export const DEFAULT_VIEW: ListView = {
-  query: '', statuses: [], source: '', company: '', dateField: '', date: null, flags: [], sort: '',
+  query: '', statuses: [], source: '', company: '', tag: '', dateField: '', date: null, flags: [], sort: '',
 };
 
 export interface ListItem {
@@ -47,6 +49,8 @@ export interface ListItem {
   notes?: string;
   subject?: string;
   text?: string[];
+  tags?: string[];
+  favourite?: boolean;
   status?: Status;
   appliedAt?: number | null;
   updatedAt?: number;
@@ -116,7 +120,7 @@ export function filterItems<T extends ListItem>(
     now?: number; timeZone?: string; dateField?: DateField;
   } = {},
 ): T[] {
-  const { query, statuses, source, company, date, flags } = view;
+  const { query, statuses, source, company, tag, date, flags } = view;
   const needle = norm(query);
   const dayOf = date ? new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format : null;
   const bounds = date && dayOf && dateBounds(date, dayOf, now);
@@ -125,17 +129,22 @@ export function filterItems<T extends ListItem>(
     if (statuses.length && (!row.status || !statuses.includes(row.status))) return false;
     if (source && norm(sourceLabel(row.source ?? '')) !== norm(source)) return false;
     if (company && norm(row.company ?? '') !== norm(company)) return false;
+    if (tag && !(row.tags ?? []).some((value) => norm(value) === norm(tag))) return false;
     if (flags.includes('replies') && !row.hasReplies) return false;
     if (flags.includes('disputed') && !row.disputed) return false;
     if (flags.includes('unsure') && !row.unsure) return false;
     if (flags.includes('unnamed') && row.company?.trim()) return false;
+    if (flags.includes('favourite') && !row.favourite) return false;
     if (bounds && dayOf) {
       const value = row[key];
       if (value == null) return false;
       const number = day(dayOf(value));
       if (number < bounds[0] || number > bounds[1]) return false;
     }
-    return !needle || matchesText(needle, row.company, row.title, row.location, row.url, row.subject, row.notes, row.source, ...(row.text ?? []));
+    return !needle || matchesText(
+      needle, row.company, row.title, row.location, row.url, row.subject, row.notes, row.source,
+      ...(row.text ?? []), ...(row.tags ?? []),
+    );
   });
 }
 
@@ -165,7 +174,7 @@ export function sortItems<T extends ListItem>(rows: T[], sort: ListView['sort'])
 }
 
 export function hasFilters(view: ListView): boolean {
-  return !!(view.query || view.statuses.length || view.source || view.company || view.date || view.flags.length);
+  return !!(view.query || view.statuses.length || view.source || view.company || view.tag || view.date || view.flags.length);
 }
 
 /**
@@ -179,6 +188,7 @@ export function describeFilters(view: ListView): string {
   if (view.statuses.length) parts.push(`status ${view.statuses.map((status) => STATUS_LABEL[status]).join(' or ')}`);
   if (view.source) parts.push(`source ${view.source}`);
   if (view.company) parts.push(`company ${view.company}`);
+  if (view.tag) parts.push(`tag ${view.tag}`);
   if (view.date) {
     const field = DATE_FIELDS[view.dateField || 'applied'].toLowerCase();
     const range = view.date.preset === 'custom'
@@ -223,7 +233,7 @@ function validDay(value: string): string {
     && new Date(value).toISOString().slice(0, 10) === value ? value : '';
 }
 
-const KEYS = ['q', 'status', 'source', 'company', 'dateBy', 'date', 'from', 'to', 'flag', 'sort'];
+const KEYS = ['q', 'status', 'source', 'company', 'tag', 'dateBy', 'date', 'from', 'to', 'flag', 'sort'];
 
 export function readListView(params: Pick<URLSearchParams, 'get' | 'getAll'>, prefix = ''): ListView {
   const one = (key: string) => params.get(prefix + key) ?? '';
@@ -238,6 +248,7 @@ export function readListView(params: Pick<URLSearchParams, 'get' | 'getAll'>, pr
     statuses: STATUSES.filter((status) => statuses.includes(status)),
     source: one('source'),
     company: one('company'),
+    tag: one('tag'),
     dateField: hasKey(DATE_FIELDS, dateField) ? dateField : '',
     date: preset === 'custom' ? { preset, from: validDay(one('from')), to: validDay(one('to')) }
       : hasKey(DATE_PRESETS, preset) && preset !== 'custom' ? { preset } : null,
@@ -253,6 +264,7 @@ export function writeListView(params: URLSearchParams, view: ListView, prefix = 
   for (const status of view.statuses) put('status', status);
   put('source', view.source);
   put('company', view.company);
+  put('tag', view.tag);
   put('dateBy', view.dateField);
   put('date', view.date?.preset ?? '');
   if (view.date?.preset === 'custom') {

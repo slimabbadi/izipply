@@ -18,7 +18,7 @@ function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
   const {
     appliedAt, createdAt, updatedAt, deletedAt, trashedAt, purgedAt, revision, noResponseAt,
-    postingText, companyMeta, requirements, tasks, ...fields
+    postingText, companyMeta, requirements, tasks, salary, arrangement, tags, favourite, ...fields
   } = job;
   return {
     kind: 'upsert',

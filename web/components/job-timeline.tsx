@@ -17,6 +17,7 @@ import { useNotice } from '@/components/notice';
 import type { InvitationView } from '@/lib/invitation-view';
 import type { JobBasicsData } from '@/lib/job-basics';
 import { NO_RESPONSE_LABEL } from '@/lib/no-response';
+import { durationLabel, type StageAverage } from '@/lib/stages';
 import { useListView } from '@/components/use-list-view';
 import { correctAppliedDateAction, setEventDateAction } from '@/lib/actions';
 
@@ -47,7 +48,7 @@ export interface AppliedDateCorrection {
   sent: string;
 }
 
-export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, timeZone, correction, footer }: {
+export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, timeZone, correction, footer, stages }: {
   jobId: string;
   /** Filing time of the newest reply here the owner has not seen, or null. */
   unseenThrough: string | null;
@@ -57,6 +58,7 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
   timeZone: string;
   correction?: AppliedDateCorrection;
   footer?: React.ReactNode;
+  stages?: StageAverage[];
 }) {
   // One search per job: the same URL prefix, but this job's own saved view.
   const { view, update, busy: viewBusy, restored } = useListView('history-', `history-${jobId}`);
@@ -169,6 +171,21 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
         ))}
         {timeline.length === 0 && <li><strong>Added</strong><time>{added}</time></li>}
       </ol>
+      {stages && stages.length > 0 && (
+        <div className="stage-times">
+          <h3>Time in stage</h3>
+          <ul>
+            {stages.map((stage) => (
+              <li key={stage.status} className={`s-${stage.status}`}>
+                <span className="status">{STATUS_LABEL[stage.status]}</span>
+                <span className="stage-time">{durationLabel(stage.days)}</span>
+                <span className="stage-span-count">{stage.spans === 1 ? '1 change' : `${stage.spans} changes`}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Worked out from the status changes below. The current stage has no end yet.</p>
+        </div>
+      )}
       {footer}
     </JobPanel>
   );
