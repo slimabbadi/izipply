@@ -334,6 +334,38 @@ test('picks jobs on the board, moves them together, and undoes the move', async 
   }
 });
 
+test('bulk Undo takes the timeline entry back and tells how many jobs changed again', async ({ page }) => {
+  const ids = await seedJobs('bulk-undo', ['Bulkundo One', 'Bulkundo Two', 'Bulkundo Three']);
+  const historyOf = async (id: string) => {
+    const changes = await pullAllChanges(server(), process.env.E2E_TOKEN!);
+    return changes.findLast((change) => change.job?.id === id)?.job?.history?.map((entry) => entry.status);
+  };
+  try {
+    await page.goto(`${server()}/board?q=Bulkundo`);
+    await page.getByLabel('Select Bulkundo One').check();
+    await page.getByLabel('Select Bulkundo Two').check();
+    await expect(page.getByText('2 selected')).toBeVisible();
+    await page.getByLabel('Move selected jobs to').selectOption('interviewing');
+    await expect(page.getByText('2 jobs moved to Interviewing.')).toBeVisible();
+    await expect.poll(() => historyOf(ids[1]!)).toEqual(['applied', 'interviewing']);
+
+    // Another device moves Bulkundo Two away and back, so its own newer timeline entry must stay.
+    await push({ kind: 'status', id: ids[1], status: 'offer', updatedAt: Date.now() + 60_000 });
+    await push({ kind: 'status', id: ids[1], status: 'interviewing', updatedAt: Date.now() + 120_000 });
+
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Moved 1 job back. 1 job changed since, so it was left alone.')).toBeVisible();
+    await expect.poll(() => statuses(ids)).toEqual({
+      'bulk-undo-0': 'applied', 'bulk-undo-1': 'interviewing', 'bulk-undo-2': 'applied',
+    });
+    // The undone move is gone from the timeline; the newer sequence on the other job is kept whole.
+    await expect.poll(() => historyOf(ids[0]!)).toEqual(['applied']);
+    expect(await historyOf(ids[1]!)).toEqual(['applied', 'interviewing', 'offer', 'interviewing']);
+  } finally {
+    await forget(ids);
+  }
+});
+
 test('marking a long column rejected moves every job in it, not just the preview', async ({ page }) => {
   const ids = await seedJobs('reject-column', Array.from({ length: 10 }, (_, i) => `Rejectco ${i + 1}`), 'interviewing');
   try {
