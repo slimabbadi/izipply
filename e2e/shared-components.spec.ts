@@ -72,7 +72,7 @@ async function styles(page: Page): Promise<Record<Probe, Style>> {
 test('shared components have the same height, radius, border and font on the web and in the extension dashboard', async ({ context, extensionId, server }) => {
   const web = await context.newPage();
   await web.goto(`${server}/`);
-  await expect(web.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(web.getByRole('heading', { name: 'Home' })).toBeVisible();
   const extension = await context.newPage();
   await extension.goto(`chrome-extension://${extensionId}/dashboard.html`);
   await expect(extension.locator('.sidebar')).toBeVisible();
@@ -107,7 +107,7 @@ test('shared components have the same height, radius, border and font on the web
 test('the extension dashboard sidebar has the web sidebar’s item height and badge style', async ({ context, extensionId, server }) => {
   const web = await context.newPage();
   await web.goto(`${server}/`);
-  await expect(web.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(web.getByRole('heading', { name: 'Home' })).toBeVisible();
   const extension = await context.newPage();
   await extension.goto(`chrome-extension://${extensionId}/dashboard.html`);
   await expect(extension.locator('.sidebar')).toBeVisible();

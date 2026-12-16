@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@shared-ui/icons';
 import { Trash } from '@/components/trash';
+import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
 import { shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -24,7 +25,7 @@ export default async function TrashPage() {
       </div>
       <div className="content narrow">
         <p className="hint">
-          Deleted jobs stay here for {TRASH_DAYS} days, off the board, Today and Analytics. After that the job and its
+          Deleted jobs stay here for {TRASH_DAYS} days, off the board, Home and Analytics. After that the job and its
           emails are erased for good.
         </p>
         <Trash
@@ -38,6 +39,7 @@ export default async function TrashPage() {
           }))}
         />
       </div>
+      <PageHydration />
     </>
   );
 }

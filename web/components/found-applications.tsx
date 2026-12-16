@@ -92,7 +92,7 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
         )}
         {!loading && !failed && messages?.length === 0 && (
           <p className="hint">
-            These emails are no longer waiting in Found in your email. Refresh Today to see where they went. {again}
+            These emails are no longer waiting in Found in your email. Refresh Home to see where they went. {again}
           </p>
         )}
         {!loading && !failed && !!messages?.length && (
@@ -105,7 +105,7 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
             {missing > 0 && (
               <p className="hint">
                 Only {messages.length} of {ids.length} emails are still waiting. The card may be out of date; refresh
-                Today. {again}
+                the page. {again}
               </p>
             )}
             <ol className="evidence-list">

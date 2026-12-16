@@ -103,7 +103,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
   };
 
   return (
-    <section aria-label="Today’s jobs" className="today-jobs" onKeyDown={picks.onKeyDown}>
+    <section aria-label="Your jobs" className="today-jobs" onKeyDown={picks.onKeyDown}>
       <ListControls label="Search today’s jobs" placeholder="Search company, role or place" view={view} update={update} busy={viewBusy}
         count={visible.length} total={relevant.length} noun="jobs" dates={['applied', 'activity']}
         statuses={STATUSES.filter((s) => relevant.some((j) => j.status === s))}

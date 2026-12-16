@@ -12,6 +12,7 @@ import { parseAccent, toAccent } from './accent';
 import type { Accent } from './accent';
 import { cleanWorkHistory } from './work-history';
 import { getApplications } from './applications-store';
+import { startOfDay } from './dates';
 import { liveVariants } from './variants';
 
 export { getApplications };
@@ -379,6 +380,35 @@ export function wireApplication(app: Application): Application {
   return wire;
 }
 
+/**
+ * Keeps the applied history entry on appliedAt when a job is recorded or its date sent is
+ * corrected. A date-only save on the same local day keeps the stored instant, as the server does.
+ */
+export function alignAppliedHistory(job: Application, previous?: Application): Application {
+  const sent = job.appliedAt;
+  if (sent == null) return job;
+  const applied = job.history.flatMap((event, index) => (event.status === 'applied' ? [{ event, index }] : []));
+  if (!applied.length) return job;
+  let target: { event: Application['history'][number]; index: number } | undefined;
+  if (previous?.appliedAt != null) {
+    if (startOfDay(new Date(previous.appliedAt)) === startOfDay(new Date(sent))) return job;
+    const exact = applied.filter(({ event }) => event.at === previous.appliedAt);
+    if (exact.length === 1) target = exact[0];
+  }
+  if (!target) {
+    if (applied.length === 1) target = applied[0];
+    else {
+      const created = applied.filter(({ event }) => Math.abs(event.at - job.createdAt) < 1000 && event.at > sent);
+      if (created.length === 1) target = created[0];
+    }
+  }
+  if (!target || target.event.at === sent) return job;
+  const history = job.history
+    .map((event, index) => (index === target.index ? { ...event, at: sent } : event))
+    .sort((a, b) => a.at - b.at);
+  return { ...job, history };
+}
+
 /** See `linkFor` for what `variantId` says: a picked variant, `null` for a résumé that isn't one, or unknown. */
 export const recordJob = (job: JobInfo, status: Status, variantId?: string | null): Promise<Application> =>
   sendToExtension({ type: 'edit-application', edit: { kind: 'record', job, status, variantId } });
@@ -449,7 +479,13 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
   if (edit.kind === 'add') {
     job = edit.job;
   } else if (edit.kind === 'update' && existing) {
-    job = { ...existing, ...edit.patch, updatedAt: now };
+    // A date-only save on the same day keeps the stored instant, as the server keeps it.
+    const patch = { ...edit.patch };
+    if (patch.appliedAt !== undefined && existing.appliedAt != null
+      && startOfDay(new Date(patch.appliedAt)) === startOfDay(new Date(existing.appliedAt))) {
+      patch.appliedAt = existing.appliedAt;
+    }
+    job = { ...existing, ...patch, updatedAt: now };
     if (edit.patch.status && edit.patch.status !== existing.status) {
       job.history = [...existing.history, { status: edit.patch.status, at: now }];
       if (edit.patch.status === 'applied' && !job.appliedAt) job.appliedAt = now;
@@ -490,7 +526,7 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
     return { apps };
   }
   // Stored and pushed within the protocol's limits, whichever page the edit came from.
-  job = withCleanDetails(job);
+  job = withCleanDetails(alignAppliedHistory(job, existing));
   return {
     apps: existing ? apps.map((item) => item.id === existing.id ? job : item) : [job, ...apps],
     job,

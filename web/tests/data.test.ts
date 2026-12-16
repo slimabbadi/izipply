@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import fc from 'fast-check';
 import { testDatabase } from './fixtures/database';
+import { expectStatusTimelineInvariant, statusTimelineMismatches } from './fixtures/timeline';
 import { eq, getTableColumns, is, sql } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import type { PgColumn } from 'drizzle-orm/pg-core';
@@ -32,6 +34,8 @@ import { respondToInvitation } from '@/lib/invitations';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
 import { calendarItems, exportCalendarEntries, importCalendarEntries, listCalendarJobs } from '@/lib/calendar';
 import { exportEffortEntries, importEffortEntries } from '@/lib/efforts';
+import { homeLayout, recentEvents, resetHomeLayout, saveHomeLayout } from '@/lib/home';
+import { HOME_WIDGET_IDS, groupHomeEvents, mergeHomeLayout, parseHomeLayout } from '@/lib/home-layout';
 import { readJobReference, saveJobReference } from '@/lib/references';
 import { addPrepNote, deletePrepNote, listPrepNotes, prepNoteInput, updatePrepNote } from '@/lib/prep';
 import { parseJobReference, postingFor } from '@/lib/job-reference';
@@ -46,10 +50,12 @@ import { createDeviceToken, lastBrowserSync, listDeviceTokens, revokeDeviceToken
 import { readFollowUpTemplates, importFollowUpTemplates, saveFollowUpTemplates, storedFollowUpTemplates } from '@/lib/template-store';
 import { DEFAULT_FOLLOW_UP_TEMPLATES } from '@/lib/templates';
 import { calendarDay } from '@shared/calendar-day';
-import type { Application } from '@shared/types';
+import type { Application, Status } from '@shared/types';
 
 const queries: string[] = [];
 const db = testDatabase(queries);
+// Every write path exercised below has to keep applied events on the job's applied day.
+afterEach(() => expectStatusTimelineInvariant(db));
 
 const blank = { company: '', title: '', location: '', url: '', notes: '', appliedAt: null };
 const add = async (company: string, title = 'Developer', status: 'applied' | 'saved' = 'applied') =>
@@ -968,6 +974,282 @@ describe('job sync', () => {
     expect(change).toMatchObject({ kind: 'upsert', job: { id: 'known', postingText: 'Saved posting' } });
     expect((await getJob(db, 'known'))!.job.postingText).toBe('Saved posting');
     expect(await listJobs(db)).toHaveLength(1);
+  });
+});
+
+describe('status timeline', () => {
+  const moment = (iso: string) => new Date(iso);
+  const ordered = async (id: string) =>
+    (await getJob(db, id))!.events.sort((a, b) => a.at.getTime() - b.at.getTime() || (a.id < b.id ? -1 : 1));
+
+  it('dates a batch-recorded job’s applied event on its applied date and keeps its older rejection newest', async () => {
+    const recorded = moment('2026-12-11T21:35:00Z');
+    const appliedAt = moment('2026-10-21T08:02:48Z');
+    const rejectedAt = moment('2026-10-26T05:00:37Z');
+    const id = 'batch-recorded';
+    // What the extension pushes after recording a job on 12-11 with its real, older applied date:
+    // its history entry was stamped when it was recorded.
+    await mutateJob(db, { kind: 'upsert', job: {
+      id, company: 'Acme GmbH', title: 'Developer', location: '', url: '', urlKey: '', source: '',
+      status: 'applied', notes: '', appliedAt: appliedAt.getTime(),
+      createdAt: recorded.getTime(), updatedAt: recorded.getTime() + 7,
+      history: [{ status: 'applied', at: recorded.getTime() }],
+    } });
+    let { job, events } = (await getJob(db, id))!;
+    expect(job.appliedAt).toEqual(appliedAt);
+    expect(events).toEqual([expect.objectContaining({ status: 'applied', at: appliedAt })]);
+    // The job was actually imported or recorded with its older date through backup import too.
+    await importJobs(db, backupJobs.parse([{
+      id: 'imported-recorded', company: 'Kake GmbH', title: 'Developer', status: 'applied',
+      appliedAt: appliedAt.getTime(), createdAt: recorded.getTime(), updatedAt: recorded.getTime(),
+      history: [{ status: 'applied', at: recorded.getTime() }],
+    }]));
+    expect((await getJob(db, 'imported-recorded'))!.events).toEqual([
+      expect.objectContaining({ status: 'applied', at: appliedAt }),
+    ]);
+
+    await db.insert(schema.emails).values({
+      id: 'older-rejection', jobId: id, from: 'HR <jobs@acme.de>', subject: 'Ihre Bewerbung',
+      excerpt: '', receivedAt: rejectedAt, kind: 'rejected', phrase: '', state: 'pending',
+    });
+    await acceptEmail(db, 'older-rejection', id, 'rejected');
+
+    ({ job } = (await getJob(db, id))!);
+    expect(job.status).toBe('rejected');
+    expect(await ordered(id)).toEqual([
+      expect.objectContaining({ status: 'applied', at: appliedAt }),
+      expect.objectContaining({ status: 'rejected', at: rejectedAt }),
+    ]);
+  });
+
+  it('accepts the extension’s date-sent correction on an existing job and moves its applied event', async () => {
+    const first: Application = {
+      id: 'date-corrected', company: 'Acme GmbH', title: 'Developer', location: '', url: 'https://acme.example/jobs/1',
+      urlKey: '', source: '', status: 'applied', notes: '', appliedAt: Date.parse('2026-12-10T09:00:00Z'),
+      createdAt: Date.parse('2026-12-10T09:00:00Z'), updatedAt: Date.parse('2026-12-10T09:00:00Z'),
+      history: [{ status: 'applied', at: Date.parse('2026-12-10T09:00:00Z') }],
+    };
+    await mutateJob(db, { kind: 'upsert', job: first });
+    const corrected = new Date('2026-10-01T09:00:00Z');
+    await mutateJob(db, { kind: 'upsert', job: {
+      ...first, appliedAt: corrected.getTime(), updatedAt: first.updatedAt + 60_000,
+    } });
+    expect((await getJob(db, first.id))!.events).toEqual([
+      expect.objectContaining({ status: 'applied', at: corrected }),
+    ]);
+  });
+
+  it('lets an accepted older pending reply set the status even after a later hand-set status', async () => {
+    const id = (await addJob(db, {
+      ...blank, company: 'Acme GmbH', title: 'Developer', appliedAt: moment('2026-10-21T08:02:48Z'),
+    }, 'applied')).id;
+    const rejectedAt = moment('2026-10-26T05:00:37Z');
+    await setStatus(db, id, 'offer', moment('2026-12-12T09:00:00Z'));
+    await db.insert(schema.emails).values({
+      id: 'stale-rejection', jobId: id, from: 'HR <jobs@acme.de>', subject: 'Ihre Bewerbung',
+      excerpt: '', receivedAt: rejectedAt, kind: 'rejected', phrase: '', state: 'pending',
+    });
+
+    await acceptEmail(db, 'stale-rejection', id, 'rejected');
+
+    expect((await getJob(db, id))!.job.status).toBe('rejected');
+    expect(await ordered(id)).toEqual([
+      expect.objectContaining({ status: 'applied', at: moment('2026-10-21T08:02:48Z') }),
+      expect.objectContaining({ status: 'rejected', at: rejectedAt }),
+      expect.objectContaining({ status: 'offer', at: moment('2026-12-12T09:00:00Z') }),
+    ]);
+  });
+
+  it('records a new rejection event when the owner accepts it for an already rejected job', async () => {
+    const id = (await addJob(db, {
+      ...blank, company: 'Acme GmbH', title: 'Developer', appliedAt: moment('2026-10-21T08:02:48Z'),
+    }, 'applied')).id;
+    await setStatus(db, id, 'rejected', moment('2026-10-26T05:00:37Z'));
+    const later = moment('2026-12-16T13:43:00Z');
+    await db.insert(schema.emails).values({
+      id: 'second-rejection', jobId: id, from: 'HR <jobs@acme.de>', subject: 'Ihre Bewerbung',
+      excerpt: '', receivedAt: later, kind: 'rejected', phrase: '', state: 'pending',
+    });
+
+    await acceptEmail(db, 'second-rejection', id, 'rejected');
+
+    const { job, events } = (await getJob(db, id))!;
+    expect(job.status).toBe('rejected');
+    expect(events.filter((event) => event.status === 'rejected')).toHaveLength(2);
+    expect((await ordered(id)).at(-1)).toMatchObject({ status: 'rejected', at: later });
+  });
+
+  it('records a new rejection even when a rejected job’s newest event is an application', async () => {
+    const id = (await addJob(db, {
+      ...blank, company: 'Acme GmbH', title: 'Developer', appliedAt: moment('2026-12-11T15:10:01.547Z'),
+    }, 'applied')).id;
+    await db.update(schema.jobs).set({ status: 'rejected' }).where(eq(schema.jobs.id, id));
+    const later = moment('2026-12-16T13:43:00Z');
+    await db.insert(schema.emails).values({
+      id: 'legacy-rejection', jobId: id, from: 'HR <jobs@acme.de>', subject: 'Ihre Bewerbung',
+      excerpt: '', receivedAt: later, kind: 'rejected', phrase: '', state: 'pending',
+    });
+
+    await acceptEmail(db, 'legacy-rejection', id, 'rejected');
+
+    expect((await ordered(id)).at(-1)).toMatchObject({ status: 'rejected', at: later });
+    expect((await getJob(db, id))!.job.status).toBe('rejected');
+  });
+
+  it('records a rejection event when the worker quietly files a new rejection for a rejected job', async () => {
+    const id = (await addJob(db, {
+      ...blank, company: 'Acme GmbH', title: 'Developer', appliedAt: moment('2026-10-21T08:02:48Z'),
+    }, 'applied')).id;
+    await setStatus(db, id, 'rejected', moment('2026-10-26T05:00:37Z'));
+    const later = moment('2026-12-16T13:43:00Z');
+
+    expect(await fileEmail(db, {
+      id: 'worker-rejection', from: 'HR <jobs@acme.de>', subject: 'Ihre Bewerbung',
+      text: 'Wir haben uns für andere Kandidaten entschieden.', receivedAt: later,
+    })).toBe('linked');
+
+    const { job, events } = (await getJob(db, id))!;
+    expect(job.status).toBe('rejected');
+    expect(events.filter((event) => event.status === 'rejected')).toHaveLength(2);
+    expect((await ordered(id)).at(-1)).toMatchObject({ status: 'rejected', at: later });
+  });
+
+  it('keeps applied events on their applied day across random recording, import, correction and reply paths', async () => {
+    const SENT = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn'] as const;
+    const BASE = Date.UTC(2026, 8, 1);
+    const DAY = 86_400_000;
+    const status = fc.constantFrom<Status>(...SENT);
+    const replyStatus = fc.constantFrom<Status | null>(...SENT, null);
+    const time = fc.tuple(fc.integer({ min: 0, max: 180 }), fc.integer({ min: 0, max: 23 }))
+      .map(([days, hours]) => BASE + days * DAY + hours * 3_600_000);
+    const op = fc.oneof(
+      fc.record({ kind: fc.constant('record' as const), time, recorded: time }),
+      fc.record({ kind: fc.constant('import' as const), time, recorded: time }),
+      fc.record({ kind: fc.constant('correct' as const), time }),
+      fc.record({ kind: fc.constant('reply' as const), status: replyStatus, time }),
+      fc.record({ kind: fc.constant('status' as const), status, time }),
+      fc.record({ kind: fc.constant('sync-status' as const), status, time }),
+    );
+
+    let runs = 0;
+    await fc.assert(fc.asyncProperty(fc.array(op, { minLength: 1, maxLength: 14 }), async (ops) => {
+      const company = `Co ${++runs}${crypto.randomUUID().slice(0, 8)}`;
+      let mails = 0;
+      let recorded = 0;
+      let imported = 0;
+      const { id } = await addJob(db, { ...blank, company, title: 'Developer', appliedAt: new Date(BASE) }, 'applied');
+
+      for (const [index, next] of ops.entries()) {
+        switch (next.kind) {
+          case 'record':
+            await mutateJob(db, { kind: 'upsert', job: {
+              id: crypto.randomUUID(), company: `${company} R${++recorded}`, title: 'Developer', location: '',
+              url: '', urlKey: '', source: '', status: 'applied', notes: '', appliedAt: next.time,
+              createdAt: next.recorded, updatedAt: Math.max(next.recorded, next.time),
+              history: [{ status: 'applied', at: next.recorded }],
+            } });
+            break;
+          case 'import':
+            await importJobs(db, backupJobs.parse([{
+              id: `${id}-import-${++imported}`, company: `${company} I${imported}`, title: 'Developer',
+              status: 'applied', appliedAt: next.time, createdAt: next.recorded, updatedAt: next.recorded,
+              history: [{ status: 'applied', at: next.recorded }],
+            }]));
+            break;
+          case 'correct':
+            await updateJob(db, id, { ...blank, company, title: 'Developer', appliedAt: new Date(next.time) });
+            break;
+          case 'reply': {
+            const emailId = `${id}-mail-${++mails}`;
+            await db.insert(schema.emails).values({
+              id: emailId, jobId: id, from: 'HR <jobs@example.com>', subject: 'Ihre Bewerbung', excerpt: '',
+              receivedAt: new Date(next.time), kind: 'rejected', phrase: '', state: 'pending',
+            });
+            await acceptEmail(db, emailId, id, next.status);
+            break;
+          }
+          case 'status':
+            await setStatus(db, id, next.status, new Date(next.time));
+            break;
+          case 'sync-status':
+            await mutateJob(db, { kind: 'status', id, status: next.status, updatedAt: next.time });
+            break;
+        }
+        expect(
+          await statusTimelineMismatches(db),
+          `after op ${index} ${JSON.stringify(next)} of ${JSON.stringify(ops)}`,
+        ).toEqual([]);
+      }
+    }), { seed: 20261216, numRuns: 20 });
+  }, 60_000);
+
+  it('repairs late applied events once in the migration without touching status', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'applied-event-migration-'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    mkdirSync(join(folder, 'meta'));
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
+    const target = journal.entries.findIndex((entry: { tag: string }) => entry.tag.endsWith('_repair_late_applied_events'));
+    expect(target).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, target);
+    writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
+    for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(folder, `${tag}.sql`));
+    const memory = new PGlite();
+    onTestFinished(() => memory.close());
+    const old = drizzle(memory, { schema });
+    await migrate(old, { migrationsFolder: folder });
+
+    const appliedAt = '2026-10-21T08:02:48Z';
+    const recorded = '2026-12-11T21:35:00Z';
+    const rejected = '2026-10-26T05:00:37Z';
+    await memory.exec(`
+      INSERT INTO jobs (id, company, title, location, url, url_key, source, status, notes, applied_at, created_at, updated_at)
+      VALUES
+        ('batch', 'Acme', 'Developer', '', '', '', '', 'rejected', '', '${appliedAt}', '${recorded}', '${recorded}'),
+        ('two', 'Two Co', 'Developer', '', '', '', '', 'applied', '', '${appliedAt}', '${recorded}', '${recorded}'),
+        ('no-date', 'No Date', 'Developer', '', '', '', '', 'applied', '', NULL, '${recorded}', '${recorded}');
+      INSERT INTO status_events (id, job_id, status, at) VALUES
+        ('b1', 'batch', 'applied', '${recorded}'),
+        ('b2', 'batch', 'rejected', '${rejected}'),
+        ('t1', 'two', 'applied', '${appliedAt}'),
+        ('t2', 'two', 'applied', '${recorded}'),
+        ('n1', 'no-date', 'applied', '${recorded}');
+    `);
+    const statusBefore = (await memory.query('select id, status from jobs order by id')).rows;
+    const revisionBefore = (await memory.query('select id, revision from jobs order by id')).rows as { id: string; revision: number | string }[];
+
+    await migrate(old, { migrationsFolder: 'drizzle' });
+
+    const jobs = await old.select().from(schema.jobs).orderBy(schema.jobs.id);
+    const events = await old.select({
+      id: schema.statusEvents.id, jobId: schema.statusEvents.jobId,
+      status: schema.statusEvents.status, at: schema.statusEvents.at,
+    }).from(schema.statusEvents).orderBy(schema.statusEvents.id);
+    const at = (id: string) => events.find((event) => event.id === id)?.at;
+    expect((await memory.query('select id, status from jobs order by id')).rows).toEqual(statusBefore);
+    expect(jobs.map((job) => [job.id, job.updatedAt])).toEqual([
+      ['batch', new Date(recorded)],
+      ['no-date', new Date(recorded)],
+      ['two', new Date(recorded)],
+    ]);
+    // The 12-11 shape: applied event moves back to the applied day, the rejection stays after it.
+    expect(at('b1')).toEqual(new Date(appliedAt));
+    expect(at('b2')).toEqual(new Date(rejected));
+    expect(events.filter((event) => event.jobId === 'batch').map((event) => event.status)).toEqual(['applied', 'rejected']);
+    // A job with more than one applied event, or no applied date, is left alone.
+    expect(at('t1')).toEqual(new Date(appliedAt));
+    expect(at('t2')).toEqual(new Date(recorded));
+    expect(at('n1')).toEqual(new Date(recorded));
+    // The old timestamp is remembered so a stale device push cannot add it back.
+    expect(await old.select().from(schema.supersededStatusEvents)).toContainEqual(
+      expect.objectContaining({ jobId: 'batch', status: 'applied', at: new Date(recorded) }),
+    );
+    // Affected jobs get a new revision so the extension pulls the corrected history.
+    const revisions = await old.select({ id: schema.jobs.id, revision: schema.jobs.revision }).from(schema.jobs);
+    for (const before of revisionBefore) {
+      const after = revisions.find((job) => job.id === before.id)!;
+      if (before.id === 'batch') expect(Number(after.revision)).toBeGreaterThan(Number(before.revision));
+      else expect(Number(after.revision)).toBe(Number(before.revision));
+    }
   });
 });
 
@@ -4371,7 +4653,7 @@ describe('export completeness', () => {
     emails: 'mail stays out by design; Gmail is the source and replies are found again',
     gmail_messages: 'cache of mail read from Gmail, refilled by the worker',
     gmail_account: 'the connected Gmail account and its encrypted refresh token',
-    app_settings: 'instance settings (the sorters and their word rules, the accent colour) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file. The accent follows the server and the extension, never a file',
+    app_settings: 'instance settings (the sorters and their word rules, the accent colour, the Home layout) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file. The accent follows the server and the extension, and the Home layout stays web-only, never a file',
     waitlist_signups: 'public sign-ups, not the owner’s job data',
     pairing_codes: 'one-time codes that die in ten minutes; a restore must never revive one',
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
@@ -4400,6 +4682,7 @@ describe('export completeness', () => {
   /** Values the import accepts as they are, where a made-up string would be refused or rewritten. */
   const VALID: Record<string, unknown> = {
     'jobs.status': 'applied',
+    'jobs.applied_at': new Date('2026-12-01T12:00:00Z'),
     'jobs.url': 'https://sentinel.example/job',
     'jobs.url_key': 'sentinel.example/job',
     'jobs.company_meta': { website: 'https://sentinel.example/' },
@@ -4410,6 +4693,7 @@ describe('export completeness', () => {
     'job_activities.time': '14:30',
     'job_references.contacts': [{ name: 'Sentinel Contact', role: 'Recruiter', email: 'sentinel@example.de' }],
     'calendar_entries.time': '14:30',
+    'status_events.at': new Date('2026-12-01T12:00:00Z'),
   };
 
   const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];
@@ -4991,5 +5275,179 @@ describe('recovery and duplicates', () => {
     expect((await getJob(db, id))!.job.status).toBe('rejected');
     expect((await db.select().from(schema.emails))[0]).toMatchObject({ state: 'accepted', jobId: id });
     await vi.waitFor(() => expect(heard.length).toBeGreaterThanOrEqual(1));
+  });
+});
+
+describe('home layout and recent events', () => {
+  it('drops unknown widgets, keeps the saved order, and adds missing defaults at the end on', () => {
+    const parsed = parseHomeLayout({
+      widgets: [
+        { id: 'events', on: false },
+        { id: 'made-up', on: true },
+        { id: 'replies', on: false },
+        { id: 'events', on: true },
+      ],
+      range: 7,
+    });
+    expect(parsed.range).toBe(7);
+    expect(parsed.widgets.slice(0, 2)).toEqual([
+      { id: 'events', on: false },
+      { id: 'replies', on: false },
+    ]);
+    expect(parsed.widgets.slice(2).map((widget) => widget.id))
+      .toEqual(HOME_WIDGET_IDS.filter((id) => id !== 'events' && id !== 'replies'));
+    expect(parsed.widgets.slice(2).every((widget) => widget.on)).toBe(true);
+    expect(mergeHomeLayout(parsed)).toEqual(parsed);
+  });
+
+  it('falls back to the default order, range and switches for empty or damaged values', () => {
+    const defaults = { widgets: HOME_WIDGET_IDS.map((id) => ({ id, on: true })), range: 3 };
+    expect(parseHomeLayout(null)).toEqual(defaults);
+    expect(parseHomeLayout({ widgets: 'nope', range: 2 })).toEqual(defaults);
+    expect(parseHomeLayout({ widgets: [], range: 7 })).toEqual({ ...defaults, range: 7 });
+  });
+
+  it('reads recent events in one narrow query', async () => {
+    const now = new Date('2026-12-17T09:00:00Z');
+    await db.insert(schema.jobs).values({
+      id: 'recent-query', company: 'Recent Co', title: 'Developer', location: 'Berlin',
+      url: 'https://recent.example/1', urlKey: 'recent.example/1', source: 'Company site',
+      status: 'interviewing', notes: 'private note', postingText: 'private posting',
+      createdAt: new Date('2026-12-16T08:00:00Z'), updatedAt: new Date('2026-12-16T08:00:00Z'),
+    });
+    await db.insert(schema.statusEvents).values({
+      id: 'recent-status', jobId: 'recent-query', status: 'interviewing', at: new Date('2026-12-16T09:00:00Z'),
+    });
+    queries.length = 0;
+    const events = await recentEvents(db, 3, now);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/select 'status' as kind/i);
+    expect(queries[0]).not.toMatch(/"(excerpt|subject|text|notes|url|url_key|posting_text|refresh_token|company_meta|requirements|tasks)"/);
+    expect(events.map((event) => event.kind).sort()).toEqual(['job', 'status']);
+    expect(events.find((event) => event.kind === 'status')).toMatchObject({
+      label: 'Moved to Interviewing', detail: 'Recent Co · Developer', href: '/jobs/recent-query', day: '2026-12-16',
+    });
+  });
+
+  it('starts and ends each range at local midnight in the owner’s time zone and groups by that day', async () => {
+    const now = new Date('2026-12-17T09:00:00Z');
+    await db.insert(schema.jobs).values({
+      id: 'boundary', company: 'Boundary Co', title: 'Developer', location: '', url: '', urlKey: '', source: '',
+      status: 'saved', notes: '', createdAt: new Date('2026-12-01T09:00:00Z'), updatedAt: new Date('2026-12-01T09:00:00Z'),
+    });
+    const at = (id: string, iso: string) => ({ id, jobId: 'boundary', status: 'applied' as const, at: new Date(iso) });
+    await db.insert(schema.statusEvents).values([
+      at('r7-before', '2026-12-10T22:59:59Z'),
+      at('r7-start', '2026-12-10T23:00:00Z'),
+      at('r3-before', '2026-12-14T22:59:59Z'),
+      at('r3-start', '2026-12-14T23:00:00Z'),
+      at('r1-before', '2026-12-16T22:59:59Z'),
+      at('r1-start', '2026-12-16T23:00:00Z'),
+      at('r1-inside', '2026-12-17T08:00:00Z'),
+    ]);
+    const ids = (events: { key: string }[]) => events.map((event) => event.key.replace('status:', ''));
+    expect(ids(await recentEvents(db, 1, now))).toEqual(['r1-inside', 'r1-start']);
+    expect(ids(await recentEvents(db, 3, now))).toEqual(['r1-inside', 'r1-start', 'r1-before', 'r3-start']);
+    expect(ids(await recentEvents(db, 7, now))).toEqual([
+      'r1-inside', 'r1-start', 'r1-before', 'r3-start', 'r3-before', 'r7-start',
+    ]);
+    const events = await recentEvents(db, 7, now);
+    expect(events.find((event) => event.key === 'status:r1-start')?.day).toBe('2026-12-17');
+    expect(events.find((event) => event.key === 'status:r1-before')?.day).toBe('2026-12-16');
+    expect(events.find((event) => event.key === 'status:r3-start')?.day).toBe('2026-12-15');
+    const groups = groupHomeEvents(events, '2026-12-17');
+    expect(groups.map((group) => [group.day, group.label])).toEqual([
+      ['2026-12-17', 'Today'],
+      ['2026-12-16', 'Yesterday'],
+      ['2026-12-15', 'Tue 15 Dec'],
+      ['2026-12-14', 'Mon 14 Dec'],
+      ['2026-12-11', 'Fri 11 Dec'],
+    ]);
+  });
+
+  it('lists every event kind from live jobs and efforts and leaves deleted jobs and entries out', async () => {
+    const now = new Date('2026-12-17T09:00:00Z');
+    const job = (id: string, extra: Partial<typeof schema.jobs.$inferInsert> = {}) => ({
+      id, company: `${id} Co`, title: 'Developer', location: '', url: '', urlKey: '', source: '',
+      status: 'applied' as const, notes: '', createdAt: new Date('2026-12-16T08:00:00Z'),
+      updatedAt: new Date('2026-12-16T08:00:00Z'), ...extra,
+    });
+    await db.insert(schema.jobs).values([
+      job('live'),
+      job('deleted', {
+        createdAt: new Date('2026-12-16T08:30:00Z'),
+        deletedAt: new Date('2026-12-16T20:00:00Z'), trashedAt: new Date('2026-12-16T20:00:00Z'),
+      }),
+    ]);
+    await db.insert(schema.statusEvents).values([
+      { id: 'live-status', jobId: 'live', status: 'interviewing', at: new Date('2026-12-16T09:00:00Z') },
+      { id: 'deleted-status', jobId: 'deleted', status: 'interviewing', at: new Date('2026-12-16T09:30:00Z') },
+    ]);
+    const mail = (id: string, jobId: string, state: 'accepted' | 'pending' | 'ignored', filedAt: Date) => ({
+      id, jobId, state, kind: 'received' as const, filedAt, receivedAt: filedAt,
+      from: 'hr@example.de', subject: 'Private subject', excerpt: 'private excerpt', phrase: '',
+    });
+    await db.insert(schema.emails).values([
+      mail('live-accepted', 'live', 'accepted', new Date('2026-12-16T10:00:00Z')),
+      mail('live-pending', 'live', 'pending', new Date('2026-12-16T11:00:00Z')),
+      mail('live-ignored', 'live', 'ignored', new Date('2026-12-16T12:00:00Z')),
+      mail('deleted-reply', 'deleted', 'accepted', new Date('2026-12-16T11:30:00Z')),
+    ]);
+    const liveActivity = '11111111-1111-4111-8111-111111111111';
+    const deletedActivity = '22222222-2222-4222-8222-222222222222';
+    const liveEffort = '33333333-3333-4333-8333-333333333333';
+    const goneEffort = '44444444-4444-4444-8444-444444444444';
+    await db.insert(schema.jobActivities).values([
+      {
+        id: liveActivity, jobId: 'live', kind: 'follow-up', day: '2026-12-16', notes: '',
+        createdAt: new Date('2026-12-15T10:00:00Z'), completedAt: new Date('2026-12-16T14:00:00Z'),
+        updatedAt: new Date('2026-12-16T14:00:00Z'),
+      },
+      {
+        id: deletedActivity, jobId: 'deleted', kind: 'interview', day: '2026-12-16', time: '10:00', notes: '',
+        createdAt: new Date('2026-12-16T10:00:00Z'), updatedAt: new Date('2026-12-16T10:00:00Z'),
+      },
+    ]);
+    await db.insert(schema.effortEntries).values([
+      {
+        id: liveEffort, day: '2026-12-16', employer: 'Effort Co', position: 'Engineer', kind: 'call', result: '',
+        createdAt: new Date('2026-12-16T15:00:00Z'), updatedAt: new Date('2026-12-16T15:00:00Z'),
+      },
+      {
+        id: goneEffort, day: '2026-12-16', employer: 'Gone Effort Co', position: 'Engineer', kind: 'call', result: '',
+        createdAt: new Date('2026-12-16T16:00:00Z'), updatedAt: new Date('2026-12-16T16:00:00Z'),
+        deletedAt: new Date('2026-12-16T17:00:00Z'),
+      },
+    ]);
+    queries.length = 0;
+    const events = await recentEvents(db, 3, now);
+    expect(queries).toHaveLength(1);
+    expect(events.map((event) => event.key)).toEqual([
+      `effort:${liveEffort}`,
+      `activity-completed:${liveActivity}`,
+      'reply:live-pending',
+      'reply:live-accepted',
+      'status:live-status',
+      'job:live',
+      `activity-scheduled:${liveActivity}`,
+    ]);
+    const effort = events.find((event) => event.key === `effort:${liveEffort}`);
+    expect(effort).toMatchObject({
+      label: 'Effort added', detail: 'Effort Co · Engineer', day: '2026-12-16', time: '16:00',
+    });
+    expect(effort?.href).toBe('/analytics/efforts?month=2026-12');
+    expect(events.find((event) => event.key === `activity-completed:${liveActivity}`)?.label).toBe('Completed Follow-up');
+    expect(events.find((event) => event.key === `activity-scheduled:${liveActivity}`)?.label).toBe('Scheduled Follow-up');
+    expect(events.find((event) => event.key === 'reply:live-accepted')?.label).toMatch(/^Reply filed/);
+    expect(JSON.stringify(events)).not.toMatch(/deleted|ignored|Gone Effort|Private subject|private excerpt/);
+  });
+
+  it('saves and resets the Home layout in instance settings', async () => {
+    const layout = { widgets: [{ id: 'events' as const, on: false }], range: 7 as const };
+    expect(await saveHomeLayout(db, layout)).toMatchObject({ ok: true, layout: { range: 7 } });
+    expect((await homeLayout(db)).widgets[0]).toEqual({ id: 'events', on: false });
+    expect(await saveHomeLayout(db, null)).toMatchObject({ ok: false });
+    expect(await resetHomeLayout(db)).toMatchObject({ ok: true, layout: { range: 3 } });
+    expect((await homeLayout(db)).widgets.every((widget) => widget.on)).toBe(true);
   });
 });

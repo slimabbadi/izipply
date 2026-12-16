@@ -7,6 +7,7 @@ import { ACTIVITY_KINDS } from '../activity-kind';
 import { EFFORT_KINDS } from '../effort-kind';
 import type { TokenScope } from '../device-tokens';
 import type { JobContact } from '../job-reference';
+import type { HomeLayout } from '../home-layout';
 import type { FollowUpTemplates } from '../templates';
 import type { WordRules } from '../word-rules';
 
@@ -509,6 +510,11 @@ export const appSettings = pgTable('app_settings', {
   accent: text('accent', { enum: ACCENT_IDS }),
   /** When the owner chose it. Null exactly when `accent` is. */
   accentUpdatedAt: at('accent_updated_at'),
+  /**
+   * The owner's Home layout: which widgets show, their order and the recent-events range. Web-only
+   * and never synced; null means the default layout, merged with the widgets this release knows.
+   */
+  homeLayout: jsonb('home_layout').$type<HomeLayout>(),
 }, (t) => [
   check('app_settings_accent', sql`(${t.accent} is null and ${t.accentUpdatedAt} is null) or (${t.accentUpdatedAt} is not null and ${t.accent} is not null and ${t.accent} in ('teal', 'yellow', 'indigo', 'orchid', 'rose'))`),
   // Something always sorts replies: with no model, the phrase lists can't be off.

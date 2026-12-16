@@ -26,6 +26,8 @@ const PAGE_BUILDERS = new Set([
 const PAGE_ACTIONS = new Set([
   'click', 'dblclick', 'check', 'uncheck', 'fill', 'press', 'type', 'focus', 'hover', 'selectOption',
   'setInputFiles', 'tap', 'dragAndDrop', 'dispatchEvent',
+  // Layout reads: the same reason as the locator reads above, for calls made on the page itself.
+  'evaluate', 'evaluateAll', 'evaluateHandle', 'boundingBox',
 ]);
 
 const INPUT_OBJECTS = new Set(['keyboard', 'mouse', 'touchscreen']);

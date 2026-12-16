@@ -34,7 +34,7 @@ export function GmailHealthPanel({ health }: { health: GmailHealth }) {
       <div className="gmail-health-body">
         <span className={`status ${GMAIL_HEALTH_DOT[health.state]}`}>{gmailHeadline(health)}</span>
         {health.state === 'never' ? (
-          <span>Replies to your applications won’t show up on Today until it is connected.</span>
+          <span>Replies to your applications won’t show up on Home until it is connected.</span>
         ) : (
           <span>
             {health.lastSuccessAt

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Mark } from '@shared-ui/brand';
+import { PageHydration } from '@/components/hydration-mark';
 import { signInAction, signOutAction } from '@/lib/actions';
 import { viewer } from '@/lib/auth';
 import { PRIVATE_ROBOTS } from '@/lib/site';
@@ -27,6 +28,7 @@ export default async function SignIn() {
           </>
         )}
       </div>
+      <PageHydration />
     </main>
   );
 }

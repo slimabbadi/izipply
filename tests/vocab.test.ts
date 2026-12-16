@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONNECTION_CONNECTED, CONNECTION_NEVER, CONNECTION_OFF, CONNECTION_UNREACHABLE,
   NAV_ADD_JOB, NAV_ANALYTICS, NAV_ANSWERS, NAV_CALENDAR, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_TOOLS, NAV_GROUP_WORKSPACE,
-  NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TODAY, NAV_TOOLS, RESUME_FIT, STAGES, STATUS_LABEL,
+  NAV_HOME, NAV_JOBS, NAV_PROFILE, NAV_SETTINGS, NAV_TOOLS, RESUME_FIT, STAGES, STATUS_LABEL,
 } from '../src/lib/vocab';
 
 // Vitest runs from the repository root; `import.meta.url` is not a file URL under the jsdom pool.
@@ -68,10 +68,10 @@ describe('one vocabulary for the web app and the extension', () => {
     expect(read('web/components/nav.tsx')).toContain('NAV_JOBS');
     expect(read('src/entrypoints/dashboard/App.tsx')).toContain('NAV_JOBS');
     const navs = ['web/components/nav.tsx', 'src/entrypoints/dashboard/App.tsx'].map((file) => join(root, file));
-    expect(where(navs, /label: '(Today|Jobs|Calendar|Add job|Analytics|Settings|Profile|Saved answers|Tools)'/)).toEqual([]);
+    expect(where(navs, /label: '(Home|Today|Jobs|Calendar|Add job|Analytics|Settings|Profile|Saved answers|Tools)'/)).toEqual([]);
     expect(where(navs, /label: '(Daily|Review|Workspace)'/)).toEqual([]);
-    expect([NAV_TODAY, NAV_JOBS, NAV_CALENDAR, NAV_ADD_JOB, NAV_ANALYTICS, NAV_SETTINGS, NAV_PROFILE, NAV_ANSWERS, NAV_TOOLS])
-      .toEqual(['Today', 'Jobs', 'Calendar', 'Add job', 'Analytics', 'Settings', 'Profile', 'Saved answers', 'Tools']);
+    expect([NAV_HOME, NAV_JOBS, NAV_CALENDAR, NAV_ADD_JOB, NAV_ANALYTICS, NAV_SETTINGS, NAV_PROFILE, NAV_ANSWERS, NAV_TOOLS])
+      .toEqual(['Home', 'Jobs', 'Calendar', 'Add job', 'Analytics', 'Settings', 'Profile', 'Saved answers', 'Tools']);
     expect([NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_GROUP_TOOLS])
       .toEqual(['Daily', 'Review', 'Workspace', 'Tools']);
   });

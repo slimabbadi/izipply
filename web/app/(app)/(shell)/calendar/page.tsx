@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Calendar } from '@/components/calendar';
+import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
 import { calendarItems, listCalendarJobs } from '@/lib/calendar';
 import { resolveCalendarParams } from '@/lib/calendar-view';
@@ -22,13 +23,16 @@ export default async function CalendarPage({
     listCalendarJobs(db),
   ]);
   return (
-    <Calendar
-      today={today}
-      view={params.view}
-      date={params.date}
-      filters={params.filters}
-      items={items}
-      jobs={jobs}
-    />
+    <>
+      <Calendar
+        today={today}
+        view={params.view}
+        date={params.date}
+        filters={params.filters}
+        items={items}
+        jobs={jobs}
+      />
+      <PageHydration />
+    </>
   );
 }

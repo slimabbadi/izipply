@@ -438,7 +438,7 @@ function placeApplied(events: TimedEvent[], targetId: string, at: Date): Date {
  * still carrying it cannot bring it back. Other statuses keep their dates, and a second application
  * stays where it is; without an exact or unambiguous match, only the old job date is forgotten.
  */
-async function retimeAppliedEvent(
+export async function retimeAppliedEvent(
   db: Db,
   job: { id: string; createdAt: Date },
   from: Date | null,
@@ -510,6 +510,36 @@ export function importedAppliedEvent(
   const created = events.filter((event) => event.status === 'applied'
     && sameMoment(event.at, job.createdAt) && event.at > sent);
   return created.length === 1 ? created[0] : undefined;
+}
+
+/**
+ * Moves an applied event that a recording or import stamped after the job's applied date back
+ * onto appliedAt. Only a single applied event, or the one stamped at the job's creation moment
+ * when there is more than one, is moved; other applications keep their own dates.
+ */
+export async function repairLateAppliedEvent(
+  db: Db,
+  job: { id: string; createdAt: Date; appliedAt: Date | null },
+): Promise<boolean> {
+  const sent = job.appliedAt;
+  if (!sent) return false;
+  const events = await db
+    .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
+    .from(statusEvents)
+    .where(eq(statusEvents.jobId, job.id))
+    .orderBy(asc(statusEvents.at), asc(statusEvents.id));
+  const applied = events.filter((event) => event.status === 'applied');
+  if (!applied.length) return false;
+  const late = applied.filter((event) => event.at.getTime() > sent.getTime());
+  if (!late.length) return false;
+  let target: AppliedEvent | undefined;
+  if (applied.length === 1) target = late[0];
+  else {
+    const created = late.filter((event) => sameMoment(event.at, job.createdAt));
+    if (created.length === 1) target = created[0];
+  }
+  if (!target) return false;
+  return retimeAppliedEvent(db, job, target.at, sent);
 }
 
 export async function updateJob(db: Db, id: string, input: JobInput): Promise<void> {
@@ -622,6 +652,41 @@ export async function changeStatusEvent(db: Db, job: typeof jobs.$inferSelect, s
   const event = { id: newId(), jobId: job.id, status, at };
   await db.insert(statusEvents).values(event);
   return { job: changed, event };
+}
+
+/**
+ * Applies the status an accepted reply chooses at the email's time, like setStatus. The one
+ * difference: a rejection on a job that is already rejected inserts its own rejected event at
+ * the email's time and bumps updatedAt so the event syncs, unless the newest event is already
+ * that same rejection. Returns the change only when the status moved.
+ */
+export async function setReplyStatus(
+  tx: Db,
+  jobId: string,
+  status: Status,
+  at: Date,
+  options: { onlyWhenStatus?: Status } = {},
+): Promise<{ eventId: string; updatedAt: Date } | null> {
+  const [job] = await tx.select().from(jobs).where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
+  if (!job) return null;
+  if (options.onlyWhenStatus && job.status !== options.onlyWhenStatus) return null;
+  if (job.status !== status) {
+    const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
+    const { event } = await changeStatusEvent(tx, job, status, updatedAt, at);
+    return { eventId: event.id, updatedAt };
+  }
+  if (status !== 'rejected') return null;
+  const [newest] = await tx
+    .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
+    .from(statusEvents)
+    .where(eq(statusEvents.jobId, jobId))
+    .orderBy(desc(statusEvents.at), desc(statusEvents.id))
+    .limit(1);
+  if (newest && newest.status === 'rejected' && newest.at.getTime() === at.getTime()) return null;
+  const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
+  await tx.insert(statusEvents).values({ id: newId(), jobId, status, at });
+  await tx.update(jobs).set({ updatedAt }).where(eq(jobs.id, jobId));
+  return null;
 }
 
 export async function changeStatus(db: Db, job: typeof jobs.$inferSelect, status: Status, updatedAt: Date, at = updatedAt) {
@@ -966,6 +1031,7 @@ export async function importJobsIn(
     added++;
     if (history.length) {
       await tx.insert(statusEvents).values(history.map((h) => ({ id: newId(), jobId: job.id, ...h })));
+      await repairLateAppliedEvent(tx, { id: job.id, createdAt: job.createdAt, appliedAt: appliedAt ?? null });
     }
     if (hasJobReference(reference)) {
       await tx.insert(jobReferences).values({ jobId: job.id, ...reference, updatedAt: new Date() });

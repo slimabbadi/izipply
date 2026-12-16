@@ -308,7 +308,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           label="Selected rejections from your email"
           count={mailPicks.count}
           total={mailOrder.length}
-          note={namedMail.length < pickedMail.length ? `${plural(pickedMail.length - namedMail.length, 'one has', 'ones have')} no company name yet. Name them on Today first.` : undefined}
+          note={namedMail.length < pickedMail.length ? `${plural(pickedMail.length - namedMail.length, 'one has', 'ones have')} no company name yet. Name them on Home first.` : undefined}
           onSelectAll={mailPicks.selectAll}
           onClear={mailPicks.clear}
         >
