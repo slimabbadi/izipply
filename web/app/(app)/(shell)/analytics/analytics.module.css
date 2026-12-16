@@ -7,6 +7,8 @@
 
 .lede { display: grid; gap: 10px; }
 .controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 16px; }
+.viewControls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-width: 0; }
+.typeSwitch { flex: none; }
 
 .presets {
   display: flex;
@@ -60,6 +62,10 @@
 /* stylelint-disable-next-line izipply/radius-token -- a 2px swatch corner, smaller than any token */
 .key { width: 8px; height: 8px; border-radius: 2px; background: var(--s); }
 .averageKey { width: 14px; border-top: 1.5px dashed var(--text-2); }
+.lineKey { width: 16px; border-top: 2px solid var(--text-3); }
+.keySent { border-top: 2px solid var(--s-applied); }
+.keyHeard { border-top: 2px dashed var(--text-3); }
+.keyInterviewed { border-top: 2px dotted var(--s-interviewing); }
 
 .plot { position: relative; min-width: 0; }
 .plot svg { display: block; overflow: visible; touch-action: pan-y; }
@@ -73,6 +79,18 @@
 .column path[data-part='quiet'] { fill: var(--s-applied); }
 .column path[data-part='heard'] { fill: var(--text-3); }
 .column path[data-part='interviewing'] { fill: var(--s-interviewing); }
+.area { stroke: none; }
+.areaSent { fill: color-mix(in srgb, var(--s-applied) 12%, transparent); }
+.areaHeard { fill: color-mix(in srgb, var(--text-3) 16%, transparent); }
+.areaInterviewed { fill: color-mix(in srgb, var(--s-interviewing) 22%, transparent); }
+.line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lineSent { stroke: var(--s-applied); }
+.lineHeard { stroke: var(--text-3); stroke-dasharray: 8 4; }
+.lineInterviewed { stroke: var(--s-interviewing); stroke-dasharray: 1.5 4.5; }
+.marker { stroke: var(--bg-raised); stroke-width: 1; pointer-events: none; }
+.markerSent { fill: var(--s-applied); }
+.markerHeard { fill: var(--text-3); }
+.markerInterviewed { fill: var(--s-interviewing); }
 
 .tooltip {
   position: absolute;
@@ -110,6 +128,7 @@
 .numbers tbody th { font-weight: 500; }
 .numbers th:first-child { padding-left: 0; color: var(--text-2); text-align: left; }
 .numbers td { font: 500 12px/1.4 var(--font); }
+.numbers[data-open] table { margin-top: 0; }
 
 /* Funnel */
 .funnel { display: grid; gap: 16px; }
@@ -126,8 +145,19 @@
 
 .block { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .block h3 { font-size: 13px; color: var(--text-2); }
+.blockHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.outcomeSwitch { flex: none; }
+.outcomeSwitch button { padding: 0 10px; }
 .segments { display: flex; gap: 2px; height: 8px; border-radius: var(--radius-xxs); overflow: hidden; }
 .segments span { flex-basis: 0; min-width: 3px; background: var(--s); }
+.outcomeChart { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
+.donut { position: relative; width: 112px; aspect-ratio: 1; flex: none; }
+.donut svg { display: block; width: 100%; height: 100%; }
+.donutTrack { stroke: var(--line); }
+.arc { stroke: var(--s); }
+.donutCentre { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 1px; pointer-events: none; }
+.donutCentre strong { color: var(--text); font: 600 22px/1.1 var(--font); font-variant-numeric: tabular-nums; }
+.donutCentre span { color: var(--text-3); font-size: 12px; }
 .outcomes { display: grid; gap: 6px; }
 .outcomes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .response { color: var(--text-2); font-size: 13px; }
@@ -191,11 +221,16 @@
 }
 
 @media (max-width: 760px) {
+  .viewControls { width: 100%; flex-direction: column; align-items: stretch; gap: 10px; }
   .presets { width: 100%; }
   .presets a { flex: 1; padding: 0 4px; }
+  .typeSwitch { width: 100%; }
+  .typeSwitch button { flex: 1; padding: 0 6px; }
   .dateField { flex: 1 1 130px; width: auto; }
   .range { width: 100%; }
   .panel { padding: 16px 14px 18px; }
   .empty { padding: 22px 18px; }
   .sources th:first-child { width: 30%; }
+  .outcomeChart { gap: 12px; }
+  .donut { width: 96px; }
 }
