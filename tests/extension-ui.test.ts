@@ -550,6 +550,20 @@ describe('drawer', () => {
     expect(text()).toContain('Not coveredMissing: Kubernetes');
   });
 
+  it('shows same-instant status events newest first by lifecycle, not stored order', async () => {
+    const at = 5000;
+    await openDrawer({
+      status: 'rejected',
+      history: [{ status: 'rejected', at }, { status: 'applied', at }],
+    });
+    await tab('History');
+    await settle(() => expect(container.querySelectorAll('.history li')).toHaveLength(2));
+    expect([...container.querySelectorAll('.history li')].map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Rejected'),
+      expect.stringContaining('Applied'),
+    ]);
+  });
+
   it('moves between tabs with the arrow keys and offers no history for a new job', async () => {
     await render(createElement(Drawer, {}));
     await settle(() => expect(container.querySelector('[role="dialog"]')).not.toBeNull());
