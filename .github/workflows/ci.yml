@@ -228,6 +228,23 @@ jobs:
           echo "$output"
           grep -q 'DATABASE_URL is not set' <<<"$output"
 
+  # The one CI check the master ruleset requires. Path filters skip jobs, and a skipped matrix job
+  # reports under its unexpanded name, so the ruleset can't require those jobs directly.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, lint, test-extension, test-web, e2e, worker-image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Fail when a needed job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "A CI job failed or was cancelled: ${{ join(needs.*.result, ', ') }}"
+          exit 1
+      - name: Every needed job passed or was skipped by its path filter
+        run: echo "${{ join(needs.*.result, ', ') }}"
+
   ci-summary:
     name: CI timing summary
     if: always()
