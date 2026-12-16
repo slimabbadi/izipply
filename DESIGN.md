@@ -355,6 +355,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Panel | `.panel` `.panel-title` `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Setting | `.setting` `.setting-body` `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | List | `.list` `.list-more` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
+| Answer list | `.answers` `.answer` `.answer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | Saved answers and the Profile page’s work history cards. |
 | Card | `.card` `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
 | Board | `.board` `.column-head` `.column-note` `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Stat strip | `.stats` `.stat` `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
