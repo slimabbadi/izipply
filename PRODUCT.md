@@ -47,7 +47,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   a scheduled interview), Analytics
   (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
   (connect a browser with a one-time code, browser device tokens, import extension backup, Gmail state, follow-up templates in German and
-  English, sign out), Google sign-in limited to the owner.
+  English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
+  Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
+  moves to the phone brand bar with Trash in its menu.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
   by Jev (TypeSafe’s decision model) or another model, with word matching checking its answers. The
