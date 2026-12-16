@@ -44,7 +44,7 @@ vi.mock('wxt/browser', () => ({
   },
 }));
 
-import { editLocalApplication, updateLocalSettings } from '../src/lib/sync-client';
+import { editLocalApplication, updateLocalSettings, updateLocalWorkHistory } from '../src/lib/sync-client';
 import type { ApplicationEdit } from '../src/lib/store';
 import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
@@ -58,6 +58,7 @@ import { App } from '../src/entrypoints/dashboard/App';
 
 h.background['edit-application'] = (message) => editLocalApplication(message.edit as ApplicationEdit);
 h.background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
+h.background['update-history'] = (message) => updateLocalWorkHistory(message.patch);
 h.background['sync-open'] = async () => undefined;
 
 const job: JobInfo = {
@@ -554,5 +555,132 @@ describe('profile resume text', () => {
     await enter(resumeBox(), 'Typed');
     await act(async () => { window.dispatchEvent(new Event('pagehide')); });
     expect(h.storage.get('resumeText')).toBe('Typed');
+  });
+});
+
+describe('profile work history', () => {
+  const experienceStored = () => h.storage.get('experience') as { title: string; company: string; current?: boolean }[];
+  const educationStored = () => h.storage.get('education') as { school: string; degree: string; field: string }[];
+
+  async function saveJob(title: string, company: string, startMonth = '') {
+    await click('Add experience');
+    await enter(control('Job title'), title);
+    await enter(control('Company'), company);
+    if (startMonth) await enter(control('Start month'), startMonth);
+    await click('Save job');
+    await settle(() => expect(text()).not.toContain('Save job'));
+  }
+
+  it('adds jobs newest first and edits, reorders and removes them with undo', async () => {
+    await openProfile();
+    expect(text()).toContain('No jobs added yet.');
+    await saveJob('Software Developer', 'Kleine Werft AG', '2017-01');
+    await saveJob('Senior Frontend Engineer', 'Nordwind Systeme GmbH', '2021-03');
+    await settle(() => expect(experienceStored().map((entry) => entry.title)).toEqual(['Senior Frontend Engineer', 'Software Developer']));
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Edit Senior Frontend Engineer"]')!.click();
+    });
+    await enter(control('Job title'), 'Staff Frontend Engineer');
+    await act(async () => {
+      container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    });
+    await click('Save job');
+    await settle(() => expect(experienceStored()[0]).toMatchObject({
+      title: 'Staff Frontend Engineer', company: 'Nordwind Systeme GmbH', current: true, endMonth: '',
+    }));
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Move Staff Frontend Engineer down"]')!.click();
+    });
+    await settle(() => expect(experienceStored().map((entry) => entry.title)).toEqual(['Software Developer', 'Staff Frontend Engineer']));
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Move Staff Frontend Engineer down"]')!.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Move Software Developer up"]')!.disabled).toBe(true);
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Remove Staff Frontend Engineer"]')!.click();
+    });
+    await settle(() => expect(experienceStored().map((entry) => entry.title)).toEqual(['Software Developer']));
+    expect(text()).toContain('Removed Staff Frontend Engineer.');
+    await click('Undo');
+    await settle(() => expect(experienceStored().map((entry) => entry.title)).toEqual(['Software Developer', 'Staff Frontend Engineer']));
+  });
+
+  it('adds education with its dates, field and grade, and edits it in place', async () => {
+    await openProfile();
+    await click('Add education');
+    await enter(control('School'), 'Universität Hamburg');
+    await enter(control('Degree'), 'Master of Science');
+    await enter(control('Field of study'), 'Informatik');
+    await enter(control('Start month'), '2015-10');
+    await enter(control('End month'), '2017-09');
+    await enter(control('Grade'), '1.3');
+    await click('Save education');
+    await settle(() => expect(educationStored()).toEqual([{
+      school: 'Universität Hamburg', degree: 'Master of Science', field: 'Informatik',
+      startMonth: '2015-10', endMonth: '2017-09', years: '', grade: '1.3',
+    }]));
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Edit Universität Hamburg"]')!.click();
+    });
+    await enter(control('Grade'), '1.7');
+    await click('Save education');
+    await settle(() => expect(educationStored()[0]!.degree).toBe('Master of Science'));
+    expect((h.storage.get('education') as { grade: string }[])[0]!.grade).toBe('1.7');
+  });
+
+  it('starts from the flat profile fields when history is empty, without overwriting them', async () => {
+    h.storage.set('profile', {
+      currentCompany: 'Alte Werft GmbH', currentTitle: 'Backend Engineer', location: 'Hamburg',
+      school: 'Universität Lübeck', degree: 'Bachelor of Science', major: 'Informatik',
+    });
+    await openProfile();
+    await click('Start from your current job');
+    expect(control<HTMLInputElement>('Job title').value).toBe('Backend Engineer');
+    expect(control<HTMLInputElement>('Company').value).toBe('Alte Werft GmbH');
+    await click('Save job');
+    await settle(() => expect(experienceStored()).toHaveLength(1));
+
+    expect(button('Start from your current job')).toBeUndefined();
+    expect(h.storage.get('profile')).toMatchObject({
+      currentCompany: 'Alte Werft GmbH', currentTitle: 'Backend Engineer', school: 'Universität Lübeck',
+    });
+
+    await click('Start from your degree');
+    expect(control<HTMLInputElement>('School').value).toBe('Universität Lübeck');
+    expect(control<HTMLInputElement>('Degree').value).toBe('Bachelor of Science');
+    expect(control<HTMLInputElement>('Field of study').value).toBe('Informatik');
+    await click('Save education');
+    await settle(() => expect(educationStored()[0]).toMatchObject({
+      school: 'Universität Lübeck', degree: 'Bachelor of Science', field: 'Informatik',
+    }));
+    expect(button('Start from your degree')).toBeUndefined();
+    expect(h.storage.get('profile')).toMatchObject({
+      school: 'Universität Lübeck', degree: 'Bachelor of Science', major: 'Informatik',
+    });
+  });
+
+  it('sanitizes before saving and reverts the list when storage refuses the write', async () => {
+    await openProfile();
+    await click('Add experience');
+    await enter(control('Job title'), 'x'.repeat(130));
+    await enter(control('Company'), '  Acme GmbH  ');
+    await click('Save job');
+    await settle(() => expect(experienceStored()[0]).toMatchObject({ title: 'x'.repeat(120), company: 'Acme GmbH' }));
+
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const original = h.background['update-history']!;
+    h.background['update-history'] = async () => { throw new Error('storage full'); };
+    try {
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[aria-label^="Remove "]')!.click();
+      });
+      await settle(() => expect(text()).toContain('Couldn’t remove this job. Try again.'));
+      expect(experienceStored()).toHaveLength(1);
+    } finally {
+      h.background['update-history'] = original;
+      error.mockRestore();
+    }
   });
 });

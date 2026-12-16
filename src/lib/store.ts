@@ -1,12 +1,16 @@
 import { browser } from 'wxt/browser';
 import { sendToExtension } from './messaging';
 import { withCleanDetails } from './job-details';
-import type { Application, JobInfo, Profile, Resume, SavedAnswer, Settings, Status } from './types';
+import type { Application, EducationEntry, ExperienceEntry, JobInfo, Profile, Resume, SavedAnswer, Settings, Status } from './types';
 import { DEFAULT_SETTINGS, STATUSES } from './types';
 import type { SyncMutation } from './sync-protocol';
 import { norm } from './text';
 import { parseAccent, toAccent } from './accent';
 import type { Accent } from './accent';
+import { cleanWorkHistory } from './work-history';
+import { getApplications } from './applications-store';
+
+export { getApplications };
 
 /**
  * The local copy stays in this browser even when job sync is enabled.
@@ -14,6 +18,9 @@ import type { Accent } from './accent';
  */
 export interface Shape {
   profile: Profile;
+  /** Local work history, beside the flat profile and never synced. */
+  experience: ExperienceEntry[];
+  education: EducationEntry[];
   resume: Resume | null;
   /** Anschreiben: German applications often require one as a separate upload */
   coverLetter: Resume | null;
@@ -26,6 +33,8 @@ export interface Shape {
 
 const DEFAULTS: Shape = {
   profile: {},
+  experience: [],
+  education: [],
   resume: null,
   coverLetter: null,
   resumeText: '',
@@ -47,6 +56,8 @@ async function get<K extends keyof Shape>(key: K): Promise<Shape[K]> {
   const result = await browser.storage.local.get(key);
   const value = result[key] as Shape[K] | undefined;
   if (key === 'profile') return cleanProfile(value) as Shape[K];
+  if (key === 'experience') return cleanWorkHistory({ experience: value }).experience as Shape[K];
+  if (key === 'education') return cleanWorkHistory({ education: value }).education as Shape[K];
   if (key === 'resumeText') return (typeof value === 'string' ? value : '') as Shape[K];
   if (key === 'settings') return { ...DEFAULT_SETTINGS, ...(value as Settings | undefined) } as Shape[K];
   return value ?? structuredClone(DEFAULTS[key]);
@@ -68,6 +79,22 @@ export async function updateProfile(fields: Profile): Promise<void> {
 }
 /** Background only: call it through the write queue (`updateLocalProfile`), never from a page. */
 export const mergeProfile = async (fields: unknown) => set('profile', { ...(await getProfile()), ...cleanProfile(fields) });
+
+/** Save one or both history lists from the Profile page. */
+export async function updateWorkHistory(patch: Partial<Pick<Shape, 'experience' | 'education'>>): Promise<void> {
+  await sendToExtension({ type: 'update-history', patch });
+}
+
+/** Background only: merges the sanitized history lists in the write queue, so a restore and an edit can't drop each other. */
+export async function mergeWorkHistory(patch: unknown): Promise<void> {
+  const raw = patch && typeof patch === 'object' && !Array.isArray(patch) ? (patch as Record<string, unknown>) : {};
+  const next = cleanWorkHistory({
+    experience: raw.experience !== undefined ? raw.experience : await get('experience'),
+    education: raw.education !== undefined ? raw.education : await get('education'),
+  });
+  await set('experience', next.experience);
+  await set('education', next.education);
+}
 export const getResume = () => get('resume');
 export const saveResume = (r: Resume | null) => set('resume', r);
 export const getCoverLetter = () => get('coverLetter');
@@ -77,7 +104,6 @@ export const saveResumeText = (text: string) => set('resumeText', text);
 export const getAnswers = () => get('answers');
 /** Background only: pages change answers with `editAnswer`, so the write queue can merge them. */
 export const saveAnswers = (a: SavedAnswer[]) => set('answers', a);
-export const getApplications = () => get('applications');
 export const getSettings = () => get('settings');
 /** Background only: pages change settings with `updateSettings`, so the write queue can merge them. */
 export const saveSettings = (s: Settings) => set('settings', s);
@@ -124,8 +150,10 @@ export function onAccentChange(fn: (accent: Accent) => void): () => void {
 }
 
 export async function getAll(): Promise<Shape> {
-  const [profile, resume, coverLetter, resumeText, answers, applications, settings] = await Promise.all([
+  const [profile, experience, education, resume, coverLetter, resumeText, answers, applications, settings] = await Promise.all([
     getProfile(),
+    get('experience'),
+    get('education'),
     getResume(),
     getCoverLetter(),
     getResumeText(),
@@ -133,7 +161,7 @@ export async function getAll(): Promise<Shape> {
     getApplications(),
     getSettings(),
   ]);
-  return { profile, resume, coverLetter, resumeText, answers, applications, settings };
+  return { profile, experience, education, resume, coverLetter, resumeText, answers, applications, settings };
 }
 
 /**

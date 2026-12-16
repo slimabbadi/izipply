@@ -68,6 +68,8 @@ export async function restoreJson(text: string): Promise<{ applications: number;
   const answers = Array.isArray(parsed.answers) ? parsed.answers : [];
   await replaceAll({
     profile: (parsed.profile as Backup['profile']) ?? {},
+    experience: parsed.experience as Backup['experience'],
+    education: parsed.education as Backup['education'],
     resume: (parsed.resume as Backup['resume']) ?? null,
     coverLetter: (parsed.coverLetter as Backup['coverLetter']) ?? null,
     ...(typeof parsed.resumeText === 'string' && { resumeText: parsed.resumeText }),

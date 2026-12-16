@@ -3,7 +3,7 @@ import {
   clickChoice, currentValue, focusEvents, optionLists, optionText, resolve, setNativeValue, setTypedValue, wait,
 } from './fill';
 import type { Flow, FlowPrep, FlowRun, Page, Resolved, Target } from './fill';
-import type { FillData, SavedAnswer } from './types';
+import type { FillData, FillSource, SavedAnswer } from './types';
 import { chooseOption, norm } from './text';
 import {
   chooseWorkdayCountry, WORKDAY_DATE_MONTH, WORKDAY_FIELD, WORKDAY_PROMPT, WORKDAY_SELECTION,
@@ -14,6 +14,97 @@ type Visible = (el: Element) => boolean;
 
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 const SOURCE_QUESTION = /^how did you (hear|learn) about\b|^wie (haben sie .*erfahren|sind sie .*aufmerksam geworden)/;
+
+type HistorySection = 'experience' | 'education';
+type HistoryField =
+  | 'current' | 'start' | 'end' | 'title' | 'company' | 'location' | 'description'
+  | 'school' | 'degree' | 'field' | 'grade' | 'unknown';
+interface HistoryTarget {
+  section: HistorySection;
+  /** Zero-based row in the order the rows appear on the page. */
+  slot: number;
+  field: HistoryField;
+}
+
+const HISTORY_ROW = /^(workExperience|education)-(\d+)$/i;
+
+/** The Workday experience or education row a control sits in. */
+function historyRow(el: HTMLElement): { section: HistorySection; row: HTMLElement } | null {
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    const match = HISTORY_ROW.exec(node.dataset.automationId ?? '');
+    if (match) return { section: match[1]!.toLowerCase() === 'education' ? 'education' : 'experience', row: node };
+  }
+  return null;
+}
+
+function historySlot(row: HTMLElement, section: HistorySection): number {
+  const rows = Array.from(row.ownerDocument.querySelectorAll<HTMLElement>('[data-automation-id]')).filter((node) => {
+    const match = HISTORY_ROW.exec(node.dataset.automationId ?? '');
+    return match !== null && (match[1]!.toLowerCase() === 'education') === (section === 'education');
+  });
+  return rows.indexOf(row);
+}
+
+/** Workday's automation id first, the field's English or German label second. */
+function historyField(el: HTMLElement, section: HistorySection): HistoryField {
+  const field = el.closest<HTMLElement>(WORKDAY_FIELD);
+  const ids = [el.dataset.automationId, field?.dataset.automationId, el.id, field?.id]
+    .filter(Boolean).join(' ').toLowerCase().replace(/formfield-/g, '');
+  const label = norm([
+    ...(el instanceof HTMLInputElement ? Array.from(el.labels ?? [], (item) => item.textContent ?? '') : []),
+    field?.querySelector('label, legend')?.textContent ?? '',
+    el.getAttribute('aria-label') ?? '',
+    el.getAttribute('placeholder') ?? '',
+    el.closest('label')?.textContent ?? '',
+  ].join(' '));
+  const hasId = (re: RegExp) => re.test(ids);
+  const hasLabel = (re: RegExp) => re.test(label);
+  if (section === 'experience') {
+    if ((el instanceof HTMLInputElement && el.type === 'checkbox') || hasId(/currentlyworkhere|currentwork|iscurrent/) ||
+      hasLabel(/currently work here|currently employed|i currently|derzeit.*(beschaeftigt|taetig)|aktuell.*(beschaeftigt|taetig)/)) return 'current';
+    if (hasId(/startdate|fromdate/) || hasLabel(/^(start date|startdatum|beginn|from|von)\b/)) return 'start';
+    if (hasId(/enddate|todate/) || hasLabel(/^(end date|enddatum|ende|to|bis)\b/)) return 'end';
+    if (hasId(/description|jobdescription|responsibilities/) || hasLabel(/description|beschreibung|aufgaben|taetigkeiten/)) return 'description';
+    if (hasId(/jobtitle|position|^title$/) || hasLabel(/^(job title|title|position|role)\b|berufsbezeichnung/)) return 'title';
+    if (hasId(/company|employer|organization|organisation/) || hasLabel(/^(company|employer|organization|organisation|arbeitgeber|unternehmen)\b/)) return 'company';
+    if (hasId(/location|city|worklocation/) || hasLabel(/^(location|city|ort|standort|arbeitsort)\b/)) return 'location';
+  } else {
+    if (hasId(/startdate|fromdate/) || hasLabel(/^(start date|startdatum|beginn|from|von)\b/)) return 'start';
+    if (hasId(/enddate|todate/) || hasLabel(/^(end date|enddatum|ende|to|bis)\b/)) return 'end';
+    if (hasId(/fieldofstudy|field_of_study|major|subject|areaofstudy/) || hasLabel(/^(field of study|major|subject|studiengang|studienfach|fachrichtung)\b/)) return 'field';
+    if (hasId(/grade|gpa/) || hasLabel(/^(grade|gpa|abschlussnote|schnitt)\b/)) return 'grade';
+    if (hasId(/school|university|college|institution/) || hasLabel(/^(school|university|college|institution|hochschule|universitaet|schule)\b/)) return 'school';
+    if (hasId(/degree|qualification/) || hasLabel(/^(degree|abschluss|qualifikation)\b/)) return 'degree';
+  }
+  return 'unknown';
+}
+
+function historyTarget(el: HTMLElement): HistoryTarget | null {
+  const found = historyRow(el);
+  if (!found) return null;
+  return { section: found.section, slot: historySlot(found.row, found.section), field: historyField(el, found.section) };
+}
+
+/** Tell the owner when the profile holds more entries than there are rows to fill. */
+function rowsNote(page: Page, data: FillData): string | undefined {
+  const doc = page.targets[0]?.el.ownerDocument ?? (typeof document === 'undefined' ? undefined : document);
+  if (!doc) return undefined;
+  const onHistoryStep = page.targets.some((t) => historyTarget(t.el) !== null) ||
+    !!doc.querySelector('[data-automation-id*="workExperience" i], [data-automation-id*="education" i]');
+  if (!onHistoryStep) return undefined;
+  const rows: Record<HistorySection, Set<number>> = { experience: new Set(), education: new Set() };
+  for (const t of page.targets) {
+    const hit = historyTarget(t.el);
+    if (hit) rows[hit.section].add(hit.slot);
+  }
+  const extra = (section: HistorySection, count: number) => Math.max(0, count - rows[section].size);
+  const experience = extra('experience', data.experience?.length ?? 0);
+  const education = extra('education', data.education?.length ?? 0);
+  if (!experience && !education) return undefined;
+  if (experience && !education) return `Add ${experience} more ${experience === 1 ? 'row' : 'rows'}, then fill again.`;
+  if (education && !experience) return `Add ${education} more ${education === 1 ? 'row' : 'rows'}, then fill again.`;
+  return `Add ${experience} more work experience ${experience === 1 ? 'row' : 'rows'} and ${education} more education ${education === 1 ? 'row' : 'rows'}, then fill again.`;
+}
 
 function usable(el: HTMLElement, visible: Visible): boolean {
   const field = el.closest<HTMLElement>(WORKDAY_FIELD);
@@ -152,6 +243,7 @@ async function prepare(start: Page, run: FlowRun, data: FillData): Promise<FlowP
   }
 
   const phoneDial = page.targets.find(dialChoice);
+  const note = rowsNote(page, data);
   return {
     page,
     skip: (t) => countryChoice(t) || dialChoice(t),
@@ -162,6 +254,7 @@ async function prepare(start: Page, run: FlowRun, data: FillData): Promise<FlowP
       r.value = number;
       return true;
     },
+    ...(note ? { note } : {}),
   };
 }
 
@@ -178,6 +271,14 @@ export const workdayFlow: Flow = {
   control(el, field, { base, isRequired, questionFor, textOf, visible }) {
     if (el instanceof HTMLButtonElement) return el.type === 'button' ? undefined : 'skip';
     if (!(el instanceof HTMLInputElement)) return undefined;
+    if (el.type === 'checkbox') {
+      const hit = historyTarget(el);
+      if (hit) {
+        if (hit.section !== 'experience' || hit.field !== 'current') return 'skip';
+        const question = questionFor(el) || 'I currently work here';
+        return { ...base(el, 'checkgroup', question), group: [el] };
+      }
+    }
     if (field && el.matches(WORKDAY_DATE_MONTH)) {
       const parts = workdayDateParts(field);
       if (!parts || ![parts.month, parts.year, parts.day].every((part) => !part || (
@@ -194,6 +295,47 @@ export const workdayFlow: Flow = {
     if (!el.closest('[data-automation-id="applyFlowPage" i]')) return undefined;
     return workdayDial(el) ? 'phone' : workdayKey(el);
   },
+  resolve(t, data) {
+    const hit = historyTarget(t.el);
+    if (!hit) return undefined;
+    if (hit.field === 'unknown') return null;
+    // History rows never overwrite what the page already holds, even with overwrite on.
+    if (currentValue(t)) return null;
+    if (t.kind === 'dateParts') {
+      const parts = workdayDateParts(t.el);
+      if (parts && (parts.month.value || parts.year.value || parts.day?.value)) return null;
+    }
+    const source: FillSource = { kind: 'history', section: hit.section };
+    if (hit.section === 'experience') {
+      const entry = data.experience?.[hit.slot];
+      if (!entry) return null;
+      if (hit.field === 'current') {
+        if (!entry.current) return null;
+        const value = (t.el instanceof HTMLInputElement ? optionText(t.el) : '') || t.question;
+        return value ? { value, source } : null;
+      }
+      if (hit.field === 'end' && entry.current) return null;
+      const value = hit.field === 'title' ? entry.title
+        : hit.field === 'company' ? entry.company
+          : hit.field === 'location' ? entry.location
+            : hit.field === 'start' ? entry.startMonth
+              : hit.field === 'end' ? entry.endMonth
+                : hit.field === 'description' ? entry.description
+                  : '';
+      return value ? { value, source } : null;
+    }
+    const entry = data.education?.[hit.slot];
+    if (!entry) return null;
+    const value = hit.field === 'school' ? entry.school
+      : hit.field === 'degree' ? entry.degree
+        : hit.field === 'field' ? entry.field
+          : hit.field === 'start' ? entry.startMonth
+            : hit.field === 'end' ? entry.endMonth
+              : hit.field === 'grade' ? entry.grade
+                : '';
+    return value ? { value, source } : null;
+  },
+  history: (t) => historyTarget(t.el)?.section ?? null,
   answer: (el, answers: SavedAnswer[]) =>
     workdaySource(el) ? answers.find((a) => SOURCE_QUESTION.test(norm(a.question))) : undefined,
   value,

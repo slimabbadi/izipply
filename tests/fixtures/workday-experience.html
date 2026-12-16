@@ -1,0 +1,147 @@
+<form data-automation-id="applyFlowExperiencePage" id="experience-form">
+  <h2 data-de="Meine Erfahrung">My Experience</h2>
+
+  <section data-automation-id="workExperienceSection">
+    <div data-automation-id="workExperience-1">
+      <div data-automation-id="formField-jobTitle">
+        <label for="work-1-title" data-de="Position">Job Title</label>
+        <input id="work-1-title" data-automation-id="jobTitle" aria-required="true">
+      </div>
+      <div data-automation-id="formField-company">
+        <label for="work-1-company" data-de="Unternehmen">Company</label>
+        <input id="work-1-company" data-automation-id="company" aria-required="true">
+      </div>
+      <div data-automation-id="formField-location">
+        <label for="work-1-location" data-de="Ort">Location</label>
+        <input id="work-1-location" data-automation-id="location">
+      </div>
+      <div data-automation-id="formField-currentlyWorkHere">
+        <label>
+          <input id="work-1-current" type="checkbox" data-automation-id="currentlyWorkHere">
+          <span data-de="Ich arbeite derzeit hier">I currently work here</span>
+        </label>
+      </div>
+      <div data-automation-id="formField-startDate">
+        <label data-de="Startdatum">Start Date</label>
+        <div data-automation-id="dateSection">
+          <input id="work-1-start-dateSectionMonth-input" data-automation-id="dateSectionMonth-input" role="spinbutton"
+            aria-label="Month" aria-required="true" maxlength="2" placeholder="MM">
+          /
+          <input id="work-1-start-dateSectionYear-input" data-automation-id="dateSectionYear-input" role="spinbutton"
+            aria-label="Year" aria-required="true" maxlength="4" placeholder="YYYY">
+        </div>
+      </div>
+      <div data-automation-id="formField-endDate">
+        <label data-de="Enddatum">End Date</label>
+        <div data-automation-id="dateSection">
+          <input id="work-1-end-dateSectionMonth-input" data-automation-id="dateSectionMonth-input" role="spinbutton"
+            aria-label="Month" maxlength="2" placeholder="MM">
+          /
+          <input id="work-1-end-dateSectionYear-input" data-automation-id="dateSectionYear-input" role="spinbutton"
+            aria-label="Year" maxlength="4" placeholder="YYYY">
+        </div>
+      </div>
+      <div data-automation-id="formField-description">
+        <label for="work-1-description" data-de="Tätigkeitsbeschreibung">Role Description</label>
+        <textarea id="work-1-description" data-automation-id="description"></textarea>
+      </div>
+    </div>
+
+    <div data-automation-id="workExperience-2">
+      <div data-automation-id="formField-jobTitle">
+        <label for="work-2-title" data-de="Position">Job Title</label>
+        <input id="work-2-title" data-automation-id="jobTitle">
+      </div>
+      <div data-automation-id="formField-company">
+        <label for="work-2-company" data-de="Unternehmen">Company</label>
+        <input id="work-2-company" data-automation-id="company">
+      </div>
+      <div data-automation-id="formField-location">
+        <label for="work-2-location" data-de="Ort">Location</label>
+        <input id="work-2-location" data-automation-id="location">
+      </div>
+      <div data-automation-id="formField-currentlyWorkHere">
+        <label>
+          <input id="work-2-current" type="checkbox" data-automation-id="currentlyWorkHere">
+          <span data-de="Ich arbeite derzeit hier">I currently work here</span>
+        </label>
+      </div>
+      <div data-automation-id="formField-startDate">
+        <label data-de="Startdatum">Start Date</label>
+        <div data-automation-id="dateSection">
+          <input id="work-2-start-dateSectionMonth-input" data-automation-id="dateSectionMonth-input" role="spinbutton"
+            aria-label="Month" maxlength="2" placeholder="MM">
+          /
+          <input id="work-2-start-dateSectionYear-input" data-automation-id="dateSectionYear-input" role="spinbutton"
+            aria-label="Year" maxlength="4" placeholder="YYYY">
+        </div>
+      </div>
+      <div data-automation-id="formField-endDate">
+        <label data-de="Enddatum">End Date</label>
+        <div data-automation-id="dateSection">
+          <input id="work-2-end-dateSectionMonth-input" data-automation-id="dateSectionMonth-input" role="spinbutton"
+            aria-label="Month" maxlength="2" placeholder="MM">
+          /
+          <input id="work-2-end-dateSectionYear-input" data-automation-id="dateSectionYear-input" role="spinbutton"
+            aria-label="Year" maxlength="4" placeholder="YYYY">
+        </div>
+      </div>
+      <div data-automation-id="formField-description">
+        <label for="work-2-description" data-de="Tätigkeitsbeschreibung">Role Description</label>
+        <textarea id="work-2-description" data-automation-id="description"></textarea>
+      </div>
+    </div>
+
+    <button type="button" data-automation-id="addWorkExperience" data-de="Weitere Berufserfahrung hinzufügen">Add Work Experience</button>
+  </section>
+
+  <section data-automation-id="educationSection">
+    <div data-automation-id="education-1">
+      <div data-automation-id="formField-school">
+        <label for="edu-1-school" data-de="Hochschule oder Universität">School or University</label>
+        <input id="edu-1-school" data-automation-id="school" aria-required="true">
+      </div>
+      <div data-automation-id="formField-degree">
+        <label id="edu-1-degree-label" data-de="Abschluss">Degree</label>
+        <div data-automation-id="multiSelectContainer">
+          <input id="edu-1-degree" data-automation-id="degree" aria-labelledby="edu-1-degree-label" aria-expanded="false"
+            data-options="High School Diploma|Bachelor of Science|Master of Science|Doctor of Philosophy">
+          <ul role="listbox" data-automation-id="selectedItemList"></ul>
+          <span data-automation-id="promptIcon" aria-hidden="true">⌄</span>
+        </div>
+      </div>
+      <div data-automation-id="formField-fieldOfStudy">
+        <label for="edu-1-field" data-de="Studienfach">Field of Study</label>
+        <input id="edu-1-field" data-automation-id="fieldOfStudy">
+      </div>
+      <div data-automation-id="formField-startDate">
+        <label data-de="Startdatum">Start Date</label>
+        <div data-automation-id="dateSection">
+          <input id="edu-1-start-dateSectionMonth-input" data-automation-id="dateSectionMonth-input" role="spinbutton"
+            aria-label="Month" maxlength="2" placeholder="MM">
+          /
+          <input id="edu-1-start-dateSectionYear-input" data-automation-id="dateSectionYear-input" role="spinbutton"
+            aria-label="Year" maxlength="4" placeholder="YYYY">
+        </div>
+      </div>
+      <div data-automation-id="formField-endDate">
+        <label data-de="Enddatum">End Date</label>
+        <div data-automation-id="dateSection">
+          <input id="edu-1-end-dateSectionMonth-input" data-automation-id="dateSectionMonth-input" role="spinbutton"
+            aria-label="Month" maxlength="2" placeholder="MM">
+          /
+          <input id="edu-1-end-dateSectionYear-input" data-automation-id="dateSectionYear-input" role="spinbutton"
+            aria-label="Year" maxlength="4" placeholder="YYYY">
+        </div>
+      </div>
+      <div data-automation-id="formField-grade">
+        <label for="edu-1-grade" data-de="Abschlussnote">Grade Average</label>
+        <input id="edu-1-grade" data-automation-id="grade">
+      </div>
+    </div>
+
+    <button type="button" data-automation-id="addEducation" data-de="Weitere Ausbildung hinzufügen">Add Education</button>
+  </section>
+
+  <button data-automation-id="pageFooterNextButton" data-de="Speichern und weiter">Save and Continue</button>
+</form>

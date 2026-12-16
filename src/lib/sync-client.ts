@@ -5,10 +5,11 @@ import { withCleanDetails } from './job-details';
 import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
 import type { SyncAccentMutation, SyncChange, SyncMutation } from './sync-protocol';
 import {
-  editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, mergeProfile, saveAnswers, saveSettings, storeAccent,
+  editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, mergeProfile, mergeWorkHistory, saveAnswers, saveSettings, storeAccent,
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, Shape } from './store';
 import type { Application, Settings } from './types';
+import { cleanWorkHistory } from './work-history';
 import { logSyncFailure, SyncProblem, syncProblem, UNEXPECTED_SYNC } from './sync-error';
 import { DOWN, jobId, readState, serverOrigin, UNREACHABLE } from './sync-status';
 import type { SyncState } from './sync-status';
@@ -68,6 +69,9 @@ export async function editLocalApplication(edit: ApplicationEdit): Promise<Appli
 /** Profile saves from the dashboard and the side panel share this queue with restores, so neither drops a field. */
 export const updateLocalProfile = (fields: unknown) => write(() => mergeProfile(fields));
 
+/** Work history saves from the Profile page share the same write queue as restores. */
+export const updateLocalWorkHistory = (patch: unknown) => write(() => mergeWorkHistory(patch));
+
 /** Answer edits from the side panel, submitted forms and the dashboard change one answer each, in the same queue. */
 export const editLocalAnswer = (edit: AnswerEdit) => write(async () => {
   const { answers, changed } = editAnswers(await getAnswers(), edit);
@@ -103,9 +107,11 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
     const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
     // `resumeText` stays absent for an older backup, so the stored text is left alone.
     // Only the keys a backup holds are written, so a message can't reach the accent, the sync state or any other key.
+    // Work history follows the profile, which restore always replaces; an older backup without it restores empty history.
     const { profile, resume, coverLetter, answers, resumeText } = backup;
+    const history = cleanWorkHistory({ experience: backup.experience, education: backup.education });
     const data: Omit<Shape, 'resumeText'> & { resumeText?: string } = {
-      profile, resume, coverLetter, answers, ...(resumeText !== undefined && { resumeText }),
+      profile, ...history, resume, coverLetter, answers, ...(resumeText !== undefined && { resumeText }),
       applications: jobs.data.map(withCleanDetails), settings,
     };
     const state = await readState();

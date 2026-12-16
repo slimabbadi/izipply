@@ -8,6 +8,29 @@ export interface Resume {
   dataUrl: string;
 }
 
+/** One job in the local work history. Months are "YYYY-MM" or empty. */
+export interface ExperienceEntry {
+  title: string;
+  company: string;
+  location: string;
+  startMonth: string;
+  endMonth: string;
+  current: boolean;
+  description: string;
+}
+
+/** One degree or school in the local education history. Months are "YYYY-MM" or empty. */
+export interface EducationEntry {
+  school: string;
+  degree: string;
+  field: string;
+  startMonth: string;
+  endMonth: string;
+  /** Free text for forms that ask only for years, e.g. "2015 – 2019". */
+  years: string;
+  grade: string;
+}
+
 export interface SavedAnswer {
   id: string;
   question: string;
@@ -117,6 +140,9 @@ export interface JobInfo extends PostingDetails {
 export interface FillData {
   profile: Profile;
   answers: SavedAnswer[];
+  /** Local work history for Workday's experience step; never synced. */
+  experience?: ExperienceEntry[];
+  education?: EducationEntry[];
   resume?: Resume;
   coverLetter?: Resume;
   overwrite: boolean;
@@ -137,6 +163,7 @@ export type Message =
 export type FillSource =
   | { kind: 'profile'; key: string }
   | { kind: 'answer'; learnedFrom?: string }
+  | { kind: 'history'; section: 'experience' | 'education' }
   | { kind: 'resume' }
   | { kind: 'coverLetter' };
 
@@ -155,6 +182,8 @@ export interface FillFieldResult {
 export interface FillReport {
   filled: number;
   needsYou: number;
+  /** A short note for the panel, such as asking the owner to add more Workday rows. */
+  note?: string;
   /** One entry per field izipply had a value for, in page order. fillPage always sets it. */
   fields?: FillFieldResult[];
 }

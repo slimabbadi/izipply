@@ -11,7 +11,7 @@ import { launch } from '@/lib/tasks';
 import type { Settings } from '@/lib/types';
 import {
   configureSync, editLocalAnswer, editLocalApplication, getSyncStatus, kickSync, pauseSync, restoreLocalBackup,
-  serverLink, SYNC_ALARM, SYNC_RETRY, syncNow, testConnection, updateLocalProfile,
+  serverLink, SYNC_ALARM, SYNC_RETRY, syncNow, testConnection, updateLocalProfile, updateLocalWorkHistory,
   saveLocalAccent, updateLocalSettings,
 } from '@/lib/sync-client';
 
@@ -22,6 +22,7 @@ type BackgroundMessage =
   | { type: 'panel-script' }
   | { type: 'edit-application'; edit: ApplicationEdit }
   | { type: 'update-profile'; fields: unknown }
+  | { type: 'update-history'; patch: unknown }
   | { type: 'edit-answer'; edit: AnswerEdit }
   | { type: 'update-settings'; patch: Partial<Settings> }
   | { type: 'save-accent'; accent: unknown }
@@ -123,6 +124,7 @@ export default defineBackground(() => {
     }
     if (msg.type === 'edit-application') return editLocalApplication(msg.edit);
     if (msg.type === 'update-profile') return updateLocalProfile(msg.fields);
+    if (msg.type === 'update-history') return updateLocalWorkHistory(msg.patch);
     if (msg.type === 'edit-answer') return editLocalAnswer(msg.edit);
     // Settings change only from the extension's own pages: the popup and the dashboard.
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) return undefined;

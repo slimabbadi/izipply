@@ -110,6 +110,7 @@ input[type='tel'],
 input[type='url'],
 input[type='number'],
 input[type='date'],
+input[type='month'],
 input[type='search'],
 select,
 textarea {
@@ -187,6 +188,13 @@ textarea:focus {
   height: 8px;
   border-radius: 50%;
   flex: none;
+}
+
+@media (pointer: coarse) {
+  .check {
+    min-height: 44px;
+    align-items: center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

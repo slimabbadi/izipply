@@ -81,7 +81,8 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 72_000 },
-    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 80_000 },
+    // Raised to 83.1 KB for Workday work history rows, degrees and the row-shortage note on the experience step.
+    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 83_100 },
     // Lazy: the background injects it only when someone opens the panel, never on page load.
     { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 45_000 },
     { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 15_000 },
