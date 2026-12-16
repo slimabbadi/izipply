@@ -32,6 +32,7 @@ export const ERASED_COLUMNS = {
   requirements: null,
   tasks: null,
   appliedAt: null,
+  noResponseAt: null,
   // When the owner saved the job is theirs too, and the column can't be empty.
   createdAt: sql`${jobs.deletedAt}`,
 } satisfies Partial<Record<keyof typeof jobs.$inferInsert, unknown>>;

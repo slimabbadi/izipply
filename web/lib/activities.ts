@@ -6,6 +6,7 @@ import type { Db } from './db';
 import { calendarDay, dayOf, dayPlus } from './dates';
 import { fileTimeNumber } from './file-time';
 import { ACTIVITY_LABEL } from './activity-kind';
+import { clearNoResponse } from './no-response-db';
 import { CLOSED_STATUSES } from './stages';
 
 /** A calendar day, 2026-12-14. Must be a real date: the round trip catches 31 Nov and 30 Feb. */
@@ -68,27 +69,33 @@ export function readActivity(form: FormData): { data: ActivityInput } | { messag
 
 const activityId = z.uuid();
 
-/** Only a job the owner still tracks can be scheduled around. A malformed id names no item. */
-async function liveJob(db: Db, id: string): Promise<boolean> {
-  if (!activityId.safeParse(id).success) return false;
-  const [row] = await db.select({ id: jobActivities.id }).from(jobActivities)
+/**
+ * The job a scheduled item belongs to, when it is still live. A malformed id names no item.
+ */
+async function liveJob(db: Db, id: string): Promise<string | null> {
+  if (!activityId.safeParse(id).success) return null;
+  const [row] = await db.select({ jobId: jobActivities.jobId }).from(jobActivities)
     .innerJoin(jobs, eq(jobs.id, jobActivities.jobId))
     .where(and(eq(jobActivities.id, id), isNull(jobs.deletedAt)));
-  return !!row;
+  return row?.jobId ?? null;
 }
 
 export async function addActivity(db: Db, jobId: string, input: ActivityInput): Promise<boolean> {
   const [job] = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
   if (!job) return false;
   await db.insert(jobActivities).values({ jobId, ...input, createdAt: new Date(), updatedAt: new Date() });
+  // Scheduling an interview means something real happened, so a no-response closure ends.
+  if (input.kind === 'interview') await clearNoResponse(db, jobId);
   return true;
 }
 
 /** Reschedules, or relabels, one item. Done stays done. */
 export async function updateActivity(db: Db, id: string, input: ActivityInput): Promise<boolean> {
-  if (!(await liveJob(db, id))) return false;
+  const jobId = await liveJob(db, id);
+  if (!jobId) return false;
   const now = new Date();
   await db.update(jobActivities).set({ ...input, updatedAt: now }).where(eq(jobActivities.id, id));
+  if (input.kind === 'interview') await clearNoResponse(db, jobId);
   return true;
 }
 
@@ -144,6 +151,7 @@ export function dueActivities(db: Db, now = new Date()) {
     .where(and(
       isNull(jobActivities.completedAt),
       isNull(jobs.deletedAt),
+      isNull(jobs.noResponseAt),
       notInArray(jobs.status, CLOSED_STATUSES),
       lte(jobActivities.day, until),
     ))

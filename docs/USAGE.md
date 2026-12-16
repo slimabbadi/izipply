@@ -64,6 +64,27 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
   If you have more entries than rows, the panel says how many rows to add, then fill again.
 - **Already applied:** opening a posting you already applied to shows a notice.
 
+## Install on your phone
+
+In the web app, open **Settings → System → Install on your phone**. On Android, open the Chrome menu and
+choose **Install app**. On iPhone, open Safari, tap **Share**, then **Add to Home Screen**. Where the browser
+offers its install prompt, an **Install** button appears in that setting too. After installing, izipply opens
+as its own app with the bottom tab bar and page breadcrumbs for moving back. It needs a connection to your
+server and keeps nothing cached offline. Signing in and out works inside the app.
+
+## No response
+
+When an application never gets an answer, close it with **No response**: on the job page, on its
+row under **Waiting to hear** on Today, or by picking jobs on Today or the board and choosing **No
+response** in the selection bar. It stays out of Waiting to hear, Quiet, the Today schedule and the
+waiting counts, and on the board it folds below the columns as **No response**. Filters still find
+it. **Reopen** or **Undo** puts it back in Waiting to hear; Undo never overwrites a later change.
+
+A closure clears itself when the status changes, when a reply is accepted or matched to that job,
+or when an interview is scheduled; editing only its notes in the extension leaves it closed. In the
+extension the job keeps showing Applied. Analytics counts it as its own not-answered outcome, never
+as a rejection, and JSON export and import carry it.
+
 ## Calendar subscription
 
 To see interviews, follow-ups, application deadlines and your own calendar entries in another calendar

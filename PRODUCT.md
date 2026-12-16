@@ -52,7 +52,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
   Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
-  moves to the phone brand bar with Trash in its menu.
+  moves to the phone brand bar with Trash in its menu. The web app can be installed on a phone's home screen as
+  izipply and then opens in standalone: Settings → System shows Android (Chrome menu → Install app) and iPhone
+  (Safari → Share → Add to Home Screen) steps, with an Install button when the browser offers its prompt, hidden
+  once already standalone. Sign-in and sign-out stay inside the app's scope.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
   by Jev (TypeSafe’s decision model) or another model, with word matching checking its answers. The
@@ -76,6 +79,11 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
 - A job page offers Fill this application when the job has a web address and isn't rejected or withdrawn. It opens the
   posting in a new tab; the extension fills the form from there, and the web app sends it nothing.
+- Phone app: the web app's manifest and icons are public brand files, served for the private app only and not the
+  public site (landing-only mode serves neither). No service worker is registered and nothing is cached offline,
+  because the pages hold private data. In standalone, the bottom tab bar, header, dialogs, toasts and bulk bar keep
+  clear of screen cutouts and home indicators (`viewport-fit=cover`), and every app page keeps a visible way back:
+  the tab bar or sidebar on top-level pages, and the breadcrumb on job, add-job and Trash pages.
 - Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
   be reached for waits unsorted.
 - Only mail that names a company on the list is ever sent to a model. Past applications to companies
@@ -89,6 +97,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
   was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
+- No response: the owner can close an application that never got an answer, from the job page, on Today’s waiting rows or in bulk selection on the board and Today. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Today schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
@@ -253,6 +262,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw
   error text. The raw error is logged in the extension without the device token or pairing code.
 - The brand rename changed only visible copy; no synced key, value or protocol field changed.
+- A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync
+  field, and the extension keeps reading its unchanged status.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 
