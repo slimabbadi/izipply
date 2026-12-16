@@ -13,12 +13,14 @@ import {
   getAll,
   getApplications,
   getSettings,
+  getVariantFile,
   learnAnswers,
   onChange,
   recordJob,
   updateApplication,
 } from '@/lib/store';
-import type { FillReport, FormInfo, Message, PageInfo } from '@/lib/types';
+import { isTombstone } from '@/lib/variants';
+import type { FillReport, FormInfo, Message, PageInfo, Resume, ResumeVariant } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { norm } from '@/lib/text';
 
@@ -34,6 +36,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   const isTop = window === window.top;
   let hasForm = false;
   let filledHere = false;
+  /** The variant the last fill attached, `null` for the single saved résumé, `undefined` before any fill. */
+  let usedVariantId: string | null | undefined;
   let lastSubmitAt = 0;
   const ui = createUi();
   /** Rejects when the background couldn't open the tab, so the control that asked can say so. */
@@ -55,7 +59,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         describe,
         // The panel names the job being filled.
         job: () => job(),
-        fill: () => fill(),
+        fill: (variantId) => fill(variantId),
         // The panel shows a failure in its own status line, next to the button.
         openDashboard: () => openDashboard(),
       })
@@ -74,8 +78,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   }
 
   let filling: Promise<FillReport> | undefined;
-  function fill(): Promise<FillReport> {
-    return filling ??= fillCurrentStep().finally(() => { filling = undefined; });
+  function fill(variantId?: string | null): Promise<FillReport> {
+    return filling ??= fillCurrentStep(variantId).finally(() => { filling = undefined; });
   }
 
   // The last fill's write-time record, offered as Undo until navigation, submit, or another fill.
@@ -136,7 +140,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     navigationTimer = undefined;
   }
 
-  async function fillCurrentStep(): Promise<FillReport> {
+  async function fillCurrentStep(variantId?: string | null): Promise<FillReport> {
     // The control that started the fill gets focus back when a confirmation closes.
     const returnFocus = ui.focusedControl();
     // A new fill replaces the previous undo. One that outlives its route, a submit or the script installs none.
@@ -145,13 +149,21 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     const route = location.href;
     const data = await getAll();
     if (!data.settings.enabled) return { filled: 0, needsYou: 0, fields: [] };
+    // A variant picked in the panel supplies the resume file and the attribution; otherwise the single saved
+    // resume is attached and no variant is assumed for this application.
+    const variant: ResumeVariant | undefined = typeof variantId === 'string'
+      ? (data.variants ?? []).find((item) => item.id === variantId && !isTombstone(item))
+      : undefined;
+    const variantFile: Resume | null = variant ? await getVariantFile(variant.id) : null;
+    const attachedId = variant && variantFile ? variant.id : null;
+    const resumeFile: Resume | undefined = attachedId && variantFile ? variantFile : data.resume ?? undefined;
     const confirm = (prompt: UploadPrompt) => confirmUpload(prompt, returnFocus);
     const { report, undo: writes } = await fillPageWithUndo(document, {
       profile: data.profile,
       answers: data.answers,
       experience: data.experience,
       education: data.education,
-      resume: data.resume ?? undefined,
+      resume: resumeFile,
       coverLetter: data.coverLetter ?? undefined,
       overwrite: data.settings.overwriteFilled,
     }, { confirmUpload: confirm });
@@ -169,12 +181,15 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     // The fields are filled whether or not the job can be tracked, so the two are reported separately.
     let untracked = '';
     if (report.filled) {
+      usedVariantId = attachedId;
       try {
-        await recordJob(job(data.settings), 'filled');
+        await recordJob(job(data.settings), 'filled', attachedId);
       } catch (error) {
         console.error('izipply: could not track the filled job:', error);
         untracked = ' Couldn’t add this job to your tracker.';
       }
+    } else if (usedVariantId === undefined) {
+      usedVariantId = null;
     }
     const profileEmpty = !Object.values(data.profile).some((v) => v?.trim());
     if (profileEmpty) {
@@ -209,7 +224,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     // Read answers now; the page may navigate away as soon as the submit goes through.
     const answers = settings.learnAnswers ? captureAnswers(document) : [];
     const info = job(settings);
-    const app = await recordJob(info, 'applied');
+    const app = await recordJob(info, 'applied', filledHere ? usedVariantId : undefined);
     // The job is logged by now: a failure to save answers must not say otherwise.
     let extra = '';
     try {

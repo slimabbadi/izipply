@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Application, Status } from '@/lib/types';
+import type { Application, Status, VariantLink } from '@/lib/types';
 import { STATUS_LABEL, STATUSES } from '@/lib/types';
 import { launch } from '@/lib/tasks';
 import { addApplication, deleteApplication, id, updateApplication } from '@/lib/store';
@@ -63,13 +63,14 @@ export function ApplicationsBulk({ apps, picks, total, onNotice, onFailure }: {
     if (!confirm(`Delete ${plural(picked.length, 'job')}? You can undo this right after.`)) return;
     const gone = picked;
     picks.clear();
-    for (const a of gone) await deleteApplication(a.id);
+    const links = new Map<string, VariantLink | undefined>();
+    for (const a of gone) links.set(a.id, await deleteApplication(a.id));
     onNotice({
       text: `${plural(gone.length, 'job')} deleted.`,
       // A deleted job's id stays deleted on the server, so it comes back under a new one.
       undo: () => run(async () => {
         const now = Date.now();
-        for (const a of gone) await addApplication({ ...a, id: id(), updatedAt: now });
+        for (const a of gone) await addApplication({ ...a, id: id(), updatedAt: now }, links.get(a.id));
         onNotice({ text: `Brought back ${plural(gone.length, 'job')}.` });
       }),
     });

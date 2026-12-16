@@ -12,11 +12,17 @@ import type { FillData, FillReport } from '../src/lib/types';
 const stored = vi.hoisted(() => ({
   settings: { reportUnsupportedForms: false },
   applications: [] as { company: string; status: string }[],
+  variants: [] as unknown[],
+  variantLinks: {} as Record<string, unknown>,
   accent: 'rose',
 }));
 const job = { company: 'DEMV', title: 'Developer', location: '', url: '', urlKey: '', source: 'Recruitee' };
 vi.mock('@/lib/store', () => ({
-  getAll: async () => ({ profile: {}, answers: [], applications: stored.applications, settings: stored.settings }),
+  getAll: async () => ({
+    profile: {}, resume: { name: 'cv.pdf', type: 'application/pdf', size: 1, dataUrl: '' },
+    answers: [], applications: stored.applications, settings: stored.settings,
+    variants: stored.variants, variantLinks: stored.variantLinks,
+  }),
   findApplication: (apps: { company: string }[], job: { company: string }) => apps.find((a) => a.company === job.company),
   editAnswer: vi.fn(),
   id: () => 'test-id',
@@ -87,6 +93,8 @@ const panels: ReturnType<typeof createPanel>[] = [];
 
 afterEach(() => {
   for (const panel of panels.splice(0)) panel.destroy();
+  stored.variants = [];
+  stored.variantLinks = {};
   clearLastFill();
   clearReveal();
   vi.useRealTimers();
@@ -193,7 +201,11 @@ function stubClipboard(writeText?: (text: string) => Promise<void>) {
 }
 
 /** Mount the real panel, capturing its closed shadow root the only way a test can. */
-function openPanel(rows: FieldRow[], fill: () => Promise<FillReport> = async () => ({ filled: 0, needsYou: 0 })) {
+function openPanel(
+  rows: FieldRow[],
+  fill: (variantId?: string | null) => Promise<FillReport> = async () => ({ filled: 0, needsYou: 0 }),
+  describe: Parameters<typeof createPanel>[0]['describe'] = () => rows,
+) {
   let shadow: ShadowRoot | null = null;
   const attach = Element.prototype.attachShadow;
   const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, init: ShadowRootInit) {
@@ -201,7 +213,7 @@ function openPanel(rows: FieldRow[], fill: () => Promise<FillReport> = async () 
     shadow = root;
     return root;
   });
-  const panel = createPanel({ describe: () => rows, fill, openDashboard: async () => {}, job: () => job });
+  const panel = createPanel({ describe, fill, openDashboard: async () => {}, job: () => job });
   spy.mockRestore();
   panels.push(panel);
   panel.setVisible(true);
@@ -681,6 +693,47 @@ describe('revealField', () => {
     vi.advanceTimersByTime(1700);
     expect(second.style.getPropertyValue('outline')).toBe('');
     expect(second.style.getPropertyValue('scroll-margin-top')).toBe('');
+  });
+});
+
+describe('panel résumé picker', () => {
+  const variant = (id: string, name: string, fileName: string, note?: string) => ({
+    id, name, note, fileName, type: 'application/pdf', size: 10, createdAt: 1, updatedAt: 1,
+  });
+
+  it('starts on the last choice, passes the picked variant to fill, and allows the single saved résumé', async () => {
+    const first = variant('v1', 'Backend', 'backend.pdf');
+    const second = variant('v2', 'Frontend', 'frontend.pdf', 'German');
+    stored.variants = [first, second];
+    stored.variantLinks = { old: { variantId: second.id, at: 20, source: 'chosen', corrections: [] } };
+    const fill = vi.fn(async () => ({ filled: 1, needsYou: 0 }));
+    let seen: { resumeName?: string; variantName?: string } = {};
+    const { root } = openPanel([confirmUploadRow()], fill, (data, picked) => {
+      seen = { resumeName: data.resume?.name, variantName: picked?.name };
+      return [confirmUploadRow()];
+    });
+    await rowsShown(root, 1);
+    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('#jobfill-variant')?.value).toBe('v2'));
+    expect(seen).toEqual({ resumeName: 'frontend.pdf', variantName: 'Frontend' });
+    expect(root.querySelector('.variant-pick')?.textContent).toContain('frontend.pdf');
+    expect(root.querySelector('.variant-pick')?.textContent).toContain('German');
+
+    const select = root.querySelector<HTMLSelectElement>('#jobfill-variant')!;
+    expect([...select.options].map((option) => option.textContent)).toEqual(['Saved résumé (cv.pdf)', 'Backend', 'Frontend']);
+    select.value = 'v1';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('#jobfill-variant')?.value).toBe('v1'));
+    await vi.waitFor(() => expect(seen).toEqual({ resumeName: 'backend.pdf', variantName: 'Backend' }));
+
+    root.querySelector<HTMLButtonElement>('.btn.primary')!.click();
+    await vi.waitFor(() => expect(fill).toHaveBeenLastCalledWith('v1'));
+
+    const next = root.querySelector<HTMLSelectElement>('#jobfill-variant')!;
+    next.value = '';
+    next.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('#jobfill-variant')?.value).toBe(''));
+    root.querySelector<HTMLButtonElement>('.btn.primary')!.click();
+    await vi.waitFor(() => expect(fill).toHaveBeenLastCalledWith(null));
   });
 });
 

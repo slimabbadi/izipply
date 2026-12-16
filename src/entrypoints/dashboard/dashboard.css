@@ -303,6 +303,37 @@
   gap: 6px;
 }
 
+.variant-stats-section {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.variant-stats-section .fold-toggle {
+  padding-inline: 4px;
+}
+
+.variant-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px 0;
+}
+
+.variant-meter {
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--bg-active);
+}
+
+.variant-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--s-interviewing);
+}
+
 /* The short list kept here while the web board owns the jobs */
 .compact-jobs {
   display: flex;
@@ -1057,6 +1088,12 @@ kbd {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+}
+
+.answer > form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 @media (max-width: 1099px) {

@@ -12,6 +12,7 @@ import { NAV_JOBS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY, stageLabel } from '@/
 import { LazyBoundary } from '@/ui/LazyBoundary';
 import { statusColor } from '@/ui/status';
 import type { StoreData } from '@/ui/useStore';
+import { VariantStats } from './VariantStats';
 
 const LocalBoard = lazy(() => import('./LocalBoard').then((module) => ({ default: module.LocalBoard })));
 const AppDrawer = lazy(() => import('./AppDrawer').then((module) => ({ default: module.AppDrawer })));
@@ -194,6 +195,10 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
         </dl>
       </header>
 
+      {applications.length > 0 && (
+        <VariantStats applications={applications} variants={data.variants ?? []} links={data.variantLinks ?? {}} />
+      )}
+
       {compact && sync ? (
         <CompactJobs apps={compactApps} sync={sync} onOpen={setOpenId} onAdd={() => setOpenId('new')} />
       ) : (
@@ -216,10 +221,18 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
           onClose={() => setOpenId(null)}
           fallback={<DrawerLoading onClose={() => setOpenId(null)} />}
         >
-          <AppDrawer key={openId} app={open ?? null} others={applications} resumeText={data.resumeText} sync={sync}
+          <AppDrawer
+            key={openId}
+            app={open ?? null}
+            others={applications}
+            resumeText={data.resumeText}
+            variants={data.variants ?? []}
+            link={open ? (data.variantLinks ?? {})[open.id] : undefined}
+            sync={sync}
             onStatusChanged={announce}
             onUndone={(name, status) => setNotice({ text: `${name} is back in ${STATUS_LABEL[status]}.` })}
-            onClose={() => setOpenId(null)} />
+            onClose={() => setOpenId(null)}
+          />
         </LazyBoundary>
       )}
 

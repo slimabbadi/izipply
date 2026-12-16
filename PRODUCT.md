@@ -233,6 +233,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Resume fit (on the web job page, and in the extension’s popup and job drawer) is keyword matching done in
   the browser. The web app and the extension each keep their own copy of the resume text in their own
   browser storage; neither sends it to the server.
+- Résumé variants: the extension Profile keeps up to six local résumé files (8 MB each, 30 MB together), each
+  with a name and optional note and a running total. The field panel picks a variant before filling; each
+  recorded application links to the variant it used (chosen, or assumed from the last choice) and a later
+  correction in the job drawer moves the link and keeps a change trail without touching status history or
+  the synced job. The Jobs page folds out outcomes per variant for 4, 12, 26 weeks or all, always showing
+  the count behind each rate and no rate below ten applications. Variant names, notes, files and links stay
+  in this browser and in local backups; they never sync, go to a model or reach an MCP client.
 - Work experience and education history: the extension Profile page holds several jobs and degrees, newest
   first, with add, edit, remove with undo and reorder buttons. Each list holds at most 20 entries, whose text
   is trimmed and limited in length on every save, restore and read. When a list is empty the editor can start
@@ -244,8 +251,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   (including its prompt list), field of study and grade; it never clicks Add, Next, Save or Submit, never
   overwrites a field that already has a value, and when the profile holds more entries than rows the panel
   says to add more rows and fill again.
-- Extension backups include the profile, work experience and education history, resume and resume text. Sync
-  and web imports send only the job list.
+- Extension backups (format 2) include the profile, work experience and education history, resume, resume text,
+  cover letter, saved answers, every résumé variant with its file and the variant link on each application
+  with its corrections. A version 1 backup still restores without inventing a variant; a newer version is
+  refused. Sync and web imports send only the job list.
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
@@ -308,6 +317,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - `requirements` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - **Resume** — Never syncs.
 - **Resume text** — Never syncs.
+- **Résumé variants** — Stay local: variant names, notes, files and per-application links are never sent to the server, and the sync job keys are unchanged.
 - `salary` — Optional salary text. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Saved answers** — Never sync.
 - **Schedule** — Stays web-only.
