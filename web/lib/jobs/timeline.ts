@@ -1,8 +1,10 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { compareStatusEvents } from '@shared/types';
 import type { Status } from '@shared/types';
 import type { Db } from '../db';
 import { jobs, statusEvents, supersededStatusEvents } from '../db/schema';
 import { dayMoment, dayOf } from '../dates';
+import { statusEventOrder } from '../status-event-order';
 import { writeJobs } from './internal';
 
 /** The statuses a reply brings; their date can be corrected by the owner. */
@@ -60,9 +62,6 @@ export async function supersede(
     .onConflictDoNothing();
 }
 
-export const byTime = (a: TimedEvent, b: TimedEvent) =>
-  a.at.getTime() - b.at.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 const sameMoment = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < 1000;
 
 /**
@@ -86,7 +85,7 @@ function appliedEventToMove(
  * A day before the previous event or after the next one is out of order and is refused.
  */
 function placeResponse(events: TimedEvent[], targetId: string, day: string, now: Date): Date | undefined {
-  const ordered = [...events].sort(byTime);
+  const ordered = [...events].sort(compareStatusEvents);
   const index = ordered.findIndex((event) => event.id === targetId);
   if (index < 0) return undefined;
   const prev = ordered[index - 1];
@@ -105,7 +104,7 @@ function placeResponse(events: TimedEvent[], targetId: string, day: string, now:
 
 /** Same-day neighbours are respected when the application date moves; other days are the owner's call. */
 function placeApplied(events: TimedEvent[], targetId: string, at: Date): Date {
-  const ordered = [...events].sort(byTime);
+  const ordered = [...events].sort(compareStatusEvents);
   const index = ordered.findIndex((event) => event.id === targetId);
   if (index < 0) return at;
   const prev = ordered[index - 1];
@@ -133,7 +132,7 @@ export async function retimeAppliedEvent(
     .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
     .from(statusEvents)
     .where(eq(statusEvents.jobId, job.id))
-    .orderBy(asc(statusEvents.at), asc(statusEvents.id));
+    .orderBy(...statusEventOrder('asc'));
   const target = appliedEventToMove(job, events.filter((event) => event.status === 'applied'), from);
   if (!target) {
     // No event to move, but the old job date is still superseded and must not come back.
@@ -212,7 +211,7 @@ export async function repairLateAppliedEvent(
     .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
     .from(statusEvents)
     .where(eq(statusEvents.jobId, job.id))
-    .orderBy(asc(statusEvents.at), asc(statusEvents.id));
+    .orderBy(...statusEventOrder('asc'));
   const applied = events.filter((event) => event.status === 'applied');
   if (!applied.length) return false;
   const late = applied.filter((event) => event.at.getTime() > sent.getTime());
@@ -254,7 +253,7 @@ export async function retimeResponseEvent(
       .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
       .from(statusEvents)
       .where(eq(statusEvents.jobId, jobId))
-      .orderBy(asc(statusEvents.at), asc(statusEvents.id));
+      .orderBy(...statusEventOrder('asc'));
     const target = events.find((event) => event.id === eventId
       && RESPONSE_STATUSES.includes(event.status)
       && event.at.getTime() === from.getTime());

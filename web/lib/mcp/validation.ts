@@ -1,4 +1,5 @@
 import { norm } from '@shared/text';
+import { compareStatusEvents } from '@shared/types';
 import type { Status } from '@shared/types';
 import { calendarDay, dayOf } from '../dates';
 import { ARROW, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, plainText } from '../guess';
@@ -129,7 +130,7 @@ export function jobIssues(
   }
 
   const appliedEvents = history.filter((event) => event.status === 'applied');
-  const firstApplied = appliedEvents.sort((a, b) => a.at.getTime() - b.at.getTime())[0];
+  const firstApplied = appliedEvents.sort(compareStatusEvents)[0];
   if (job.appliedAt && firstApplied && daysApart(dayOf(job.appliedAt), dayOf(firstApplied.at)) > 1) {
     issues.push({
       code: 'applied_date_mismatch',

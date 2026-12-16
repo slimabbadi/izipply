@@ -3,7 +3,7 @@ import { lazy, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { Application, CompanyMeta, ResumeVariant, Status, VariantLink } from '@/lib/types';
-import { STATUS_LABEL, STATUSES } from '@/lib/types';
+import { STATUS_LABEL, STATUSES, compareStatusEvents } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { extractJob, urlKey } from '@/lib/job';
 import { lastActivityAt, safePostingUrl } from '@/lib/list-view';
@@ -596,7 +596,7 @@ export function AppDrawer({ app, others = [], resumeText, sync, onClose, variant
                 {app.history.length > 0 ? (
                   <section className="history" aria-label="Status history">
                     <ol>
-                      {[...app.history].reverse().map((h, i) => (
+                      {[...app.history].sort(compareStatusEvents).reverse().map((h, i) => (
                         <li key={i} style={{ '--s': statusColor(h.status) } as CSSProperties}>
                           <span>{STATUS_LABEL[h.status]}</span>
                           <time className="muted">{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>

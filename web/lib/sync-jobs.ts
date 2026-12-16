@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import type { SyncChange, SyncMutation } from '@shared/sync-protocol';
+import { compareStatusEvents } from '@shared/types';
 import type { Application } from '@shared/types';
 import { sanitizeCompanyMeta, sanitizeItems } from '@shared/job-details';
 import { urlKey } from '@shared/job';
@@ -7,6 +8,7 @@ import type { Db } from './db';
 import { dayOf } from './dates';
 import { appSettings, jobAliases, jobs, statusEvents } from './db/schema';
 import type { Job } from './db/schema';
+import { statusEventOrder } from './status-event-order';
 import { changeStatus, findDuplicate, jobInput, markDeleted, repairLateAppliedEvent, resolveJobId, retimeAppliedEvent, supersede, supersededEvents, writeJobs } from './jobs';
 import type { BlockedEvents } from './jobs';
 import { sanitizePostingText } from './posting-text';
@@ -39,7 +41,7 @@ function toChange(job: Job, events: Event[]): SyncChange {
 function history(db: Db, ids: string[]) {
   return db.select().from(statusEvents)
     .where(inArray(statusEvents.jobId, ids))
-    .orderBy(asc(statusEvents.at), asc(statusEvents.id));
+    .orderBy(...statusEventOrder('asc'));
 }
 
 export function pullChanges(db: Db, cursor: number) {
@@ -176,7 +178,7 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   // in the superseded set, so keep the status the undo put back while the rest of the push lands.
   const pushedStatus = [...incoming.history]
     .filter((event) => event.status === incoming.status)
-    .sort((a, b) => b.at - a.at)[0];
+    .sort((a, b) => compareStatusEvents(b, a))[0];
   if (previous && pushedStatus && blocked.keys.has(`${incoming.status}:${pushedStatus.at}`)) {
     fields.status = previous.status;
     fields.appliedAt = previous.appliedAt;
