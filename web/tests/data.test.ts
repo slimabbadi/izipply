@@ -1037,7 +1037,7 @@ describe('status timeline', () => {
     ]);
   });
 
-  it('does not let an older reply override a status the owner set later by hand', async () => {
+  it('lets an accepted older pending reply set the status even after a later hand-set status', async () => {
     const id = (await addJob(db, {
       ...blank, company: 'Acme GmbH', title: 'Developer', appliedAt: moment('2026-10-21T08:02:48Z'),
     }, 'applied')).id;
@@ -1050,8 +1050,7 @@ describe('status timeline', () => {
 
     await acceptEmail(db, 'stale-rejection', id, 'rejected');
 
-    const { job } = (await getJob(db, id))!;
-    expect(job.status).toBe('offer');
+    expect((await getJob(db, id))!.job.status).toBe('rejected');
     expect(await ordered(id)).toEqual([
       expect.objectContaining({ status: 'applied', at: moment('2026-10-21T08:02:48Z') }),
       expect.objectContaining({ status: 'rejected', at: rejectedAt }),

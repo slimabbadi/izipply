@@ -75,9 +75,8 @@ that hides a reply leaves it marked until you clear the search. On **Replies to 
 **Unclear classification** filter to see only replies the model was unsure about, each with its
 reason. A job’s applied date is its application date and its applied history entry follows it when the
 job is recorded, imported or corrected; a new rejection email for a job already rejected adds its own
-rejected event at the email’s time, and an older reply does not override a status the owner set later
-by hand. Searches and filters on a list are remembered for the browser session, so leaving a list and
-coming back restores them; clearing a search or using Back forgets that search.
+rejected event at the email’s time. Searches and filters on a list are remembered for the browser session,
+so leaving a list and coming back restores them; clearing a search or using Back forgets that search.
 
 ## Calendar subscription
 

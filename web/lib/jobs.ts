@@ -375,7 +375,7 @@ export async function supersede(
     .onConflictDoNothing();
 }
 
-const byTime = (a: { id: string; at: Date }, b: { id: string; at: Date }) =>
+const byTime = (a: TimedEvent, b: TimedEvent) =>
   a.at.getTime() - b.at.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const sameMoment = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < 1000;
@@ -654,20 +654,11 @@ export async function changeStatusEvent(db: Db, job: typeof jobs.$inferSelect, s
   return { job: changed, event };
 }
 
-type StatusEventRow = { id: string; status: Status; at: Date };
-
-/** A fresh id after the newest event when both fall at the same instant. */
-function newStatusEventId(newest: StatusEventRow | undefined, at: Date): string {
-  let id = newId();
-  while (newest && at.getTime() === newest.at.getTime() && byTime({ id, at }, newest) <= 0) id = newId();
-  return id;
-}
-
 /**
- * Applies the status an accepted reply chooses at the email's time. A rejection is recorded even
- * when the job is already rejected, unless that exact rejection is already the newest event; other
- * repeated statuses stay no-ops. An email older than a status the owner set later by hand joins
- * the timeline without moving the job back. Returns the change only when the status moved.
+ * Applies the status an accepted reply chooses at the email's time, like setStatus. The one
+ * difference: a rejection on a job that is already rejected inserts its own rejected event at
+ * the email's time and bumps updatedAt so the event syncs, unless the newest event is already
+ * that same rejection. Returns the change only when the status moved.
  */
 export async function setReplyStatus(
   tx: Db,
@@ -679,31 +670,21 @@ export async function setReplyStatus(
   const [job] = await tx.select().from(jobs).where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
   if (!job) return null;
   if (options.onlyWhenStatus && job.status !== options.onlyWhenStatus) return null;
-  const events = await tx
+  if (job.status !== status) {
+    const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
+    const { event } = await changeStatusEvent(tx, job, status, updatedAt, at);
+    return { eventId: event.id, updatedAt };
+  }
+  if (status !== 'rejected') return null;
+  const [newest] = await tx
     .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
     .from(statusEvents)
     .where(eq(statusEvents.jobId, jobId))
-    .orderBy(asc(statusEvents.at), asc(statusEvents.id));
-  const newest = events.at(-1);
-  if (job.status === status) {
-    if (status !== 'rejected') return null;
-    if (newest && newest.status === 'rejected' && newest.at.getTime() === at.getTime()) return null;
-  }
-  const event = { id: newStatusEventId(newest, at), jobId, status, at };
-  await tx.insert(statusEvents).values(event);
+    .orderBy(desc(statusEvents.at), desc(statusEvents.id))
+    .limit(1);
+  if (newest && newest.status === 'rejected' && newest.at.getTime() === at.getTime()) return null;
   const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
-  // The application's own event carries the real date sent, which can be earlier than a reply
-  // that arrived later. Every other newer event is a status the owner set later by hand.
-  const blocking = [...events].reverse().find((entry) =>
-    !(entry.status === 'applied' && job.appliedAt != null && entry.at.getTime() === job.appliedAt.getTime()));
-  const newestNow = !blocking || byTime(event, blocking) > 0;
-  if (newestNow && job.status !== status) {
-    const appliedAt = isSent(status) ? (job.appliedAt ?? at) : null;
-    await tx.update(jobs).set({ status, appliedAt, noResponseAt: null, updatedAt })
-      .where(eq(jobs.id, jobId));
-    return { eventId: event.id, updatedAt };
-  }
-  // The event still reaches other devices even when it does not change the status.
+  await tx.insert(statusEvents).values({ id: newId(), jobId, status, at });
   await tx.update(jobs).set({ updatedAt }).where(eq(jobs.id, jobId));
   return null;
 }

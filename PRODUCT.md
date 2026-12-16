@@ -102,7 +102,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn. A job's
   applied date is its application date and the applied history entry follows it when the job is recorded,
   imported or corrected; a new rejection email for a job already rejected adds its own rejected event at the
-  email's time, and an older reply never overrides a status the owner set later by hand.
+  email's time.
 - Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
   the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
   local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
