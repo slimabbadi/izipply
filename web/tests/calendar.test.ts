@@ -327,7 +327,7 @@ describe('calendar export and import', () => {
 
     const file = JSON.parse(exportJson([], new Date('2026-12-12T10:00:00Z'), undefined, exported));
     expect(file).toMatchObject({ format: 'jobfill-jobs', version: EXPORT_VERSION, calendarEntries: exported });
-    expect(EXPORT_VERSION).toBe(4);
+    expect(EXPORT_VERSION).toBe(5);
 
     await db.delete(schema.calendarEntries);
     expect(await importCalendarEntries(db, file.calendarEntries)).toEqual({ added: 2, skipped: 0 });

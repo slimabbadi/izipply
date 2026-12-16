@@ -1,0 +1,300 @@
+/* The proof of efforts page. Scoped to the component; an A4 black-on-white sheet on print. */
+
+.page { gap: 16px; }
+
+.controls {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--bg-raised);
+}
+
+.rangeForms { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; }
+.rangeForm { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.dateField { width: 150px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; }
+
+.languages {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+}
+.languages a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-s);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.languages a:hover { background: var(--bg-hover); color: var(--text); }
+.languages a[aria-current] { background: var(--bg-active); color: var(--text); }
+
+.nameField { flex: 1 1 220px; max-width: 280px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.note { max-width: 70ch; color: var(--text-2); font-size: 13px; }
+
+.sheet {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--bg-raised);
+}
+
+.sheetHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 20px; }
+.sheetTitle { font-size: 17px; font-weight: 500; letter-spacing: -0.011em; }
+.sheetMeta { margin-top: 4px; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.sheetName { display: inline-flex; align-items: baseline; gap: 8px; min-width: 180px; color: var(--text-2); font-size: 13px; }
+.sheetName strong { color: var(--text); font-weight: 500; }
+.nameBlank { display: inline-block; min-width: 140px; border-bottom: 1px solid var(--line-strong); transform: translateY(-3px); }
+
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.tableWrap:focus-visible { outline-offset: 2px; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.thead th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.table tbody td,
+.table tfoot th,
+.table tfoot td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.table tbody td { color: var(--text-2); }
+.table tbody td.employerCell { color: var(--text); font-weight: 500; }
+.table tbody td.dateCell { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.actionsCell { width: 1%; white-space: nowrap; }
+.rowActions { display: flex; gap: 4px; justify-content: flex-end; }
+.tfoot th, .tfoot td {
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 0;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.total { width: 1%; }
+.emptyNote {
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* Dialogs: the calendar's dialog pattern. */
+.dialog {
+  width: min(540px, calc(100vw - 32px));
+  max-height: min(760px, calc(100dvh - 32px));
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+}
+.dialog::backdrop { background: var(--scrim); }
+.dialogBody { display: grid; gap: 16px; padding: 20px; }
+.dialogHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dialogTitle { font-size: 17px; font-weight: 500; letter-spacing: -0.011em; overflow-wrap: anywhere; }
+.confirmText { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.form { display: grid; gap: 12px; }
+.formRow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dialogFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .languages a { transition: background-color 120ms, color 120ms; }
+  .dialog[open] { animation: dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+  @keyframes dialog-in { from { opacity: 0; transform: translateY(8px); } }
+}
+
+@media (pointer: coarse) {
+  .languages a { min-height: 44px; }
+}
+
+@media (max-width: 760px) {
+  .controls { padding: 14px; }
+  .rangeForms { flex-direction: column; align-items: stretch; }
+  .rangeForm { align-items: stretch; }
+  .dateField { flex: 1 1 130px; width: auto; }
+  .toolbar { align-items: stretch; }
+  .languages { align-self: flex-start; }
+  .nameField { max-width: none; }
+  .actions { width: 100%; margin-left: 0; }
+  .actions :global(.btn) { flex: 1 1 auto; }
+  .sheet { padding: 14px; }
+
+  .tableWrap { overflow: visible; border: 0; border-radius: 0; background: none; }
+  .table, .tbody { display: block; }
+  .thead { display: none; }
+  .tbody { display: grid; gap: 8px; }
+  .tr {
+    display: block;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .tr td {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 8px;
+    padding: 4px 0;
+    border: 0;
+  }
+  .tr td::before {
+    content: attr(data-label);
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .tr td.actionsCell { display: block; padding-top: 8px; }
+  .tr td.actionsCell::before { content: none; }
+  .rowActions { justify-content: flex-start; }
+  .tfoot { display: block; margin-top: 10px; }
+  .totalRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 4px 0; }
+  .totalRow th, .totalRow td { display: block; padding: 0; border: 0; }
+  .totalRow .actionsCell { display: none; }
+
+  .formRow { grid-template-columns: minmax(0, 1fr); }
+  .dialog { width: calc(100vw - 24px); }
+  .dialogBody { padding: 16px; }
+}
+
+/* A clean A4 sheet: black ink on white paper, repeated table header, no row split across pages. */
+@page { size: A4 portrait; margin: 15mm 12mm; }
+
+@media print {
+  :global(:root) {
+    /* stylelint-disable-next-line izipply/no-raw-colour -- the printed sheet is black ink on white paper, not the app theme */
+    --print-ink: #000;
+    /* stylelint-disable-next-line izipply/no-raw-colour -- the printed sheet is black ink on white paper, not the app theme */
+    --print-paper: #fff;
+    /* stylelint-disable-next-line izipply/no-raw-colour -- a light grey rule between rows on the printed sheet */
+    --print-rule: #888;
+    background: var(--print-paper);
+    color: var(--print-ink);
+    color-scheme: light;
+  }
+  :global(body) {
+    background: var(--print-paper);
+    color: var(--print-ink);
+  }
+  .screenOnly { display: none !important; }
+  :global(.shell) { display: block; }
+  :global(.shell) :global(.sidebar),
+  :global(.shell) :global(.app-footer),
+  :global(.shell) :global(.topbar),
+  :global(.shell) :global(.toast-area) { display: none !important; }
+  :global(.shell) :global(.main) { display: block; }
+  :global(.shell) :global(.content) { max-width: none; padding: 0; gap: 0; }
+  :global(dialog) { display: none !important; }
+
+  .sheet {
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--print-paper);
+    box-shadow: none;
+    color: var(--print-ink);
+    font-family: var(--font);
+    font-size: 10.5pt;
+    line-height: 1.35;
+  }
+  .sheetHead {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10pt;
+    padding-bottom: 6pt;
+    border-bottom: 1.5pt solid var(--print-ink);
+  }
+  .sheetTitle { color: var(--print-ink); font-size: 17px; font-weight: 600; letter-spacing: 0; }
+  .sheetMeta, .sheetName { color: var(--print-ink); font-size: 10.5pt; }
+  .sheetName { min-width: 180px; }
+  .sheetName strong { color: var(--print-ink); font-weight: 600; }
+  .nameBlank { min-width: 160px; border-bottom: 0.75pt solid var(--print-ink); transform: none; }
+
+  .tableWrap {
+    display: block;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .table {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 9.75pt;
+  }
+  .thead { display: table-header-group; }
+  .tbody { display: table-row-group; }
+  .tfoot { display: table-row-group; }
+  .tr { display: table-row; break-inside: avoid; page-break-inside: avoid; }
+  .totalRow { display: table-row; break-inside: avoid; page-break-inside: avoid; }
+  .table th, .table td {
+    display: table-cell;
+    padding: 3.5pt 4.5pt;
+    border-bottom: 0.5pt solid var(--print-rule);
+    background: transparent;
+    color: var(--print-ink);
+    font-size: 9.75pt;
+    text-align: left;
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+  .table th:nth-child(1) { width: 13%; }
+  .table th:nth-child(2) { width: 24%; }
+  .table th:nth-child(3) { width: 22%; }
+  .table th:nth-child(4) { width: 11%; }
+  .table th:nth-child(5) { width: 13%; }
+  .table th:nth-child(6) { width: 17%; }
+  .table thead th {
+    border-bottom: 1pt solid var(--print-ink);
+    font-weight: 600;
+    hyphens: manual;
+  }
+  .table td::before { content: none; }
+  /* As specific as the screen rule `.table tbody td`, so the grey theme text never reaches paper. */
+  .table tbody td { color: var(--print-ink); }
+  .table tbody td.employerCell { color: var(--print-ink); font-weight: 600; }
+  .table tbody td.dateCell { white-space: nowrap; }
+  .actionsCell { display: none !important; }
+  .tfoot th, .tfoot td { border-top: 1pt solid var(--print-ink); border-bottom: 0; color: var(--print-ink); font-weight: 600; }
+  .emptyNote { display: none; }
+}
