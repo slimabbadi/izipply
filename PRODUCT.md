@@ -183,14 +183,18 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   row split across pages, and downloads as CSV. A name line typed on the page appears on the printout
   only and is never stored on the server. The page only lists records and never submits anything.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
-  later or submitting it), izipply reads company details (website, industry, size, description,
-  employment type, salary, work mode), requirements and tasks from the open page and keeps them with
-  the job. Nothing extra is fetched, browsing alone stores nothing, and recording the job again only
-  adds details it doesn't have yet. They are matched from the page's own wording, so they can be
-  incomplete or wrong. The owner can correct them on the job page, or parse requirements and tasks
-  from the saved posting text there. The extension’s job drawer does the same, and its Read details button
-  also fills missing details from the linked posting. The popup reads the current page to show the job;
-  that alone stores nothing.
+  later or submitting it), izipply reads the visible posting description and company details (website,
+  industry, size, description, employment type, salary, work mode), requirements and tasks from the open
+  page and keeps them with the job. The posting description is stored as plain text when the job has no
+  posting text yet, so it survives the posting being taken down; the Save the posting text setting, on by
+  default, turns that off. Nothing extra is fetched, browsing alone stores nothing, and recording the job
+  again only adds details and posting text it doesn't have yet, never overwriting text the owner pasted,
+  edited or cleared. On an application form page without a description, the text read earlier from the
+  posting is kept. Details are matched from the page's own wording, so they can be incomplete or wrong.
+  The owner can correct them on the job page, or parse requirements and tasks from the saved posting
+  text there. The extension’s job drawer does the same, and its Read details button also fills missing
+  details and an absent posting text from the linked posting. The popup reads the current page to show
+  the job; that alone stores nothing.
 - Resume fit (on the web job page, and in the extension’s popup and job drawer) is keyword matching done in
   the browser. The web app and the extension each keep their own copy of the resume text in their own
   browser storage; neither sends it to the server.
@@ -210,11 +214,12 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
-- Posting text and recruiter contacts are typed or pasted by the owner and kept with the job;
-  neither is read from a page, and no contact is ever messaged automatically. Posting text may also
-  be pasted in the extension with a job and carried by sync. Interview preparation adds notes and
-  questions over time; a scheduled interview downloads as a local `.ics` file, with no calendar
-  account connected.
+- Posting text is pasted or edited by the owner, or saved as plain text from the visible posting when a
+  job is recorded or its link is read in the extension, and nothing overwrites text already saved.
+  Recruiter contacts are typed or pasted by the owner on the web job page and never read from a page; no
+  contact is ever messaged automatically. Posting text may also be pasted in the extension with a job and
+  carried by sync. Interview preparation adds notes and questions over time; a scheduled interview
+  downloads as a local `.ics` file, with no calendar account connected.
 - The accent colour (teal by default, picked under Appearance in either app's settings) is one owner setting. The server
   keeps it and the latest pick wins, so picking Rose in one app turns the other Rose once sync has run. With sync off the
   extension keeps its own choice. Each browser also keeps a copy for pages that load without the server's answer, such as
@@ -238,12 +243,16 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 ## What syncs
 
 - Sync carries, per job, only: id, company, title, location, url, urlKey, source, status, appliedAt, createdAt,
-  updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
-  tasks read from the posting when the job was recorded or edited on the job page, and the status history
-  (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing. Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled into a job page never
-  sync, and the posting text saved on the web, contacts, the schedule, own calendar entries, own effort entries, preparation notes, email and agent
-  suggestions stay web-only (the waiting-mail notification events above go only through their own read-only endpoint). The local work experience and education history never syncs, though local backups
-  include it. A change reaches the extension only once the owner accepts it.
+  updatedAt, notes, the posting text saved with the job (pasted, edited, or read from the posting), the company
+  details, requirements and tasks read from the posting when the job was recorded or edited on the job page, and
+  the status history (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary
+  delete, and the server answers any later change to it, however new, with that delete and stores nothing.
+  Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled
+  into a job page never sync, and the posting text and contacts saved on the web job page, the schedule, own
+  calendar entries, own effort entries, preparation notes, email and agent suggestions stay web-only (the
+  waiting-mail notification events above go only through their own read-only endpoint). The local work experience and education history never syncs, though
+  local backups include it. A change reaches the
+  extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.
 - Sync also carries one owner setting, the accent colour: one of teal, yellow, indigo, orchid or rose, and when it was

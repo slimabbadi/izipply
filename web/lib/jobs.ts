@@ -595,8 +595,9 @@ const backupJob = z.object({
   createdAt: time,
   updatedAt: time,
   notes: z.string().default(''),
-  // Pasted in the extension; absent from older backups, which simply have none. The same cleaning
-  // as a sync push, so a hand-edited file cannot put a NUL into Postgres.
+  // Pasted in the extension or read from the posting when the job was recorded; absent from older
+  // backups, which simply have none. The same cleaning as a sync push, so a hand-edited file
+  // cannot put a NUL into Postgres.
   postingText: z.string().max(POSTING_TEXT_LIMIT).transform(sanitizePostingText).optional(),
   ...details,
   history: z.array(z.object({ status: z.enum(STATUSES), at: time })).default([]),
@@ -643,7 +644,8 @@ async function attachExtras(
   let changed = false;
   const now = new Date();
   const missing = {
-    ...(postingText && !job.postingText?.trim() && { postingText }),
+    // Null means no posting text was ever saved; an empty string is the owner clearing it.
+    ...(postingText && job.postingText === null && { postingText }),
     ...(hasMeta && !Object.keys(job.companyMeta ?? {}).length && { companyMeta }),
     ...(requirements?.length && !job.requirements?.length && { requirements }),
     ...(tasks?.length && !job.tasks?.length && { tasks }),

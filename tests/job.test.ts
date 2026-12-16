@@ -299,6 +299,17 @@ describe('extractJob posting details', () => {
     });
   });
 
+  it('still reads requirements and tasks when the description shares a form and uses header section titles', () => {
+    const d = doc(`<div class="job-post"><form>
+      <header><h2>Requirements</h2></header><ul><li>SQL</li><li>TypeScript</li></ul>
+      <header><h2>Responsibilities</h2></header><ul><li>Ship features</li></ul>
+    </form></div>`);
+    expect(extractJob(d, ACME)).toMatchObject({
+      requirements: ['SQL', 'TypeScript'],
+      tasks: ['Ship features'],
+    });
+  });
+
   it('never reads form labels or controls as requirements', () => {
     const d = doc(`<main><h2>Your profile</h2><form><label>First name</label><select><option>Germany</option></select>
       <button>Submit</button></form></main>`);
@@ -339,5 +350,84 @@ describe('extractJob posting details', () => {
   it('does not take a work mode from a title that only contains the word', () => {
     expect(extractJob(doc('<h1>Remote Sensing Engineer</h1>'), ACME)).not.toHaveProperty('companyMeta');
     expect(extractJob(doc('<h1>Engineer (Hybrid)</h1>'), ACME).companyMeta).toEqual({ workMode: 'Hybrid' });
+  });
+});
+
+describe('extractJob posting text', () => {
+  it('saves JSON-LD descriptions as plain text with paragraph and list breaks', () => {
+    const d = doc(posting({
+      description: '<p>Build <strong>reliable</strong> APIs.</p><ul><li>Own the queue</li><li>Review code</li></ul>',
+    }));
+    const text = extractJob(d, ACME).postingText;
+    expect(text).toContain('Build reliable APIs.');
+    expect(text).toMatch(/Build reliable APIs\.\n+.*- Own the queue/s);
+    expect(text).toMatch(/Own the queue\n+.*- Review code/s);
+    expect(text).not.toMatch(/<[a-z]/i);
+  });
+
+  it('reads a known ATS description container when there is no JSON-LD description', () => {
+    const greenhouse = extractJob(doc(`<div class="job__description"><h2>About the role</h2>
+      <p>Acme ships parcels.</p><ul><li>Own the queue</li></ul></div>`), 'https://boards.greenhouse.io/acme/jobs/1');
+    expect(greenhouse.postingText).toContain('Acme ships parcels.');
+    expect(greenhouse.postingText).toContain('- Own the queue');
+
+    const workday = extractJob(doc(`<div data-automation-id="jobPostingDescription">
+      <p>Disney builds parks.</p></div>`), 'https://disney.wd5.myworkdayjobs.com/job/1');
+    expect(workday.postingText).toBe('Disney builds parks.');
+  });
+
+  it('falls back to a single main-content block only when the page clearly is a posting', () => {
+    const d = doc(`<main><h1>Backend Engineer</h1>
+      <p>We are looking for a backend engineer to build payment APIs in TypeScript. You will work with
+      PostgreSQL and our platform team in Berlin.</p></main>`);
+    const job = extractJob(d, ACME);
+    expect(job.postingText).toContain('build payment APIs in TypeScript');
+    expect(job.companyMeta).toBeUndefined();
+  });
+
+  it.each([
+    ['a login form', '<main><h1>Sign in</h1><p>Enter your email and password to continue.</p><form><input type="email" name="email"><input type="password" name="password"></form></main>'],
+    ['a blank page', '<main></main>'],
+    ['an application form page', '<main><h1>Apply now</h1><form><input name="email"><input name="phone"><textarea name="q"></textarea></form></main>'],
+    ['a thank-you page', '<main><h1>Thank you for applying</h1><p>We have received your application and will get back to you soon.</p></main>'],
+  ])('saves nothing from %s', (_, html) => {
+    expect(extractJob(doc(html), ACME)).not.toHaveProperty('postingText');
+  });
+
+  it('never reads form values or typed text, and keeps hostile HTML inert', () => {
+    const d = doc(posting({
+      description: '<p>Hello</p><script>globalThis.pwned = 2</script><img src=x onerror="globalThis.pwned = 1"><a href="javascript:globalThis.pwned = 3">Apply</a>',
+    }));
+    const job = extractJob(d, ACME);
+    expect(job.postingText).toContain('Hello');
+    expect(job.postingText).toContain('Apply');
+    expect(job.postingText).not.toMatch(/<script|onerror|pwned/i);
+    expect(globalThis).not.toHaveProperty('pwned');
+
+    const page = extractJob(doc(`<div class="job__description"><p>Role text.</p><script>globalThis.pwned = 4</script>
+      <textarea>typed secret</textarea><input value="field value"><div contenteditable="true">edited text</div></div>`), ACME);
+    expect(page.postingText).toBe('Role text.');
+    expect(globalThis).not.toHaveProperty('pwned');
+  });
+
+  it('cleans the text and caps it without splitting a surrogate pair', () => {
+    const POSTING_TEXT_LIMIT = 20_000;
+    expect(extractJob(doc(posting({ description: 'one\r\ntwo\u0000three\u0007four' })), ACME).postingText)
+      .toBe('one\ntwothreefour');
+
+    const exact = 'a'.repeat(POSTING_TEXT_LIMIT - 2) + '😀' + 'tail';
+    expect(extractJob(doc(posting({ description: exact })), ACME).postingText).toBe('a'.repeat(POSTING_TEXT_LIMIT - 2) + '😀');
+
+    const boundary = 'a'.repeat(POSTING_TEXT_LIMIT - 1) + '😀' + 'tail';
+    const capped = extractJob(doc(posting({ description: boundary })), ACME).postingText!;
+    expect(capped).toBe('a'.repeat(POSTING_TEXT_LIMIT - 1));
+    expect(capped).toHaveLength(POSTING_TEXT_LIMIT - 1);
+    expect(capped).not.toMatch(/[\uD800-\uDFFF]/);
+  });
+
+  it('leaves the earlier text alone when an application form page has no description', () => {
+    const formPage = doc(`<main><h1>Apply now</h1><form><input name="first"><input name="last"><input name="email"></form></main>`);
+    const job = extractJob(formPage, 'https://boards.greenhouse.io/acme/jobs/1/apply');
+    expect(job).not.toHaveProperty('postingText');
   });
 });

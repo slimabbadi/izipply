@@ -175,6 +175,11 @@ it('reads a damaged stored resume text as empty', async () => {
   expect((await getAll()).resumeText).toBe('');
 });
 
+it('keeps Save the posting text on by default for stored settings from before it', async () => {
+  storage.set('settings', { enabled: true, dailyGoal: 5 });
+  expect((await getAll()).settings.savePostingText).toBe(true);
+});
+
 const experienceEntry = {
   title: 'Senior Frontend Engineer', company: 'Acme GmbH', location: 'Hamburg',
   startMonth: '2021-03', endMonth: '', current: true, description: 'Built the design system.',

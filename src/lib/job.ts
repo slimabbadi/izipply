@@ -168,7 +168,7 @@ const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'ifra
 const BLOCKS = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'header', 'main', 'ol', 'p', 'section', 'table', 'td', 'th', 'tr', 'ul']);
 
 /** The element's text with one line per block, "- " before list items and "# " before headings. */
-function htmlToText(root: Element): string {
+function htmlToText(root: Element, posting?: boolean): string {
   const out: string[] = [];
   let length = 0;
   const push = (text: string) => {
@@ -183,7 +183,7 @@ function htmlToText(root: Element): string {
     }
     if (node.nodeType !== 1) return;
     const tag = (node as Element).localName;
-    if (SKIPPED.has(tag)) return;
+    if (SKIPPED.has(tag) || (posting && (/header|aside|form/.test(tag) || (node as Element).hasAttribute('contenteditable')))) return;
     const item = tag === 'li';
     const heading = /^h[1-6]$/.test(tag);
     // Paragraphs inside a list item stay on its line; a nested list still breaks.
@@ -298,16 +298,46 @@ const DESCRIPTIONS = [
 ];
 
 /** The text of each group of description containers, without elements nested in another match. */
-function* descriptionTexts(doc: Document): Generator<string> {
-  for (const selector of DESCRIPTIONS) {
+function* descriptionTexts(doc: Document, selectors: string[] = DESCRIPTIONS, separator = '\n#\n', posting?: boolean): Generator<string> {
+  for (const selector of selectors) {
     const matches = Array.from(doc.querySelectorAll(selector)).slice(0, 30);
     const outer = matches.filter((el) => !matches.some((other) => other !== el && other.contains(el)));
-    // The bare "#" ends a section, so one container's list can't run into the next.
-    if (outer.length) yield outer.map(htmlToText).join('\n#\n');
+    if (outer.length) yield outer.map((el) => htmlToText(el, posting)).join(separator);
   }
 }
 
-function postingDetails(doc: Document, url: URL, job: Json | undefined, title: string, location: string): PostingDetails {
+/** A posting's text, cleaned and capped, or empty when it has no real words. */
+function postingTextOrNothing(value: string): string {
+  const text = value
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\P{Cc}\t\n]/gu, '')
+    .slice(0, 20_000)
+    .replace(/\p{Cs}/gu, '')
+    .trim();
+  return /\w/.test(text) ? text : '';
+}
+
+/**
+ * The visible posting description from JSON-LD, a known description container, or, only when the
+ * page clearly is a single posting, its main content. Every value is untrusted plain text.
+ */
+function postingText(doc: Document, description: string): string | undefined {
+  // 1. JSON-LD JobPosting.description, then known ATS description containers already used for requirements.
+  for (const source of [description, ...descriptionTexts(doc, DESCRIPTIONS.slice(0, -2), '\n', true)]) {
+    const text = postingTextOrNothing(source);
+    if (text) return text;
+  }
+
+  // 2. A single main-content block, only when it looks like one posting and nothing else.
+  if (looksLikeConfirmation(doc)) return undefined;
+  const element = doc.querySelector('article,main');
+  if (!element || element.querySelector('form,input[type=password]')) return undefined;
+  const text = postingTextOrNothing(htmlToText(element, true));
+  // Short snippets are often site copy or a login prompt, not a posting.
+  return text.length >= 40 ? text : undefined;
+}
+
+function postingDetails(doc: Document, url: URL, job: Json | undefined, title: string, location: string, savePostingText: boolean): PostingDetails & { postingText?: string } {
   const description = textsOf(job?.description).join('\n');
   const fromDescription = parsePostingSections(description);
   let requirements = sanitizeItems([
@@ -353,11 +383,13 @@ function postingDetails(doc: Document, url: URL, job: Json | undefined, title: s
     workMode,
   });
 
+  const savedText = savePostingText ? postingText(doc, description) : undefined;
   // Nothing read means no key at all: an empty value would clear what sync already holds.
   return {
     ...(Object.keys(companyMeta).length && { companyMeta }),
     ...(requirements.length && { requirements }),
     ...(tasks.length && { tasks }),
+    ...(savedText && { postingText: savedText }),
   };
 }
 
@@ -400,7 +432,7 @@ export function cleanTitle(title: string): string {
     .trim();
 }
 
-export function extractJob(doc: Document, href: string): JobInfo {
+export function extractJob(doc: Document, href: string, savePostingText = true): JobInfo {
   const url = new URL(href);
   const detected = detectAts(url, doc);
   const ats = detected?.ats;
@@ -435,7 +467,7 @@ export function extractJob(doc: Document, href: string): JobInfo {
     url: href,
     urlKey: urlKey(href),
     source: ats?.name ?? url.hostname.replace(/^www\./, ''),
-    ...postingDetails(doc, url, posting, title, location),
+    ...postingDetails(doc, url, posting, title, location, savePostingText),
   };
 }
 

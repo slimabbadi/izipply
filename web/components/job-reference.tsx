@@ -44,9 +44,9 @@ export interface JobReferencePanelProps {
   /** What is saved now, or null when the job has neither posting text nor contacts. */
   initialValue: JobReference | null;
   /**
-   * The posting text the owner pasted with this job in the extension, as sync delivered it. The
-   * shortcut copies it into the description on request; it never overwrites without the owner
-   * choosing Replace or Merge.
+   * The posting text saved with this job in the extension (pasted, or saved from the posting when
+   * the job was recorded), as sync delivered it. The shortcut copies it into the description on
+   * request; it never overwrites without the owner choosing Replace or Merge.
    */
   syncedPostingText?: string;
   /**
@@ -59,7 +59,7 @@ export interface JobReferencePanelProps {
 /**
  * Saved posting text and recruiter contacts for one job, shown as text and mail links. Editing is
  * local until Save; a description can be saved without contacts, contacts without a description,
- * and either can be cleared. Nothing is scraped or sent automatically.
+ * and either can be cleared. Nothing is fetched or sent from this page by itself.
  *
  * The page owns mounting: render one panel per job, and key it by job id if the same mounted route
  * can switch to another job.
@@ -352,9 +352,9 @@ export function JobReferencePanel({ jobId, initialValue, syncedPostingText = '',
 }
 
 /**
- * The posting text the owner saved with this job in the extension. Nothing moves until the owner
- * chooses Replace or Merge, and a job with nothing saved says where to paste it rather than doing
- * nothing.
+ * The posting text saved with this job in the extension, pasted or read from the posting. Nothing
+ * moves until the owner chooses Replace or Merge, and a job with nothing saved says where to paste
+ * it rather than doing nothing.
  */
 function PostingShortcut({ text, current, disabled, apply }: {
   text: string;
@@ -372,7 +372,7 @@ function PostingShortcut({ text, current, disabled, apply }: {
       <div className={styles.shortcut} role="status">
         <p>No posting text is saved with this job in izipply.</p>
         <p className="hint">
-          <ExtensionLink>In the extension</ExtensionLink>, open Jobs, open this job, paste the posting into Posting text and save. It shows up
+          <ExtensionLink>In the extension</ExtensionLink>, open Jobs, open this job, record the job on its posting page or paste the posting into Posting text and save. It shows up
           here after the next sync. For now, paste it straight into the box above.
         </p>
         <button type="button" className="btn quiet" onClick={() => setView('closed')}>Close</button>
@@ -403,7 +403,7 @@ function PostingShortcut({ text, current, disabled, apply }: {
       <button type="button" className="btn" disabled={disabled} onClick={() => setView(saved ? 'preview' : 'missing')}>
         Use posting text from izipply
       </button>
-      <p className="hint">Pulls the text you pasted with this job <ExtensionLink>in the extension</ExtensionLink>, after you choose how to use it.</p>
+      <p className="hint">Pulls the text saved with this job <ExtensionLink>in the extension</ExtensionLink>, after you choose how to use it.</p>
     </div>
   );
 }

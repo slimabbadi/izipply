@@ -7,7 +7,7 @@ import { STATUS_LABEL, STATUSES } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { extractJob, urlKey } from '@/lib/job';
 import { lastActivityAt, safePostingUrl } from '@/lib/list-view';
-import { addApplication, deleteApplication, id, updateApplication } from '@/lib/store';
+import { addApplication, deleteApplication, getSettings, id, updateApplication } from '@/lib/store';
 import { sanitizeCompanyMeta, sanitizeItems } from '@/lib/job-details';
 import { parsePostingSections } from '@/lib/posting-sections';
 import { statusColor } from '@/ui/status';
@@ -102,6 +102,8 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(app));
   const initial = useRef(draft);
+  /** True until a posting text is read or typed: text read later fills only a job that never had any. */
+  const postingAbsent = useRef(app ? app.postingText === undefined : true);
   const [tab, setTab] = useState<TabId>('overview');
   const [parseMessage, setParseMessage] = useState('');
   const [reading, setReading] = useState(false);
@@ -172,10 +174,12 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
     }
     setReading(true);
     try {
-      const res = await fetch(url, { credentials: 'omit' });
+      const [res, settings] = await Promise.all([fetch(url, { credentials: 'omit' }), getSettings()]);
       if (!res.ok) throw new Error(String(res.status));
       const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
       const job = extractJob(doc, url.href);
+      const fillText = settings.savePostingText !== false && !!job.postingText && postingAbsent.current;
+      if (fillText) postingAbsent.current = false;
       setDraft((d) => ({
         ...d,
         company: job.company || d.company,
@@ -185,13 +189,15 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
         companyMeta: fillGaps(d.companyMeta, job.companyMeta),
         requirements: d.requirements.some((item) => item.trim()) ? d.requirements : job.requirements ?? d.requirements,
         tasks: d.tasks.some((item) => item.trim()) ? d.tasks : job.tasks ?? d.tasks,
+        ...(fillText && { postingText: job.postingText! }),
       }));
       const lists = [
         job.requirements && count(job.requirements.length, 'requirement'),
         job.tasks && count(job.tasks.length, 'task'),
       ].filter(Boolean).join(' and ');
+      const savedText = fillText ? ' Posting text saved from the posting.' : '';
       setUrlMessage(job.title
-        ? `Filled in from the posting${lists ? `, with ${lists}` : ''}. Check it before saving.`
+        ? `Filled in from the posting${lists ? `, with ${lists}` : ''}.${savedText} Check it before saving.`
         : 'The page didn’t say much. Fill in the rest yourself.');
     } catch {
       setUrlMessage('Couldn’t load that page. Fill in the details yourself.');
@@ -243,8 +249,12 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
       location: draft.location.trim(),
       status: draft.status,
       notes: draft.notes,
-      // Kept as pasted; an emptied field clears the saved text on the server too.
-      postingText: draft.postingText.trim() ? draft.postingText : '',
+      // Kept as written; an edited or emptied field clears saved text, while an untouched empty field stays absent.
+      ...(draft.postingText.trim()
+        ? { postingText: draft.postingText }
+        : draft.postingText !== initial.current.postingText
+          ? { postingText: '' }
+          : {}),
       source: draft.source,
       // Not sent yet means no applied date, or it would count toward this week's tally.
       appliedAt: draft.status === 'saved' || draft.status === 'filled' ? undefined : appliedAt,
@@ -432,6 +442,7 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
                   maxLength={20_000}
                   aria-describedby="drawer-posting-help"
                   onChange={(e) => {
+                    postingAbsent.current = false;
                     set('postingText', e.target.value);
                     setParseMessage('');
                   }}
@@ -439,8 +450,8 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
                 />
               </label>
               <p className="hint" id="drawer-posting-help">
-                Pasted by you; izipply doesn’t copy posting text from pages. It reads company details, requirements and tasks
-                when you record a job or choose Read details.
+                Saved from the posting when you record a job or choose Read details. It stays if the posting comes down.
+                Change or clear it here; izipply won’t overwrite your text.
               </p>
             </div>
 

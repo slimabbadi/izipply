@@ -286,6 +286,17 @@ export function SettingsPage({ data }: { data: StoreData }) {
             <span className="muted small">Passwords and ID numbers are never saved.</span>
           </span>
         </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.savePostingText} onChange={(e) => set(setFormsMessage, { savePostingText: e.target.checked })} />
+          <span>
+            Save the posting text
+            <br />
+            <span className="muted small">
+              Keeps the visible posting description when you record a job, so it stays if the posting comes down. Text you
+              pasted or changed is never overwritten.
+            </span>
+          </span>
+        </label>
         <div className="row narrow">
           <label className="field">
             <span>Daily goal</span>
