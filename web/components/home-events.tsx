@@ -1,29 +1,20 @@
 import Link from 'next/link';
-import { setHomeRangeFormAction } from '@/lib/actions';
-import { HOME_RANGES } from '@/lib/home-layout';
-import type { HomeEventGroup, HomeRange } from '@/lib/home-layout';
+import { HomeRange } from '@/components/home-range';
+import type { HomeEventGroup, HomeRange as Range } from '@/lib/home-layout';
 import styles from './home-events.module.css';
 
 /**
  * What happened in the chosen range, newest first and grouped by day in the owner's time zone.
  * The range is part of the saved Home layout, so the buttons are a form that saves it on the server.
  */
-export function HomeEvents({ range, groups }: { range: HomeRange; groups: HomeEventGroup[] }) {
-  const days = (value: HomeRange) => `${value} ${value === 1 ? 'day' : 'days'}`;
+export function HomeEvents({ range, groups }: { range: Range; groups: HomeEventGroup[] }) {
+  const days = (value: Range) => `${value} ${value === 1 ? 'day' : 'days'}`;
 
   return (
     <section className={`panel ${styles.widget}`} aria-labelledby="events-h">
       <header className={styles.head}>
         <h2 id="events-h" className={styles.title}>Recent events</h2>
-        <form action={setHomeRangeFormAction} className={styles.rangeForm}>
-          <div className="segmented" role="group" aria-label="Event range">
-            {HOME_RANGES.map((value) => (
-              <button key={value} type="submit" name="range" value={value} aria-pressed={range === value}>
-                {days(value)}
-              </button>
-            ))}
-          </div>
-        </form>
+        <HomeRange range={range} />
       </header>
       {groups.length === 0 ? (
         <div className="empty">

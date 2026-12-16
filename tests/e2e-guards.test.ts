@@ -10,6 +10,14 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 // A spec that imports base test skips the hydration wait in e2e/test.ts, so its first click or key press
 // can land while Next is still streaming or React is still hydrating and be lost for the 15 s expect timeout.
 describe('the e2e hydration guard', () => {
+  const appPageFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? appPageFiles(path) : entry.name === 'page.tsx' ? [path] : [];
+  });
+  const pagesMissingPageHydration = (pages: { path: string; source: string }[]) => pages
+    .filter(({ source }) => !/<PageHydration\s*\/>/.test(source) || !/from ['"]@\/components\/hydration-mark['"]/.test(source))
+    .map(({ path }) => path);
+
   it('every spec gets test from the hydration-aware fixture', () => {
     const specs = readdirSync(join(root, 'e2e')).filter((name) => name.endsWith('.spec.ts'));
     const offenders = specs.filter((name) => {
@@ -24,6 +32,26 @@ describe('the e2e hydration guard', () => {
   it('every page marks itself hydrated once React has run its effects', () => {
     expect(read('web/app/root-document.tsx')).toMatch(/<HydrationMark \/>/);
     expect(read('web/components/hydration-mark.tsx')).toMatch(/dataset\.hydrated = 'true'/);
+  });
+
+  it('every app page renders PageHydration so the document mark waits for that page, not just the shell', () => {
+    const pages = appPageFiles(join(root, 'web/app/(app)')).map((path) => ({
+      path: path.slice(root.length + 1),
+      source: readFileSync(path, 'utf8'),
+    }));
+    expect(pages.length).toBeGreaterThan(5);
+    expect(pagesMissingPageHydration(pages)).toEqual([]);
+    // An invalid fixture: a page without the marker is reported instead of passing silently.
+    expect(pagesMissingPageHydration([
+      {
+        path: 'web/app/(app)/(shell)/page.tsx',
+        source: "import { PageHydration } from '@/components/hydration-mark';\nexport default function Page() { return <PageHydration />; }",
+      },
+      {
+        path: 'web/app/(app)/(shell)/board/page.tsx',
+        source: 'export default function Page() { return <main />; }',
+      },
+    ])).toEqual(['web/app/(app)/(shell)/board/page.tsx']);
   });
 
   it('the fixture waits for that mark before actions on server pages', () => {

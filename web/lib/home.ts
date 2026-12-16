@@ -8,17 +8,13 @@ import type { Db } from './db';
 import { appSettings, LINKED_EMAIL_STATES } from './db/schema';
 import { dayOf, dayPlus, timeZone } from './dates';
 import { defaultHomeLayout, parseHomeLayout } from './home-layout';
-import type { HomeEvent, HomeEventKind, HomeLayout, HomeRange } from './home-layout';
+import type { HomeEvent, HomeEventKind, HomeLayout, HomeLayoutSaveResult, HomeRange } from './home-layout';
 
 /** The owner's Home layout, merged with the widgets this release knows so new ones appear at the end. */
 export async function homeLayout(db: Db): Promise<HomeLayout> {
   const [row] = await db.select({ layout: appSettings.homeLayout }).from(appSettings).limit(1);
   return parseHomeLayout(row?.layout);
 }
-
-export type HomeLayoutSaveResult =
-  | { ok: true; layout: HomeLayout }
-  | { ok: false; message: string };
 
 const SAVE_FAILED = 'That layout couldn’t be saved. Reload the page and try again.';
 

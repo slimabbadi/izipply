@@ -25,8 +25,8 @@ import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchAfterRes
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
 import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
-import { homeLayout, resetHomeLayout, saveHomeLayout, type HomeLayoutSaveResult } from './home';
-import { isHomeRange } from './home-layout';
+import { homeLayout, resetHomeLayout, saveHomeLayout } from './home';
+import { isHomeRange, type HomeLayoutSaveResult } from './home-layout';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
 import { saveJobReference } from './references';
@@ -649,11 +649,14 @@ export async function setHomeRangeAction(range: unknown): Promise<HomeLayoutSave
   return result;
 }
 
-/** The same range choice from the form on Home. */
-export async function setHomeRangeFormAction(form: FormData): Promise<void> {
+/** The same range choice from the form on Home, keeping its result so the owner sees a failed save. */
+export async function setHomeRangeFormAction(
+  _previous: HomeLayoutSaveResult | null,
+  form: FormData,
+): Promise<HomeLayoutSaveResult> {
   const raw = form.get('range');
   const range = typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
-  await setHomeRangeAction(range);
+  return setHomeRangeAction(range);
 }
 
 export async function disconnectGmailAction(): Promise<void> {

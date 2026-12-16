@@ -75,7 +75,7 @@ describe('saving the Home layout', () => {
     await expect(setHomeRangeAction(1)).rejects.toThrow('NEXT_REDIRECT');
     const form = new FormData();
     form.set('range', '7');
-    await expect(setHomeRangeFormAction(form)).rejects.toThrow('NEXT_REDIRECT');
+    await expect(setHomeRangeFormAction(null, form)).rejects.toThrow('NEXT_REDIRECT');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -105,7 +105,11 @@ describe('saving the Home layout', () => {
     expect(await setHomeRangeAction(2)).toMatchObject({ ok: false });
     const form = new FormData();
     form.set('range', '7');
-    await setHomeRangeFormAction(form);
+    expect(await setHomeRangeFormAction(null, form)).toMatchObject({ ok: true, layout: { range: 7 } });
+    expect((await homeLayout(db)).range).toBe(7);
+    const bad = new FormData();
+    bad.set('range', '2');
+    expect(await setHomeRangeFormAction(null, bad)).toEqual({ ok: false, message: 'Choose 1, 3 or 7 days.' });
     expect((await homeLayout(db)).range).toBe(7);
 
     const reset = await resetHomeLayoutAction();

@@ -33,6 +33,10 @@ export interface HomeLayout {
   range: HomeRange;
 }
 
+export type HomeLayoutSaveResult =
+  | { ok: true; layout: HomeLayout }
+  | { ok: false; message: string };
+
 export const HOME_WIDGET_META: Record<HomeWidgetId, { label: string; description: string }> = {
   waiting: {
     label: 'Waiting to hear',
