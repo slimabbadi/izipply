@@ -26,6 +26,7 @@ const PATHS = {
   close: 'M4 4l8 8M12 4l-8 8',
   undo: 'M6 4 3 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H7',
   trash: 'M2.5 4.5h11M6 4.5V3a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 .5.5v1.5M4 4.5l.6 8.2a1 1 0 0 0 1 .8h4.8a1 1 0 0 0 1-.8L12 4.5M6.5 7.5v3M9.5 7.5v3',
+  grip: 'M4.75 4h.5M10.75 4h.5M4.75 8h.5M10.75 8h.5M4.75 12h.5M10.75 12h.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -53,7 +53,8 @@ describe('home layout and recent events', () => {
     expect(queries[0]).not.toMatch(/"(excerpt|subject|text|notes|url|url_key|posting_text|refresh_token|company_meta|requirements|tasks)"/);
     expect(events.map((event) => event.kind).sort()).toEqual(['job', 'status']);
     expect(events.find((event) => event.kind === 'status')).toMatchObject({
-      label: 'Moved to Interviewing', detail: 'Recent Co · Developer', href: '/jobs/recent-query', day: '2026-12-16',
+      label: 'Moved to Interviewing', status: 'interviewing', detail: 'Recent Co · Developer',
+      href: '/jobs/recent-query', day: '2026-12-16',
     });
   });
 
@@ -111,12 +112,16 @@ describe('home layout and recent events', () => {
       { id: 'live-status', jobId: 'live', status: 'interviewing', at: new Date('2026-12-16T09:00:00Z') },
       { id: 'deleted-status', jobId: 'deleted', status: 'interviewing', at: new Date('2026-12-16T09:30:00Z') },
     ]);
-    const mail = (id: string, jobId: string, state: 'accepted' | 'pending' | 'ignored', filedAt: Date) => ({
-      id, jobId, state, kind: 'received' as const, filedAt, receivedAt: filedAt,
+    const mail = (
+      id: string, jobId: string, state: 'accepted' | 'pending' | 'ignored', filedAt: Date,
+      kind: 'received' | 'rejected' = 'received',
+    ) => ({
+      id, jobId, state, kind, filedAt, receivedAt: filedAt,
       from: 'hr@example.de', subject: 'Private subject', excerpt: 'private excerpt', phrase: '',
     });
     await db.insert(schema.emails).values([
       mail('live-accepted', 'live', 'accepted', new Date('2026-12-16T10:00:00Z')),
+      mail('live-rejected', 'live', 'accepted', new Date('2026-12-16T10:30:00Z'), 'rejected'),
       mail('live-pending', 'live', 'pending', new Date('2026-12-16T11:00:00Z')),
       mail('live-ignored', 'live', 'ignored', new Date('2026-12-16T12:00:00Z')),
       mail('deleted-reply', 'deleted', 'accepted', new Date('2026-12-16T11:30:00Z')),
@@ -154,6 +159,7 @@ describe('home layout and recent events', () => {
       `effort:${liveEffort}`,
       `activity-completed:${liveActivity}`,
       'reply:live-pending',
+      'reply:live-rejected',
       'reply:live-accepted',
       'status:live-status',
       'job:live',
@@ -166,7 +172,13 @@ describe('home layout and recent events', () => {
     expect(effort?.href).toBe('/analytics/efforts?month=2026-12');
     expect(events.find((event) => event.key === `activity-completed:${liveActivity}`)?.label).toBe('Completed Follow-up');
     expect(events.find((event) => event.key === `activity-scheduled:${liveActivity}`)?.label).toBe('Scheduled Follow-up');
-    expect(events.find((event) => event.key === 'reply:live-accepted')?.label).toMatch(/^Reply filed/);
+    expect(events.find((event) => event.key === 'reply:live-accepted')).toMatchObject({
+      label: 'Reply filed: Application received', status: 'applied',
+    });
+    expect(events.find((event) => event.key === 'reply:live-rejected')).toMatchObject({
+      label: 'Reply filed: Rejection', status: 'rejected',
+    });
+    expect(events.find((event) => event.key === `effort:${liveEffort}`)).not.toHaveProperty('status');
     expect(JSON.stringify(events)).not.toMatch(/deleted|ignored|Gone Effort|Private subject|private excerpt/);
   });
 
