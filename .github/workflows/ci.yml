@@ -88,6 +88,8 @@ jobs:
         run: pnpm lint:css
       - name: Check CI workflows guard
         run: node scripts/check-workflows.mjs
+      - name: Check import cycles
+        run: node scripts/check-import-cycles.mjs
       - name: Check Pi update script
         run: bash deploy/tests/pi-update.test.sh
       - name: Build extension and check JS budgets
