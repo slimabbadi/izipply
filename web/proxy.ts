@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { isLandingOnly } from '@/lib/site';
 
 const publicPath = /^\/(?:en|de)(?:\/[^/]+)?\/?$/;
-const publicAssets = /^\/(?:_next\/static\/|site\/|robots\.txt$|sitemap\.xml$|icon\.(?:png|svg)$|apple-icon\.png$)/;
+const publicAssets = /^\/(?:_next\/static\/|site\/|icons\/|robots\.txt$|sitemap\.xml$|icon\.(?:png|svg)$|apple-icon\.png$)/;
+// The app icons are public brand files, never private data. The manifest is app-only: it is not in
+// this list, so landing-only mode answers it with 404.
 
 export function proxy(request: NextRequest) {
   if (!isLandingOnly()) return NextResponse.next();

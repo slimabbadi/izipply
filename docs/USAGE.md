@@ -56,6 +56,14 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
   Saved answers page.
 - **Already applied:** opening a posting you already applied to shows a notice.
 
+## Install on your phone
+
+In the web app, open **Settings → System → Install on your phone**. On Android, open the Chrome menu and
+choose **Install app**. On iPhone, open Safari, tap **Share**, then **Add to Home Screen**. Where the browser
+offers its install prompt, an **Install** button appears in that setting too. After installing, izipply opens
+as its own app with the bottom tab bar and page breadcrumbs for moving back. It needs a connection to your
+server and keeps nothing cached offline. Signing in and out works inside the app.
+
 ## Backups
 
 Uninstalling the extension deletes its data. izipply saves a backup file every week to
