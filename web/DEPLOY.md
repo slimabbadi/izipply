@@ -183,6 +183,13 @@ before starting the updated app and worker. Use
 `docker compose -f docker-compose.prod.yml logs -f web worker` to follow logs. For the tunnel,
 check that its route still targets `http://web:3400` and that the connector is healthy.
 
+After a healthy update, `deploy/pi-update.sh` runs `deploy/pi-smoke.sh` and logs its output; a
+failing smoke check is logged but does not roll back the update. Run `deploy/pi-smoke.sh` by hand
+for a read-only check of the server: it finds the running web and worker containers, calls
+`/api/health` and the unauthenticated 401s of `/api/notifications` and `/api/sync` from inside the
+web container on the port from its `PORT` environment, prints both image tags plus the live job
+and applied migration counts from the db container, and exits non-zero if any check fails.
+
 ## Back up and restore
 
 `deploy/backup.sh` runs nightly and protects against losing the host, including a Raspberry Pi

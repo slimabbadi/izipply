@@ -56,6 +56,9 @@ main() {
     # Only after a healthy update, so a failed one never costs a restore point.
     prune_before_dumps "$backups" "$keep_before" "before-$want.dump" \
       || echo "$(date -Is) WARNING: could not prune old before-*.dump files" >&2
+    # A failing smoke check only logs here; the update already passed its health gate, so it is not rolled back.
+    JOBFILL_APP_DIR="$PWD" bash deploy/pi-smoke.sh \
+      || echo "$(date -Is) WARNING: production smoke check failed" >&2
     return
   fi
 
