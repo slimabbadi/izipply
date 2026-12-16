@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AppearanceSettings } from '@/components/appearance-settings';
+import { CalendarSubscription } from '@/components/calendar-subscription';
 import { ConnectBrowser } from '@/components/connect-browser';
 import { CreateDeviceToken } from '@/components/create-device-token';
 import { DesktopNotifications } from '@/components/desktop-notifications';
@@ -13,6 +14,7 @@ import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
 import { disconnectGmailAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
 import { requireOwner } from '@/lib/auth';
+import { readCalendarFeed } from '@/lib/calendar-feed';
 import { agoInline, clockTime, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { listDeviceTokens } from '@/lib/device-tokens';
@@ -37,7 +39,7 @@ const RETURNED: Record<string, string> = {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string; tab?: string }> }) {
   await requireOwner();
-  const [account, waiting, sorting, devices, templates, trashed, lastSync, { gmail, tab }] = await Promise.all([
+  const [account, waiting, sorting, devices, templates, trashed, lastSync, feed, { gmail, tab }] = await Promise.all([
     getAccount(db),
     waitingCount(db),
     sortingSettings(db),
@@ -45,6 +47,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     readFollowUpTemplates(db),
     trashCount(db),
     browserSync(),
+    readCalendarFeed(db),
     searchParams,
   ]);
   const health = await getSystemHealth(db);
@@ -141,6 +144,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       ))}
                     </div>
                     <CreateDeviceToken />
+                  </section>
+                  <section className="setting" aria-labelledby="calendar-h">
+                    <CalendarSubscription initial={feed && {
+                      createdAt: shortDate(feed.createdAt),
+                      lastFetchedAt: feed.lastFetchedAt ? shortDate(feed.lastFetchedAt) : null,
+                    }} />
                   </section>
                 </>
               ),

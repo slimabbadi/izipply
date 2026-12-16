@@ -15,6 +15,7 @@ export const SETTINGS_SECTION_TAB: Record<string, SettingsTabId> = {
   'appearance-h': 'appearance',
   'connect-h': 'connection',
   'devices-h': 'connection',
+  'calendar-h': 'connection',
   'gmail-h': 'connection',
   'judge-h': 'sorting',
   'templates-h': 'templates',

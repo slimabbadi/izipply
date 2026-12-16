@@ -64,6 +64,27 @@ offers its install prompt, an **Install** button appears in that setting too. Af
 as its own app with the bottom tab bar and page breadcrumbs for moving back. It needs a connection to your
 server and keeps nothing cached offline. Signing in and out works inside the app.
 
+## Calendar subscription
+
+To see interviews, follow-ups, application deadlines and your own calendar entries in another calendar
+app, open the web app’s **Settings** → **Connection** → **Calendar subscription** and choose
+**Create link**. Copy the link while it is shown: afterwards Settings keeps only when it was created
+and when a calendar last fetched it. Anyone with the link can see those dates, so keep it private.
+
+The feed covers 90 days back and 365 days ahead. It sends each event’s title (the kind, company and
+role, or your own entry’s title) and time or all-day date, never notes, email text, posting text,
+contacts or a meeting link. A removed item disappears from the feed.
+
+- **Google Calendar (web):** in **Other calendars**, open the plus button, choose **From URL**, paste
+  the link and click **Add calendar**. Google may take up to a day to show changes.
+- **Apple Calendar:** on Mac, choose **File** → **New Calendar Subscription**; on iPhone or iPad, open
+  **Settings** → **Calendar** → **Accounts** → **Add Account** → **Other** → **Add Subscribed
+  Calendar**. Paste the link and choose how often it refreshes.
+- **Outlook:** choose **Add calendar** → **Subscribe from web**, paste the link and save.
+
+Choose **Replace link** if a link leaked or you need a new address; the old link stops working right
+away. Choose **Turn off** to stop the subscription completely.
+
 ## Backups
 
 Uninstalling the extension deletes its data. izipply saves a backup file every week to
