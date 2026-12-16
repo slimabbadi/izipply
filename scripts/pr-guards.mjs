@@ -135,9 +135,19 @@ export function closedIssues(body, repository = '') {
   return [...numbers];
 }
 
+const CRITERION = /^[ \t]*[-*][ \t]+\[([ x])\][ \t]+(.+?)[ \t]*$/gm;
+
+/** Every `- [ ]` or `- [x]` criterion in an issue body with its tick state; comments are ignored. */
+export function issueCriteria(issueBody) {
+  return [...withoutComments(issueBody ?? '').matchAll(CRITERION)].map((match) => ({
+    done: match[1] === 'x',
+    text: match[2],
+  }));
+}
+
 /** Unticked `- [ ]` lines in an issue body: its acceptance criteria. */
 export function openCriteria(issueBody) {
-  return [...withoutComments(issueBody ?? '').matchAll(/^[ \t]*[-*][ \t]+\[ \][ \t]+(.+?)[ \t]*$/gm)].map((match) => match[1]);
+  return issueCriteria(issueBody).filter((criterion) => !criterion.done).map((criterion) => criterion.text);
 }
 
 const squash = (text) => text.toLowerCase().replace(/[`*_~|>\\]/g, '').replace(/\s+/g, ' ').trim();
