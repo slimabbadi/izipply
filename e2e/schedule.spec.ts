@@ -1,9 +1,12 @@
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
 import { forget, ownerDay, push, seedJob as pushJob, server } from './sync';
 
 const seeded: string[] = [];
+
+/** A fresh job id per attempt, so a retry or repeated run never lands on the previous attempt's soft-deleted job. */
+const attemptId = (testInfo: TestInfo, base: string) => `${base}-${testInfo.repeatEachIndex}-${testInfo.retry}`;
 
 /** Puts one applied job on the server, as a device would. */
 async function seedJob(id: string, company: string) {
@@ -15,9 +18,8 @@ test.afterEach(async () => {
   await forget(seeded.splice(0));
 });
 
-test('job history comes first visually and the schedule disclosure works by keyboard', async ({ page }) => {
-  const id = 'activity-layout';
-  await seedJob(id, 'Activity layout company');
+test('job history comes first visually and the schedule disclosure works by keyboard', async ({ page }, testInfo) => {
+  const id = await seedJob(attemptId(testInfo, 'activity-layout'), 'Activity layout company');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${server()}/jobs/${id}`);
   const history = page.getByRole('region', { name: 'What’s happened' });
@@ -61,8 +63,8 @@ const scheduleOnToday = (page: Page) => page.getByRole('region', { name: /Schedu
 const groupOnToday = (page: Page, title: string | RegExp) =>
   page.getByRole('heading', { name: title }).locator('..');
 
-test('a follow-up lands on Today, leaves when it is done, and comes back on reopen', async ({ page }) => {
-  const id = await seedJob('schedule-followup', 'Followup Co');
+test('a follow-up lands on Today, leaves when it is done, and comes back on reopen', async ({ page }, testInfo) => {
+  const id = await seedJob(attemptId(testInfo, 'schedule-followup'), 'Followup Co');
   await page.goto(`${server()}/jobs/${id}`);
   await scheduleItem(page, 'Follow-up', ownerDay(0), 'Ask about the video task');
 
@@ -82,14 +84,18 @@ test('a follow-up lands on Today, leaves when it is done, and comes back on reop
   expect(await serverStatus(id)).toBe('applied');
 
   await page.goto(`${server()}/jobs/${id}`);
-  await page.getByRole('region', { name: 'Schedule' }).getByRole('button', { name: 'Reopen' }).click();
+  const schedule = page.getByRole('region', { name: 'Schedule' });
+  await schedule.getByRole('button', { name: 'Reopen' }).click();
+  // Wait for the server action to land and the reopened state to render before navigating away.
+  await expect(schedule.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+  await expect(schedule.getByText(/^Done · /)).toBeHidden();
   await page.goto(`${server()}/`);
   await expect(scheduleOnToday(page).getByRole('link', { name: /Followup Co/ })).toBeVisible();
   expect(await serverStatus(id)).toBe('applied');
 });
 
-test('an interview keeps its time of day, and rescheduling moves it between groups', async ({ page }) => {
-  const id = await seedJob('schedule-interview', 'Interview Co');
+test('an interview keeps its time of day, and rescheduling moves it between groups', async ({ page }, testInfo) => {
+  const id = await seedJob(attemptId(testInfo, 'schedule-interview'), 'Interview Co');
   await page.goto(`${server()}/jobs/${id}`);
   await scheduleItem(page, 'Interview', ownerDay(3), 'Panel with the team', '14:30');
 
@@ -115,8 +121,8 @@ test('an interview keeps its time of day, and rescheduling moves it between grou
   expect(await serverStatus(id)).toBe('applied');
 });
 
-test('deleting a scheduled item asks first', async ({ page }) => {
-  const id = await seedJob('schedule-delete', 'Deadline Co');
+test('deleting a scheduled item asks first', async ({ page }, testInfo) => {
+  const id = await seedJob(attemptId(testInfo, 'schedule-delete'), 'Deadline Co');
   await page.goto(`${server()}/jobs/${id}`);
   await scheduleItem(page, 'Application deadline', ownerDay(1), 'Closes after this');
 
@@ -133,8 +139,8 @@ test('deleting a scheduled item asks first', async ({ page }) => {
   expect(await serverStatus(id)).toBe('applied');
 });
 
-test('a closed job keeps its schedule on its page, but Today stops asking for it', async ({ page }) => {
-  const id = await seedJob('schedule-closed', 'Closed Co');
+test('a closed job keeps its schedule on its page, but Today stops asking for it', async ({ page }, testInfo) => {
+  const id = await seedJob(attemptId(testInfo, 'schedule-closed'), 'Closed Co');
   await page.goto(`${server()}/jobs/${id}`);
   await scheduleItem(page, 'Follow-up', ownerDay(0), 'While the job was open');
   await push({ kind: 'status', id, status: 'rejected', updatedAt: Date.now() + 60_000 });
