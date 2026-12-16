@@ -175,7 +175,7 @@ test('a job export over 1 MB imports back through Settings', async ({ page }) =>
     expect(Buffer.byteLength(json.text)).toBeGreaterThan(1024 * 1024);
 
     // An emptied list is filled back from the file. Cleared posting text is not: that is the owner's own
-    // clear, which an import never overwrites (web/tests/data.test.ts).
+    // clear, which an import never overwrites (web/tests/data/).
     const cleared = files[0]!;
     await push({ kind: 'upsert', job: { ...cleared, requirements: [], updatedAt: now + 10_000 } });
     expect((await onServer(cleared.id))?.requirements).toEqual([]);
