@@ -1,5 +1,5 @@
 import type { FillData, FillFieldResult, FillOutcome, FillReport, FillSource, SavedAnswer } from './types';
-import { classify, displayValue, ENUMS, enumMatcher, formatDate, profileValue } from './fields';
+import { classify, displayValue, ENUMS, enumMatcher, formatDate, profileValue } from './field-rules';
 import { chooseOption, cleanLabel, isPlaceholderOption, norm, similarity, splitIdentifier } from './text';
 
 export type Kind = 'text' | 'select' | 'radio' | 'checkgroup' | 'combobox' | 'file' | 'prompt' | 'dateParts' | 'consent';

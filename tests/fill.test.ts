@@ -7,8 +7,8 @@ import fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureAnswers, collectTargets, describePage, documentFor, fillPage, fillPageWithUndo, looksLikeApplication, restoreUndo, useFlow } from '../src/lib/fill';
 import type { Flow } from '../src/lib/fill';
-import { classify, COUNTED_PROFILE_FIELDS, OPTIONAL_PROFILE_KEYS, PROFILE_FIELDS, profileCompleteness, SENSITIVE_PROFILE_KEYS } from '../src/lib/fields';
-import { summariseFill } from '../src/content/last-fill';
+import { classify, COUNTED_PROFILE_FIELDS, displayValue, enumMatcher, OPTIONAL_PROFILE_KEYS, PROFILE_FIELDS, profileCompleteness, SENSITIVE_PROFILE_KEYS } from '../src/lib/fields';
+import { summariseFill } from '../src/content/fill-summary';
 import { confirmUpload } from '../src/content/upload-confirm';
 import type { FillData } from '../src/lib/types';
 import { workdayFlow } from '../src/lib/workday-flow';
@@ -1294,6 +1294,16 @@ describe('autofill undo properties', () => {
       expect(result.notUndone).toEqual(undo.notUndone);
     }), { numRuns: 30 });
   });
+});
+
+it('keeps every profile field’s options available to the filler’s matcher and display helpers', () => {
+  for (const field of PROFILE_FIELDS) {
+    for (const option of field.options ?? []) {
+      expect(displayValue(field.key, option.value), field.key).toBe(option.label);
+      expect(enumMatcher(field.key, option.value), field.key).toBe(option.match);
+      if (option.de) expect(displayValue(field.key, option.value, true)).toBe(option.de);
+    }
+  }
 });
 
 describe('classify', () => {

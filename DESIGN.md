@@ -344,42 +344,124 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 
 | Primitive | Classes | Defined in | Use for |
 | --- | --- | --- | --- |
-| Button | `.btn` `.primary` `.quiet` `.danger` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
-| Field | `.field` `.hint` `.problem` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
+| Accent picker | `.accent-choice` | [src/ui/accent-picker.css](src/ui/accent-picker.css) | The theme radio group. |
+| Accent picker | `.accent-swatch` | [src/ui/accent-picker.css](src/ui/accent-picker.css) | The theme radio group. |
+| Accent picker | `.accents` | [src/ui/accent-picker.css](src/ui/accent-picker.css) | The theme radio group. |
+| Account row | `.account` | [web/app/globals.css](web/app/globals.css) | The web sidebar's signed-in owner row and its menu. |
+| Account row | `.account-avatar` | [web/app/globals.css](web/app/globals.css) | The web sidebar's signed-in owner row and its menu. |
+| Account row | `.account-menu` | [web/app/globals.css](web/app/globals.css) | The web sidebar's signed-in owner row and its menu. |
+| Account row | `.account-menu-head` | [web/app/globals.css](web/app/globals.css) | The web sidebar's signed-in owner row and its menu. |
+| Account row | `.account-trigger` | [web/app/globals.css](web/app/globals.css) | The web sidebar's signed-in owner row and its menu. |
+| Answer list | `.answer` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | Saved answers and the Profile page’s work history cards. |
+| Answer list | `.answer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | Saved answers and the Profile page’s work history cards. |
+| Answer list | `.answers` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | Saved answers and the Profile page’s work history cards. |
+| Count and badge | `.badge` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
+| Board | `.board` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
+| Brand lockup | `.brand-lockup` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
+| Brand lockup | `.brand-lockup-mark` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
+| Button | `.btn` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
+| Selection | `.bulk-actions` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
+| Selection | `.bulk-bar` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
+| Selection | `.bulk-count` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
+| Selection | `.bulk-note` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
+| Card | `.card` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
+| Card | `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
+| Job metadata | `.card-meta` | [web/app/globals.css](web/app/globals.css) | Optional salary and work arrangement on board cards. |
+| Job metadata | `.card-star` | [web/app/globals.css](web/app/globals.css) | The favourite star on board cards and list rows. |
+| Job metadata | `.card-tags` | [web/app/globals.css](web/app/globals.css) | Free-form tags on board cards. |
+| Fold | `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
+| Board | `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
+| Board | `.column-head` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
+| Board | `.column-note` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
+| Count and badge | `.count` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
+| Page header | `.crumb` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Button | `.danger` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
+| Reply card | `.decide` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
+| Reply card | `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
+| Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
+| Drawer | `.drawer` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
+| Drawer | `.drawer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
+| Drawer | `.drawer-head` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
+| Drawer | `.drawer-tabs` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
+| Empty state | `.empty` | [src/ui/empty.css](src/ui/empty.css) | A dashed block that says what is missing and the next action. |
+| Evidence | `.evidence` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
+| Evidence | `.evidence-item` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
+| Evidence | `.evidence-mark` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
+| Extension connection | `.ext-conn` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Extension connection | `.ext-conn-dot` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Extension connection | `.ext-conn-label` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Extension connection | `.ext-conn-link` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Extension connection | `.ext-conn-state` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Extension connection | `.ext-link` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Field | `.field` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
+| Fold | `.fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
+| Fold | `.fold-body` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
+| Found card | `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
+| Found card | `.found-body` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
+| Found card | `.found-card` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
+| Field | `.hint` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
+| Job basics | `.job-basics` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
+| Job basics | `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
+| Job basics | `.job-basics-name` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
+| Job metadata | `.job-flag` | [web/app/globals.css](web/app/globals.css) | Favourite and job metadata on the job page header. |
+| Job metadata | `.job-meta` | [web/app/globals.css](web/app/globals.css) | Optional salary, work arrangement, tags and favourite on the job page. |
+| Job metadata | `.job-tag` | [web/app/globals.css](web/app/globals.css) | Free-form tags on the job page header. |
+| List | `.list` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
+| List toolbar | `.list-chips` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| List toolbar | `.list-count` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| List toolbar | `.list-filter-panel` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| List | `.list-more` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
+| List toolbar | `.list-search` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| List toolbar | `.list-toolbar` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| List toolbar | `.list-tools` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| Brand lockup | `.mark` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
+| Navigation | `.nav-group` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.nav-label` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
+| Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Panel | `.panel` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
+| Panel | `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
+| Panel | `.panel-title` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
+| Selection | `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
+| Popup | `.popup-actions` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-head` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-job` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-meter` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-new` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-toggle` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Button | `.primary` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
+| Field | `.problem` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
+| Button | `.quiet` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
+| Reply card | `.reply` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
+| Reply card | `.reply-excerpt` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
+| Drawer | `.scrim` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
+| List toolbar | `.segmented` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| Setting | `.setting` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
+| Setting | `.setting-body` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
+| Setting | `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
+| Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Skeleton | `.skeleton` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
+| Skeleton | `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
+| Job metadata | `.stage-span-count` | [web/app/globals.css](web/app/globals.css) | The change count beside a stage average on the job timeline. |
+| Navigation | `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Job metadata | `.stage-time` | [web/app/globals.css](web/app/globals.css) | Time spent in a stage on the job timeline. |
+| Job metadata | `.stage-times` | [web/app/globals.css](web/app/globals.css) | The time-in-stage block under the job timeline. |
+| Stat strip | `.stat` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
+| Stat strip | `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
+| Stat strip | `.stats` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Status chip | `.status` | [src/ui/status-chip.css](src/ui/status-chip.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
 | Status select | `.status-select` | [src/ui/status-select.css](src/ui/status-select.css) | Changing a status in place, on a card or row. |
-| Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
-| Count and badge | `.count` `.badge` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
-| Page header | `.page-head` `.topbar` `.crumb` `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
-| Navigation | `.sidebar` `.nav-group` `.nav-label` `.stage-tabs` `.sidebar-bottom` `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
-| Panel | `.panel` `.panel-title` `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
-| Setting | `.setting` `.setting-body` `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
-| List | `.list` `.list-more` | [web/app/globals.css](web/app/globals.css) | Rows in one raised container, divided by hairlines. |
-| Answer list | `.answers` `.answer` `.answer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | Saved answers and the Profile page’s work history cards. |
-| Card | `.card` `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
-| Board | `.board` `.column-head` `.column-note` `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
-| Stat strip | `.stats` `.stat` `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
-| Reply card | `.reply` `.reply-excerpt` `.decide` `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
-| Found card | `.found-card` `.found-body` `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
-| Evidence | `.evidence` `.evidence-item` `.evidence-mark` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
-| Wait track | `.track` `.wait` `.today-item` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
-| Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
-| Empty state | `.empty` | [src/ui/empty.css](src/ui/empty.css) | A dashed block that says what is missing and the next action. |
-| Skeleton | `.skeleton` `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
-| Toast | `.toast` `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
-| Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
-| Drawer | `.scrim` `.drawer` `.drawer-head` `.drawer-tabs` `.drawer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
-| List toolbar | `.list-toolbar` `.list-search` `.list-tools` `.list-filter-panel` `.list-chips` `.list-count` `.segmented` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
 | Sync pill | `.sync-pill` | [src/ui/sync-pill.css](src/ui/sync-pill.css) | The extension's connection state pill. Set `data-state`; off is hollow. |
-| Extension connection | `.ext-conn` `.ext-conn-label` `.ext-conn-state` `.ext-conn-dot` `.ext-conn-link` `.ext-link` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
-| Job basics | `.job-basics` `.job-basics-name` `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
-| Job metadata | `.job-meta` `.job-flag` `.job-tag` `.card-meta` `.card-tags` `.card-star` `.stage-times` `.stage-time` `.stage-span-count` | [web/app/globals.css](web/app/globals.css) | Optional salary, arrangement, tags and favourite on job pages and rows, and time-in-stage on the job timeline. |
-| Brand lockup | `.brand-lockup` `.brand-lockup-mark` `.mark` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
-| Selection | `.bulk-bar` `.bulk-count` `.bulk-actions` `.bulk-note` `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
-| Fold | `.fold` `.fold-body` `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
-| Accent picker | `.accents` `.accent-choice` `.accent-swatch` | [src/ui/accent-picker.css](src/ui/accent-picker.css) | The theme radio group. |
-| Popup | `.popup-head` `.popup-meter` `.popup-job` `.popup-toggle` `.popup-actions` `.popup-new` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
-| Account row | `.account` `.account-trigger` `.account-avatar` `.account-menu` `.account-menu-head` | [web/app/globals.css](web/app/globals.css) | The web sidebar's signed-in owner row and its menu. |
+| Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
+| Toast | `.toast` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
+| Toast | `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
+| Wait track | `.today-item` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
+| Page header | `.topbar` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Wait track | `.track` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
+| Wait track | `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 
 Dialogs on third-party pages are not classes: the in-page field panel is `src/content/panel-css.ts` and the upload dialog `src/content/upload-confirm.ts`, both inside a shadow root.
 
@@ -389,44 +471,74 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 
 | Component | File | Use for |
 | --- | --- | --- |
-| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`). Add a path there; never inline an `<svg>`. |
-| `Mark`, `Lockup` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
-| `PickBox`, `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
-| `ListControls`, `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
-| `AccentPicker` | [src/ui/AccentPicker.tsx](src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
-| `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup header and dashboard sidebar: a dot and a word for the sync state. |
-| `LazyBoundary` | [src/ui/LazyBoundary.tsx](src/ui/LazyBoundary.tsx) | Error boundary and Suspense for lazy extension views: an update notice with Reload, plus Close in drawer contexts. |
-| `Fold`, `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
-| `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
-| `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
-| `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar, its bottom Trash link and the phone tab bar. |
-| `AccountMenu` | [web/components/account-menu.tsx](web/components/account-menu.tsx) | The signed-in owner's picture, name and email at the bottom of the sidebar (avatar only in the phone brand bar), with Settings, Trash on phones and Sign out. |
-| `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
-| `ExtensionLink`, `BrowserConnected` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
-| `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
-| `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
-| `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
-| `LiveRefresh` | [web/components/live-refresh.tsx](web/components/live-refresh.tsx) | Refreshes the page when mail is filed. Renders nothing. |
 | `AccentCache` | [web/components/accent-cache.tsx](web/components/accent-cache.tsx) | Keeps this browser's copy of the owner's accent for the sign-in page. Renders nothing. |
-| `StatusPicker`, `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
-| `JobForm` | [web/components/job-form.tsx](web/components/job-form.tsx) | Adding and editing a job. |
-| `JobBasics` | [web/components/job-basics.tsx](web/components/job-basics.tsx) | One line of company, role, status, applied and reply facts for a job or found application. |
-| `JobFold` | [web/components/job-fold.tsx](web/components/job-fold.tsx) | A job page panel that stays closed until asked for. |
-| `JobPanel` | [web/components/job-panel.tsx](web/components/job-panel.tsx) | A collapsible job page section: its heading is the toggle, and the open state is remembered per browser. |
-| `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
-| `JobTimeline`, `JobSchedule`, `JobCompany`, `JobRequirements`, `JobAtsFit`, `JobReferencePanel`, `InterviewPrep` | [web/components/job-timeline.tsx](web/components/job-timeline.tsx), [web/components/job-schedule.tsx](web/components/job-schedule.tsx), [web/components/job-company.tsx](web/components/job-company.tsx), [web/components/job-requirements.tsx](web/components/job-requirements.tsx), [web/components/job-ats-fit.tsx](web/components/job-ats-fit.tsx), [web/components/job-reference.tsx](web/components/job-reference.tsx), [web/components/interview-prep.tsx](web/components/interview-prep.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
-| `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
+| `AccentPicker` | [src/ui/AccentPicker.tsx](src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
+| `AccountMenu` | [web/components/account-menu.tsx](web/components/account-menu.tsx) | The signed-in owner's picture, name and email at the bottom of the sidebar (avatar only in the phone brand bar), with Settings, Trash on phones and Sign out. |
+| `AppearanceSettings` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `Board` | [web/components/board.tsx](web/components/board.tsx) | The Jobs board. |
-| `JobList`, `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
-| `LayoutToggle` | [web/components/layout-toggle.tsx](web/components/layout-toggle.tsx) | The Board / List segmented control for the jobs lists. |
-| `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
-| `TodayJobs`, `TodaySchedule`, `WhatsNew` | [web/components/today-jobs.tsx](web/components/today-jobs.tsx), [web/components/today-schedule.tsx](web/components/today-schedule.tsx), [web/components/whats-new.tsx](web/components/whats-new.tsx) | Today's job lists, schedule and arrivals. |
-| `InterviewInvite` | [web/components/interview-invite.tsx](web/components/interview-invite.tsx) | One email's interview invitation line: the invited day, time and sender, with Add to calendar / Update the time / Remove from calendar and Dismiss, on reply cards, job timeline entries and Calendar details. |
+| `BrowserConnected` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
 | `Calendar` | [web/components/calendar.tsx](web/components/calendar.tsx) | The Calendar page: month, week and list views over derived history, scheduled items and the owner's own entries, with filters and entry dialogs. |
-| `ReplyList`, `ReviewEmail`, `FoundApplications` | [web/components/reply-list.tsx](web/components/reply-list.tsx), [web/components/review-email.tsx](web/components/review-email.tsx), [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
-| `ChartTypePicker`, `WeeklyActivity`, `WeeklyChart`, `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `CalendarSubscription` | [web/components/calendar-subscription.tsx](web/components/calendar-subscription.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `ChartTypePicker` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
+| `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `CsvImport` | [web/components/csv-import.tsx](web/components/csv-import.tsx) | Importing a spreadsheet in Settings: column mapping, dry run and confirmed write. |
+| `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `DesktopNotifications` | [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `EffortsReport` | [web/components/efforts-report.tsx](web/components/efforts-report.tsx) | Proof of efforts: month or date-range report, own entry add/edit/delete dialogs, A4 print sheet and CSV download. |
-| `AppearanceSettings`, `SortingSettings`, `DesktopNotifications`, `FollowUpTemplatesForm`, `CreateDeviceToken`, `CalendarSubscription`, `ImportBackup`, `CsvImport`, `McpProposals`, `SystemHealthCard`, `InstallPhone` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx), [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx), [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx), [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx), [web/components/create-device-token.tsx](web/components/create-device-token.tsx), [web/components/calendar-subscription.tsx](web/components/calendar-subscription.tsx), [web/components/import-backup.tsx](web/components/import-backup.tsx), [web/components/csv-import.tsx](web/components/csv-import.tsx), [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx), [web/components/system-health.tsx](web/components/system-health.tsx), [web/components/install-phone.tsx](web/components/install-phone.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
+| `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
+| `ExtensionLink` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
+| `Fold` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
+| `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
+| `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
+| `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
+| `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
+| `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
+| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`). Add a path there; never inline an `<svg>`. |
+| `ImportBackup` | [web/components/import-backup.tsx](web/components/import-backup.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `InstallPhone` | [web/components/install-phone.tsx](web/components/install-phone.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `InterviewInvite` | [web/components/interview-invite.tsx](web/components/interview-invite.tsx) | One email's interview invitation line: the invited day, time and sender, with Add to calendar / Update the time / Remove from calendar and Dismiss, on reply cards, job timeline entries and Calendar details. |
+| `InterviewPrep` | [web/components/interview-prep.tsx](web/components/interview-prep.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `JobAtsFit` | [web/components/job-ats-fit.tsx](web/components/job-ats-fit.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `JobBasics` | [web/components/job-basics.tsx](web/components/job-basics.tsx) | One line of company, role, status, applied and reply facts for a job or found application. |
+| `JobCompany` | [web/components/job-company.tsx](web/components/job-company.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `JobFold` | [web/components/job-fold.tsx](web/components/job-fold.tsx) | A job page panel that stays closed until asked for. |
+| `JobForm` | [web/components/job-form.tsx](web/components/job-form.tsx) | Adding and editing a job. |
+| `JobList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
+| `JobPanel` | [web/components/job-panel.tsx](web/components/job-panel.tsx) | A collapsible job page section: its heading is the toggle, and the open state is remembered per browser. |
+| `JobReferencePanel` | [web/components/job-reference.tsx](web/components/job-reference.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `JobRequirements` | [web/components/job-requirements.tsx](web/components/job-requirements.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `JobSchedule` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `JobTimeline` | [web/components/job-timeline.tsx](web/components/job-timeline.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `LayoutToggle` | [web/components/layout-toggle.tsx](web/components/layout-toggle.tsx) | The Board / List segmented control for the jobs lists. |
+| `LazyBoundary` | [src/ui/LazyBoundary.tsx](src/ui/LazyBoundary.tsx) | Error boundary and Suspense for lazy extension views: an update notice with Reload, plus Close in drawer contexts. |
+| `ListControls` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
+| `LiveRefresh` | [web/components/live-refresh.tsx](web/components/live-refresh.tsx) | Refreshes the page when mail is filed. Renders nothing. |
+| `Lockup` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
+| `Mark` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
+| `McpProposals` | [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar, its bottom Trash link and the phone tab bar. |
+| `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
+| `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
+| `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
+| `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
+| `ReviewEmail` | [web/components/review-email.tsx](web/components/review-email.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
+| `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
+| `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
+| `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
+| `SortingSettings` | [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup header and dashboard sidebar: a dot and a word for the sync state. |
+| `SystemHealthCard` | [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `TodayJobs` | [web/components/today-jobs.tsx](web/components/today-jobs.tsx) | Today's job lists, schedule and arrivals. |
+| `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Today's job lists, schedule and arrivals. |
+| `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
+| `WeeklyActivity` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `WhatsNew` | [web/components/whats-new.tsx](web/components/whats-new.tsx) | Today's job lists, schedule and arrivals. |
 
 #### Token exceptions
 
