@@ -224,6 +224,16 @@ export function collectTargets(doc: Document, opts: EngineOptions = {}): Target[
   if (flow && root && flow.blocked(root, visible)) return [];
   const targets: Target[] = [];
   const groups = new Map<string | Element, HTMLInputElement[]>();
+  const formIds = new Map<HTMLFormElement, number>();
+  const formOwner = (el: HTMLInputElement) => {
+    if (!el.form) return -1;
+    let id = formIds.get(el.form);
+    if (id === undefined) {
+      id = formIds.size;
+      formIds.set(el.form, id);
+    }
+    return id;
+  };
 
   const base = (el: HTMLElement, kind: Kind, question: string, required = isRequired(el, question)): Target => ({
     kind,
@@ -253,8 +263,9 @@ export function collectTargets(doc: Document, opts: EngineOptions = {}): Target[
         // Styled radios hide the real input; what matters is whether its label shows.
         const shown = !!flow || visible(el) || Array.from(el.labels ?? []).some(visible) || (el.parentElement && visible(el.parentElement));
         if (!shown) continue;
-        // Two forms can each own a "role" radio; the form owner and name keep them apart.
-        const form = el.form ? Array.from(el.ownerDocument.forms).indexOf(el.form) : -1;
+        // Two forms can each own a "role" radio; form owner identity and name keep them apart,
+        // including forms a shadow-root flow scans that ownerDocument.forms does not list.
+        const form = formOwner(el);
         const groupName = el.name || el.closest('fieldset, [role="radiogroup"], [role="group"]')?.id
           || String(Array.from(el.ownerDocument.querySelectorAll('input, select, textarea')).indexOf(el));
         const key = (type === 'radio' && field) || `${type}:${form}:${groupName}`;

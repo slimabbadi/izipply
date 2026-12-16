@@ -1,4 +1,5 @@
 import { normalizeCode } from './pairing-code';
+import { syncProblem } from './sync-error';
 import { DOWN, serverOrigin, UNREACHABLE } from './sync-status';
 
 // Cloudflare Tunnel and other proxies answer these while the server behind them is down or restarting.
@@ -12,9 +13,9 @@ export const BAD_CODE = 'That code didn’t work. Check it, or create a new one 
  */
 export async function exchangePairingCode(rawUrl: string, rawCode: string): Promise<{ url: string; token: string }> {
   const url = serverOrigin(rawUrl);
-  if (!url) throw new Error('Enter the server’s HTTPS address, without a path.');
+  if (!url) throw syncProblem('Enter the server’s HTTPS address, without a path.');
   const code = normalizeCode(rawCode);
-  if (!code) throw new Error('Enter the 8-character code from your server’s Settings, such as ABCD-2345.');
+  if (!code) throw syncProblem('Enter the 8-character code from your server’s Settings, such as ABCD-2345.');
   let response: Response;
   try {
     response = await fetch(new URL('/api/pair', url), {
@@ -26,22 +27,22 @@ export async function exchangePairingCode(rawUrl: string, rawCode: string): Prom
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     });
-  } catch {
-    throw new Error(UNREACHABLE);
+  } catch (error) {
+    throw syncProblem(UNREACHABLE, { cause: error });
   }
-  if (PROXY_DOWN.has(response.status)) throw new Error(DOWN);
-  if (response.status === 401) throw new Error(BAD_CODE);
-  if (response.status === 429) throw new Error('Too many tries. Wait a few minutes, then enter a new code.');
+  if (PROXY_DOWN.has(response.status)) throw syncProblem(DOWN);
+  if (response.status === 401) throw syncProblem(BAD_CODE);
+  if (response.status === 429) throw syncProblem('Too many tries. Wait a few minutes, then enter a new code.');
   // A server from before pairing codes has no such route.
   if (response.status === 404 || response.status === 405) {
-    throw new Error('This server can’t pair with a code yet. Update it, or paste a device token instead.');
+    throw syncProblem('This server can’t pair with a code yet. Update it, or paste a device token instead.');
   }
-  if (!response.ok) throw new Error('The server couldn’t pair this browser. Check that it is running the latest izipply version.');
+  if (!response.ok) throw syncProblem('The server couldn’t pair this browser. Check that it is running the latest izipply version.');
   // eslint-disable-next-line jobfill/no-swallowed-rejection -- an empty or non-JSON body is read as "no token" just below
   const reply: unknown = await response.json().catch(() => undefined);
   const token = typeof reply === 'object' && reply !== null && 'token' in reply ? reply.token : undefined;
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
-    throw new Error('The server returned something that isn’t an izipply token. Check the server address.');
+    throw syncProblem('The server returned something that isn’t an izipply token. Check the server address.');
   }
   return { url, token };
 }

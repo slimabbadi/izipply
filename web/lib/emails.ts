@@ -7,7 +7,7 @@ import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
 import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/schema';
 import { shortDate } from './dates';
-import { whileConnected, type Connection } from './gmail-connection';
+import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
 import { addJob, isSent, setStatus, writeJobs } from './jobs';
 import { findMeaning, isNoise } from './keywords';
@@ -129,12 +129,12 @@ async function lockBoardJob(tx: Db, id: string): Promise<boolean> {
  * blanks the cache row of each of its emails, so a run that is already reading the mail can't put an email
  * back afterwards.
  *
- * It takes rows in the lock order writeJobs (jobs.ts) documents. Taking the mail before the job here, while an
- * erase takes the job before the mail, would let two transactions each wait for the row the other holds.
- * tests/data.test.ts pins the order of the statements.
+ * It runs under writeJobs (jobs.ts), which holds the advisory lock and documents the lock order: connection,
+ * job, downloaded mail, then email. tests/data.test.ts pins the order of the statements.
  */
 function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connection }: Origin): Promise<boolean> {
-  const store = async (tx: Db) => {
+  return writeJobs(db, async (tx) => {
+    if (connection) await requireConnection(tx, connection);
     // The job can be deleted or erased while the email is being judged. Nothing is stored under it then.
     if (row.jobId && !(await lockBoardJob(tx, row.jobId))) return false;
     if (cached) {
@@ -144,8 +144,7 @@ function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connectio
     }
     const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
     return inserted.length > 0;
-  };
-  return connection ? whileConnected(db, connection, store) : db.transaction(store);
+  });
 }
 
 /** The stored excerpt stopped at the cap, so the rest of the message is only in Gmail. */

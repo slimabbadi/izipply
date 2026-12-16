@@ -110,9 +110,10 @@ services:
       - "127.0.0.1:3400:3400"
 ```
 
-Include `-f compose.loopback.yml` after the production Compose file in commands that start or
-update izipply. `deploy/pi-update.sh` doesn't include it, so it would take the site offline here:
-update by hand, as described in [SETUP-AGENT.md](../SETUP-AGENT.md#how-to-update).
+Keep `compose.loopback.yml` in the repository root. Include `-f compose.loopback.yml` after the
+production Compose file in commands that start or update izipply by hand; `deploy/pi-update.sh`
+adds it automatically whenever the file exists, including on rollback, and checks the published
+port answers after an update.
 
 - **VPS with a public IP:** Point your domain at that IP and open ports 80 and 443 for Caddy.
   Configure Caddy with your domain and `reverse_proxy 127.0.0.1:3400`. Use the resulting HTTPS
@@ -158,6 +159,16 @@ Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use
 If the stack doesn't become healthy, it switches back to the previous version and exits with an
 error. Run `deploy/pi-update.sh v1.1.0` to move to a specific release, including going back to
 an older one.
+
+When `compose.loopback.yml` exists, the updater passes it in every Compose command and verifies
+`/api/health` on the published port from the host before it counts the update as healthy;
+otherwise it rolls back. A server installed with an older updater still runs that old script for
+its first update, which starts the stack without the override. After that update finishes, run
+once from the app folder so the fixed script takes over for later updates:
+
+```sh
+docker compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait
+```
 
 Check the result and logs:
 

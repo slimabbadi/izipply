@@ -12,6 +12,7 @@ export const NAV_CALENDAR = 'Calendar';
 export const NAV_ADD_JOB = 'Add job';
 export const NAV_ANALYTICS = 'Analytics';
 export const NAV_SETTINGS = 'Settings';
+export const NAV_TRASH = 'Trash';
 export const NAV_PROFILE = 'Profile';
 export const NAV_ANSWERS = 'Saved answers';
 export const NAV_TOOLS = 'Tools';

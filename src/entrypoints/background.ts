@@ -6,6 +6,7 @@ import type { AnswerEdit, ApplicationEdit, Backup } from '@/lib/store';
 import { isStale } from '@/lib/dates';
 import { ignoreMissingReceiver, onRequest, sendToTab } from '@/lib/messaging';
 import { exchangePairingCode } from '@/lib/pairing-client';
+import { logSyncFailure, SyncProblem, UNEXPECTED_SYNC_SETTINGS } from '@/lib/sync-error';
 import { launch } from '@/lib/tasks';
 import type { Settings } from '@/lib/types';
 import {
@@ -48,12 +49,13 @@ async function configureAndRefresh(work: () => Promise<void>) {
   launch('checking notifications after sync settings', refreshNotifications);
 }
 
-async function syncSettings(action: () => Promise<void>) {
+async function syncSettings(action: () => Promise<void>, secrets: () => readonly (string | undefined)[] = () => []) {
   try {
     await action();
     return { ok: true };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Sync settings couldn’t be updated.' };
+    logSyncFailure('izipply: sync settings failed:', error, secrets());
+    return { ok: false, error: error instanceof SyncProblem ? error.message : UNEXPECTED_SYNC_SETTINGS };
   }
 }
 
@@ -153,18 +155,22 @@ export default defineBackground(() => {
         launch('checking notifications after sync', refreshNotifications);
         return result;
       });
-      case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token));
-      case 'sync-enable': return syncSettings(() => configureAndRefresh(() => configureSync(msg.url, msg.token)));
+      case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token), () => [msg.token]);
+      case 'sync-enable': return syncSettings(
+        () => configureAndRefresh(() => configureSync(msg.url, msg.token)), () => [msg.token],
+      );
       case 'sync-pause': return syncSettings(async () => {
         await pauseSync();
         await resetNotifications();
       });
-      case 'sync-pair': return syncSettings(async () => {
-        await configureAndRefresh(async () => {
+      case 'sync-pair': {
+        let issued: string | undefined;
+        return syncSettings(() => configureAndRefresh(async () => {
           const { url, token } = await exchangePairingCode(msg.url, msg.code);
+          issued = token;
           await configureSync(url, token);
-        });
-      });
+        }), () => [msg.code, issued]);
+      }
     }
     return undefined;
   });
