@@ -5,5 +5,6 @@ const dir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
   resolve: { alias: { '@shared-ui': dir('../src/ui'), '@shared': dir('../src/lib'), '@': dir('.') } },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Shared machine, and setup does real database work.
+  test: { include: ['tests/**/*.test.ts'], globalSetup: ['tests/global-setup.ts'], hookTimeout: 30_000 },
 });
