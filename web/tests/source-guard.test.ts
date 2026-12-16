@@ -73,6 +73,7 @@ describe('the API routes', () => {
   const OWNER = /await viewer\(\)|viewer\(\) ===|requireOwner|canSync|signedIn/;
   const WAYS_IN: Record<string, { how: string; shows: RegExp }> = {
     'api/auth/[...all]/route.ts': { how: 'the sign-in library’s own handlers', shows: /toNextJsHandler|getAuth/ },
+    'api/calendar/[token]/route.ts': { how: 'a private calendar token in the path, checked in createCalendarFeedHandler', shows: /createCalendarFeedHandler/ },
     'api/events/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/export/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/gmail/callback/route.ts': { how: 'the owner’s session', shows: OWNER },
