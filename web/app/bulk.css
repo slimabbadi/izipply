@@ -55,6 +55,9 @@ body:has(.bulk-bar) .toast-area { bottom: 88px; }
   .board > section[data-folded] .column-head { padding: 8px 0 0; writing-mode: vertical-rl; gap: 8px; }
   .board > section[data-folded] .column-head .count { writing-mode: horizontal-tb; }
 }
+@media (pointer: coarse) {
+  .fold { min-height: 44px; }
+}
 @media (max-width: 760px) {
   .column-tools { display: none; }
   .bulk-bar { left: 0; bottom: 64px; max-width: calc(100vw - 32px); padding: 10px 10px 10px 14px; }

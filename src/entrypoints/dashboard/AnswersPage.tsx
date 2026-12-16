@@ -92,7 +92,7 @@ export function AnswersPage({ answers }: { answers: SavedAnswer[] }) {
               <div className="answer-foot small muted">
                 <span>
                   {a.learnedFrom ? `Learned from ${a.learnedFrom}, ` : ''}
-                  updated {shortDate(a.updatedAt)}
+                  <span className="nowrap">updated {shortDate(a.updatedAt)}</span>
                 </span>
                 <button className="btn quiet danger" type="button" onClick={() => attempt('delete this answer', () => remove(a.id))}>
                   Delete

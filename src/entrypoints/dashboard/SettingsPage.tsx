@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { launch } from '@/lib/tasks';
 import { browser } from 'wxt/browser';
 import type { Resume, Settings } from '@/lib/types';
 import { saveAccent, updateSettings } from '@/lib/store';
+import { clearNotifiedList } from '@/lib/notifications-state';
 import { AccentPicker } from '@/ui/AccentPicker';
 import { applicationsCsv, downloadText, restoreJson } from '@/lib/backup';
 import { documentFileName, downloadStoredDocuments, storedDocuments } from '@/lib/csv';
@@ -11,6 +12,15 @@ import { useBackupExport } from './useBackupExport';
 import { SyncSettings } from './SyncSettings';
 import { NAV_SETTINGS } from '@/lib/vocab';
 
+interface PermissionsApi {
+  contains?: (details: { permissions: string[] }) => Promise<boolean>;
+  request?: (details: { permissions: string[] }) => Promise<boolean>;
+  onAdded?: { addListener: (listener: () => void) => void; removeListener?: (listener: () => void) => void };
+  onRemoved?: { addListener: (listener: () => void) => void; removeListener?: (listener: () => void) => void };
+}
+
+const notificationPermissions = () => (browser as unknown as { permissions?: PermissionsApi }).permissions;
+
 export function SettingsPage({ data }: { data: StoreData }) {
   const { settings } = data;
   const backup = useBackupExport();
@@ -18,6 +28,70 @@ export function SettingsPage({ data }: { data: StoreData }) {
   const [message, setMessage] = useState('');
   const [documentMessage, setDocumentMessage] = useState('');
   const [formsMessage, setFormsMessage] = useState('');
+  const [notificationsMessage, setNotificationsMessage] = useState('');
+  const [notificationsAllowed, setNotificationsAllowed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const permissions = notificationPermissions();
+    const check = () => {
+      if (!permissions?.contains) {
+        setNotificationsAllowed(false);
+        return;
+      }
+      permissions.contains({ permissions: ['notifications'] }).then(
+        (allowed) => { if (alive) setNotificationsAllowed(allowed); },
+        (error: unknown) => {
+          console.error('izipply: could not read the notification permission:', error);
+          if (alive) setNotificationsAllowed(false);
+        },
+      );
+    };
+    check();
+    const onPermissionChange = () => check();
+    permissions?.onAdded?.addListener(onPermissionChange);
+    permissions?.onRemoved?.addListener(onPermissionChange);
+    return () => {
+      alive = false;
+      permissions?.onAdded?.removeListener?.(onPermissionChange);
+      permissions?.onRemoved?.removeListener?.(onPermissionChange);
+    };
+  }, []);
+
+  function toggleDesktopNotifications(on: boolean) {
+    setNotificationsMessage('');
+    if (!on) {
+      attempt(setNotificationsMessage, 'save this setting', () => updateSettings({ desktopNotifications: false }));
+      return;
+    }
+    const permissions = notificationPermissions();
+    if (!permissions?.request) {
+      setNotificationsMessage('This browser can’t ask for notification permission.');
+      return;
+    }
+    // Called straight from the switch click, while the browser still counts it as the owner’s gesture.
+    let request: Promise<boolean>;
+    try {
+      request = Promise.resolve(permissions.request({ permissions: ['notifications'] }));
+    } catch (error) {
+      console.error('izipply: could not ask for notification permission:', error);
+      setNotificationsMessage('Desktop notifications couldn’t be turned on. Try again.');
+      return;
+    }
+    request.then(async (granted) => {
+      if (!granted) {
+        setNotificationsMessage('Desktop notifications weren’t allowed. Allow them for izipply in your browser’s settings, then try again.');
+        return;
+      }
+      await updateSettings({ desktopNotifications: true });
+      // What is already waiting is a backlog, not news: the next fetch marks it known.
+      await clearNotifiedList();
+      setNotificationsAllowed(true);
+    }).catch((error: unknown) => {
+      console.error('izipply: could not turn on desktop notifications:', error);
+      setNotificationsMessage('Desktop notifications couldn’t be turned on. Try again.');
+    });
+  }
   /** Runs an action the owner started. A failure is logged and shown in that section, not dropped. */
   const attempt = (show: (text: string) => void, what: string, work: () => Promise<unknown>) => {
     show('');
@@ -88,6 +162,27 @@ export function SettingsPage({ data }: { data: StoreData }) {
       </section>
 
       <SyncSettings />
+
+      <section className="panel">
+        <h2>Notifications</h2>
+        <p className="muted">When sync is on, izipply checks your server for new job mail while this browser is open.</p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={notificationsAllowed && settings.desktopNotifications}
+            onChange={(e) => toggleDesktopNotifications(e.target.checked)}
+          />
+          <span>
+            Desktop notifications
+            <br />
+            <span className="muted small">
+              Off by default. Asks your browser for permission when you turn it on, then shows a notification for a
+              reply to check or an application found in email. The New section in the popup always lists waiting mail.
+            </span>
+          </span>
+        </label>
+        {notificationsMessage && <p className="form-message" role="alert">{notificationsMessage}</p>}
+      </section>
 
       <section className="panel">
         <h2>Backup</h2>

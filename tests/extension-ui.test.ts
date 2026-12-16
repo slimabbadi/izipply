@@ -15,6 +15,11 @@ const h = vi.hoisted(() => ({
   /** Replies of the page's content script, by message type */
   page: {} as Record<string, unknown>,
   background: {} as Record<string, (message: Record<string, unknown>) => Promise<unknown>>,
+  createTab: vi.fn(async (_details?: unknown) => undefined),
+  setBadge: vi.fn(async (_details: { text: string }) => undefined),
+  permission: true,
+  requestPermission: vi.fn(async () => true),
+  permissionListeners: new Set<() => void>(),
 }));
 vi.mock('wxt/browser', () => ({
   browser: {
@@ -32,7 +37,7 @@ vi.mock('wxt/browser', () => ({
       },
     },
     tabs: {
-      create: vi.fn(async () => undefined),
+      create: h.createTab,
       query: async () => [{ id: 1 }],
       sendMessage: async (_tab: number, message: { type: string }) => h.page[message.type],
     },
@@ -41,6 +46,13 @@ vi.mock('wxt/browser', () => ({
       sendMessage: async (message: Record<string, unknown>) => h.background[String(message.type)]!(structuredClone(message)),
     },
     alarms: { create: async () => {}, get: async () => undefined, clear: async () => true },
+    action: { setBadgeText: h.setBadge },
+    permissions: {
+      contains: async () => h.permission,
+      request: async () => h.requestPermission(),
+      onAdded: { addListener: (fn: () => void) => h.permissionListeners.add(fn), removeListener: (fn: () => void) => h.permissionListeners.delete(fn) },
+      onRemoved: { addListener: (fn: () => void) => h.permissionListeners.add(fn), removeListener: (fn: () => void) => h.permissionListeners.delete(fn) },
+    },
   },
 }));
 
@@ -50,6 +62,8 @@ import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
 import { Applications, DrawerLoading } from '../src/entrypoints/dashboard/Applications';
+import { AnswersPage } from '../src/entrypoints/dashboard/AnswersPage';
+import { SettingsPage } from '../src/entrypoints/dashboard/SettingsPage';
 import { STAGES } from '../src/lib/stages';
 import { NAV_GROUP_DAILY, NAV_GROUP_TOOLS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
@@ -59,6 +73,7 @@ import { App } from '../src/entrypoints/dashboard/App';
 h.background['edit-application'] = (message) => editLocalApplication(message.edit as ApplicationEdit);
 h.background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
 h.background['sync-open'] = async () => undefined;
+h.background['sync-status'] = async () => ({ url: '', enabled: false, pending: 0, pendingIds: [] });
 
 const job: JobInfo = {
   company: 'Acme', title: 'Backend Engineer', location: 'Berlin', url: 'https://jobs.acme.test/1',
@@ -117,6 +132,11 @@ beforeEach(() => {
   h.storage.clear();
   h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false });
   h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 } satisfies FormInfo };
+  h.setBadge.mockClear();
+  h.createTab.mockClear();
+  h.permission = true;
+  h.requestPermission.mockReset().mockResolvedValue(true);
+  h.permissionListeners.clear();
   vi.spyOn(window, 'close').mockImplementation(() => {});
 });
 afterEach(async () => {
@@ -533,6 +553,101 @@ describe('dashboard sidebar', () => {
   });
 });
 
+describe('popup notification section', () => {
+  const events = [
+    { id: 'e1', type: 'reply', kind: 'rejected', company: 'Acme', title: 'Developer', jobId: 'job-1', at: Date.now() },
+    { id: 'e2', type: 'found', kind: 'offer', company: 'Foundco', title: 'Analyst', at: Date.now() },
+    { id: 'e3', type: 'reply', kind: 'interview', company: 'Thirdco', title: 'Engineer', jobId: 'job-3', at: Date.now() },
+    { id: 'e4', type: 'reply', kind: 'received', company: 'Fourthco', title: 'Lead', at: Date.now() },
+  ];
+
+  it('shows the newest three waiting events with kind chips and “and N more”, and clears the badge', async () => {
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.storage.set('waitingNotifications', {
+      url: 'https://jobs.example.com', generation: 'g', events, total: 5,
+    });
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.popup-new')).not.toBeNull());
+
+    expect(container.querySelector('.popup-new h2')?.textContent).toBe('New');
+    const rows = [...container.querySelectorAll<HTMLButtonElement>('.popup-new-row')];
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.textContent).toContain('Acme');
+    expect(rows[0]!.textContent).toContain('Developer');
+    expect(rows[0]!.querySelector('.status.s-rejected')?.textContent).toBe('Rejection');
+    expect(rows[0]!.textContent).toContain('Today');
+    expect(rows[1]!.querySelector('.status.s-offer')?.textContent).toBe('Job offer');
+    expect(rows[2]!.querySelector('.status.s-interviewing')?.textContent).toBe('Interview invitation');
+    expect(container.querySelector('.popup-new-more')?.textContent).toBe('and 2 more');
+    expect(h.setBadge).toHaveBeenCalledWith({ text: '' });
+
+    await act(async () => rows[0]!.click());
+    expect(h.createTab).toHaveBeenCalledWith({ url: 'https://jobs.example.com/jobs/job-1' });
+    await act(async () => rows[1]!.click());
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/' });
+  });
+
+  it('shows no New section when nothing is waiting', async () => {
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Fill this form'));
+    expect(container.querySelector('.popup-new')).toBeNull();
+  });
+
+  it('names a reply with no known job Unknown company without repeating its kind', async () => {
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.storage.set('waitingNotifications', {
+      url: 'https://jobs.example.com', generation: 'g', total: 1,
+      events: [{ id: 'no-job', type: 'reply', kind: 'unsorted', at: Date.now() }],
+    });
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.popup-new-row')).not.toBeNull());
+    const row = container.querySelector('.popup-new-row')!;
+    expect(row.querySelector('.popup-new-company')?.textContent).toBe('Unknown company');
+    expect(row.querySelector('.status.s-saved')?.textContent).toBe('New email');
+  });
+});
+
+function Settings() {
+  const data = useStore();
+  return data ? createElement(SettingsPage, { data }) : null;
+}
+
+describe('extension desktop notifications switch', () => {
+  it('is off by default and explains a refused permission while staying off', async () => {
+    h.permission = false;
+    h.requestPermission.mockResolvedValue(false);
+    await render(createElement(Settings));
+    await settle(() => expect(container.querySelector('h2')?.textContent).toBe('Appearance'));
+    const switchInput = [...container.querySelectorAll('label')]
+      .find((label) => label.textContent?.includes('Desktop notifications'))!.querySelector('input')!;
+    expect(switchInput.checked).toBe(false);
+    await act(async () => switchInput.click());
+    await settle(() => expect(container.textContent).toContain('Desktop notifications weren’t allowed'));
+    expect(switchInput.checked).toBe(false);
+    expect((h.storage.get('settings') as { desktopNotifications?: boolean }).desktopNotifications).toBe(false);
+  });
+
+  it('reads off after the permission is removed, and baselines when turned on', async () => {
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false, desktopNotifications: true });
+    await render(createElement(Settings));
+    await settle(() => expect(container.querySelector('h2')?.textContent).toBe('Appearance'));
+    const switchInput = [...container.querySelectorAll('label')]
+      .find((label) => label.textContent?.includes('Desktop notifications'))!.querySelector('input')!;
+    expect(switchInput.checked).toBe(true);
+
+    h.permission = false;
+    await act(async () => { for (const listener of h.permissionListeners) listener(); });
+    await settle(() => expect(switchInput.checked).toBe(false));
+
+    h.permission = true;
+    h.storage.set('notificationNotified', ['old']);
+    await act(async () => { switchInput.click(); });
+    await settle(() => expect(switchInput.checked).toBe(true));
+    expect(h.requestPermission).toHaveBeenCalledTimes(1);
+    expect(h.storage.get('notificationNotified')).toBeNull();
+  });
+});
+
 describe('extension numerals and readiness labels', () => {
   /** Rules from a stylesheet, comments removed, including rules nested in @media blocks. */
   const rulesOf = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -571,6 +686,48 @@ describe('extension numerals and readiness labels', () => {
     const width = /width:\s*(\d+(?:\.\d+)?)px/.exec(label!.body)?.[1];
     expect(Number(width)).toBeGreaterThanOrEqual(64);
     expect(read('src/entrypoints/popup/popup.css')).not.toContain('.popup-fit .popup-ready-label');
+  });
+
+  it('lets long names wrap inside the dashboard instead of widening the page', () => {
+    const dashboard = read('src/entrypoints/dashboard/dashboard.css');
+    const nav = rulesOf(dashboard).find((rule) => rule.selector === '.ext-sidebar nav');
+    expect(nav).toBeDefined();
+    expect(nav!.body).toContain('min-width: 0');
+    expect(nav!.body).not.toContain('flex: none');
+    for (const selector of ['.resume p', '.resume .btn', '.drawer-head h2']) {
+      expect(rulesOf(dashboard).some((rule) => rule.selector === selector && rule.body.includes('overflow-wrap: anywhere')), selector).toBe(true);
+    }
+    const drawerHead = rulesOf(dashboard).find((rule) => rule.selector === '.drawer-head');
+    expect(drawerHead?.body).toContain('flex-wrap: wrap');
+  });
+
+  it('keeps fields, disclosures and row actions at 44px on coarse pointers', () => {
+    const base = read('src/ui/base.css');
+    expect(rulesOf(base).some((rule) => rule.selector.includes('input:not(') && rule.body.includes('min-height: 44px'))).toBe(true);
+    expect(rulesOf(base).some((rule) => rule.selector === '.check' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const sidebar = read('src/ui/sidebar.css');
+    expect(rulesOf(sidebar).some((rule) => rule.selector === '.sidebar nav a' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const pill = read('src/ui/sync-pill.css');
+    expect(rulesOf(pill).some((rule) => rule.selector === '.sync-pill' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const popup = read('src/entrypoints/popup/popup.css');
+    expect(rulesOf(popup).some((rule) => rule.selector === '.popup-toggle' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const dashboard = read('src/entrypoints/dashboard/dashboard.css');
+    for (const selector of ['.drawer-tabs button, .fold-toggle, .toast button', '.row-actions > *']) {
+      expect(rulesOf(dashboard).some((rule) => rule.selector === selector), selector).toBe(true);
+    }
+  });
+
+  it('keeps the updated date on one line in a saved answer’s footer', async () => {
+    await render(createElement(AnswersPage, {
+      answers: [{
+        id: 'a1', question: 'Wie hast du von dieser Stelle erfahren?',
+        answer: 'Über die Unternehmenswebsite und eine Empfehlung aus meinem Netzwerk.',
+        learnedFrom: 'Nordlicht Softwareentwicklung und Beratung GmbH', updatedAt: Date.UTC(2026, 11, 16, 12),
+      }],
+    }));
+    await settle(() => expect(container.querySelector('.answer-foot')).not.toBeNull());
+    const updated = container.querySelector('.answer-foot .nowrap');
+    expect(updated?.textContent).toMatch(/^updated /);
   });
 });
 

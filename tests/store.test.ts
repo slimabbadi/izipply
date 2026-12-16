@@ -179,3 +179,21 @@ it('keeps Save the posting text on by default for stored settings from before it
   storage.set('settings', { enabled: true, dailyGoal: 5 });
   expect((await getAll()).settings.savePostingText).toBe(true);
 });
+
+it('keeps the seen and notified notification lists out of backups and restores', async () => {
+  storage.set('waitingNotifications', {
+    url: 'https://jobs.example.com', generation: 'g',
+    events: [{ id: 'event-hash', type: 'reply', kind: 'rejected', company: 'Acme', title: 'Developer', at: 1 }], total: 1,
+  });
+  storage.set('notificationSeen', ['seen-hash']);
+  storage.set('notificationNotified', ['notified-hash']);
+  const exported = await backupJson();
+  expect(exported).not.toMatch(/waitingNotifications|notificationSeen|notificationNotified|event-hash|Acme/);
+
+  await restoreJson(JSON.stringify({
+    format: 'jobfill-backup', version: 1, applications: [], notificationSeen: ['imported'], notificationNotified: ['imported'],
+  }));
+  expect(storage.get('notificationSeen')).toEqual(['seen-hash']);
+  expect(storage.get('notificationNotified')).toEqual(['notified-hash']);
+  expect(storage.get('waitingNotifications')).toMatchObject({ total: 1 });
+});

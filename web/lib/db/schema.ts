@@ -208,6 +208,8 @@ export const supersededStatusEvents = pgTable(
     jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
     status: text('status', { enum: STATUSES }).notNull(),
     at: at('at').notNull(),
+    /** A date correction blocks the whole applied day; an undone change blocks only that event. */
+    reason: text('reason', { enum: ['corrected', 'undone'] }).notNull().default('corrected'),
   },
   (t) => [primaryKey({ columns: [t.jobId, t.status, t.at] })],
 );

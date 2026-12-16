@@ -123,6 +123,22 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   sent to a model, exposed to an MCP client or exported (the added interview is exported with the job). They
   are hidden while a job is in Trash and removed with the mail on disconnect, 12-month retention or erasing a
   job. Mail cached before this existed is not backfilled because it did not keep invitations.
+- Mail notifications: when new job mail waits to be reviewed (a reply to check, or an application found in
+  email), the owner can see it in the extension's toolbar badge and popup "New" section, and, if they turn on
+  the switch, through desktop notifications; the web app has its own per-browser desktop notifications switch
+  for while a tab is open and hidden. The owner approved sending these events from their own server to their
+  own extension: `GET /api/notifications` uses the same sync device token or owner session as `/api/sync`,
+  is read-only and answers the waiting events newest first, capped at 50 with a total. Each event carries
+  only: `id` (a one-way hash of the email id, never the Gmail id), `type` (`reply` or `found`), `kind` (the
+  email meaning shown to the owner, such as rejection), `company` and `title` (the linked live job's, or
+  the found application's; absent for a reply with no known job), `jobId` when linked to a job, and `at`
+  (epoch milliseconds). No subject, sender, excerpt or body is sent. Found applications are grouped the way
+  Today groups them, replies for jobs in Trash are left out, and the set matches what Today shows as waiting.
+  The response schema lives in `src/lib/notifications-protocol.ts` and the extension validates it. The
+  extension's seen and notified event hashes stay in its own storage, bounded, and are in no backup or sync.
+  Desktop notifications use the browser's optional `notifications` permission, requested only when the owner
+  turns the switch on, and are off by default; the first fetch after connecting or turning the switch on
+  treats waiting mail as backlog. Nothing here changes the sync protocol or `/api/sync`.
 - Analytics counts the applications sent inside a range the owner picks (the last 12 weeks by
   default) and how far those jobs got, from the status changes the owner confirmed, not from email.
   Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out. Quick ranges cover
@@ -186,8 +202,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   delete, and the server answers any later change to it, however new, with that delete and stores nothing.
   Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled
   into a job page never sync, and the posting text and contacts saved on the web job page, the schedule, own
-  calendar entries, preparation notes, email and agent suggestions stay web-only. A change reaches the extension
-  only once the owner accepts it.
+  calendar entries, preparation notes, email and agent suggestions stay web-only (the waiting-mail notification
+  events above go only through their own read-only endpoint). A change reaches the extension only once the owner
+  accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.
 - Sync also carries one owner setting, the accent colour: one of teal, yellow, indigo, orchid or rose, and when it was
@@ -196,6 +213,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   future counts as now, and any other value is refused on the server, in the extension and in the database. A server
   from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's
   choice alone. It is the only setting that syncs.
+- A bulk status change undone on the web takes its timeline entry back. A browser that hasn't synced since can still push
+  that entry; the server then keeps the status and date sent it went back to and accepts the rest of the change.
 - A change that can't be sent stays in this browser, and sync settings name its job until a later change to it
   gets through.
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in

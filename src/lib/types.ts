@@ -92,6 +92,8 @@ export interface Settings {
   lastGoalSeen?: number;
   /** Offer to report a form izipply can't fill. Off by default: reporting is opt-in. */
   reportUnsupportedForms: boolean;
+  /** Show desktop notifications for new job mail while sync is on. Off by default; needs the browser permission. */
+  desktopNotifications: boolean;
   /** Keep the visible posting text when a job is recorded or its link is read. On by default. */
   savePostingText: boolean;
 }
@@ -105,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoBackup: true,
   dailyGoalPrompt: true,
   reportUnsupportedForms: false,
+  desktopNotifications: false,
   savePostingText: true,
 };
 

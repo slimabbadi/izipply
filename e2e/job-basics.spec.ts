@@ -194,7 +194,8 @@ test('every update entry shows the applied job’s base facts, and invents none 
     await expect(savedRow).not.toContainText('Applied');
     const unlinkedRow = news.getByRole('listitem').filter({ hasText: 'Uplink Studio, Product Designer' });
     await expect(unlinkedRow).not.toContainText(/Applied \d/);
-    await expect(unlinkedRow.locator('.status')).toHaveCount(0);
+    // Its only tag is what the email says, never a job status.
+    await expect(unlinkedRow.locator('.status')).toHaveText(['Application received']);
     await expect(news.getByRole('listitem').filter({ hasText: 'Kestrel Labs, Data Analyst' })).toContainText('Rejected');
     await shot(news, testInfo, 'whats-new');
 
