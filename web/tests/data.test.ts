@@ -3795,6 +3795,14 @@ describe('no response', () => {
     expect((await getJob(db, agent))!.job.noResponseAt).toBeNull();
   });
 
+  it('undoes a bulk move to applied after the job was closed as no response', async () => {
+    const id = await addJob(db, { ...blank, company: 'Undo Co' }, 'saved').then((job) => job.id);
+    const { moved } = await moveJobs(db, [id], 'applied');
+    await markNoResponses(db, [id], closedAt);
+    expect(await revertMoves(db, moved)).toEqual({ reverted: 1 });
+    expect((await getJob(db, id))!.job).toMatchObject({ status: 'saved', noResponseAt: null });
+  });
+
   it('keeps the closure when a sync push only edits notes, and never exposes the field to sync', async () => {
     const id = await add('Acme');
     await markNoResponses(db, [id], closedAt);

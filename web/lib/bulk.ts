@@ -86,7 +86,11 @@ async function revertMove(tx: Db, move: MovedJob, chained = false): Promise<bool
   // A device that has not pulled the undo still carries this moment and must not bring it back.
   await supersede(tx, move.id, [{ status: move.to, at: event.at }], 'undone');
   await tx.update(jobs)
-    .set({ status: move.from, appliedAt: move.appliedAt === null ? null : new Date(move.appliedAt), updatedAt: bump(job) })
+    // A no-response closure belongs to the status being undone, so it goes with it.
+    .set({
+      status: move.from, appliedAt: move.appliedAt === null ? null : new Date(move.appliedAt),
+      noResponseAt: null, updatedAt: bump(job),
+    })
     .where(eq(jobs.id, move.id));
   return true;
 }
