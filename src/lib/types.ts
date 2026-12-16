@@ -276,4 +276,8 @@ export interface PageInfo {
   job: JobInfo;
   hasForm: boolean;
   existing?: Application;
+  /** True while the LinkedIn highlighter on this tab can't find LinkedIn's job cards. */
+  highlighterMismatch?: boolean;
+  /** LinkedIn job cards the highlighter marked on this page. */
+  highlighterCount?: number;
 }

@@ -275,6 +275,45 @@ describe('popup', () => {
     expect(text()).toContain('Off');
   });
 
+  it('shows a full-width mismatch alert under the header and no job block on a LinkedIn search list', async () => {
+    h.page = {
+      'page-info': {
+        job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
+        hasForm: false,
+        highlighterMismatch: true,
+        highlighterCount: 0,
+      },
+      'form-info': { fields: 0, ready: 0 },
+    };
+    await render(createElement(Popup));
+    const alert = () => container.querySelector('.popup-alert');
+    await settle(() => expect(alert()?.textContent).toBe("Highlighter can't find jobs on this page. LinkedIn may have changed its layout."));
+    expect(alert()?.getAttribute('role')).toBe('status');
+    expect(alert()?.previousElementSibling?.classList.contains('popup-head')).toBe(true);
+    expect(container.querySelector('.popup-highlighter-state')?.textContent).toBe('On');
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="LinkedIn job highlighter"]')?.checked).toBe(true);
+    expect(container.querySelector('.popup-job')).toBeNull();
+    expect(text()).not.toContain('Not tracked yet');
+    expect(text()).not.toContain('jobs highlighted');
+  });
+
+  it('shows the highlighted job count on a LinkedIn search list instead of a job block', async () => {
+    h.page = {
+      'page-info': {
+        job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
+        hasForm: false,
+        highlighterMismatch: false,
+        highlighterCount: 3,
+      },
+      'form-info': { fields: 0, ready: 0 },
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Job search list: 3 jobs highlighted'));
+    expect(container.querySelector('.popup-alert')).toBeNull();
+    expect(container.querySelector('.popup-job')).toBeNull();
+    expect(text()).not.toContain('Not tracked yet');
+  });
+
   it('says what izipply sees on the page and shows eyes on a non-job page', async () => {
     await render(createElement(Popup));
     await settle(() => expect(text()).toContain('Job posting'));

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLinkedInHighlights } from '../src/content/linkedin-highlights';
+import { createLinkedInHighlights, linkedInJobEvidence, zeroMatchSelectors } from '../src/content/linkedin-highlights';
 import { createLinkedInMatcher, LINKEDIN_HOST } from '../src/lib/linkedin-match';
+import { LINKEDIN_MISMATCH_ATTRIBUTE } from '../src/lib/linkedin-health';
 import { getToolEnabled, setToolEnabled, TOOLS, watchToolEnabled } from '../src/lib/tools';
-import { mountLinkedInHighlighter } from '../src/entrypoints/linkedin.content';
+import { LINKEDIN_SETTLE_MS, mountLinkedInHighlighter } from '../src/entrypoints/linkedin.content';
 import type { Application } from '../src/lib/types';
 
 const storage = vi.hoisted(() => {
@@ -50,6 +51,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   document.body.replaceChildren();
+  Reflect.deleteProperty(document, 'readyState');
+  Reflect.deleteProperty(window, 'navigation');
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -339,4 +343,258 @@ it('links the badge to the job in izipply without selecting LinkedIn’s card', 
 
   highlights.render(new URL(`${origin}/jobs/search-results/`), match, () => undefined);
   expect(card?.querySelector(`${badge} a`)).toBeNull();
+});
+
+it('reports cards, detail and unreadable cards from render, and counts which selectors matched', () => {
+  document.body.innerHTML = `
+    <article data-job-id="101">
+      <a class="job-card-list__title" href="/jobs/view/101">Platform Engineer</a>
+      <p class="job-card-container__company-name">Example Systems</p>
+    </article>
+    <article data-job-id="202"><a class="job-card-list__title" href="/jobs/view/202">Designer</a></article>
+    <section class="jobs-unified-top-card"></section>
+    <a href="/company/example-labs">Example Labs</a>
+  `;
+  const report = createLinkedInHighlights(document).render(
+    new URL(`${origin}/jobs/search/`),
+    createLinkedInMatcher([]),
+  );
+  expect(report).toEqual({ cards: 2, detail: true, unreadable: 1 });
+  const zero = zeroMatchSelectors(document);
+  expect(zero).not.toContain('card');
+  expect(zero).not.toContain('detail');
+  expect(zero).not.toContain('cardCompany');
+  expect(zero).toContain('detailTitle');
+});
+
+it('finds job evidence that the card selectors did not turn into cards', () => {
+  document.body.innerHTML = `
+    <main>
+      <div><a href="/jobs/view/303">Product Designer</a></div>
+      <div componentkey="job-card-component-ref-404"><span>Research Engineer</span></div>
+    </main>
+  `;
+  const highlights = createLinkedInHighlights(document);
+  expect(highlights.render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher([])))
+    .toEqual({ cards: 0, detail: false, unreadable: 0 });
+  expect(linkedInJobEvidence(document)).toEqual({ jobLinks: 1, jobIds: 1 });
+});
+
+function stubReadyState(value: DocumentReadyState) {
+  Object.defineProperty(document, 'readyState', { configurable: true, get: () => value });
+}
+
+async function mountOn(url: string, html: string, applications: Application[] = []) {
+  vi.stubGlobal('location', new URL(url));
+  document.body.innerHTML = html;
+  await storage.set({ applications });
+  const stop = mountLinkedInHighlighter();
+  cleanups.push(stop);
+  return stop;
+}
+
+const mismatchHtml = `
+  <main>
+    <a href="/jobs/view/303?tracking=private-page-text">Platform Engineer private-page-text</a>
+  </main>
+`;
+
+it('waits for the page to settle, warns once with selector counts and no page text, and keeps a dismissed notice away', async () => {
+  vi.useFakeTimers();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await mountOn(`${origin}/jobs/search/`, mismatchHtml);
+
+  await vi.advanceTimersByTimeAsync(150);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+
+  await vi.advanceTimersByTimeAsync(LINKEDIN_SETTLE_MS);
+  const notice = document.querySelector('[data-jobfill-notice]');
+  expect(notice?.getAttribute('role')).toBe('status');
+  expect(notice?.textContent).toContain('izipply can\'t find LinkedIn\'s job cards on this page, so nothing is highlighted. LinkedIn may have changed its layout.');
+  expect(notice?.querySelector('button')?.textContent).toBe('Dismiss');
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
+  expect(warn).toHaveBeenCalledTimes(1);
+  const logged = JSON.stringify(warn.mock.calls[0]);
+  expect(logged).toContain('"cards":0');
+  expect(logged).toContain('"jobLinks":1');
+  expect(logged).toContain('"zeroSelectors"');
+  expect(logged).toContain('cardTitle');
+  expect(logged).not.toContain('private-page-text');
+  expect(logged).not.toContain('/jobs/view/303');
+
+  (notice?.querySelector('button') as HTMLButtonElement).click();
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  document.body.append(document.createElement('div'));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
+  expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it('clears the notice and mismatch state when a later scan finds readable cards', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await mountOn(`${origin}/jobs/search/`, mismatchHtml);
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  expect(document.querySelector('[data-jobfill-notice]')).not.toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
+
+  document.body.insertAdjacentHTML('beforeend', `
+    <article data-job-id="303">
+      <a class="job-card-list__title" href="/jobs/view/303">Product Designer</a>
+      <p class="job-card-container__company-name">Example Studio</p>
+    </article>
+  `);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+});
+
+it('does not report an empty search result, a loading page or a non-jobs LinkedIn page', async () => {
+  vi.useFakeTimers();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  await mountOn(`${origin}/jobs/search/`, '<main><p>No matching jobs found.</p></main>');
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+  expect(warn).not.toHaveBeenCalled();
+
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  document.body.replaceChildren();
+  stubReadyState('loading');
+  await mountOn(`${origin}/jobs/search/`, mismatchHtml);
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS + 500);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+  expect(warn).not.toHaveBeenCalled();
+
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  Reflect.deleteProperty(document, 'readyState');
+  document.body.replaceChildren();
+  await mountOn(`${origin}/feed/`, mismatchHtml);
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+  expect(warn).not.toHaveBeenCalled();
+});
+
+it('waits for document load before flagging a mismatch', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  stubReadyState('loading');
+  const addListener = vi.spyOn(window, 'addEventListener');
+  const removeListener = vi.spyOn(window, 'removeEventListener');
+  await mountOn(`${origin}/jobs/search/`, mismatchHtml);
+
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  const onLoad = addListener.mock.calls.find(([type]) => type === 'load')?.[1];
+  expect(onLoad).toBeTypeOf('function');
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+
+  stubReadyState('complete');
+  window.dispatchEvent(new Event('load'));
+  expect(removeListener).toHaveBeenCalledWith('load', onLoad);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
+  expect(document.querySelector('[data-jobfill-notice]')).not.toBeNull();
+});
+
+it('flags cards when more than half cannot be read, but not when only half are unreadable', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const card = (id: string, readable: boolean) => readable
+    ? `<article data-job-id="${id}"><a class="job-card-list__title" href="/jobs/view/${id}">Role ${id}</a><p class="job-card-container__company-name">Company ${id}</p></article>`
+    : `<article data-view-name="job-card"></article>`;
+  await mountOn(`${origin}/jobs/search/`, card('1', true) + card('2', false) + card('3', false));
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
+
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  document.body.replaceChildren();
+  await mountOn(`${origin}/jobs/search/`, card('1', true) + card('2', true) + card('3', false));
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+});
+
+it('resets the settle timer on route change and releases timers and listeners when leaving jobs or switching off', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const navigation = new EventTarget();
+  Object.defineProperty(window, 'navigation', { configurable: true, value: navigation });
+  const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+  await mountOn(`${origin}/jobs/search/?currentJobId=1`, mismatchHtml);
+  await vi.advanceTimersByTimeAsync(150);
+
+  vi.stubGlobal('location', new URL(`${origin}/jobs/search/?currentJobId=2`));
+  navigation.dispatchEvent(new Event('currententrychange'));
+  await vi.advanceTimersByTimeAsync(150);
+  // The old route's timer would have fired at 5 s; the new route has its own five-second window.
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
+
+  const addListener = vi.spyOn(window, 'addEventListener');
+  const removeListener = vi.spyOn(window, 'removeEventListener');
+  stubReadyState('loading');
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  await mountOn(`${origin}/jobs/search/`, mismatchHtml);
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  const onLoad = addListener.mock.calls.find(([type]) => type === 'load')?.[1];
+  expect(onLoad).toBeTypeOf('function');
+  expect(removeListener).not.toHaveBeenCalledWith('load', onLoad);
+
+  vi.stubGlobal('location', new URL(`${origin}/jobs/view/303/`));
+  navigation.dispatchEvent(new Event('currententrychange'));
+  expect(removeListener).toHaveBeenCalledWith('load', onLoad);
+  expect(disconnect).toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(200);
+  vi.stubGlobal('location', new URL(`${origin}/feed/`));
+  navigation.dispatchEvent(new Event('currententrychange'));
+  expect(vi.getTimerCount()).toBe(0);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+  expect(storage.listeners.size).toBe(1);
+
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  Reflect.deleteProperty(document, 'readyState');
+  document.body.replaceChildren();
+  await mountOn(`${origin}/jobs/search/`, mismatchHtml);
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
+  await setToolEnabled(tool, false);
+  await Promise.resolve();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
+  expect(storage.listeners.size).toBe(1);
+  expect(disconnect).toHaveBeenCalled();
+});
+
+it('releases the notice, timers and listeners on unload', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  stubReadyState('loading');
+  const addListener = vi.spyOn(window, 'addEventListener');
+  const removeListener = vi.spyOn(window, 'removeEventListener');
+  const navigation = new EventTarget();
+  Object.defineProperty(window, 'navigation', { configurable: true, value: navigation });
+  const navRemove = vi.spyOn(navigation, 'removeEventListener');
+  const stop = await mountOn(`${origin}/jobs/search/`, mismatchHtml);
+  await vi.advanceTimersByTimeAsync(150 + LINKEDIN_SETTLE_MS);
+  const onLoad = addListener.mock.calls.find(([type]) => type === 'load')?.[1];
+  expect(onLoad).toBeTypeOf('function');
+
+  stop();
+  expect(removeListener).toHaveBeenCalledWith('load', onLoad);
+  expect(navRemove).toHaveBeenCalledWith('currententrychange', expect.any(Function));
+  expect(vi.getTimerCount()).toBe(0);
+  expect(storage.listeners.size).toBe(0);
+  expect(document.querySelector('[data-jobfill-notice]')).toBeNull();
+  expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(false);
 });

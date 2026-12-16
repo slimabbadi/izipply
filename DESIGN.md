@@ -429,6 +429,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Panel | `.panel-title` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Selection | `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Popup | `.popup-actions` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-alert` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 | Popup | `.popup-head` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 | Popup | `.popup-job` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 | Popup | `.popup-meter` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
@@ -561,7 +562,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 
 Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and depth use the scales in this file. The places that cannot, each also carrying a `stylelint-disable` with the same reason on its line:
 
-- **Third-party pages** — `src/content/linkedin-highlights.css` draws its status colours and 4px corner on linkedin.com, which cannot read our tokens. The in-page stylesheets in TypeScript strings (`src/content/panel-css.ts`, `src/content/upload-confirm.ts`, `src/content/filler.ts`, `src/content/reveal-field.ts`, `src/content/fill.ts`) are recorded under Not canonized and outside Stylelint.
+- **Third-party pages** — `src/content/linkedin-highlights.css` draws its status colours, its layout-mismatch notice, its focus ring and 4px corner on linkedin.com, which cannot read our tokens. The in-page stylesheets in TypeScript strings (`src/content/panel-css.ts`, `src/content/upload-confirm.ts`, `src/content/filler.ts`, `src/content/reveal-field.ts`, `src/content/fill.ts`) are recorded under Not canonized and outside Stylelint.
 - **Public landing page** — `web/app/(site)/[locale]/site.css` keeps the lighter text tints of the status colours (`--iz-attention-text`, `--iz-danger-text`, `--iz-s-*-text`) for 4.5:1 contrast, the 30% white link underline, the 16px hero frame radius and shadow, the alpha-only masks, the 6px bar-fill corner, and the light picture of someone else's application form. `web/app/(site)/[locale]/og/route.tsx` holds the share image's fixed colours because an image cannot read CSS; the share-card check in [tests/accent.test.ts](tests/accent.test.ts) compares them to the default theme.
 - **Extension notice** — `src/entrypoints/dashboard/dashboard.css` and `src/entrypoints/popup/popup.css` keep the notice amber (border and text) and the dashboard's 0.018 wash from before tokens, plus the popup hover wash and white text.
 - **Arrival flash** — `web/components/whats-new.module.css` starts at the notice amber edge rather than `--attention`.
