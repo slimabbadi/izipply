@@ -92,6 +92,35 @@ jobs:
     expect(problems).toEqual([expect.stringContaining('actions/setup-node without a cache')]);
   });
 
+  it('rejects a ci-result gate that does not need every job, and ignores jobs that always run', () => {
+    const gate = (needs: string) => `${validWorkflow}
+  summary:
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo done
+
+  ci-result:
+    if: always()
+    needs: [${needs}]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo ok
+`;
+    expect(checkWorkflowContent('gate.yml', gate('test, reusable'))).toEqual([]);
+    expect(checkWorkflowContent('gate.yml', gate('test'))).toEqual([
+      expect.stringContaining('the ci-result gate does not need job "reusable"'),
+    ]);
+  });
+
+  it('rejects --repeat-each, which reruns e2e tests on their own leftover data', () => {
+    const repeated = validWorkflow.replace('      - run: pnpm test\n', '      - run: pnpm exec playwright test --repeat-each=3\n');
+    expect(checkWorkflowContent('hunt.yml', repeated)).toEqual([expect.stringContaining('uses --repeat-each')]);
+  });
+
   it('grants the release CI job the read permissions its reusable workflow needs', () => {
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     const testJob = /^  test:\r?\n((?: {4}[^\r\n]+\r?\n)+)/m.exec(release)?.[1] ?? '';
