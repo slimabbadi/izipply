@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 describe('importing a backup on Settings', () => {
-  it('sends only the job list, templates, calendar entries and format from an extension backup', async () => {
+  it('sends only the job list, templates, calendar entries, effort records and format from an extension backup', async () => {
     const backup = {
       format: 'jobfill-backup', version: 1, exportedAt: new Date().toISOString(),
       profile: { firstName: 'PROFILE-MARKER', city: 'PROFILE-MARKER-2' },
@@ -73,12 +73,13 @@ describe('importing a backup on Settings', () => {
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>)['content-type']).toBe('application/json');
     const body = JSON.parse(init.body as string);
-    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'format', 'templates']);
+    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'effortEntries', 'format', 'templates']);
     expect(body).toEqual({
       format: 'jobfill-backup',
       applications: backup.applications,
       templates: null,
       calendarEntries: [],
+      effortEntries: [],
     });
     expect(String(init.body)).not.toMatch(/MARKER/);
     expect(refresh).toHaveBeenCalledOnce();
@@ -109,7 +110,7 @@ describe('importing a backup on Settings', () => {
     await choose(container, jsonFile(backup));
     await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
     const body = JSON.parse((fetched.mock.calls[0] as [string, RequestInit])[1].body as string);
-    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'format', 'templates']);
+    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'effortEntries', 'format', 'templates']);
     expect(String((fetched.mock.calls[0] as [string, RequestInit])[1].body)).not.toContain('PROFILE-MARKER');
   }, 20_000);
 

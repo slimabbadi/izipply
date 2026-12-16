@@ -6,6 +6,7 @@ import { jobs, jobActivities, jobPrepNotes, jobReferences, statusEvents } from '
 import { hasJobReference, type JobReference } from './job-reference';
 import type { ActivityKind } from './activity-kind';
 import type { ExportedCalendarEntry } from './calendar';
+import type { ExportedEffortEntry } from './efforts';
 import type { FollowUpTemplates } from './templates';
 
 /** Its own format, so the extension's restore, which replaces the profile and resume, refuses it. */
@@ -14,9 +15,9 @@ export const EXPORT_FORMAT = 'jobfill-jobs';
 /**
  * Version 2 adds each job's posting text and contacts, and its schedule. Version 3 adds each job's
  * interview preparation and the follow-up templates. Version 4 adds the owner's own calendar
- * entries. Older files still import.
+ * entries. Version 5 adds the owner's own effort records. Older files still import.
  */
-export const EXPORT_VERSION = 4;
+export const EXPORT_VERSION = 5;
 
 /** One scheduled item as it is exported: the fields the import takes back, with the done moment. */
 export interface ExportedActivity {
@@ -135,6 +136,7 @@ export const exportJson = (
   now: Date,
   templates?: FollowUpTemplates,
   calendarEntries: ExportedCalendarEntry[] = [],
+  effortEntries: ExportedEffortEntry[] = [],
 ) =>
   JSON.stringify(
     {
@@ -145,6 +147,7 @@ export const exportJson = (
       ...(templates && { templates }),
       applications,
       calendarEntries,
+      effortEntries,
     },
     null,
     2,

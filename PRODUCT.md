@@ -45,7 +45,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   with type filters and add, edit and delete), job page (status, schedule, timeline of status changes and emails, editable details, company details,
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
-  (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
+  (applications per week, what came back and which sources answered, for a chosen range), Proof of efforts
+  (reached from Analytics: a printable dated list of applications and of the owner's own records of efforts
+  outside izipply, in German or English, for a chosen month or date range, with CSV download), Add job, Settings
   (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
   Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
@@ -166,6 +168,18 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   other address under Direct / Other. Weekly activity draws as stacked bars, lines, overlaid areas or
   an open table, and where those jobs stand now as a bar or a donut; both choices stay in that
   browser's storage and are never synced, exported or sent to the server.
+- Proof of efforts (Eigenbemühungen), reached from Analytics by Report, lists applications and the
+  owner's own records of efforts for a chosen month or date range, to print for an Agentur für Arbeit,
+  Jobcenter, AMS or RAV. Applications count when they have an applied date inside the range and are
+  not deleted; saved-only jobs never count. Each row shows the date, employer, position, place, how
+  it was made and the result from the current status (applied without a reply is Offen / Open). The
+  owner can add, edit and delete their own records (application, call, job fair, agency, unsolicited
+  application or other, with day, employer, position and result), kept in the web app's
+  `effort_entries` table with soft delete. These records are web-only like the schedule: included in
+  the JSON export and import, never synced to the extension, sent to a model or an MCP client. The
+  sheet prints in German by default or English on A4, black on white, with a repeated header and no
+  row split across pages, and downloads as CSV. A name line typed on the page appears on the printout
+  only and is never stored on the server. The page only lists records and never submits anything.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
   later or submitting it), izipply reads company details (website, industry, size, description,
   employment type, salary, work mode), requirements and tasks from the open page and keeps them with
@@ -213,7 +227,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   updatedAt, notes, the posting text the owner pasted in the extension, the company details, requirements and
   tasks read from the posting when the job was recorded or edited on the job page, and the status history
   (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing. Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled into a job page never
-  sync, and the posting text saved on the web, contacts, the schedule, own calendar entries, preparation notes, email and agent
+  sync, and the posting text saved on the web, contacts, the schedule, own calendar entries, own effort entries, preparation notes, email and agent
   suggestions stay web-only (the waiting-mail notification events above go only through their own read-only endpoint). A change reaches the extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.
