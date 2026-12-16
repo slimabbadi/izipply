@@ -6,7 +6,8 @@ import { absoluteSiteUrl, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnaly
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { GithubCta, SiteFooter, SiteHeader } from './chrome';
 import { COPY, isLocale, TESTED_SYSTEMS, type Head, type Point } from './copy';
-import { AgentFragment, AnalyticsFragment, BoardFragment, DataFlow, FormFragment, ReplyCard, Shot, TodayFrame } from './fragments';
+import { DataDiagram, FillDiagram, RepliesDiagram } from './diagrams';
+import { AgentFragment, AnalyticsFragment, BoardFragment, FormFragment, ReplyCard, Shot, TodayFrame } from './fragments';
 import { ReplyLoop } from './reply-loop';
 import { WaitlistForm } from './waitlist-form';
 
@@ -173,6 +174,10 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
             </div>
             <ReplyLoop locale={locale} />
           </div>
+          <div className="lp-wrap lp-dgm-stack">
+            <FillDiagram locale={locale} />
+            <RepliesDiagram locale={locale} />
+          </div>
         </section>
 
         <section id="forms" className="lp-section" aria-labelledby="forms-title">
@@ -221,10 +226,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               <Heading id="privacy-title" head={copy.privacy.head} />
               <p className="lp-body">{copy.privacy.text}</p>
             </div>
-            <figure className="lp-flow-figure">
-              <DataFlow locale={locale} />
-              <figcaption className="lp-sr">{copy.privacy.figure}</figcaption>
-            </figure>
+            <DataDiagram locale={locale} />
             <div className="lp-sync">
               <h3 className="lp-sync-title">{copy.privacy.table.caption}</h3>
               {[

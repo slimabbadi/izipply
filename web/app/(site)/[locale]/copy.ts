@@ -4,6 +4,10 @@ import type { WaitlistLocale } from '@/lib/waitlist';
 export interface Head { title: string; rest: string }
 /** A short point: a bold name, then one sentence. */
 export interface Point { name: string; text: string }
+/** Status keys used by the diagrams' chips and dots. */
+export type DiagramStatus = 'filled' | 'applied' | 'interviewing' | 'offer' | 'rejected';
+/** One step of a how-it-works diagram: a card with a name and one or two lines. */
+export interface DiagramStep { name: string; text: string }
 
 export interface Copy {
   meta: { title: string; description: string; ogAlt: string };
@@ -29,16 +33,55 @@ export interface Copy {
   privacy: {
     head: Head;
     text: string;
-    figure: string;
-    flow: {
-      browser: { name: string; text: string; items: string[] };
-      server: { name: string; tag: string; text: string; items: string[] };
-      gmail: { name: string; tag: string; text: string };
-      model: { name: string; tag: string; text: string };
-      sync: string;
-    };
     table: { caption: string; synced: string; local: string; webOnly: string; syncedItems: string[]; localItems: string[]; webOnlyItems: string[] };
     source: string;
+  };
+  /** The three how-it-works diagrams, with all their visible copy. */
+  diagrams: {
+    fill: {
+      title: string;
+      subtitle: string;
+      caption: string;
+      steps: DiagramStep[];
+      lastFill: { title: string; rows: { label: string; source: string; state: 'filled' | 'missing' }[] };
+      sendPill: string;
+      boardStatus: { label: string; key: DiagramStatus };
+      edges: { german: string; source: string; send: string };
+      trust: { title: string; text: string };
+      loop: string;
+      loopBack: string;
+    };
+    replies: {
+      title: string;
+      subtitle: string;
+      caption: string;
+      steps: DiagramStep[];
+      sorts: { kind: string; status: string; key: DiagramStatus }[];
+      gmailTag: string;
+      actions: { accept: string; ignore: string };
+      boardStatus: { label: string; key: DiagramStatus };
+      edges: { readOnly: string; sorted: string; accept: string };
+      trust: { title: string; text: string };
+      loop: string;
+      loopBack: string;
+    };
+    data: {
+      title: string;
+      subtitle: string;
+      caption: string;
+      steps: DiagramStep[];
+      tags: { extension: string; server: string };
+      localTitle: string;
+      localItems: string[];
+      serverTags: string[];
+      webItems: string[];
+      sideLabel: string;
+      side: {
+        gmail: { name: string; tag: string; text: string };
+        model: { name: string; tag: string; text: string };
+      };
+      edges: { sync: string; list: string; readOnly: string; model: string };
+    };
   };
   agents: { head: Head; text: string; figure: string };
   selfHost: {
@@ -140,14 +183,6 @@ export const COPY: Record<WaitlistLocale, Copy> = {
     privacy: {
       head: { title: 'Privacy you can check.', rest: 'Your profile stays in your browser.' },
       text: 'Your jobs go only where you send them: to your own server, when you turn on sync. Here is what goes where.',
-      figure: 'Where data goes. The browser keeps the profile, resume and saved answers. Turning on sync sends the job list to your own server. Gmail is read there, read-only, to suggest changes. A model provider is involved only if you choose a model.',
-      flow: {
-        browser: { name: 'Your browser', text: 'Works on its own, with no account and no server.', items: ['Profile', 'Resume and cover letter', 'Saved answers', 'Settings'] },
-        server: { name: 'Your server', tag: 'Optional', text: 'The web board, run by you on a VPS or a Raspberry Pi.', items: ['Jobs and notes', 'Status history', 'Schedule', 'Job-related email'] },
-        gmail: { name: 'Gmail', tag: 'Optional', text: 'Read-only, to suggest status changes.' },
-        model: { name: 'A model provider', tag: 'Only if you choose one', text: 'Gets emails that name a company on your list, to sort them.' },
-        sync: 'Sync, when you turn it on',
-      },
       table: {
         caption: 'What sync carries',
         synced: 'Sent to your server',
@@ -158,6 +193,86 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         webOnlyItems: ['Contacts', 'Schedule', 'Interview notes', 'Emails', 'Agent suggestions'],
       },
       source: 'Read the app’s privacy policy',
+    },
+    diagrams: {
+      fill: {
+        title: 'Filling a form',
+        subtitle: 'Your details stay in the browser. Every field gets a source, and you press send.',
+        caption: 'Filling a form: your profile, résumé and saved answers stay in the browser; izipply reads the form’s fields and labels in German and English; each field gets a value and Last fill names its source; you press send because izipply never submits; the job lands on your board as Filled, not sent; the board tracks what you send.',
+        steps: [
+          { name: 'Your details', text: 'Profile, résumé and saved answers stay in your browser.' },
+          { name: 'The form', text: 'izipply reads the page’s fields and labels, in German and English.' },
+          { name: 'The fill', text: 'Each field gets a value from your profile, saved answers or résumé.' },
+          { name: 'You press send', text: 'izipply never submits for you. The send button stays yours.' },
+          { name: 'On your board', text: 'Lands as Filled, not sent. Submitting moves it to Applied.' },
+        ],
+        lastFill: {
+          title: 'Last fill',
+          rows: [
+            { label: 'Vorname, Nachname', source: 'Profile', state: 'filled' },
+            { label: 'Gehaltsvorstellung', source: 'Profile', state: 'filled' },
+            { label: 'Schon beworben?', source: 'Saved', state: 'filled' },
+            { label: 'Was reizt dich …?', source: 'Not saved', state: 'missing' },
+          ],
+        },
+        sendPill: 'Never submits',
+        boardStatus: { label: 'Filled, not sent', key: 'filled' },
+        edges: { german: 'German + English', source: 'with its source', send: 'when you send' },
+        trust: {
+          title: 'You stay in charge',
+          text: 'Review what was filled before you send. Undo fill puts back every field it changed and leaves your own edits alone.',
+        },
+        loop: 'The board tracks what you send.',
+        loopBack: 'Back to the start',
+      },
+      replies: {
+        title: 'Replies',
+        subtitle: 'Gmail is read-only. Your server sorts each reply, and you accept what moves.',
+        caption: 'Replies: Gmail is read-only; the worker on your server matches each reply to a job and sorts it into a rejection, interview, offer or receipt; suggestions wait under Replies to check for you to accept or ignore; the accepted status and email join the job’s timeline on the board. Nothing changes without your accept, except mail that matches the status the job already has, such as a rejection for a job already rejected.',
+        steps: [
+          { name: 'Gmail', text: 'izipply reads your replies only to suggest status changes.' },
+          { name: 'The worker on your server', text: 'Matches each reply to a job and sorts it: rejection, interview, offer or receipt. Word matching by default, or a model you choose.' },
+          { name: 'Replies to check', text: 'You accept or ignore each suggestion. Nothing moves until you accept.' },
+          { name: 'On your board', text: 'The status changes and the email joins the job’s timeline.' },
+        ],
+        sorts: [
+          { kind: 'Rejection', status: 'Rejected', key: 'rejected' },
+          { kind: 'Interview', status: 'Interviewing', key: 'interviewing' },
+          { kind: 'Offer', status: 'Offer', key: 'offer' },
+          { kind: 'Receipt', status: 'Applied', key: 'applied' },
+        ],
+        gmailTag: 'Read-only',
+        actions: { accept: 'Accept', ignore: 'Ignore' },
+        boardStatus: { label: 'Interviewing', key: 'interviewing' },
+        edges: { readOnly: 'read-only', sorted: 'sorted', accept: 'when you accept' },
+        trust: {
+          title: 'You stay in charge',
+          text: 'Nothing changes without your accept. Only mail that matches the status your job already has, such as a rejection for a job already rejected, is filed quietly.',
+        },
+        loop: 'The worker keeps watching Gmail.',
+        loopBack: 'Back to the start',
+      },
+      data: {
+        title: 'Where your data lives',
+        subtitle: 'Local first. Sync only what you choose, to a server you run.',
+        caption: 'Where data goes. The browser extension keeps the profile, résumé and saved answers in the browser. Turning on sync sends the job list and accent colour to your own server. Gmail is read there, read-only, to suggest changes. A model provider is involved only if you choose a model.',
+        steps: [
+          { name: 'Browser extension', text: 'Works on its own, with no account and no server.' },
+          { name: 'Your server', text: 'Runs the web app and worker in Docker with Postgres, on a VPS or a Raspberry Pi.' },
+          { name: 'Web app', text: 'The board, calendar and analytics, served by your server.' },
+        ],
+        tags: { extension: 'Local first', server: 'Optional' },
+        localTitle: 'Never leaves your browser',
+        localItems: ['Profile', 'Résumé', 'Saved answers'],
+        serverTags: ['Docker', 'Postgres', 'VPS / Raspberry Pi'],
+        webItems: ['Home', 'Jobs', 'Calendar', 'Analytics'],
+        sideLabel: 'Beside the server',
+        side: {
+          gmail: { name: 'Gmail', tag: 'Optional', text: 'Read-only. Suggests status changes.' },
+          model: { name: 'A model provider', tag: 'Only if you choose one', text: 'Gets emails that name a company on your list, to sort them.' },
+        },
+        edges: { sync: 'Sync, when you turn it on', list: 'Your job list', readOnly: 'read-only', model: 'only if chosen' },
+      },
     },
     agents: {
       head: { title: 'Agents propose, you approve.', rest: 'Connect an AI client over MCP.' },
@@ -278,14 +393,6 @@ export const COPY: Record<WaitlistLocale, Copy> = {
     privacy: {
       head: { title: 'Datenschutz, den du prüfen kannst.', rest: 'Dein Profil bleibt in deinem Browser.' },
       text: 'Deine Jobs gehen nur dorthin, wohin du sie schickst: an deinen eigenen Server, wenn du Sync einschaltest. Hier steht, was wohin geht.',
-      figure: 'Wohin Daten gehen. Der Browser behält Profil, Lebenslauf und gespeicherte Antworten. Mit Sync geht die Jobliste an deinen eigenen Server. Dort wird Gmail nur lesend gelesen, um Änderungen vorzuschlagen. Ein Modellanbieter ist nur beteiligt, wenn du ein Modell wählst.',
-      flow: {
-        browser: { name: 'Dein Browser', text: 'Funktioniert allein, ohne Konto und ohne Server.', items: ['Profil', 'Lebenslauf und Anschreiben', 'Gespeicherte Antworten', 'Einstellungen'] },
-        server: { name: 'Dein Server', tag: 'Optional', text: 'Das Web-Board, von dir betrieben, auf einem VPS oder Raspberry Pi.', items: ['Jobs und Notizen', 'Statusverlauf', 'Termine', 'Job-Mails'] },
-        gmail: { name: 'Gmail', tag: 'Optional', text: 'Nur lesend, um Statusänderungen vorzuschlagen.' },
-        model: { name: 'Ein Modellanbieter', tag: 'Nur wenn du eins wählst', text: 'Bekommt E-Mails, die eine Firma von deiner Liste nennen, zum Sortieren.' },
-        sync: 'Sync, wenn du ihn einschaltest',
-      },
       table: {
         caption: 'Was Sync überträgt',
         synced: 'Geht an deinen Server',
@@ -296,6 +403,86 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         webOnlyItems: ['Kontakte', 'Termine', 'Gesprächsnotizen', 'E-Mails', 'Vorschläge von Agenten'],
       },
       source: 'Zur Datenschutzerklärung der App',
+    },
+    diagrams: {
+      fill: {
+        title: 'Ein Formular ausfüllen',
+        subtitle: 'Deine Angaben bleiben im Browser. Jedes Feld bekommt eine Quelle, und abschicken tust du.',
+        caption: 'Ein Formular ausfüllen: Profil, Lebenslauf und gespeicherte Antworten bleiben in deinem Browser; izipply liest die Felder und Beschriftungen des Formulars auf Deutsch und Englisch; jedes Feld bekommt einen Wert und „Letzte Füllung“ nennt seine Quelle; du drückst auf Senden, weil izipply nie abschickt; der Job landet als „Ausgefüllt, nicht gesendet“ auf deinem Board; das Board behält im Blick, was du abschickst.',
+        steps: [
+          { name: 'Deine Angaben', text: 'Profil, Lebenslauf und gespeicherte Antworten bleiben in deinem Browser.' },
+          { name: 'Das Formular', text: 'izipply liest die Felder und Beschriftungen der Seite, auf Deutsch und Englisch.' },
+          { name: 'Das Ausfüllen', text: 'Jedes Feld bekommt einen Wert aus deinem Profil, gespeicherten Antworten oder Lebenslauf.' },
+          { name: 'Du drückst auf Senden', text: 'izipply schickt nie für dich ab. Der Senden-Knopf bleibt deiner.' },
+          { name: 'Auf deinem Board', text: 'Landet als „Ausgefüllt, nicht gesendet“. Beim Abschicken wechselt er zu „Beworben“.' },
+        ],
+        lastFill: {
+          title: 'Letzte Füllung',
+          rows: [
+            { label: 'Vorname, Nachname', source: 'Profil', state: 'filled' },
+            { label: 'Gehaltsvorstellung', source: 'Profil', state: 'filled' },
+            { label: 'Schon beworben?', source: 'Gespeichert', state: 'filled' },
+            { label: 'Motivation', source: 'Nicht gespeichert', state: 'missing' },
+          ],
+        },
+        sendPill: 'Schickt nie ab',
+        boardStatus: { label: 'Ausgefüllt, nicht gesendet', key: 'filled' },
+        edges: { german: 'Deutsch + Englisch', source: 'mit Quelle', send: 'wenn du sendest' },
+        trust: {
+          title: 'Du behältst die Kontrolle',
+          text: 'Prüfe, was ausgefüllt wurde, bevor du abschickst. „Füllung rückgängig“ setzt jedes geänderte Feld zurück und lässt deine eigenen Änderungen in Ruhe.',
+        },
+        loop: 'Das Board behält im Blick, was du abschickst.',
+        loopBack: 'Zurück zum Anfang',
+      },
+      replies: {
+        title: 'Antworten',
+        subtitle: 'Gmail wird nur gelesen. Dein Server sortiert jede Antwort, und du übernimmst, was sich ändert.',
+        caption: 'Antworten: Gmail wird nur gelesen; der Worker auf deinem Server ordnet jede Antwort einem Job zu und sortiert sie als Absage, Gespräch, Angebot oder Eingangsbestätigung; Vorschläge warten unter „Antworten prüfen“ darauf, dass du sie übernimmst oder ignorierst; der übernommene Status und die E-Mail landen in der Zeitleiste des Jobs auf dem Board. Ohne deine Zustimmung ändert sich nichts, außer Mails, die dem Status des Jobs schon entsprechen, etwa eine Absage für einen bereits abgelehnten Job.',
+        steps: [
+          { name: 'Gmail', text: 'izipply liest deine Antworten nur, um Statusänderungen vorzuschlagen.' },
+          { name: 'Der Worker auf deinem Server', text: 'Ordnet jede Antwort einem Job zu und sortiert sie: Absage, Gespräch, Angebot oder Eingangsbestätigung. Standardmäßig Wortabgleich, oder ein Modell deiner Wahl.' },
+          { name: 'Antworten prüfen', text: 'Du übernimmst oder ignorierst jeden Vorschlag. Erst mit deiner Zustimmung bewegt sich etwas.' },
+          { name: 'Auf deinem Board', text: 'Der Status ändert sich und die E-Mail landet in der Zeitleiste des Jobs.' },
+        ],
+        sorts: [
+          { kind: 'Ablehnung', status: 'Absage', key: 'rejected' },
+          { kind: 'Gesprächseinladung', status: 'Im Gespräch', key: 'interviewing' },
+          { kind: 'Stellenangebot', status: 'Angebot', key: 'offer' },
+          { kind: 'Eingangsbestätigung', status: 'Beworben', key: 'applied' },
+        ],
+        gmailTag: 'Nur lesend',
+        actions: { accept: 'Übernehmen', ignore: 'Ignorieren' },
+        boardStatus: { label: 'Im Gespräch', key: 'interviewing' },
+        edges: { readOnly: 'nur lesend', sorted: 'sortiert', accept: 'wenn du Ja sagst' },
+        trust: {
+          title: 'Du behältst die Kontrolle',
+          text: 'Ohne deine Zustimmung ändert sich nichts. Stillschweigend abgelegt wird nur, was dem Status deines Jobs schon entspricht, etwa eine Absage für einen Job, der schon abgelehnt ist.',
+        },
+        loop: 'Der Worker beobachtet Gmail weiter.',
+        loopBack: 'Zurück zum Anfang',
+      },
+      data: {
+        title: 'Wo deine Daten liegen',
+        subtitle: 'Lokal zuerst. Synchronisiere nur, was du willst, zu einem Server, den du betreibst.',
+        caption: 'Wohin Daten gehen. Die Browser-Erweiterung behält Profil, Lebenslauf und gespeicherte Antworten im Browser. Mit Sync gehen Jobliste und Akzentfarbe an deinen eigenen Server. Dort wird Gmail nur lesend gelesen, um Änderungen vorzuschlagen. Ein Modellanbieter ist nur beteiligt, wenn du ein Modell wählst.',
+        steps: [
+          { name: 'Browser-Erweiterung', text: 'Funktioniert allein, ohne Konto und ohne Server.' },
+          { name: 'Dein Server', text: 'Betreibt Web-App und Worker in Docker mit Postgres, auf einem VPS oder Raspberry Pi.' },
+          { name: 'Web-App', text: 'Board, Kalender und Auswertung, bereitgestellt von deinem Server.' },
+        ],
+        tags: { extension: 'Lokal zuerst', server: 'Optional' },
+        localTitle: 'Verlässt nie deinen Browser',
+        localItems: ['Profil', 'Lebenslauf', 'Gespeicherte Antworten'],
+        serverTags: ['Docker', 'Postgres', 'VPS / Raspberry Pi'],
+        webItems: ['Start', 'Jobs', 'Kalender', 'Auswertung'],
+        sideLabel: 'Neben dem Server',
+        side: {
+          gmail: { name: 'Gmail', tag: 'Optional', text: 'Nur lesend. Schlägt Statusänderungen vor.' },
+          model: { name: 'Ein Modellanbieter', tag: 'Nur wenn du eins wählst', text: 'Bekommt E-Mails, die eine Firma von deiner Liste nennen, zum Sortieren.' },
+        },
+        edges: { sync: 'Sync, wenn du ihn einschaltest', list: 'Deine Jobliste', readOnly: 'nur lesend', model: 'nur wenn gewählt' },
+      },
     },
     agents: {
       head: { title: 'Agenten schlagen vor, du entscheidest.', rest: 'Verbinde einen KI-Client über MCP.' },

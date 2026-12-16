@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { WaitlistLocale } from '@/lib/waitlist';
-import { COPY } from './copy';
 import { DEMO, type Status } from './demo';
 import { DemoApp } from './demo-app';
 import { AnalyticsView, Chip, ICON, Icon } from './demo-parts';
@@ -161,35 +160,5 @@ export function AgentFragment({ locale }: { locale: WaitlistLocale }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-/** Where each kind of data lives, drawn as three places and the two ways data moves between them. */
-export function DataFlow({ locale }: { locale: WaitlistLocale }) {
-  const f = COPY[locale].privacy.flow;
-  return (
-    <div className="lp-flow">
-      <div className="lp-node lp-node--browser">
-        <p className="lp-node-name">{f.browser.name}</p>
-        <p className="lp-node-text">{f.browser.text}</p>
-        <ul className="lp-node-items">{f.browser.items.map((item) => <li key={item}>{item}</li>)}</ul>
-      </div>
-      <div className="lp-edge" data-dir="right"><span>{f.sync}</span></div>
-      <div className="lp-node lp-node--server">
-        <p className="lp-node-name">{f.server.name} <span className="lp-tag">{f.server.tag}</span></p>
-        <p className="lp-node-text">{f.server.text}</p>
-        <ul className="lp-node-items">{f.server.items.map((item) => <li key={item}>{item}</li>)}</ul>
-      </div>
-      <div className="lp-flow-side">
-        <div className="lp-node lp-node--small">
-          <p className="lp-node-name">{f.gmail.name} <span className="lp-tag">{f.gmail.tag}</span></p>
-          <p className="lp-node-text">{f.gmail.text}</p>
-        </div>
-        <div className="lp-node lp-node--small lp-node--dashed">
-          <p className="lp-node-name">{f.model.name} <span className="lp-tag">{f.model.tag}</span></p>
-          <p className="lp-node-text">{f.model.text}</p>
-        </div>
-      </div>
-    </div>
   );
 }
