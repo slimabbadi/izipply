@@ -2,12 +2,15 @@ import { launch } from '@/lib/tasks';
 import { lazy, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { Application, CompanyMeta, Status } from '@/lib/types';
+import type { Application, CompanyMeta, ResumeVariant, Status, VariantLink } from '@/lib/types';
 import { STATUS_LABEL, STATUSES } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { extractJob, urlKey } from '@/lib/job';
 import { lastActivityAt, safePostingUrl } from '@/lib/list-view';
-import { addApplication, deleteApplication, getSettings, id, undoApplication, undoStatus, updateApplication } from '@/lib/store';
+import {
+  addApplication, deleteApplication, getSettings, id, linkVariant, undoApplication, undoStatus, updateApplication,
+} from '@/lib/store';
+import { isTombstone, liveVariants } from '@/lib/variants';
 import { sanitizeCompanyMeta, sanitizeItems } from '@/lib/job-details';
 import { duplicateOf } from '@/lib/duplicate';
 import { parsePostingSections } from '@/lib/posting-sections';
@@ -98,13 +101,19 @@ const fillGaps = (typed: CompanyMeta, found: Partial<CompanyMeta> = {}): Company
 
 const count = (n: number, noun: string) => `${n} ${n === 1 ? noun : `${noun}s`}`;
 
-export function AppDrawer({ app, others = [], resumeText, sync, onClose, onStatusChanged, onUndone }: {
+/** "12 Dec, 19:40" for the correction trail. */
+const changedAt = (at: number) =>
+  new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+export function AppDrawer({ app, others = [], resumeText, sync, onClose, variants = [], link, onStatusChanged, onUndone }: {
   app: Application | null;
   /** Every saved job, so an edit can show the one it would duplicate before it saves. */
   others?: Application[];
   resumeText: string;
   sync?: SyncStatus;
   onClose: () => void;
+  variants?: ResumeVariant[];
+  link?: VariantLink;
   /** Called after a save that moved the job, so the page can offer Undo. */
   onStatusChanged?: (app: Application, status: Status) => void;
   /** Called after Undo in the drawer took the latest status change back. */
@@ -119,6 +128,9 @@ export function AppDrawer({ app, others = [], resumeText, sync, onClose, onStatu
   const [reading, setReading] = useState(false);
   const [urlMessage, setUrlMessage] = useState('');
   const [formMessage, setFormMessage] = useState('');
+  const [variantLink, setVariantLink] = useState<VariantLink | undefined>(link);
+  const [variantProblem, setVariantProblem] = useState('');
+  const [savingVariant, setSavingVariant] = useState(false);
   const [copied, setCopied] = useState(false);
   // The saved job this edit would sit beside, shown once and saved through on the next press.
   const [duplicate, setDuplicate] = useState<Application | null>(null);
@@ -162,6 +174,42 @@ export function AppDrawer({ app, others = [], resumeText, sync, onClose, onStatu
 
   /** The saved job a changed company or role would duplicate; an unchanged pair never warns. */
   const duplicateMatch = () => (app ? duplicateOf(draft, app, others) : undefined);
+
+  useEffect(() => {
+    setVariantLink(link);
+  }, [link]);
+
+  const liveResumeVariants = liveVariants(variants);
+  const linkedVariant = variantLink ? variants.find((variant) => variant.id === variantLink.variantId) : undefined;
+  const linkedLabel = !variantLink
+    ? ''
+    : linkedVariant
+      ? `${linkedVariant.name}${isTombstone(linkedVariant) ? ' (deleted)' : ''}`
+      : 'Variant missing';
+  const linkedOptions = variantLink && !liveResumeVariants.some((variant) => variant.id === variantLink.variantId)
+    ? [{ id: variantLink.variantId, label: linkedLabel }]
+    : [];
+  const variantName = (variantId: string) => {
+    const variant = variants.find((item) => item.id === variantId);
+    return variant ? `${variant.name}${isTombstone(variant) ? ' (deleted)' : ''}` : 'Variant missing';
+  };
+
+  function changeVariant(variantId: string) {
+    if (!app || !variantId || variantId === variantLink?.variantId) return;
+    setVariantProblem('');
+    setSavingVariant(true);
+    launch('changing the résumé variant', async () => {
+      try {
+        const saved = await linkVariant(app.id, variantId);
+        if (saved) setVariantLink(saved);
+      } catch (error) {
+        console.error('izipply: could not change the résumé variant:', error);
+        setVariantProblem('Couldn’t change the résumé variant. Try again.');
+      } finally {
+        setSavingVariant(false);
+      }
+    });
+  }
 
   useEffect(() => {
     if (!copied) return;
@@ -427,6 +475,42 @@ export function AppDrawer({ app, others = [], resumeText, sync, onClose, onStatu
                   <input type="date" min="2000-01-01" value={draft.appliedDate} onChange={(e) => set('appliedDate', e.target.value)} />
                 </label>
               </div>
+              {app && (
+                <div className="field">
+                  <span>Résumé used</span>
+                  <select
+                    id="drawer-variant"
+                    aria-label="Résumé used"
+                    value={variantLink?.variantId ?? ''}
+                    disabled={savingVariant || (!variantLink && !liveResumeVariants.length)}
+                    onChange={(e) => changeVariant(e.target.value)}
+                  >
+                    {!variantLink && <option value="">Not recorded</option>}
+                    {linkedOptions.map((option) => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
+                    ))}
+                    {liveResumeVariants.filter((variant) => !linkedOptions.some((option) => option.id === variant.id)).map((variant) => (
+                      <option key={variant.id} value={variant.id}>{variant.name}</option>
+                    ))}
+                  </select>
+                  {linkedVariant && !isTombstone(linkedVariant) && (
+                    <small>{linkedVariant.fileName}</small>
+                  )}
+                  {variantLink?.source === 'default' && (
+                    <small>Assumed from your last choice. Correct it if this application used another résumé.</small>
+                  )}
+                  {variantLink?.corrections.map((correction, index) => (
+                    <small key={`${correction.at}-${index}`}>
+                      Changed {changedAt(correction.at)}
+                      {correction.from ? `: ${variantName(correction.from)} → ${variantName(correction.to)}` : ` to ${variantName(correction.to)}`}
+                    </small>
+                  ))}
+                  {!variantLink && !liveResumeVariants.length && (
+                    <small>No résumé variants yet. <a href="#profile" target="_blank">Add one on Profile</a>.</small>
+                  )}
+                  {variantProblem && <p className="problem" role="status">{variantProblem}</p>}
+                </div>
+              )}
               {app && undoBack && (
                 <div className="row">
                   <p className="hint">

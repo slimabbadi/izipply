@@ -6,7 +6,7 @@ HTTPS requests to your server.
 
 ## The browser extension
 
-Your profile, resume, cover letter and saved answers stay in your browser. The job list stays
+Your profile, resume, cover letter, résumé variants and saved answers stay in your browser. The job list stays
 there by default. If you turn on sync, the extension sends job details, notes, status history
 and your accent colour to the izipply server you set up. The extension keeps its device token in browser storage,
 and the server stores only its hash. Extension backups omit the token.

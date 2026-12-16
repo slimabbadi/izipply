@@ -132,7 +132,10 @@ it('popup, sync paused: keeps the extension dashboard', async () => {
 
 async function applications(sync?: SyncStatus) {
   const { Applications } = await import('../src/entrypoints/dashboard/Applications');
-  const data = { profile: {}, experience: [], education: [], resume: null, coverLetter: null, resumeText: '', answers: [], applications: [app], settings: DEFAULT_SETTINGS };
+  const data = {
+    profile: {}, experience: [], education: [], resume: null, coverLetter: null, resumeText: '',
+    variants: [], variantLinks: {}, answers: [], applications: [app], settings: DEFAULT_SETTINGS,
+  };
   return createElement(Applications, { data, sync });
 }
 

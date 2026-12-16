@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { launch, logFailure } from '@/lib/tasks';
 import { PROFILE_FIELDS, profileCompleteness } from '@/lib/fields';
-import type { Profile, Resume } from '@/lib/types';
-import { getProfile, getResumeText, onChange, saveCoverLetter, saveResume, saveResumeText, updateProfile } from '@/lib/store';
+import type { Profile, Resume, ResumeVariant } from '@/lib/types';
+import {
+  addVariant, deleteVariant, getProfile, getResumeText, onChange, replaceVariantFile, saveCoverLetter, saveResume,
+  saveResumeText, updateProfile, updateVariant,
+} from '@/lib/store';
+import {
+  liveVariants, MAX_VARIANTS, MAX_VARIANT_TOTAL_BYTES, variantCapProblem, variantUsage,
+} from '@/lib/variants';
 import { extractResumeText } from '@/lib/resume-text';
+import { Icon } from '@/ui/icons';
 import type { StoreData } from '@/ui/useStore';
 import { WorkHistoryPanels } from './WorkHistory';
 
@@ -211,6 +219,8 @@ export function ProfilePage({ data }: { data: StoreData }) {
         <DocumentSlot label="Cover letter (Anschreiben)" file={data.coverLetter} onSave={saveCoverLetter} />
       </section>
 
+      <VariantSection variants={data.variants ?? []} resume={data.resume} />
+
       <section className="panel">
         <h2 id="resume-text-h">Resume text</h2>
         <p className="muted small" id="resume-text-help">
@@ -271,6 +281,263 @@ export function ProfilePage({ data }: { data: StoreData }) {
 
       <WorkHistoryPanels profile={profile} experience={data.experience} education={data.education} />
     </>
+  );
+}
+
+function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resume: Resume | null }) {
+  const live = liveVariants(variants);
+  const usage = variantUsage(variants);
+  const usedMb = (usage.bytes / (1024 * 1024)).toFixed(1);
+  const totalMb = Math.round(MAX_VARIANT_TOTAL_BYTES / (1024 * 1024));
+  const atCap = usage.count >= MAX_VARIANTS;
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string; note: string } | null>(null);
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [status, setStatus] = useState('');
+
+  function fileSize(bytes: number) {
+    return bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  async function resumeFile(chosen: File): Promise<Resume> {
+    return {
+      name: chosen.name, type: chosen.type || 'application/pdf', size: chosen.size, dataUrl: await readAsDataUrl(chosen),
+    };
+  }
+
+  /** Runs an action the owner started. A failed write leaves the stored variants as they were and says so. */
+  function attempt<T>(what: string, work: () => Promise<T>, done: (result: T) => void) {
+    setProblem('');
+    setStatus('');
+    setBusy(true);
+    launch(what, async () => {
+      try {
+        done(await work());
+      } catch (error) {
+        console.error(`izipply: could not ${what}:`, error);
+        const message = error instanceof Error ? error.message : '';
+        setProblem(message && /résumé|variant|MB|name|file/i.test(message)
+          ? message
+          : `Couldn’t ${what}. Try again.`);
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  function startAdd() {
+    setAdding(true);
+    setEditing(null);
+    setName('');
+    setNote('');
+    setFile(null);
+    setProblem('');
+    setStatus('');
+  }
+
+  function saveNew(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const cleanName = name.trim();
+    if (!cleanName) return setProblem('Give this variant a name.');
+    if (!file) return setProblem('Choose a résumé file first.');
+    const prospective: ResumeVariant = {
+      id: 'new', name: cleanName, fileName: file.name, type: file.type || 'application/pdf', size: file.size,
+      createdAt: 0, updatedAt: 0,
+    };
+    const cap = variantCapProblem([...variants, prospective]);
+    if (cap) return setProblem(cap);
+    attempt('save this variant', async () => addVariant(cleanName, note, await resumeFile(file)), (saved) => {
+      setAdding(false);
+      setFile(null);
+      setName('');
+      setNote('');
+      setStatus(`Added ${saved.name}.`);
+    });
+  }
+
+  function saveResumeAsVariant() {
+    if (!resume || busy || atCap) return;
+    const base = resume.name.replace(/\.[^.]+$/, '').trim() || 'My résumé';
+    const variantName = [...base].slice(0, 60).join('').trimEnd();
+    const prospective: ResumeVariant = {
+      id: 'new', name: variantName, fileName: resume.name, type: resume.type, size: resume.size,
+      createdAt: 0, updatedAt: 0,
+    };
+    const cap = variantCapProblem([...variants, prospective]);
+    if (cap) return setProblem(cap);
+    attempt('save your résumé as a variant', () => addVariant(variantName, undefined, resume), (saved) => {
+      setStatus(`Saved ${saved.name} as a variant.`);
+    });
+  }
+
+  function saveEdit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !editing) return;
+    const cleanName = editing.name.trim();
+    if (!cleanName) return setProblem('Give this variant a name.');
+    const patch = { name: cleanName, note: editing.note };
+    attempt('save this variant', () => updateVariant(editing.id, patch), (saved) => {
+      setEditing(null);
+      setStatus(`Saved ${saved.name}.`);
+    });
+  }
+
+  function replaceFile(variant: ResumeVariant, chosen: File | undefined) {
+    if (!chosen || busy) return;
+    const prospective = variants.map((item) => item.id === variant.id ? { ...item, size: chosen.size } : item);
+    const cap = variantCapProblem(prospective);
+    if (cap) return setProblem(cap);
+    attempt('replace this variant’s file', async () => replaceVariantFile(variant.id, await resumeFile(chosen)), (saved) => {
+      setStatus(`Replaced the file for ${saved.name}.`);
+    });
+  }
+
+  function remove(variant: ResumeVariant) {
+    if (busy) return;
+    attempt('delete this variant', () => deleteVariant(variant.id), () => {
+      setStatus(`Deleted ${variant.name}. Past applications keep its name.`);
+    });
+  }
+
+  return (
+    <section className="panel" aria-labelledby="variants-h">
+      <h2 id="variants-h">Résumé variants</h2>
+      <p className="muted small">
+        Different versions of your résumé for different kinds of application. They stay in this browser and in your
+        local backups, and are never synced.
+      </p>
+      <p className="hint">
+        {usage.count} of {MAX_VARIANTS} variants. Variants use {usedMb} MB of {totalMb} MB.
+      </p>
+      {live.length === 0 && !adding && <p className="hint">No variants yet. Add one to choose it before you fill a form.</p>}
+      {live.length > 0 && (
+        <ul className="answers">
+          {live.map((variant) => (
+            <li key={variant.id} className="answer">
+              {editing?.id === variant.id ? (
+                <form onSubmit={saveEdit}>
+                  <label className="field">
+                    <span>Name</span>
+                    <input
+                      type="text"
+                      maxLength={60}
+                      aria-label={`Name for ${variant.name}`}
+                      value={editing.name}
+                      onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Note (optional)</span>
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      aria-label={`Note for ${variant.name}`}
+                      value={editing.note}
+                      onChange={(e) => setEditing({ ...editing, note: e.target.value })}
+                    />
+                  </label>
+                  <div className="answer-foot">
+                    <button className="btn primary" type="submit" disabled={busy}>Save variant</button>
+                    <button className="btn quiet" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div>
+                    <strong>{variant.name}</strong>
+                    <p className="small muted">{variant.fileName} · {fileSize(variant.size)}</p>
+                    {variant.note && <p className="small muted">{variant.note}</p>}
+                  </div>
+                  <div className="answer-foot">
+                    <div className="actions">
+                      <button className="btn quiet" type="button" disabled={busy} aria-label={`Edit ${variant.name}`}
+                        onClick={() => { setProblem(''); setStatus(''); setAdding(false); setEditing({ id: variant.id, name: variant.name, note: variant.note ?? '' }); }}>
+                        Edit
+                      </button>
+                      <label className="btn quiet">
+                        Replace file
+                        <input
+                          type="file"
+                          accept=".pdf,.doc,.docx,.txt,.rtf,.odt"
+                          className="sr-only"
+                          aria-label={`Replace file for ${variant.name}`}
+                          disabled={busy}
+                          onChange={(e) => {
+                            const chosen = e.target.files?.[0];
+                            e.target.value = '';
+                            replaceFile(variant, chosen);
+                          }}
+                        />
+                      </label>
+                      <button className="btn quiet danger" type="button" disabled={busy} aria-label={`Delete ${variant.name}`} onClick={() => remove(variant)}>
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <form className="answer adding" onSubmit={saveNew}>
+          <label className="field">
+            <span>Name</span>
+            <input type="text" maxLength={60} aria-label="Variant name" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Note (optional)</span>
+            <textarea rows={2} maxLength={500} aria-label="Variant note" value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <div className="resume">
+            <p>
+              <span className="doc-label">Résumé file</span>
+              {file ? (
+                <><strong>{file.name}</strong> <span className="muted">({fileSize(file.size)})</span></>
+              ) : (
+                <span className="muted">No file chosen</span>
+              )}
+            </p>
+            <label className="btn">
+              Choose file
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,.txt,.rtf,.odt"
+                className="sr-only"
+                aria-label="Variant file"
+                onChange={(e) => { setFile(e.target.files?.[0] ?? null); setProblem(''); }}
+              />
+            </label>
+          </div>
+          <div className="answer-foot">
+            <button className="btn primary" type="submit" disabled={busy}>Save variant</button>
+            <button className="btn quiet" type="button" disabled={busy} onClick={() => { setAdding(false); setFile(null); }}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {!adding && (
+        <div className="actions">
+          <button className="btn" type="button" disabled={busy || atCap} onClick={startAdd}>
+            <Icon name="plus" />Add variant
+          </button>
+          {resume && (
+            <button className="btn quiet" type="button" disabled={busy || atCap} onClick={saveResumeAsVariant}>
+              Save your résumé as a variant
+            </button>
+          )}
+        </div>
+      )}
+      {problem && <p className="problem" role="status">{problem}</p>}
+      {status && <p className="form-message small" role="status">{status}</p>}
+    </section>
   );
 }
 
