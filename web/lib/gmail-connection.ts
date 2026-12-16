@@ -15,13 +15,19 @@ export const sameConnection = (connection: Connection) =>
 export class Superseded extends Error {}
 
 /**
- * Writes only while the connection still stands, holding its row so a disconnect waits for the
- * write. Disconnecting locks in the same order: the account, the downloaded mail, then emails.
+ * Checks the connection still stands and holds its row for share until the transaction ends, so a
+ * disconnect waits for the write. Disconnecting locks in the same order: the account, then the
+ * downloaded mail, then emails.
  */
+export async function requireConnection(tx: Db, connection: Connection): Promise<void> {
+  const [row] = await tx.select({ id: gmailAccount.id }).from(gmailAccount).where(sameConnection(connection)).for('share');
+  if (!row) throw new Superseded();
+}
+
+/** Runs a write only while the connection still stands, in a transaction of its own. */
 export function whileConnected<T>(db: Db, connection: Connection, write: (tx: Db) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.select({ id: gmailAccount.id }).from(gmailAccount).where(sameConnection(connection)).for('share');
-    if (!row) throw new Superseded();
+    await requireConnection(tx, connection);
     return write(tx);
   });
 }

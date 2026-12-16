@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { WeeklyChart } from '@/components/AnalyticsCharts';
+import { ChartTypePicker, OutcomeBreakdown, WeeklyActivity } from '@/components/AnalyticsCharts';
 import { analytics, rangeLabel, rangePresets, resolveRange, weekDays, weekLabel } from '@/lib/analytics';
+import { oneDecimal, percent, width } from '@/lib/analytics-format';
 import { requireOwner } from '@/lib/auth';
 import { dayOf, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -11,15 +12,6 @@ export const metadata: Metadata = { title: 'Analytics' };
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-/** A share as a whole percentage, never rounding a real count down to nothing. */
-const percent = (count: number, total: number) => {
-  if (!total) return '0%';
-  const value = Math.round((count / total) * 100);
-  return count > 0 && value === 0 ? '<1%' : `${value}%`;
-};
-/** A bar's width; a real count always keeps a visible sliver. */
-const width = (count: number, total: number) => (count && total ? `${Math.max((count / total) * 100, 1.5)}%` : '0%');
-const oneDecimal = (value: number) => String(Math.round(value * 10) / 10);
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export default async function Analytics({
@@ -84,13 +76,16 @@ export default async function Analytics({
       <div className={`content ${styles.page}`}>
         <header className={styles.lede}>
           <div className={styles.controls}>
-            <nav className={styles.presets} aria-label="Quick ranges">
-              {presets.map((preset) => (
-                <Link key={preset.label} href={preset.href} aria-current={preset.current ? 'true' : undefined}>
-                  {preset.label}
-                </Link>
-              ))}
-            </nav>
+            <div className={styles.viewControls}>
+              <nav className={styles.presets} aria-label="Quick ranges">
+                {presets.map((preset) => (
+                  <Link key={preset.label} href={preset.href} aria-current={preset.current ? 'true' : undefined}>
+                    {preset.label}
+                  </Link>
+                ))}
+              </nav>
+              <ChartTypePicker />
+            </div>
             {/* Keyed by the range: a preset is a client navigation, which would keep the old input values. */}
             <form
               key={`${range.from}:${range.to}`}
@@ -150,42 +145,12 @@ export default async function Analytics({
                   had less time to hear back.
                 </p>
               </div>
-              <ul className={styles.legend} aria-label="Chart key">
-                <li><span className={`${styles.key} s-interviewing`} />Interviewed</li>
-                <li><span className={`${styles.key} ${styles.neutral}`} />Heard back, no interview</li>
-                <li><span className={`${styles.key} ${styles.quiet}`} />No reply yet</li>
-                <li><span className={styles.averageKey} />Average {oneDecimal(data.summary.perWeek)} sent a week</li>
-              </ul>
-              <WeeklyChart
+              <WeeklyActivity
                 key={`${range.from}:${range.to}`}
                 weeks={weeks}
                 average={data.summary.perWeek}
                 label={chartLabel}
               />
-              <details className={styles.numbers}>
-                <summary>Show weekly numbers</summary>
-                <table>
-                  <caption className={styles.srOnly}>{chartLabel}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Week</th>
-                      <th scope="col">Sent</th>
-                      <th scope="col">Heard back</th>
-                      <th scope="col">Interviewed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {weeks.map((week) => (
-                      <tr key={week.week} data-week={week.week}>
-                        <th scope="row">{week.label}</th>
-                        <td>{week.count}</td>
-                        <td>{week.heard}</td>
-                        <td>{week.interviewing}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </details>
             </section>
 
             <div className={styles.grid}>
@@ -222,25 +187,7 @@ export default async function Analytics({
                   ))}
                 </ol>
 
-                <div className={styles.block}>
-                  <h3>Where they stand now</h3>
-                  <div className={styles.segments} aria-hidden="true">
-                    {outcomes.filter((outcome) => outcome.count).map((outcome) => (
-                      <span key={outcome.key} className={outcome.tone} style={{ flexGrow: outcome.count }} />
-                    ))}
-                  </div>
-                  <ul className={styles.outcomes}>
-                    {outcomes.map((outcome) => (
-                      <li key={outcome.key} data-outcome={outcome.key}>
-                        <span className={`status ${outcome.tone}`}>{outcome.label}</span>
-                        <span className={styles.stepValue}>
-                          <strong>{outcome.count}</strong>
-                          <span>{percent(outcome.count, data.sent)}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <OutcomeBreakdown outcomes={outcomes} sent={data.sent} />
 
                 <div className={styles.block}>
                   <h3>Time to first response</h3>

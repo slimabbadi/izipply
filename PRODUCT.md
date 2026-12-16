@@ -47,7 +47,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   a scheduled interview), Analytics
   (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
   (connect a browser with a one-time code, browser device tokens, import extension backup, Gmail state, follow-up templates in German and
-  English, sign out), Google sign-in limited to the owner.
+  English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
+  Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
+  moves to the phone brand bar with Trash in its menu.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
   by Jev (TypeSafe’s decision model) or another model, with word matching checking its answers. The
@@ -126,7 +128,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out. Quick ranges cover
   4 weeks to 1 year. It shows response and interview rates, where those jobs stand now, the days to a
   first response, and compares sources by known job board or applicant tracking system, with every
-  other address under Direct / Other.
+  other address under Direct / Other. Weekly activity draws as stacked bars, lines, overlaid areas or
+  an open table, and where those jobs stand now as a bar or a donut; both choices stay in that
+  browser's storage and are never synced, exported or sent to the server.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
   later or submitting it), izipply reads company details (website, industry, size, description,
   employment type, salary, work mode), requirements and tasks from the open page and keeps them with
@@ -189,6 +193,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in
   a row it sends nothing and says so, while automatic sync keeps retrying.
 - A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
+- A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw
+  error text. The raw error is logged in the extension without the device token or pairing code.
 - The brand rename changed only visible copy; no synced key, value or protocol field changed.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.

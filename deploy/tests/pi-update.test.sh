@@ -65,6 +65,7 @@ mkdir -p "$work/retain-bin"
 cat > "$work/retain-bin/docker" <<'EOF'
 #!/usr/bin/env bash
 if [[ $* == *"pg_dump"* ]]; then printf 'PGDMP valid archive'; fi
+if [[ $* == *" port web 3400" ]]; then printf '%s\n' "${PUBLISHED-127.0.0.1:3400}"; fi
 if [[ $* == *"up -d"* && -n ${UPDATE_FAILS:-} ]]; then exit 1; fi
 exit 0
 EOF
@@ -144,4 +145,80 @@ sleep 0.3
 JOBFILL_LOCK_WAIT_SECONDS=10 bash "$root/deploy/pi-update.sh" v2 >"$work/log" 2>&1 || true
 wait "$holder"
 [[ $(cat "$work/probe") == held ]]
+
+# Caddy and Tailscale installs keep compose.loopback.yml in the app folder. Every compose command,
+# including rollback, must include it when present, and must omit it otherwise.
+mkdir -p "$work/loop-app" "$work/loop-backups" "$work/loop-bin"
+cat > "$work/loop-bin/docker" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$DOCKER_LOG"
+if [[ $* == *"pg_dump"* ]]; then printf 'PGDMP valid archive'; fi
+if [[ $* == *" port web 3400" ]]; then printf '%s\n' "${PUBLISHED-127.0.0.1:3400}"; fi
+if [[ $* == *"up -d"* && -n ${UPDATE_FAILS:-} ]]; then
+  if [[ -n ${FAIL_ONCE:-} && ! -e $FAIL_ONCE ]]; then : >"$FAIL_ONCE"; exit 1; fi
+  if [[ -z ${FAIL_ONCE:-} ]]; then exit 1; fi
+fi
+exit 0
+EOF
+printf '#!/usr/bin/env bash\nexit 0\n' > "$work/loop-bin/git"
+cat > "$work/loop-bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CURL_LOG"
+exit "${CURL_STATUS:-0}"
+EOF
+chmod +x "$work/loop-bin/docker" "$work/loop-bin/git" "$work/loop-bin/curl"
+loop_run() {
+  printf 'JOBFILL_TAG=v1\n' >"$work/loop-app/.env"
+  : >"$work/docker.log"
+  : >"$work/curl.log"
+  PATH="$work/loop-bin:$PATH" JOBFILL_APP_DIR="$work/loop-app" JOBFILL_BACKUP_DIR="$work/loop-backups" \
+    DOCKER_LOG="$work/docker.log" CURL_LOG="$work/curl.log" \
+    UPDATE_FAILS="${UPDATE_FAILS:-}" FAIL_ONCE="${FAIL_ONCE:-}" CURL_STATUS="${CURL_STATUS:-0}" \
+    bash "$root/deploy/pi-update.sh" "$1" >"$work/log" 2>&1
+}
+compose_lines() { grep '^compose ' "$work/docker.log" || true; }
+
+# Without the file every compose command stays as before, and no host port is probed.
+rm -f "$work/loop-app/compose.loopback.yml"
+UPDATE_FAILS= FAIL_ONCE= CURL_STATUS=0 loop_run v2 || { cat "$work/log" >&2; exit 1; }
+[[ -z $(compose_lines | grep 'compose.loopback.yml' || true) ]]
+grep -qx -- 'compose -f docker-compose.prod.yml pull -q' "$work/docker.log"
+grep -qx -- 'compose -f docker-compose.prod.yml up -d --no-build --wait --wait-timeout 300' "$work/docker.log"
+[[ ! -s $work/curl.log ]]
+
+# With the file, pg_dump, pull and update all include it, and the published web port is checked.
+printf 'services:\n  web:\n    ports:\n      - "127.0.0.1:3400:3400"\n' > "$work/loop-app/compose.loopback.yml"
+UPDATE_FAILS= FAIL_ONCE= CURL_STATUS=0 loop_run v2 || { cat "$work/log" >&2; exit 1; }
+[[ $(compose_lines | wc -l) -ge 3 ]]
+[[ -z $(compose_lines | grep -v -- '-f docker-compose.prod.yml -f compose.loopback.yml' || true) ]]
+grep -qx -- 'compose -f docker-compose.prod.yml -f compose.loopback.yml pull -q' "$work/docker.log"
+grep -qx -- 'compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait --wait-timeout 300' "$work/docker.log"
+[[ $(cat "$work/curl.log") == *'http://127.0.0.1:3400/api/health'* ]]
+
+# A failed update rolls back with the same override, so the previous version stays published.
+rm -f "$work/loop-app/before-v2.dump" "$work/up-failed"
+if UPDATE_FAILS=1 FAIL_ONCE="$work/up-failed" CURL_STATUS=0 loop_run v2; then
+  echo "failed loopback update succeeded" >&2
+  exit 1
+fi
+[[ -z $(compose_lines | grep -v -- '-f docker-compose.prod.yml -f compose.loopback.yml' || true) ]]
+grep -qx -- 'compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait --wait-timeout 300' "$work/docker.log"
+grep -qx -- 'compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait' "$work/docker.log"
+
+# An update whose published port does not answer is rolled back too.
+rm -f "$work/loop-app/before-v2.dump"
+if UPDATE_FAILS= CURL_STATUS=1 FAIL_ONCE= loop_run v2; then
+  echo "update with unreachable loopback port succeeded" >&2
+  exit 1
+fi
+grep -q 'http://127.0.0.1:3400/api/health' "$work/curl.log"
+grep -qx -- 'compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait' "$work/docker.log"
+
+# The probe follows the host port the file publishes, and a port that isn't published counts as a failure.
+PUBLISHED=127.0.0.1:8080 UPDATE_FAILS= FAIL_ONCE= CURL_STATUS=0 loop_run v2 || { cat "$work/log" >&2; exit 1; }
+[[ $(cat "$work/curl.log") == *'http://127.0.0.1:8080/api/health'* ]]
+if PUBLISHED= UPDATE_FAILS= FAIL_ONCE= CURL_STATUS=0 loop_run v2; then
+  echo "update with an unpublished port succeeded" >&2
+  exit 1
+fi
 echo 'pi-update backup fixture cases passed'

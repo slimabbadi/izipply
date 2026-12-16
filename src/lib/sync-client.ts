@@ -9,6 +9,7 @@ import {
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, Shape } from './store';
 import type { Application, Settings } from './types';
+import { logSyncFailure, SyncProblem, syncProblem, UNEXPECTED_SYNC } from './sync-error';
 import { DOWN, jobId, readState, serverOrigin, UNREACHABLE } from './sync-status';
 import type { SyncState } from './sync-status';
 
@@ -87,7 +88,7 @@ export const updateLocalSettings = (patch: Partial<Settings>) =>
  */
 export async function saveLocalAccent(value: unknown): Promise<void> {
   const accent = parseAccent(value);
-  if (!accent) throw new Error('That isn’t one of the accent colours.');
+  if (!accent) throw syncProblem('That isn’t one of the accent colours.');
   await write(async () => storeAccent(accent, Math.max(Date.now(), (await getAccentChoice()).at + 1)));
   syncSoon();
 }
@@ -126,9 +127,9 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
 
 function credentials(rawUrl: string, rawToken: string): Credentials {
   const url = serverOrigin(rawUrl);
-  if (!url) throw new Error('Enter the server’s HTTPS address, without a path.');
+  if (!url) throw syncProblem('Enter the server’s HTTPS address, without a path.');
   const token = rawToken.trim();
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Copy a device token from the server’s Browser extension settings.');
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw syncProblem('Copy a device token from the server’s Browser extension settings.');
   return { url, token };
 }
 
@@ -160,14 +161,14 @@ async function request(config: Credentials, cursor: number, mutation?: SyncMutat
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     });
-  } catch {
-    throw new Error(UNREACHABLE);
+  } catch (error) {
+    throw syncProblem(UNREACHABLE, { cause: error });
   }
-  if (PROXY_DOWN.has(response.status)) throw new Error(DOWN);
-  if (response.status === 401) throw new Error('The server rejected this token. Create a new device token and update sync.');
+  if (PROXY_DOWN.has(response.status)) throw syncProblem(DOWN);
+  if (response.status === 401) throw syncProblem('The server rejected this token. Create a new device token and update sync.');
   // Only for pushes: a 404 on a pull or connection test means a wrong address, not a bad change.
   if (mutation && [400, 404, 413, 422].includes(response.status)) throw new Refused();
-  if (!response.ok) throw new Error('The server couldn’t sync your jobs. Check that it is running the latest izipply version.');
+  if (!response.ok) throw syncProblem('The server couldn’t sync your jobs. Check that it is running the latest izipply version.');
   // eslint-disable-next-line jobfill/no-swallowed-rejection -- an empty or non-JSON body is "no reply"; callers validate the reply with zod
   return response.json().catch(() => undefined);
 }
@@ -176,7 +177,7 @@ export async function testConnection(url: string, token: string): Promise<void> 
   const current = await readState();
   const config = credentials(url, token || (URL.parse(url.trim())?.origin === current?.url ? current?.token ?? '' : ''));
   if (!syncPull.safeParse(await request(config, 0)).success) {
-    throw new Error('This address didn’t return an izipply job list. Check the server address.');
+    throw syncProblem('This address didn’t return an izipply job list. Check the server address.');
   }
 }
 
@@ -287,7 +288,7 @@ async function acceptPush(generation: string, sent: SyncMutation, change: SyncCh
 
 async function pullPage(config: Credentials, cursor: number) {
   const page = syncPull.safeParse(await request(config, cursor));
-  if (!page.success) throw new Error('The server returned an invalid job list. Check that it is running the latest izipply version.');
+  if (!page.success) throw syncProblem('The server returned an invalid job list. Check that it is running the latest izipply version.');
   return page.data;
 }
 
@@ -317,7 +318,7 @@ async function reconcileAccent(config: Credentials, generation: string, remote: 
   let reply: z.infer<typeof syncAccent>;
   try {
     const parsed = syncAccent.safeParse(await request(config, 0, sent));
-    if (!parsed.success) throw new Error('The server returned an invalid accent colour. Check that it is running the latest izipply version.');
+    if (!parsed.success) throw syncProblem('The server returned an invalid accent colour. Check that it is running the latest izipply version.');
     reply = parsed.data;
   } catch (error) {
     // The server refused the colour: nothing to retry, and the owner's jobs have synced.
@@ -376,7 +377,7 @@ async function syncOnce(): Promise<SyncRun> {
         continue;
       }
       const change = syncChange.safeParse(reply);
-      if (!change.success) throw new Error('The server returned an invalid job. Check that it is running the latest izipply version.');
+      if (!change.success) throw syncProblem('The server returned an invalid job. Check that it is running the latest izipply version.');
       if (!(await acceptPush(generation, sent, change.data))) return { outcome: 'synced' };
       state = await readState();
     }
@@ -384,7 +385,7 @@ async function syncOnce(): Promise<SyncRun> {
     while (state?.generation === generation) {
       const { more, changes, cursor, epoch, accent } = await pullPage(config, state.cursor);
       if (await resetForChangedEpoch(state, epoch)) return { outcome: 'synced' };
-      if (more && cursor <= state.cursor) throw new Error('The server couldn’t advance sync. Check its version.');
+      if (more && cursor <= state.cursor) throw syncProblem('The server couldn’t advance sync. Check its version.');
       state = await write(async () => {
         const current = await readState();
         if (current?.generation !== generation) return undefined;
@@ -412,12 +413,13 @@ async function syncOnce(): Promise<SyncRun> {
     }
     return { outcome: 'synced' };
   } catch (error) {
+    logSyncFailure('izipply sync failed:', error, [config.token]);
     const run = await write(async () => {
       const current = await readState();
       if (current?.generation !== generation) return undefined;
       const failures = (current.failures ?? 0) + 1;
       const retryAt = Date.now() + Math.min(30 * 60_000, 30_000 * 2 ** (failures - 1));
-      const message = error instanceof Error ? error.message : 'Sync failed. izipply will try again.';
+      const message = error instanceof SyncProblem ? error.message : UNEXPECTED_SYNC;
       await browser.storage.local.set({ syncState: { ...current, failures, retryAt, error: message } });
       await browser.alarms.create(SYNC_RETRY, { when: retryAt });
       return { outcome: 'failed' as const, error: message, retryAt, failures };

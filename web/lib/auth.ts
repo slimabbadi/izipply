@@ -2,6 +2,8 @@ import { betterAuth } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
+import type { AccountDetails } from './account';
 
 const WEEK = 7 * 24 * 60 * 60;
 
@@ -24,10 +26,18 @@ export const getAuth = () => (auth ??= createAuth());
 
 type Viewer = 'owner' | 'stranger' | 'nobody';
 
-export async function viewer(): Promise<Viewer> {
-  if (process.env.NODE_ENV === 'development' && process.env.DEV_SKIP_SIGN_IN === '1') return 'owner';
+const skipSignIn = () => process.env.NODE_ENV === 'development' && process.env.DEV_SKIP_SIGN_IN === '1';
+
+/** Decoded once per request: viewer, requireOwner and the sidebar account row read the same session. */
+const readSession = cache(async () => {
+  if (skipSignIn()) return null;
   const requestHeaders = await headers();
-  const session = await getAuth().api.getSession({ headers: requestHeaders });
+  return getAuth().api.getSession({ headers: requestHeaders });
+});
+
+export async function viewer(): Promise<Viewer> {
+  if (skipSignIn()) return 'owner';
+  const session = await readSession();
   if (!session) return 'nobody';
   const owner = process.env.OWNER_EMAIL?.trim().toLowerCase();
   const { email, emailVerified } = session.user;
@@ -38,3 +48,16 @@ export async function viewer(): Promise<Viewer> {
 export async function requireOwner(): Promise<void> {
   if ((await viewer()) !== 'owner') redirect('/sign-in');
 }
+
+/** The signed-in owner's display details for the sidebar, or null when there is no session to name. */
+export const account = cache(async (): Promise<AccountDetails | null> => {
+  if ((await viewer()) !== 'owner') return null;
+  const session = await readSession();
+  if (!session) return null;
+  const { name, email, image } = session.user;
+  return {
+    name: typeof name === 'string' ? name : '',
+    email: typeof email === 'string' ? email : '',
+    image: typeof image === 'string' ? image : null,
+  };
+});

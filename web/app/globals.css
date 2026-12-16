@@ -38,6 +38,31 @@ a:hover { text-decoration-color: currentColor; }
 .wordmark .brand-lockup { width: auto; height: 26px; }
 .wordmark .brand-lockup-mark { fill: var(--accent); }
 
+/* Web sidebar footer: Trash, the Browser extension row, then the account row as the last item. */
+.sidebar-bottom { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sidebar-trash { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: var(--radius-s); color: var(--text-2); text-decoration: none; transition: background-color 120ms, color 120ms; }
+@media (hover: hover) { .sidebar-trash:hover { background: var(--bg-hover); color: var(--text); } }
+.sidebar-trash[aria-current] { background: var(--bg-active); color: var(--text); font-weight: 500; }
+.sidebar-trash:focus-visible { outline-offset: -2px; }
+
+/* The signed-in owner at the bottom of the sidebar: picture, name over email, and its menu. */
+.account { position: relative; min-width: 0; }
+.account-trigger { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 6px; border: 1px solid transparent; border-radius: var(--radius-s); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+@media (hover: hover) { .account-trigger:hover { background: var(--bg-hover); } }
+.account-trigger:focus-visible { outline-offset: 0; }
+.account-avatar { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; overflow: hidden; border-radius: 50%; background: var(--bg-control); color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1; }
+.account-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.account-trigger .who { flex: 1; min-width: 0; font-size: 13px; }
+.account-trigger .who span { font-size: 12px; }
+.account-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 6; display: grid; gap: 2px; width: 224px; max-width: calc(100vw - 32px); padding: 6px; background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
+.account-menu-head { min-width: 0; padding: 6px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.account-menu-head .who { font-size: 13px; }
+.account-menu-head .who span { font-size: 12px; }
+.account-menu [role='menuitem'] { display: flex; align-items: center; width: 100%; min-height: 34px; padding: 0 8px; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-2); font: inherit; font-size: 13px; text-align: left; text-decoration: none; cursor: pointer; transition: background-color 120ms, color 120ms; }
+@media (hover: hover) { .account-menu [role='menuitem']:hover { background: var(--bg-hover); color: var(--text); } }
+.account-menu [role='menuitem']:focus-visible { outline-offset: -2px; }
+.account-menu form { margin: 0; }
+
 .main { min-width: 0; display: flex; flex-direction: column; }
 .app-footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
 .app-footer .version { font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -309,6 +334,7 @@ option { background: var(--bg-raised); color: var(--text); }
   input:not([type='file']), select { min-height: 44px; }
   .picker button { min-height: 40px; }
   .settings-tab { min-height: 44px; }
+  .sidebar-trash, .account-menu [role='menuitem'] { min-height: 44px; }
   .crumbs a, .wordmark { min-height: 44px; }
   .crumbs a { min-width: 44px; text-align: center; }
   .closed summary, .timeline summary { min-height: 44px; }
@@ -328,6 +354,11 @@ option { background: var(--bg-raised); color: var(--text); }
 
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .shell .sidebar { position: sticky; top: 0; z-index: 4; height: 52px; flex-direction: row; align-items: center; padding: 0 16px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .shell .sidebar-bottom { flex-direction: row; align-items: center; gap: 0; margin-left: auto; }
+  .shell .sidebar-trash { display: none; }
+  .shell .account-trigger { width: 44px; min-width: 44px; justify-content: center; gap: 0; padding: 0; border: 0; }
+  .shell .account-trigger .who { display: none; }
+  .shell .account-menu { top: calc(100% + 6px); right: 0; bottom: auto; left: auto; }
   .shell .nav-group { display: contents; }
   .ext-conn-side { display: none; }
   .ext-conn-head { justify-items: start; text-align: left; }
