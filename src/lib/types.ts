@@ -98,6 +98,10 @@ export interface Application extends PostingDetails {
    */
   postingText?: string;
   history: { status: Status; at: number }[];
+  /** Only on a pushed upsert: the status event this push takes back. Never stored. */
+  undid?: { status: Status; at: number };
+  /** Local only: when the change last undone was taken back, so a second undo is refused. Never synced. */
+  undoneAt?: number;
 }
 
 export interface Settings {
