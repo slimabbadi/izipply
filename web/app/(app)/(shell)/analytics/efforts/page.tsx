@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EffortsReport } from '@/components/efforts-report';
+import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
 import { dayOf, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
@@ -38,6 +39,7 @@ export default async function EffortsPage({
       </div>
 
       <EffortsReport params={params} today={today} rows={rows} />
+      <PageHydration />
     </>
   );
 }

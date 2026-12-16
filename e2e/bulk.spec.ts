@@ -65,8 +65,8 @@ test('Today offers next steps after the last open job closes', async ({ page }) 
     await page.goto(server());
     await expect(connect).toHaveAttribute('href', '/api/gmail/connect');
     const main = page.getByRole('main');
-    await expect(main.getByRole('link', { name: 'Add job' })).toHaveAttribute('href', '/jobs/new');
-    await main.getByRole('link', { name: 'Open the board' }).click();
+    await expect(main.getByRole('link', { name: 'Add job' }).first()).toHaveAttribute('href', '/jobs/new');
+    await main.getByRole('link', { name: 'Open the board' }).first().click();
     await expect(page).toHaveURL(`${server()}/board`);
   } finally {
     await push({ ...seed, job: { ...seed.job, updatedAt: Date.now() } });
@@ -767,7 +767,7 @@ test('date and status filters survive history navigation and limit a bulk move',
 
     // Leaving the list and coming back within the session brings the search and its results along.
     const main = page.getByRole('navigation', { name: 'Main' });
-    await main.getByRole('link', { name: 'Today' }).click();
+    await main.getByRole('link', { name: 'Home' }).click();
     await expect(page).toHaveURL(`${server()}/`);
     await main.getByRole('link', { name: 'Jobs' }).click();
     await expect(page.getByLabel('Search jobs')).toHaveValue('Filterco');
@@ -801,7 +801,7 @@ test('a search kept for the session stays gone once Back returns to the unfilter
     await page.goBack();
     await expect(search).toHaveValue('');
     const main = page.getByRole('navigation', { name: 'Main' });
-    await main.getByRole('link', { name: 'Today' }).click();
+    await main.getByRole('link', { name: 'Home' }).click();
     await main.getByRole('link', { name: 'Jobs' }).click();
     await expect(search).toHaveValue('');
   } finally {
@@ -1355,7 +1355,7 @@ test('a reply since the last visit is marked on Today and the board, and opening
     await page.goBack();
     await expect(boardCard().getByText('New reply')).toHaveCount(0);
     const main = page.getByRole('navigation', { name: 'Main' });
-    await main.getByRole('link', { name: 'Today' }).click();
+    await main.getByRole('link', { name: 'Home' }).click();
     await expect(waitingRow().getByText('New reply')).toHaveCount(0);
     // The reply itself is untouched: it is still waiting to be checked, and the status is the same.
     await expect(page.getByRole('region', { name: /Replies to check \d/ })).toContainText('Replymark Co interview');

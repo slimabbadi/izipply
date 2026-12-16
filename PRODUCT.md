@@ -35,11 +35,14 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   answering, the web board owns the list: Jobs shows a short list of company, role, stage and applied
   date with an "Open in izipply" link for each job. Offline, unreachable or with sync off, the full
   board stays. Both halves use the same names, defined once in `src/lib/vocab.ts`.
-- Web app: Today (replies to check, the schedule — follow-ups, application deadlines and
+- Web app: Home (the landing page: a customizable grid of widgets saved on the server, with the former Today sections as widgets on by default — replies to check, the schedule — follow-ups, application deadlines and
   interviews that are overdue, due today or in the next seven days — waiting to hear with a 14-day
-  follow-up threshold, in conversation, not sent yet, and Found in your email: past applications
+  follow-up threshold, in conversation, not sent yet, Gmail health, Found in your email: past applications
   discovered in the last 12 months of mail, added to the board when the owner confirms, and Agent suggestions:
-  changes a remote MCP client asked for, each accepted or dismissed by the owner, one or several at once), Jobs board
+  changes a remote MCP client asked for, each accepted or dismissed by the owner, one or several at once —
+  plus analytics highlights, upcoming calendar entries for the next 7 days, Proof of efforts progress for the current month,
+  board counts per status, Trash and ignored mail only when non-zero, and recent events for the last 1, 3 or 7 days grouped by day;
+  each widget can be turned off and reordered with Move up and Move down, reset to default, and links to its full tab), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
   deadline and interview, Suggested interview invitations from mail, and your own entries, in month, week or list view
@@ -92,7 +95,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Only mail that names a company on the list is ever sent to a model. Past applications to companies
   not on the board are found by word matching on the server, with the owner's phrases and exceptions,
   whichever model is chosen and even with word matching switched off.
-- Trash: deleting a job in the web app moves it to Trash, off the board, Today and Analytics. The owner can
+- Trash: deleting a job in the web app moves it to Trash, off the board, Home and Analytics. The owner can
   restore it for 90 days. After that, or at once with Delete forever or Empty Trash, the job is erased: its
   details, notes, status history, posting text, contacts, schedule, preparation, emails and agent suggestions go. A
   tombstone stays (id, delete date, Trash clock, update time, erase time) so no sync push, restore or import can bring the job
@@ -111,22 +114,22 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   change that would duplicate another saved job. Ignored applications from Found in your email can be restored from
   Settings: one matching a live job's company and role is filed under it, otherwise it returns to Found, and a
   repeat restore changes nothing.
-- No response: the owner can close an application that never got an answer, from the job page, on Today’s waiting rows or in bulk selection on the board and Today. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Today schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
+- No response: the owner can close an application that never got an answer, from the job page, on Home’s waiting rows or in bulk selection on the board and Home. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Home schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
-  and appears on Today from its overdue day through the next seven days, leaving once it is done or
+  and appears on Home from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension. A waiting row on Today opens the same schedule form prefilled for
+  not synced to the extension. A waiting row on Home opens the same schedule form prefilled for
   that job and today; nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
   web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
   a job's status.
-- Gmail health and reply markers: Today and Settings show what the worker recorded about the Gmail
+- Gmail health and reply markers: Home and Settings show what the worker recorded about the Gmail
   connection — never connected, connected, stale, needs re-authentication or a last error — with the
   last successful history read. A refused or revoked connection offers Reconnect and says the worker
   catches up on job mail that arrived while it couldn't check, still only as suggestions. Replies found
-  after the owner last opened a job show **New reply** on Today and the board; opening the job clears
+  after the owner last opened a job show **New reply** on Home and the board; opening the job clears
   the marker without changing status or marking mail as read, and a saved search that hides a reply
   keeps it marked until shown. Replies whose classification is uncertain filter on their own and say
   why. Each list keeps its search and filters in the browser session, per list instance. None of
@@ -144,7 +147,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   the link is never synced to the extension, sent to a model or an MCP client, and its token hash is never in an export.
 - Interview invitations: when a job email carries real iCalendar data (an inline text/calendar part or
   a `.ics` attachment), izipply reads a timed, non-recurring event and offers Add to calendar on the reply
-  card on Today, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
+  card on Home, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
   Only the owner's click adds, updates or removes the interview on the job's schedule; it never changes the
   job's status or settles the reply. Only named time zones are supported: UTC forms, valid IANA names (including
   vendor-prefixed names such as `/mozilla.org/20070129_1/Europe/Berlin`), the complete CLDR Windows zone
@@ -180,7 +183,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   email meaning shown to the owner, such as rejection), `company` and `title` (the linked live job's, or
   the found application's; absent for a reply with no known job), `jobId` when linked to a job, and `at`
   (epoch milliseconds). No subject, sender, excerpt or body is sent. Found applications are grouped the way
-  Today groups them, replies for jobs in Trash are left out, and the set matches what Today shows as waiting.
+  Home groups them, replies for jobs in Trash are left out, and the set matches what Home shows as waiting.
   The response schema lives in `src/lib/notifications-protocol.ts` and the extension validates it. The
   extension's seen and notified event hashes stay in its own storage, bounded, and are in no backup or sync.
   Desktop notifications use the browser's optional `notifications` permission, requested only when the owner
@@ -307,6 +310,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Failed sync copy** — A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw error text. The raw error is logged in the extension without the device token or pairing code.
 - `favourite` — Optional favourite flag. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Gmail health and reply markers** — Stay web-only: recorded connection state and reply markers are display-only and never sync or export.
+- **Home layout** — Stay web-only: which widgets show, their order and the recent-events range are saved on the server in `app_settings`, never synced to the extension and never part of an export.
 - `id` — Sync carries it per job.
 - `location` — Sync carries it per job.
 - **No response** — A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync field, and the extension keeps reading its unchanged status.

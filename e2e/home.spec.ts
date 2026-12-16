@@ -1,0 +1,88 @@
+import { expect, test } from './test';
+import type { Page } from '@playwright/test';
+import { forget, push, server } from './sync';
+
+const DAY = 86_400_000;
+
+async function resetLayout(page: Page) {
+  await page.goto(`${server()}/`);
+  if (!(await page.getByRole('dialog').isVisible())) {
+    await page.getByRole('button', { name: 'Customize' }).click();
+  }
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Reset to default' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+function appliedJob(id: string, company: string, at: number) {
+  return {
+    kind: 'upsert',
+    job: {
+      id, company, title: 'Engineer', location: '', url: '', urlKey: '', source: '', status: 'applied', notes: '',
+      appliedAt: at, createdAt: at, updatedAt: at, history: [{ status: 'applied', at }],
+    },
+  };
+}
+
+test.afterEach(async ({ page }) => {
+  await resetLayout(page);
+});
+
+test('hides a widget, reorders it, keeps both after reload, and switches the recent events range', async ({ page }) => {
+  const run = Date.now().toString(36);
+  const todayId = `home-today-${run}`;
+  const olderId = `home-older-${run}`;
+  const now = Date.now();
+  const twoDaysAgo = now - 2 * DAY;
+  await push(appliedJob(todayId, 'Home Today Co', now));
+  await push(appliedJob(olderId, 'Home Older Co', twoDaysAgo));
+  try {
+    await page.goto(`${server()}/`);
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+    await expect(page.locator('[data-widget="found"]')).toBeVisible();
+    await expect(page.locator('[data-widget]').first()).toHaveAttribute('data-widget', 'waiting');
+
+    await page.getByRole('button', { name: 'Customize' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const found = dialog.getByRole('checkbox', { name: 'Found in your email' });
+    await expect(found).toBeChecked();
+    await found.uncheck();
+    await dialog.locator('li[data-widget="replies"]').getByRole('button', { name: 'Move up' }).click();
+    await expect(dialog.locator('li[data-widget]').first()).toHaveAttribute('data-widget', 'replies');
+    await dialog.getByRole('button', { name: 'Save layout' }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+    await expect(page.locator('[data-widget="found"]')).toHaveCount(0);
+    const order = await page.locator('[data-widget]').evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute('data-widget')));
+    expect(order.slice(0, 2)).toEqual(['replies', 'waiting']);
+
+    await page.getByRole('button', { name: 'Customize' }).click();
+    await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Found in your email' })).not.toBeChecked();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    const events = page.locator('[data-widget="events"]');
+    await expect(events).toContainText('Home Today Co');
+    await expect(events).toContainText('Home Older Co');
+    await events.getByRole('group', { name: 'Event range' }).getByRole('button', { name: '1 day' }).click();
+    await expect(events.getByRole('button', { name: '1 day' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(events).toContainText('Home Today Co');
+    await expect(events).not.toContainText('Home Older Co');
+    await events.getByRole('button', { name: '7 days' }).click();
+    await expect(events.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(events).toContainText('Home Older Co');
+
+    await page.reload();
+    const reloaded = page.locator('[data-widget="events"]');
+    await expect(reloaded.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(reloaded).toContainText('Home Older Co');
+  } finally {
+    await forget([todayId, olderId]);
+  }
+});

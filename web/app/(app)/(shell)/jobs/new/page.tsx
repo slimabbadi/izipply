@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@shared-ui/icons';
 import { JobForm } from '@/components/job-form';
+import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { companyOptions } from '@/lib/jobs';
@@ -25,6 +26,7 @@ export default async function NewJob() {
           <JobForm companies={companies} />
         </section>
       </div>
+      <PageHydration />
     </>
   );
 }

@@ -44,7 +44,7 @@ export function JobSchedule({ jobId, closed, today, items }: {
       toggleLabel="Schedule section"
     >
       {closed && open.length > 0 && (
-        <p className="hint">This job is closed, so these no longer appear on Today.</p>
+        <p className="hint">This job is closed, so these no longer appear on Home.</p>
       )}
       {items.length > 0 ? (
         <ul className={styles.items}>
@@ -53,7 +53,7 @@ export function JobSchedule({ jobId, closed, today, items }: {
       ) : (
         <p className="hint">
           {closed
-            ? 'Nothing scheduled yet. This job is closed, so what you schedule here won’t appear on Today.'
+            ? 'Nothing scheduled yet. This job is closed, so what you schedule here won’t appear on Home.'
             : 'Nothing scheduled yet. Add a follow-up, a deadline or an interview below.'}
         </p>
       )}

@@ -42,4 +42,18 @@ describe('the hydration mark', () => {
     await act(async () => { staged.remove(); });
     expect(document.documentElement.dataset.hydrated).toBe('true');
   });
+
+  it('waits for a page’s own client components to hydrate before marking hydrated', async () => {
+    const marker = document.createElement('span');
+    marker.hidden = true;
+    marker.dataset.pageHydrated = '';
+    document.body.append(marker);
+
+    mounted = await mount(createElement(HydrationMark));
+    expect(document.documentElement.dataset.hydrated).toBeUndefined();
+
+    await act(async () => { marker.dataset.ready = 'true'; });
+    expect(document.documentElement.dataset.hydrated).toBe('true');
+    marker.remove();
+  });
 });
