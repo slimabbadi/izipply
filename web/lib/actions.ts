@@ -9,10 +9,7 @@ import { STATUSES } from '@shared/types';
 import type { PostingDetails } from '@shared/types';
 import { getAuth, requireOwner } from './auth';
 import { addActivity, completeActivity, deleteActivity, reopenActivity, updateActivity, readActivity } from './activities';
-import {
-  addCalendarEntry, calendarEntriesFile, deleteCalendarEntry, importCalendarEntriesParsed, readCalendarEntry,
-  updateCalendarEntry,
-} from './calendar';
+import { addCalendarEntry, deleteCalendarEntry, readCalendarEntry, updateCalendarEntry } from './calendar';
 import { dayMoment } from './dates';
 import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
@@ -25,7 +22,8 @@ import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
 import { saveJobReference } from './references';
 import { addPrepNote, deletePrepNote, readPrepNote, updatePrepNote } from './prep';
-import { importFollowUpTemplates, storeFollowUpTemplates } from './template-store';
+import { importBackupData } from './import-backup';
+import { storeFollowUpTemplates } from './template-store';
 import { writeAccent } from './accent-store';
 import { invitationFailureMessage, INVITATION_UID_MAX, respondToInvitation, type InvitationAction } from './invitations';
 import type { TemplatesSaveResult } from './templates';
@@ -353,28 +351,10 @@ export async function saveAccentAction(value: unknown): Promise<boolean> {
 
 export async function importAction(jobs: unknown, templates?: unknown, calendarEntries?: unknown): Promise<string> {
   await requireOwner();
-  const parsed = store.backupJobs.safeParse(jobs);
-  if (!parsed.success) return 'The job list in this backup is damaged, so nothing was imported.';
-  const entries = calendarEntriesFile.safeParse(calendarEntries ?? []);
-  if (!entries.success) return 'The calendar entries in this backup are damaged, so nothing was imported.';
-  // One transaction under the writeJobs lock: a failed calendar insert rolls the imported jobs back too.
-  const { jobResult: { added, skipped, filled }, calendarResult } = await store.writeJobs(db, async (tx) => ({
-    jobResult: await store.importJobsIn(tx, parsed.data),
-    calendarResult: await importCalendarEntriesParsed(tx, entries.data),
-  }));
-  // Imported before the pages are refreshed, so Settings shows what the file brought.
-  const templatesResult = templates === undefined ? undefined : await importFollowUpTemplates(db, templates);
-  await rematchCached(db, undefined, await currentJudge(db));
+  const result = await importBackupData(db, { applications: jobs, templates, calendarEntries });
+  if (!result.ok) return result.message;
   refresh();
-  let message = `Added ${added} ${added === 1 ? 'job' : 'jobs'}.`;
-  if (skipped) message += ` ${skipped} ${skipped === 1 ? 'was' : 'were'} already here.`;
-  if (filled) message += ` Posting details, schedule and preparation were added where they were missing, for ${filled} of ${skipped === 1 ? 'it' : 'them'}.`;
-  if (calendarResult.added) {
-    message += ` Added ${calendarResult.added} calendar ${calendarResult.added === 1 ? 'entry' : 'entries'}.`;
-  }
-  if (templatesResult === 'imported') message += ' Follow-up templates were imported.';
-  if (templatesResult === 'invalid') message += ' The follow-up templates in the file are damaged, so the ones here were kept.';
-  return message;
+  return result.message;
 }
 
 export async function createDeviceTokenAction(

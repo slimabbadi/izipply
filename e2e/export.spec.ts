@@ -1,7 +1,19 @@
-import { readFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { pullAllChanges } from './fixtures';
 import { forget, headers, ownerDay, push, server } from './sync';
+
+const run = promisify(execFile);
+const root = new URL('..', import.meta.url).pathname;
+
+/** Soft-deletes a large batch of seeded jobs in one write, so the 20 MB import test stays quick. */
+const forgetMany = (ids: string[]) =>
+  run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-forget.ts', JSON.stringify(ids)], {
+    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+  });
 
 async function download(page: Page, link: string) {
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: link }).click()]);
@@ -137,6 +149,112 @@ test('an export imports back through Settings, posting text, contacts and schedu
     await expect(schedule().getByRole('button', { name: 'Reopen' })).toBeVisible();
   } finally {
     await forget([job.id]);
+  }
+});
+
+test('a job export over 1 MB imports back through Settings', async ({ page }) => {
+  const run = crypto.randomUUID();
+  const ids = Array.from({ length: 30 }, (_, i) => `large-export-${run}-${i}`);
+  const now = Date.now();
+  const notes = 'n'.repeat(20_000);
+  const postingText = 'p'.repeat(20_000);
+  const files = ids.map((id, i) => ({
+    id, company: `Large Export ${i}`, title: 'Engineer', location: '', url: `https://jobs.example.com/${id}`,
+    urlKey: `jobs.example.com/${id}`, source: 'e2e', status: 'applied', notes, postingText,
+    appliedAt: now, createdAt: now, updatedAt: now, history: [{ status: 'applied', at: now }],
+  }));
+  const onServer = async (id: string) => (await pullAllChanges(server(), process.env.E2E_TOKEN!))
+    .findLast((change) => change.job?.id === id)?.job;
+  try {
+    for (const job of files) await push({ kind: 'upsert', job });
+    await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
+    const json = await download(page, 'Download JSON');
+    expect(Buffer.byteLength(json.text)).toBeGreaterThan(1024 * 1024);
+
+    const cleared = files[0]!;
+    await push({ kind: 'upsert', job: { ...cleared, postingText: '', updatedAt: now + 10_000 } });
+    expect((await onServer(cleared.id))?.postingText).toBe('');
+
+    await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
+    const chooser = page.getByLabel('Choose backup file');
+    await expect.poll(() => chooser.evaluate((input) => Object.keys(input).some((key) => key.startsWith('__reactProps')))).toBe(true);
+    await chooser.setInputFiles(json.path);
+    await expect(page.locator('.file-status')).toContainText('for 1 of');
+    await expect.poll(async () => (await onServer(cleared.id))?.postingText).toBe(postingText);
+  } finally {
+    await forget(ids);
+  }
+});
+
+test('a 20 MB backup imports through the real server', async ({ page }, testInfo) => {
+  const run = crypto.randomUUID();
+  const count = 525;
+  const ids = Array.from({ length: count }, (_, i) => `large-import-${run}-${i}`);
+  const now = Date.now();
+  const notes = 'n'.repeat(20_000);
+  const postingText = 'p'.repeat(20_000);
+  const body = JSON.stringify({
+    format: 'jobfill-jobs',
+    version: 4,
+    exportedAt: new Date(now).toISOString(),
+    applications: ids.map((id, i) => ({
+      id, company: `Large Import ${i}`, title: 'Engineer', location: '', url: `https://jobs.example.com/${id}`,
+      urlKey: `jobs.example.com/${id}`, source: 'e2e', status: 'applied', notes, postingText,
+      appliedAt: now, createdAt: now, updatedAt: now, history: [{ status: 'applied', at: now }],
+    })),
+    calendarEntries: [],
+  });
+  expect(Buffer.byteLength(body)).toBeGreaterThan(20_000_000);
+  const file = testInfo.outputPath('large-backup.json');
+  await writeFile(file, body);
+  try {
+    await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
+    const chooser = page.getByLabel('Choose backup file');
+    await expect.poll(() => chooser.evaluate((input) => Object.keys(input).some((key) => key.startsWith('__reactProps')))).toBe(true);
+    await chooser.setInputFiles(file);
+    await expect(page.locator('.file-status')).toContainText(`Added ${count} jobs.`, { timeout: 30_000 });
+    await page.goto(`${server()}/jobs/${ids[0]}`);
+    await expect(page.locator('.job-head')).toContainText('Large Import 0');
+  } finally {
+    await forgetMany(ids);
+  }
+});
+
+test('Settings import says clearly when a file is damaged, too large or can’t reach the server', async ({ page }) => {
+  const chooser = async () => {
+    await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
+    const input = page.getByLabel('Choose backup file');
+    await expect.poll(() => input.evaluate((node) => Object.keys(node).some((key) => key.startsWith('__reactProps')))).toBe(true);
+    return input;
+  };
+
+  await (await chooser()).setInputFiles({
+    name: 'damaged.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      format: 'jobfill-jobs',
+      applications: [{ id: 'bad-time', company: 'Acme', title: 'Engineer', status: 'applied', createdAt: 1e20, updatedAt: 1, history: [] }],
+    })),
+  });
+  await expect(page.locator('.file-status')).toHaveText('The job list in this backup is damaged, so nothing was imported.');
+
+  await (await chooser()).setInputFiles({
+    name: 'huge.json', mimeType: 'application/json', buffer: Buffer.alloc(25 * 1024 * 1024 + 1, 0x20),
+  });
+  await expect(page.locator('.file-status')).toHaveText('This file is too large. The limit is 25 MB, so nothing was imported.');
+
+  await page.route('**/api/import', (route) => route.abort());
+  try {
+    await (await chooser()).setInputFiles({
+      name: 'valid.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'jobfill-jobs', applications: [] })),
+    });
+    await expect(page.locator('.file-status')).toHaveText('The file couldn’t be imported. Check your connection and try again.');
+  } finally {
+    await page.unroute('**/api/import');
   }
 });
 

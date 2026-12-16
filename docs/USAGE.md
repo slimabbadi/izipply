@@ -59,7 +59,8 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
 ## Backups
 
 Uninstalling the extension deletes its data. izipply saves a backup file every week to
-`Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV.
+`Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV. A backup or JSON
+export up to 25 MB imports through Settings.
 
 ## Web app, MCP and self-hosting
 
