@@ -123,6 +123,13 @@ try {
   }
 } finally {
   await Promise.all(pools.map((pool) => pool.end()));
+  // end() returns before Postgres has closed the sessions. Dropping by force then kills one that is still
+  // closing, and its pool throws the error.
+  for (let tries = 0; tries < 100; tries += 1) {
+    const open = await server.query('select 1 from pg_stat_activity where datname = $1', [name]);
+    if (!open.rowCount) break;
+    await wait(50);
+  }
   await server.query(`drop database ${name} with (force)`);
   await server.end();
 }
