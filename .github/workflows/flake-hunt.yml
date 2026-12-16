@@ -1,0 +1,166 @@
+name: Nightly flake hunt
+
+# Repeats the unit and browser suites three times with no retries so intermittent failures are tracked instead of
+# absorbed by CI's retry. Runs nightly, not on pull requests.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flake-hunt-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit:
+    name: Unit tests x3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # lint-probes.test.mjs requires generated workspace types to verify typed ESLint rules.
+      - name: Generate workspace types
+        run: pnpm --filter jobfill-web --filter jobfill-inbound run types
+      - name: Run extension, web and inbound unit tests three times
+        env:
+          RESULTS_DIR: ${{ github.workspace }}/flake-results
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          status=0
+          for run in 1 2 3; do
+            pnpm run test --reporter=default --reporter=json --outputFile.json="$RESULTS_DIR/unit-extension-$run.json" || status=1
+            pnpm --filter jobfill-web run test --reporter=default --reporter=json --outputFile.json="$RESULTS_DIR/unit-web-$run.json" || status=1
+            pnpm --filter jobfill-inbound run test --reporter=default --reporter=json --outputFile.json="$RESULTS_DIR/unit-inbound-$run.json" || status=1
+          done
+          exit "$status"
+      - name: Upload unit results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-unit
+          path: flake-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  e2e:
+    name: Playwright e2e x3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      # Playwright's Chromium, because branded Chrome 137+ ignores --load-extension.
+      - name: Install Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium
+      - run: pnpm build
+      - name: Run the e2e suite three times without retries
+        env:
+          JOBFILL_E2E_SKIP_BUILD: "1"
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/flake-results/e2e.json
+        run: |
+          mkdir -p flake-results
+          specs=()
+          for file in e2e/*.spec.ts; do
+            if [ "$(basename "$file")" = "00-visual.spec.ts" ]; then continue; fi
+            specs+=("$file")
+          done
+          pnpm exec playwright test --repeat-each=3 --retries=0 --reporter=list,json "${specs[@]}"
+      - name: Upload e2e results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-e2e
+          path: flake-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report:
+    name: Report flaky tests
+    needs: [unit, e2e]
+    if: always() && (needs.unit.result == 'failure' || needs.e2e.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Download unit results
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: flake-unit
+          path: flake-results/unit
+      - name: Download e2e results
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: flake-e2e
+          path: flake-results/e2e
+      - name: Build the issue body
+        env:
+          RESULTS_DIR: flake-results
+        run: |
+          failures="$RUNNER_TEMP/failures.md"
+          if ! node scripts/flake-report.mjs "$RESULTS_DIR" > "$failures"; then
+            echo '- No failing test name was reported; the run failed before the tests produced results.' > "$failures"
+          fi
+          {
+            echo "The nightly flake hunt failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo ""
+            echo "Failing tests:"
+            echo ""
+            cat "$failures"
+          } > "$RUNNER_TEMP/issue.md"
+      - name: Open or update the flaky tests issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="$RUNNER_TEMP/issue.md"
+          existing=$(gh issue list --state all --limit 100 --search 'in:title "Flaky tests found by the nightly run"' \
+            --json number,title \
+            --jq '.[] | select(.title == "Flaky tests found by the nightly run") | .number')
+          number=${existing%%$'\n'*}
+          if [ -n "$number" ]; then
+            state=$(gh issue view "$number" --json state --jq .state)
+            gh issue edit "$number" --body-file "$body"
+            if [ "$state" = "CLOSED" ]; then gh issue reopen "$number"; fi
+          else
+            gh issue create --title 'Flaky tests found by the nightly run' --body-file "$body"
+          fi
