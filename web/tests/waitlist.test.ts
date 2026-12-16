@@ -1,9 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { metadata as appMetadata } from '@/app/(app)/layout';
 import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
@@ -18,6 +15,7 @@ import * as schema from '@/lib/db/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
+import { freshDb } from './pglite';
 
 const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
   getDb: vi.fn(),
@@ -29,11 +27,7 @@ vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
 vi.mock('@/lib/auth', () => ({ viewer, requireOwner }));
 vi.mock('next/headers', () => ({ headers: getHeaders }));
 
-const memory = new PGlite();
-const db = drizzle(memory, { schema });
-beforeAll(async () => {
-  await migrate(db, { migrationsFolder: 'drizzle' });
-});
+const { memory, db } = freshDb();
 afterAll(() => memory.close());
 beforeEach(async () => {
   getDb.mockReturnValue(db);

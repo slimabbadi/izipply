@@ -4,19 +4,13 @@
  * value must not be mistaken for a date-only noon. Not a test file itself: it exits non-zero on failure.
  */
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
-import * as schema from '../../lib/db/schema';
+import { freshDb } from '../pglite';
 import { dayMoment, dayOf } from '../../lib/dates';
 import { addJob, getJob, updateJob } from '../../lib/jobs';
 
 assert.equal(dayOf(new Date('2026-12-11T12:00:00Z')), '2026-12-12', 'the clock is far east');
 
-const memory = new PGlite();
-const db = drizzle(memory, { schema });
-await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)) });
+const { memory, db } = freshDb();
 
 const blank = { company: '', title: '', location: '', url: '', notes: '', appliedAt: null };
 const now = new Date('2026-12-12T03:00:00Z');

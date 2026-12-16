@@ -36,6 +36,27 @@ describe('the unprintable-character rule', () => {
   });
 });
 
+/**
+ * Most database tests boot from the template the global setup migrated once. Only tests that
+ * exercise migrations themselves may build and migrate their own PGlite.
+ */
+describe('the web database tests', () => {
+  const MIGRATION_TESTS = new Set(['data.test.ts']);
+
+  it('use the migrated template instead of migrating a new PGlite', () => {
+    const offenders = sources(join(web, 'tests'))
+      .filter((path) => path.endsWith('.test.ts'))
+      .filter((path) => {
+        const source = readFileSync(path, 'utf8');
+        return /new PGlite\(/.test(source) && /\bmigrate\(/.test(source);
+      })
+      .map((path) => relative(join(web, 'tests'), path))
+      .filter((name) => !MIGRATION_TESTS.has(name));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('the worker’s erase of Trash', () => {
   it('goes through the function that logs how many jobs it erased', () => {
     const worker = readFileSync(join(web, 'worker', 'index.ts'), 'utf8');
