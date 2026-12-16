@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from './test';
 
 const server = () => process.env.E2E_SERVER!;
@@ -22,6 +23,16 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
   await page.waitForLoadState('networkidle');
   const picker = () => page.locator('input[type=file][accept*="csv"]');
   const search = () => page.getByRole('searchbox', { name: 'Search jobs' });
+
+  // The template downloads with the column names the importer maps automatically.
+  const [template] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Download a template' }).click(),
+  ]);
+  expect(template.suggestedFilename()).toBe('izipply-import-template.csv');
+  const templateText = await readFile(await template.path(), 'utf8');
+  expect(templateText.split('\r\n')[0]).toBe('company,title,location,status,applied,source,url,notes,salary,arrangement,tags,favourite');
+  expect(templateText).toContain('Example Company GmbH');
 
   // A chosen file is only previewed, and Cancel leaves the board untouched.
   await picker().setInputFiles({

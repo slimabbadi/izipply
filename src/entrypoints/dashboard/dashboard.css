@@ -76,9 +76,13 @@
   border-bottom: 1px solid var(--line);
 }
 
-/* The dashboard header shows two stats in its own row, in the shared strip's style. */
+/* The dashboard header shows two or three stats in its own row, in the shared strip's style. */
 .week .stats {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.week .stats:has(> .stat:nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .notice {
