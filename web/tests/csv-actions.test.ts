@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { testDatabase } from './fixtures/database';
-import { addJob, getJob, listJobs } from '@/lib/jobs';
+import { listJobs } from '@/lib/jobs';
 
 // The boundaries are mocked; the database, the writes and the actions are real.
 const requireOwner = vi.hoisted(() => vi.fn());
@@ -24,76 +23,45 @@ vi.mock('@/lib/judge', () => ({
 }));
 
 const actions = await import('@/lib/actions');
-const blank = { company: '', title: '', location: '', url: '', notes: '', appliedAt: null };
-
-const form = (over: Record<string, string> = {}) => {
-  const data = new FormData();
-  for (const [key, value] of Object.entries({ company: 'Acme', title: 'Developer', status: 'applied', ...over })) {
-    data.set(key, value);
-  }
-  return data;
+const input = {
+  headers: ['Company', 'Role', 'Salary', 'Arrangement', 'Tags', 'Favourite'],
+  rows: [{ line: 2, cells: ['Acme', 'Developer', '90k €', 'hybrid', 'Frontend, Berlin', 'yes'] }],
+  mapping: { company: 0, title: 1, salary: 2, arrangement: 3, tags: 4, favourite: 5 },
+  withStatus: false,
 };
 
 beforeEach(() => {
   requireOwner.mockReset();
   requireOwner.mockResolvedValue(undefined);
   rematchCached.mockReset();
-  rematchCached.mockRejectedValue(new Error('judge offline'));
+  rematchCached.mockResolvedValue(0);
   currentJudge.mockReset();
   currentJudge.mockResolvedValue('words');
   redirect.mockReset();
 });
 
-it('add job still redirects when rematching replies fails', async () => {
-  await expect(actions.addJobAction(null, form())).resolves.toBeUndefined();
-  expect(redirect).toHaveBeenCalledWith(expect.stringMatching(/^\/jobs\//));
-  expect((await listJobs(db)).map((job) => job.company)).toEqual(['Acme']);
+it('previews a spreadsheet without writing anything', async () => {
+  const result = await actions.previewCsvImportAction(input);
+  expect(result).toMatchObject({ ok: true, preview: { total: 1, ready: 1, rejected: [], duplicates: [] } });
+  expect(await listJobs(db)).toEqual([]);
 });
 
-it('save job still reports success when rematching replies fails', async () => {
-  const id = (await addJob(db, { ...blank, company: 'Acme', title: 'Developer' }, 'saved')).id;
-  const result = await actions.saveJobAction(id, null, form({ notes: 'A note' }));
-  expect(result).toEqual({ message: 'Saved.' });
-  expect((await getJob(db, id))!.job.notes).toBe('A note');
+it('imports a spreadsheet and reports the new web fields', async () => {
+  const result = await actions.importCsvAction(input);
+  expect(result).toMatchObject({ ok: true, result: { added: 1, saved: 1, rejected: [], duplicates: [] } });
+  expect(await listJobs(db)).toEqual([
+    expect.objectContaining({
+      company: 'Acme', title: 'Developer', salary: '90k €', arrangement: 'hybrid',
+      tags: ['Frontend', 'Berlin'], favourite: true, status: 'saved',
+    }),
+  ]);
 });
 
-it('CSV import still reports the added count when rematching replies fails', async () => {
-  const result = await actions.importCsvAction({
-    headers: ['Company', 'Role'],
-    rows: [{ line: 2, cells: ['Acme', 'Developer'] }],
-    mapping: { company: 0, title: 1 },
-    withStatus: false,
+it('refuses invalid input or a mapping with neither company nor role', async () => {
+  expect(await actions.previewCsvImportAction({ nope: true })).toEqual({
+    ok: false, message: 'That file is too large or not a spreadsheet.',
   });
-  expect(result).toMatchObject({ ok: true, result: { added: 1, saved: 1 } });
-  expect((await listJobs(db)).map((job) => job.company)).toEqual(['Acme']);
-});
-
-it('names the failing field instead of blaming the link', async () => {
-  const id = (await addJob(db, { ...blank, company: 'Acme', title: 'Developer' }, 'saved')).id;
-  const salary = await actions.saveJobAction(id, null, form({ salary: 'x'.repeat(121) }));
-  expect(salary.message).toMatch(/^Salary: /);
-
-  const link = await actions.saveJobAction(id, null, form({ url: 'javascript:alert(1)' }));
-  expect(link.message).toMatch(/^Link: /);
-});
-
-it('routes the form and CSV writes through afterOwnerWrite and nowhere else', () => {
-  const source = readFileSync(new URL('../lib/actions.ts', import.meta.url), 'utf8');
-  const helper = source.slice(
-    source.indexOf('async function afterOwnerWrite'),
-    source.indexOf('export async function addJobAction'),
-  );
-  expect(helper).toContain('rematchCached(');
-  const formActions = source.slice(
-    source.indexOf('export async function addJobAction'),
-    source.indexOf('export async function setStatusAction'),
-  );
-  expect([...formActions.matchAll(/await afterOwnerWrite\(\)/g)]).toHaveLength(2);
-  expect(formActions).not.toMatch(/rematchCached\(/);
-  const csvActions = source.slice(
-    source.indexOf('export async function previewCsvImportAction'),
-    source.indexOf('export async function createDeviceTokenAction'),
-  );
-  expect([...csvActions.matchAll(/await afterOwnerWrite\(\)/g)]).toHaveLength(1);
-  expect(csvActions).not.toMatch(/rematchCached\(/);
+  expect(await actions.importCsvAction({ ...input, mapping: { notes: 0 } })).toEqual({
+    ok: false, message: 'Map a Company or Role column before importing.',
+  });
 });

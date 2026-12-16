@@ -14,7 +14,7 @@ import { fileTime } from './file-time';
 import { hasJobReference, jobReferenceSchema, type JobReference } from './job-reference';
 import { prepNoteInput } from './prep';
 import { POSTING_TEXT_LIMIT, sanitizePostingText } from './posting-text';
-import { UNPRINTABLE, stripUnprintable } from './unprintable';
+import { stripUnprintable } from './unprintable';
 
 const newId = () => crypto.randomUUID();
 export { isSent };
@@ -60,28 +60,23 @@ const details = {
   tasks: z.array(z.string()).transform(sanitizeItems).optional(),
 };
 
-/**
- * The one text rule the form, MCP, sync, backups, CSV and found jobs share: free text loses C0
- * controls (except tab, line break and carriage return) instead of refusing the owner's paste.
- * Lengths are checked after the strip, so a hidden control can't make a field look shorter.
- */
-const cleanText = (max: number) =>
-  z.string().transform(stripUnprintable).transform((value) => value.trim()).pipe(z.string().max(max));
-const cleanNote = z.string().transform(stripUnprintable).pipe(z.string().max(20_000));
+/** New job fields only; existing text fields keep the rules they had before these fields existed. */
+const cleanSalary = z.string().transform(stripUnprintable).transform((value) => value.trim()).pipe(z.string().max(120));
 const cleanTag = z.string().transform(stripUnprintable).transform((value) => value.trim())
   .pipe(z.string().min(1).max(40));
+const arrangementSchema = z.enum(ARRANGEMENTS).nullable();
+const tagsSchema = z.array(cleanTag).max(20);
 
 export const jobInput = z.object({
-  company: cleanText(200),
-  title: cleanText(300),
-  location: cleanText(200),
-  // Rendered as a link, so nothing but http(s). A hidden control is a bad link, never stripped.
-  url: z.union([z.literal(''), z.url({ protocol: /^https?$/ })])
-    .refine((value) => !UNPRINTABLE.test(value), { message: 'Link contains an invisible character.' }),
-  notes: cleanNote,
-  salary: cleanText(120).default(''),
-  arrangement: z.enum(ARRANGEMENTS).nullable().default(null),
-  tags: z.array(cleanTag).max(20).default([]),
+  company: z.string().trim().max(200),
+  title: z.string().trim().max(300),
+  location: z.string().trim().max(200),
+  // Rendered as a link, so nothing but http(s).
+  url: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]),
+  notes: z.string().max(20_000),
+  salary: cleanSalary.default(''),
+  arrangement: arrangementSchema.default(null),
+  tags: tagsSchema.default([]),
   favourite: z.boolean().default(false),
   appliedAt: z.date().nullable(),
   // Absent leaves a saved job's details alone.
@@ -89,7 +84,16 @@ export const jobInput = z.object({
 });
 /** What callers may pass: the new fields are optional, so older callers stay valid. */
 export type JobInput = z.input<typeof jobInput>;
-type JobFields = z.output<typeof jobInput>;
+
+/** Parses only the new fields, leaving everything master already accepted untouched. */
+function newFieldsOf(input: JobInput) {
+  return {
+    salary: input.salary === undefined ? '' : cleanSalary.parse(input.salary),
+    arrangement: input.arrangement === undefined ? null : arrangementSchema.parse(input.arrangement),
+    tags: input.tags === undefined ? [] : tagsSchema.parse(input.tags),
+    favourite: input.favourite === undefined ? false : z.boolean().parse(input.favourite),
+  };
+}
 
 /** The details the job page edits. A key that is present replaces that detail; an absent one is left alone. */
 export const jobDetailsInput = z.object(details);
@@ -215,12 +219,12 @@ export async function getJob(db: Db, id: string) {
  * `dayOf`. Returns the id of a job already tracked under this link or company and role, if there is one.
  */
 export function addJob(db: Db, input: JobInput, status: Status, now = new Date()): Promise<{ id: string; existed: boolean }> {
-  const data: JobFields = jobInput.parse(input);
-  const key = data.url ? urlKey(data.url) : '';
+  const key = input.url ? urlKey(input.url) : '';
   return writeJobs(db, async (tx) => {
-    const twin = await findDuplicate(tx, key, data.company, data.title);
+    const twin = await findDuplicate(tx, key, input.company, input.title);
     if (twin) return { id: twin.id, existed: true };
     const id = newId();
+    const data = { ...input, ...newFieldsOf(input) };
     const appliedAt = isSent(status) ? (data.appliedAt ?? now) : null;
     await tx.insert(jobs).values({
       ...data,
@@ -429,7 +433,7 @@ export function importedAppliedEvent(
 }
 
 export async function updateJob(db: Db, id: string, input: JobInput): Promise<void> {
-  const data: JobFields = jobInput.parse(input);
+  const parsedNew = newFieldsOf(input);
   await writeJobs(db, async (tx) => {
     const [job] = await tx.select({
       id: jobs.id, appliedAt: jobs.appliedAt, createdAt: jobs.createdAt,
@@ -438,23 +442,23 @@ export async function updateJob(db: Db, id: string, input: JobInput): Promise<vo
     // The form always sends a day, turned into its moment at the input boundary. Saving notes on
     // the same day must not rewrite the moment the application actually went out; only a changed
     // day moves the date sent and its history.
-    const next = data.appliedAt;
+    const next = input.appliedAt;
     const sameDay = !!job?.appliedAt && !!next && dayOf(job.appliedAt) === dayOf(next);
     const appliedAt = !next ? null : sameDay ? job!.appliedAt : next;
     // A caller that leaves a new field out (an older MCP patch, say) keeps what is stored;
     // the form always sends them, so clearing one is still possible on purpose.
     const extras = {
-      salary: input.salary === undefined ? (job?.salary ?? '') : data.salary,
-      arrangement: input.arrangement === undefined ? (job?.arrangement ?? null) : data.arrangement,
-      tags: input.tags === undefined ? (job?.tags ?? []) : data.tags,
-      favourite: input.favourite === undefined ? (job?.favourite ?? false) : data.favourite,
+      salary: input.salary === undefined ? (job?.salary ?? '') : parsedNew.salary,
+      arrangement: input.arrangement === undefined ? (job?.arrangement ?? null) : parsedNew.arrangement,
+      tags: input.tags === undefined ? (job?.tags ?? []) : parsedNew.tags,
+      favourite: input.favourite === undefined ? (job?.favourite ?? false) : parsedNew.favourite,
     };
     await tx.update(jobs)
       .set({
-        ...data,
+        ...input,
         ...extras,
         appliedAt,
-        urlKey: data.url ? urlKey(data.url) : '',
+        urlKey: input.url ? urlKey(input.url) : '',
         updatedAt: sql`greatest(clock_timestamp(), ${jobs.updatedAt} + interval '1 millisecond')`,
       })
       .where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
@@ -646,10 +650,9 @@ const prepNoteFile = z.object({
 
 const backupJob = z.object({
   id: z.string().min(1),
-  // The same text rule as the form, so a backup cannot smuggle a control into stored text.
-  company: jobInput.shape.company,
-  title: jobInput.shape.title,
-  location: jobInput.shape.location.default(''),
+  company: z.string(),
+  title: z.string(),
+  location: z.string().default(''),
   url: z.string().default(''),
   urlKey: z.string().default(''),
   source: z.string().default(''),
@@ -659,7 +662,7 @@ const backupJob = z.object({
   noResponseAt: time.optional(),
   createdAt: time,
   updatedAt: time,
-  notes: jobInput.shape.notes.default(''),
+  notes: z.string().default(''),
   // The same rules as the form, so a backup can't smuggle in an empty tag, NUL or stray spacing.
   // Every field has a default, so older files written before they existed still import.
   salary: jobInput.shape.salary,

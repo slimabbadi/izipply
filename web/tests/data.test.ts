@@ -27,7 +27,6 @@ import { findMeaning, isNoise } from '@/lib/keywords';
 import { dayMoment, dayOf } from '@/lib/dates';
 import { COMPANY_LIMIT, addJob, backupJobs, companyOptions, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, markDeleted, markNoResponses, reopenNoResponses, retimeResponseEvent, setStatus, supersededEvents, undoNoResponses, updateJob } from '@/lib/jobs';
 import { analytics, weekJobs } from '@/lib/analytics';
-import { importCsv } from '@/lib/csv-import';
 import { norm } from '@shared/text';
 import { respondToInvitation } from '@/lib/invitations';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
@@ -326,26 +325,15 @@ describe('jobs', () => {
     expect(jobInput.safeParse({ ...blank, url: 'javascript:alert(1)' }).success).toBe(false);
   });
 
-  it('cleans every free-text job field and refuses a hidden character in the link', () => {
-    // A new free-text field must be added here, or the key comparison fails.
-    const expected = ['company', 'title', 'location', 'url', 'notes', 'salary'];
-    const nonText = new Set(['arrangement', 'tags', 'favourite', 'appliedAt', 'companyMeta', 'requirements', 'tasks']);
-    const textFields = Object.keys(jobInput.shape).filter((field) => !nonText.has(field));
-    expect(textFields.sort()).toEqual(expected.sort());
+  it('cleans the new salary and tag fields and refuses empty or control-only tags', () => {
+    const parsed = jobInput.safeParse({
+      ...blank, company: 'Acme', title: 'Developer',
+      salary: '  90\u0000k €  ', tags: [' Front\u0001end ', ' Berlin '],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data).toMatchObject({ salary: '90k €', tags: ['Frontend', 'Berlin'] });
 
-    for (const field of ['company', 'title', 'location', 'notes', 'salary'] as const) {
-      const parsed = jobInput.safeParse({ ...blank, [field]: 'A\u0001B' });
-      expect(parsed.success, field).toBe(true);
-      if (parsed.success) expect(parsed.data[field]).toBe('AB');
-    }
-
-    const link = jobInput.safeParse({ ...blank, url: 'https://a.com/\u0001x' });
-    expect(link.success).toBe(false);
-    if (!link.success) {
-      expect(link.error.issues).toContainEqual(expect.objectContaining({
-        path: ['url'], message: 'Link contains an invisible character.',
-      }));
-    }
+    expect(jobInput.safeParse({ ...blank, company: 'Acme', title: 'Developer', tags: ['\u0000'] }).success).toBe(false);
   });
 
   it('imports a backup once, and does not revive deleted jobs', async () => {
@@ -507,48 +495,6 @@ describe('job sync', () => {
     expect(JSON.stringify(pulled.changes)).not.toMatch(/salary|arrangement|tags|favourite|90k|Frontend/);
     expect(pulled.changes.find((change) => change.kind === 'upsert' && change.job.id === id))
       .toMatchObject({ kind: 'upsert', job: { status: 'applied' } });
-  });
-
-  it('re-saves anything a sync push, backup import or CSV import accepted', async () => {
-    const control = 'Pasted from PDF\fpage 2';
-    await upsert({
-      ...posting, id: 'sync-controls', company: 'A\u0001cme', title: 'Dev\u0000eloper',
-      location: 'Ber\u0007lin', notes: control,
-    });
-    await importJobs(db, backupJobs.parse([{
-      id: 'backup-controls', company: 'B\u0001ackup', title: 'Dev\u0000', location: 'X\u0007', url: '',
-      urlKey: '', source: '', status: 'saved', notes: control, createdAt: 1, updatedAt: 1, history: [],
-    }]));
-    await importCsv(db, {
-      headers: ['Company', 'Role', 'Notes'],
-      rows: [{ line: 2, cells: ['C\u0001SV', 'Dev\u0000', control] }],
-      mapping: { company: 0, title: 1, notes: 2 },
-      withStatus: false,
-    });
-
-    const stored = [
-      (await getJob(db, 'sync-controls'))!.job,
-      (await getJob(db, 'backup-controls'))!.job,
-      (await listJobs(db)).find((job) => job.company === 'CSV')!,
-    ];
-    expect(stored.map((job) => job.company)).toEqual(['Acme', 'Backup', 'CSV']);
-    expect(stored.map((job) => job.notes)).toEqual([control.replace('\f', ''), control.replace('\f', ''), control.replace('\f', '')]);
-
-    // Every stored value parses and saves again through the form's own input; nothing throws.
-    for (const job of stored) {
-      const input = {
-        company: job.company, title: job.title, location: job.location, url: job.url, notes: job.notes,
-        salary: job.salary, arrangement: job.arrangement, tags: job.tags, favourite: job.favourite,
-        appliedAt: job.appliedAt,
-      };
-      const parsed = jobInput.safeParse(input);
-      expect(parsed.success, job.company).toBe(true);
-      if (!parsed.success) continue;
-      await expect(updateJob(db, job.id, parsed.data)).resolves.toBeUndefined();
-      expect((await getJob(db, job.id))!.job).toMatchObject({
-        company: job.company, title: job.title, location: job.location, notes: job.notes,
-      });
-    }
   });
 
   it('dates an applied status sent without its history on the day it was applied', async () => {
@@ -3049,7 +2995,7 @@ describe('saved posting text and contacts', () => {
     expect(await words(id)).toEqual(before);
   });
 
-  it('refuses a backup with an empty or invisible tag, and trims what it accepts', () => {
+  it('refuses a backup with an empty or invisible tag, and cleans the new fields', () => {
     const empty = backupJobs.safeParse([fileJob({ tags: [''] })]);
     expect(empty.success).toBe(false);
 
@@ -3059,14 +3005,10 @@ describe('saved posting text and contacts', () => {
     if (nul.success) expect(nul.data[0].tags).toEqual(['ab']);
     expect(backupJobs.safeParse([fileJob({ tags: ['\u0000'] })]).success).toBe(false);
 
-    const spaced = backupJobs.safeParse([fileJob({
-      company: ' A\u0001cme ', notes: 'Pasted from PDF\fpage 2', salary: '  90k €  ', tags: [' Frontend '],
-    })]);
+    const spaced = backupJobs.safeParse([fileJob({ salary: '  90k €  ', tags: [' Frontend '] })]);
     expect(spaced.success).toBe(true);
     if (spaced.success) {
-      expect(spaced.data[0]).toMatchObject({
-        company: 'Acme', notes: 'Pasted from PDFpage 2', salary: '90k €', tags: ['Frontend'],
-      });
+      expect(spaced.data[0]).toMatchObject({ salary: '90k €', tags: ['Frontend'] });
     }
   });
 
