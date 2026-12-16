@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { checkExtensionSize, entryScripts, initialChunkPaths, staticImports } from '../scripts/check-extension-size.mjs';
+import { checkExtensionSize, entryScripts, initialChunkPaths, LAZY_VIEWS, staticImports } from '../scripts/check-extension-size.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -19,6 +19,7 @@ function dist(files: Record<string, string | Buffer>) {
     'content-scripts/panel.js': 'x',
     'content-scripts/linkedin.js': 'x',
   };
+  for (const view of LAZY_VIEWS) base[`chunks/${view}-abc.js`] = '';
   for (const [path, content] of Object.entries({ ...base, ...files })) {
     mkdirSync(join(root, path, '..'), { recursive: true });
     writeFileSync(join(root, path), content);
@@ -110,17 +111,23 @@ it('requires an entry script for each page, not just one', () => {
   }
 });
 
-it('keeps every lazy view outside first paint in the built extension', () => {
-  const root = join(process.cwd(), 'dist/chrome-mv3');
-  // The unit-test CI job does not build the extension; the lint job builds it before the size check.
-  if (!existsSync(join(root, 'chunks'))) return;
-  const initial = new Set(initialChunkPaths(root));
-  const chunks = readdirSync(join(root, 'chunks')).filter((file) => file.endsWith('.js'));
-  for (const view of ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'PopupFit', 'ProfilePage', 'SettingsPage', 'ToolsPage']) {
-    const chunk = chunks.find((file) => file === `${view}.js` || file.startsWith(`${view}-`));
-    expect(chunk, view).toBeDefined();
-    expect(initial.has(`chunks/${chunk}`), `${view} should load off first paint`).toBe(false);
-  }
+it('fails when a lazy view has no built chunk', () => {
+  const root = dist({ ...pages(), 'chunks/entry.js': '', 'chunks/popup.js': '' });
+  rmSync(join(root, 'chunks/AnswersPage-abc.js'));
+  const { problems } = checkExtensionSize({ dist: root });
+  expect(problems).toContain('Lazy view AnswersPage chunk missing from chunks/. Run pnpm build first.');
+});
+
+it('fails when a lazy view chunk loads in first paint', () => {
+  const root = dist({
+    ...pages(),
+    'chunks/entry.js': 'import"./AnswersPage-abc.js";',
+    'chunks/popup.js': '',
+  });
+  const { problems } = checkExtensionSize({ dist: root });
+  expect(problems).toContain(
+    'Lazy view AnswersPage loads in first paint (chunks/AnswersPage-abc.js); keep it behind a dynamic import.',
+  );
 });
 
 it('keeps the secondary pages and popup fit behind dynamic imports in source', () => {
