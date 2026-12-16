@@ -68,14 +68,59 @@ describe('flake-report failure extraction', () => {
       writeFileSync(join(dir, 'unit', 'run-2.json'), JSON.stringify({
         testResults: [{ name: `${root}/tests/a.test.ts`, status: 'failed', assertionResults: [{ fullName: 'flaky', status: 'failed' }] }],
       }));
-      writeFileSync(join(dir, 'e2e.json'), JSON.stringify({
+      writeFileSync(join(dir, 'e2e-1.json'), JSON.stringify({
         suites: [{ title: 'b.spec.ts', file: 'b.spec.ts', specs: [{ title: 'times out', ok: false, file: 'b.spec.ts' }], suites: [] }],
       }));
       writeFileSync(join(dir, 'broken.json'), '{');
       expect(collectFailures(dir, root)).toEqual([
         'broken.json (unreadable test report)',
-        'b.spec.ts › times out',
-        'tests/a.test.ts › flaky',
+        'b.spec.ts › times out — order-dependent (pass 1, position 1)',
+        'tests/a.test.ts › flaky — flaky (pass 1, position 1; pass 2, position 1)',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('labels a test that fails in a different pass as flaky and includes both pass numbers and positions', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'flake-report-'));
+    try {
+      for (const [file, position] of [['e2e-1.json', 3], ['e2e-2.json', 5]] as const) {
+        const specs = Array.from({ length: position }, (_, index) => ({
+          title: index + 1 === position ? 'sometimes fails' : `test ${index + 1}`,
+          ok: index + 1 !== position,
+          file: 'flaky.spec.ts',
+        }));
+        writeFileSync(join(dir, file), JSON.stringify({
+          suites: [{ title: 'flaky.spec.ts', file: 'flaky.spec.ts', specs, suites: [] }],
+        }));
+      }
+      expect(collectFailures(dir, root)).toEqual([
+        'flaky.spec.ts › sometimes fails — flaky (pass 1, position 3; pass 2, position 5)',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('labels the same test failing at the same position in the same pass as order-dependent', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'flake-report-'));
+    try {
+      for (const file of ['order-1.json', 'copy-1.json']) {
+        writeFileSync(join(dir, file), JSON.stringify({
+          suites: [{
+            title: 'order.spec.ts',
+            file: 'order.spec.ts',
+            specs: [
+              { title: 'sets up state', ok: true, file: 'order.spec.ts' },
+              { title: 'depends on prior test', ok: false, file: 'order.spec.ts' },
+            ],
+            suites: [],
+          }],
+        }));
+      }
+      expect(collectFailures(dir, root)).toEqual([
+        'order.spec.ts › depends on prior test — order-dependent (pass 1, position 2)',
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
