@@ -360,9 +360,10 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Board | `.board` `.column-head` `.column-note` `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Stat strip | `.stats` `.stat` `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Reply card | `.reply` `.reply-excerpt` `.decide` `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
+| Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on Today, board cards and list rows. |
 | Found card | `.found-card` `.found-body` `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Evidence | `.evidence` `.evidence-item` `.evidence-mark` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
-| Wait track | `.track` `.wait` `.today-item` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
+| Wait track | `.track` `.wait` `.today-item` `.wait-actions` `.follow-up` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box, quick actions and follow-up form. |
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Empty state | `.empty` | [src/ui/empty.css](src/ui/empty.css) | A dashed block that says what is missing and the next action. |
 | Skeleton | `.skeleton` `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
@@ -372,6 +373,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | List toolbar | `.list-toolbar` `.list-search` `.list-tools` `.list-filter-panel` `.list-chips` `.list-count` `.segmented` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
 | Sync pill | `.sync-pill` | [src/ui/sync-pill.css](src/ui/sync-pill.css) | The extension's connection state pill. Set `data-state`; off is hollow. |
 | Extension connection | `.ext-conn` `.ext-conn-label` `.ext-conn-state` `.ext-conn-dot` `.ext-conn-link` `.ext-link` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
+| Gmail health | `.gmail-health` `.gmail-health-body` `.gmail-health-actions` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
 | Job basics | `.job-basics` `.job-basics-name` `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
 | Brand lockup | `.brand-lockup` `.brand-lockup-mark` `.mark` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
 | Selection | `.bulk-bar` `.bulk-count` `.bulk-actions` `.bulk-note` `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
@@ -405,6 +407,8 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
+| `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Today's Gmail connection state, last successful check, last error and reconnect path. |
+| `MarkViewed` | [web/components/mark-viewed.tsx](web/components/mark-viewed.tsx) | Records the replies on a job page as seen once they are on screen. Renders nothing. |
 | `LiveRefresh` | [web/components/live-refresh.tsx](web/components/live-refresh.tsx) | Refreshes the page when mail is filed. Renders nothing. |
 | `AccentCache` | [web/components/accent-cache.tsx](web/components/accent-cache.tsx) | Keeps this browser's copy of the owner's accent for the sign-in page. Renders nothing. |
 | `StatusPicker`, `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
@@ -413,7 +417,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `JobFold` | [web/components/job-fold.tsx](web/components/job-fold.tsx) | A job page panel that stays closed until asked for. |
 | `JobPanel` | [web/components/job-panel.tsx](web/components/job-panel.tsx) | A collapsible job page section: its heading is the toggle, and the open state is remembered per browser. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
-| `JobTimeline`, `JobSchedule`, `JobCompany`, `JobRequirements`, `JobAtsFit`, `JobReferencePanel`, `InterviewPrep` | [web/components/job-timeline.tsx](web/components/job-timeline.tsx), [web/components/job-schedule.tsx](web/components/job-schedule.tsx), [web/components/job-company.tsx](web/components/job-company.tsx), [web/components/job-requirements.tsx](web/components/job-requirements.tsx), [web/components/job-ats-fit.tsx](web/components/job-ats-fit.tsx), [web/components/job-reference.tsx](web/components/job-reference.tsx), [web/components/interview-prep.tsx](web/components/interview-prep.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
+| `JobTimeline`, `JobSchedule`, `ScheduleForm`, `JobCompany`, `JobRequirements`, `JobAtsFit`, `JobReferencePanel`, `InterviewPrep` | [web/components/job-timeline.tsx](web/components/job-timeline.tsx), [web/components/job-schedule.tsx](web/components/job-schedule.tsx), [web/components/job-company.tsx](web/components/job-company.tsx), [web/components/job-requirements.tsx](web/components/job-requirements.tsx), [web/components/job-ats-fit.tsx](web/components/job-ats-fit.tsx), [web/components/job-reference.tsx](web/components/job-reference.tsx), [web/components/interview-prep.tsx](web/components/interview-prep.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
 | `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
 | `Board` | [web/components/board.tsx](web/components/board.tsx) | The Jobs board. |
 | `JobList`, `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
