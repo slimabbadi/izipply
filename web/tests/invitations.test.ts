@@ -1070,10 +1070,10 @@ describe('invitation ownership, decisions and shared offers', () => {
       return { today: todayShape, job: jobShape, calendar: calendarShape, union };
     };
 
-    // Today sees a pending message; the job page sees the same message once it is accepted.
+    // Today sees a pending message, and so does the job page, where the reply waits for its check.
     const pending = await surfaces();
     expect(pending.today).toEqual(['m1|google-interview-1@example.test|add|2026-12-15|14:30']);
-    expect(pending.job).toEqual([]);
+    expect(pending.job).toEqual(pending.today);
     expect(pending.calendar).toEqual(pending.today);
     expect(pending.union).toEqual(pending.calendar);
     await acceptEmail(db, 'm1', jobId, null);

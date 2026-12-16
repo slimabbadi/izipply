@@ -337,6 +337,7 @@ describe('the rest of the job page', () => {
   it('shows an email’s interview invitation inside its timeline entry', async () => {
     const view = await open(createElement(JobTimeline, {
       jobId: 'job-1',
+      unseenThrough: null,
       basics: { company: 'Acme', title: 'Engineer', status: 'applied', applied: null, reply: null },
       timeline: [{
         id: 'mail-1', when: '1 Dec 2026', updatedAt: 1, subject: 'Interview invitation',

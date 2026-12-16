@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useOptimistic } from 'react';
+import { useActionState, useEffect, useMemo, useOptimistic, useState } from 'react';
 import { JOB_SORT_CHOICES, filterItems, jobListView, jobSort, sortItems, sourceLabel } from '@shared/list-view';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
@@ -11,21 +11,20 @@ import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { useListView } from '@/components/use-list-view';
 import { useJobBulk, useSingleNoResponse } from '@/components/use-bulk';
 import type { JobOptimistic } from '@/components/use-bulk';
+import { ScheduleForm } from '@/components/job-schedule';
+import { addActivityAction, type FormResult } from '@/lib/actions';
 import type { jobCard } from '@/lib/jobs';
-import { QUIET_DAYS } from '@/lib/stages';
+import { QUIET_DAYS, todayGroup } from '@/lib/stages';
 import { waitScale } from '@/lib/wait-track';
 
 type Job = ReturnType<typeof jobCard>;
 
-const groups = [
-  {
-    id: 'waiting',
-    title: 'Waiting to hear',
-    includes: (j: Job) => j.status === 'applied' && j.appliedAt !== null && j.noResponseAt === null,
-  },
-  { id: 'talking', title: 'In conversation', includes: (j: Job) => j.status === 'interviewing' || j.status === 'offer' },
-  { id: 'unsent', title: 'Not sent yet', includes: (j: Job) => j.status === 'saved' || j.status === 'filled' },
-];
+const groups = ([
+  ['replied', 'Other new replies'],
+  ['waiting', 'Waiting to hear'],
+  ['talking', 'In conversation'],
+  ['unsent', 'Not sent yet'],
+] as const).map(([id, title]) => ({ id, title, includes: (j: Job) => todayGroup(j) === id }));
 
 export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string }) {
   const [listed, optimistic] = useOptimistic(jobs, (list, change: Parameters<JobOptimistic>[0]) => {
@@ -52,7 +51,8 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
   const selected = groupViews.flatMap((group) => group.shown).filter((job) => picks.has(job.id));
   const ready = selected.filter((job) => job.status === 'applied' && job.noResponseAt === null).length;
   const format = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  const today = Date.parse(format.format(new Date()));
+  const todayDay = format.format(new Date());
+  const today = Date.parse(todayDay);
   const daysWaiting = (job: Job) => Math.max(0, (today - Date.parse(format.format(job.appliedAt ?? today))) / 86_400_000);
 
   const groupList = ({ id, title, relevant: hasRelevant, rows, shown }: (typeof groupViews)[number]) => {
@@ -75,6 +75,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
                     <span className="who">
                       <strong><Highlight text={j.company || 'Unknown company'} query={view.query} /></strong>
                       <span><Highlight text={j.title} query={view.query} /></span>
+                      {j.newReplies > 0 && <span className="new-reply">New reply</span>}
                     </span>
                     {id === 'waiting' ? (
                       <>
@@ -84,10 +85,12 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
                     ) : <span className={`status s-${j.status}`}>{STATUS_LABEL[j.status]}</span>}
                   </Link>
                   {id === 'waiting' && (
-                    <button type="button" className="btn" disabled={single.busy}
-                      onClick={() => single.mark(j.id, j.company || j.title || 'Job')}>
-                      No response
-                    </button>
+                    <WaitingActions
+                      jobId={j.id}
+                      today={todayDay}
+                      busy={single.busy}
+                      onNoResponse={() => single.mark(j.id, j.company || j.title || 'Job')}
+                    />
                   )}
                 </li>
               );
@@ -107,7 +110,8 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
         sources={listOptions(relevant.map((j) => sourceLabel(j.source)))} companies={listOptions(relevant.map((j) => j.company))}
         sorts={JOB_SORT_CHOICES} defaultSort="Newest applied" flags={['replies', 'disputed', 'unnamed']} />
       {groupList(groupViews[0]!)}
-      <div className="split">{groupViews.slice(1).map(groupList)}</div>
+      {groupList(groupViews[1]!)}
+      <div className="split">{groupViews.slice(2).map(groupList)}</div>
       {picks.count > 0 && (
         <SelectionBar
           label="Selected jobs"
@@ -123,5 +127,45 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
         </SelectionBar>
       )}
     </section>
+  );
+}
+
+/**
+ * The quick follow-up on a waiting row. Opening it only shows the schedule form, prefilled for
+ * this job and today; the schedule changes when the owner confirms, and the job's status never does.
+ */
+function WaitingActions({ jobId, today, busy, onNoResponse }: {
+  jobId: string;
+  today: string;
+  busy: boolean;
+  onNoResponse: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [result, action, saving] = useActionState<FormResult | null, FormData>(addActivityAction.bind(null, jobId), null);
+
+  // A saved follow-up closes the form; its row appears in the schedule above.
+  useEffect(() => {
+    if (result?.ok) setOpen(false);
+  }, [result]);
+
+  return (
+    <>
+      <div className="wait-actions">
+        <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+          Follow up
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={onNoResponse}>
+          No response
+        </button>
+      </div>
+      {open && (
+        <div className="follow-up">
+          <p className="hint">Adds to the schedule on this job. The job’s status stays as it is.</p>
+          {/* A save that landed closes this form; opening it again starts clean. */}
+          <ScheduleForm action={action} busy={saving} today={today} submit="Schedule" result={result?.ok ? null : result} />
+          <button type="button" className="btn quiet" onClick={() => setOpen(false)}>Cancel</button>
+        </div>
+      )}
+    </>
   );
 }
