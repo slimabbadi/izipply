@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const defaultDist = new URL('../dist/chrome-mv3/', import.meta.url);
 const ENTRY_PAGES = ['dashboard.html', 'popup.html'];
+/** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
+export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'PopupFit', 'ProfilePage', 'SettingsPage', 'ToolsPage'];
 
 /** Module scripts and modulepreload links a page loads before first paint. */
 export function entryScripts(html) {
@@ -67,6 +69,30 @@ export function initialChunkPaths(dist = defaultDist) {
   return [...seen].sort();
 }
 
+/** Checks that every lazy view has a built chunk and none of its chunks are loaded during first paint. */
+export function lazyViewProblems(dist, initial = initialChunkPaths(dist)) {
+  const root = typeof dist === 'string' ? dist : fileURLToPath(dist);
+  const initialChunks = new Set(initial);
+  const chunks = globSync('chunks/*.js', { cwd: root });
+  const problems = [];
+  for (const view of LAZY_VIEWS) {
+    const matches = chunks.filter((path) => {
+      const name = path.slice('chunks/'.length);
+      return name === `${view}.js` || name.startsWith(`${view}-`);
+    });
+    if (!matches.length) {
+      problems.push(`Lazy view ${view} chunk missing from chunks/. Run pnpm build first.`);
+      continue;
+    }
+    for (const path of matches) {
+      if (initialChunks.has(path)) {
+        problems.push(`Lazy view ${view} loads in first paint (${path}); keep it behind a dynamic import.`);
+      }
+    }
+  }
+  return problems;
+}
+
 export function checkExtensionSize({ dist = defaultDist } = {}) {
   const root = typeof dist === 'string' ? dist : fileURLToPath(dist);
   const initial = initialChunkPaths(root);
@@ -90,7 +116,7 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
     { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 15_000 },
   ];
   const lines = [];
-  const problems = [];
+  const problems = lazyViewProblems(root, initial);
   for (const { name, files, limit } of budgets) {
     const paths = globSync(files, { cwd: root });
     if (!paths.length) throw new Error(`${name} artifact missing. Run pnpm build first.`);
@@ -105,5 +131,8 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const { lines, problems } = checkExtensionSize();
   for (const line of lines) console.log(line);
+  for (const problem of problems) {
+    if (!lines.includes(problem)) console.error(problem);
+  }
   if (problems.length) process.exitCode = 1;
 }

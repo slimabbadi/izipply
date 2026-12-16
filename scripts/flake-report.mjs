@@ -1,7 +1,7 @@
 // Reads the JSON reports written by .github/workflows/flake-hunt.yml and prints one Markdown list item per failing test.
 // Usage: node scripts/flake-report.mjs [results-dir] [repo-root]
 import { existsSync, globSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const clean = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -15,36 +15,50 @@ const displayPath = (file, root) => {
   return String(file).split(sep).join('/');
 };
 
-/** Failing test names from a Vitest JSON report. */
-export function vitestFailures(report, root = process.cwd()) {
+/** Failing tests and their 1-based execution position in a Vitest JSON report. */
+export function vitestFailureDetails(report, root = process.cwd()) {
   const failures = [];
+  let position = 0;
   for (const fileResult of report.testResults ?? []) {
     const file = displayPath(fileResult.name, root);
-    const failed = (fileResult.assertionResults ?? []).filter((assertion) => assertion.status === 'failed');
-    for (const assertion of failed) {
+    const assertions = fileResult.assertionResults ?? [];
+    const failed = [];
+    for (const assertion of assertions) {
+      position += 1;
+      if (assertion.status !== 'failed') continue;
       const name = clean(assertion.fullName || [...(assertion.ancestorTitles ?? []), assertion.title].join(' '));
-      failures.push([file, name].filter(Boolean).join(' › '));
+      const failure = [file, name].filter(Boolean).join(' › ');
+      failed.push(failure);
+      failures.push({ name: failure, position });
     }
     if (!failed.length && fileResult.status === 'failed') {
-      failures.push([file, '(suite failed)'].filter(Boolean).join(' › '));
+      position += 1;
+      failures.push({ name: [file, '(suite failed)'].filter(Boolean).join(' › '), position });
     }
   }
   return failures;
 }
 
-/** Failing test names from a Playwright JSON report. */
-export function playwrightFailures(report, root = process.cwd()) {
+/** Failing test names from a Vitest JSON report. */
+export function vitestFailures(report, root = process.cwd()) {
+  return vitestFailureDetails(report, root).map((failure) => failure.name);
+}
+
+/** Failing tests and their 1-based execution position in a Playwright JSON report. */
+export function playwrightFailureDetails(report, root = process.cwd()) {
   const failures = [];
+  let position = 0;
   const visit = (suite, parents) => {
     const suiteTitle = clean(suite.title);
     const suiteFile = clean(suite.file);
     // The top-level suite is the spec file itself; nested suites are describe() blocks.
     const titles = suiteTitle && suiteTitle !== suiteFile ? [...parents, suiteTitle] : parents;
     for (const spec of suite.specs ?? []) {
+      position += 1;
       if (spec.ok !== false) continue;
       const file = displayPath(spec.file || suiteFile, root);
       const title = [...titles, clean(spec.title)].filter(Boolean).join(' › ');
-      failures.push([file, title].filter(Boolean).join(' › '));
+      failures.push({ name: [file, title].filter(Boolean).join(' › '), position });
     }
     for (const child of suite.suites ?? []) visit(child, titles);
   };
@@ -52,25 +66,68 @@ export function playwrightFailures(report, root = process.cwd()) {
   return failures;
 }
 
-/** Unique failing test names from every JSON report under `dir`, in file order. */
+/** Failing test names from a Playwright JSON report. */
+export function playwrightFailures(report, root = process.cwd()) {
+  return playwrightFailureDetails(report, root).map((failure) => failure.name);
+}
+
+/** The pass number encoded in a report filename such as `e2e-2.json` or `unit-web-3.json`. */
+function reportPass(name) {
+  const match = /-(\d+)\.json$/.exec(basename(name));
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * `fails every pass` when a test failed in each of the run's `passCount` passes (broken, or order-dependent at a
+ * fixed position), otherwise `flaky`. One run cannot tell order dependence from chance: compare pass and position
+ * across nightly issues for that.
+ */
+export function classifyFailure(occurrences, passCount) {
+  const passes = new Set(occurrences.map((occurrence) => occurrence.pass).filter((pass) => pass !== null));
+  return passCount > 1 && passes.size >= passCount ? 'fails every pass' : 'flaky';
+}
+
+function formatFailure(name, occurrences, passCount) {
+  const label = classifyFailure(occurrences, passCount);
+  const seen = new Set();
+  const details = [];
+  for (const occurrence of [...occurrences].sort((a, b) => (a.pass ?? 0) - (b.pass ?? 0) || a.position - b.position)) {
+    const pass = occurrence.pass === null ? 'pass unknown' : `pass ${occurrence.pass}`;
+    const detail = `${pass}, position ${occurrence.position}`;
+    if (seen.has(detail)) continue;
+    seen.add(detail);
+    details.push(detail);
+  }
+  return `${name} — ${label} (${details.join('; ')})`;
+}
+
+/** Unique failing test names and where they failed from every JSON report under `dir`, in file order. */
 export function collectFailures(dir, root = process.cwd()) {
-  const failures = new Set();
+  const failures = new Map();
+  const order = [];
   const files = existsSync(dir) ? globSync('**/*.json', { cwd: dir }).sort() : [];
+  const passCount = new Set(files.map(reportPass).filter((pass) => pass !== null)).size;
   for (const name of files) {
     let report;
     try {
       report = JSON.parse(readFileSync(join(dir, name), 'utf8'));
     } catch {
-      failures.add(`${name} (unreadable test report)`);
+      order.push({ unreadable: `${name} (unreadable test report)` });
       continue;
     }
-    if (Array.isArray(report.testResults)) {
-      for (const failure of vitestFailures(report, root)) failures.add(failure);
-    } else if (Array.isArray(report.suites)) {
-      for (const failure of playwrightFailures(report, root)) failures.add(failure);
+    const pass = reportPass(name);
+    let entries = [];
+    if (Array.isArray(report.testResults)) entries = vitestFailureDetails(report, root);
+    else if (Array.isArray(report.suites)) entries = playwrightFailureDetails(report, root);
+    for (const entry of entries) {
+      if (!failures.has(entry.name)) {
+        failures.set(entry.name, []);
+        order.push({ name: entry.name });
+      }
+      failures.get(entry.name).push({ pass, position: entry.position });
     }
   }
-  return [...failures];
+  return order.map((item) => item.unreadable ?? formatFailure(item.name, failures.get(item.name), passCount));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

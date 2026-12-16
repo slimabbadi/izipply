@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: 'e2e',
   // Screenshot baselines come from Ubuntu 24.04 / CI's Chromium. Outside CI, only `pnpm e2e:visual` (Docker) runs them.
   testIgnore: process.env.CI || process.env.JOBFILL_E2E_VISUAL === '1' ? [] : ['**/00-visual.spec.ts'],
-  outputDir: 'e2e/output/results',
+  outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? 'e2e/output/results',
   globalSetup: './e2e/global-setup.ts',
   workers: 1,
   fullyParallel: false,
