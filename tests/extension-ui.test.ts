@@ -59,8 +59,9 @@ vi.mock('wxt/browser', () => ({
   },
 }));
 
-import { correctVariantLink, editLocalVariant, replyToApplicationEdit, updateLocalSettings } from '../src/lib/sync-client';
-import type { ApplicationEdit, VariantEdit } from '../src/lib/store';
+import { correctVariantLink, editLocalAnswer, editLocalVariant, replyToApplicationEdit, updateLocalSettings } from '../src/lib/sync-client';
+import type { AnswerEdit, ApplicationEdit, VariantEdit } from '../src/lib/store';
+import { startOfDay } from '../src/lib/dates';
 import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
@@ -74,6 +75,7 @@ import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
 import { App } from '../src/entrypoints/dashboard/App';
 
 h.background['edit-application'] = (message) => replyToApplicationEdit(message.edit as ApplicationEdit);
+h.background['edit-answer'] = (message) => editLocalAnswer(message.edit as AnswerEdit);
 h.background['edit-variant'] = (message) => editLocalVariant(message.edit as VariantEdit);
 h.background['link-variant'] = (message) => correctVariantLink(message.applicationId as string, message.variantId as string);
 h.background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
@@ -201,6 +203,24 @@ describe('popup', () => {
     h.storage.set('applications', [{ ...app, status: 'applied', appliedAt: Date.now() }]);
     await render(createElement(Popup));
     await settle(() => expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('1 of 5'));
+  });
+
+  it('shows the daily goal once per local day and respects a dismissal', async () => {
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: true });
+    h.storage.set('applications', [{ ...app, status: 'applied', appliedAt: Date.now() }]);
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.popup-goal')).not.toBeNull());
+    expect(container.querySelector('.popup-goal')?.textContent).toContain('1 of 5 today.');
+    await click('Dismiss');
+    expect(container.querySelector('.popup-goal')).toBeNull();
+    await settle(() => expect((h.storage.get('settings') as { lastGoalSeen?: number }).lastGoalSeen).toBe(startOfDay()));
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Fill this form'));
+    expect(container.querySelector('.popup-goal')).toBeNull();
   });
 
   it('says the posting text was saved from the posting', async () => {
@@ -787,6 +807,44 @@ describe('extension desktop notifications switch', () => {
     await settle(() => expect(switchInput.checked).toBe(true));
     expect(h.requestPermission).toHaveBeenCalledTimes(1);
     expect(h.storage.get('notificationNotified')).toBeNull();
+  });
+});
+
+describe('extension daily goal setting', () => {
+  it('turns the daily goal prompt off in settings', async () => {
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: true });
+    await render(createElement(Settings));
+    await settle(() => expect(container.textContent).toContain('Show today’s goal once a day'));
+    const switchInput = [...container.querySelectorAll('label')]
+      .find((label) => label.textContent?.includes('Show today’s goal once a day'))!.querySelector('input')!;
+    expect(switchInput.checked).toBe(true);
+    await act(async () => switchInput.click());
+    await settle(() => expect((h.storage.get('settings') as { dailyGoalPrompt?: boolean }).dailyGoalPrompt).toBe(false));
+  });
+});
+
+describe('extension saved answer starters', () => {
+  it('offers German and English starters to load and edit before saving', async () => {
+    await render(createElement(AnswersPage, { answers: [] }));
+    await settle(() => expect(text()).toContain('No saved answers yet'));
+    await click('Add answer');
+    await settle(() => expect(container.querySelector('form.answer')).not.toBeNull());
+    const select = control<HTMLSelectElement>('Start from a template (optional)');
+    expect([...select.querySelectorAll('optgroup')].map((group) => group.label)).toEqual(['English', 'German']);
+
+    await enter(select, 'de-gehalt');
+    const question = control<HTMLInputElement>('Question, as forms word it');
+    const answer = control<HTMLTextAreaElement>('Your answer');
+    expect(question.value).toContain('Gehaltsvorstellungen');
+    expect(answer.value).toContain('[Betrag]');
+
+    await enter(question, 'Gehaltswunsch?');
+    await enter(answer, '75.000 Euro brutto');
+    expect(button('Save answer')?.disabled).toBe(false);
+    await click('Save answer');
+    await settle(() => expect(h.storage.get('answers')).toEqual([
+      expect.objectContaining({ question: 'Gehaltswunsch?', answer: '75.000 Euro brutto' }),
+    ]));
   });
 });
 
