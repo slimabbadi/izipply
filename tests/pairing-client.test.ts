@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 // half is in web/tests/pairing.test.ts, and e2e/pairing.spec.ts runs the two together.
 const h = vi.hoisted(() => ({
   storage: new Map<string, unknown>(),
+  storageError: undefined as Error | undefined,
   create: vi.fn(async () => undefined),
   installed: undefined as undefined | ((details: { reason: string }) => unknown),
   onMessage: undefined as undefined | ((msg: unknown, sender: unknown, respond: (reply: unknown) => void) => unknown),
@@ -16,6 +17,7 @@ vi.mock('wxt/browser', () => ({
       local: {
         get: async (key: string) => ({ [key]: structuredClone(h.storage.get(key)) }),
         set: async (items: Record<string, unknown>) => {
+          if (h.storageError) throw h.storageError;
           for (const [key, value] of Object.entries(items)) h.storage.set(key, structuredClone(value));
         },
       },
@@ -39,6 +41,7 @@ const dashboard = { url: 'chrome-extension://abc/dashboard.html#welcome' };
 
 beforeEach(() => {
   h.storage.clear();
+  h.storageError = undefined;
   h.create.mockClear();
   h.fetch.mockReset();
   vi.stubGlobal('fetch', h.fetch);
@@ -119,6 +122,24 @@ it('answers a refused code with the reason and leaves sync as it was', async () 
   });
   expect(reply).toMatchObject({ ok: false, error: expect.stringContaining('code didn’t work') });
   expect(h.storage.get('syncState')).toBeUndefined();
+});
+
+it('shows fixed copy and logs an unexpected settings failure without the token', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    h.storageError = new Error(`storage broke for ${issued}`);
+    await startBackground();
+    const reply = await new Promise((resolve) => {
+      h.onMessage?.({ type: 'sync-enable', url: server, token: issued }, dashboard, resolve);
+    });
+    expect(reply).toEqual({ ok: false, error: 'Sync settings couldn’t be updated.' });
+    const output = logged.mock.calls.map((call) => call.map(String).join(' ')).join('\n');
+    expect(output).toContain('storage broke');
+    expect(output).not.toContain(issued);
+  } finally {
+    logged.mockRestore();
+    h.storageError = undefined;
+  }
 });
 
 it('takes the pairing request only from the extension’s own dashboard', async () => {
