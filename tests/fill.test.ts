@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureAnswers, collectTargets, describePage, documentFor, fillPage, fillPageWithUndo, looksLikeApplication, restoreUndo, useFlow } from '../src/lib/fill';
+import type { Flow } from '../src/lib/fill';
 import { classify, COUNTED_PROFILE_FIELDS, OPTIONAL_PROFILE_KEYS, PROFILE_FIELDS, profileCompleteness, SENSITIVE_PROFILE_KEYS } from '../src/lib/fields';
 import { summariseFill } from '../src/content/last-fill';
 import { confirmUpload } from '../src/content/upload-confirm';
@@ -150,6 +151,96 @@ describe('Lever-style form', () => {
     const answers = captured.map((c, i) => ({ id: String(i), ...c, updatedAt: 0 }));
     await fillPage(document, { ...data, answers }, opts);
     expect($<HTMLInputElement>('input[value="CET"]').checked).toBe(true);
+  });
+});
+
+describe('same-named radio groups in different forms', () => {
+  const answers = [
+    { id: '1', question: 'Which office do you prefer?', answer: 'Beta', updatedAt: 0 },
+    { id: '2', question: 'Which team do you prefer?', answer: 'Platform', updatedAt: 0 },
+  ];
+
+  it('fills each form’s group, and lists and captures them separately', async () => {
+    load('two-forms.html');
+
+    const rows = describePage(document, { profile: {}, answers, overwrite: false }, opts);
+    expect(rows.map((row) => ({ question: row.question, choices: row.choices }))).toEqual([
+      { question: 'Which office do you prefer?', choices: ['Alpha', 'Beta'] },
+      { question: 'Which team do you prefer?', choices: ['Platform', 'Mobile'] },
+    ]);
+
+    await fillPage(document, { profile: {}, answers, overwrite: true }, opts);
+    expect($<HTMLInputElement>('#office-form input[value="beta"]').checked).toBe(true);
+    expect($<HTMLInputElement>('#office-form input[value="alpha"]').checked).toBe(false);
+    expect($<HTMLInputElement>('#team-form input[value="platform"]').checked).toBe(true);
+    expect($<HTMLInputElement>('#team-form input[value="mobile"]').checked).toBe(false);
+
+    expect(captureAnswers(document, opts)).toEqual(expect.arrayContaining([
+      { question: 'Which office do you prefer?', answer: 'Beta' },
+      { question: 'Which team do you prefer?', answer: 'Platform' },
+    ]));
+  });
+
+  it('groups form="" and radios outside a form with no form owner', () => {
+    document.body.innerHTML = `
+      <form id="one">
+        <label><input type="radio" name="q" value="inside" form="one"> Inside</label>
+        <label><input type="radio" name="q" value="inside-out" form=""> Inside out</label>
+      </form>
+      <label><input type="radio" name="q" value="outside"> Outside</label>`;
+
+    expect(collectTargets(document, opts).map((target) => target.group.map((radio) => radio.value))).toEqual([
+      ['inside'],
+      ['inside-out', 'outside'],
+    ]);
+  });
+
+  it('keeps forms apart when a flow scans a shadow root', async () => {
+    document.body.innerHTML = '';
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+      <div id="root">
+        <form id="office-form">
+          <fieldset><legend>Which office do you prefer?</legend>
+            <label><input type="radio" name="q" value="alpha"> Alpha</label>
+            <label><input type="radio" name="q" value="beta"> Beta</label>
+          </fieldset>
+        </form>
+        <form id="team-form">
+          <fieldset><legend>Which team do you prefer?</legend>
+            <label><input type="radio" name="q" value="platform"> Platform</label>
+            <label><input type="radio" name="q" value="mobile"> Mobile</label>
+          </fieldset>
+        </form>
+      </div>`;
+    const flow = {
+      root: () => shadow.querySelector<HTMLElement>('#root'),
+      blocked: () => false,
+      usable: () => true,
+      skip: () => false,
+      field: () => null,
+      required: () => false,
+      control: () => undefined,
+      key: () => undefined,
+      answer: () => undefined,
+      value: () => '',
+      option: () => -1,
+      fillDate: () => false,
+      choose: async () => false,
+      prepare: async (page) => ({ page, skip: () => false, adjust: () => true }),
+      hidesRow: () => false,
+      looksLikeApplication: () => true,
+    } satisfies Flow;
+    useFlow(flow);
+    try {
+      await fillPage(document, { profile: {}, answers, overwrite: true }, opts);
+      expect(shadow.querySelector<HTMLInputElement>('#office-form input[value="beta"]')!.checked).toBe(true);
+      expect(shadow.querySelector<HTMLInputElement>('#team-form input[value="platform"]')!.checked).toBe(true);
+    } finally {
+      useFlow(null);
+    }
   });
 });
 
