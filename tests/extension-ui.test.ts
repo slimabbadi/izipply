@@ -262,6 +262,22 @@ describe('popup', () => {
     expect(text()).toContain('Off');
   });
 
+  it('shows the highlighter error state when the tab is in a LinkedIn layout mismatch', async () => {
+    h.page = {
+      'page-info': {
+        job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
+        hasForm: false,
+        highlighterMismatch: true,
+      },
+      'form-info': { fields: 0, ready: 0 },
+    };
+    await render(createElement(Popup));
+    const state = () => container.querySelector('.popup-highlighter-state');
+    await settle(() => expect(state()?.textContent).toBe('Can’t find jobs on this page'));
+    expect(state()?.hasAttribute('data-error')).toBe(true);
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="LinkedIn job highlighter"]')?.checked).toBe(true);
+  });
+
   it('says what izipply sees on the page and shows eyes on a non-job page', async () => {
     await render(createElement(Popup));
     await settle(() => expect(text()).toContain('Job posting'));

@@ -72,3 +72,78 @@
   background-color: transparent;
   box-shadow: inset 0 0 0 1.5px var(--jobfill-linkedin-color);
 }
+
+/* A layout mismatch notice, drawn on linkedin.com in izipply's dark surfaces and hairline borders. Bottom-left keeps
+   clear of LinkedIn's messaging dock and top navigation. */
+/* stylelint-disable izipply/no-raw-colour -- drawn on third-party pages, which cannot read our tokens (DESIGN.md Not canonized) */
+/* stylelint-disable izipply/radius-token -- this stylesheet runs on linkedin.com, where --radius tokens are not defined */
+/* stylelint-disable izipply/shadow-token -- this stylesheet runs on linkedin.com, where --shadow-pop is not defined */
+/* stylelint-disable izipply/z-index-scale -- must sit above LinkedIn's own fixed chrome */
+[data-jobfill-notice] {
+  all: initial;
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 2147483646;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 12px 12px 12px 14px;
+  background: #141318;
+  color: #f9f9fa;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
+  font: 400 13px/1.5 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-jobfill-notice] > span {
+  flex: 1;
+  min-width: 0;
+}
+
+[data-jobfill-notice] button {
+  all: initial;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 0 8px;
+  background: #1c1b20;
+  color: #f9f9fa;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 8px;
+  font: 500 12.5px/28px 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+[data-jobfill-notice] button:hover {
+  background: #212329;
+}
+
+[data-jobfill-notice] button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  [data-jobfill-notice] button {
+    min-height: 44px;
+    line-height: 44px;
+    padding-inline: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  [data-jobfill-notice] {
+    right: 16px;
+    left: 16px;
+    bottom: 16px;
+    max-width: none;
+  }
+}
+/* stylelint-enable izipply/z-index-scale */
+/* stylelint-enable izipply/shadow-token */
+/* stylelint-enable izipply/radius-token */
+/* stylelint-enable izipply/no-raw-colour */

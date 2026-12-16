@@ -254,6 +254,8 @@ export function Popup() {
   }
 
   const enabled = data?.settings.enabled !== false;
+  const highlighterMismatch = page?.highlighterMismatch === true;
+
   const apps = data?.applications ?? [];
   const boardLink = sync && serverLink(sync, '/board');
   // The stored job stays live while the popup is open; `page.existing` was read once, when it opened.
@@ -316,7 +318,11 @@ export function Popup() {
           </span>
           <label className="popup-highlighter" title="Mark matching jobs on LinkedIn">
             <span className="popup-highlighter-label">Highlighter</span>
-            <span className="popup-highlighter-state">{highlighter === undefined ? '…' : highlighter ? 'On' : 'Off'}</span>
+            <span className="popup-highlighter-state" data-error={(highlighter && highlighterMismatch) || undefined}>
+              {highlighter === undefined ? '…'
+                : highlighter && highlighterMismatch ? 'Can’t find jobs on this page'
+                : highlighter ? 'On' : 'Off'}
+            </span>
             <input type="checkbox" role="switch" aria-label="LinkedIn job highlighter" checked={highlighter ?? false}
               disabled={highlighter === undefined || highlighterBusy}
               onChange={(e) => launch('changing the LinkedIn highlighter', () => toggleHighlighter(e.target.checked))} />

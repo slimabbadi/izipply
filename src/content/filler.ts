@@ -340,7 +340,13 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         if (!isTop) return undefined;
         return getApplications().then((apps): PageInfo => {
           const info = job();
-          return { job: info, hasForm: looksLikeApplication(document), existing: findApplication(apps, info) };
+          return {
+            job: info,
+            hasForm: looksLikeApplication(document),
+            existing: findApplication(apps, info),
+            // Same attribute as LINKEDIN_MISMATCH_ATTRIBUTE in @/lib/linkedin-health, inlined to keep the content-script budget.
+            highlighterMismatch: document.documentElement.hasAttribute('data-jobfill-mismatch'),
+          };
         });
       }
       case 'mark-applied':
