@@ -55,15 +55,19 @@ afterEach(() => {
 });
 
 describe('tool preferences', () => {
-  it('defaults every tool to off, persists explicit values, and falls back on invalid values', async () => {
-    for (const entry of Object.values(TOOLS)) expect(await getToolEnabled(entry)).toBe(false);
+  it('defaults every tool to on for a fresh install', async () => {
+    for (const entry of Object.values(TOOLS)) expect(await getToolEnabled(entry)).toBe(true);
+  });
+
+  it('keeps the highlighter off when the owner turned it off, persists explicit values, and falls back on invalid values', async () => {
+    await setToolEnabled(tool, false);
+    expect(storage.values.get(toolKey)).toBe(false);
+    expect(await getToolEnabled(tool)).toBe(false);
     await setToolEnabled(tool, true);
     expect(storage.values.get(toolKey)).toBe(true);
     expect(await getToolEnabled(tool)).toBe(true);
-    await setToolEnabled(tool, false);
-    expect(await getToolEnabled(tool)).toBe(false);
     await storage.set({ [toolKey]: 'true' });
-    expect(await getToolEnabled(tool)).toBe(false);
+    expect(await getToolEnabled(tool)).toBe(true);
   });
 
   it('publishes live changes and ignores a stale initial read and changes after unsubscribe', async () => {
@@ -78,7 +82,7 @@ describe('tool preferences', () => {
     expect(changed.mock.calls).toEqual([[true]]);
 
     await storage.set({ [toolKey]: undefined });
-    expect(changed.mock.calls).toEqual([[true], [false]]);
+    expect(changed.mock.calls).toEqual([[true], [true]]);
     stop();
     await setToolEnabled(tool, true);
     expect(changed).toHaveBeenCalledTimes(2);
@@ -100,21 +104,17 @@ function mountLinkedIn() {
   cleanups.push(mountLinkedInHighlighter());
 }
 
-it('decorates current and recycled cards and the header, then removes all marks when switched off', async () => {
-  const watch = vi.spyOn(MutationObserver.prototype, 'observe');
-  const jobs = [
-    application('101', { status: 'offer' }),
-    application('202', { status: 'rejected', history: [] }),
-    application('303', { company: 'Example Studio', title: 'Product Designer', url: 'https://example.com/designer' }),
-    application('404', { status: 'filled' }),
-  ];
+const jobs = [
+  application('101', { status: 'offer' }),
+  application('202', { status: 'rejected', history: [] }),
+  application('303', { company: 'Example Studio', title: 'Product Designer', url: 'https://example.com/designer' }),
+  application('404', { status: 'filled' }),
+];
+
+it('decorates current and recycled cards and the header by default, then removes all marks when switched off', async () => {
   await storage.set({ applications: jobs });
   mountLinkedIn();
   await vi.waitFor(() => expect(storage.get).toHaveBeenCalledWith(toolKey));
-  expect(watch).not.toHaveBeenCalled();
-  expect(document.querySelector(badge)).toBeNull();
-
-  await setToolEnabled(tool, true);
   await vi.waitFor(() => {
     const labels = Array.from(document.querySelectorAll(badge), (node) => node.textContent);
     expect(labels).toEqual(['Applied · 12 Nov', 'Rejected', 'Possibly applied', 'Applied · 12 Nov']);
@@ -137,6 +137,18 @@ it('decorates current and recycled cards and the header, then removes all marks 
   expect(storage.listeners.size).toBe(1);
   await storage.set({ applications: jobs });
   expect(document.querySelector(badge)).toBeNull();
+});
+
+it('starts off when the owner turned it off, and starts when switched on in Tools', async () => {
+  const watch = vi.spyOn(MutationObserver.prototype, 'observe');
+  await storage.set({ [toolKey]: false, applications: jobs });
+  mountLinkedIn();
+  await vi.waitFor(() => expect(storage.get).toHaveBeenCalledWith(toolKey));
+  expect(watch).not.toHaveBeenCalled();
+  expect(document.querySelector(badge)).toBeNull();
+
+  await setToolEnabled(tool, true);
+  await vi.waitFor(() => expect(document.querySelector(badge)).not.toBeNull());
 });
 
 it('marks an imported job by its screen-reader-hidden company line', () => {
