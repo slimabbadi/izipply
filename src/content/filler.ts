@@ -59,13 +59,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       })
     : null;
 
-  const job = () => extractJob(document, location.href);
-  /** The job as it should be recorded: the posting text is left out when the owner turned that off. */
-  const recordedJob = (info: ReturnType<typeof extractJob>, savePostingText: boolean | undefined) => {
-    if (savePostingText !== false) return info;
-    const { postingText: _omitted, ...rest } = info;
-    return rest;
-  };
+  const job = (settings?: { savePostingText?: boolean }) => extractJob(document, location.href, settings?.savePostingText);
 
   async function refresh() {
     const settings = await getSettings();
@@ -172,7 +166,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     let untracked = '';
     if (report.filled) {
       try {
-        await recordJob(recordedJob(job(), data.settings.savePostingText), 'filled');
+        await recordJob(job(data.settings), 'filled');
       } catch (error) {
         console.error('izipply: could not track the filled job:', error);
         untracked = ' Couldn’t add this job to your tracker.';
@@ -210,7 +204,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     if (!settings.enabled) return;
     // Read answers now; the page may navigate away as soon as the submit goes through.
     const answers = settings.learnAnswers ? captureAnswers(document) : [];
-    const info = recordedJob(job(), settings.savePostingText);
+    const info = job(settings);
     const app = await recordJob(info, 'applied');
     // The job is logged by now: a failure to save answers must not say otherwise.
     let extra = '';
@@ -336,7 +330,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         return submitted(true).then(() => true);
       case 'save-job':
         if (!isTop) return undefined;
-        return getSettings().then((settings) => settings.enabled ? recordJob(recordedJob(job(), settings.savePostingText), 'saved') : undefined);
+        return getSettings().then((settings) => settings.enabled ? recordJob(job(settings), 'saved') : undefined);
       case 'open-panel':
         // The popup's trigger lands in every frame; only the top page owns the panel.
         if (!isTop || !panel) return undefined;

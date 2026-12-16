@@ -386,14 +386,6 @@ describe('extractJob posting text', () => {
     expect(job.companyMeta).toBeUndefined();
   });
 
-  it('prefers the fuller match when a generic description class matches several blocks', () => {
-    const d = doc(`<div class="company-description">Acme builds things.</div>
-      <div class="job-description"><p>We are hiring a backend engineer to build payment APIs in TypeScript and PostgreSQL.</p></div>`);
-    const text = extractJob(d, ACME).postingText;
-    expect(text).toContain('We are hiring a backend engineer');
-    expect(text).not.toContain('Acme builds things.');
-  });
-
   it.each([
     ['a login form', '<main><h1>Sign in</h1><p>Enter your email and password to continue.</p><form><input type="email" name="email"><input type="password" name="password"></form></main>'],
     ['a blank page', '<main></main>'],

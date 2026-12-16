@@ -1,6 +1,5 @@
 import type { CompanyMeta, JobInfo, PostingDetails } from './types';
 import { sanitizeCompanyMeta, sanitizeItems } from './job-details';
-import { capPostingText } from './posting-text';
 import { listItems, parsePostingSections, textCues } from './posting-sections';
 import { cleanLabel, norm } from './text';
 
@@ -166,13 +165,10 @@ function fromJsonLd(job: Json | undefined): Partial<JobInfo> {
 
 /** Never posting text: scripts, controls, form labels and site chrome. */
 const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'nav', 'footer', 'button', 'input', 'select', 'textarea', 'label', 'fieldset']);
-/** Extra skips for the posting-text path only, so requirements and tasks keep reading the page exactly as before. */
-const POSTING_SKIPPED = new Set([...SKIPPED, 'header', 'aside', 'form']);
 const BLOCKS = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'header', 'main', 'ol', 'p', 'section', 'table', 'td', 'th', 'tr', 'ul']);
 
 /** The element's text with one line per block, "- " before list items and "# " before headings. */
-function htmlToText(root: Element, posting = false): string {
-  const skipped = posting ? POSTING_SKIPPED : SKIPPED;
+function htmlToText(root: Element, posting?: boolean): string {
   const out: string[] = [];
   let length = 0;
   const push = (text: string) => {
@@ -186,9 +182,8 @@ function htmlToText(root: Element, posting = false): string {
       return;
     }
     if (node.nodeType !== 1) return;
-    const el = node as Element;
-    const tag = el.localName;
-    if (skipped.has(tag) || (posting && el.hasAttribute('contenteditable'))) return;
+    const tag = (node as Element).localName;
+    if (SKIPPED.has(tag) || (posting && (/header|aside|form/.test(tag) || (node as Element).hasAttribute('contenteditable')))) return;
     const item = tag === 'li';
     const heading = /^h[1-6]$/.test(tag);
     // Paragraphs inside a list item stay on its line; a nested list still breaks.
@@ -204,21 +199,13 @@ function htmlToText(root: Element, posting = false): string {
 }
 
 /** A JSON-LD string as plain text. It is often HTML, sometimes escaped twice, and always untrusted. */
-function plainText(value: string, posting = false): string {
+function plainText(value: string): string {
   let text = value.slice(0, 100_000);
   for (let pass = 0; pass < 2 && /(<|&lt;)\/?(p|br|ul|ol|li|div|h[1-6]|strong|b|em|span|a|img|script)\b/i.test(text); pass++) {
     // A parsed document is inert: nothing in it runs or loads.
-    text = htmlToText(new DOMParser().parseFromString(text, 'text/html').body, posting);
+    text = htmlToText(new DOMParser().parseFromString(text, 'text/html').body);
   }
   return text;
-}
-
-/** A JSON-LD description converted for the posting-text path, with the extra posting skips. */
-function jsonLdPostingText(job: Json | undefined): string {
-  const description = job?.description;
-  return (Array.isArray(description) ? description : [description])
-    .flatMap((item) => typeof item === 'string' ? [plainText(item, true)] : [])
-    .join('\n');
 }
 
 const list = (v: unknown): unknown[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
@@ -298,101 +285,59 @@ function companyWebsite(doc: Document, org: Json, pageUrl: URL): string {
   return '';
 }
 
-/**
- * Where postings keep their description, most specific first: by ATS, then by common naming, then
- * a generic description or main block, then the page's main content.
- */
-const ATS_DESCRIPTIONS = [
+/** Where postings keep their description, most specific first: by ATS, then by common naming. */
+const DESCRIPTIONS = [
   '[data-automation-id="jobPostingDescription"]',
   '#job-details, .jobs-description__content, .show-more-less-html__markup, .description__text',
   '.job__description, .job-post',
   '.posting-page, .section-wrapper',
   '[class*="_descriptionText"], #overview',
   '[data-at="job-ad-content"], [data-at^="section-text"], .js-app-ld-ContentBlock',
-];
-const DESCRIPTIONS = [
-  ...ATS_DESCRIPTIONS,
   '[class*="description" i], [class*="posting" i], #content',
   'main, article',
 ];
-/** Containers a posting's text may come from before the conservative main-content fallback. */
-const POSTING_CONTAINERS = [
-  ...ATS_DESCRIPTIONS,
-  '[class*="description" i], [class*="posting" i]',
-];
 
 /** The text of each group of description containers, without elements nested in another match. */
-function* descriptionTextsFrom(doc: Document, selectors: string[], separator: string, posting = false): Generator<string> {
+function* descriptionTexts(doc: Document, selectors: string[] = DESCRIPTIONS, separator = '\n#\n', posting?: boolean): Generator<string> {
   for (const selector of selectors) {
     const matches = Array.from(doc.querySelectorAll(selector)).slice(0, 30);
     const outer = matches.filter((el) => !matches.some((other) => other !== el && other.contains(el)));
-    if (!outer.length) continue;
-    const texts = outer.map((el) => htmlToText(el, posting));
-    // A generic class can match several blocks, such as a short card beside the posting: prefer the fullest.
-    if (posting && texts.length > 1) yield texts.reduce((best, text) => (text.length > best.length ? text : best));
-    else yield texts.join(separator);
+    if (outer.length) yield outer.map((el) => htmlToText(el, posting)).join(separator);
   }
 }
 
-/** The text of each group of description containers, without elements nested in another match. */
-function* descriptionTexts(doc: Document): Generator<string> {
-  // The bare "#" ends a section, so one container's list can't run into the next.
-  yield* descriptionTextsFrom(doc, DESCRIPTIONS, '\n#\n');
+/** A posting's text, cleaned and capped, or empty when it has no real words. */
+function postingTextOrNothing(value: string): string {
+  const text = value
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\P{Cc}\t\n]/gu, '')
+    .slice(0, 20_000)
+    .replace(/\p{Cs}/gu, '')
+    .trim();
+  return /\w/.test(text) ? text : '';
 }
-
-/** A posting's text, cleaned and capped, or nothing when it has no real words. */
-function postingTextOrNothing(raw: string): string | undefined {
-  const text = capPostingText(raw).trim();
-  return text && /[\p{L}\p{N}]/u.test(text) ? text : undefined;
-}
-
-/** A form with two or more fields: a login, signup or application form, not a posting. */
-function hasFormWithFields(root: ParentNode): boolean {
-  return Array.from(root.querySelectorAll('form')).some((form) => form.querySelectorAll(
-    'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="image"]):not([type="reset"]), select, textarea',
-  ).length >= 2);
-}
-
-const LOGIN_HEADING = /^(sign in|log in|login|anmelden|einloggen|register|create (an |your )?account|konto erstellen)\b/i;
 
 /**
  * The visible posting description from JSON-LD, a known description container, or, only when the
  * page clearly is a single posting, its main content. Every value is untrusted plain text.
  */
-function postingText(doc: Document, job: Json | undefined): string | undefined {
-  // 1. JSON-LD JobPosting.description, already turned into plain text with paragraph and list breaks.
-  const fromJsonLd = postingTextOrNothing(jsonLdPostingText(job));
-  if (fromJsonLd) return fromJsonLd;
-  // A login or signup page has nothing to save as a posting.
-  if (doc.querySelector('input[type="password"]')) return undefined;
-
-  // 2. Known ATS and generic description containers, already used for requirements.
-  for (const group of descriptionTextsFrom(doc, POSTING_CONTAINERS, '\n', true)) {
-    const text = postingTextOrNothing(group);
+function postingText(doc: Document, description: string): string | undefined {
+  // 1. JSON-LD JobPosting.description, then known ATS description containers already used for requirements.
+  for (const source of [description, ...descriptionTexts(doc, DESCRIPTIONS.slice(0, -2), '\n', true)]) {
+    const text = postingTextOrNothing(source);
     if (text) return text;
   }
 
-  // 3. A single main-content block, only when it looks like one posting and nothing else.
+  // 2. A single main-content block, only when it looks like one posting and nothing else.
   if (looksLikeConfirmation(doc)) return undefined;
-  const articles = Array.from(doc.querySelectorAll('article'));
-  if (articles.length > 1) return undefined;
-  const mains = Array.from(doc.querySelectorAll('main, [role="main"]'));
-  const candidates = articles.length === 1 ? articles : mains.length === 1 ? mains : [];
-  for (const element of candidates) {
-    if (LOGIN_HEADING.test(Array.from(element.querySelectorAll('h1, h2')).map((h) => cleanLabel(h.textContent ?? '')).join(' '))) {
-      return undefined;
-    }
-    if (hasFormWithFields(element)) return undefined;
-    if (!element.querySelector('h1, h2, h3, h4') && element.querySelectorAll('p, li, blockquote, dd, dt').length < 2) continue;
-    if (element.querySelectorAll('a[href]').length > 20) continue;
-    const text = postingTextOrNothing(htmlToText(element, true));
-    // Short snippets are often site copy or a login prompt, not a posting.
-    if (text && text.length >= 40) return text;
-  }
-  return undefined;
+  const element = doc.querySelector('article,main');
+  if (!element || element.querySelector('form,input[type=password]')) return undefined;
+  const text = postingTextOrNothing(htmlToText(element, true));
+  // Short snippets are often site copy or a login prompt, not a posting.
+  return text.length >= 40 ? text : undefined;
 }
 
-function postingDetails(doc: Document, url: URL, job: Json | undefined, title: string, location: string): PostingDetails & { postingText?: string } {
+function postingDetails(doc: Document, url: URL, job: Json | undefined, title: string, location: string, savePostingText: boolean): PostingDetails & { postingText?: string } {
   const description = textsOf(job?.description).join('\n');
   const fromDescription = parsePostingSections(description);
   let requirements = sanitizeItems([
@@ -438,7 +383,7 @@ function postingDetails(doc: Document, url: URL, job: Json | undefined, title: s
     workMode,
   });
 
-  const savedText = postingText(doc, job);
+  const savedText = savePostingText ? postingText(doc, description) : undefined;
   // Nothing read means no key at all: an empty value would clear what sync already holds.
   return {
     ...(Object.keys(companyMeta).length && { companyMeta }),
@@ -487,7 +432,7 @@ export function cleanTitle(title: string): string {
     .trim();
 }
 
-export function extractJob(doc: Document, href: string): JobInfo {
+export function extractJob(doc: Document, href: string, savePostingText = true): JobInfo {
   const url = new URL(href);
   const detected = detectAts(url, doc);
   const ats = detected?.ats;
@@ -522,7 +467,7 @@ export function extractJob(doc: Document, href: string): JobInfo {
     url: href,
     urlKey: urlKey(href),
     source: ats?.name ?? url.hostname.replace(/^www\./, ''),
-    ...postingDetails(doc, url, posting, title, location),
+    ...postingDetails(doc, url, posting, title, location, savePostingText),
   };
 }
 
