@@ -207,25 +207,33 @@ const eventKey = (status: Status, at: Date | number) =>
 /** Reads the timestamps the server moved away from for one job: one indexed lookup by job id. */
 export async function supersededEvents(db: Db, jobId: string): Promise<BlockedEvents> {
   const rows = await db
-    .select({ status: supersededStatusEvents.status, at: supersededStatusEvents.at })
+    .select({ status: supersededStatusEvents.status, at: supersededStatusEvents.at, reason: supersededStatusEvents.reason })
     .from(supersededStatusEvents)
     .where(eq(supersededStatusEvents.jobId, jobId));
   const applied = rows.filter((row) => row.status === 'applied');
+  // Only a corrected date blocks the whole day; an undone event blocks that one moment, so the
+  // same day can be applied again with its own time.
+  const corrected = applied.filter((row) => row.reason === 'corrected');
   return {
     keys: new Set(rows.map((row) => eventKey(row.status, row.at))),
     appliedAt: new Set(applied.map((row) => row.at.getTime())),
-    appliedDays: new Set(applied.map((row) => dayOf(row.at))),
+    appliedDays: new Set(corrected.map((row) => dayOf(row.at))),
   };
 }
 
 /** Remembers a timestamp the server moved away from, so a stale sync push cannot add it back. */
-async function supersede(db: Db, jobId: string, events: { status: Status; at: Date }[]): Promise<void> {
+export async function supersede(
+  db: Db,
+  jobId: string,
+  events: { status: Status; at: Date }[],
+  reason: 'corrected' | 'undone' = 'corrected',
+): Promise<void> {
   // The same old moment can be named by both the job's date and its event; write it once.
   const unique = [...new Map(events.map((event) => [eventKey(event.status, event.at), event])).values()];
   if (!unique.length) return;
   await db
     .insert(supersededStatusEvents)
-    .values(unique.map(({ status, at }) => ({ jobId, status, at })))
+    .values(unique.map(({ status, at }) => ({ jobId, status, at, reason })))
     .onConflictDoNothing();
 }
 
@@ -444,21 +452,28 @@ export async function retimeResponseEvent(
   });
 }
 
-export async function setStatus(db: Db, id: string, status: Status, at?: Date): Promise<void> {
-  await writeJobs(db, async (tx) => {
+export async function setStatus(db: Db, id: string, status: Status, at?: Date): Promise<{ eventId: string; updatedAt: Date } | null> {
+  return writeJobs(db, async (tx) => {
     const [job] = await tx.select().from(jobs).where(eq(jobs.id, id));
-    if (!job || job.deletedAt || job.status === status) return;
+    if (!job || job.deletedAt || job.status === status) return null;
     const now = new Date();
     const updatedAt = new Date(Math.max(now.getTime(), job.updatedAt.getTime() + 1));
-    await changeStatus(tx, job, status, updatedAt, at ?? now);
+    const { event } = await changeStatusEvent(tx, job, status, updatedAt, at ?? now);
+    return { eventId: event.id, updatedAt };
   });
 }
 
-export async function changeStatus(db: Db, job: typeof jobs.$inferSelect, status: Status, updatedAt: Date, at = updatedAt) {
+/** Writes one status change and returns the timeline entry it added. */
+export async function changeStatusEvent(db: Db, job: typeof jobs.$inferSelect, status: Status, updatedAt: Date, at = updatedAt) {
   const appliedAt = isSent(status) ? (job.appliedAt ?? at) : null;
   const [changed] = await db.update(jobs).set({ status, appliedAt, updatedAt }).where(eq(jobs.id, job.id)).returning();
-  await db.insert(statusEvents).values({ id: newId(), jobId: job.id, status, at });
-  return changed;
+  const event = { id: newId(), jobId: job.id, status, at };
+  await db.insert(statusEvents).values(event);
+  return { job: changed, event };
+}
+
+export async function changeStatus(db: Db, job: typeof jobs.$inferSelect, status: Status, updatedAt: Date, at = updatedAt) {
+  return (await changeStatusEvent(db, job, status, updatedAt, at)).job;
 }
 
 export async function deleteJob(db: Db, id: string): Promise<void> {
