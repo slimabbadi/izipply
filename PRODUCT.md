@@ -48,7 +48,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   (applications per week, what came back and which sources answered, for a chosen range), Proof of efforts
   (reached from Analytics: a printable dated list of applications and of the owner's own records of efforts
   outside izipply, in German or English, for a chosen month or date range, with CSV download), Add job, Settings
-  (connect a browser with a one-time code, browser device tokens, import extension backup, Gmail state, follow-up templates in German and
+  (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
   Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
   moves to the phone brand bar with Trash in its menu.
@@ -97,6 +97,17 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
   a job's status.
+- Calendar subscription: Settings → Connection → Calendar subscription creates a private `.ics` feed at
+  `/api/calendar/<token>.ics` that brings the owner's interviews, follow-ups, application deadlines and own calendar
+  entries into Google, Apple or Outlook calendar. The path works without a session because the 256-bit token is the
+  credential; only its SHA-256 hash is stored, the raw link is shown only when it is created, and afterwards Settings
+  shows only its creation date and last fetch time. Anyone with the link can see those dates, so the owner keeps it
+  private; Google may take up to a day to update. The feed carries only the event title (the kind, company and role,
+  or the own entry's title), start and end or all-day day, a stable UID, SEQUENCE, LAST-MODIFIED and confirmed status.
+  It never carries schedule or own-entry notes, email text, posting text, contacts, job location or URL, or a meeting
+  link. It covers 90 days back to 365 days ahead, capped at 500 events; finished items and items of deleted jobs are
+  left out, and a removed item disappears from the feed. Replacing the link or turning it off stops the old link;
+  the link is never synced to the extension, sent to a model or an MCP client, and its token hash is never in an export.
 - Interview invitations: when a job email carries real iCalendar data (an inline text/calendar part or
   a `.ics` attachment), izipply reads a timed, non-recurring event and offers Add to calendar on the reply
   card on Today, on that email in the job page timeline and as a Suggested entry on its day in Calendar.

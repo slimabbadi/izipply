@@ -14,8 +14,9 @@ import {
   addEffortEntry, deleteEffortEntry, effortCsv, effortCsvInput, readEffortEntry, updateEffortEntry,
 } from './efforts';
 import { effortsCsvFileName } from './efforts-report';
-import { dayMoment } from './dates';
+import { dayMoment, shortDate } from './dates';
 import { db } from './db';
+import { calendarFeedBaseUrl, createCalendarFeed, removeCalendarFeed } from './calendar-feed';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
 import { restoreJobs } from './bulk';
 import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchAfterRestore, rematchCached } from './emails';
@@ -442,6 +443,27 @@ export async function revokeDeviceTokenAction(form: FormData): Promise<void> {
   await requireOwner();
   await revokeDeviceToken(db, z.uuid().parse(form.get('id')));
   revalidatePath('/settings');
+}
+
+export type CalendarFeedActionResult = { url: string; createdAt: string } | { message: string };
+
+/** Makes a new private calendar link, replacing any earlier one; the raw token is returned only here. */
+export async function createCalendarFeedAction(): Promise<CalendarFeedActionResult> {
+  await requireOwner();
+  const base = calendarFeedBaseUrl();
+  if (!base) return { message: 'Set BETTER_AUTH_URL to this server’s public address, then create the link.' };
+  const now = new Date();
+  const token = await createCalendarFeed(db, now);
+  revalidatePath('/settings');
+  return { url: `${base}/api/calendar/${token}.ics`, createdAt: shortDate(now) };
+}
+
+/** Turns the calendar subscription off; the old link stops working right away. */
+export async function turnOffCalendarFeedAction(): Promise<boolean> {
+  await requireOwner();
+  await removeCalendarFeed(db);
+  revalidatePath('/settings');
+  return true;
 }
 
 /** The worker checks and the page refreshes when it's done. */

@@ -796,6 +796,17 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<your-address>/api/health
 Expected: `204` (`503` means web cannot reach Postgres; no response usually means tunnel/proxy or
 DNS/Tailscale is not working).
 
+Then run the read-only smoke check on the server and expect only `ok` lines and exit 0:
+
+```sh
+cd /opt/jobfill/app
+deploy/pi-smoke.sh
+```
+
+It checks `/api/health` and the 401 answers of `/api/notifications` and `/api/sync` from inside the
+web container on its own `PORT`, prints the web and worker version tags plus the live job and
+applied migration counts from the db container, and writes nothing.
+
 Open `https://<your-address>` in a browser. Expected: the sign-in page with **Sign in with Google**.
 Sign in with the owner Google account. Expected: Today loads. If it says the account is not the
 owner's, sign out and use the `OWNER_EMAIL` account. Then connect Gmail: Settings → Gmail →
