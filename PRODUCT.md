@@ -126,7 +126,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out. Quick ranges cover
   4 weeks to 1 year. It shows response and interview rates, where those jobs stand now, the days to a
   first response, and compares sources by known job board or applicant tracking system, with every
-  other address under Direct / Other.
+  other address under Direct / Other. Weekly activity draws as stacked bars, lines, overlaid areas or
+  an open table, and where those jobs stand now as a bar or a donut; both choices stay in that
+  browser's storage and are never synced, exported or sent to the server.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
   later or submitting it), izipply reads company details (website, industry, size, description,
   employment type, salary, work mode), requirements and tasks from the open page and keeps them with
