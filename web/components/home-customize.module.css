@@ -1,4 +1,4 @@
-/* The Customize Home dialog: a scrollable list of widget switches with keyboard Move up / Move down. */
+/* The Customize Home dialog: a scrollable list of draggable widget switches with keyboard reordering. */
 .dialog {
   width: min(560px, calc(100vw - 32px));
   max-height: min(760px, calc(100dvh - 32px));
@@ -16,18 +16,41 @@
 .body { display: grid; gap: 14px; padding: 20px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .title { font-size: 17px; font-weight: 500; letter-spacing: -0.011em; }
-.intro { color: var(--text-2); font-size: 13px; }
+.intro { color: var(--text-2); font-size: 13px; max-width: none; }
 
 .list { display: grid; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .item {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px;
   padding: 10px 12px;
   background: var(--bg);
+  transition: background-color 120ms, box-shadow 120ms;
 }
 .item + .item { border-top: 1px solid var(--line); }
+.item[data-dragging] { background: var(--bg-active); }
+.item[data-over] { background: var(--accent-soft); }
+.item[data-over][data-drop='before'] { box-shadow: inset 0 2px 0 var(--accent); }
+.item[data-over][data-drop='after'] { box-shadow: inset 0 -2px 0 var(--accent); }
+
+.handle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-3);
+  cursor: grab;
+  touch-action: none;
+  transition: background-color 120ms, color 120ms;
+}
+.handle:hover { background: var(--bg-hover); color: var(--text-2); }
+.handle:active, .item[data-dragging] .handle { cursor: grabbing; }
+.item[data-dragging] .handle { color: var(--accent-text); }
 
 .check { display: flex; flex: 1 1 220px; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
 .check input[type='checkbox'] {
@@ -43,9 +66,6 @@
 .text strong { color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.4; }
 .text span { color: var(--text-3); font-size: 12.5px; line-height: 1.4; }
 
-.moves { display: flex; flex: none; gap: 4px; margin-left: auto; }
-.moves :global(.btn) { height: 28px; padding: 0 8px; }
-
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
@@ -60,6 +80,6 @@
 }
 
 @media (pointer: coarse) {
+  .handle { width: 44px; height: 44px; margin-left: -8px; }
   .check { min-height: 44px; }
-  .moves :global(.btn) { min-height: 44px; }
 }

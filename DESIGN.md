@@ -506,11 +506,11 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail connection state, last successful check, last error and reconnect path. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
 | `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
-| `HomeCustomize` | [web/components/home-customize.tsx](web/components/home-customize.tsx) | The Customize Home dialog: widget switches with Move up, Move down and Reset to default. |
-| `HomeEvents` | [web/components/home-events.tsx](web/components/home-events.tsx) | Home's recent events list, grouped by day, with the 1/3/7-day range control. |
+| `HomeCustomize` | [web/components/home-customize.tsx](web/components/home-customize.tsx) | The Customize Home dialog: draggable widget switches with a grip handle, arrow-key reordering and Reset to default. |
+| `HomeEvents` | [web/components/home-events.tsx](web/components/home-events.tsx) | Home's recent events list, grouped by day, with status words as status chips and the 1/3/7-day range control. |
 | `HomeRange` | [web/components/home-range.tsx](web/components/home-range.tsx) | The Recent events range form, keeping the failed-save message where the owner chose it. |
 | `HydrationMark` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks the document hydrated for browser tests so actions wait for React. Renders nothing. |
-| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`). Add a path there; never inline an `<svg>`. |
+| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`), including `grip` (six dots) for drag handles. Add a path there; never inline an `<svg>`. |
 | `ImportBackup` | [web/components/import-backup.tsx](web/components/import-backup.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `InstallPhone` | [web/components/install-phone.tsx](web/components/install-phone.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `InterviewInvite` | [web/components/interview-invite.tsx](web/components/interview-invite.tsx) | One email's interview invitation line: the invited day, time and sender, with Add to calendar / Update the time / Remove from calendar and Dismiss, on reply cards, job timeline entries and Calendar details. |

@@ -7,3 +7,5 @@
 .groups { display: grid; gap: 16px; }
 .group { display: grid; gap: 6px; }
 .day { font-size: 12.5px; font-weight: 500; color: var(--text-3); }
+
+.eventTitle :global(.status) { vertical-align: middle; }
