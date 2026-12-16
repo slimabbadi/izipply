@@ -24,7 +24,7 @@ A local-only MCP server over stdio can search and read jobs, and add, edit or so
 you confirm the exact change in your MCP client. It writes through the same transactions, revision
 checks and duplicate rules as the app. It has no network listener, returns no Gmail, profile or
 resume data, and refuses every write when the client cannot ask you first. The same tools are served
-remotely at `/api/mcp`, where every write instead waits on Today for you to accept it. Setup, tools and
+remotely at `/api/mcp`, where every write instead waits on Home for you to accept it. Setup, tools and
 the client configuration are in [MCP.md](MCP.md).
 
 `pnpm e2e` in the repository root loads the built extension into Chromium and runs it against this app. It starts a
@@ -39,12 +39,12 @@ first, since Next allows one dev server per checkout. Failures leave traces and 
 interview takes a time of day; the other two are date-only. Notes are optional. An open item can be
 edited, marked **Done** or deleted; a done item can be reopened or deleted.
 
-Today lists open items from every overdue one through the next seven days, grouped as **Overdue**,
+Home’s Schedule widget lists open items from every overdue one through the next seven days, grouped as **Overdue**,
 **Today** and **Next 7 days**; a row opens its job. An item leaves that list once you mark it done,
 and every item for a job leaves when the job is deleted, rejected or withdrawn.
 
 These items are web-only: they are not synced to the extension, and none of them changes a job's
-status. izipply sends no email or push notification about them, so Today is the reminder.
+status. izipply sends no email or push notification about them, so Home is the reminder.
 [lib/activities.ts](lib/activities.ts) holds the window and the queries.
 
 ## Analytics
@@ -103,12 +103,12 @@ A worker runs next to the web app and keeps it up to date with Gmail:
 - On first connect it reads the last 12 months, 20 emails at a time, newest mail first.
 
 Downloaded job emails are kept for 12 months, so adding or renaming a job matches its older
-replies without asking Gmail again. Other mail is remembered by id only. Matches appear on Today,
+replies without asking Gmail again. Other mail is remembered by id only. Matches appear on Home,
 and no status changes until you confirm. Emails not filed under a job are deleted after 12 months
 or when you disconnect Gmail; filed ones stay with their job ([PRIVACY.md](../PRIVACY.md)).
 
 Replies about companies that aren't on the board yet, such as a receipt or a rejection, appear on
-Today under **Found in your email**, grouped by company with a guessed name and role
+Home under **Found in your email**, grouped by company with a guessed name and role
 ([lib/guess.ts](lib/guess.ts)). Check the name and click **Add as applied** (or **Add as rejected**):
 the job is added at the stage its latest email shows, dated from the first one. **Review emails**
 opens every message in the card in place, newest first, marks the one that sets the stage, and flags
@@ -130,7 +130,7 @@ list when focus is in it. Select all follows the search on the Jobs board.
   several selected cards moves them all. Found rejections can be added or ignored together.
 - Each bulk action says what it did and offers **Undo** for 10 seconds. Undoing a delete restores
   the jobs, and the extension picks them up on its next sync.
-- Sections on Today, the board's columns (on wide screens) and the Withdrawn list fold, and stay
+- Sections on Home, the board's columns (on wide screens) and the Withdrawn list fold, and stay
   folded in that browser. A job's email history opens and closes with one button.
 
 The bulk actions are in [lib/bulk.ts](lib/bulk.ts), checked and size-capped (500) in

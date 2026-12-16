@@ -1,0 +1,65 @@
+/* The Customize Home dialog: a scrollable list of widget switches with keyboard Move up / Move down. */
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(760px, calc(100dvh - 32px));
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+}
+.dialog::backdrop { background: var(--scrim); }
+
+.body { display: grid; gap: 14px; padding: 20px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.title { font-size: 17px; font-weight: 500; letter-spacing: -0.011em; }
+.intro { color: var(--text-2); font-size: 13px; }
+
+.list { display: grid; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
+.item + .item { border-top: 1px solid var(--line); }
+
+.check { display: flex; flex: 1 1 220px; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
+.check input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 3px 0 0;
+  padding: 0;
+}
+.text { display: grid; gap: 2px; min-width: 0; }
+.text strong { color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.4; }
+.text span { color: var(--text-3); font-size: 12.5px; line-height: 1.4; }
+
+.moves { display: flex; flex: none; gap: 4px; margin-left: auto; }
+.moves :global(.btn) { height: 28px; padding: 0 8px; }
+
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] { animation: home-customize-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+  @keyframes home-customize-in { from { opacity: 0; transform: translateY(8px); } }
+}
+
+@media (max-width: 760px) {
+  .body { padding: 16px; }
+  .dialog { width: calc(100vw - 24px); }
+}
+
+@media (pointer: coarse) {
+  .check { min-height: 44px; }
+  .moves :global(.btn) { min-height: 44px; }
+}

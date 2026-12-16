@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { STATUS_LABEL } from '@shared/types';
 import { sourceLabel } from '@shared/list-view';
 import { ChartTypePicker, OutcomeBreakdown, WeeklyActivity } from '@/components/AnalyticsCharts';
+import { PageHydration } from '@/components/hydration-mark';
 import { analytics, durationLabel, rangeLabel, rangePresets, resolveRange, weekDays, weekJobs, weekLabel } from '@/lib/analytics';
 import { oneDecimal, percent, width } from '@/lib/analytics-format';
 import { requireOwner } from '@/lib/auth';
@@ -344,6 +345,7 @@ export default async function Analytics({
           </>
         )}
       </div>
+      <PageHydration />
     </>
   );
 }

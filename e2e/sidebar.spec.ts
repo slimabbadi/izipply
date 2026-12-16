@@ -72,7 +72,7 @@ test('at 390px the tab bar stays as it was, the avatar sits in the brand bar, an
   await page.goto(`${server()}/`);
   const sidebar = page.locator('.shell .sidebar');
 
-  await expect(sidebar.locator('nav a')).toHaveText(['Today', 'Jobs', 'Calendar', 'Add job', 'Analytics', 'Settings']);
+  await expect(sidebar.locator('nav a')).toHaveText(['Home', 'Jobs', 'Calendar', 'Add job', 'Analytics', 'Settings']);
   await expect(sidebar.locator('.sidebar-trash')).toBeHidden();
   await expect(sidebar.locator('.ext-conn')).toBeHidden();
 

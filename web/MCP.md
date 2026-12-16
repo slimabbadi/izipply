@@ -5,7 +5,7 @@ add, edit or soft-delete one, through the same domain functions, transactions an
 the web app. It runs two ways, with the same five tools but different approval:
 
 - **Remote**, over Streamable HTTP at `/api/mcp` on your izipply web app, authenticated by a device
-  token. No write changes a job: it waits under **Agent suggestions** on Today until you accept it.
+  token. No write changes a job: it waits under **Agent suggestions** on Home until you accept it.
   See [Remote access](#remote-access-apimcp) and [Approval queue](#approval-queue-remote).
 - **Local**, over **stdio**, described next. It asks you in the MCP client and writes at once. See
   [Confirmation in the client](#confirmation-in-the-client-stdio). It opens no network listener and
@@ -107,7 +107,7 @@ scopes existed are extension tokens; create a new **MCP client** token for MCP.
   [DEPLOY.md](DEPLOY.md)). The proxy that ends TLS can read the traffic.
 - **Authentication.** Every request needs `Authorization: Bearer <token>` with an `mcp` token. A
   signed-in browser session is not accepted, and a request from another web origin is refused. Revoking the token in
-  Settings refuses its next request. Suggestions it already queued stay on Today, under its name, until you
+  Settings refuses its next request. Suggestions it already queued stay on Home, under its name, until you
   accept or dismiss them.
 - **Bounded tools.** The five tools below and nothing else, with the same column limits.
 - **No write reaches your jobs from here.** The client is not trusted to ask you or to report your
@@ -172,7 +172,7 @@ confirming.
 
 Over `/api/mcp`, a write tool checks its input and returns
 `{ "queued": true, "proposalId": "…", "status": "pending" }`. Nothing has changed yet. The suggestion
-appears under **Agent suggestions** on Today with the token's name, the reason, and every old and new
+appears under **Agent suggestions** on Home with the token's name, the reason, and every old and new
 value. **Accept** applies it through the same functions the app uses; **Dismiss** discards it. You can
 do either for several at once. There is no tool to accept, dismiss or list suggestions, so an agent
 finds out by reading the job.

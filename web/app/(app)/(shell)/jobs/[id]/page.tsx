@@ -5,6 +5,7 @@ import { cache } from 'react';
 import { sanitizeCompanyMeta } from '@shared/job-details';
 import { Icon } from '@shared-ui/icons';
 import { GmailPrompt } from '@/components/gmail-prompt';
+import { PageHydration } from '@/components/hydration-mark';
 import { InterviewPrep } from '@/components/interview-prep';
 import { JobAtsFit } from '@/components/job-ats-fit';
 import { JobCompany } from '@/components/job-company';
@@ -238,6 +239,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           </div>
         </div>
       </div>
+      <PageHydration />
     </>
   );
 }

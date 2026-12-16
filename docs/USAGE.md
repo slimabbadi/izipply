@@ -24,6 +24,7 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
 - **Already applied:** opening a posting you already applied to shows a notice.
 - **Fill:** on an application form, press `Alt+Shift+F`, click **Fill this form** in the toolbar popup, or open the panel and use **Fill empty fields**. Filled fields get a green outline. Required fields it couldn't answer get an amber one. When a form has a single file field with a generic label, izipply asks **Attach** or **Skip** before putting your résumé there; a field labelled résumé or cover letter is filled directly. It never submits for you. After a fill, **Undo fill** puts back every field it changed, including choices, dates and files, and leaves edits you made since alone; it stays until the page navigates or another fill runs and names any custom picker it cannot safely reverse.
 - **German and English:** labels are matched in both languages (Vorname, PLZ, Ort, Gehaltsvorstellung, Kündigungsfrist, Deutschkenntnisse...), Ja/Nein answers, German date formats, and German ATSs (Personio, softgarden, JOIN, Recruitee, onlyfy, d.vinci, rexx, SuccessFactors and more), including ones running on a company's own domain.
+- **Home:** the landing page shows the widgets you choose in the order you set, plus what happened in the last 1, 3 or 7 days. **Customize** turns each widget on or off, moves it with **Move up** and **Move down**, and **Reset to default** puts every widget back; the layout is saved on the server and never synced to the extension.
 - **Last fill:** **Review last fill** in the message after a fill opens the panel at a summary of that fill: what changed, what it left alone and why, what it couldn't fill, and what waits for your confirmation, each with its source (profile, saved answer, résumé or cover letter). It shows labels and sources, never the values, and is dropped when the panel closes.
 - **LinkedIn:** turn on **LinkedIn job highlighter** under Tools in the dashboard to mark LinkedIn jobs you've applied to or been rejected from, plus possible matches by title or company. With sync on, the badge can open the job in the web app.
 - **Panel:** **Open field panel** in the toolbar popup names the job and lists the page's fields: needs your confirmation, missing from your profile, no saved answer, ready to fill, and already filled on the page. Edit values in place (profile values, saved answers, résumé and cover letter), use **Go to field** or **Show** to scroll to the field and focus it, or **Copy** a saved value exactly as fill would use it. **Fill empty fields** fills the rest, and **Dashboard** opens your job list (the web app's board when sync is on). Fields inside embedded frames aren't listed.
@@ -48,8 +49,8 @@ server and keeps nothing cached offline. Signing in and out works inside the app
 ## No response
 
 When an application never gets an answer, close it with **No response**: on the job page, on its
-row under **Waiting to hear** on Today, or by picking jobs on Today or the board and choosing **No
-response** in the selection bar. It stays out of Waiting to hear, Quiet, the Today schedule and the
+row under **Waiting to hear** on Home, or by picking jobs on Home or the board and choosing **No
+response** in the selection bar. It stays out of Waiting to hear, Quiet, the Home schedule and the
 waiting counts, and on the board it folds below the columns as **No response**. Filters still find
 it. **Reopen** or **Undo** puts it back in Waiting to hear; Undo never overwrites a later change.
 
@@ -60,16 +61,16 @@ as a rejection, and JSON export and import carry it.
 
 ## Replies and Gmail health
 
-A **Waiting to hear** row on Today has **Follow up**: it opens the schedule form prefilled for that
+A **Waiting to hear** row on Home has **Follow up**: it opens the schedule form prefilled for that
 job and today, and nothing is scheduled until you choose **Schedule**. The job's status is unchanged.
 
-Today and Settings show what the worker last recorded about your Gmail connection: connected and
+Home and Settings show what the worker last recorded about your Gmail connection: connected and
 watching, connected but not checking recently, needs reconnecting, or a last error, together with the
 last successful check. When Google no longer accepts the connection, **Reconnect Gmail** starts the
 same read-only sign-in again and the worker catches up on the job mail that arrived while it couldn't
 check; replies still arrive as suggestions to confirm.
 
-Replies found after you last opened a job show **New reply** on Today and the board. Opening the job
+Replies found after you last opened a job show **New reply** on Home and the board. Opening the job
 clears the marker without changing its status or marking any mail as read; a saved history search
 that hides a reply leaves it marked until you clear the search. On **Replies to check**, use the
 **Unclear classification** filter to see only replies the model was unsure about, each with its
@@ -115,13 +116,13 @@ this browser's extension storage, are bounded, and are never in a backup or sync
 With sync on, the extension checks your server for waiting mail when its 5-minute sync alarm runs, after
 **Sync now**, and when it connects. A number on the toolbar icon counts events you haven't seen; opening the
 popup clears it. The popup's **New** section lists the newest three waiting events (company, role, kind and
-time) plus "and N more"; clicking a row opens its job or Today in the web app. An older server without the
+time) plus "and N more"; clicking a row opens its job or Home in the web app. An older server without the
 notifications endpoint simply shows nothing.
 
 **Settings → Notifications → Desktop notifications** in the extension is off by default. Turning it on asks
 your browser for the notifications permission; if you refuse, it stays off and says why. One notification
 shows a kind and company with the role as text; several arriving together show one summary; clicking one
-opens the job or Today and clears it. What is already waiting when you connect or turn the switch on is
+opens the job or Home and clears it. What is already waiting when you connect or turn the switch on is
 treated as backlog, not news. If you remove the permission later, the switch reads off.
 
 The web app has its own **Settings → System → Desktop notifications in this browser** switch, also off by

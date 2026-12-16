@@ -180,6 +180,6 @@ test('a closed job keeps its schedule on its page, but Today stops asking for it
 
   await page.goto(`${server()}/jobs/${id}`);
   const schedule = page.getByRole('region', { name: 'Schedule' });
-  await expect(schedule).toContainText('This job is closed, so these no longer appear on Today.');
+  await expect(schedule).toContainText('This job is closed, so these no longer appear on Home.');
   await expect(schedule.getByText('While the job was open')).toBeVisible();
 });

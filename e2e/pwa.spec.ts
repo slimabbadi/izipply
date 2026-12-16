@@ -194,7 +194,7 @@ test('every app page has a visible way back in standalone and fits 320px without
       // Top-level and subpages both keep the phone's tab bar as a visible way back.
       const tabs = page.locator('.shell .sidebar nav[aria-label="Main"]');
       await expect(tabs).toBeVisible();
-      await expect(tabs.getByRole('link', { name: 'Today' })).toBeVisible();
+      await expect(tabs.getByRole('link', { name: 'Home' })).toBeVisible();
     }
 
     // Subpages also name the page they came from in their breadcrumb.

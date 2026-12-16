@@ -186,11 +186,11 @@ async function open(page: Page, path: string) {
 const shot = (page: Page, name: string, options: { fullPage?: boolean } = {}) =>
   expect(page).toHaveScreenshot(`${name}.png`, { fullPage: options.fullPage, stylePath: 'e2e/visual.css' });
 
-test('Today', async ({ page }) => {
+test('Home', async ({ page }) => {
   await open(page, '/');
-  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
   await settle(page);
-  await shot(page, 'today', { fullPage: true });
+  await shot(page, 'home', { fullPage: true });
 });
 
 test('the board', async ({ page }) => {

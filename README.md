@@ -78,8 +78,8 @@ izipply has three parts, and you can use as many as you want:
 | Part | What it does | Needs |
 | --- | --- | --- |
 | **Browser extension** | Fills application forms from your saved profile and answers, tracks each job from *Filled, not sent* to *Applied*, and keeps a local dashboard with Jobs, Profile, Saved answers, Tools and Settings. It never submits for you. | Nothing. No AI, account, server or weekly limit. |
-| **Self-hosted web app** | A private, single-owner home for your job list: Today, a Jobs board, a Calendar, one page per job, Add job, Analytics, Trash, schedule, and optional Gmail replies sorted by word matching or a model you choose. Syncs with the extension. | Your own server, a VPS or a 64-bit Raspberry Pi, or a local Docker setup to try it. See the [deployment guide](web/DEPLOY.md). |
-| **MCP server** | Lets an AI assistant search and read your jobs. Additions, edits and deletes wait for you to accept them on Today. | The web app. See [web/MCP.md](web/MCP.md). |
+| **Self-hosted web app** | A private, single-owner home for your job list: Home with customizable widgets, a Jobs board, a Calendar, one page per job, Add job, Analytics, Trash, schedule, and optional Gmail replies sorted by word matching or a model you choose. Syncs with the extension. | Your own server, a VPS or a 64-bit Raspberry Pi, or a local Docker setup to try it. See the [deployment guide](web/DEPLOY.md). |
+| **MCP server** | Lets an AI assistant search and read your jobs. Additions, edits and deletes wait for you to accept them on Home. | The web app. See [web/MCP.md](web/MCP.md). |
 
 ![The izipply extension's local Jobs board with the same six example jobs](docs/images/extension-jobs.png)
 
@@ -97,9 +97,9 @@ izipply has three parts, and you can use as many as you want:
   on the next form. Edit them under Saved answers.
 - **Resume fit:** add or paste your resume text on Profile to see which requirements a posting does
   not mention. It runs in the browser and is never synced.
-- **Today and the board:** the web app shows what needs you today, replies to check, follow-ups,
-  deadlines and interviews, the Jobs board, a page per job with notes, posting text, contacts,
-  schedule and interview preparation, plus Analytics.
+- **Home and the board:** the web app shows what needs you today in customizable Home widgets: replies to check,
+  follow-ups, deadlines and interviews; the Jobs board and a page per job with notes, posting text, contacts,
+  schedule and interview preparation; plus Analytics.
 - **Calendar:** when you applied, interviews, deadlines and follow-ups in one place, plus entries you add,
   edit or delete yourself. When a job email carries a calendar invitation, izipply offers to add the
   interview; nothing is added until you accept.
@@ -110,7 +110,7 @@ izipply has three parts, and you can use as many as you want:
 The detailed guide to every feature, shortcut and field panel is in [docs/USAGE.md](docs/USAGE.md).
 The web app has its own detail in [web/README.md](web/README.md).
 
-![Today in the web app, showing the example jobs waiting to hear, in conversation and not sent yet](docs/images/web-today.png)
+![Home in the web app, showing the widgets and the example jobs waiting to hear, in conversation and not sent yet](docs/images/web-today.png)
 
 ![A job page in the web app for the example job Product Engineer at Kestrel Health](docs/images/web-job.png)
 
@@ -121,7 +121,7 @@ The web app has its own detail in [web/README.md](web/README.md).
   Jev (TypeSafe or OpenCode Go) or an OpenAI-compatible chat model in Settings instead; only mail
   naming a company on your list is sent to a model.
 - **MCP client:** connect an AI assistant over `/api/mcp` on your server or a local stdio server.
-  Remote writes wait under **Agent suggestions** on Today; local stdio writes ask in the client.
+  Remote writes wait under **Agent suggestions** on Home; local stdio writes ask in the client.
   See [web/MCP.md](web/MCP.md).
 - **Backups and monitoring:** an encrypted nightly database backup to Cloudflare R2, uptime and
   heartbeat checks, and optional Sentry error reports. See [web/DEPLOY.md](web/DEPLOY.md) and
