@@ -27,6 +27,32 @@ const groups = z.array(z.object({
 
 const refresh = () => revalidatePath('/', 'layout');
 
+const noResponseMark = z.object({ id, at: z.number().int().nonnegative() });
+
+export async function bulkMarkNoResponseAction(jobIds: string[]) {
+  await requireOwner();
+  const result = await bulk.markJobsNoResponse(db, ids.parse(jobIds));
+  refresh();
+  return result;
+}
+
+export async function bulkReopenNoResponseAction(jobIds: string[]) {
+  await requireOwner();
+  const result = await bulk.reopenJobsNoResponse(db, ids.parse(jobIds));
+  refresh();
+  return result;
+}
+
+export async function bulkUndoNoResponseAction(changes: unknown) {
+  await requireOwner();
+  const result = await bulk.undoJobsNoResponse(
+    db,
+    z.array(noResponseMark).min(1).max(bulk.MAX_BULK).parse(changes),
+  );
+  refresh();
+  return result;
+}
+
 export async function bulkMoveJobsAction(jobIds: string[], to: string) {
   await requireOwner();
   const result = await bulk.moveJobs(db, ids.parse(jobIds), status.parse(to));

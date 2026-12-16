@@ -15,6 +15,7 @@ import { JobPanel } from '@/components/job-panel';
 import { useNotice } from '@/components/notice';
 import type { InvitationView } from '@/lib/invitation-view';
 import type { JobBasicsData } from '@/lib/job-basics';
+import { NO_RESPONSE_LABEL } from '@/lib/no-response';
 import { useListView } from '@/components/use-list-view';
 import { correctAppliedDateAction, setEventDateAction } from '@/lib/actions';
 
@@ -27,6 +28,8 @@ interface Event {
   receivedAt?: number;
   subject?: string;
   status: Status | null;
+  /** The web-only closure when the owner marked this job as no response. */
+  noResponse?: boolean;
   /** `open` and `search` are Gmail links; search is null when the email has no subject or sender to search by. */
   email: { from: string; excerpt: string; open: string; search: string | null; invites?: InvitationView[] } | null;
   source: string;
@@ -80,7 +83,10 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
   const rows = timeline.map((event) => ({
     ...event,
     status: event.status ?? undefined,
-    text: [event.email?.from ?? '', event.email?.excerpt ?? '', event.status ? STATUS_LABEL[event.status] : ''],
+    text: [
+      event.email?.from ?? '', event.email?.excerpt ?? '',
+      event.status ? STATUS_LABEL[event.status] : event.noResponse ? NO_RESPONSE_LABEL : '',
+    ],
   }));
   const visible = sortItems(filterItems(rows, view, { timeZone, dateField: 'activity' }), view.sort || 'activity');
   return (
@@ -112,7 +118,8 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
       )}
       <ol className="timeline" id="timeline">
         {visible.map((event) => (
-          <li key={`${event.source}-${event.id}`} className={event.status ? `s-${event.status}` : 'is-email'}>
+          <li key={`${event.source}-${event.id}`}
+            className={event.noResponse ? undefined : event.status ? `s-${event.status}` : 'is-email'}>
             {event.email ? (
               <details>
                 <summary><Icon name="mail" /><span><Highlight text={event.subject || 'Email'} query={view.query} /></span></summary>
@@ -126,6 +133,8 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
                   )}
                 </div>
               </details>
+            ) : event.noResponse ? (
+              <strong><Highlight text={NO_RESPONSE_LABEL} query={view.query} /></strong>
             ) : (
               <strong>{event.status && <Highlight text={STATUS_LABEL[event.status]} query={view.query} />}</strong>
             )}

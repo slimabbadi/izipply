@@ -96,6 +96,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
   was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
+- No response: the owner can close an application that never got an answer, from the job page, on Today’s waiting rows or in bulk selection on the board and Today. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Today schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
@@ -247,6 +248,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw
   error text. The raw error is logged in the extension without the device token or pairing code.
 - The brand rename changed only visible copy; no synced key, value or protocol field changed.
+- A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync
+  field, and the extension keeps reading its unchanged status.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 

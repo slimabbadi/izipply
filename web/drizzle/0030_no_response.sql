@@ -1,0 +1,2 @@
+ALTER TABLE "jobs" ADD COLUMN "no_response_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "jobs" ADD CONSTRAINT "jobs_no_response_applied" CHECK ("jobs"."no_response_at" is null or "jobs"."status" = 'applied');

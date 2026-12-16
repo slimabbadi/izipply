@@ -10,6 +10,7 @@ import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
 import { addJob, isSent, setStatus, writeJobs } from './jobs';
+import { clearNoResponse } from './no-response-db';
 import { findMeaning, isNoise } from './keywords';
 import { errorLabel } from './mcp/errors';
 import type { Judge, JudgedEmail, Sorting, Verdict } from './judge';
@@ -143,6 +144,10 @@ function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connectio
       if (!message) return false;
     }
     const inserted = await tx.insert(emails).values(row).onConflictDoNothing().returning({ id: emails.id });
+    // A reply matched to this job is real, whether it waits for the owner or was filed quietly.
+    if (inserted.length && row.jobId && (row.state === 'pending' || row.state === 'accepted')) {
+      await clearNoResponse(tx, row.jobId);
+    }
     return inserted.length > 0;
   });
 }
@@ -339,6 +344,7 @@ function linkFound(db: Db, emailId: string, jobId: string | null): Promise<boole
       .set({ state: 'pending', jobId })
       .where(and(eq(emails.id, emailId), eq(emails.state, 'found')))
       .returning({ id: emails.id });
+    if (linked.length && jobId) await clearNoResponse(tx, jobId);
     return linked.length > 0;
   });
 }
@@ -614,6 +620,7 @@ export function addFoundJob(db: Db, ids: string[], company: string, role: string
       .update(emails)
       .set({ state: 'accepted', jobId: id })
       .where(inArray(emails.id, rows.map((r) => r.id)));
+    await clearNoResponse(tx, id);
     return { id, created: !existed };
   });
 }
@@ -645,6 +652,10 @@ export async function acceptEmail(db: Db, emailId: string, jobId: string, status
       .set({ state: 'accepted', jobId })
       .where(and(eq(emails.id, emailId), eq(emails.state, 'pending')))
       .returning();
-    return email && status ? setStatus(tx, jobId, status, email.receivedAt) : null;
+    if (!email) return null;
+    const change = status ? await setStatus(tx, jobId, status, email.receivedAt) : null;
+    // Accepting a reply under a job is real, even when it keeps the status as it is.
+    await clearNoResponse(tx, jobId);
+    return change;
   });
 }
