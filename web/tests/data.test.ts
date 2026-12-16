@@ -268,7 +268,7 @@ describe('jobs', () => {
 
     expect((await supersededEvents(db, id)).keys.size).toBe(0);
     expect(queries).toHaveLength(1);
-    expect(queries[0]).toMatch(/^select "status", "at" from "superseded_status_events" where "superseded_status_events"\."job_id" = \$1$/);
+    expect(queries[0]).toMatch(/^select "status", "at", "reason" from "superseded_status_events" where "superseded_status_events"\."job_id" = \$1$/);
   });
 
   it('migrates the per-job superseded timestamp key', async () => {
@@ -2304,16 +2304,102 @@ describe('bulk actions', () => {
     expect(await deleteJobs(db, [a, b])).toEqual({ deleted: [a] });
   });
 
-  it('undoes a move, keeps the date sent, and skips a job moved again since', async () => {
+  it('undoes a move by taking its timeline entry back, and skips a job moved again and back since', async () => {
     const [a, b] = [await add('A'), await add('B')];
-    const sent = (await getJob(db, a))!.job.appliedAt;
+    const before = (await getJob(db, a))!;
     const { moved } = await moveJobs(db, [a, b], 'saved');
+    expect((await getJob(db, a))!.events).toContainEqual(
+      expect.objectContaining({ id: moved.find((move) => move.id === a)!.eventId, status: 'saved' }),
+    );
     expect((await getJob(db, a))!.job.appliedAt).toBeNull();
+
+    // b left saved and came back to it: its destination matches the bulk move, but its timeline moved on.
     await setStatus(db, b, 'offer');
+    await setStatus(db, b, 'saved');
+    const bMovedOn = (await getJob(db, b))!;
+
     expect(await revertMoves(db, moved)).toEqual({ reverted: 1 });
-    expect(await statusOf(a)).toBe('applied');
-    expect((await getJob(db, a))!.job.appliedAt).toEqual(sent);
-    expect(await statusOf(b)).toBe('offer');
+    expect((await getJob(db, a))!.job).toMatchObject({ status: 'applied', appliedAt: before.job.appliedAt });
+    expect((await getJob(db, a))!.events).toEqual(before.events);
+    // b's newer move is kept, not overwritten by an undo of the older bulk change.
+    expect((await getJob(db, b))!.job).toMatchObject({ status: 'saved', appliedAt: null });
+    expect((await getJob(db, b))!.events).toEqual(bMovedOn.events);
+  });
+
+  it('sends the undone timeline entry away, and a stale push cannot bring it back', async () => {
+    const [a, b] = [await add('A'), await add('B')];
+    const sent = (await getJob(db, b))!.job.appliedAt;
+    const pulledBefore = await pullChanges(db, 0);
+    const { moved: movedA } = await moveJobs(db, [a], 'interviewing');
+    const { moved: movedB } = await moveJobs(db, [b], 'saved');
+    const afterMove = await pullChanges(db, pulledBefore.cursor);
+    const stale = (id: string) => {
+      const change = afterMove.changes.find((item) => item.kind === 'upsert' && item.job.id === id);
+      if (change?.kind !== 'upsert') throw new Error('Expected the moved job in the pull.');
+      return change.job;
+    };
+    expect(stale(a)).toMatchObject({ status: 'interviewing' });
+    expect(stale(b)).toMatchObject({ status: 'saved' });
+
+    // One job goes back to applied, the other back through saved, which also restores its date sent.
+    expect(await revertMoves(db, [...movedA, ...movedB])).toEqual({ reverted: 2 });
+    const afterUndo = await pullChanges(db, afterMove.cursor);
+    const undone = (id: string) => {
+      const change = afterUndo.changes.find((item) => item.kind === 'upsert' && item.job.id === id);
+      if (change?.kind !== 'upsert') throw new Error('Expected the undone job in the pull.');
+      return change.job;
+    };
+    expect(undone(a)).toMatchObject({ status: 'applied', history: [expect.objectContaining({ status: 'applied' })] });
+    expect(undone(b)).toMatchObject({ status: 'applied', appliedAt: sent?.getTime(), history: [expect.objectContaining({ status: 'applied' })] });
+
+    // Devices that sent before they pulled the undo still carry the undone events and the old statuses.
+    const [liveA, liveB] = await Promise.all([a, b].map(async (id) =>
+      (await db.select({ updatedAt: schema.jobs.updatedAt }).from(schema.jobs).where(eq(schema.jobs.id, id)))[0]!));
+    const retryA = await mutateJob(db, {
+      kind: 'upsert',
+      job: { ...stale(a), updatedAt: liveA.updatedAt.getTime() + 60_000 },
+    });
+    const retryB = await mutateJob(db, {
+      kind: 'upsert',
+      job: { ...stale(b), updatedAt: liveB.updatedAt.getTime() + 60_000 },
+    });
+
+    expect(retryA).toMatchObject({ kind: 'upsert', job: { status: 'applied' } });
+    expect(retryB).toMatchObject({ kind: 'upsert', job: { status: 'applied', appliedAt: sent?.getTime() } });
+    expect((await getJob(db, a))!).toMatchObject({ job: { status: 'applied' }, events: [expect.objectContaining({ status: 'applied' })] });
+    expect((await getJob(db, b))!).toMatchObject({
+      job: { status: 'applied', appliedAt: sent },
+      events: [expect.objectContaining({ status: 'applied' })],
+    });
+  });
+
+  it('lets a job be applied again on the same day after that move was undone', async () => {
+    const id = await add('Same Day Co', 'Dev', 'saved');
+    const pulledBefore = await pullChanges(db, 0);
+    const { moved } = await moveJobs(db, [id], 'applied');
+    const movedAt = (await getJob(db, id))!.events.find((event) => event.id === moved[0]!.eventId)!.at;
+    expect(await revertMoves(db, moved)).toEqual({ reverted: 1 });
+    expect((await getJob(db, id))!).toMatchObject({ job: { status: 'saved', appliedAt: null } });
+    const [saved] = (await pullChanges(db, pulledBefore.cursor)).changes;
+    if (saved?.kind !== 'upsert') throw new Error('Expected the undone job in the pull.');
+    const later = new Date(movedAt.getTime() + 1_000);
+    const [live] = await db.select({ updatedAt: schema.jobs.updatedAt }).from(schema.jobs).where(eq(schema.jobs.id, id));
+
+    await mutateJob(db, {
+      kind: 'upsert',
+      job: {
+        ...saved.job,
+        status: 'applied',
+        appliedAt: later.getTime(),
+        updatedAt: live!.updatedAt.getTime() + 60_000,
+        history: [...saved.job.history, { status: 'applied', at: later.getTime() }],
+      },
+    });
+
+    expect((await getJob(db, id))!).toMatchObject({
+      job: { status: 'applied', appliedAt: later },
+      events: [expect.objectContaining({ status: 'saved' }), expect.objectContaining({ status: 'applied', at: later })],
+    });
   });
 
   it('deletes jobs, tells the extension, and brings them back when undone', async () => {
@@ -2339,6 +2425,7 @@ describe('bulk actions', () => {
 
   it('files replies under the jobs chosen, applies the statuses chosen, and undoes both', async () => {
     const [a, b] = [await add('A'), await add('B')];
+    const original = (await getJob(db, a))!;
     await mail('m1', { jobId: a, receivedAt: new Date('2026-12-01') });
     await mail('m2', { jobId: a, kind: 'offer', receivedAt: new Date('2026-12-02') });
     await mail('m3', { jobId: b });
@@ -2356,6 +2443,8 @@ describe('bulk actions', () => {
 
     expect(await undoAcceptedReplies(db, result.accepted)).toEqual({ restored: 3 });
     expect(await statusOf(a)).toBe('applied');
+    expect((await getJob(db, a))!.job).toMatchObject({ appliedAt: original.job.appliedAt });
+    expect((await getJob(db, a))!.events).toEqual(original.events);
     expect((await pendingEmails(db)).map((e) => e.id).sort()).toEqual(['m1', 'm2', 'm3']);
   });
 

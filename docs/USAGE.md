@@ -59,7 +59,8 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
 ## Backups
 
 Uninstalling the extension deletes its data. izipply saves a backup file every week to
-`Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV.
+`Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV. **Settings** imports a
+backup or JSON export when its job list, templates and calendar entries are up to 25 MB.
 
 The seen and notified mail-event lists that drive the extension's badge and desktop notifications stay in
 this browser's extension storage, are bounded, and are never in a backup or synced.

@@ -174,6 +174,34 @@ test('the weekly chart answers the pointer and the arrow keys, and sources are c
   await expect(sources).toContainText('67%');
 });
 
+test('stat values never wrap at a medium window width and pages stay inside the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
+  await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
+
+  // The four-column strip is too narrow beside the sidebar here, so it steps down to two columns
+  // rather than squeezing a value onto a second line.
+  const wrapped = await page.locator('.stats .stat dd').evaluateAll((values) => values.flatMap((dd) => {
+    const value = dd.firstChild;
+    if (!value) return [];
+    const range = document.createRange();
+    range.selectNodeContents(value);
+    const lines = new Set([...range.getClientRects()]
+      .filter((rect) => rect.width > 0 && rect.height > 0)
+      .map((rect) => Math.round(rect.top / 4)));
+    return lines.size > 1 ? [(value.textContent ?? '').trim()] : [];
+  }));
+  expect(wrapped).toEqual([]);
+
+  for (const path of ['/', '/board', '/settings']) {
+    await page.goto(`${server()}${path}`);
+    for (const width of [320, 761, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${path} at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 test('the Analytics tab fits the phone navigation', async ({ page }) => {
   await page.goto(`${server()}/analytics`);
 

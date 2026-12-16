@@ -636,15 +636,15 @@ export function pendingEmailCount(db: Db): Promise<number> {
 }
 
 /** Files an email under a job and applies the status the user confirmed. Null keeps the status. */
-export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<void> {
-  await writeJobs(db, async (tx) => {
+export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<{ eventId: string; updatedAt: Date } | null> {
+  return writeJobs(db, async (tx) => {
     // A page drawn before the job was deleted or erased can still offer it. The email stays waiting.
-    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.deletedAt)))) return;
+    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.deletedAt)))) return null;
     const [email] = await tx
       .update(emails)
       .set({ state: 'accepted', jobId })
       .where(and(eq(emails.id, emailId), eq(emails.state, 'pending')))
       .returning();
-    if (email && status) await setStatus(tx, jobId, status, email.receivedAt);
+    return email && status ? setStatus(tx, jobId, status, email.receivedAt) : null;
   });
 }

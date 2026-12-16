@@ -544,3 +544,7 @@ body {
 .popup-foot-links {
   display: flex;
 }
+
+@media (pointer: coarse) {
+  .popup-toggle { min-height: 44px; }
+}

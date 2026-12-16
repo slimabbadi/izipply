@@ -204,6 +204,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   future counts as now, and any other value is refused on the server, in the extension and in the database. A server
   from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's
   choice alone. It is the only setting that syncs.
+- A bulk status change undone on the web takes its timeline entry back. A browser that hasn't synced since can still push
+  that entry; the server then keeps the status and date sent it went back to and accepts the rest of the change.
 - A change that can't be sent stays in this browser, and sync settings name its job until a later change to it
   gets through.
 - Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in
