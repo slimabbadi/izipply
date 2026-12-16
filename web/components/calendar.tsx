@@ -19,7 +19,6 @@ import {
 } from '@/lib/calendar-view';
 import type { CalendarFilter, CalendarItem, CalendarJob, CalendarView } from '@/lib/calendar-view';
 import { InterviewInvite } from '@/components/interview-invite';
-import { useMediaQuery } from '@/lib/use-media-query';
 import styles from './calendar.module.css';
 
 const MONTH_PILLS = 3;
@@ -109,7 +108,31 @@ export function Calendar({
   jobs: CalendarJob[];
 }) {
   const router = useRouter();
-  const phone = useMediaQuery('(max-width: 760px)');
+  const root = useRef<HTMLDivElement>(null);
+  const [phone, setPhone] = useState(false);
+  // The calendar switches to its compact layout when its own column is narrow, not when the window is:
+  // the sidebar takes 248px, so the two disagree from 761px to about 1072px.
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const measure = () => {
+      const style = getComputedStyle(node);
+      const width = node.getBoundingClientRect().width
+        - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+      setPhone(width > 0 && width <= 760);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setPhone(entry.contentRect.width <= 760);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   // The view and date always come from the server with the entries, so the heading never names a month whose
   // entries aren't shown. Only the filters, which are applied here, change before the server answers.
   const [navigating, startNavigation] = useTransition();
@@ -217,7 +240,7 @@ export function Calendar({
     : undefined;
 
   return (
-    <div className={`content ${styles.page}`} aria-busy={navigating || undefined}>
+    <div ref={root} className={`content ${styles.page}`} aria-busy={navigating || undefined}>
       <header className={styles.header}>
         <div className={styles.headMain}>
           <div className={styles.todayTile} aria-hidden="true">

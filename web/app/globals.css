@@ -226,7 +226,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .job-table .col-company { min-width: 0; overflow-wrap: break-word; }
 .job-table .col-source { white-space: nowrap; }
 .job-table .col-role { color: var(--text-2); overflow-wrap: break-word; }
-.job-table .col-location { color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
+.job-table .col-location { color: var(--text-3); font-size: 13px; overflow-wrap: break-word; }
 .job-table .col-role .row-place { display: none; }
 .row-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .row-link { font-weight: 500; color: var(--text); text-decoration: none; }
@@ -337,6 +337,9 @@ option { background: var(--bg-raised); color: var(--text); }
   .picker button { min-height: 40px; }
   .settings-tab { min-height: 44px; }
   .sidebar-trash, .account-menu [role='menuitem'] { min-height: 44px; }
+  .crumbs a, .wordmark { min-height: 44px; }
+  .crumbs a { min-width: 44px; text-align: center; }
+  .closed summary, .timeline summary { min-height: 44px; }
   /* Under 16px, iOS Safari zooms the page when a field takes focus. */
   /* stylelint-disable-next-line izipply/font-size-scale -- iOS focus-zoom floor: 16px keeps field focus from zooming the page */
   input:not([type='file']), select, textarea, .timeline .event-date input { font-size: 16px; }

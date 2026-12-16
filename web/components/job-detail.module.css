@@ -96,4 +96,5 @@
   .iconButton { width: 44px; height: 44px; }
   .itemActions { margin-block: -10px; }
   .foldToggle { min-height: 44px; }
+  .facts dd a { display: inline-flex; align-items: center; min-height: 44px; }
 }

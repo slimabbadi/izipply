@@ -126,6 +126,18 @@ test('a phone in standalone respects the top and bottom insets on the shell, dia
     const head = (await page.getByRole('heading', { name: 'Jobs' }).boundingBox())!;
     expect(head.y).toBeGreaterThanOrEqual(52 + 47);
 
+    // The sidebar account row sits inside the brand bar and its menu opens below the cutout.
+    const account = page.getByRole('button', { name: 'Account: Signed in' });
+    const accountBox = (await account.boundingBox())!;
+    expect(accountBox.y).toBeGreaterThanOrEqual(47);
+    expect(accountBox.y + accountBox.height).toBeLessThanOrEqual(47 + 52 + 0.5);
+    await account.click();
+    const menu = (await page.getByRole('menu').boundingBox())!;
+    expect(menu.y).toBeGreaterThanOrEqual(52 + 47);
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press('Escape');
+
     // The toast area sits above the tab bar, and above a bulk bar when one is up.
     const toastArea = page.locator('.toast-area');
     expect(await toastArea.evaluate((element) => getComputedStyle(element).bottom)).toBe(`${88 + 34}px`);
@@ -193,7 +205,12 @@ test('every app page has a visible way back in standalone and fits 320px without
     await expect(back).toBeVisible();
     // The way back stays one readable label while the long current job truncates.
     const backBox = (await back.boundingBox())!;
-    expect(backBox.height).toBeLessThanOrEqual(24);
+    const lines = await back.evaluate((link) => {
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
     expect(backBox.x + backBox.width).toBeLessThanOrEqual(320);
     await page.goto(`${server()}/trash`);
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Settings' })).toBeVisible();

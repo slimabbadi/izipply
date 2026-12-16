@@ -1,7 +1,7 @@
 /* The Calendar page: month, week and list views over derived history and the owner's entries.
    Scoped to the component; colours, radii and type come from the shared tokens. */
 
-.page { gap: 16px; }
+.page { gap: 16px; container-type: inline-size; }
 
 /* Header */
 .header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -9,7 +9,8 @@
 .todayTile {
   display: grid;
   flex: none;
-  width: 52px;
+  min-width: 52px;
+  width: max-content;
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -18,6 +19,7 @@
 }
 .todayTile span {
   padding: 3px 0;
+  white-space: nowrap;
   background: var(--bg-active);
   color: var(--text-2);
   font-size: 12px;
@@ -27,6 +29,7 @@
 }
 .todayTile strong {
   padding: 4px 0 6px;
+  white-space: nowrap;
   color: var(--text);
   font-size: 22px;
   font-weight: 600;
@@ -128,9 +131,12 @@
 .dayButton {
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  width: auto;
+  height: auto;
   padding: 0;
+  white-space: nowrap;
   border: 0;
   border-radius: 50%;
   background: none;
@@ -143,7 +149,7 @@
   transition: background-color 120ms, color 120ms;
 }
 @media (hover: hover) { .dayButton:hover { background: var(--bg-active); color: var(--text); } }
-.dayNumber { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }
+.dayNumber { display: inline-grid; place-items: center; min-width: 26px; min-height: 26px; width: auto; height: auto; padding: 0 2px; border-radius: 50%; white-space: nowrap; }
 .day[data-today] .dayNumber { background: var(--text); color: var(--bg); font-weight: 600; }
 .addDay {
   display: inline-grid;
@@ -163,7 +169,7 @@
 .day:hover .addDay, .weekDay:hover .addDay, .listHead:hover .addDay, .addDay:focus-visible { opacity: 1; }
 .dots { display: none; align-items: center; justify-content: center; gap: 3px; min-height: 10px; }
 .dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--tone); }
-.dotMore { color: var(--text-2); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; }
+.dotMore { flex: none; color: var(--text-2); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dayEntries { display: grid; gap: 3px; min-width: 0; }
 
 .pill {
@@ -251,6 +257,7 @@
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
+  white-space: nowrap;
 }
 @media (hover: hover) { .weekDate:hover { background: var(--bg-hover); color: var(--text); } }
 .weekDate span { color: var(--text-3); font-size: 12px; letter-spacing: 0.03em; text-transform: uppercase; }
@@ -258,11 +265,15 @@
 .weekDay[data-today] .weekDate strong {
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  width: auto;
+  height: auto;
+  padding: 0 2px;
   border-radius: 50%;
   background: var(--text);
   color: var(--bg);
+  white-space: nowrap;
 }
 .weekBody { display: grid; gap: 8px; align-content: start; min-height: 280px; padding: 8px; }
 .weekGroup { display: grid; gap: 4px; min-width: 0; }
@@ -348,6 +359,7 @@
 }
 
 @media (pointer: coarse) {
+  .iconButton { width: 44px; }
   .filterChip { min-height: 44px; }
   .dayButton { width: 100%; max-width: 44px; min-height: 44px; }
   .addDay { min-width: 44px; min-height: 44px; }
@@ -356,20 +368,20 @@
   .pill { min-height: 44px; }
 }
 
-@media (max-width: 760px) {
+@container (max-width: 760px) {
   .header { gap: 12px; }
   .headActions { width: 100%; }
   .viewSwitch { flex: 1 1 100%; justify-content: center; }
   .viewSwitch button { flex: 1; white-space: nowrap; }
   .addButton { flex: 1 1 100%; }
 
-  .weekday { padding: 6px 0; text-align: center; font-size: 11px; }
+  .weekday { padding: 6px 0; text-align: center; font-size: 11px; letter-spacing: 0; white-space: nowrap; }
   .day { align-items: center; gap: 2px; min-height: 64px; padding: 4px 2px; }
   .dayHead { justify-content: center; width: 100%; }
   .day .addDay { display: none; }
   .dayEntries { display: none; }
   .day .more { display: none; }
-  .dots { display: flex; }
+  .dots { display: flex; gap: 2px; }
   .dots .dot { width: 4px; height: 4px; }
 
   .phoneDay {

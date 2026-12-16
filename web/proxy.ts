@@ -19,3 +19,9 @@ export function proxy(request: NextRequest) {
   if (publicPath.test(pathname) || publicAssets.test(pathname)) return NextResponse.next();
   return new NextResponse(null, { status: 404 });
 }
+
+// Let the backup upload reach its route without Next buffering (and truncating at 10 MB) the body.
+// The route checks landing-only mode and the owner itself.
+export const config = {
+  matcher: ['/((?!api/import$).*)'],
+};
