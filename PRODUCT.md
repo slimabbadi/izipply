@@ -51,7 +51,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
   Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
-  moves to the phone brand bar with Trash in its menu.
+  moves to the phone brand bar with Trash in its menu. The web app can be installed on a phone's home screen as
+  izipply and then opens in standalone: Settings → System shows Android (Chrome menu → Install app) and iPhone
+  (Safari → Share → Add to Home Screen) steps, with an Install button when the browser offers its prompt, hidden
+  once already standalone. Sign-in and sign-out stay inside the app's scope.
 - The worker watches Gmail, receives notifications over a Pub/Sub streaming connection and
   reads Gmail history to catch up. Replies are sorted by word matching or, if chosen in Settings,
   by Jev (TypeSafe’s decision model) or another model, with word matching checking its answers. The
@@ -75,6 +78,11 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
 - A job page offers Fill this application when the job has a web address and isn't rejected or withdrawn. It opens the
   posting in a new tab; the extension fills the form from there, and the web app sends it nothing.
+- Phone app: the web app's manifest and icons are public brand files, served for the private app only and not the
+  public site (landing-only mode serves neither). No service worker is registered and nothing is cached offline,
+  because the pages hold private data. In standalone, the bottom tab bar, header, dialogs, toasts and bulk bar keep
+  clear of screen cutouts and home indicators (`viewport-fit=cover`), and every app page keeps a visible way back:
+  the tab bar or sidebar on top-level pages, and the breadcrumb on job, add-job and Trash pages.
 - Sorting settings are web-only and are not exported. With word matching off, a reply the model can't
   be reached for waits unsorted.
 - Only mail that names a company on the list is ever sent to a model. Past applications to companies

@@ -34,6 +34,9 @@ const DIGESTS = {
   'web/app/icon.png': 'efbf03c72973d7058f74ba3b627323fbe2441970bc471f56ba8091cc88937b57',
   'web/app/apple-icon.png': 'a629488f3ae80e7164cd2edce8b81ce75f05a74f5ac9ed76fd1f017e240f815c',
   'web/public/site/og/lockup.png': '5f6aab5e41f42dc90f0af3a2cc5559ab908e995005db4990bea4bd85a836925c',
+  'web/public/icons/icon-192.png': 'e13c28ac363a3f30f744fc8d87a0d451fb3d431c20af5b5f5af4181291b813a1',
+  'web/public/icons/icon-512.png': 'f5f0f9d83e11cc9bc44c28ddcf591d94fe70e7585461bcef470c84cfe090fa38',
+  'web/public/icons/icon-maskable-512.png': '077c81a9ff3935fe91b7f0ed1f15f6ecc68cb7fed1b5dc10ddbe396e5e3f79f9',
 } as const;
 
 const LIGHT_UI_GROUND = '#f6f6f4';
@@ -80,6 +83,12 @@ describe('the Nest brand assets', () => {
     }
     expect(pngSize('web/app/icon.png')).toEqual({ width: 32, height: 32 });
     expect(pngSize('web/app/apple-icon.png')).toEqual({ width: 180, height: 180 });
+  });
+
+  it('ships the phone app icons at their manifest sizes', () => {
+    expect(pngSize('web/public/icons/icon-192.png')).toEqual({ width: 192, height: 192 });
+    expect(pngSize('web/public/icons/icon-512.png')).toEqual({ width: 512, height: 512 });
+    expect(pngSize('web/public/icons/icon-maskable-512.png')).toEqual({ width: 512, height: 512 });
   });
 
   it('ships the share card lockup at twice its drawn height', () => {

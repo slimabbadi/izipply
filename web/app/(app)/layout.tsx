@@ -10,8 +10,10 @@ export const metadata: Metadata = {
   title: APP_TITLE,
   description: 'Your job applications and the replies to them.',
   robots: PRIVATE_ROBOTS,
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'izipply', statusBarStyle: 'black-translucent' },
 };
-export const viewport: Viewport = { themeColor: '#0d0c0f', colorScheme: 'dark' };
+export const viewport: Viewport = { themeColor: '#0d0c0f', colorScheme: 'dark', viewportFit: 'cover' };
 
 export default async function AppRootLayout({ children }: { children: React.ReactNode }) {
   // Only the owner's session reads the stored choice; the sign-in page keeps this browser's copy.
