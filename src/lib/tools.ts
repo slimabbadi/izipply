@@ -5,7 +5,7 @@ export const TOOLS = {
     id: 'linkedin-highlighter',
     name: 'LinkedIn job highlighter',
     description: 'Marks LinkedIn jobs you’ve applied to or been rejected from.',
-    defaultEnabled: false,
+    defaultEnabled: true,
   },
 } as const;
 
