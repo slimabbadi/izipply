@@ -14,7 +14,7 @@ trap cleanup EXIT
 
 docker run --detach --rm --name "$container" --label jobfill-deploy-test=1 \
   --env POSTGRES_USER=jobfill --env POSTGRES_PASSWORD=jobfill --env POSTGRES_DB=jobfill \
-  postgres:17-alpine -c fsync=off >/dev/null
+  mirror.gcr.io/library/postgres:17-alpine -c fsync=off >/dev/null
 
 ready=
 for _ in $(seq 1 120); do
