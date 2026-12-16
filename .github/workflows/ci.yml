@@ -94,6 +94,10 @@ jobs:
         run: bash deploy/tests/pi-update.test.sh
       - name: Check Pi smoke script
         run: bash deploy/tests/pi-smoke.test.sh
+      - name: Check Pi query script
+        run: bash deploy/tests/pi-query.test.sh
+      - name: Check Pi read-only role
+        run: bash deploy/tests/pi-readonly-role.test.sh
       - name: Build extension and check JS budgets
         run: |
           pnpm build
