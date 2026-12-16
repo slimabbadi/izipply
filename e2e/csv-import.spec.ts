@@ -71,6 +71,8 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
   await page.goto(`${server()}${href}`);
   await expect(page.locator('.job-meta')).toContainText('Favourite');
   await expect(page.locator('.job-meta')).toContainText('Backend');
+  // Company autocomplete offers names already on the board, on the job page and on Add job.
+  await expect(page.locator(`datalist#jobfill-companies option[value="CSV Applied ${run}"]`)).toHaveCount(1);
   await page.getByRole('button', { name: 'Edit details' }).click();
   const form = page.locator('.job-form');
   await form.getByLabel('Notes').fill('Edited after import');
@@ -78,6 +80,10 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
   await expect(form.getByRole('status')).toContainText('Saved.');
   await expect(page.locator('.job-meta')).toContainText('Favourite');
   await expect(page.locator('.job-meta')).toContainText('Backend');
+
+  await page.goto(`${server()}/jobs/new`);
+  await expect(page.getByLabel('Company')).toHaveAttribute('list', 'jobfill-companies');
+  await expect(page.locator(`datalist#jobfill-companies option[value="${saved}"]`)).toHaveCount(1);
 
   // The cancelled file was never written.
   await page.goto(`${server()}/board`);
