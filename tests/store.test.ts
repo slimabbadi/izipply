@@ -43,8 +43,8 @@ import {
 } from '../src/lib/store';
 import type { ApplicationEdit, RestoreMessage, Shape, VariantEdit } from '../src/lib/store';
 import {
-  cleanUpStorage, correctVariantLink, editLocalAnswer, editLocalVariant, handleRestoreMessage, replyToApplicationEdit,
-  updateLocalProfile, updateLocalSettings,
+  cleanUpStorage, correctVariantLink, editLocalAnswer, editLocalApplication, editLocalVariant, handleRestoreMessage,
+  replyToApplicationEdit, updateLocalProfile, updateLocalSettings,
 } from '../src/lib/sync-client';
 import { profileValue } from '../src/lib/fields';
 import { backupJson, markBackedUp, restoreJson } from '../src/lib/backup';
@@ -53,7 +53,10 @@ import type { AnswerEdit } from '../src/lib/store';
 import {
   dataUrlBytes, lastVariant, MAX_VARIANT_DATA_URL, MAX_VARIANTS, variantUsage,
 } from '../src/lib/variants';
-import type { Resume, ResumeVariant, VariantLink } from '../src/lib/types';
+import type { Application, Resume, ResumeVariant, VariantLink } from '../src/lib/types';
+
+const localJob = { company: 'Acme', title: 'Developer', location: '', url: '', urlKey: '', source: '' };
+const storedApplications = () => storage.get('applications') as Application[];
 
 background['update-profile'] = (message) => updateLocalProfile(message.fields);
 for (const type of ['restore-part', 'restore-commit', 'restore-abort']) {
@@ -320,6 +323,7 @@ it('keeps the seen and notified notification lists out of backups and restores',
   expect(storage.get('notificationNotified')).toEqual(['notified-hash']);
   expect(storage.get('waitingNotifications')).toMatchObject({ total: 1 });
 });
+
 const jobAt = (company: string) => ({ company, title: 'Developer', location: '', url: '', urlKey: '', source: '' });
 
 const pdfFile = (name = 'cv-en.pdf'): Resume => {
@@ -1017,4 +1021,44 @@ it('enforces the variant caps and rejects damaged files before writing anything'
   await expect(editLocalVariant({
     kind: 'add', name: 'Bad', file: { ...file, size: file.size + 1 },
   })).rejects.toThrow(/damaged/);
+});
+
+it('takes back the latest status change in the local job store, without sync', async () => {
+  const saved = await editLocalApplication({ kind: 'record', job: localJob, status: 'applied' });
+  if (!saved) throw new Error('Expected the job to be saved');
+  await editLocalApplication({ kind: 'update', id: saved.id, patch: { status: 'interviewing' } });
+
+  const undone = await editLocalApplication({ kind: 'undo', id: saved.id, expected: 'interviewing' });
+  expect(undone).toMatchObject({ status: 'applied', history: [{ status: 'applied', at: expect.any(Number) }] });
+  expect(storedApplications()).toEqual([undone]);
+  // Local storage only: no sync state was ever set up.
+  expect(storage.has('syncState')).toBe(false);
+
+  // The only status change left is the application itself; nothing is left to take back.
+  expect(await editLocalApplication({ kind: 'undo', id: saved.id, expected: 'applied' })).toBeUndefined();
+});
+
+it('takes back only the newest change, and clears the date sent when it goes back to unsent', async () => {
+  const saved = await editLocalApplication({ kind: 'record', job: localJob, status: 'saved' });
+  if (!saved) throw new Error('Expected the job to be saved');
+  await editLocalApplication({ kind: 'update', id: saved.id, patch: { status: 'applied' } });
+  await editLocalApplication({ kind: 'update', id: saved.id, patch: { status: 'interviewing' } });
+
+  const back = await editLocalApplication({ kind: 'undo', id: saved.id, expected: 'interviewing' });
+  expect(back).toMatchObject({ status: 'applied', appliedAt: expect.any(Number) });
+  expect(storedApplications()[0]?.history.map((entry) => entry.status)).toEqual(['saved', 'applied']);
+  // One undo per change: pressing it again does not rewind the application too.
+  expect(await editLocalApplication({ kind: 'undo', id: saved.id, expected: 'applied' })).toBeUndefined();
+  expect(storedApplications()[0]).toMatchObject({ status: 'applied' });
+});
+
+it('refuses an undo whose expected change is no longer the latest', async () => {
+  const saved = await editLocalApplication({ kind: 'record', job: localJob, status: 'applied' });
+  if (!saved) throw new Error('Expected the job to be saved');
+  await editLocalApplication({ kind: 'update', id: saved.id, patch: { status: 'interviewing' } });
+  await editLocalApplication({ kind: 'update', id: saved.id, patch: { status: 'offer' } });
+
+  // A toast from the older change must not take back the newer one.
+  expect(await editLocalApplication({ kind: 'undo', id: saved.id, expected: 'interviewing' })).toBeUndefined();
+  expect(storedApplications()[0]).toMatchObject({ status: 'offer' });
 });

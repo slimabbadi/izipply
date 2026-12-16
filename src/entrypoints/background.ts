@@ -1,6 +1,7 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { backupFileName, backupJson } from '@/lib/backup';
+import { downloadFile } from '@/lib/download';
 import { getApplications, getSettings } from '@/lib/store';
 import type { AnswerEdit, ApplicationEdit, RestoreMessage, VariantEdit } from '@/lib/store';
 import { isStale } from '@/lib/dates';
@@ -62,23 +63,16 @@ async function syncSettings(action: () => Promise<void>, secrets: () => readonly
   }
 }
 
-function toBase64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
-
 /**
  * Extension storage disappears with the extension, so a weekly copy goes to
- * Downloads/jobfill-backups. Service workers can't make blob URLs; a data URL works.
+ * Downloads/jobfill-backups. Firefox's event page downloads a Blob URL; Chrome's
+ * service worker has no URL.createObjectURL and downloads a data: URL.
  */
 async function backupIfDue() {
   const settings = await getSettings();
   if (!settings.autoBackup || !isStale(settings.lastBackupAt)) return;
   if (!(await getApplications()).length) return;
-  await browser.downloads.download({
-    url: `data:application/json;base64,${toBase64(await backupJson())}`,
+  await downloadFile(browser.downloads, { text: await backupJson(), type: 'application/json' }, {
     filename: `jobfill-backups/${backupFileName()}`,
     conflictAction: 'uniquify',
     saveAs: false,

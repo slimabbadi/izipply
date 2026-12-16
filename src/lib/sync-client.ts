@@ -6,7 +6,7 @@ import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncMutati
 import type { SyncAccent, SyncAccentMutation, SyncChange, SyncMutation, SyncPull } from './sync-protocol';
 import {
   editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, getVariantLinks, getVariants,
-  mergeProfile, rank, saveAnswers, saveSettings, storeAccent, variantFileKey,
+  mergeProfile, rank, saveAnswers, saveSettings, storeAccent, variantFileKey, wireApplication,
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, RestoreMessage, RestorePart, RestoreReply, VariantEdit } from './store';
 import type { Application, Resume, ResumeVariant, Settings, VariantLink } from './types';
@@ -372,7 +372,7 @@ function checkedBackup(backup: Backup): Checked {
     restored.push({ ...metadata, size: bytes });
     files.set(metadata.id, file);
   }
-  return { jobs: jobs.data.map(withCleanDetails), variants: restored, files, links };
+  return { jobs: jobs.data.map((job) => wireApplication(withCleanDetails(job))), variants: restored, files, links };
 }
 
 /** When the owner last did something to a link: recorded it, or corrected it. */
@@ -584,7 +584,7 @@ export async function testConnection(url: string, token: string): Promise<void> 
 }
 
 async function localUpserts(): Promise<SyncMutation[]> {
-  return (await getApplications()).map((job) => ({ kind: 'upsert', job }));
+  return (await getApplications()).map((job) => ({ kind: 'upsert', job: wireApplication(job) }));
 }
 
 export async function configureSync(url: string, token: string): Promise<void> {
@@ -635,8 +635,13 @@ function keepOwnFields(job: Application, ...local: (Application | undefined)[]):
 
 /** `moved` is the local job under the id this change replaces. */
 function applyChange(apps: Map<string, Application>, change: SyncChange, moved?: Application) {
-  if (change.kind === 'upsert') apps.set(change.job.id, keepOwnFields(change.job, moved, apps.get(change.job.id)));
-  else apps.delete(change.id);
+  if (change.kind === 'delete') return apps.delete(change.id);
+  // A marker only ever travels up. The local "undo is spent" note survives a pull, so the same
+  // change cannot be undone twice, and a newer status change clears it through its own timestamp.
+  const { undid: _wire, ...job } = change.job;
+  const local = moved ?? apps.get(job.id);
+  const kept = keepOwnFields(job, moved, apps.get(job.id));
+  apps.set(job.id, local?.undoneAt !== undefined ? { ...kept, undoneAt: local.undoneAt } : kept);
 }
 
 async function dropRefused(generation: string, sent: SyncMutation) {

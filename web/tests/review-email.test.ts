@@ -113,6 +113,16 @@ describe('review email excerpt', () => {
     await unmount();
   });
 
+  it('says why a reply’s classification is uncertain, and falls back when there is no reason', async () => {
+    const { container, unmount } = await open({ unsure: true, reason: 'The wording could be a conversation or an interview.' });
+    expect(container.textContent).toContain('The model wasn’t sure: The wording could be a conversation or an interview.');
+    await unmount();
+
+    const fallback = await open({ unsure: true, reason: '' });
+    expect(fallback.container.textContent).toContain('The model wasn’t sure what this is. Check the email before deciding.');
+    await fallback.unmount();
+  });
+
   it('shows the invitation line and its actions on the reply card', async () => {
     const { container, unmount } = await open({
       invites: [{

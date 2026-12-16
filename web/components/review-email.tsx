@@ -128,7 +128,14 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
           {email.contradicts.phrase.replace(' * ', ' … ')}”. Check the email before deciding.
         </p>
       )}
-      {email.reason && <p className="hint">{email.reason}</p>}
+      {email.unsure && (
+        <p className="hint">
+          {email.reason
+            ? `The model wasn’t sure: ${email.reason}`
+            : 'The model wasn’t sure what this is. Check the email before deciding.'}
+        </p>
+      )}
+      {email.reason && !email.unsure && <p className="hint">{email.reason}</p>}
       <div className="reply-excerpt">
         <blockquote ref={quote} id={quoteId} data-open={expanded || undefined}>{email.excerpt}</blockquote>
         {email.partial && <p className="hint">The saved excerpt is shortened. Open in Gmail for the full message.</p>}

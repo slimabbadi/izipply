@@ -33,3 +33,12 @@ export function writeStorage(kind: Area, key: string, value: string): boolean {
     return false;
   }
 }
+
+/** Removes one stored key, doing nothing where storage is blocked. */
+export function removeStorage(kind: Area, key: string): void {
+  try {
+    area(kind)?.removeItem(key);
+  } catch {
+    // Storage can't be used; there is nothing to remove.
+  }
+}

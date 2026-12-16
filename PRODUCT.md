@@ -97,16 +97,34 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
   was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
+- Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
+  the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
+  local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
+  timeline entry, so the server removes it and both sides agree after sync. Adding a job on the web shows a similar
+  job with the same company and role, with a link and Add anyway; editing in the extension warns before saving a
+  change that would duplicate another saved job. Ignored applications from Found in your email can be restored from
+  Settings: one matching a live job's company and role is filed under it, otherwise it returns to Found, and a
+  repeat restore changes nothing.
 - No response: the owner can close an application that never got an answer, from the job page, on Today’s waiting rows or in bulk selection on the board and Today. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Today schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension. Calendar entries of your own (a career fair, a networking call) are
+  not synced to the extension. A waiting row on Today opens the same schedule form prefilled for
+  that job and today; nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
   web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
   a job's status.
+- Gmail health and reply markers: Today and Settings show what the worker recorded about the Gmail
+  connection — never connected, connected, stale, needs re-authentication or a last error — with the
+  last successful history read. A refused or revoked connection offers Reconnect and says the worker
+  catches up on job mail that arrived while it couldn't check, still only as suggestions. Replies found
+  after the owner last opened a job show **New reply** on Today and the board; opening the job clears
+  the marker without changing status or marking mail as read, and a saved search that hides a reply
+  keeps it marked until shown. Replies whose classification is uncertain filter on their own and say
+  why. Each list keeps its search and filters in the browser session, per list instance. None of
+  these read or send anything new, sync to the extension, or enter an export.
 - Calendar subscription: Settings → Connection → Calendar subscription creates a private `.ics` feed at
   `/api/calendar/<token>.ics` that brings the owner's interviews, follow-ups, application deadlines and own calendar
   entries into Google, Apple or Outlook calendar. The path works without a session because the 256-bit token is the
@@ -266,6 +284,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Effort entries of your own** — Stay web-only.
 - **Email** — Stays web-only.
 - **Failed sync copy** — A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw error text. The raw error is logged in the extension without the device token or pairing code.
+- **Gmail health and reply markers** — Stay web-only: recorded connection state and reply markers are display-only and never sync or export.
 - `id` — Sync carries it per job.
 - `location` — Sync carries it per job.
 - **No response** — A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync field, and the extension keeps reading its unchanged status.
@@ -291,6 +310,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Sync now** — Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in a row it sends nothing and says so, while automatic sync keeps retrying.
 - `tasks` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - `title` — Sync carries it per job.
+- `undid` — Set only on an extension undo push: names the exact status event it takes back; the server removes it while it is still the newest event, and a server that does not know it ignores the field.
 - `updatedAt` — Sync carries it per job.
 - `url` — Sync carries it per job.
 - `urlKey` — Sync carries it per job.

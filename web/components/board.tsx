@@ -16,7 +16,7 @@ import { PickBox, SelectionBar } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { useNotice } from '@/components/notice';
 import { plural, useAddFound, useIgnore, useJobBulk } from '@/components/use-bulk';
-import { addFoundAction, ignoreFoundAction, setStatusAction } from '@/lib/actions';
+import { addFoundAction, ignoreFoundAction, setStatusAction, undoStatusAction } from '@/lib/actions';
 import { STAGES } from '@shared/stages';
 import { useDisclosure } from '@/lib/use-disclosure';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -74,9 +74,19 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
       move({ ids: [job.id], status });
       try {
         await setStatusAction(job.id, status);
+        // Undo takes the change back out of the timeline, not just the column.
+        const takeBack = () => start(async () => {
+          move({ ids: [job.id], status: job.status });
+          try {
+            const reverted = await undoStatusAction(job.id, status);
+            if (!reverted) show('That change can’t be undone any more: the status has moved on since.');
+          } catch {
+            show('That change wasn’t taken back. Check your connection and try again.', undefined, { failed: true });
+          }
+        });
         show(
-          `${job.company || 'Job'} moved to ${STATUS_LABEL[status]}.`,
-          canUndo ? () => change({ ...job, status }, job.status, false) : undefined,
+          `${job.company || 'Job'} moved to ${STATUS_LABEL[status]}. Undo back to ${STATUS_LABEL[job.status]}.`,
+          canUndo ? takeBack : undefined,
         );
       } catch {
         show(`${job.company || 'The job'} couldn’t be moved. Check your connection and try again.`, undefined, { failed: true });
@@ -337,6 +347,7 @@ function JobCard({ job, query, onChange, selected, onPick }: { job: Card; query:
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
         </span>
+        {job.newReplies > 0 && <span className="new-reply">New reply</span>}
         <span className="when" data-quiet={(job.quiet && job.status === 'applied' && !closed) || undefined}>{job.when}</span>
       </div>
       <PickBox checked={selected} label={`Select ${job.company || job.title || 'job'}`} onPick={(range) => onPick(job.id, range)} />

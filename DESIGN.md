@@ -393,9 +393,13 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Field | `.field` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
 | Fold | `.fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Fold | `.fold-body` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
+| Wait track | `.follow-up` | [web/app/globals.css](web/app/globals.css) | The follow-up form opened from a Today waiting row. |
 | Found card | `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Found card | `.found-body` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Found card | `.found-card` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
+| Gmail health | `.gmail-health` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
+| Gmail health | `.gmail-health-actions` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
+| Gmail health | `.gmail-health-body` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
 | Field | `.hint` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
 | Job basics | `.job-basics` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
 | Job basics | `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
@@ -411,6 +415,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Brand lockup | `.mark` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | The Nest mark and wordmark sizing and accent tint. |
 | Navigation | `.nav-group` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.nav-label` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on Today, board cards and list rows. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
 | Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Panel | `.panel` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
@@ -456,6 +461,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Résumé outcomes | `.variant-stats` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats-section` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Wait track | `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
+| Wait track | `.wait-actions` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 
 Dialogs on third-party pages are not classes: the in-page field panel is `src/content/panel-css.ts` and the upload dialog `src/content/upload-confirm.ts`, both inside a shadow root.
 
@@ -487,6 +493,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
+| `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Today's Gmail connection state, last successful check, last error and reconnect path. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
 | `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
 | `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`). Add a path there; never inline an `<svg>`. |
@@ -511,6 +518,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `LiveRefresh` | [web/components/live-refresh.tsx](web/components/live-refresh.tsx) | Refreshes the page when mail is filed. Renders nothing. |
 | `Lockup` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
 | `Mark` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
+| `MarkViewed` | [web/components/mark-viewed.tsx](web/components/mark-viewed.tsx) | Records the replies on a job page as seen once they are on screen. Renders nothing. |
 | `McpProposals` | [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar, its bottom Trash link and the phone tab bar. |
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
@@ -519,6 +527,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ReviewEmail` | [web/components/review-email.tsx](web/components/review-email.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
+| `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a Today follow-up. |
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |

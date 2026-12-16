@@ -7,19 +7,21 @@ import { CreateDeviceToken } from '@/components/create-device-token';
 import { DesktopNotifications } from '@/components/desktop-notifications';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
+import { GMAIL_HEALTH_DOT, gmailHeadline } from '@/components/gmail-health';
 import { ImportBackup } from '@/components/import-backup';
 import { InstallPhone } from '@/components/install-phone';
 import { SettingsTabs } from '@/components/settings-tabs';
 import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
-import { disconnectGmailAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
+import { disconnectGmailAction, restoreIgnoredFoundAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
 import { requireOwner } from '@/lib/auth';
 import { readCalendarFeed } from '@/lib/calendar-feed';
 import { agoInline, clockTime, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { listDeviceTokens } from '@/lib/device-tokens';
+import { ignoredApplications } from '@/lib/emails';
 import { browserSync } from '@/lib/extension-connection';
-import { getAccount } from '@/lib/gmail-account';
+import { gmailHealth, gmailSettingsRow } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
 import { trashCount } from '@/lib/purge-jobs';
@@ -39,13 +41,14 @@ const RETURNED: Record<string, string> = {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string; tab?: string }> }) {
   await requireOwner();
-  const [account, waiting, sorting, devices, templates, trashed, lastSync, feed, { gmail, tab }] = await Promise.all([
-    getAccount(db),
+  const [account, waiting, sorting, devices, templates, trashed, ignored, lastSync, feed, { gmail, tab }] = await Promise.all([
+    gmailSettingsRow(db),
     waitingCount(db),
     sortingSettings(db),
     listDeviceTokens(db),
     readFollowUpTemplates(db),
     trashCount(db),
+    ignoredApplications(db),
     browserSync(),
     readCalendarFeed(db),
     searchParams,
@@ -56,6 +59,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const activeTab = initialSettingsTab({ tab, gmail });
   // The worker renews the watch daily, so an expired one means it isn't running.
   const live = !!account?.watchExpiresAt && account.watchExpiresAt > new Date();
+  // What the worker recorded, in the same words Today uses.
+  const gmailState = gmailHealth(account);
   return (
     <>
       <div className="topbar page-head narrow">
@@ -87,20 +92,36 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       {returned && <p role="status">{returned}</p>}
                       {account ? (
                         <>
-                          <p className={`status ${live ? 's-offer' : 's-withdrawn'}`}>
-                            {live ? `Watching ${account.email}` : `Connected to ${account.email}, not watching`}
-                          </p>
+                          <p className={`status ${GMAIL_HEALTH_DOT[gmailState.state]}`}>{gmailHeadline(gmailState)}</p>
                           <p>
-                            {live
-                              ? 'Replies appear on Today as they arrive.'
-                              : 'New mail isn’t arriving live. Start the worker with pnpm worker.'}{' '}
+                            {gmailState.state === 'ok'
+                              ? live
+                                ? 'Replies appear on Today as they arrive.'
+                                : 'Replies appear on Today after each check. The live watch is off.'
+                              : gmailState.state === 'reauth'
+                                ? 'Google no longer accepts this connection, so new mail isn’t being read. Reconnect below.'
+                                : gmailState.state === 'error'
+                                  ? 'The last check had a problem, so replies may be late.'
+                                  : live
+                                    ? 'The mailbox is connected; the next check will read the mail that waited.'
+                                    : 'No check has succeeded recently. Start the worker with pnpm worker.'}{' '}
                             {account.lastRunAt
                               ? `Last checked ${agoInline(account.lastRunAt)} at ${clockTime(account.lastRunAt)}.`
-                              : 'Waiting for the first check.'}
+                              : 'Waiting for the first check.'}{' '}
+                            {account.lastSuccessAt
+                              ? `Last successful check ${agoInline(account.lastSuccessAt)} at ${clockTime(account.lastSuccessAt)}.`
+                              : 'No check has finished reading Gmail yet.'}
                             {waiting > 0 && ` ${waiting} older ${waiting === 1 ? 'email' : 'emails'} left to read, a few at a time.`}
                           </p>
                           <p>Disconnecting deletes downloaded mail and every email you haven’t filed under a job.</p>
                           {account.problem && <p role="alert" className="problem">{account.problem}</p>}
+                          {gmailState.state === 'reauth' && (
+                            <p className="hint">
+                              Reconnecting gives read-only access again. The worker then catches up on the job mail that
+                              arrived while it couldn’t check — replies still reach Today as suggestions, and nothing is
+                              added to your board or changed without your confirmation.
+                            </p>
+                          )}
                         </>
                       ) : (
                         <p>
@@ -112,6 +133,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                     <div className="setting-foot">
                       {account ? (
                         <>
+                          {gmailState.state === 'reauth' && <a className="btn primary" href="/api/gmail/connect">Reconnect Gmail</a>}
                           <form action={disconnectGmailAction}><button type="submit" className="btn danger">Disconnect</button></form>
                           <form action={syncGmailAction}><button type="submit" className="btn">Check now</button></form>
                         </>
@@ -217,6 +239,31 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       <Link className="btn" href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link>
                     </div>
                   </section>
+                  {ignored.length > 0 && (
+                    <section className="setting" aria-labelledby="ignored-h">
+                      <div className="setting-body">
+                        <h2 id="ignored-h">Ignored mail</h2>
+                        <p>
+                          Applications you set aside from Found in your email. Restoring one puts it back for review, or
+                          files it under the job you already track, so nothing is added twice.
+                        </p>
+                        {ignored.map((app) => (
+                          <div className="row device" key={app.key}>
+                            <div>
+                              <strong>{app.company}</strong>
+                              <p className="hint">
+                                {app.role || app.subject || 'No role recorded'} · last email {shortDate(app.last)}
+                              </p>
+                            </div>
+                            <form action={restoreIgnoredFoundAction}>
+                              {app.ids.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
+                              <button type="submit" className="btn" aria-label={`Restore ${app.company}`}>Restore</button>
+                            </form>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                 </>
               ),
             },
