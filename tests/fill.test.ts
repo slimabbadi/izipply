@@ -759,6 +759,172 @@ describe('Workday application wizard', () => {
   });
 });
 
+describe('Workday work history step', () => {
+  const workdayOpts = { ...opts, optionTimeoutMs: 180 };
+  const historyData: FillData = {
+    profile: {},
+    answers: [],
+    overwrite: false,
+    experience: [
+      {
+        title: 'Senior Frontend Engineer', company: 'Nordwind Systeme GmbH', location: 'Hamburg',
+        startMonth: '2021-03', endMonth: '', current: true, description: 'Built the design system.',
+      },
+      {
+        title: 'Software Developer', company: 'Kleine Werft AG', location: 'Lübeck',
+        startMonth: '2017-01', endMonth: '2021-02', current: false, description: 'Maintained the booking API.',
+      },
+    ],
+    education: [
+      {
+        school: 'Universität Hamburg', degree: 'Master of Science', field: 'Informatik',
+        startMonth: '2014-10', endMonth: '2017-09', years: '', grade: '1.3',
+      },
+    ],
+  };
+
+  function loadExperience(lang: 'en' | 'de' = 'en') {
+    const html = readFileSync(join(__dirname, 'fixtures', 'workday-experience.html'), 'utf8');
+    const script = readFileSync(join(__dirname, 'fixtures', 'workday-widgets.js'), 'utf8');
+    document.documentElement.lang = lang;
+    document.body.innerHTML = `<main data-automation-id="applyFlowPage">
+      <ol data-automation-id="progressBar"><li>My Experience</li></ol>
+      ${html}
+    </main>`;
+    const widgets = document.createElement('script');
+    widgets.textContent = script;
+    document.body.append(widgets);
+  }
+
+  beforeAll(() => useFlow(workdayFlow));
+  afterAll(() => useFlow(null));
+  afterEach(() => document.documentElement.removeAttribute('lang'));
+
+  it('fills the rows already on the page in order without clicking Add, Next, Save or Submit', async () => {
+    loadExperience();
+    const clicks: string[] = [];
+    for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>('button'))) {
+      button.addEventListener('click', () => clicks.push(button.dataset.automationId ?? button.textContent ?? ''));
+    }
+    const form = $<HTMLFormElement>('#experience-form');
+    form.addEventListener('submit', () => { form.dataset.submitted = 'true'; });
+    expect(looksLikeApplication(document, workdayOpts)).toBe(true);
+
+    const report = await fillPage(document, historyData, workdayOpts);
+
+    expect(report).toMatchObject({ filled: 18, needsYou: 0 });
+    expect(report.note).toBeUndefined();
+    expect($<HTMLInputElement>('#work-1-title').value).toBe('Senior Frontend Engineer');
+    expect($<HTMLInputElement>('#work-1-company').value).toBe('Nordwind Systeme GmbH');
+    expect($<HTMLInputElement>('#work-1-location').value).toBe('Hamburg');
+    expect($<HTMLInputElement>('#work-1-current').checked).toBe(true);
+    expect($<HTMLInputElement>('#work-1-start-dateSectionMonth-input').value).toBe('03');
+    expect($<HTMLInputElement>('#work-1-start-dateSectionYear-input').value).toBe('2021');
+    expect($<HTMLInputElement>('#work-1-end-dateSectionMonth-input').value).toBe('');
+    expect($<HTMLTextAreaElement>('#work-1-description').value).toBe('Built the design system.');
+    expect($<HTMLInputElement>('#work-2-title').value).toBe('Software Developer');
+    expect($<HTMLInputElement>('#work-2-company').value).toBe('Kleine Werft AG');
+    expect($<HTMLInputElement>('#work-2-current').checked).toBe(false);
+    expect($<HTMLInputElement>('#work-2-start-dateSectionMonth-input').value).toBe('01');
+    expect($<HTMLInputElement>('#work-2-start-dateSectionYear-input').value).toBe('2017');
+    expect($<HTMLInputElement>('#work-2-end-dateSectionMonth-input').value).toBe('02');
+    expect($<HTMLInputElement>('#work-2-end-dateSectionYear-input').value).toBe('2021');
+    expect($<HTMLInputElement>('#edu-1-school').value).toBe('Universität Hamburg');
+    expect($('#edu-1-degree + ul').textContent).toBe('Master of Science');
+    expect($<HTMLInputElement>('#edu-1-field').value).toBe('Informatik');
+    expect($<HTMLInputElement>('#edu-1-start-dateSectionMonth-input').value).toBe('10');
+    expect($<HTMLInputElement>('#edu-1-start-dateSectionYear-input').value).toBe('2014');
+    expect($<HTMLInputElement>('#edu-1-end-dateSectionMonth-input').value).toBe('09');
+    expect($<HTMLInputElement>('#edu-1-end-dateSectionYear-input').value).toBe('2017');
+    expect($<HTMLInputElement>('#edu-1-grade').value).toBe('1.3');
+    expect(clicks).toEqual([]);
+    expect(form.dataset.submitted).toBeUndefined();
+    expect(document.activeElement).not.toBe($('#work-1-description'));
+  });
+
+  it('finds a field by its label when the automation id is unknown', async () => {
+    loadExperience();
+    const company = $<HTMLInputElement>('#work-1-company');
+    const wrapper = company.closest<HTMLElement>('[data-automation-id]')!;
+    wrapper.dataset.automationId = 'formField-mystery';
+    company.removeAttribute('data-automation-id');
+    company.id = 'mystery-input';
+    const label = company.closest('div')!.querySelector('label')!;
+    label.htmlFor = 'mystery-input';
+
+    await fillPage(document, historyData, workdayOpts);
+
+    expect(company.value).toBe('Nordwind Systeme GmbH');
+  });
+
+  it('leaves any field the page already holds alone, even with overwrite on', async () => {
+    loadExperience();
+    $<HTMLInputElement>('#work-1-title').value = 'Typed by hand';
+    $<HTMLInputElement>('#work-1-start-dateSectionMonth-input').value = '09';
+    $<HTMLInputElement>('#work-1-start-dateSectionYear-input').value = '2019';
+    $<HTMLInputElement>('#work-2-end-dateSectionMonth-input').value = '12';
+
+    await fillPage(document, { ...historyData, overwrite: true }, workdayOpts);
+
+    expect($<HTMLInputElement>('#work-1-title').value).toBe('Typed by hand');
+    expect($<HTMLInputElement>('#work-1-start-dateSectionMonth-input').value).toBe('09');
+    expect($<HTMLInputElement>('#work-1-start-dateSectionYear-input').value).toBe('2019');
+    expect($<HTMLInputElement>('#work-2-end-dateSectionMonth-input').value).toBe('12');
+    expect($<HTMLInputElement>('#work-2-end-dateSectionYear-input').value).toBe('');
+    expect($<HTMLInputElement>('#work-1-company').value).toBe('Nordwind Systeme GmbH');
+  });
+
+  it('asks the owner to add more rows when the history holds more entries than the page shows', async () => {
+    loadExperience();
+    const extra = [
+      ...historyData.experience!,
+      { ...historyData.experience![1]!, title: 'Third job' },
+      { ...historyData.experience![1]!, title: 'Fourth job' },
+    ];
+    const report = await fillPage(document, { ...historyData, experience: extra }, workdayOpts);
+    expect(report.note).toBe('Add 2 more rows, then fill again.');
+
+    loadExperience();
+    const twoDegrees = [
+      ...historyData.education!,
+      { ...historyData.education![0]!, degree: 'Bachelor of Science' },
+    ];
+    const educationReport = await fillPage(document, { ...historyData, education: twoDegrees }, workdayOpts);
+    expect(educationReport.note).toBe('Add 1 more row, then fill again.');
+  });
+
+  it('describes history rows as read from the local history, not flat profile fields', () => {
+    loadExperience();
+    const rows = describePage(document, historyData, workdayOpts);
+    expect(rows.find((row) => row.question === 'Job Title')).toMatchObject({
+      history: 'experience', key: null, status: 'ready', value: 'Senior Frontend Engineer',
+    });
+    expect(rows.find((row) => row.question === 'School or University')).toMatchObject({
+      history: 'education', key: null, status: 'ready', value: 'Universität Hamburg',
+    });
+  });
+
+  it('restores the text values history rows wrote to on undo', async () => {
+    loadExperience();
+    const { undo } = await fillPageWithUndo(document, historyData, workdayOpts);
+    expect($<HTMLInputElement>('#work-1-title').value).toBe('Senior Frontend Engineer');
+
+    const result = restoreUndo(undo);
+
+    expect(result.restored).toBeGreaterThanOrEqual(7);
+    expect($<HTMLInputElement>('#work-1-title').value).toBe('');
+    expect($<HTMLInputElement>('#work-1-company').value).toBe('');
+    expect($<HTMLInputElement>('#work-1-location').value).toBe('');
+    expect($<HTMLTextAreaElement>('#work-1-description').value).toBe('');
+    expect($<HTMLInputElement>('#work-2-title').value).toBe('');
+    expect($<HTMLInputElement>('#edu-1-school').value).toBe('');
+    expect($<HTMLInputElement>('#edu-1-field').value).toBe('');
+    expect($<HTMLInputElement>('#edu-1-grade').value).toBe('');
+    expect(result.notUndone).toEqual(expect.arrayContaining(['I currently work here', 'Degree', 'Start Date']));
+    expect($<HTMLInputElement>('#work-1-current').checked).toBe(true);
+  });
+});
+
 describe('profile completeness', () => {
   it('counts only non-sensitive fields and never lists sensitive ones as gaps', () => {
     const profile = {

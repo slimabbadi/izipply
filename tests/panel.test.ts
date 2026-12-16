@@ -545,6 +545,16 @@ describe('panel last fill', () => {
     expect(items[8]?.textContent).toBe('and 3 more');
   });
 
+  it('shows a fill note such as asking for more Workday rows', async () => {
+    const { root } = openPanel([emailRow().row]);
+    await rowsShown(root, 1);
+
+    setLastFill({ ...report(), note: 'Add 2 more rows, then fill again.' });
+
+    await vi.waitFor(() => expect(root.querySelector('.last-fill')).not.toBeNull());
+    expect(root.querySelector('.last-fill')!.textContent).toContain('Add 2 more rows, then fill again.');
+  });
+
   it('opens the panel at Last fill from the toast action', async () => {
     const { root } = openPanel([emailRow().row]);
     await rowsShown(root, 1);

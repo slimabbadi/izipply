@@ -70,6 +70,7 @@ function sourceLabel(row: FieldRow): string {
     if (row.document === 'coverLetter') return 'Your cover letter';
     return 'izipply doesn’t upload this kind of file';
   }
+  if (row.history) return row.history === 'education' ? 'Education' : 'Work experience';
   if (row.key === 'fullName') return 'Profile: first and last name';
   if (row.key) return `Profile: ${FIELD_BY_KEY.get(row.key)?.label ?? row.key}`;
   if (row.answer) return row.answer.learnedFrom ? `Saved answer, learned from ${row.answer.learnedFrom}` : 'Saved answer';
@@ -159,6 +160,7 @@ function lastFillSection(report: FillReport): HTMLElement {
     { class: 'last-fill', 'aria-labelledby': 'jobfill-last-fill' },
     h('h3', { id: 'jobfill-last-fill', tabindex: '-1' }, 'Last fill'),
     h('p', { class: 'note' }, headline),
+    report.note ? h('p', { class: 'note' }, report.note) : null,
     ...groups,
   );
 }
@@ -361,7 +363,7 @@ export function createPanel(deps: PanelDeps) {
 
   function rowEl(row: FieldRow, profile: Record<string, string>): HTMLElement {
     const el = row.target.el;
-    const editable = row.status === 'missing' || row.status === 'unknown' || expanded.has(el);
+    const editable = !row.history && (row.status === 'missing' || row.status === 'unknown' || expanded.has(el));
     const unanswered = row.status === 'missing' || row.status === 'unknown';
     const go = h('button', { type: 'button', class: 'link' }, unanswered ? 'Go to field' : 'Show');
     go.addEventListener('click', () => {
@@ -387,12 +389,14 @@ export function createPanel(deps: PanelDeps) {
     if (row.status === 'onPage') details.push(h('p', { class: 'value' }, h('span', { class: 'muted' }, 'On the page: '), row.pageValue === 'file' ? 'a file is attached' : row.pageValue));
     // On-page rows only repeat the saved value when it differs from what the page holds.
     const differs = row.status !== 'onPage' || (row.target.kind === 'file' ? false : shownValue(row) !== row.pageValue);
-    if (!editable && row.value && differs) details.push(h('p', { class: 'value' }, row.status === 'onPage' ? h('span', { class: 'muted' }, 'Saved: ') : null, shownValue(row)));
+    if (!editable && row.value && differs) {
+      details.push(h('p', { class: 'value' }, row.status === 'onPage' || row.history ? h('span', { class: 'muted' }, 'Saved: ') : null, shownValue(row)));
+    }
     if (row.status === 'confirm') details.push(h('p', { class: 'hint' }, 'izipply asks before attaching this file.'));
 
     if (editable) {
       details.push(editor(row, profile));
-    } else if (row.target.kind !== 'file' || row.document) {
+    } else if (!row.history && (row.target.kind !== 'file' || row.document)) {
       const edit = h('button', { type: 'button', class: 'link' }, 'Edit');
       edit.addEventListener('click', () => {
         expanded.add(el);

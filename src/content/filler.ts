@@ -44,6 +44,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     describePage(document, {
       profile: data.profile,
       answers: data.answers,
+      experience: data.experience,
+      education: data.education,
       resume: data.resume ?? undefined,
       coverLetter: data.coverLetter ?? undefined,
       overwrite: false,
@@ -147,6 +149,8 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     const { report, undo: writes } = await fillPageWithUndo(document, {
       profile: data.profile,
       answers: data.answers,
+      experience: data.experience,
+      education: data.education,
       resume: data.resume ?? undefined,
       coverLetter: data.coverLetter ?? undefined,
       overwrite: data.settings.overwriteFilled,

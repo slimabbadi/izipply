@@ -5,6 +5,7 @@ import type { Profile, Resume } from '@/lib/types';
 import { getProfile, getResumeText, onChange, saveCoverLetter, saveResume, saveResumeText, updateProfile } from '@/lib/store';
 import { extractResumeText } from '@/lib/resume-text';
 import type { StoreData } from '@/ui/useStore';
+import { WorkHistoryPanels } from './WorkHistory';
 
 const GROUPS = [...new Set(PROFILE_FIELDS.map((f) => f.group))];
 const MAX_FILE = 8 * 1024 * 1024;
@@ -267,6 +268,8 @@ export function ProfilePage({ data }: { data: StoreData }) {
           </div>
         </section>
       ))}
+
+      <WorkHistoryPanels profile={profile} experience={data.experience} education={data.education} />
     </>
   );
 }

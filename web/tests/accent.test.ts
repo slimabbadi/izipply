@@ -5,9 +5,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { ACCENT_BOOT_SCRIPT } from '@shared/accent';
 import { configureSync, kickSync, saveLocalAccent } from '@shared/sync-client';
 import { GET, POST } from '@/app/api/sync/route';
@@ -15,7 +12,7 @@ import { RootDocument } from '@/app/root-document';
 import { readAccent } from '@/lib/accent-store';
 import { saveAccentAction } from '@/lib/actions';
 import { createDeviceToken } from '@/lib/device-tokens';
-import * as schema from '@/lib/db/schema';
+import { freshDb } from './pglite';
 
 const { getDb, extension } = vi.hoisted(() => ({ getDb: vi.fn(), extension: new Map<string, unknown>() }));
 vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
@@ -34,10 +31,8 @@ vi.mock('wxt/browser', () => ({
   },
 }));
 
-const memory = new PGlite();
-const db = drizzle(memory, { schema });
+const { memory, db } = freshDb();
 beforeAll(async () => {
-  await migrate(db, { migrationsFolder: 'drizzle' });
   getDb.mockReturnValue(db);
   vi.stubGlobal('fetch', (url: URL, init: RequestInit) => {
     const request = new Request(url, { method: init.method, headers: init.headers, body: init.body });

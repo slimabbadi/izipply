@@ -60,7 +60,23 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
 - **Saved answers:** when you submit, answers you typed to questions your profile doesn't cover
   ("How did you hear about us?") are saved and reused on the next form. Edit or delete them on the
   Saved answers page.
+- **Work history:** on the Profile page, add your jobs under **Work experience** and your degrees or schools
+  under **Education history**. Use the **Move up** and **Move down** buttons to reorder an entry, **Edit** to
+  change it, and **Remove** to delete it, with **Undo** right after. When a section is empty and your flat
+  profile has a current job or degree, **Start from your current job** / **Start from your degree** opens an
+  entry prefilled from those fields; it never changes them. Everything stays in this browser and in your
+  local backups, and is never synced. On Workday’s experience step, **Fill** fills the rows already on the
+  page in order and never clicks Add, Next, Save or Submit; fields that already have a value are left alone.
+  If you have more entries than rows, the panel says how many rows to add, then fill again.
 - **Already applied:** opening a posting you already applied to shows a notice.
+
+## Install on your phone
+
+In the web app, open **Settings → System → Install on your phone**. On Android, open the Chrome menu and
+choose **Install app**. On iPhone, open Safari, tap **Share**, then **Add to Home Screen**. Where the browser
+offers its install prompt, an **Install** button appears in that setting too. After installing, izipply opens
+as its own app with the bottom tab bar and page breadcrumbs for moving back. It needs a connection to your
+server and keeps nothing cached offline. Signing in and out works inside the app.
 
 ## No response
 
