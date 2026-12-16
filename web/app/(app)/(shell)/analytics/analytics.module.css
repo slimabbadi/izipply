@@ -72,7 +72,7 @@
 .gridline { stroke: var(--line); stroke-width: 1; }
 .tick { fill: var(--text-3); font: 500 11px var(--font); font-variant-numeric: tabular-nums; }
 .average { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
-.column { outline: none; }
+.column { outline: none; cursor: pointer; }
 .hit { fill: transparent; }
 .column[data-active] .hit { fill: var(--line); }
 .column:focus-visible .hit { stroke: var(--focus-ring); stroke-width: 2; }
@@ -165,6 +165,26 @@
 
 .note { padding-top: 12px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12.5px; line-height: 1.45; }
 
+.stages { display: grid; }
+.stages li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.stages li:first-child { border-top: 0; padding-top: 0; }
+.stageDays { color: var(--text); font: 500 14px/1.2 var(--mono); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stageSpans { min-width: 6ch; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; }
+
+.weekList { background: none; }
+.weekList a { gap: 16px; min-height: 48px; }
+.weekList :global(.who) { flex: 1 1 220px; }
+.weekList :global(.status) { flex: none; }
+.weekSource { min-width: 8ch; color: var(--text-3); font-size: 12.5px; }
+.weekList time { color: var(--text-3); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 /* Sources */
 .sources { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .sources th, .sources td { padding: 9px 0 9px 12px; border-top: 1px solid var(--line); text-align: left; }
@@ -230,7 +250,11 @@
   .range { width: 100%; }
   .panel { padding: 16px 14px 18px; }
   .empty { padding: 22px 18px; }
-  .sources th:first-child { width: 30%; }
+  .sources th:first-child { width: 32%; }
+  .sources thead th:last-child, .sources tbody td:last-child { display: none; }
+  .weekList a { flex-wrap: wrap; gap: 2px 12px; }
+  .weekList :global(.who) { flex-basis: 100%; }
+  .weekSource { display: none; }
   .outcomeChart { gap: 12px; }
   .donut { width: 96px; }
 }

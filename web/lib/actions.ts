@@ -7,9 +7,11 @@ import { z } from 'zod';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
 import type { PostingDetails } from '@shared/types';
+import { tagList } from '@shared/text';
 import { getAuth, requireOwner } from './auth';
 import { addActivity, completeActivity, deleteActivity, reopenActivity, updateActivity, readActivity } from './activities';
 import { addCalendarEntry, deleteCalendarEntry, readCalendarEntry, updateCalendarEntry } from './calendar';
+import { csvImportInput, importCsv, previewCsvImport, type CsvImportResult, type CsvPreview } from './csv-import';
 import {
   addEffortEntry, deleteEffortEntry, effortCsv, effortCsvInput, readEffortEntry, updateEffortEntry,
 } from './efforts';
@@ -50,12 +52,17 @@ export interface FormResult {
 
 function readJob(form: FormData) {
   const day = String(form.get('appliedOn') ?? '');
+  const arrangement = String(form.get('arrangement') ?? '');
   return store.jobInput.safeParse({
     company: form.get('company') ?? '',
     title: form.get('title') ?? '',
     location: form.get('location') ?? '',
     url: String(form.get('url') ?? '').trim(),
     notes: form.get('notes') ?? '',
+    salary: form.get('salary') ?? '',
+    arrangement: arrangement || null,
+    tags: tagList(String(form.get('tags') ?? '')),
+    favourite: form.get('favourite') === 'on',
     // A day, stored inside the owner's own calendar day so it can never slip to tomorrow.
     appliedAt: day ? dayMoment(day) : null,
   });
@@ -433,6 +440,45 @@ export async function saveAccentAction(value: unknown): Promise<boolean> {
   if (!stored) return false;
   refresh();
   return true;
+}
+
+export type CsvPreviewResult = { ok: true; preview: CsvPreview } | { ok: false; message: string };
+export type CsvImportResultMessage = { ok: true; result: CsvImportResult } | { ok: false; message: string };
+
+/** The mapping is the owner's own choice; every other failure gets a plain message, not internals. */
+const mapped = (input: ReturnType<typeof csvImportInput.parse>) =>
+  typeof input.mapping.company === 'number' || typeof input.mapping.title === 'number';
+
+/** The dry run for a spreadsheet: validates and finds duplicates without writing anything. */
+export async function previewCsvImportAction(input: unknown): Promise<CsvPreviewResult> {
+  await requireOwner();
+  const parsed = csvImportInput.safeParse(input);
+  if (!parsed.success) return { ok: false, message: 'That file is too large or not a spreadsheet.' };
+  if (!mapped(parsed.data)) return { ok: false, message: 'Map a Company or Role column before importing.' };
+  try {
+    return { ok: true, preview: await previewCsvImport(db, parsed.data) };
+  } catch (error) {
+    console.error('CSV preview failed', error);
+    return { ok: false, message: 'The spreadsheet couldn’t be checked, so nothing was written.' };
+  }
+}
+
+/** Writes a validated spreadsheet in one transaction, after the owner has seen the dry run. */
+export async function importCsvAction(input: unknown): Promise<CsvImportResultMessage> {
+  await requireOwner();
+  const parsed = csvImportInput.safeParse(input);
+  if (!parsed.success) return { ok: false, message: 'That file is too large or not a spreadsheet.' };
+  if (!mapped(parsed.data)) return { ok: false, message: 'Map a Company or Role column before importing.' };
+  let result: CsvImportResult;
+  try {
+    result = await importCsv(db, parsed.data);
+  } catch (error) {
+    console.error('CSV import failed', error);
+    return { ok: false, message: 'Nothing was imported. Check your connection and try again.' };
+  }
+  await rematchCached(db, undefined, await currentJudge(db));
+  refresh();
+  return { ok: true, result };
 }
 
 export async function createDeviceTokenAction(

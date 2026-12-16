@@ -43,13 +43,16 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
   deadline and interview, Suggested interview invitations from mail, and your own entries, in month, week or list view
-  with type filters and add, edit and delete), job page (status, schedule, timeline of status changes and emails, editable details, company details,
+  with type filters and add, edit and delete), job page (status, schedule, timeline of status changes and emails with time spent in each
+  stage, editable details including optional salary, work arrangement, tags and favourite, company details,
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
-  (applications per week, what came back and which sources answered, for a chosen range), Proof of efforts
+  (applications per week, clickable weeks that open the jobs counted in them, what came back,
+  which sources answered and how many reached interview, and average time in stage from the
+  status history, for a chosen range), Proof of efforts
   (reached from Analytics: a printable dated list of applications and of the owner's own records of efforts
   outside izipply, in German or English, for a chosen month or date range, with CSV download), Add job, Settings
-  (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, Gmail state, follow-up templates in German and
+  (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, spreadsheet import with column mapping and a dry run, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
   Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
   moves to the phone brand bar with Trash in its menu. The web app can be installed on a phone's home screen as
@@ -184,10 +187,24 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   default) and how far those jobs got, from the status changes the owner confirmed, not from email.
   Weeks follow the owner's time zone; jobs never sent and deleted jobs stay out. Quick ranges cover
   4 weeks to 1 year. It shows response and interview rates, where those jobs stand now, the days to a
-  first response, and compares sources by known job board or applicant tracking system, with every
-  other address under Direct / Other. Weekly activity draws as stacked bars, lines, overlaid areas or
-  an open table, and where those jobs stand now as a bar or a donut; both choices stay in that
-  browser's storage and are never synced, exported or sent to the server.
+  first response, each source's applications and the share that reached interviewing or later, and
+  the average time in each completed stage from the status timeline (never stored, so a corrected
+  date moves it), and compares sources by known job board or applicant tracking system, with every
+  other address under Direct / Other. Weeks are clickable and open the jobs counted in that week
+  inside the range. Weekly activity draws as stacked bars, lines, overlaid areas or an open table,
+  and where those jobs stand now as a bar or a donut; both choices stay in that browser's storage
+  and are never synced, exported or sent to the server.
+- Web-only job fields: on the web app, Add job and the job page record optional salary, work
+  arrangement (on-site, hybrid or remote), free-form tags and a favourite flag. They show on the job
+  page, board cards and list rows; tags are searchable and filterable, and favourite has its own
+  filter. They stay in the web app, travel in the JSON export and import, and are erased with the
+  job in Trash. Company input on Add job and the job page suggests companies already on the board.
+- Spreadsheet import in Settings → Export & data reads a CSV file after the owner matches its
+  columns, shows a dry run with rejected rows and reasons, and writes nothing until Import. It is
+  cancellable before that write, accepts up to 5,000 rows and 2 MB, checks every row again on the
+  server and commits in one transaction. Rows land as saved jobs with no applied date unless the
+  owner keeps the file's status; a live job matched by link or company and role is left untouched,
+  and the first of repeated rows in the file wins.
 - Proof of efforts (Eigenbemühungen), reached from Analytics by Report, lists applications and the
   owner's own records of efforts for a chosen month or date range, to print for an Agentur für Arbeit,
   Jobcenter, AMS or RAV. Applications count when they have an applied date inside the range and are
@@ -263,6 +280,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Accent colour** — Sync also carries this one owner setting: one of teal, yellow, indigo, orchid or rose, and when it was chosen. The server puts it in every pull; the extension sends its own choice, once, only to a server whose pull included it, and only when its choice is the later one. The latest choice wins on both sides, a choice dated in the future counts as now, and any other value is refused on the server, in the extension and in the database. A server from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's choice alone. It is the only setting that syncs.
 - **Agent suggestions** — Stay web-only.
 - `appliedAt` — Sync carries it per job.
+- `arrangement` — Optional work arrangement (on-site, hybrid or remote). Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Automatic sync failure** — A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
 - **Brand rename** — The brand rename changed only visible copy; no synced key, value or protocol field changed.
 - **Bulk status undo** — A bulk status change undone on the web takes its timeline entry back. A browser that hasn't synced since can still push that entry; the server then keeps the status and date sent it went back to and accepts the rest of the change.
@@ -275,6 +293,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Effort entries of your own** — Stay web-only.
 - **Email** — Stays web-only.
 - **Failed sync copy** — A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw error text. The raw error is logged in the extension without the device token or pairing code.
+- `favourite` — Optional favourite flag. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Gmail health and reply markers** — Stay web-only: recorded connection state and reply markers are display-only and never sync or export.
 - `id` — Sync carries it per job.
 - `location` — Sync carries it per job.
@@ -289,6 +308,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - `requirements` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - **Resume** — Never syncs.
 - **Resume text** — Never syncs.
+- `salary` — Optional salary text. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Saved answers** — Never sync.
 - **Schedule** — Stays web-only.
 - **Scope** — Per job, sync carries only the job fields and data kinds that say they sync, plus deletes; everything else about the job never syncs or stays web-only.
@@ -298,6 +318,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Status history** — Sync carries the status history per job: status and time.
 - **Sync contract** — [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated in the same PR.
 - **Sync now** — Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in a row it sends nothing and says so, while automatic sync keeps retrying.
+- `tags` — Optional free-form tags. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves them out and a push never clears them.
 - `tasks` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - `title` — Sync carries it per job.
 - `undid` — Set only on an extension undo push: names the exact status event it takes back; the server removes it while it is still the newest event, and a server that does not know it ignores the field.

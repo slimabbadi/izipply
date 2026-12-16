@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import type { Status } from '@shared/types';
-import { STATUS_LABEL, STATUSES } from '@shared/types';
+import type { Arrangement, Status } from '@shared/types';
+import { ARRANGEMENT_LABEL, STATUS_LABEL, STATUSES } from '@shared/types';
 import { Highlight } from '@shared-ui/ListControls';
 import { Icon } from '@shared-ui/icons';
 import type { Selection } from '@shared-ui/useSelection';
@@ -29,6 +29,10 @@ export interface ListJob {
   quiet: boolean;
   appliedWhen: string;
   activityWhen: string;
+  salary?: string;
+  arrangement?: Arrangement | null;
+  tags?: string[];
+  favourite?: boolean;
 }
 
 export interface ListRejection {
@@ -74,6 +78,11 @@ export function JobList<T extends ListJob>({ jobs, noResponseOpen, onNoResponseF
     const role = job.title || 'Untitled role';
     const closed = isNoResponse(job);
     const applied = !closed && job.quiet && job.status === 'applied' ? job.when : job.appliedWhen || 'Not sent';
+    const meta = [
+      job.arrangement ? ARRANGEMENT_LABEL[job.arrangement] : '',
+      job.salary ?? '',
+      ...(job.tags ?? []),
+    ].filter(Boolean).join(' · ');
     return (
       <tr key={job.id} data-selected={picks.has(job.id) || undefined}>
         <td className="pick-col">
@@ -82,6 +91,7 @@ export function JobList<T extends ListJob>({ jobs, noResponseOpen, onNoResponseF
         <td className="col-company">
           <div className="row-name">
             <Link href={`/jobs/${job.id}`} className="row-link" aria-label={`${name}, ${role}`}>
+              {job.favourite && <span className="card-star" role="img" aria-label="Favourite">★</span>}
               <Highlight text={name} query={query} />
             </Link>
             {job.hasReplies && <span className="row-flag">Replies</span>}
@@ -89,11 +99,13 @@ export function JobList<T extends ListJob>({ jobs, noResponseOpen, onNoResponseF
           </div>
           <span className="row-role"><Highlight text={role} query={query} /></span>
           {job.location && <span className="row-place row-place-mobile"><Highlight text={job.location} query={query} /></span>}
+          {meta && <span className="row-place row-place-mobile"><Highlight text={meta} query={query} /></span>}
           <span className="row-when when" data-quiet={(!closed && job.quiet && job.status === 'applied') || undefined}>{applied}</span>
         </td>
         <td className="col-role">
           <Highlight text={role} query={query} />
           {job.location && <span className="row-place"><Highlight text={job.location} query={query} /></span>}
+          {meta && <span className="row-place"><Highlight text={meta} query={query} /></span>}
         </td>
         <td className="col-location">
           {job.location && <Highlight text={job.location} query={query} />}

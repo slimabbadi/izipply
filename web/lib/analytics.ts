@@ -1,8 +1,14 @@
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { ATS_HOSTS } from '@shared/job';
+import type { Status } from '@shared/types';
+import { STATUSES } from '@shared/types';
 import type { Db } from './db';
 import { jobs, statusEvents } from './db/schema';
 import { calendarDay, dayOf, timeZone } from './dates';
+import type { StageAverage } from './stages';
+
+export { durationLabel } from './stages';
+export type { StageAverage } from './stages';
 
 const DAY = 86_400_000;
 /** The longest range the page will draw, so an old bookmark cannot ask for years of buckets. */
@@ -54,6 +60,8 @@ export interface Analytics {
   };
   /** Most applications first. */
   sources: SourcePoint[];
+  /** Mean days in each completed stage across the range's cohort, in pipeline order. */
+  stages: StageAverage[];
   /** Calendar days from the date sent to the first confirmed interview, offer or rejection. */
   firstResponse: { count: number; medianDays: number | null; averageDays: number | null };
   summary: {
@@ -70,6 +78,16 @@ export interface Analytics {
 
 /** Every source that is not a known job board or ATS: company career pages and jobs added by hand. */
 export const OTHER_SOURCE = 'Direct / Other';
+
+/** The jobs counted in one week, for the chart's click-through. */
+export interface WeekJob {
+  id: string;
+  company: string;
+  title: string;
+  status: Status;
+  source: string;
+  appliedAt: Date;
+}
 
 const dayNumber = (day: string) => Math.floor(calendarDay(day).getTime() / DAY);
 const isoDay = (number: number) => new Date(number * DAY).toISOString().slice(0, 10);
@@ -220,31 +238,55 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
   // Null without a reply. A date sent corrected to after the reply would give a negative wait.
   const wait = sql`((${history.repliedAt} at time zone ${zone})::date - (${jobs.appliedAt} at time zone ${zone})::date)`;
 
-  const rows = await db.select({
-    week,
-    source: sql<string | null>`${named.name}`,
-    sent: sql<number>`count(*)::int`,
-    heard: tally(history.heard),
-    interviewing: tally(history.interviewing),
-    offers: tally(history.offers),
-    // A job closed as no response is its own outcome and is never counted as answered or rejected.
-    waitingNow: tally(sql`${jobs.status} = 'applied' and ${jobs.noResponseAt} is null`),
-    noResponseNow: tally(sql`${jobs.status} = 'applied' and ${jobs.noResponseAt} is not null`),
-    interviewingNow: now('interviewing'),
-    offerNow: now('offer'),
-    rejectedNow: now('rejected'),
-    withdrawnNow: now('withdrawn'),
-    replies: sql<number>`(count(*) filter (where ${wait} >= 0))::int`,
-    medianDays: sql<number | null>`percentile_cont(0.5) within group (order by ${wait}) filter (where ${wait} >= 0)`,
-    averageDays: sql<number | null>`(avg(${wait}) filter (where ${wait} >= 0))::float8`,
+  // Time in a stage is the gap between one status and the next on the same job; the last status
+  // has no end yet, so only completed spans are averaged. Derived, never stored.
+  const spans = db.select({
+    status: statusEvents.status,
+    at: statusEvents.at,
+    next: sql<Date | null>`lead(${statusEvents.at}) over (
+      partition by ${statusEvents.jobId} order by ${statusEvents.at}, ${statusEvents.id}
+    )`.as('next_at'),
   })
-    .from(jobs)
-    .leftJoin(history, eq(history.jobId, jobs.id))
-    // Every job in the cohort has its source in `named`, which reads the same cohort.
-    .innerJoin(named, eq(named.raw, jobs.source))
+    .from(statusEvents)
+    .innerJoin(jobs, eq(jobs.id, statusEvents.jobId))
     .where(cohort)
-    // By ordinal: repeating an expression would bind its parameters again and stop grouping.
-    .groupBy(sql`grouping sets ((1), (2), ())`);
+    .as('spans');
+
+  const [rows, stageRows] = await Promise.all([
+    db.select({
+      week,
+      source: sql<string | null>`${named.name}`,
+      sent: sql<number>`count(*)::int`,
+      heard: tally(history.heard),
+      interviewing: tally(history.interviewing),
+      offers: tally(history.offers),
+      // A job closed as no response is its own outcome and is never counted as answered or rejected.
+      waitingNow: tally(sql`${jobs.status} = 'applied' and ${jobs.noResponseAt} is null`),
+      noResponseNow: tally(sql`${jobs.status} = 'applied' and ${jobs.noResponseAt} is not null`),
+      interviewingNow: now('interviewing'),
+      offerNow: now('offer'),
+      rejectedNow: now('rejected'),
+      withdrawnNow: now('withdrawn'),
+      replies: sql<number>`(count(*) filter (where ${wait} >= 0))::int`,
+      medianDays: sql<number | null>`percentile_cont(0.5) within group (order by ${wait}) filter (where ${wait} >= 0)`,
+      averageDays: sql<number | null>`(avg(${wait}) filter (where ${wait} >= 0))::float8`,
+    })
+      .from(jobs)
+      .leftJoin(history, eq(history.jobId, jobs.id))
+      // Every job in the cohort has its source in `named`, which reads the same cohort.
+      .innerJoin(named, eq(named.raw, jobs.source))
+      .where(cohort)
+      // By ordinal: repeating an expression would bind its parameters again and stop grouping.
+      .groupBy(sql`grouping sets ((1), (2), ())`),
+    db.select({
+      status: spans.status,
+      days: sql<number>`avg(extract(epoch from ${spans.next} - ${spans.at})) / 86400`,
+      spans: sql<number>`count(*)::int`,
+    })
+      .from(spans)
+      .where(sql`${spans.next} is not null`)
+      .groupBy(spans.status),
+  ]);
 
   // Neither key is ever null for a job in the cohort, so a null marks the other grouping set.
   const byWeek = new Map(rows.flatMap((row) => (row.week === null ? [] : [[row.week, row] as const])));
@@ -276,6 +318,10 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
     offers: totals?.offers ?? 0,
     outcomes,
     sources,
+    // Pipeline order (saved, applied, interviewing, offer…) rather than alphabetical.
+    stages: stageRows
+      .map((row) => ({ status: row.status, days: Number(row.days), spans: Number(row.spans) }))
+      .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)),
     firstResponse: {
       count: totals?.replies ?? 0,
       medianDays: totals?.medianDays ?? null,
@@ -288,4 +334,67 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
       perWeek: sent / weeks.length,
     },
   };
+}
+
+/**
+ * The jobs behind one week of the chart. Only the days inside the chosen range count, so a week at
+ * either edge shows the same jobs its bar counted.
+ */
+export async function weekJobs(
+  db: Db,
+  range: AnalyticsRange,
+  week: string,
+  zone = timeZone,
+): Promise<WeekJob[]> {
+  const from = week < range.from ? range.from : week;
+  const sunday = isoDay(dayNumber(week) + 6);
+  const to = sunday > range.to ? range.to : sunday;
+  if (from > to) return [];
+  const start = sql`(${from}::date::timestamp at time zone ${zone})`;
+  const end = sql`((${to}::date + 1)::timestamp at time zone ${zone})`;
+  const rows = await db.select({
+    id: jobs.id,
+    company: jobs.company,
+    title: jobs.title,
+    status: jobs.status,
+    source: jobs.source,
+    appliedAt: jobs.appliedAt,
+  })
+    .from(jobs)
+    .where(and(
+      isNull(jobs.deletedAt),
+      isNotNull(jobs.appliedAt),
+      sql`${jobs.appliedAt} >= ${start}`,
+      sql`${jobs.appliedAt} < ${end}`,
+    ))
+    .orderBy(asc(jobs.appliedAt), asc(jobs.id));
+  return rows.map((row) => ({ ...row, appliedAt: row.appliedAt! }));
+}
+
+/** A completed stage: entered at `from`, left at `to`. */
+export interface StageSpan {
+  status: Status;
+  from: Date;
+  to: Date;
+  days: number;
+}
+
+/** The spans between consecutive status changes, oldest first. The current stage has no span yet. */
+export function stageSpans(events: { status: Status; at: Date; id?: string }[]): StageSpan[] {
+  const ordered = [...events].sort((a, b) =>
+    a.at.getTime() - b.at.getTime() || (a.id ?? '').localeCompare(b.id ?? ''));
+  return ordered.slice(0, -1).map((event, index) => {
+    const to = ordered[index + 1].at;
+    return { status: event.status, from: event.at, to, days: (to.getTime() - event.at.getTime()) / DAY };
+  });
+}
+
+/** Time in each stage on one job, averaged when a status was entered more than once. */
+export function stageDurations(events: { status: Status; at: Date; id?: string }[]): StageAverage[] {
+  const grouped = new Map<Status, { total: number; spans: number }>();
+  for (const span of stageSpans(events)) {
+    const seen = grouped.get(span.status) ?? { total: 0, spans: 0 };
+    grouped.set(span.status, { total: seen.total + span.days, spans: seen.spans + 1 });
+  }
+  return [...grouped].map(([status, { total, spans }]) => ({ status, days: total / spans, spans }));
 }
