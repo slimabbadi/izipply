@@ -9,8 +9,10 @@ comes from sharing one machine with other agents and handing work back.
 - Test data only: PGlite tests and the throwaway Postgres that `pnpm e2e` starts. The owner's database, `.env.local`,
   running containers, Gmail, dev server and production server belong to the owner.
 - Create the branch your brief names from your current commit, and commit there. The lead pushes and opens the PR.
-- `pnpm e2e` and `pnpm e2e:visual` start servers on shared ports. Run heavy commands through
-  `flock /tmp/izipply-heavy.lock <command>` so they queue behind other agents' runs.
+- `pnpm check`, `pnpm build` and `pnpm e2e` are isolated per worktree (own `dist`, random container names, free
+  ports), so run them directly. `pnpm e2e:visual` uses a fixed browser port: run it as
+  `flock /tmp/izipply-visual.lock pnpm e2e:visual`. A machine-wide lock around everything made eight agents wait
+  in one queue while most cores sat idle.
 
 ## How you build
 
