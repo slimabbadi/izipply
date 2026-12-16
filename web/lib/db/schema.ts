@@ -150,6 +150,21 @@ export const calendarEntries = pgTable(
 );
 
 /**
+ * The one private calendar subscription link the owner can have. Only the SHA-256 hash of its
+ * 256-bit token is stored, so a copy of the database or an export can't be used to read the feed.
+ * Web-only: never synced to the extension, sent to a model or included in an export. A new table,
+ * so no backfill is needed.
+ */
+export const calendarFeeds = pgTable('calendar_feeds', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** SHA-256 of the token in `/api/calendar/<token>.ics`. */
+  hash: text('hash').notNull().unique(),
+  createdAt: at('created_at').notNull().defaultNow(),
+  /** Written at most once an hour, so repeated fetches don't turn into a write each time. */
+  lastFetchedAt: at('last_fetched_at'),
+});
+
+/**
  * Saved posting text and recruiter contacts for one job, at most one row per job. Web-only like
  * the schedule: never synced to the extension, and never touching a job's status. An empty value
  * is not stored — clearing both halves in the panel removes the row.
