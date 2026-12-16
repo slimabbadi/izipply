@@ -75,6 +75,26 @@ export interface SavedAnswer {
 export const STATUSES = ['saved', 'filled', 'applied', 'interviewing', 'offer', 'rejected', 'withdrawn'] as const;
 export type Status = (typeof STATUSES)[number];
 
+/**
+ * Lifecycle rank for two status events at the same instant. Rejected and withdrawn both close a
+ * job, so they share the last rank and fall back to the event id; the table order is shared by
+ * the extension, the server's comparators and the generated SQL CASE expression.
+ */
+export const STATUS_EVENT_RANK: Record<Status, number> = {
+  saved: 0, filled: 1, applied: 2, interviewing: 3, offer: 4, rejected: 5, withdrawn: 5,
+};
+
+/** Sorts status events oldest first: instant, then lifecycle rank, then id. Shared by both sides. */
+export function compareStatusEvents(
+  a: { status: Status; at: number | Date; id?: string },
+  b: { status: Status; at: number | Date; id?: string },
+): number {
+  const time = (event: { at: number | Date }) => typeof event.at === 'number' ? event.at : event.at.getTime();
+  return time(a) - time(b)
+    || STATUS_EVENT_RANK[a.status] - STATUS_EVENT_RANK[b.status]
+    || ((a.id ?? '') < (b.id ?? '') ? -1 : (a.id ?? '') > (b.id ?? '') ? 1 : 0);
+}
+
 /** How the work is done. Optional on a job; unset is different from "on-site". */
 export const ARRANGEMENTS = ['on-site', 'hybrid', 'remote'] as const;
 export type Arrangement = (typeof ARRANGEMENTS)[number];
