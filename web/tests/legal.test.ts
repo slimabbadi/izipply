@@ -164,7 +164,7 @@ describe('what the landing page says reaches a model', () => {
     const scope = { en: 'name a company on your list', de: 'eine Firma von deiner Liste nennen' } as const;
     for (const locale of ['en', 'de'] as const) {
       const copy = COPY[locale];
-      const claims = [copy.loop.points[1]?.text, copy.privacy.flow.model.text];
+      const claims = [copy.loop.points[1]?.text, copy.diagrams.data.side.model.text];
       for (const claim of claims) expect(claim, locale).toContain(scope[locale]);
     }
   });
