@@ -50,6 +50,7 @@ import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
 import { Applications, DrawerLoading } from '../src/entrypoints/dashboard/Applications';
+import { AnswersPage } from '../src/entrypoints/dashboard/AnswersPage';
 import { STAGES } from '../src/lib/stages';
 import { NAV_GROUP_DAILY, NAV_GROUP_TOOLS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
@@ -516,6 +517,48 @@ describe('extension numerals and readiness labels', () => {
     const width = /width:\s*(\d+(?:\.\d+)?)px/.exec(label!.body)?.[1];
     expect(Number(width)).toBeGreaterThanOrEqual(64);
     expect(read('src/entrypoints/popup/popup.css')).not.toContain('.popup-fit .popup-ready-label');
+  });
+
+  it('lets long names wrap inside the dashboard instead of widening the page', () => {
+    const dashboard = read('src/entrypoints/dashboard/dashboard.css');
+    const nav = rulesOf(dashboard).find((rule) => rule.selector === '.ext-sidebar nav');
+    expect(nav).toBeDefined();
+    expect(nav!.body).toContain('min-width: 0');
+    expect(nav!.body).not.toContain('flex: none');
+    for (const selector of ['.resume p', '.resume .btn', '.drawer-head h2']) {
+      expect(rulesOf(dashboard).some((rule) => rule.selector === selector && rule.body.includes('overflow-wrap: anywhere')), selector).toBe(true);
+    }
+    const drawerHead = rulesOf(dashboard).find((rule) => rule.selector === '.drawer-head');
+    expect(drawerHead?.body).toContain('flex-wrap: wrap');
+  });
+
+  it('keeps fields, disclosures and row actions at 44px on coarse pointers', () => {
+    const base = read('src/ui/base.css');
+    expect(rulesOf(base).some((rule) => rule.selector.includes('input:not(') && rule.body.includes('min-height: 44px'))).toBe(true);
+    expect(rulesOf(base).some((rule) => rule.selector === '.check' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const sidebar = read('src/ui/sidebar.css');
+    expect(rulesOf(sidebar).some((rule) => rule.selector === '.sidebar nav a' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const pill = read('src/ui/sync-pill.css');
+    expect(rulesOf(pill).some((rule) => rule.selector === '.sync-pill' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const popup = read('src/entrypoints/popup/popup.css');
+    expect(rulesOf(popup).some((rule) => rule.selector === '.popup-toggle' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const dashboard = read('src/entrypoints/dashboard/dashboard.css');
+    for (const selector of ['.drawer-tabs button, .fold-toggle, .toast button', '.row-actions > *']) {
+      expect(rulesOf(dashboard).some((rule) => rule.selector === selector), selector).toBe(true);
+    }
+  });
+
+  it('keeps the updated date on one line in a saved answer’s footer', async () => {
+    await render(createElement(AnswersPage, {
+      answers: [{
+        id: 'a1', question: 'Wie hast du von dieser Stelle erfahren?',
+        answer: 'Über die Unternehmenswebsite und eine Empfehlung aus meinem Netzwerk.',
+        learnedFrom: 'Nordlicht Softwareentwicklung und Beratung GmbH', updatedAt: Date.UTC(2026, 11, 16, 12),
+      }],
+    }));
+    await settle(() => expect(container.querySelector('.answer-foot')).not.toBeNull());
+    const updated = container.querySelector('.answer-foot .nowrap');
+    expect(updated?.textContent).toMatch(/^updated /);
   });
 });
 
