@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   listeners: new Set<(changes: Record<string, unknown>, area: string) => void>(),
   /** Replies of the page's content script, by message type */
   page: {} as Record<string, unknown>,
+  /** Makes the content script look unreachable, as on a browser page. */
+  failPage: false,
   background: {} as Record<string, (message: Record<string, unknown>) => Promise<unknown>>,
   createTab: vi.fn(async (_details?: unknown) => undefined),
   setBadge: vi.fn(async (_details: { text: string }) => undefined),
@@ -27,8 +29,12 @@ vi.mock('wxt/browser', () => ({
       local: {
         get: async (key: string) => ({ [key]: structuredClone(h.storage.get(key)) }),
         set: async (items: Record<string, unknown>) => {
-          for (const [key, value] of Object.entries(items)) h.storage.set(key, structuredClone(value));
-          for (const listener of h.listeners) listener(items, 'local');
+          const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
+          for (const [key, value] of Object.entries(items)) {
+            changes[key] = { oldValue: structuredClone(h.storage.get(key)), newValue: structuredClone(value) };
+            h.storage.set(key, structuredClone(value));
+          }
+          for (const listener of h.listeners) listener(changes, 'local');
         },
         remove: async (keys: string | string[]) => {
           for (const key of Array.isArray(keys) ? keys : [keys]) h.storage.delete(key);
@@ -42,7 +48,10 @@ vi.mock('wxt/browser', () => ({
     tabs: {
       create: h.createTab,
       query: async () => [{ id: 1 }],
-      sendMessage: async (_tab: number, message: { type: string }) => h.page[message.type],
+      sendMessage: async (_tab: number, message: { type: string }) => {
+        if (h.failPage) throw new Error('Receiving end does not exist');
+        return h.page[message.type];
+      },
     },
     runtime: {
       getURL: (path: string) => `chrome-extension://abc${path}`,
@@ -139,6 +148,7 @@ beforeEach(() => {
   h.storage.clear();
   h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false });
   h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 } satisfies FormInfo };
+  h.failPage = false;
   h.setBadge.mockClear();
   h.createTab.mockClear();
   h.permission = true;
@@ -227,6 +237,168 @@ describe('popup', () => {
     h.storage.set('applications', [{ ...app, postingText: 'Build reliable APIs.' }]);
     await render(createElement(Popup));
     await settle(() => expect(text()).toContain('Posting text saved from the posting.'));
+  });
+
+  it('shows the LinkedIn highlighter on by default, keeps an explicit off, and flips the stored tool setting', async () => {
+    const toggle = () => container.querySelector<HTMLInputElement>('input[role="switch"][aria-label="LinkedIn job highlighter"]')!;
+    await render(createElement(Popup));
+    await settle(() => expect(toggle().checked).toBe(true));
+    expect(text()).toContain('Highlighter');
+    expect(text()).toContain('On');
+    await act(async () => { toggle().click(); });
+    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(false));
+    await settle(() => expect(toggle().checked).toBe(false));
+    expect(text()).toContain('Off');
+    await act(async () => { toggle().click(); });
+    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(true));
+    await settle(() => expect(toggle().checked).toBe(true));
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.storage.set('tool:linkedin-highlighter', false);
+    await render(createElement(Popup));
+    await settle(() => expect(toggle().checked).toBe(false));
+    expect(text()).toContain('Off');
+  });
+
+  it('says what izipply sees on the page and shows eyes on a non-job page', async () => {
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Job posting'));
+    expect(text()).toContain('Application form, 8 fields');
+    expect(container.querySelector('.popup-eyes')).toBeNull();
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.page = {
+      'page-info': {
+        job: {
+          ...job, company: 'LinkedIn', title: 'Notifications', location: '',
+          url: 'https://www.linkedin.com/notifications/', urlKey: 'linkedin.com/notifications', source: 'LinkedIn',
+          companyMeta: {}, requirements: undefined, tasks: undefined,
+        },
+        hasForm: false,
+      },
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.popup-eyes')).not.toBeNull());
+    const eyes = container.querySelector('.popup-eyes')!;
+    expect(eyes.querySelector('.popup-eyes-pair')?.getAttribute('aria-hidden')).toBe('true');
+    expect(eyes.textContent).toContain('No job here');
+    expect(text()).not.toContain('Not tracked yet');
+    expect(button('Open field panel')?.disabled).toBe(false);
+    const fill = container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')!;
+    const mark = button('Mark as applied')!;
+    const save = button('Save for later')!;
+    for (const [label, el] of [['Fill this form', fill], ['Mark as applied', mark], ['Save for later', save]] as const) {
+      expect(el.disabled, label).toBe(true);
+      const id = el.getAttribute('aria-describedby');
+      expect(id, label).toBeTruthy();
+      expect(document.getElementById(id!)?.textContent?.length, label).toBeGreaterThan(0);
+    }
+  });
+
+  it('shows eyes on a non-LinkedIn page that only has site metadata', async () => {
+    h.page = {
+      'page-info': {
+        job: {
+          ...job, company: 'Example', title: 'Example Domain', location: '', url: 'https://example.com/',
+          urlKey: 'example.com', source: 'example.com', companyMeta: { description: 'Illustrative examples' },
+          requirements: undefined, tasks: undefined,
+        },
+        hasForm: false,
+      },
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.popup-eyes')).not.toBeNull());
+    expect(text()).toContain('No job here');
+  });
+
+  it('shows a job search list without eyes and disables the posting actions', async () => {
+    h.page = {
+      'page-info': {
+        job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
+        hasForm: false,
+      },
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Job search list'));
+    expect(container.querySelector('.popup-eyes')).toBeNull();
+    expect(container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')?.disabled).toBe(true);
+    expect(button('Mark as applied')?.disabled).toBe(true);
+    expect(button('Save for later')?.disabled).toBe(true);
+    expect(button('Open field panel')?.disabled).toBe(false);
+  });
+
+  it('shows no eyes while loading or on an unreachable page', async () => {
+    let finish: (info: unknown) => void = () => {};
+    h.page = { 'page-info': new Promise((resolve) => { finish = resolve; }) };
+    await render(createElement(Popup));
+    expect(text()).toContain('Looking at this page…');
+    expect(container.querySelector('.popup-eyes')).toBeNull();
+    await act(async () => {
+      finish({
+        job: {
+          ...job, company: 'LinkedIn', title: 'Notifications', location: '',
+          url: 'https://www.linkedin.com/notifications/', source: 'LinkedIn',
+        },
+        hasForm: false,
+      });
+    });
+    await settle(() => expect(container.querySelector('.popup-eyes')).not.toBeNull());
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.failPage = true;
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Can’t read this page'));
+    expect(container.querySelector('.popup-eyes')).toBeNull();
+    expect(container.querySelector('input[aria-label="LinkedIn job highlighter"]')).not.toBeNull();
+    expect(container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')?.getAttribute('aria-describedby'))
+      .toBe('popup-unreachable-note');
+  });
+
+  it('disables Fill with a visible reason when the page has no fillable form fields', async () => {
+    h.page = { 'page-info': { job, hasForm: false } };
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Job posting'));
+    const fill = () => container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')!;
+    expect(fill().disabled).toBe(true);
+    expect(fill().getAttribute('aria-describedby')).toBe('popup-fill-reason');
+    expect(document.getElementById('popup-fill-reason')?.textContent).toContain('No form fields on this page.');
+    expect(button('Open field panel')?.disabled).toBe(false);
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 0, ready: 0 } satisfies FormInfo };
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Application form, 0 fields'));
+    expect(fill().disabled).toBe(true);
+    expect(fill().getAttribute('aria-describedby')).toBe('popup-fill-reason');
+  });
+
+  it('animates the googly eyes only when reduced motion is not requested', () => {
+    const css = readFileSync(join(process.cwd(), 'src/entrypoints/popup/popup.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const start = css.indexOf('@media (prefers-reduced-motion: no-preference)');
+    expect(start).toBeGreaterThan(-1);
+    expect(css.slice(0, start)).not.toMatch(/\.popup-(?:pupil|eye)[^{]*\{[^}]*animation/);
+    const open = css.indexOf('{', start);
+    let depth = 0;
+    let end = open;
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++;
+      else if (css[end] === '}') {
+        depth--;
+        if (depth === 0) break;
+      }
+    }
+    const block = css.slice(open, end + 1);
+    expect(block).toContain('.popup-pupil');
+    expect(block).toContain('animation: popup-look-around');
   });
 });
 

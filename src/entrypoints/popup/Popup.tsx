@@ -20,6 +20,8 @@ import { NOTIFICATION_KIND_LABEL, NOTIFICATION_KIND_STATUS } from '@/lib/notific
 import { markAllSeen } from '@/lib/notifications-state';
 import type { WaitingNotifications } from '@/lib/notifications-state';
 import { useWaitingNotifications } from '@/ui/useNotifications';
+import { isLinkedInJobsPage, LINKEDIN_HOST } from '@/lib/linkedin-match';
+import { setToolEnabled, TOOLS, watchToolEnabled } from '@/lib/tools';
 
 const PopupFit = lazy(() => import('./PopupFit').then((module) => ({ default: module.PopupFit })));
 
@@ -49,6 +51,34 @@ const openTab = (url: string) => {
   window.close();
 };
 const openDashboard = (hash = '') => openTab(browser.runtime.getURL(`/dashboard.html#${hash}`));
+
+/** LinkedIn jobs pages that show results rather than one posting. */
+const LINKEDIN_SEARCH_PATH = /^\/jobs(?:\/?$|\/(?:search|search-results|collections)(?:\/|$))/;
+
+/**
+ * What izipply sees on the page. LinkedIn's own jobs-page detector separates postings from search lists; on other
+ * sites the job extraction's ATS detection or posting details (requirements, tasks or company metadata) mark a
+ * posting. An application form is its own page context. Unknown pages are none.
+ */
+function pageContext(page: PageInfo, form: FormInfo | null) {
+  let url: URL | undefined;
+  try {
+    url = new URL(page.job.url);
+  } catch {
+    // A page without a parseable URL has no site detection; the content script's job data still applies.
+  }
+  const linkedIn = !!url && isLinkedInJobsPage(url);
+  const linkedInHost = !!url && (url.hostname === LINKEDIN_HOST || url.hostname.endsWith(`.${LINKEDIN_HOST}`));
+  const searchList = !!url && linkedIn && LINKEDIN_SEARCH_PATH.test(url.pathname);
+  const host = url?.hostname.replace(/^www\./, '') ?? '';
+  const meta = page.job.companyMeta ?? {};
+  const ats = page.job.source !== '' && page.job.source !== host;
+  const details = !!(page.job.requirements?.length || page.job.tasks?.length
+    || meta.employmentType || meta.salary || meta.workMode);
+  const posting = linkedInHost ? linkedIn && !searchList : ats || details;
+  const hasForm = page.hasForm || form !== null;
+  return { posting, searchList, hasForm, fields: hasForm ? form?.fields : undefined };
+}
 
 /** The newest waiting mail, compact at the top of the popup; each row opens its job or Today on the server. */
 function PopupNew({ waiting, sync }: { waiting: WaitingNotifications; sync?: SyncStatus }) {
@@ -103,6 +133,8 @@ export function Popup() {
   // Today's goal is decided once per popup open, from the day it was last shown.
   const [goal, setGoal] = useState<{ count: number; target: number } | null>(null);
   const goalChecked = useRef(false);
+  const [highlighter, setHighlighter] = useState<boolean>();
+  const [highlighterBusy, setHighlighterBusy] = useState(false);
 
   const say = (text: string, error = false) => setNotice({ text, error });
 
@@ -129,6 +161,13 @@ export function Popup() {
     launch('reading the form', loadForm);
     launch('clearing the notification badge', markAllSeen);
   }, []);
+
+  // The LinkedIn highlighter is the tool setting the Tools page writes, so both controls stay in step.
+  useEffect(() => watchToolEnabled(
+    TOOLS.linkedinHighlighter,
+    (value) => setHighlighter(value),
+    () => setNotice({ text: 'Couldn’t load the LinkedIn highlighter setting.', error: true }),
+  ), []);
 
   // At most once per local day, and only when the owner left the prompt on. Recording the day as
   // seen means dismissing it early or reopening the popup later the same day keeps it hidden.
@@ -204,6 +243,16 @@ export function Popup() {
     } finally { setBusy(false); }
   }
 
+  async function toggleHighlighter(on: boolean) {
+    setHighlighterBusy(true);
+    setNotice(null);
+    try {
+      await setToolEnabled(TOOLS.linkedinHighlighter, on);
+    } catch {
+      say('Couldn’t save the highlighter setting. Try again.', true);
+    } finally { setHighlighterBusy(false); }
+  }
+
   const enabled = data?.settings.enabled !== false;
   const apps = data?.applications ?? [];
   const boardLink = sync && serverLink(sync, '/board');
@@ -229,35 +278,77 @@ export function Popup() {
   const locked = busy || opening;
   const sentToday = sentSince(apps, startOfDay());
   const target = data?.settings.dailyGoal ?? 0;
+  const context = page ? pageContext(page, form) : undefined;
+  const isJobPosting = context?.posting ?? false;
+  const isJobSearchList = context?.searchList ?? false;
+  const hasForm = context?.hasForm ?? false;
+  const fields = context?.fields;
+  const canFill = hasForm && (fields === undefined || fields > 0);
+  const noJobPage = !unreachable && !loading && !!page && !isJobPosting && !isJobSearchList && !hasForm;
+  const sees = [
+    isJobPosting && 'Job posting',
+    isJobSearchList && 'Job search list',
+    hasForm && (fields === undefined ? 'Application form' : `Application form, ${fields} ${fields === 1 ? 'field' : 'fields'}`),
+  ].filter(Boolean).join(' · ');
+  const seesLabel = unreachable ? 'Can’t read this page'
+    : loading ? 'Looking at this page…'
+    : page ? sees || 'No job here'
+    : 'No job details';
+  const loadNoteId = unreachable ? 'popup-unreachable-note'
+    : loading ? 'popup-loading-note'
+    : !page ? 'popup-no-page-note'
+    : undefined;
+  const fillReasonId = !canAct ? loadNoteId : !canFill ? 'popup-fill-reason' : undefined;
+  const markReasonId = !canAct ? loadNoteId : !isJobPosting ? 'popup-job-reason' : undefined;
+  const saveReasonId = !canAct ? loadNoteId
+    : [!isJobPosting && 'popup-job-reason', tracked && 'popup-save-reason'].filter(Boolean).join(' ') || undefined;
+  const panelReasonId = !canAct ? loadNoteId : undefined;
 
   return (
     <div className="popup">
       <div className="popup-head">
-        <span className="popup-wordmark">
-          <Lockup />
-          <span className="sr-only">izipply</span>
-        </span>
-        {sync && <SyncPill status={sync} onClick={() => openDashboard('settings')} />}
-        {target > 0 && (
-          <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
-            aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(sentToday, target)}
-            aria-valuetext={`${sentToday} of ${target}`} data-met={sentToday >= target || undefined}>
-            <span aria-hidden="true">Today</span>
-            <span className="popup-meter-count" aria-hidden="true">{sentToday}/{target}</span>
-            <span className="popup-meter-track" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, (100 * sentToday) / target)}%` }} />
-            </span>
+        <div className="popup-head-row">
+          <span className="popup-wordmark">
+            <Lockup />
+            <span className="sr-only">izipply</span>
           </span>
+          <label className="popup-highlighter" title="Mark matching jobs on LinkedIn">
+            <span className="popup-highlighter-label">Highlighter</span>
+            <span className="popup-highlighter-state">{highlighter === undefined ? '…' : highlighter ? 'On' : 'Off'}</span>
+            <input type="checkbox" role="switch" aria-label="LinkedIn job highlighter" checked={highlighter ?? false}
+              disabled={highlighter === undefined || highlighterBusy}
+              onChange={(e) => launch('changing the LinkedIn highlighter', () => toggleHighlighter(e.target.checked))} />
+          </label>
+          <label className="popup-toggle" title="Fill and track on all sites">
+            <span aria-hidden="true">{enabled ? 'Active' : 'Paused'}</span>
+            <input type="checkbox" role="switch" aria-label="Fill and track on all sites" checked={data?.settings.enabled ?? true}
+              disabled={!data || busy}
+              onChange={(e) => launch('switching izipply', () => toggleEnabled(e.target.checked))} />
+          </label>
+        </div>
+        {(sync || target > 0) && (
+          <div className="popup-head-row popup-head-meta">
+            {sync && <SyncPill status={sync} onClick={() => openDashboard('settings')} />}
+            {target > 0 && (
+              <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
+                aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(sentToday, target)}
+                aria-valuetext={`${sentToday} of ${target}`} data-met={sentToday >= target || undefined}>
+                <span aria-hidden="true">Today</span>
+                <span className="popup-meter-count" aria-hidden="true">{sentToday}/{target}</span>
+                <span className="popup-meter-track" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, (100 * sentToday) / target)}%` }} />
+                </span>
+              </span>
+            )}
+          </div>
         )}
-        <label className="popup-toggle" title="Fill and track on all sites">
-          <span aria-hidden="true">{enabled ? 'Active' : 'Paused'}</span>
-          <input type="checkbox" role="switch" aria-label="Fill and track on all sites" checked={data?.settings.enabled ?? true}
-            disabled={!data || busy}
-            onChange={(e) => launch('switching izipply', () => toggleEnabled(e.target.checked))} />
-        </label>
       </div>
 
       <div className="popup-body">
+        <p className="popup-context">
+          <span className="popup-context-label">This page</span>
+          <span>{seesLabel}</span>
+        </p>
         {waiting.events.length > 0 && <PopupNew waiting={waiting} sync={sync} />}
         {!enabled && (
           <p className="popup-note" role="status">
@@ -283,47 +374,59 @@ export function Popup() {
             {unreachable ? (
               <div className="popup-job">
                 <p className="popup-job-company">Can’t read this page</p>
-                <p className="popup-note">
+                <p className="popup-note" id="popup-unreachable-note">
                   Browser pages and the Chrome Web Store are off-limits, so the panel can’t open here. Pages opened
                   before installing izipply need a reload.
                 </p>
               </div>
             ) : loading ? (
-              <p className="popup-note">Looking at this page…</p>
+              <p className="popup-note" id="popup-loading-note">Looking at this page…</p>
             ) : page ? (
-              <div className="popup-job">
-                <span className="popup-job-company">{company || title || 'This page'}</span>
-                {company && title && <span className="popup-job-role">{title}</span>}
-                {place && <span className="popup-job-meta">{place}</span>}
-                {chips.length > 0 && (
-                  <ul className="popup-chips" aria-label="Posting details">
-                    {chips.map((chip) => <li key={chip}>{chip}</li>)}
-                  </ul>
-                )}
-                {postingText?.trim() && <p className="popup-job-meta">Posting text saved from the posting.</p>}
-                <div className="popup-job-state">
-                  {tracked ? (
-                    <>
-                      <span className="status-select" style={{ '--s': statusColor(tracked.status) } as CSSProperties}>
-                        <select aria-label="Status" value={tracked.status}
-                          onChange={(e) => changeStatus(tracked, e.target.value as Status)}>
-                          {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                        </select>
-                      </span>
-                      {tracked.appliedAt && <span className="untracked">{relativeDay(tracked.appliedAt)}</span>}
-                    </>
-                  ) : (
-                    <span className="untracked">Not tracked yet</span>
-                  )}
-                  {jobLink && (
-                    <button className="btn quiet small" type="button" onClick={() => openTab(jobLink)}>
-                      Open on your server
-                    </button>
-                  )}
+              noJobPage ? (
+                <div className="popup-eyes">
+                  <div className="popup-eyes-pair" aria-hidden="true">
+                    <span className="popup-eye"><span className="popup-pupil" /></span>
+                    <span className="popup-eye"><span className="popup-pupil" /></span>
+                  </div>
+                  <p className="popup-eyes-copy">No job here. Open a job posting to track it.</p>
                 </div>
-              </div>
+              ) : (
+                <div className="popup-job">
+                  <span className="popup-job-company">{company || title || 'This page'}</span>
+                  {company && title && <span className="popup-job-role">{title}</span>}
+                  {place && <span className="popup-job-meta">{place}</span>}
+                  {chips.length > 0 && (
+                    <ul className="popup-chips" aria-label="Posting details">
+                      {chips.map((chip) => <li key={chip}>{chip}</li>)}
+                    </ul>
+                  )}
+                  {postingText?.trim() && <p className="popup-job-meta">Posting text saved from the posting.</p>}
+                  <div className="popup-job-state">
+                    {tracked ? (
+                      <>
+                        <span className="status-select" style={{ '--s': statusColor(tracked.status) } as CSSProperties}>
+                          <select aria-label="Status" value={tracked.status}
+                            onChange={(e) => changeStatus(tracked, e.target.value as Status)}>
+                            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+                          </select>
+                        </span>
+                        {tracked.appliedAt && <span className="untracked">{relativeDay(tracked.appliedAt)}</span>}
+                      </>
+                    ) : (
+                      <span className="untracked">Not tracked yet</span>
+                    )}
+                    {jobLink && (
+                      <button className="btn quiet small" type="button" onClick={() => openTab(jobLink)}>
+                        Open on your server
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
             ) : (
-              <p className="popup-note">No job details on this page. Open the panel to see what izipply can fill.</p>
+              <p className="popup-note" id="popup-no-page-note">
+                No job details on this page. Open the panel to see what izipply can fill.
+              </p>
             )}
 
             {canAct && data && (
@@ -371,24 +474,37 @@ export function Popup() {
 
             <div className="popup-actions">
               <button className="btn primary" type="button" aria-keyshortcuts="Alt+Shift+F"
-                onClick={() => launch('filling the form', fill)} disabled={locked || !canAct}>
+                onClick={() => launch('filling the form', fill)} disabled={locked || !canAct || !canFill}
+                aria-describedby={fillReasonId}>
                 {busy ? 'Filling…' : 'Fill this form'}
                 <kbd aria-hidden="true">Alt+Shift+F</kbd>
               </button>
-              <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)} disabled={locked || !canAct}>
+              <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)}
+                disabled={locked || !canAct} aria-describedby={panelReasonId}>
                 {opening ? 'Opening…' : 'Open field panel'}
               </button>
               <div className="pair">
                 <button className="btn" type="button" onClick={() => launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'))}
-                  disabled={locked || !canAct}>
+                  disabled={locked || !canAct || !isJobPosting} aria-describedby={markReasonId}
+                  title={!isJobPosting ? 'Only available on a job posting' : undefined}>
                   Mark as applied
                 </button>
                 <button className="btn" type="button" onClick={() => launch('saving the job', () => act('save-job', 'Saved for later.'))}
-                  disabled={locked || !canAct || !!tracked}
-                  title={tracked ? 'This job is already tracked' : undefined}>
+                  disabled={locked || !canAct || !isJobPosting || !!tracked}
+                  aria-describedby={saveReasonId}
+                  title={tracked ? 'This job is already tracked' : !isJobPosting ? 'Only available on a job posting' : undefined}>
                   Save for later
                 </button>
               </div>
+              {canAct && !canFill && (
+                <p className="popup-reason" id="popup-fill-reason">No form fields on this page.</p>
+              )}
+              {canAct && !isJobPosting && (
+                <p className="sr-only" id="popup-job-reason">Mark as applied and Save for later need a job posting.</p>
+              )}
+              {canAct && tracked && (
+                <p className="sr-only" id="popup-save-reason">This job is already tracked.</p>
+              )}
             </div>
           </>
         )}
