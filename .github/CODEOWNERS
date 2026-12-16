@@ -2,6 +2,7 @@
 /scripts/pr-guards.mjs @slimabbadi
 /scripts/pr-guards.d.mts @slimabbadi
 /tests/pr-guards.test.ts @slimabbadi
+/scripts/check-extension-size.mjs @slimabbadi
 /scripts/check-workflows.mjs @slimabbadi
 /scripts/check-workflows.d.mts @slimabbadi
 /tests/check-workflows.test.ts @slimabbadi
