@@ -1,3 +1,5 @@
+import { calendarDay } from './calendar-day';
+import { isSent } from './types';
 import type { Application } from './types';
 
 const DAY = 86_400_000;
@@ -30,3 +32,50 @@ export const shortDate = (t: number) =>
   new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const isStale = (lastBackupAt: number | undefined, days = 7) => !lastBackupAt || Date.now() - lastBackupAt > days * DAY;
+
+export interface Streak {
+  /** Consecutive local calendar days with an application sent, ending today or yesterday. */
+  days: number;
+  /** False when today has none yet, so the streak still counts up to yesterday. */
+  extendedToday: boolean;
+}
+
+const localDay = (at: number) => {
+  const d = new Date(at);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const dayNumber = (day: string) => Math.round(calendarDay(day).getTime() / DAY);
+
+type StreakJob = Pick<Application, 'status' | 'appliedAt'> & { deletedAt?: number | null };
+
+/**
+ * Applications sent on consecutive local calendar days, ending today or, when today has none yet,
+ * yesterday. Only live jobs that are actually sent count. Day arithmetic runs through `calendarDay`,
+ * so a daylight-saving change does not move a day.
+ */
+export function applicationStreak(apps: readonly StreakJob[], now = new Date()): Streak {
+  const today = dayNumber(localDay(now.getTime()));
+  const days = new Set<number>();
+  for (const app of apps) {
+    if (app.deletedAt != null || !isSent(app.status) || app.appliedAt == null) continue;
+    const day = dayNumber(localDay(app.appliedAt));
+    if (day <= today) days.add(day);
+  }
+  const extendedToday = days.has(today);
+  let day = extendedToday ? today : today - 1;
+  if (!days.has(day)) return { days: 0, extendedToday: false };
+  let count = 0;
+  while (days.has(day)) {
+    count++;
+    day--;
+  }
+  return { days: count, extendedToday };
+}
+
+/** The streak in words, or an empty string when there is none to show. */
+export function streakText({ days, extendedToday }: Streak): string {
+  if (days <= 0) return '';
+  const count = `${days} ${days === 1 ? 'day' : 'days'}`;
+  return extendedToday ? `${count} in a row` : `${count}, send one today to keep it`;
+}
