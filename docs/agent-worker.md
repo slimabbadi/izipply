@@ -42,4 +42,6 @@ Your final message, short and factual:
 5. Anything unverified, any assumption, any unrelated problem you saw.
 6. Every function you changed that other modules also call, with its callers and its behaviour before and after.
    Reviews treat an unlisted change to a shared function as a blocker.
-7. For the PR template: the backfill answer for a new table or column.
+7. For the PR template: the backfill answer for a new table or column, in a form the check accepts: `no`,
+   `no — <why>`, or `yes, backfilled in <migration file>`. `no. <why>` fails it. Whoever opens the PR can test a
+   body first: `git diff --name-status origin/master...HEAD -- web/drizzle | PR_BODY="$(cat body.md)" node scripts/pr-guards.mjs migration-backfill`.
