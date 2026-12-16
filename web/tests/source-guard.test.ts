@@ -41,7 +41,7 @@ describe('the unprintable-character rule', () => {
  * exercise migrations themselves may build and migrate their own PGlite.
  */
 describe('the web database tests', () => {
-  const MIGRATION_TESTS = new Set(['data.test.ts']);
+  const MIGRATION_TESTS = new Set([join('data', 'timeline.test.ts'), join('data', 'trash.test.ts')]);
 
   it('use the migrated template instead of migrating a new PGlite', () => {
     const offenders = sources(join(web, 'tests'))
@@ -119,5 +119,35 @@ describe('status writes on jobs', () => {
         .map((match) => `${relative(web, path)}:${text.slice(0, match.index).split('\n').length}`);
     });
     expect(misses).toEqual([]);
+  });
+});
+
+/**
+ * lib/jobs.ts and tests/data.test.ts were once two files that nearly every feature edited, and most merge
+ * conflicts came from them. Code now lives by domain in lib/jobs/ and tests in tests/data/. The barrel
+ * only re-exports, and no file may grow back into a catch-all: past the budget, split by domain instead.
+ * Budgets are the largest file at the split (timeline.ts 281 lines, gmail-sync.test.ts 983) plus about 40%.
+ */
+describe('the jobs module and its data tests', () => {
+  const BUDGETS = [
+    { directory: join('lib', 'jobs'), lines: 400 },
+    { directory: join('tests', 'data'), lines: 1400 },
+  ];
+
+  it('keeps lib/jobs.ts to re-exports', () => {
+    const code = readFileSync(join(web, 'lib', 'jobs.ts'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+      .trim();
+    expect(code).toMatch(/^(?:export (?:type )?\{[^}]*\} from '[^']+';\s*)+$/);
+  });
+
+  it.each(BUDGETS)('keeps every file in $directory under $lines lines', ({ directory, lines }) => {
+    const sizes = sources(join(web, directory)).map((path) => ({
+      file: relative(web, path), lines: readFileSync(path, 'utf8').split('\n').length,
+    }));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.filter((size) => size.lines > lines), `Split by domain instead of growing a file past ${lines} lines`)
+      .toEqual([]);
   });
 });
