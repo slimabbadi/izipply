@@ -12,9 +12,14 @@ import { LazyBoundary } from '@/ui/LazyBoundary';
 import { statusColor } from '@/ui/status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
+import type { SyncStatus } from '@/lib/sync-status';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
 import { RESUME_FIT } from '@/lib/vocab';
+import { NOTIFICATION_KIND_LABEL, NOTIFICATION_KIND_STATUS } from '@/lib/notifications';
+import { markAllSeen } from '@/lib/notifications-state';
+import type { WaitingNotifications } from '@/lib/notifications-state';
+import { useWaitingNotifications } from '@/ui/useNotifications';
 
 const PopupFit = lazy(() => import('./PopupFit').then((module) => ({ default: module.PopupFit })));
 
@@ -45,9 +50,49 @@ const openTab = (url: string) => {
 };
 const openDashboard = (hash = '') => openTab(browser.runtime.getURL(`/dashboard.html#${hash}`));
 
+/** The newest waiting mail, compact at the top of the popup; each row opens its job or Today on the server. */
+function PopupNew({ waiting, sync }: { waiting: WaitingNotifications; sync?: SyncStatus }) {
+  const rows = waiting.events.slice(0, 3);
+  const more = waiting.total - rows.length;
+  return (
+    <section className="popup-new" aria-labelledby="popup-new-h">
+      <div className="popup-new-head">
+        <h2 id="popup-new-h">New</h2>
+        <span className="popup-new-count">{waiting.total}</span>
+      </div>
+      <ul className="popup-new-list">
+        {rows.map((event) => {
+          const link = sync && serverLink(sync, event.jobId ? `/jobs/${encodeURIComponent(event.jobId)}` : '/');
+          const label = NOTIFICATION_KIND_LABEL[event.kind];
+          const status = NOTIFICATION_KIND_STATUS[event.kind];
+          return (
+            <li key={event.id}>
+              <button type="button" className="popup-new-row" disabled={!link}
+                onClick={() => { if (link) openTab(link); }}>
+                <span className="popup-new-what">
+                  {event.company ? (
+                    <span className="popup-new-company">{event.company}</span>
+                  ) : !event.title && <span className="popup-new-company">Unknown company</span>}
+                  {event.title && <span className="popup-new-role">{event.title}</span>}
+                </span>
+                <span className="popup-new-meta">
+                  <span className={`status s-${status}`}>{label}</span>
+                  <span className="popup-new-when">{relativeDay(event.at)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+        {more > 0 && <li className="popup-new-more">and {more} more</li>}
+      </ul>
+    </section>
+  );
+}
+
 export function Popup() {
   const data = useStore();
   const sync = useSyncStatus();
+  const waiting = useWaitingNotifications();
   const [page, setPage] = useState<PageInfo | null>(null);
   const [form, setForm] = useState<FormInfo | null>(null);
   const [unreachable, setUnreachable] = useState(false);
@@ -82,6 +127,7 @@ export function Popup() {
   useEffect(() => {
     launch('reading the page', loadPage);
     launch('reading the form', loadForm);
+    launch('clearing the notification badge', markAllSeen);
   }, []);
 
   // At most once per local day, and only when the owner left the prompt on. Recording the day as
@@ -212,6 +258,7 @@ export function Popup() {
       </div>
 
       <div className="popup-body">
+        {waiting.events.length > 0 && <PopupNew waiting={waiting} sync={sync} />}
         {!enabled && (
           <p className="popup-note" role="status">
             Filling and tracking are paused on every site. Turn izipply back on to fill applications and save jobs.

@@ -4,6 +4,7 @@ import { ACTIVITY_KINDS, type ActivityKind } from './activity-kind';
 import { jobs, jobActivities } from './db/schema';
 import type { Db } from './db';
 import { calendarDay, dayOf, dayPlus } from './dates';
+import { fileTimeNumber } from './file-time';
 import { ACTIVITY_LABEL } from './activity-kind';
 import { clearNoResponse } from './jobs';
 import { CLOSED_STATUSES } from './stages';
@@ -35,7 +36,7 @@ export type ActivityInput = z.infer<typeof activityInput>;
  * it refuses the whole file before anything is written.
  */
 export const activityFile = activityInput
-  .extend({ completedAt: z.number().nonnegative().nullish() })
+  .extend({ completedAt: fileTimeNumber.nullish() })
   .superRefine((activity, ctx) => {
     const clash = checkKindTime(activity);
     if (clash) ctx.addIssue({ code: 'custom', message: clash, path: ['time'] });

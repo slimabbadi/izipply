@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { testDatabase } from './fixtures/database';
-import { addJob, getJob, listJobs } from '@/lib/jobs';
+import { addJob, getJob, listJobs, setStatus } from '@/lib/jobs';
 
 // The boundaries are mocked (who is signed in, Next's cache); the database and the actions are real.
 const requireOwner = vi.hoisted(() => vi.fn());
@@ -40,6 +40,19 @@ describe('bulk actions are owner-only and validate what they are sent', () => {
     const { moved } = await actions.bulkMoveJobsAction([a, b, a], 'offer');
     expect(moved).toHaveLength(2);
     expect(await statuses()).toEqual({ A: 'offer', B: 'offer' });
+  });
+
+  it('undoes a bulk move through its action, restoring the timeline and leaving a changed job alone', async () => {
+    const [a, b] = await jobIds('A', 'B');
+    const before = (await getJob(db, a))!.events;
+    const { moved } = await actions.bulkMoveJobsAction([a, b], 'interviewing');
+    await setStatus(db, b, 'offer');
+    await setStatus(db, b, 'interviewing');
+    const bMovedOn = (await getJob(db, b))!;
+
+    expect(await actions.bulkRevertMovesAction(moved)).toEqual({ reverted: 1 });
+    expect((await getJob(db, a))!).toMatchObject({ job: { status: 'applied' }, events: before });
+    expect((await getJob(db, b))!).toMatchObject({ job: { status: 'interviewing' }, events: bMovedOn.events });
   });
 
   it('refuses an empty list, too many ids, and an unknown status without changing anything', async () => {

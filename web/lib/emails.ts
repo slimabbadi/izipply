@@ -501,31 +501,71 @@ export async function foundApplications(db: Db): Promise<FoundApplication[]> {
     receivedAt: emails.receivedAt,
     subject: emails.subject,
   }).from(emails).where(eq(emails.state, 'found')).orderBy(asc(emails.receivedAt), asc(emails.id));
-  const groups = new Map<string, FoundApplication>();
+  return groupFoundEmails(rows).map((group) => ({
+    key: group.key,
+    company: group.company,
+    role: group.role,
+    status: group.status,
+    ids: group.ids,
+    first: group.first,
+    last: group.last,
+    subject: group.rows[group.rows.length - 1]!.subject,
+    subjects: group.rows.map((row) => row.subject),
+    disputed: group.rows.some(contradicts),
+  }));
+}
+
+/** One row of waiting mail that belongs to a found application. */
+export interface FoundEmailRow {
+  id: string;
+  company: string;
+  role: string;
+  kind: EmailKind;
+  receivedAt: Date;
+}
+
+/** A found application's emails after grouping by company, the way Today shows them. */
+export interface FoundEmailGroup<T extends FoundEmailRow> {
+  key: string;
+  company: string;
+  role: string;
+  /** The latest email's meaning, which sets the application's status. */
+  kind: EmailKind;
+  status: Status;
+  ids: string[];
+  first: Date;
+  last: Date;
+  rows: T[];
+}
+
+/**
+ * Groups found emails by company (or by email id when the company is unknown), newest last, in the order
+ * they arrived. Today and the notifications endpoint both read this, so they never disagree.
+ */
+export function groupFoundEmails<T extends FoundEmailRow>(rows: readonly T[]): FoundEmailGroup<T>[] {
+  const groups = new Map<string, FoundEmailGroup<T>>();
   for (const email of rows) {
     const key = companyKey(email.company) || `email:${email.id}`;
-    const group = groups.get(key);
     const status = KIND_STATUS[email.kind] ?? 'applied';
+    const group = groups.get(key);
     if (!group) {
       groups.set(key, {
         key,
         company: email.company,
         role: email.role,
+        kind: email.kind,
         status,
         ids: [email.id],
         first: email.receivedAt,
         last: email.receivedAt,
-        subject: email.subject,
-        subjects: [email.subject],
-        disputed: contradicts(email),
+        rows: [email],
       });
       continue;
     }
     // The latest email says where the application stands.
-    Object.assign(group, { status, last: email.receivedAt, subject: email.subject, role: group.role || email.role });
+    Object.assign(group, { status, kind: email.kind, last: email.receivedAt, role: group.role || email.role });
     group.ids.push(email.id);
-    group.subjects.push(email.subject);
-    group.disputed ||= contradicts(email);
+    group.rows.push(email);
   }
   return [...groups.values()].sort((a, b) => b.last.getTime() - a.last.getTime());
 }
@@ -602,19 +642,19 @@ export function pendingEmailCount(db: Db): Promise<number> {
 }
 
 /** Files an email under a job and applies the status the user confirmed. Null keeps the status. */
-export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<void> {
-  await writeJobs(db, async (tx) => {
+export async function acceptEmail(db: Db, emailId: string, jobId: string, status: Status | null): Promise<{ eventId: string; updatedAt: Date } | null> {
+  return writeJobs(db, async (tx) => {
     // A page drawn before the job was deleted or erased can still offer it. The email stays waiting.
-    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.deletedAt)))) return;
+    if (await tx.$count(jobs, and(eq(jobs.id, jobId), isNotNull(jobs.deletedAt)))) return null;
     const [email] = await tx
       .update(emails)
       .set({ state: 'accepted', jobId })
       .where(and(eq(emails.id, emailId), eq(emails.state, 'pending')))
       .returning();
-    if (email) {
-      if (status) await setStatus(tx, jobId, status, email.receivedAt);
-      // Accepting a reply under a job is real, even when it keeps the status as it is.
-      await clearNoResponse(tx, jobId);
-    }
+    if (!email) return null;
+    const change = status ? await setStatus(tx, jobId, status, email.receivedAt) : null;
+    // Accepting a reply under a job is real, even when it keeps the status as it is.
+    await clearNoResponse(tx, jobId);
+    return change;
   });
 }

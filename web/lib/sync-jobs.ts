@@ -143,6 +143,15 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     && (blocked.appliedAt.has(fields.appliedAt.getTime()) || blocked.appliedDays.has(dayOf(fields.appliedAt)))) {
     fields.appliedAt = previous.appliedAt;
   }
+  // A device that has not pulled an undo can still push the status it took back. Its event is
+  // in the superseded set, so keep the status the undo put back while the rest of the push lands.
+  const pushedStatus = [...incoming.history]
+    .filter((event) => event.status === incoming.status)
+    .sort((a, b) => b.at - a.at)[0];
+  if (previous && pushedStatus && blocked.keys.has(`${incoming.status}:${pushedStatus.at}`)) {
+    fields.status = previous.status;
+    fields.appliedAt = previous.appliedAt;
+  }
 
   const wins = !previous || incoming.updatedAt > previous.updatedAt.getTime();
   const timeline = previous ? await history(db, [id]) : [];

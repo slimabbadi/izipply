@@ -14,6 +14,8 @@ import {
   serverLink, SYNC_ALARM, SYNC_RETRY, syncNow, testConnection, updateLocalProfile,
   saveLocalAccent, updateLocalSettings,
 } from '@/lib/sync-client';
+import { readState } from '@/lib/sync-status';
+import { refreshNotifications, resetNotifications, watchNotificationClicks } from '@/lib/notifications-client';
 
 const BACKUP_ALARM = 'weekly-backup';
 
@@ -35,6 +37,16 @@ async function startSync() {
     await browser.alarms.create(SYNC_ALARM, { periodInMinutes: 5 });
   }
   await kickSync();
+  launch('checking notifications after sync', refreshNotifications);
+}
+
+/** A new server or token starts notifications fresh; every connection catches up after changing sync. */
+async function configureAndRefresh(work: () => Promise<void>) {
+  const before = await readState();
+  await work();
+  const after = await readState();
+  if (before?.url !== after?.url || before?.token !== after?.token) await resetNotifications();
+  launch('checking notifications after sync settings', refreshNotifications);
 }
 
 async function syncSettings(action: () => Promise<void>, secrets: () => readonly (string | undefined)[] = () => []) {
@@ -78,6 +90,7 @@ async function openDashboard(tab?: string) {
 }
 
 export default defineBackground(() => {
+  watchNotificationClicks();
   browser.runtime.onInstalled.addListener(({ reason }) => launch('setting up after install', async () => {
     await browser.alarms.create(BACKUP_ALARM, { periodInMinutes: 6 * 60, delayInMinutes: 1 });
     if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html#welcome') });
@@ -88,7 +101,12 @@ export default defineBackground(() => {
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === BACKUP_ALARM) launch('the weekly backup', backupIfDue);
-    if (alarm.name === SYNC_ALARM || alarm.name === SYNC_RETRY) launch('syncing', kickSync);
+    if (alarm.name === SYNC_ALARM || alarm.name === SYNC_RETRY) {
+      launch('syncing', async () => {
+        await kickSync();
+        await refreshNotifications();
+      });
+    }
   });
 
   browser.commands.onCommand.addListener((command) => launch('the fill shortcut', async () => {
@@ -133,17 +151,25 @@ export default defineBackground(() => {
       case 'restore-backup': return restoreLocalBackup(msg.data);
       case 'sync-open': return startSync();
       case 'sync-status': return getSyncStatus();
-      case 'sync-now': return syncNow();
+      case 'sync-now': return syncNow().then((result) => {
+        launch('checking notifications after sync', refreshNotifications);
+        return result;
+      });
       case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token), () => [msg.token]);
-      case 'sync-enable': return syncSettings(() => configureSync(msg.url, msg.token), () => [msg.token]);
-      case 'sync-pause': return syncSettings(pauseSync);
+      case 'sync-enable': return syncSettings(
+        () => configureAndRefresh(() => configureSync(msg.url, msg.token)), () => [msg.token],
+      );
+      case 'sync-pause': return syncSettings(async () => {
+        await pauseSync();
+        await resetNotifications();
+      });
       case 'sync-pair': {
         let issued: string | undefined;
-        return syncSettings(async () => {
+        return syncSettings(() => configureAndRefresh(async () => {
           const { url, token } = await exchangePairingCode(msg.url, msg.code);
           issued = token;
           await configureSync(url, token);
-        }, () => [msg.code, issued]);
+        }), () => [msg.code, issued]);
       }
     }
     return undefined;

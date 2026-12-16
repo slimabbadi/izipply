@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { seedJob, seedMutation } from './seed';
 import { forget, push, server } from './sync';
 
@@ -40,6 +40,17 @@ async function statuses(ids: string[]) {
 }
 
 const stageCount = (page: Page, name: string) => page.locator('.board > section', { has: page.getByRole('heading', { name }) }).locator('.column-head .count');
+
+/** How many line boxes a text node occupies: more than one means it wrapped. */
+async function textLines(target: Locator) {
+  return target.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()]
+      .filter((rect) => rect.width > 0 && rect.height > 0)
+      .map((rect) => Math.round(rect.top / 4))).size;
+  });
+}
 
 test('Today offers next steps after the last open job closes', async ({ page }) => {
   const seed = seedMutation();
@@ -336,6 +347,24 @@ test('Today’s stat strip links to its sections through valid list markup', asy
   }
 });
 
+test('Today’s status chips and a long job’s breadcrumb keep their text on one line at 320px', async ({ page }) => {
+  const ids = await seedJobs('nowrap', ['Sächsische Maschinenbau- und Automatisierungstechnik Aktiengesellschaft'], 'interviewing');
+  try {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(server());
+    const chip = page.locator('.today-jobs .status').first();
+    await expect(chip).toBeVisible();
+    expect(await textLines(chip)).toBe(1);
+
+    await page.goto(`${server()}/jobs/${ids[0]}`);
+    const crumb = page.locator('.crumbs a').first();
+    await expect(crumb).toHaveText('Jobs');
+    expect(await textLines(crumb)).toBe(1);
+  } finally {
+    await forget(ids);
+  }
+});
+
 test('the phone tab bar keeps each label on one line inside its tab on a 300px phone', async ({ page }) => {
   await page.setViewportSize({ width: 300, height: 640 });
   await page.goto(server());
@@ -378,6 +407,38 @@ test('picks jobs on the board, moves them together, and undoes the move', async 
     await expect(page.getByText('4 selected')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByText('4 selected')).toBeHidden();
+  } finally {
+    await forget(ids);
+  }
+});
+
+test('bulk Undo takes the timeline entry back and tells how many jobs changed again', async ({ page }) => {
+  const ids = await seedJobs('bulk-undo', ['Bulkundo One', 'Bulkundo Two', 'Bulkundo Three']);
+  const historyOf = async (id: string) => {
+    const changes = await pullAllChanges(server(), process.env.E2E_TOKEN!);
+    return changes.findLast((change) => change.job?.id === id)?.job?.history?.map((entry) => entry.status);
+  };
+  try {
+    await page.goto(`${server()}/board?q=Bulkundo`);
+    await page.getByLabel('Select Bulkundo One').check();
+    await page.getByLabel('Select Bulkundo Two').check();
+    await expect(page.getByText('2 selected')).toBeVisible();
+    await page.getByLabel('Move selected jobs to').selectOption('interviewing');
+    await expect(page.getByText('2 jobs moved to Interviewing.')).toBeVisible();
+    await expect.poll(() => historyOf(ids[1]!)).toEqual(['applied', 'interviewing']);
+
+    // Another device moves Bulkundo Two away and back, so its own newer timeline entry must stay.
+    await push({ kind: 'status', id: ids[1], status: 'offer', updatedAt: Date.now() + 60_000 });
+    await push({ kind: 'status', id: ids[1], status: 'interviewing', updatedAt: Date.now() + 120_000 });
+
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Moved 1 job back. 1 job changed since, so it was left alone.')).toBeVisible();
+    await expect.poll(() => statuses(ids)).toEqual({
+      'bulk-undo-0': 'applied', 'bulk-undo-1': 'interviewing', 'bulk-undo-2': 'applied',
+    });
+    // The undone move is gone from the timeline; the newer sequence on the other job is kept whole.
+    await expect.poll(() => historyOf(ids[0]!)).toEqual(['applied']);
+    expect(await historyOf(ids[1]!)).toEqual(['applied', 'interviewing', 'offer', 'interviewing']);
   } finally {
     await forget(ids);
   }
@@ -1144,5 +1205,21 @@ test.describe('coarse pointer controls', () => {
     await expect(toggle).toBeVisible();
     const box = await toggle.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(40);
+  });
+
+  test('fold headings, calendar arrows, breadcrumbs and the brand meet the 44px touch target', async ({ page }) => {
+    await page.goto(server());
+    const fold = page.locator('.fold').first();
+    await expect(fold).toBeVisible();
+    expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    await page.goto(`${server()}/calendar`);
+    for (const name of ['Previous month', 'Next month']) {
+      expect((await page.getByRole('button', { name }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.goto(`${server()}/jobs/new`);
+    expect((await page.locator('.crumbs a').first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await page.locator('.wordmark').boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });

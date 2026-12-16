@@ -72,7 +72,30 @@ as a rejection, and JSON export and import carry it.
 ## Backups
 
 Uninstalling the extension deletes its data. izipply saves a backup file every week to
-`Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV.
+`Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV. **Settings** imports a
+backup or JSON export when its job list, templates and calendar entries are up to 25 MB.
+
+The seen and notified mail-event lists that drive the extension's badge and desktop notifications stay in
+this browser's extension storage, are bounded, and are never in a backup or synced.
+
+## Notifications
+
+With sync on, the extension checks your server for waiting mail when its 5-minute sync alarm runs, after
+**Sync now**, and when it connects. A number on the toolbar icon counts events you haven't seen; opening the
+popup clears it. The popup's **New** section lists the newest three waiting events (company, role, kind and
+time) plus "and N more"; clicking a row opens its job or Today in the web app. An older server without the
+notifications endpoint simply shows nothing.
+
+**Settings → Notifications → Desktop notifications** in the extension is off by default. Turning it on asks
+your browser for the notifications permission; if you refuse, it stays off and says why. One notification
+shows a kind and company with the role as text; several arriving together show one summary; clicking one
+opens the job or Today and clears it. What is already waiting when you connect or turn the switch on is
+treated as backlog, not news. If you remove the permission later, the switch reads off.
+
+The web app has its own **Settings → System → Desktop notifications in this browser** switch, also off by
+default. It works only while izipply is open in a tab and shows notifications only when that tab is hidden;
+leave it off if the extension already notifies you in this browser. Refused permission keeps it off and
+shows the reason, and a browser without notifications shows that instead.
 
 ## Web app, MCP and self-hosting
 

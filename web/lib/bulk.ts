@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNull, isNotNull } from 'drizzle-orm';
 import type { Status } from '@shared/types';
 import type { Db } from './db';
-import { emails, jobs } from './db/schema';
+import { emails, jobs, statusEvents } from './db/schema';
 import { acceptEmail, addFoundJob } from './emails';
-import { changeStatus, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, undoNoResponses, writeJobs } from './jobs';
+import {
+  changeStatusEvent, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, supersede, undoNoResponses, writeJobs,
+} from './jobs';
 import type { NoResponseMark } from './jobs';
 import { CHANNEL, notify } from './live';
 
@@ -25,6 +27,9 @@ export interface MovedJob {
   to: Status;
   /** The date sent before the move, so undoing a move back to an unsent status keeps it. */
   appliedAt: number | null;
+  /** The timeline entry the move added, and when the job was last changed just after it. */
+  eventId: string;
+  updatedAt: number;
 }
 
 /** Closes applied jobs as no response; other statuses, deleted and already closed jobs are skipped. */
@@ -50,28 +55,43 @@ export function moveJobs(db: Db, ids: string[], to: Status): Promise<{ moved: Mo
     for (const job of rows) {
       if (job.status === to) continue;
       const now = new Date();
-      await changeStatus(tx, job, to, bump(job, now), now);
-      moved.push({ id: job.id, from: job.status, to, appliedAt: job.appliedAt?.getTime() ?? null });
+      const { job: changed, event } = await changeStatusEvent(tx, job, to, bump(job, now), now);
+      moved.push({
+        id: job.id, from: job.status, to, appliedAt: job.appliedAt?.getTime() ?? null,
+        eventId: event.id, updatedAt: changed.updatedAt.getTime(),
+      });
     }
     if (moved.length) await notify(tx, CHANNEL.changed);
     return { moved };
   });
 }
 
-async function revertMove(tx: Db, move: MovedJob): Promise<boolean> {
+/**
+ * Takes the move back only while its timeline entry is still there and the job has not changed
+ * since. `chained` continues an undo of several changes on one job accepted together.
+ */
+async function revertMove(tx: Db, move: MovedJob, chained = false): Promise<boolean> {
   const [job] = await tx.select().from(jobs).where(eq(jobs.id, move.id));
   // Someone moved it again since: leave that newer choice alone.
   if (!job || job.deletedAt || job.status !== move.to) return false;
-  const now = new Date();
-  const changed = await changeStatus(tx, job, move.from, bump(job, now), now);
-  const appliedAt = move.appliedAt === null ? null : new Date(move.appliedAt);
-  if (changed.appliedAt?.getTime() !== appliedAt?.getTime()) {
-    await tx.update(jobs).set({ appliedAt }).where(eq(jobs.id, job.id));
-  }
+  if (!chained && job.updatedAt.getTime() !== move.updatedAt) return false;
+  const [event] = await tx.select({ status: statusEvents.status, at: statusEvents.at })
+    .from(statusEvents)
+    .where(and(eq(statusEvents.id, move.eventId), eq(statusEvents.jobId, move.id)));
+  if (!event || event.status !== move.to) return false;
+  const removed = await tx.delete(statusEvents)
+    .where(and(eq(statusEvents.id, move.eventId), eq(statusEvents.jobId, move.id)))
+    .returning({ id: statusEvents.id });
+  if (!removed.length) return false;
+  // A device that has not pulled the undo still carries this moment and must not bring it back.
+  await supersede(tx, move.id, [{ status: move.to, at: event.at }], 'undone');
+  await tx.update(jobs)
+    .set({ status: move.from, appliedAt: move.appliedAt === null ? null : new Date(move.appliedAt), updatedAt: bump(job) })
+    .where(eq(jobs.id, move.id));
   return true;
 }
 
-/** Puts moved jobs back, unless one has been moved again since. Returns how many went back. */
+/** Puts moved jobs back, unless one has changed again since. Returns how many went back. */
 export function revertMoves(db: Db, moves: MovedJob[]): Promise<{ reverted: number }> {
   return writeJobs(db, async (tx) => {
     let reverted = 0;
@@ -147,12 +167,17 @@ export function acceptReplies(db: Db, decisions: ReplyDecision[]): Promise<{ acc
       const [job] = await tx.select().from(jobs).where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
       if (!job) continue;
       const changes = !!status && status !== job.status;
-      await acceptEmail(tx, email.id, jobId, status);
+      const change = await acceptEmail(tx, email.id, jobId, status);
       accepted.push({
         emailId: email.id,
         jobId,
         previousJobId: email.jobId,
-        moved: changes ? { id: jobId, from: job.status, to: status, appliedAt: job.appliedAt?.getTime() ?? null } : null,
+        moved: changes && change
+          ? {
+            id: jobId, from: job.status, to: status!, appliedAt: job.appliedAt?.getTime() ?? null,
+            eventId: change.eventId, updatedAt: change.updatedAt.getTime(),
+          }
+          : null,
       });
     }
     if (accepted.length) await notify(tx, CHANNEL.changed);
@@ -164,6 +189,7 @@ export function acceptReplies(db: Db, decisions: ReplyDecision[]): Promise<{ acc
 export function undoAcceptedReplies(db: Db, items: AcceptedReply[]): Promise<{ restored: number }> {
   return writeJobs(db, async (tx) => {
     let restored = 0;
+    const revertedJobs = new Set<string>();
     // Last accepted, first undone: a job that moved twice goes back through both steps.
     for (const item of [...items].reverse()) {
       // The job it came from may have been erased since: nothing is linked to an erased job again.
@@ -176,7 +202,9 @@ export function undoAcceptedReplies(db: Db, items: AcceptedReply[]): Promise<{ r
         .returning({ id: emails.id });
       if (!back.length) continue;
       restored++;
-      if (item.moved) await revertMove(tx, item.moved);
+      if (item.moved && await revertMove(tx, item.moved, revertedJobs.has(item.jobId))) {
+        revertedJobs.add(item.jobId);
+      }
     }
     if (restored) await notify(tx, CHANNEL.changed);
     return { restored };

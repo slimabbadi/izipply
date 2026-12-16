@@ -69,7 +69,7 @@ a:hover { text-decoration-color: currentColor; }
 .topbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 8px 32px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); border-bottom: 1px solid var(--line); }
 .crumb { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; letter-spacing: 0; }
 .crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-3); font-size: 14px; }
-.crumbs a { color: var(--text-2); text-decoration: none; font-weight: 500; }
+.crumbs a { flex: none; color: var(--text-2); text-decoration: none; font-weight: 500; white-space: nowrap; }
 .crumbs a:hover { color: var(--text); }
 .crumbs [aria-current] { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
@@ -233,7 +233,7 @@ option { background: var(--bg-raised); color: var(--text); }
 .job-table .col-company { min-width: 0; overflow-wrap: break-word; }
 .job-table .col-source { white-space: nowrap; }
 .job-table .col-role { color: var(--text-2); overflow-wrap: break-word; }
-.job-table .col-location { color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
+.job-table .col-location { color: var(--text-3); font-size: 13px; overflow-wrap: break-word; }
 .job-table .col-role .row-place { display: none; }
 .row-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .row-link { font-weight: 500; color: var(--text); text-decoration: none; }
@@ -344,6 +344,9 @@ option { background: var(--bg-raised); color: var(--text); }
   .picker button { min-height: 40px; }
   .settings-tab { min-height: 44px; }
   .sidebar-trash, .account-menu [role='menuitem'] { min-height: 44px; }
+  .crumbs a, .wordmark { min-height: 44px; }
+  .crumbs a { min-width: 44px; text-align: center; }
+  .closed summary, .timeline summary { min-height: 44px; }
   /* Under 16px, iOS Safari zooms the page when a field takes focus. */
   /* stylelint-disable-next-line izipply/font-size-scale -- iOS focus-zoom floor: 16px keeps field focus from zooming the page */
   input:not([type='file']), select, textarea, .timeline .event-date input { font-size: 16px; }
