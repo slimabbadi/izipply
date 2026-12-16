@@ -3628,6 +3628,7 @@ describe('export completeness', () => {
   const TABLES_NOT_EXPORTED: Record<string, string> = {
     job_aliases: 'sync bookkeeping: maps an extension-local job id to the server job',
     device_tokens: 'credentials for browsers; a restore must never revive a token',
+    calendar_feeds: 'the private calendar subscription link; its token hash is a secret and a restore must never revive a link the owner already turned off',
     superseded_status_events: 'sync merge bookkeeping, rebuilt as the owner corrects history',
     emails: 'mail stays out by design; Gmail is the source and replies are found again',
     gmail_messages: 'cache of mail read from Gmail, refilled by the worker',
