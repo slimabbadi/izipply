@@ -15,7 +15,8 @@ import {
   buildInvitationView, compareInvitations, type InvitationActivity, type InvitationDecisionRow, type InvitationRow,
   type InvitationView,
 } from './invitation-view';
-import { clearNoResponse, writeJobs } from './jobs';
+import { writeJobs } from './jobs';
+import { clearNoResponse } from './no-response-db';
 import { stripUnprintable } from './unprintable';
 
 /** Bounds applied before any untrusted calendar text reaches the parser. */

@@ -207,8 +207,9 @@ export default async function Analytics({
                 <p className={styles.note} id="outcomes-note">
                   Heard back is counted from the status changes you confirmed — a job that ever reached
                   interviewing, offer or rejected — not from every email reply. A rejection alone
-                  doesn’t count as an interview; interviewed includes offers. Each job counts once,
-                  and deleted jobs and jobs you never sent stay out.
+                  doesn’t count as an interview; interviewed includes offers. No response is applications
+                  you closed as no response: not answered, and never counted as a rejection. Each job
+                  counts once, and deleted jobs and jobs you never sent stay out.
                 </p>
               </section>
 

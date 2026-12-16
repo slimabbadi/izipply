@@ -6,7 +6,7 @@ import type { Db } from './db';
 import { calendarDay, dayOf, dayPlus } from './dates';
 import { fileTimeNumber } from './file-time';
 import { ACTIVITY_LABEL } from './activity-kind';
-import { clearNoResponse } from './jobs';
+import { clearNoResponse } from './no-response-db';
 import { CLOSED_STATUSES } from './stages';
 
 /** A calendar day, 2026-12-14. Must be a real date: the round trip catches 31 Nov and 30 Feb. */

@@ -9,7 +9,8 @@ import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/
 import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole } from './guess';
-import { addJob, clearNoResponse, isSent, setStatus, writeJobs } from './jobs';
+import { addJob, isSent, setStatus, writeJobs } from './jobs';
+import { clearNoResponse } from './no-response-db';
 import { findMeaning, isNoise } from './keywords';
 import { errorLabel } from './mcp/errors';
 import type { Judge, JudgedEmail, Sorting, Verdict } from './judge';

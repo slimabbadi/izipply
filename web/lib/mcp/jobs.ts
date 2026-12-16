@@ -4,7 +4,8 @@ import { norm, similarity } from '@shared/text';
 import type { Status } from '@shared/types';
 import type { Db } from '../db';
 import { jobs, statusEvents } from '../db/schema';
-import { addJob, clearNoResponse, markDeleted, updateJob, writeJobs, type JobInput } from '../jobs';
+import { addJob, markDeleted, updateJob, writeJobs, type JobInput } from '../jobs';
+import { clearNoResponse } from '../no-response-db';
 import { dayOf } from '../dates';
 import { jobIssues, type JobIssue, type ValidationDuplicate } from './validation';
 

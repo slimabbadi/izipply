@@ -480,14 +480,6 @@ export async function changeStatus(db: Db, job: typeof jobs.$inferSelect, status
   return (await changeStatusEvent(db, job, status, updatedAt, at)).job;
 }
 
-/** Ends a no-response closure on a job, for the paths where something real arrived without a status change. */
-export async function clearNoResponse(db: Db, ids: string | string[]): Promise<void> {
-  const list = typeof ids === 'string' ? [ids] : ids;
-  if (!list.length) return;
-  await db.update(jobs).set({ noResponseAt: null })
-    .where(and(inArray(jobs.id, list), isNotNull(jobs.noResponseAt)));
-}
-
 export interface NoResponseMark {
   id: string;
   /** The moment it was closed, which an undo must match to restore only what it changed. */

@@ -299,10 +299,11 @@ test('closes an application as no response from Today, the board and its job pag
     // On the board it leaves Applied and folds below under No response, still found by a filter.
     await page.goto(`${server()}/board?q=Silent`);
     await expect(stageCount(page, 'Applied')).toHaveText('0');
-    await expect(page.getByText('0 waiting to hear')).toBeVisible();
+    // The seeded job and Otherco still wait; Silent no longer counts as waiting to hear.
+    await expect(page.getByText('2 waiting to hear')).toBeVisible();
+    // The filter opens the No response fold so a matching job is never hidden.
     const fold = page.locator('details.closed summary', { hasText: 'No response' });
     await expect(fold).toContainText('1');
-    await fold.click();
     const card = page.locator('#board-no-response .card', { hasText: 'Silent' });
     await expect(card).toBeVisible();
     await expect(card.locator('.status-select select')).toHaveValue('no-response');
