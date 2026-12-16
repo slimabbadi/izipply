@@ -50,7 +50,14 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
     const found = dialog.getByRole('checkbox', { name: 'Found in your email' });
     await expect(found).toBeChecked();
     await found.uncheck();
-    await dialog.locator('li[data-widget="replies"]').getByRole('button', { name: 'Move up' }).click();
+    await dialog.evaluate((element) => element.scrollTo(0, 0));
+    const waiting = await dialog.locator('li[data-widget="waiting"]').boundingBox();
+    const handle = await dialog.locator('li[data-widget="replies"]').getByRole('button', { name: 'Reorder Replies to check' }).boundingBox();
+    if (!waiting || !handle) throw new Error('The Home widget handle is not visible.');
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(waiting.x + waiting.width / 2, waiting.y + 4, { steps: 5 });
+    await page.mouse.up();
     await expect(dialog.locator('li[data-widget]').first()).toHaveAttribute('data-widget', 'replies');
     await dialog.getByRole('button', { name: 'Save layout' }).click();
     await expect(dialog).toBeHidden();
