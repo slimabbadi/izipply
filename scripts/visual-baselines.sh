@@ -13,8 +13,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(node -p "require('@playwright/test/package.json').version")
 image="mcr.microsoft.com/playwright:v${version}-noble"
-port="${VISUAL_BROWSER_PORT:-3377}"
-name="izipply-visual-browser-$$"
+free_port() {
+  node -e 'const server = require("node:net").createServer(); server.listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => console.log(port)); });'
+}
+port="${VISUAL_BROWSER_PORT:-$(free_port)}"
+if [[ ! $port =~ ^[0-9]+$ ]]; then
+  echo "Could not choose a free port for the visual browser server." >&2
+  exit 1
+fi
+name="izipply-visual-browser-$$-$RANDOM"
 
 docker run --detach --rm --init --ipc=host --network host --name "$name" "$image" \
   npx --yes "playwright@${version}" run-server --host 127.0.0.1 --port "$port" >/dev/null
