@@ -55,6 +55,9 @@ export default async function Analytics({
     { key: 'waiting', label: 'Still waiting', tone: 's-applied', count: data.outcomes.waiting },
     { key: 'rejected', label: 'Rejected', tone: 's-rejected', count: data.outcomes.rejected },
     // Only worth a line when it happened.
+    ...(data.outcomes.noResponse
+      ? [{ key: 'noResponse', label: 'No response', tone: styles.neutral, count: data.outcomes.noResponse }]
+      : []),
     ...(data.outcomes.withdrawn
       ? [{ key: 'withdrawn', label: 'Withdrawn', tone: 's-withdrawn', count: data.outcomes.withdrawn }]
       : []),

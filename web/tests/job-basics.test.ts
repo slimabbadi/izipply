@@ -37,6 +37,20 @@ describe('job basics', () => {
     await unmount();
   });
 
+  it('shows a no-response closure as the neutral status chip instead of Applied', async () => {
+    const basics = jobBasics({
+      company: 'Acme', title: 'Engineer', status: 'applied',
+      appliedAt: new Date('2026-11-12T10:00:00Z'), noResponseAt: new Date('2026-12-01T10:00:00Z'),
+    });
+    expect(basics).toMatchObject({ company: 'Acme', title: 'Engineer', status: 'applied', noResponse: true });
+    const { container, unmount } = await mount(createElement(JobBasics, basics));
+    const chip = container.querySelector('.status')!;
+    expect(chip.textContent).toBe('No response');
+    expect(chip.getAttribute('style')).toContain('--s');
+    expect(chip.className).not.toContain('s-applied');
+    await unmount();
+  });
+
   it('renders nothing when no fact about the job is known', async () => {
     const { container, unmount } = await mount(createElement(JobBasics, { company: '', title: '' }));
     expect(container.querySelector('[data-job-basics]')).toBeNull();

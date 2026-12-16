@@ -15,7 +15,7 @@ import {
   buildInvitationView, compareInvitations, type InvitationActivity, type InvitationDecisionRow, type InvitationRow,
   type InvitationView,
 } from './invitation-view';
-import { writeJobs } from './jobs';
+import { clearNoResponse, writeJobs } from './jobs';
 import { stripUnprintable } from './unprintable';
 
 /** Bounds applied before any untrusted calendar text reaches the parser. */
@@ -770,7 +770,10 @@ export function respondToInvitation(
       if (decisionApplies(row, decision)) return { ok: false, reason: 'stale' };
       if (sameAsApplied) {
         // Double click on the same accept changes nothing more, and a deleted interview stays deleted.
-        if (activity) return { ok: true, action: 'added' };
+        if (activity) {
+          await clearNoResponse(tx, jobId);
+          return { ok: true, action: 'added' };
+        }
         return { ok: false, reason: 'stale' };
       }
       if (decision?.appliedStart !== null && decision?.appliedStart !== undefined && activity && activity.time !== null) {
@@ -826,6 +829,7 @@ export function respondToInvitation(
       } else {
         await tx.insert(interviewInvitationDecisions).values({ jobId, uid: row.uid, ...fields });
       }
+      await clearNoResponse(tx, jobId);
       return { ok: true, action: 'added' };
     }
 

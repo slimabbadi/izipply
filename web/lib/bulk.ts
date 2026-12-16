@@ -3,7 +3,8 @@ import type { Status } from '@shared/types';
 import type { Db } from './db';
 import { emails, jobs } from './db/schema';
 import { acceptEmail, addFoundJob } from './emails';
-import { changeStatus, findDuplicate, markDeleted, writeJobs } from './jobs';
+import { changeStatus, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, undoNoResponses, writeJobs } from './jobs';
+import type { NoResponseMark } from './jobs';
 import { CHANNEL, notify } from './live';
 
 /**
@@ -24,6 +25,21 @@ export interface MovedJob {
   to: Status;
   /** The date sent before the move, so undoing a move back to an unsent status keeps it. */
   appliedAt: number | null;
+}
+
+/** Closes applied jobs as no response; other statuses, deleted and already closed jobs are skipped. */
+export async function markJobsNoResponse(db: Db, ids: string[], now = new Date()): Promise<{ changed: NoResponseMark[] }> {
+  return { changed: await markNoResponses(db, ids, now) };
+}
+
+/** Reopens jobs closed as no response. Returns the ids that changed. */
+export async function reopenJobsNoResponse(db: Db, ids: string[]): Promise<{ reopened: string[] }> {
+  return { reopened: await reopenNoResponses(db, ids) };
+}
+
+/** Undoes marking jobs as no response, only where the job is still closed at the same moment. */
+export async function undoJobsNoResponse(db: Db, marks: NoResponseMark[]): Promise<{ reverted: number }> {
+  return { reverted: await undoNoResponses(db, marks) };
 }
 
 /** Moves jobs to one status. Jobs already there, or deleted since, are left alone. */

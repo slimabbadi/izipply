@@ -40,6 +40,8 @@ export interface ExportedPrepNote {
 
 /** A job in a JSON export: the board's fields plus the web-only details and schedule, when saved. */
 export type ExportedApplication = Application & {
+  /** Web-only: when the owner closed an application that never got an answer. */
+  noResponseAt?: number;
   reference?: JobReference;
   activities?: ExportedActivity[];
   prepNotes?: ExportedPrepNote[];
@@ -66,6 +68,7 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
       requirements: jobs.requirements,
       tasks: jobs.tasks,
       appliedAt: jobs.appliedAt,
+      noResponseAt: jobs.noResponseAt,
       createdAt: jobs.createdAt,
       updatedAt: jobs.updatedAt,
     }).from(jobs).where(isNull(jobs.deletedAt)).orderBy(asc(jobs.createdAt), asc(jobs.id));
@@ -99,13 +102,14 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
     const byJobReference = new Map(references.filter(hasJobReference).map((row) => [row.jobId, row]));
     const byJobActivities = Map.groupBy(activities, (activity) => activity.jobId);
     const byJobPrepNotes = Map.groupBy(prepNotes, (note) => note.jobId);
-    return rows.map(({ appliedAt, createdAt, updatedAt, postingText, companyMeta, requirements, tasks, ...job }) => ({
+    return rows.map(({ appliedAt, noResponseAt, createdAt, updatedAt, postingText, companyMeta, requirements, tasks, ...job }) => ({
       ...job,
       ...(postingText !== null && { postingText }),
       ...(companyMeta !== null && { companyMeta }),
       ...(requirements !== null && { requirements }),
       ...(tasks !== null && { tasks }),
       ...(appliedAt && { appliedAt: appliedAt.getTime() }),
+      ...(noResponseAt && { noResponseAt: noResponseAt.getTime() }),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),
       history: (byJob.get(job.id) ?? []).map(({ status, at }) => ({ status, at: at.getTime() })),

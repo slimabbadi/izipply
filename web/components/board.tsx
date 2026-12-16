@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo, useOptimistic, useState, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
-import { JOB_SORT_CHOICES, filterItems, hasFilters, jobListView, jobSort, selectionOrder, sortItems, sourceLabel } from '@shared/list-view';
+import { JOB_SORT_CHOICES, filterItems, hasFilters, jobListView, jobSort, sortItems, sourceLabel } from '@shared/list-view';
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
 import { FoundList, JobList } from '@/components/job-list';
 import { LayoutToggle } from '@/components/layout-toggle';
@@ -20,6 +20,7 @@ import { addFoundAction, ignoreFoundAction, setStatusAction } from '@/lib/action
 import { STAGES } from '@shared/stages';
 import { useDisclosure } from '@/lib/use-disclosure';
 import { useMediaQuery } from '@/lib/use-media-query';
+import { isNoResponse } from '@/lib/no-response';
 import { useSelection } from '@shared-ui/useSelection';
 
 type Card = ReturnType<typeof jobCard> & { when: string; quiet: boolean; appliedWhen: string; activityWhen: string };
@@ -43,11 +44,17 @@ interface FoundRejection {
 }
 
 export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections: FoundRejection[]; timeZone: string }) {
-  const [shown, move] = useOptimistic(jobs, (list, next: { ids: string[]; status: Status | 'deleted' }) =>
-    next.status === 'deleted'
+  const [shown, move] = useOptimistic(jobs, (
+    list,
+    next: { ids: string[]; status: Status | 'deleted' } | { ids: string[]; noResponseAt: number | null },
+  ) => {
+    if ('noResponseAt' in next) {
+      return list.map((j) => (next.ids.includes(j.id) ? { ...j, noResponseAt: next.noResponseAt } : j));
+    }
+    return next.status === 'deleted'
       ? list.filter((j) => !next.ids.includes(j.id))
-      : list.map((j) => (next.ids.includes(j.id) ? { ...j, status: next.status as Status } : j)),
-  );
+      : list.map((j) => (next.ids.includes(j.id) ? { ...j, status: next.status as Status } : j));
+  });
   const [moving, start] = useTransition();
   const { view: chosen, update, busy: viewBusy } = useListView();
   const view = useMemo(() => jobListView(chosen), [chosen]);
@@ -79,13 +86,16 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
 
   const filtered = hasFilters(view);
   const found = sortItems(filterItems(shown, view, { timeZone }), jobSort(view));
-  const withdrawn = found.filter((j) => j.status === 'withdrawn');
+  const noResponse = found.filter(isNoResponse);
+  const activeFound = found.filter((j) => !isNoResponse(j));
+  const withdrawn = activeFound.filter((j) => j.status === 'withdrawn');
   const fromMail = sortItems(filterItems(rejections, view, { timeZone }), jobSort(view));
   const folded = (label: string) => !folds.isOpen(label);
+  const noResponseOpen = filtered || folds.isOpen('noResponse', false);
   const withdrawnOpen = filtered || folds.isOpen('withdrawn', false);
 
   const stageLists = STAGES.map((s) => {
-    const cards = found.filter((j) => s.statuses.includes(j.status));
+    const cards = activeFound.filter((j) => s.statuses.includes(j.status));
     const mail = s.drop === 'rejected' ? fromMail : [];
     const limit = expansion.limit(s.drop);
     return {
@@ -93,12 +103,21 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
       cards: cards.slice(0, limit), mail: mail.slice(0, Math.max(0, limit - cards.length)),
     };
   });
+  const shownNoResponse = noResponse.slice(0, expansion.limit('noResponse'));
   const shownWithdrawn = withdrawn.slice(0, expansion.limit('withdrawn'));
   const visibleStages = (phone ? [stageLists[stage]] : stageLists).filter((s) => !canFold || !folded(s.label));
   // Selection follows what is drawn: the table's rows top to bottom, or the board's cards column by column.
   const jobOrder = listed
-    ? selectionOrder(found, withdrawnOpen)
-    : [...visibleStages.flatMap((s) => s.cards), ...(withdrawnOpen ? shownWithdrawn : [])].map((j) => j.id);
+    ? [
+        ...found.filter((j) => j.status !== 'withdrawn' && !isNoResponse(j)).map((j) => j.id),
+        ...(noResponseOpen ? noResponse.map((j) => j.id) : []),
+        ...(withdrawnOpen ? withdrawn.map((j) => j.id) : []),
+      ]
+    : [
+        ...visibleStages.flatMap((s) => s.cards),
+        ...(noResponseOpen ? shownNoResponse : []),
+        ...(withdrawnOpen ? shownWithdrawn : []),
+      ].map((j) => j.id);
   const mailOrder = listed ? fromMail.map((r) => r.key) : visibleStages.flatMap((s) => s.mail.map((r) => r.key));
   const picks = useSelection('board-jobs', jobOrder);
   const mailPicks = useSelection('board-found', mailOrder);
@@ -118,7 +137,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
         <div>
           <h1 className="crumb">Jobs</h1>
           <p className="page-meta">
-            {plural(shown.length, 'job')} · {shown.filter((j) => j.status === 'applied').length} waiting to hear
+            {plural(shown.length, 'job')} · {shown.filter((j) => j.status === 'applied' && !isNoResponse(j)).length} waiting to hear
           </p>
         </div>
         <div className="topbar-actions">
@@ -143,6 +162,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           <>
             {found.length > 0 && (
               <JobList jobs={found} query={view.query} picks={picks} onChange={change}
+                noResponseOpen={noResponseOpen} onNoResponseFold={(open) => folds.setOpen('noResponse', open)}
                 withdrawnOpen={withdrawnOpen} canFold={!filtered} onFold={(open) => folds.setOpen('withdrawn', open)} />
             )}
             {fromMail.length > 0 && <FoundList rejections={fromMail} query={view.query} picks={mailPicks} />}
@@ -224,6 +244,21 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           })}
         </div>
 
+        {noResponse.length > 0 && (
+          <details
+            className="closed"
+            open={noResponseOpen}
+            onToggle={(e) => {
+              // A search opens it without the owner choosing to.
+              if (!filtered && e.currentTarget.open !== folds.isOpen('noResponse', false)) folds.setOpen('noResponse', e.currentTarget.open);
+            }}
+          >
+            <summary><Icon name="chevron" />No response <span className="count">{noResponse.length}</span></summary>
+            <ul id="board-no-response">{shownNoResponse.map((j) => <JobCard key={j.id} query={view.query} job={j} onChange={change} selected={picks.has(j.id)} onPick={picks.toggle} />)}</ul>
+            <ShowMore listId="board-no-response" total={noResponse.length} expanded={expansion.isExpanded('noResponse')} onToggle={() => expansion.toggle('noResponse')} />
+          </details>
+        )}
+
         {withdrawn.length > 0 && (
           <details
             className="closed"
@@ -249,6 +284,10 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
           <button type="button" className="btn" disabled={bulk.busy} onClick={() => bulk.moveSelected('rejected')}>Mark rejected</button>
+          <button type="button" className="btn" disabled={bulk.busy} onClick={bulk.markNoResponse}>No response</button>
+          {shown.some((j) => picks.has(j.id) && isNoResponse(j)) && (
+            <button type="button" className="btn" disabled={bulk.busy} onClick={bulk.reopenNoResponse}>Reopen</button>
+          )}
           <button type="button" className="btn danger" disabled={bulk.busy} onClick={bulk.deleteSelected}>Delete {picks.count}</button>
         </SelectionBar>
       )}
@@ -275,6 +314,7 @@ interface Pickable {
 }
 
 function JobCard({ job, query, onChange, selected, onPick }: { job: Card; query: string; onChange: (job: Card, status: Status) => void } & Pickable) {
+  const closed = isNoResponse(job);
   return (
     <li className="card" draggable data-pickable data-selected={selected || undefined} onDragStart={(e) => e.dataTransfer.setData('text/plain', job.id)}>
       <Link href={`/jobs/${job.id}`} draggable={false}>
@@ -283,12 +323,21 @@ function JobCard({ job, query, onChange, selected, onPick }: { job: Card; query:
         {job.location && <span className="card-place"><Highlight text={job.location} query={query} /></span>}
       </Link>
       <div className="card-foot">
-        <span className={`status-select s-${job.status}`}>
-          <select aria-label={`Status of ${job.company || job.title || 'Untitled job'}`} value={job.status} onChange={(e) => onChange(job, e.target.value as Status)}>
+        <span className={closed ? 'status-select' : `status-select s-${job.status}`}
+          style={closed ? { '--s': 'var(--text-3)' } as React.CSSProperties : undefined}>
+          <select
+            aria-label={`Status of ${job.company || job.title || 'Untitled job'}`}
+            value={closed ? 'no-response' : job.status}
+            onChange={(e) => {
+              if (e.target.value === 'no-response') return;
+              onChange(job, e.target.value as Status);
+            }}
+          >
+            {closed && <option value="no-response">No response</option>}
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
         </span>
-        <span className="when" data-quiet={(job.quiet && job.status === 'applied') || undefined}>{job.when}</span>
+        <span className="when" data-quiet={(job.quiet && job.status === 'applied' && !closed) || undefined}>{job.when}</span>
       </div>
       <PickBox checked={selected} label={`Select ${job.company || job.title || 'job'}`} onPick={(range) => onPick(job.id, range)} />
     </li>

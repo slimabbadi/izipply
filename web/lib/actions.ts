@@ -87,6 +87,29 @@ export async function setStatusAction(jobId: string, next: Status): Promise<void
   refresh();
 }
 
+/** Closes an applied job that never got an answer. Returns the moment it was closed, or null when it didn't change. */
+export async function markNoResponseAction(jobId: string): Promise<number | null> {
+  await requireOwner();
+  const [marked] = await store.markNoResponses(db, [id.parse(jobId)]);
+  if (marked) refresh();
+  return marked?.at ?? null;
+}
+
+/** Returns a no-response job to waiting. With `expected` (Undo), only if it is still closed at that moment. */
+export async function reopenNoResponseAction(jobId: string, expected?: number | null): Promise<boolean> {
+  await requireOwner();
+  const jobId_ = id.parse(jobId);
+  if (expected !== undefined && expected !== null) {
+    const at = z.number().int().nonnegative().parse(expected);
+    const reverted = await store.undoNoResponses(db, [{ id: jobId_, at }]);
+    if (reverted) refresh();
+    return reverted > 0;
+  }
+  const reopened = await store.reopenNoResponses(db, [jobId_]);
+  if (reopened.length) refresh();
+  return reopened.length > 0;
+}
+
 export async function deleteJobAction(jobId: string): Promise<void> {
   await requireOwner();
   await store.deleteJob(db, id.parse(jobId));

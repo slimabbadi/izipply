@@ -8,6 +8,7 @@ import { Icon } from '@shared-ui/icons';
 import type { Selection } from '@shared-ui/useSelection';
 import { PickBox } from '@/components/bulk';
 import { addFoundAction, ignoreFoundAction } from '@/lib/actions';
+import { isNoResponse } from '@/lib/no-response';
 import { sourceLabel } from '@shared/list-view';
 
 /** What a row of the list draws. The board's cards carry all of it. */
@@ -18,6 +19,8 @@ export interface ListJob {
   location: string;
   source: string;
   status: Status;
+  /** When the owner closed it as no response, in milliseconds; null otherwise. */
+  noResponseAt: number | null;
   hasReplies: boolean;
   /** "3 days waiting" once a wait passes the follow-up threshold, else when it was applied. */
   when: string;
@@ -41,25 +44,34 @@ interface Rows {
 }
 
 /** One dense row per job, in the order the owner sorted them. Selection follows this order, not a column's. */
-export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFold, onChange, query, picks }: {
-  /** Sorted, filtered; withdrawn jobs are separated here and shown last. */
+export function JobList<T extends ListJob>({ jobs, noResponseOpen, onNoResponseFold, withdrawnOpen, canFold, onFold, onChange, query, picks }: {
+  /** Sorted, filtered; no-response and withdrawn jobs are separated here and shown last. */
   jobs: T[];
+  noResponseOpen: boolean;
+  /** False while a search forces the No response rows open. */
+  onNoResponseFold: (open: boolean) => void;
   withdrawnOpen: boolean;
   /** False while a search forces the Withdrawn rows open. */
   canFold: boolean;
   onFold: (open: boolean) => void;
   onChange: (job: T, status: Status) => void;
 } & Rows) {
-  const active = jobs.filter((j) => j.status !== 'withdrawn');
+  const active = jobs.filter((j) => j.status !== 'withdrawn' && !isNoResponse(j));
+  const noResponse = jobs.filter(isNoResponse);
   const withdrawn = jobs.filter((j) => j.status === 'withdrawn');
-  const drawn = withdrawnOpen ? [...active, ...withdrawn] : active;
+  const drawn = [
+    ...active,
+    ...(noResponseOpen ? noResponse : []),
+    ...(withdrawnOpen ? withdrawn : []),
+  ];
   const picked = drawn.filter((j) => picks.has(j.id)).length;
   const all = drawn.length > 0 && picked === drawn.length;
 
   const row = (job: T) => {
     const name = job.company || 'Unknown company';
     const role = job.title || 'Untitled role';
-    const applied = job.quiet && job.status === 'applied' ? job.when : job.appliedWhen || 'Not sent';
+    const closed = isNoResponse(job);
+    const applied = !closed && job.quiet && job.status === 'applied' ? job.when : job.appliedWhen || 'Not sent';
     return (
       <tr key={job.id} data-selected={picks.has(job.id) || undefined}>
         <td className="pick-col">
@@ -74,7 +86,7 @@ export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFol
           </div>
           <span className="row-role"><Highlight text={role} query={query} /></span>
           {job.location && <span className="row-place row-place-mobile"><Highlight text={job.location} query={query} /></span>}
-          <span className="row-when when" data-quiet={(job.quiet && job.status === 'applied') || undefined}>{applied}</span>
+          <span className="row-when when" data-quiet={(!closed && job.quiet && job.status === 'applied') || undefined}>{applied}</span>
         </td>
         <td className="col-role">
           <Highlight text={role} query={query} />
@@ -84,14 +96,23 @@ export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFol
           {job.location && <Highlight text={job.location} query={query} />}
         </td>
         <td className="col-status">
-          <span className={`status-select s-${job.status}`}>
-            <select aria-label={`Status of ${job.company || job.title || 'Untitled job'}`} value={job.status} onChange={(e) => onChange(job, e.target.value as Status)}>
+          <span className={closed ? 'status-select' : `status-select s-${job.status}`}
+            style={closed ? { '--s': 'var(--text-3)' } as React.CSSProperties : undefined}>
+            <select
+              aria-label={`Status of ${job.company || job.title || 'Untitled job'}`}
+              value={closed ? 'no-response' : job.status}
+              onChange={(e) => {
+                if (e.target.value === 'no-response') return;
+                onChange(job, e.target.value as Status);
+              }}
+            >
+              {closed && <option value="no-response">No response</option>}
               {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
           </span>
         </td>
         <td className="col-applied">
-          <span className="when" data-quiet={(job.quiet && job.status === 'applied') || undefined}>
+          <span className="when" data-quiet={(!closed && job.quiet && job.status === 'applied') || undefined}>
             {applied}
           </span>
         </td>
@@ -124,6 +145,21 @@ export function JobList<T extends ListJob>({ jobs, withdrawnOpen, canFold, onFol
           </tr>
         </thead>
         <tbody>{active.map(row)}</tbody>
+        {noResponse.length > 0 && (
+          <>
+            <tbody className="fold-row">
+              <tr>
+                <td colSpan={8}>
+                  <button type="button" className="fold" aria-expanded={noResponseOpen} disabled={!canFold} onClick={() => onNoResponseFold(!noResponseOpen)}>
+                    <Icon name="chevron" />
+                    No response <span className="count">{noResponse.length}</span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+            {noResponseOpen && <tbody>{noResponse.map(row)}</tbody>}
+          </>
+        )}
         {withdrawn.length > 0 && (
           <>
             <tbody className="fold-row">
