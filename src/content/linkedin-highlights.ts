@@ -129,6 +129,28 @@ function openLink(doc: Document, href: string) {
   return link;
 }
 
+export interface LinkedInHighlightReport {
+  /** Job cards the selectors recognised. */
+  cards: number;
+  /** Whether a job detail panel was found. */
+  detail: boolean;
+  /** Cards whose title or company could not be read. */
+  unreadable: number;
+}
+
+/** Selectors that matched nothing, for the one-time layout-mismatch warning. */
+export function zeroMatchSelectors(doc: Document): string[] {
+  return (Object.keys(SELECTORS) as (keyof typeof SELECTORS)[]).filter((key) => !doc.querySelector(SELECTORS[key]));
+}
+
+/** Signs of jobs the selectors could not turn into cards or a detail panel. */
+export function linkedInJobEvidence(doc: Document): { jobLinks: number; jobIds: number } {
+  return {
+    jobLinks: doc.querySelectorAll('a[href*="/jobs/view/"]').length,
+    jobIds: doc.querySelectorAll(`${ID_ELEMENT}, [componentkey^="job-card-component-ref-"]`).length,
+  };
+}
+
 export function createLinkedInHighlights(doc: Document) {
   const marks = new Map<Element, HTMLSpanElement>();
   const shown = new WeakMap<HTMLSpanElement, string>();
@@ -142,12 +164,14 @@ export function createLinkedInHighlights(doc: Document) {
 
   return {
     /** `jobLink` returns the job's page in izipply, when there is one to open. */
-    render(page: URL, match: ReturnType<typeof createLinkedInMatcher>, jobLink?: (job: TrackedJob) => string | undefined) {
+    render(page: URL, match: ReturnType<typeof createLinkedInMatcher>, jobLink?: (job: TrackedJob) => string | undefined): LinkedInHighlightReport {
       const marked = new Set<Element>();
       const classicDetail = doc.querySelector(SELECTORS.detail);
       const detail = classicDetail ?? findNewDetail(doc);
       const selectedId = linkedInJobId(page.href);
       let selectedCardName: string | undefined;
+      let cards = 0;
+      let unreadable = 0;
 
       function apply(target: Element, slot: Element, posting: ReturnType<typeof readPosting>) {
         const found = match(posting);
@@ -170,7 +194,9 @@ export function createLinkedInHighlights(doc: Document) {
       }
 
       for (const card of findCards(doc, detail)) {
+        cards++;
         const posting = readPosting(card, page);
+        if (!posting.title || !posting.company) unreadable++;
         if (selectedId && posting.id === selectedId) selectedCardName = postingNameKey(posting);
         apply(card, cardSlot(card), posting);
       }
@@ -189,6 +215,7 @@ export function createLinkedInHighlights(doc: Document) {
       for (const [target, label] of marks) {
         if (!marked.has(target)) remove(target, label);
       }
+      return { cards, detail: !!detail, unreadable };
     },
     clear() {
       for (const [target, label] of marks) remove(target, label);

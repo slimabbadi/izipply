@@ -255,6 +255,8 @@ export function Popup() {
   }
 
   const enabled = data?.settings.enabled !== false;
+  const highlighterMismatch = page?.highlighterMismatch === true;
+
   const apps = data?.applications ?? [];
   const boardLink = sync && serverLink(sync, '/board');
   // The stored job stays live while the popup is open; `page.existing` was read once, when it opened.
@@ -357,6 +359,11 @@ export function Popup() {
           </div>
         )}
       </div>
+      {highlighter && highlighterMismatch && (
+        <p className="popup-alert" role="status">
+          {'Highlighter can\'t find jobs on this page. LinkedIn may have changed its layout.'}
+        </p>
+      )}
 
       <div className="popup-body">
         <p className="popup-context">
@@ -396,7 +403,11 @@ export function Popup() {
             ) : loading ? (
               <p className="popup-note" id="popup-loading-note">Looking at this page…</p>
             ) : page ? (
-              noJobPage ? (
+              isJobSearchList ? (
+                highlighterMismatch ? null : (
+                  <p className="popup-note">Job search list: {page.highlighterCount ?? 0} jobs highlighted</p>
+                )
+              ) : noJobPage ? (
                 <div className="popup-eyes">
                   <div className="popup-eyes-pair" aria-hidden="true">
                     <span className="popup-eye"><span className="popup-pupil" /></span>

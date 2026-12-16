@@ -155,6 +155,17 @@ body {
   color: var(--text-3);
 }
 
+/* A layout mismatch alerts under the header, full width, in the danger notice pattern. */
+.popup-alert {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--danger-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--danger) 32%, transparent);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .popup-toggle:has(input:disabled),
 .popup-highlighter:has(input:disabled) {
   cursor: default;

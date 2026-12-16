@@ -294,6 +294,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - The LinkedIn job highlighter is on by default, and the owner can turn it off or back on in Tools or the toolbar
   popup. It marks jobs on linkedin.com/jobs that were applied to or rejected, or possibly so by title or company,
   and can open the job in the web app when sync is on.
+- When LinkedIn's layout stops exposing job cards on a jobs page, the highlighter shows one dismissible on-page notice and the popup shows a full-width alert instead of its job block; a working search list says how many jobs are highlighted, and nothing is stored or sent.
 - Web app: Next.js, Postgres via Drizzle. Extension: WXT, React. Shared types and UI live in `src/`.
 
 ## What syncs
