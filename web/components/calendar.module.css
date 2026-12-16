@@ -319,8 +319,8 @@
 
 /* Dialogs */
 .dialog {
-  width: min(540px, calc(100vw - 32px));
-  max-height: min(760px, calc(100dvh - 32px));
+  width: min(540px, calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  max-height: min(760px, calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
   margin: auto;
   padding: 0;
   overflow: auto;
@@ -400,7 +400,7 @@
   .listHead .addDay, .weekHead .addDay { opacity: 1; }
 
   .formRow { grid-template-columns: minmax(0, 1fr); }
-  .dialog { width: calc(100vw - 24px); }
+  .dialog { width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
   .dialogBody { padding: 16px; }
   .row { grid-template-columns: 48px minmax(0, 1fr); gap: 10px; padding: 8px 12px; }
   .rowType { grid-column: 2; justify-self: start; }

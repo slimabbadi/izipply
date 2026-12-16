@@ -8,6 +8,7 @@ import { DesktopNotifications } from '@/components/desktop-notifications';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { FollowUpTemplatesForm } from '@/components/follow-up-templates';
 import { ImportBackup } from '@/components/import-backup';
+import { InstallPhone } from '@/components/install-phone';
 import { SettingsTabs } from '@/components/settings-tabs';
 import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
@@ -227,6 +228,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                   <section className="setting" aria-labelledby="notifications-h">
                     <DesktopNotifications />
                   </section>
+                  <InstallPhone />
                   <section className="setting" aria-labelledby="account-h">
                     <div className="setting-body">
                       <h2 id="account-h">Account</h2>
