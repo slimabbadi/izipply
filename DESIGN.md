@@ -224,7 +224,7 @@ All other readable text also meets WCAG AA (4.5:1 small, 3:1 large). Check a new
 ### Status
 Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewing #4cc0d9, offer #60b46f, rejected #f0625b, withdrawn #5d5c63.
 
-A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough.
+A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough. A web-only **No response** closure is not a status: its chip uses the neutral `--text-3` tone with its name.
 
 ### Named rules
 **The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The Nest mark in the app lockup is its one brand use.
@@ -263,7 +263,7 @@ Index pages (Today, Jobs, Analytics, Settings) open with a page header that scro
 
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
-Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
+Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Today’s waiting list; the job page, its timeline and the analytics outcomes name it in neutral tone.
 
 **Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
 
@@ -361,7 +361,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Reply card | `.reply` `.reply-excerpt` `.decide` `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
 | Found card | `.found-card` `.found-body` `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Evidence | `.evidence` `.evidence-item` `.evidence-mark` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
-| Wait track | `.track` `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited. |
+| Wait track | `.track` `.wait` `.today-item` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Empty state | `.empty` | [src/ui/empty.css](src/ui/empty.css) | A dashed block that says what is missing and the next action. |
 | Skeleton | `.skeleton` `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |

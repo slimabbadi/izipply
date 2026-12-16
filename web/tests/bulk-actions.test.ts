@@ -29,6 +29,9 @@ describe('bulk actions are owner-only and validate what they are sent', () => {
     await expect(actions.bulkMoveJobsAction([a], 'offer')).rejects.toThrow('NEXT_REDIRECT');
     await expect(actions.bulkDeleteJobsAction([a])).rejects.toThrow('NEXT_REDIRECT');
     await expect(actions.bulkIgnoreEmailsAction([a], 'pending')).rejects.toThrow('NEXT_REDIRECT');
+    await expect(actions.bulkMarkNoResponseAction([a])).rejects.toThrow('NEXT_REDIRECT');
+    await expect(actions.bulkReopenNoResponseAction([a])).rejects.toThrow('NEXT_REDIRECT');
+    await expect(actions.bulkUndoNoResponseAction([{ id: a, at: 1 }])).rejects.toThrow('NEXT_REDIRECT');
     expect(await statuses()).toEqual({ A: 'applied' });
   });
 
@@ -67,5 +70,25 @@ describe('bulk actions are owner-only and validate what they are sent', () => {
 
   it('needs a company to add a found application', async () => {
     await expect(actions.bulkAddFoundAction([{ ids: ['e1'], company: '  ', role: '' }])).rejects.toThrow();
+  });
+
+  it('marks waiting jobs as no response, reopens them, and undoes only its own closure', async () => {
+    const [a, b] = await jobIds('A', 'B');
+    await actions.bulkMoveJobsAction([b], 'interviewing');
+
+    const { changed } = await actions.bulkMarkNoResponseAction([a, b, a]);
+    expect(changed).toEqual([{ id: a, at: expect.any(Number) }]);
+    expect((await getJob(db, a))!.job).toMatchObject({ status: 'applied', noResponseAt: new Date(changed[0]!.at) });
+
+    const { reopened } = await actions.bulkReopenNoResponseAction([a]);
+    expect(reopened).toEqual([a]);
+    expect((await getJob(db, a))!.job.noResponseAt).toBeNull();
+
+    const second = await actions.bulkMarkNoResponseAction([a]);
+    await actions.bulkMoveJobsAction([a], 'offer');
+    expect(await actions.bulkUndoNoResponseAction(second.changed)).toEqual({ reverted: 0 });
+    expect((await getJob(db, a))!.job).toMatchObject({ status: 'offer', noResponseAt: null });
+
+    await expect(actions.bulkUndoNoResponseAction([{ id: a, at: -1 }])).rejects.toThrow();
   });
 });

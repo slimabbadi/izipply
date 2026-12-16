@@ -274,6 +274,56 @@ test('a quiet application says so on the board and on its job page, and a short 
   }
 });
 
+test('closes an application as no response from Today, the board and its job page, with Undo', async ({ page }) => {
+  const ids = await seedJobs('no-response', ['Silent GmbH & Co. KG', 'Otherco'], 'applied', [20, 2]);
+  const [silent] = ids;
+  try {
+    await page.goto(`${server()}/?jobs-q=Silent`);
+    const waiting = page.getByRole('region', { name: /Waiting to hear/ });
+    await expect(waiting.getByText(/mark it No response/)).toBeVisible();
+    await waiting.getByRole('button', { name: 'No response' }).click();
+    await expect(page.getByText('Silent GmbH & Co. KG marked as no response.')).toBeVisible();
+    await expect(waiting.getByRole('link', { name: /Silent/ })).toHaveCount(0);
+    // The extension-facing status stays applied.
+    await expect.poll(() => statuses([silent!])).toEqual({ [silent!]: 'applied' });
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Silent GmbH & Co. KG is waiting to hear again.')).toBeVisible();
+    await expect(waiting.getByRole('link', { name: /Silent/ })).toBeVisible();
+
+    // Today's bulk selection closes it too.
+    await page.goto(`${server()}/?jobs-q=Silent`);
+    await page.getByLabel('Select Silent GmbH & Co. KG').check();
+    await page.getByRole('region', { name: 'Selected jobs' }).getByRole('button', { name: 'No response' }).click();
+    await expect(page.getByText('1 job marked as no response.')).toBeVisible();
+
+    // On the board it leaves Applied and folds below under No response, still found by a filter.
+    await page.goto(`${server()}/board?q=Silent`);
+    await expect(stageCount(page, 'Applied')).toHaveText('0');
+    // The seeded job and Otherco still wait; Silent no longer counts as waiting to hear.
+    await expect(page.getByText('2 waiting to hear')).toBeVisible();
+    // The filter opens the No response fold so a matching job is never hidden.
+    const fold = page.locator('details.closed summary', { hasText: 'No response' });
+    await expect(fold).toContainText('1');
+    const card = page.locator('#board-no-response .card', { hasText: 'Silent' });
+    await expect(card).toBeVisible();
+    await expect(card.locator('.status-select select')).toHaveValue('no-response');
+    await expect(card.locator('.status-select')).toContainText('No response');
+
+    // The job page shows the chip and when it was closed, and Reopen returns it to waiting.
+    await page.goto(`${server()}/jobs/${silent}`);
+    await expect(page.getByText(/^Closed as no response on /)).toBeVisible();
+    await expect(page.locator('.timeline')).toContainText('No response');
+    await page.getByRole('button', { name: 'Reopen' }).click();
+    await expect(page.getByText('Silent GmbH & Co. KG is waiting to hear again.')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/^Closed as no response on /)).toHaveCount(0);
+    await page.goto(`${server()}/?jobs-q=Silent`);
+    await expect(page.getByRole('region', { name: /Waiting to hear/ }).getByRole('link', { name: /Silent/ })).toBeVisible();
+  } finally {
+    await forget(ids);
+  }
+});
+
 test('Today’s stat strip links to its sections through valid list markup', async ({ page }) => {
   const ids = await seedJobs('stat-links', ['Statco One'], 'applied', [2]);
   try {

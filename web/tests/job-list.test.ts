@@ -26,6 +26,7 @@ const job = (over: Partial<ListJob> = {}): ListJob => ({
   quiet: false,
   appliedWhen: '3 days ago',
   activityWhen: 'Yesterday',
+  noResponseAt: null,
   ...over,
 });
 const selection = {
@@ -50,6 +51,8 @@ afterEach(async () => {
 const render = async (jobs = [job()]) => {
   const view = await mount(createElement(JobList, {
     jobs,
+    noResponseOpen: false,
+    onNoResponseFold: vi.fn(),
     withdrawnOpen: false,
     canFold: true,
     onFold: vi.fn(),
@@ -73,6 +76,32 @@ describe('the jobs list layout', () => {
     // Narrower layouts still have the place under the role and in the company cell on phones.
     expect(role.querySelector('.row-place')!.textContent).toBe('Berlin');
     expect(container.querySelector('.col-company .row-place-mobile')!.textContent).toBe('Berlin');
+  });
+
+  it('folds no-response jobs out of the active rows and shows a neutral No response status', async () => {
+    const jobs = [
+      job(),
+      job({ id: 'job-2', company: 'Silent Co', status: 'applied', noResponseAt: Date.now() }),
+    ];
+    const props = { jobs, onNoResponseFold: vi.fn(), canFold: true, onFold: vi.fn(), onChange: vi.fn(), query: '', picks: selection };
+    const closed = await mount(createElement(JobList, { ...props, noResponseOpen: false, withdrawnOpen: false }));
+    mounted.push(closed);
+    const activeRows = closed.container.querySelector('tbody')!.querySelectorAll('tr');
+    expect(activeRows).toHaveLength(1);
+    expect(activeRows[0]!.textContent).toContain('Alpine Eagle');
+    const fold = [...closed.container.querySelectorAll('.fold')].find((button) => button.textContent?.includes('No response'))!;
+    expect(fold.textContent).toContain('1');
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    await closed.unmount();
+
+    const open = await mount(createElement(JobList, { ...props, noResponseOpen: true, withdrawnOpen: false }));
+    mounted.push(open);
+    const row = [...open.container.querySelectorAll('tbody')].at(-1)!.querySelector('tr')!;
+    expect(row.textContent).toContain('Silent Co');
+    const select = row.querySelector('select')!;
+    expect(select.value).toBe('no-response');
+    expect(select.selectedOptions[0]!.textContent).toBe('No response');
+    expect(row.querySelector('.status-select')!.getAttribute('style')).toContain('--s');
   });
 
   it('drops the location column before the role column and restores the place under the role', () => {

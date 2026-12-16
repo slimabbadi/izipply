@@ -43,8 +43,15 @@ export interface Analytics {
   /** Jobs that ever reached interviewing or offer. */
   interviewing: number;
   offers: number;
-  /** Where the same jobs stand now. The five add up to `sent`. */
-  outcomes: { waiting: number; interviewing: number; offer: number; rejected: number; withdrawn: number };
+  /** Where the same jobs stand now. The six add up to `sent`. */
+  outcomes: {
+    waiting: number;
+    noResponse: number;
+    interviewing: number;
+    offer: number;
+    rejected: number;
+    withdrawn: number;
+  };
   /** Most applications first. */
   sources: SourcePoint[];
   /** Calendar days from the date sent to the first confirmed interview, offer or rejection. */
@@ -220,7 +227,9 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
     heard: tally(history.heard),
     interviewing: tally(history.interviewing),
     offers: tally(history.offers),
-    waitingNow: now('applied'),
+    // A job closed as no response is its own outcome and is never counted as answered or rejected.
+    waitingNow: tally(sql`${jobs.status} = 'applied' and ${jobs.noResponseAt} is null`),
+    noResponseNow: tally(sql`${jobs.status} = 'applied' and ${jobs.noResponseAt} is not null`),
     interviewingNow: now('interviewing'),
     offerNow: now('offer'),
     rejectedNow: now('rejected'),
@@ -253,6 +262,7 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
   const interviewing = totals?.interviewing ?? 0;
   const outcomes = {
     waiting: totals?.waitingNow ?? 0,
+    noResponse: totals?.noResponseNow ?? 0,
     interviewing: totals?.interviewingNow ?? 0,
     offer: totals?.offerNow ?? 0,
     rejected: totals?.rejectedNow ?? 0,

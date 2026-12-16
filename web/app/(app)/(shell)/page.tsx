@@ -21,6 +21,7 @@ import { jobBasics } from '@/lib/job-basics';
 import { pendingProposals } from '@/lib/mcp/proposals';
 import { settingsTabHref } from '@/lib/settings-tabs';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
+import { isNoResponse } from '@/lib/no-response';
 import { ExtensionLink } from '@/components/extension-link';
 import { TodaySchedule } from '@/components/today-schedule';
 
@@ -44,7 +45,7 @@ export default async function Today() {
   const today = sent.filter((d) => daysSince(d) === 0).length;
 
   const interviewing = jobs.filter((j) => j.status === 'interviewing' || j.status === 'offer');
-  const waiting = jobs.filter((j) => j.status === 'applied' && j.appliedAt);
+  const waiting = jobs.filter((j) => j.status === 'applied' && j.appliedAt && !isNoResponse(j));
   const toSend = jobs.filter((j) => j.status === 'saved' || j.status === 'filled');
   const quiet = waiting.filter((j) => j.appliedAt && daysSince(j.appliedAt) >= QUIET_DAYS).length;
   const cards = jobs.map(jobCard);
@@ -58,7 +59,7 @@ export default async function Today() {
   const jobById = new Map(jobs.map((j) => [j.id, j]));
   // The panel's own row already says when the reply arrived, so its base line keeps the applied date.
   const basicsFor = (j: (typeof jobs)[number]) => jobBasics({
-    company: j.company, title: j.title, status: j.status, appliedAt: j.appliedAt,
+    company: j.company, title: j.title, status: j.status, appliedAt: j.appliedAt, noResponseAt: j.noResponseAt,
   }, now);
   const news = {
     replies: emails.map((e) => {
@@ -89,7 +90,7 @@ export default async function Today() {
     toSend.length && 'unsent',
   ].filter((id): id is string => !!id);
 
-  const allClosed = jobs.length > 0 && jobs.every((j) => isClosed(j.status));
+  const allClosed = jobs.length > 0 && jobs.every((j) => isClosed(j.status) || isNoResponse(j));
   const headline = emails.length
     ? `${emails.length} ${emails.length === 1 ? 'reply' : 'replies'} to check`
     : proposals.length
@@ -191,6 +192,7 @@ export default async function Today() {
               when: ago(createdAt),
               basics: jobBasics({
                 company: p.company, title: p.title, status: p.status, appliedAt: p.appliedAt,
+                noResponseAt: p.jobId ? jobById.get(p.jobId)?.noResponseAt : null,
                 lastReplyAt: p.jobId ? jobById.get(p.jobId)?.latestEmail : null,
               }, now),
             }))}
