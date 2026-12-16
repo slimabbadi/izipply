@@ -65,6 +65,7 @@ mkdir -p "$work/retain-bin"
 cat > "$work/retain-bin/docker" <<'EOF'
 #!/usr/bin/env bash
 if [[ $* == *"pg_dump"* ]]; then printf 'PGDMP valid archive'; fi
+if [[ $* == *" port web 3400" ]]; then printf '%s\n' "${PUBLISHED-127.0.0.1:3400}"; fi
 if [[ $* == *"up -d"* && -n ${UPDATE_FAILS:-} ]]; then exit 1; fi
 exit 0
 EOF
@@ -152,6 +153,7 @@ cat > "$work/loop-bin/docker" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$DOCKER_LOG"
 if [[ $* == *"pg_dump"* ]]; then printf 'PGDMP valid archive'; fi
+if [[ $* == *" port web 3400" ]]; then printf '%s\n' "${PUBLISHED-127.0.0.1:3400}"; fi
 if [[ $* == *"up -d"* && -n ${UPDATE_FAILS:-} ]]; then
   if [[ -n ${FAIL_ONCE:-} && ! -e $FAIL_ONCE ]]; then : >"$FAIL_ONCE"; exit 1; fi
   if [[ -z ${FAIL_ONCE:-} ]]; then exit 1; fi
@@ -211,4 +213,12 @@ if UPDATE_FAILS= CURL_STATUS=1 FAIL_ONCE= loop_run v2; then
 fi
 grep -q 'http://127.0.0.1:3400/api/health' "$work/curl.log"
 grep -qx -- 'compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait' "$work/docker.log"
+
+# The probe follows the host port the file publishes, and a port that isn't published counts as a failure.
+PUBLISHED=127.0.0.1:8080 UPDATE_FAILS= FAIL_ONCE= CURL_STATUS=0 loop_run v2 || { cat "$work/log" >&2; exit 1; }
+[[ $(cat "$work/curl.log") == *'http://127.0.0.1:8080/api/health'* ]]
+if PUBLISHED= UPDATE_FAILS= FAIL_ONCE= CURL_STATUS=0 loop_run v2; then
+  echo "update with an unpublished port succeeded" >&2
+  exit 1
+fi
 echo 'pi-update backup fixture cases passed'

@@ -1022,7 +1022,7 @@ Give the person the checks for the path they chose; do not claim a check passed 
   release workflow and `deploy/pi-update.sh`: it dumps the database to `backups/before-<tag>.dump`,
   checks out the newest release tag, sets `JOBFILL_TAG`, pulls images, restarts, waits for health
   and rolls back on failure. For 3B/3C it adds `-f compose.loopback.yml` to every Compose command
-  when that local file exists and checks `http://127.0.0.1:3400/api/health` from the host before
+  when that local file exists and checks `/api/health` on the published port from the host before
   counting the update healthy. With approval, add it to cron with the standard layout:
 
   ```cron

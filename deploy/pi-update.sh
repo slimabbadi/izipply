@@ -69,9 +69,12 @@ main() {
 
 # `up --wait` only checks the web container's own /api/health. Caddy and Tailscale reach it through
 # the host port published by compose.loopback.yml, so probe that too when the override is in use.
+# The address comes from Compose, because the file may publish another host port. Uses main's `compose`.
 published_reachable() {
   if [[ ! -f compose.loopback.yml ]]; then return 0; fi
-  curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:3400/api/health
+  local address
+  address=$("${compose[@]}" port web 3400) && [[ -n $address ]] || return 1
+  curl -fsS --max-time 10 --retry 3 --retry-connrefused -o /dev/null "http://$address/api/health"
 }
 
 # Keeps the newest $2 before-*.dump files in $1 (by mtime), and always $3, this update's rollback

@@ -161,7 +161,7 @@ error. Run `deploy/pi-update.sh v1.1.0` to move to a specific release, including
 an older one.
 
 When `compose.loopback.yml` exists, the updater passes it in every Compose command and verifies
-`http://127.0.0.1:3400/api/health` from the host before it counts the update as healthy;
+`/api/health` on the published port from the host before it counts the update as healthy;
 otherwise it rolls back. A server installed with an older updater still runs that old script for
 its first update, which starts the stack without the override. After that update finishes, run
 once from the app folder so the fixed script takes over for later updates:
