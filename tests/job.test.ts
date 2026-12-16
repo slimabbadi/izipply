@@ -300,6 +300,17 @@ describe('extractJob posting details', () => {
     });
   });
 
+  it('still reads requirements and tasks when the description shares a form and uses header section titles', () => {
+    const d = doc(`<div class="job-post"><form>
+      <header><h2>Requirements</h2></header><ul><li>SQL</li><li>TypeScript</li></ul>
+      <header><h2>Responsibilities</h2></header><ul><li>Ship features</li></ul>
+    </form></div>`);
+    expect(extractJob(d, ACME)).toMatchObject({
+      requirements: ['SQL', 'TypeScript'],
+      tasks: ['Ship features'],
+    });
+  });
+
   it('never reads form labels or controls as requirements', () => {
     const d = doc(`<main><h2>Your profile</h2><form><label>First name</label><select><option>Germany</option></select>
       <button>Submit</button></form></main>`);
@@ -373,6 +384,14 @@ describe('extractJob posting text', () => {
     const job = extractJob(d, ACME);
     expect(job.postingText).toContain('build payment APIs in TypeScript');
     expect(job.companyMeta).toBeUndefined();
+  });
+
+  it('prefers the fuller match when a generic description class matches several blocks', () => {
+    const d = doc(`<div class="company-description">Acme builds things.</div>
+      <div class="job-description"><p>We are hiring a backend engineer to build payment APIs in TypeScript and PostgreSQL.</p></div>`);
+    const text = extractJob(d, ACME).postingText;
+    expect(text).toContain('We are hiring a backend engineer');
+    expect(text).not.toContain('Acme builds things.');
   });
 
   it.each([

@@ -165,11 +165,14 @@ function fromJsonLd(job: Json | undefined): Partial<JobInfo> {
 }
 
 /** Never posting text: scripts, controls, form labels and site chrome. */
-const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'nav', 'header', 'footer', 'aside', 'button', 'input', 'select', 'textarea', 'label', 'fieldset', 'form']);
+const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'nav', 'footer', 'button', 'input', 'select', 'textarea', 'label', 'fieldset']);
+/** Extra skips for the posting-text path only, so requirements and tasks keep reading the page exactly as before. */
+const POSTING_SKIPPED = new Set([...SKIPPED, 'header', 'aside', 'form']);
 const BLOCKS = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'header', 'main', 'ol', 'p', 'section', 'table', 'td', 'th', 'tr', 'ul']);
 
 /** The element's text with one line per block, "- " before list items and "# " before headings. */
-function htmlToText(root: Element): string {
+function htmlToText(root: Element, posting = false): string {
+  const skipped = posting ? POSTING_SKIPPED : SKIPPED;
   const out: string[] = [];
   let length = 0;
   const push = (text: string) => {
@@ -185,7 +188,7 @@ function htmlToText(root: Element): string {
     if (node.nodeType !== 1) return;
     const el = node as Element;
     const tag = el.localName;
-    if (SKIPPED.has(tag) || el.hasAttribute('contenteditable')) return;
+    if (skipped.has(tag) || (posting && el.hasAttribute('contenteditable'))) return;
     const item = tag === 'li';
     const heading = /^h[1-6]$/.test(tag);
     // Paragraphs inside a list item stay on its line; a nested list still breaks.
@@ -201,13 +204,21 @@ function htmlToText(root: Element): string {
 }
 
 /** A JSON-LD string as plain text. It is often HTML, sometimes escaped twice, and always untrusted. */
-function plainText(value: string): string {
+function plainText(value: string, posting = false): string {
   let text = value.slice(0, 100_000);
-  for (let pass = 0; pass < 2 && /(<|&lt;)\/?[a-z][a-z0-9-]*\b/i.test(text); pass++) {
+  for (let pass = 0; pass < 2 && /(<|&lt;)\/?(p|br|ul|ol|li|div|h[1-6]|strong|b|em|span|a|img|script)\b/i.test(text); pass++) {
     // A parsed document is inert: nothing in it runs or loads.
-    text = htmlToText(new DOMParser().parseFromString(text, 'text/html').body);
+    text = htmlToText(new DOMParser().parseFromString(text, 'text/html').body, posting);
   }
   return text;
+}
+
+/** A JSON-LD description converted for the posting-text path, with the extra posting skips. */
+function jsonLdPostingText(job: Json | undefined): string {
+  const description = job?.description;
+  return (Array.isArray(description) ? description : [description])
+    .flatMap((item) => typeof item === 'string' ? [plainText(item, true)] : [])
+    .join('\n');
 }
 
 const list = (v: unknown): unknown[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
@@ -311,11 +322,15 @@ const POSTING_CONTAINERS = [
 ];
 
 /** The text of each group of description containers, without elements nested in another match. */
-function* descriptionTextsFrom(doc: Document, selectors: string[], separator: string): Generator<string> {
+function* descriptionTextsFrom(doc: Document, selectors: string[], separator: string, posting = false): Generator<string> {
   for (const selector of selectors) {
     const matches = Array.from(doc.querySelectorAll(selector)).slice(0, 30);
     const outer = matches.filter((el) => !matches.some((other) => other !== el && other.contains(el)));
-    if (outer.length) yield outer.map(htmlToText).join(separator);
+    if (!outer.length) continue;
+    const texts = outer.map((el) => htmlToText(el, posting));
+    // A generic class can match several blocks, such as a short card beside the posting: prefer the fullest.
+    if (posting && texts.length > 1) yield texts.reduce((best, text) => (text.length > best.length ? text : best));
+    else yield texts.join(separator);
   }
 }
 
@@ -344,15 +359,15 @@ const LOGIN_HEADING = /^(sign in|log in|login|anmelden|einloggen|register|create
  * The visible posting description from JSON-LD, a known description container, or, only when the
  * page clearly is a single posting, its main content. Every value is untrusted plain text.
  */
-function postingText(doc: Document, description: string): string | undefined {
+function postingText(doc: Document, job: Json | undefined): string | undefined {
   // 1. JSON-LD JobPosting.description, already turned into plain text with paragraph and list breaks.
-  const fromJsonLd = postingTextOrNothing(description);
+  const fromJsonLd = postingTextOrNothing(jsonLdPostingText(job));
   if (fromJsonLd) return fromJsonLd;
   // A login or signup page has nothing to save as a posting.
   if (doc.querySelector('input[type="password"]')) return undefined;
 
   // 2. Known ATS and generic description containers, already used for requirements.
-  for (const group of descriptionTextsFrom(doc, POSTING_CONTAINERS, '\n')) {
+  for (const group of descriptionTextsFrom(doc, POSTING_CONTAINERS, '\n', true)) {
     const text = postingTextOrNothing(group);
     if (text) return text;
   }
@@ -370,7 +385,7 @@ function postingText(doc: Document, description: string): string | undefined {
     if (hasFormWithFields(element)) return undefined;
     if (!element.querySelector('h1, h2, h3, h4') && element.querySelectorAll('p, li, blockquote, dd, dt').length < 2) continue;
     if (element.querySelectorAll('a[href]').length > 20) continue;
-    const text = postingTextOrNothing(htmlToText(element));
+    const text = postingTextOrNothing(htmlToText(element, true));
     // Short snippets are often site copy or a login prompt, not a posting.
     if (text && text.length >= 40) return text;
   }
@@ -423,7 +438,7 @@ function postingDetails(doc: Document, url: URL, job: Json | undefined, title: s
     workMode,
   });
 
-  const savedText = postingText(doc, description);
+  const savedText = postingText(doc, job);
   // Nothing read means no key at all: an empty value would clear what sync already holds.
   return {
     ...(Object.keys(companyMeta).length && { companyMeta }),
