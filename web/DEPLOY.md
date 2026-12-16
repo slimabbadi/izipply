@@ -190,6 +190,31 @@ for a read-only check of the server: it finds the running web and worker contain
 web container on the port from its `PORT` environment, prints both image tags plus the live job
 and applied migration counts from the db container, and exits non-zero if any check fails.
 
+## Read-only database queries
+
+For checking data on the server without changing it, `deploy/pi-readonly-role.sql` creates or
+updates the passwordless `jobfill_ro` role. It connects only over the db container's local socket,
+runs with `default_transaction_read_only = on` and a 15s statement timeout, can read tables in
+`public` and `drizzle`, and cannot read the secret columns `gmail_account.refresh_token`,
+`device_tokens.hash`, `pairing_codes.hash` or `calendar_feeds.hash`. Run the script once from the
+app folder as the `jobfill` role:
+
+```sh
+docker compose -f docker-compose.prod.yml exec -T db \
+  psql -U jobfill -d jobfill -v ON_ERROR_STOP=1 < deploy/pi-readonly-role.sql
+```
+
+Then run one read-only SQL statement from your computer through the Pi:
+
+```sh
+ssh <pi> 'bash /opt/jobfill/app/deploy/pi-query.sh -' < query.sql
+```
+
+It also accepts a file on the Pi, such as an example from `deploy/queries/`. `deploy/pi-query.sh`
+refuses multiple statements, writes and psql meta-commands before contacting the db container,
+and wraps the statement in `BEGIN READ ONLY; ... ROLLBACK;`. Re-run `pi-readonly-role.sql` if a
+secret-bearing table or one of its safe columns changes.
+
 ## Back up and restore
 
 `deploy/backup.sh` runs nightly and protects against losing the host, including a Raspberry Pi
