@@ -22,6 +22,7 @@ main() {
   echo "$(date -Is) updating ${current:-local build} -> $want"
 
   local compose=(docker compose -f docker-compose.prod.yml)
+  if [[ -f compose.loopback.yml ]]; then compose+=(-f compose.loopback.yml); fi
   local before
   before=$(git rev-parse HEAD)
 
@@ -49,7 +50,7 @@ main() {
   git fetch -q --tags origin
   git checkout -q "refs/tags/$want"
   set_tag "$want"
-  if "${compose[@]}" pull -q && "${compose[@]}" up -d --no-build --wait --wait-timeout 300; then
+  if "${compose[@]}" pull -q && "${compose[@]}" up -d --no-build --wait --wait-timeout 300 && published_reachable; then
     echo "$(date -Is) running $want"
     docker image prune -f >/dev/null
     # Only after a healthy update, so a failed one never costs a restore point.
@@ -64,6 +65,13 @@ main() {
   if [[ -n "$current" ]]; then "${compose[@]}" up -d --no-build --wait; else "${compose[@]}" up -d --build --wait; fi
   echo "If a migration ran, restore $backups/before-$want.dump (see web/DEPLOY.md)." >&2
   exit 1
+}
+
+# `up --wait` only checks the web container's own /api/health. Caddy and Tailscale reach it through
+# the host port published by compose.loopback.yml, so probe that too when the override is in use.
+published_reachable() {
+  if [[ ! -f compose.loopback.yml ]]; then return 0; fi
+  curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:3400/api/health
 }
 
 # Keeps the newest $2 before-*.dump files in $1 (by mtime), and always $3, this update's rollback
