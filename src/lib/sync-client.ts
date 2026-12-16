@@ -1,9 +1,9 @@
 import { browser } from 'wxt/browser';
-import { z } from 'zod/mini';
 import { parseAccent } from './accent';
 import { withCleanDetails } from './job-details';
+import { array } from './schema';
 import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
-import type { SyncAccentMutation, SyncChange, SyncMutation } from './sync-protocol';
+import type { SyncAccent, SyncAccentMutation, SyncChange, SyncMutation, SyncPull } from './sync-protocol';
 import {
   editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, mergeProfile, saveAnswers, saveSettings, storeAccent,
 } from './store';
@@ -93,9 +93,9 @@ export async function saveLocalAccent(value: unknown): Promise<void> {
   syncSoon();
 }
 
-/** Validated here rather than in the dashboard, so the pages don't load zod. */
+/** Validated here rather than in the dashboard, so the pages don't load the schema. */
 export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean; error?: string }> {
-  const jobs = z.array(syncApplication).safeParse(backup.applications ?? []);
+  const jobs = array(syncApplication).safeParse(backup.applications ?? []);
   if (!jobs.success) return { ok: false, error: 'The backup’s application list is damaged, so nothing was changed.' };
   await write(async () => {
     const { lastBackupAt, ...kept } = await getSettings();
@@ -172,7 +172,7 @@ async function request(config: Credentials, cursor: number, mutation?: SyncMutat
   // Only for pushes: a 404 on a pull or connection test means a wrong address, not a bad change.
   if (mutation && [400, 404, 413, 422].includes(response.status)) throw new Refused();
   if (!response.ok) throw syncProblem('The server couldn’t sync your jobs. Check that it is running the latest izipply version.');
-  // eslint-disable-next-line jobfill/no-swallowed-rejection -- an empty or non-JSON body is "no reply"; callers validate the reply with zod
+  // eslint-disable-next-line jobfill/no-swallowed-rejection -- an empty or non-JSON body is "no reply"; callers validate the reply with the protocol schema
   return response.json().catch(() => undefined);
 }
 
@@ -300,7 +300,7 @@ async function pullPage(config: Credentials, cursor: number) {
  * server's does. `remote` is undefined for a server that predates accents, which has no opinion and is never sent one, and
  * null while the owner never chose. A choice made before this version has no time, so it never overrides the server's.
  */
-async function reconcileAccent(config: Credentials, generation: string, remote: z.infer<typeof syncPull>['accent']) {
+async function reconcileAccent(config: Credentials, generation: string, remote: SyncPull['accent']) {
   if (remote === undefined) return;
   // A theme this build doesn't know (from a newer server) is not applied, but its time still orders the choices.
   const theirs = remote ? { accent: parseAccent(remote.value), at: remote.at } : { accent: undefined, at: 0 };
@@ -318,7 +318,7 @@ async function reconcileAccent(config: Credentials, generation: string, remote: 
     return undefined;
   });
   if (!sent) return;
-  let reply: z.infer<typeof syncAccent>;
+  let reply: SyncAccent;
   try {
     const parsed = syncAccent.safeParse(await request(config, 0, sent));
     if (!parsed.success) throw syncProblem('The server returned an invalid accent colour. Check that it is running the latest izipply version.');
