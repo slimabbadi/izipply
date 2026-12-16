@@ -411,7 +411,7 @@ it('waits for the page to settle, warns once with selector counts and no page te
   await vi.advanceTimersByTimeAsync(LINKEDIN_SETTLE_MS);
   const notice = document.querySelector('[data-jobfill-notice]');
   expect(notice?.getAttribute('role')).toBe('status');
-  expect(notice?.textContent).toContain('izipply can’t find LinkedIn’s job cards on this page, so nothing is highlighted. LinkedIn may have changed its layout.');
+  expect(notice?.textContent).toContain('izipply can\'t find LinkedIn\'s job cards on this page, so nothing is highlighted. LinkedIn may have changed its layout.');
   expect(notice?.querySelector('button')?.textContent).toBe('Dismiss');
   expect(document.documentElement.hasAttribute(LINKEDIN_MISMATCH_ATTRIBUTE)).toBe(true);
   expect(warn).toHaveBeenCalledTimes(1);

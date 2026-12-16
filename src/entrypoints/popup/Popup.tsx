@@ -322,7 +322,7 @@ export function Popup() {
             <span className="popup-highlighter-label">Highlighter</span>
             <span className="popup-highlighter-state" data-error={(highlighter && highlighterMismatch) || undefined}>
               {highlighter === undefined ? '…'
-                : highlighter && highlighterMismatch ? 'Can’t find jobs on this page'
+                : highlighter && highlighterMismatch ? 'Can\'t find jobs on this page'
                 : highlighter ? 'On' : 'Off'}
             </span>
             <input type="checkbox" role="switch" aria-label="LinkedIn job highlighter" checked={highlighter ?? false}

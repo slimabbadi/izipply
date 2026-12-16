@@ -18,7 +18,7 @@ import '@/content/linkedin-highlights.css';
  */
 export const LINKEDIN_SETTLE_MS = 5_000;
 
-const NOTICE_TEXT = 'izipply can’t find LinkedIn’s job cards on this page, so nothing is highlighted. '
+const NOTICE_TEXT = 'izipply can\'t find LinkedIn\'s job cards on this page, so nothing is highlighted. '
   + 'LinkedIn may have changed its layout.';
 
 /** Per page load, so switching the tool off and on or visiting another jobs route does not repeat them. */

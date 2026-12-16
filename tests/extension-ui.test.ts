@@ -286,7 +286,7 @@ describe('popup', () => {
     };
     await render(createElement(Popup));
     const state = () => container.querySelector('.popup-highlighter-state');
-    await settle(() => expect(state()?.textContent).toBe('Can’t find jobs on this page'));
+    await settle(() => expect(state()?.textContent).toBe('Can\'t find jobs on this page'));
     expect(state()?.hasAttribute('data-error')).toBe(true);
     expect(container.querySelector<HTMLInputElement>('input[aria-label="LinkedIn job highlighter"]')?.checked).toBe(true);
   });
