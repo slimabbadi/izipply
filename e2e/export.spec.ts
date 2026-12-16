@@ -48,9 +48,10 @@ test('Settings downloads the owner’s jobs as JSON and CSV, without deleted job
     const json = await download(page, 'Download JSON');
     expect(json.name).toBe(`jobfill-jobs-${today}.json`);
     const data = JSON.parse(json.text);
-    expect(Object.keys(data).sort()).toEqual(['applications', 'calendarEntries', 'exportedAt', 'format', 'version']);
-    expect(data).toMatchObject({ format: 'jobfill-jobs', version: 4 });
+    expect(Object.keys(data).sort()).toEqual(['applications', 'calendarEntries', 'effortEntries', 'exportedAt', 'format', 'version']);
+    expect(data).toMatchObject({ format: 'jobfill-jobs', version: 5 });
     expect(Array.isArray(data.calendarEntries)).toBe(true);
+    expect(Array.isArray(data.effortEntries)).toBe(true);
     expect(new Date(data.exportedAt).toISOString()).toBe(data.exportedAt);
     const jobs = data.applications as { id: string; company: string }[];
     // Other tests share this database, so look only at the jobs this one made.
@@ -220,8 +221,10 @@ test('an extension backup sends only the job keys, not the profile, resume or an
     await expect(page.locator('.file-status')).toContainText('Added 1 job.');
     expect(sent).not.toMatch(/MARKER/);
     const body = JSON.parse(sent);
-    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'format', 'templates']);
-    expect(body).toEqual({ format: 'jobfill-backup', applications: [job], templates: null, calendarEntries: [] });
+    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'effortEntries', 'format', 'templates']);
+    expect(body).toEqual({
+      format: 'jobfill-backup', applications: [job], templates: null, calendarEntries: [], effortEntries: [],
+    });
     expect((await pullAllChanges(server(), process.env.E2E_TOKEN!)).findLast((change) => change.job?.id === job.id)?.job?.company)
       .toBe('Private Co');
   } finally {

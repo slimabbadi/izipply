@@ -67,10 +67,10 @@ describe('Settings link tabs', () => {
     expect(initialSettingsTab({ gmail: 'failed', tab: 'sorting' })).toBe('connection');
     expect(initialSettingsTab({ tab: ['connection'] })).toBe('connection');
     expect(Object.keys(SETTINGS_SECTION_TAB).sort()).toEqual([
-      'account-h', 'appearance-h', 'connect-h', 'devices-h', 'export-h', 'gmail-h',
+      'account-h', 'appearance-h', 'calendar-h', 'connect-h', 'devices-h', 'export-h', 'gmail-h',
       'health-h', 'import-h', 'judge-h', 'templates-h', 'trash-h',
     ]);
-    for (const id of ['devices-h', 'connect-h', 'gmail-h']) expect(settingsTabForSection(id)).toBe('connection');
+    for (const id of ['devices-h', 'connect-h', 'calendar-h', 'gmail-h']) expect(settingsTabForSection(id)).toBe('connection');
     expect(settingsTabForSection('export-h')).toBe('data');
     expect(settingsTabForSection('missing')).toBeUndefined();
   });

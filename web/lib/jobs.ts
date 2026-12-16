@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
@@ -119,16 +119,18 @@ export function listJobCards(db: Db) {
     .groupBy(emails.jobId).as('job_mail');
   return db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location,
-    source: jobs.source, status: jobs.status, notes: jobs.notes, appliedAt: jobs.appliedAt, createdAt: jobs.createdAt,
+    source: jobs.source, status: jobs.status, notes: jobs.notes, appliedAt: jobs.appliedAt,
+    noResponseAt: jobs.noResponseAt, createdAt: jobs.createdAt,
     updatedAt: sql`greatest(${jobs.updatedAt}, ${mail.latest})`.mapWith(jobs.updatedAt),
     subjects: mail.subjects, disputed: mail.disputed, latestEmail: mail.latest,
   }).from(jobs).leftJoin(mail, eq(mail.jobId, jobs.id)).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt), jobs.id);
 }
 
 export function jobCard(row: Awaited<ReturnType<typeof listJobCards>>[number]) {
-  const { appliedAt, createdAt, updatedAt, subjects, disputed, latestEmail, ...job } = row;
+  const { appliedAt, noResponseAt, createdAt, updatedAt, subjects, disputed, latestEmail, ...job } = row;
   return {
-    ...job, appliedAt: appliedAt?.getTime() ?? null, createdAt: createdAt.getTime(), updatedAt: updatedAt.getTime(),
+    ...job, appliedAt: appliedAt?.getTime() ?? null, noResponseAt: noResponseAt?.getTime() ?? null,
+    createdAt: createdAt.getTime(), updatedAt: updatedAt.getTime(),
     receivedAt: latestEmail?.getTime(), text: subjects ?? [], hasReplies: !!subjects?.length, disputed: disputed ?? false,
   };
 }
@@ -138,6 +140,7 @@ export async function getJob(db: Db, id: string) {
     id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location, url: jobs.url,
     notes: jobs.notes, postingText: jobs.postingText, companyMeta: jobs.companyMeta, requirements: jobs.requirements,
     tasks: jobs.tasks, status: jobs.status, createdAt: jobs.createdAt, appliedAt: jobs.appliedAt,
+    noResponseAt: jobs.noResponseAt,
   }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
   if (!job) return undefined;
   const [events, mail] = await Promise.all([
@@ -465,7 +468,9 @@ export async function setStatus(db: Db, id: string, status: Status, at?: Date): 
 /** Writes one status change and returns the timeline entry it added. */
 export async function changeStatusEvent(db: Db, job: typeof jobs.$inferSelect, status: Status, updatedAt: Date, at = updatedAt) {
   const appliedAt = isSent(status) ? (job.appliedAt ?? at) : null;
-  const [changed] = await db.update(jobs).set({ status, appliedAt, updatedAt }).where(eq(jobs.id, job.id)).returning();
+  // Any real status change ends a no-response closure, whichever path made it.
+  const [changed] = await db.update(jobs).set({ status, appliedAt, noResponseAt: null, updatedAt })
+    .where(eq(jobs.id, job.id)).returning();
   const event = { id: newId(), jobId: job.id, status, at };
   await db.insert(statusEvents).values(event);
   return { job: changed, event };
@@ -473,6 +478,67 @@ export async function changeStatusEvent(db: Db, job: typeof jobs.$inferSelect, s
 
 export async function changeStatus(db: Db, job: typeof jobs.$inferSelect, status: Status, updatedAt: Date, at = updatedAt) {
   return (await changeStatusEvent(db, job, status, updatedAt, at)).job;
+}
+
+export interface NoResponseMark {
+  id: string;
+  /** The moment it was closed, which an undo must match to restore only what it changed. */
+  at: number;
+}
+
+/** Closes applied jobs that never got an answer. Other statuses, deleted jobs and already closed ones are left alone. */
+export function markNoResponses(db: Db, ids: string[], now = new Date()): Promise<NoResponseMark[]> {
+  return writeJobs(db, async (tx) => {
+    const rows = await tx.update(jobs).set({ noResponseAt: now })
+      .where(and(
+        inArray(jobs.id, ids),
+        isNull(jobs.deletedAt),
+        isNull(jobs.purgedAt),
+        eq(jobs.status, 'applied'),
+        isNull(jobs.noResponseAt),
+      ))
+      .returning({ id: jobs.id });
+    return rows.map((row) => ({ id: row.id, at: now.getTime() }));
+  });
+}
+
+/** Returns closed jobs to waiting. Returns the ids that actually changed. */
+export function reopenNoResponses(db: Db, ids: string[]): Promise<string[]> {
+  return writeJobs(db, async (tx) => {
+    const rows = await tx.update(jobs).set({ noResponseAt: null })
+      .where(and(
+        inArray(jobs.id, ids),
+        isNull(jobs.deletedAt),
+        isNull(jobs.purgedAt),
+        eq(jobs.status, 'applied'),
+        isNotNull(jobs.noResponseAt),
+      ))
+      .returning({ id: jobs.id });
+    return rows.map((row) => row.id);
+  });
+}
+
+/**
+ * Undoes marking jobs as no response. Only a job still closed at the same moment, still applied and
+ * not deleted goes back; a newer status change or real reply is never overwritten.
+ */
+export function undoNoResponses(db: Db, marks: NoResponseMark[]): Promise<number> {
+  return writeJobs(db, async (tx) => {
+    let reverted = 0;
+    for (const mark of marks) {
+      const rows = await tx.update(jobs).set({ noResponseAt: null })
+        .where(and(
+          eq(jobs.id, mark.id),
+          isNull(jobs.deletedAt),
+          isNull(jobs.purgedAt),
+          eq(jobs.status, 'applied'),
+          eq(jobs.noResponseAt, new Date(mark.at)),
+        ))
+        .returning({ id: jobs.id });
+      if (rows.length) reverted++;
+    }
+    return reverted;
+  });
 }
 
 export async function deleteJob(db: Db, id: string): Promise<void> {
@@ -514,34 +580,40 @@ const prepNoteFile = z.object({
   if (!checked.success) ctx.addIssue({ code: 'custom', message: checked.error.issues[0].message });
 });
 
-export const backupJobs = z.array(
-  z.object({
-    id: z.string().min(1),
-    company: z.string(),
-    title: z.string(),
-    location: z.string().default(''),
-    url: z.string().default(''),
-    urlKey: z.string().default(''),
-    source: z.string().default(''),
-    status: z.enum(STATUSES),
-    appliedAt: time.optional(),
-    createdAt: time,
-    updatedAt: time,
-    notes: z.string().default(''),
-    // Pasted in the extension or read from the posting when the job was recorded; absent from older
-    // backups, which simply have none. The same cleaning as a sync push, so a hand-edited file
-    // cannot put a NUL into Postgres.
-    postingText: z.string().max(POSTING_TEXT_LIMIT).transform(sanitizePostingText).optional(),
-    ...details,
-    history: z.array(z.object({ status: z.enum(STATUSES), at: time })).default([]),
-    // Version 2 files also carry each job's posting text, contacts and schedule.
-    reference: jobReferenceSchema.optional(),
-    activities: z.array(activityFile).max(500).default([]),
-    // Version 3 files also carry each job's interview preparation.
-    // No limit on the count: the app sets none, so every export must restore.
-    prepNotes: z.array(prepNoteFile).default([]),
-  }),
-);
+const backupJob = z.object({
+  id: z.string().min(1),
+  company: z.string(),
+  title: z.string(),
+  location: z.string().default(''),
+  url: z.string().default(''),
+  urlKey: z.string().default(''),
+  source: z.string().default(''),
+  status: z.enum(STATUSES),
+  appliedAt: time.optional(),
+  /** Web-only no-response closure; only an applied job can carry one. */
+  noResponseAt: time.optional(),
+  createdAt: time,
+  updatedAt: time,
+  notes: z.string().default(''),
+  // Pasted in the extension or read from the posting when the job was recorded; absent from older
+  // backups, which simply have none. The same cleaning as a sync push, so a hand-edited file
+  // cannot put a NUL into Postgres.
+  postingText: z.string().max(POSTING_TEXT_LIMIT).transform(sanitizePostingText).optional(),
+  ...details,
+  history: z.array(z.object({ status: z.enum(STATUSES), at: time })).default([]),
+  // Version 2 files also carry each job's posting text, contacts and schedule.
+  reference: jobReferenceSchema.optional(),
+  activities: z.array(activityFile).max(500).default([]),
+  // Version 3 files also carry each job's interview preparation.
+  // No limit on the count: the app sets none, so every export must restore.
+  prepNotes: z.array(prepNoteFile).default([]),
+}).superRefine((job, ctx) => {
+  if (job.noResponseAt !== undefined && job.status !== 'applied') {
+    ctx.addIssue({ code: 'custom', message: 'No response only belongs to an applied job.', path: ['noResponseAt'] });
+  }
+});
+
+export const backupJobs = z.array(backupJob);
 
 type FileDetails = Pick<z.infer<typeof backupJobs>[number], 'postingText' | 'companyMeta' | 'requirements' | 'tasks'>;
 

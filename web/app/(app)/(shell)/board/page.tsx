@@ -5,6 +5,7 @@ import { ago, daysSince, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { foundApplications } from '@/lib/emails';
 import { jobCard, listJobCards } from '@/lib/jobs';
+import { isNoResponse } from '@/lib/no-response';
 import { QUIET_DAYS } from '@/lib/stages';
 
 export const metadata: Metadata = { title: 'Jobs' };
@@ -22,10 +23,12 @@ export default async function BoardPage() {
     }));
   // An application with no answer past the follow-up threshold says so, as Today does.
   const jobs = list.map((j) => {
-    const waited = j.status === 'applied' && j.appliedAt ? daysSince(j.appliedAt) : 0;
+    const closed = isNoResponse(j);
+    const waited = !closed && j.status === 'applied' && j.appliedAt ? daysSince(j.appliedAt) : 0;
     const quiet = waited >= QUIET_DAYS;
     return {
-      ...jobCard(j), when: quiet ? `${waited} days waiting` : ago(j.appliedAt ?? j.createdAt), quiet,
+      ...jobCard(j), when: closed && j.noResponseAt ? ago(j.noResponseAt)
+        : quiet ? `${waited} days waiting` : ago(j.appliedAt ?? j.createdAt), quiet,
       appliedWhen: j.appliedAt ? ago(j.appliedAt) : '', activityWhen: ago(j.updatedAt),
     };
   });

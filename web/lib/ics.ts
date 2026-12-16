@@ -74,6 +74,9 @@ export type IcsTiming =
   | { kind: 'timed'; start: Date; end: Date }
   | { kind: 'all-day'; day: string };
 
+/** RFC 5545 STATUS values an event can carry. */
+export type IcsStatus = 'TENTATIVE' | 'CONFIRMED' | 'CANCELLED';
+
 export interface IcsEvent {
   /** Stable for this interview, so importing the same file twice updates rather than duplicates. */
   uid: string;
@@ -85,10 +88,14 @@ export interface IcsEvent {
   stamp: Date;
   /** The schedule row's revision, from `eventSequence`. */
   sequence?: number;
+  /** When the event itself last changed, as LAST-MODIFIED. */
+  lastModified?: Date;
+  /** Whether the event is confirmed, tentative or cancelled. */
+  status?: IcsStatus;
 }
 
-/** A complete calendar holding one event. Empty optional fields are left out, not sent blank. */
-export function buildEventIcs(event: IcsEvent): string {
+/** One complete VEVENT, with every value folded and escaped. */
+function eventLines(event: IcsEvent): string[] {
   const line = (name: string, value: string) => foldLine(`${name}:${value}`);
   const timing = event.timing.kind === 'all-day'
     ? [
@@ -100,23 +107,44 @@ export function buildEventIcs(event: IcsEvent): string {
         line('DTSTART', icsDateTime(event.timing.start)),
         line('DTEND', icsDateTime(event.timing.end)),
       ];
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//izipply//izipply//EN',
-    'CALSCALE:GREGORIAN',
+  return [
     'BEGIN:VEVENT',
     line('UID', escapeText(event.uid)),
     line('DTSTAMP', icsDateTime(event.stamp)),
     line('SEQUENCE', String(event.sequence ?? 0)),
+    ...(event.lastModified ? [line('LAST-MODIFIED', icsDateTime(event.lastModified))] : []),
+    ...(event.status ? [line('STATUS', event.status)] : []),
     ...timing,
     line('SUMMARY', escapeText(event.title)),
     ...(event.location?.trim() ? [line('LOCATION', escapeText(event.location))] : []),
     ...(event.description?.trim() ? [line('DESCRIPTION', escapeText(event.description))] : []),
     'END:VEVENT',
-    'END:VCALENDAR',
   ];
-  return `${lines.join('\r\n')}\r\n`;
+}
+
+/** A complete calendar holding one event. Empty optional fields are left out, not sent blank. */
+export function buildEventIcs(event: IcsEvent): string {
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//izipply//izipply//EN',
+    'CALSCALE:GREGORIAN',
+    ...eventLines(event),
+    'END:VCALENDAR',
+  ].join('\r\n') + '\r\n';
+}
+
+/** A calendar holding any number of events, used for the private subscription feed. */
+export function buildCalendarIcs(events: readonly IcsEvent[], name = 'izipply'): string {
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//izipply//izipply//EN',
+    'CALSCALE:GREGORIAN',
+    ...(name.trim() ? [foldLine(`X-WR-CALNAME:${escapeText(name)}`)] : []),
+    ...events.flatMap(eventLines),
+    'END:VCALENDAR',
+  ].join('\r\n') + '\r\n';
 }
 
 /** A file name that survives every file system: company and role are not in it at all. */

@@ -55,6 +55,9 @@ export default async function Analytics({
     { key: 'waiting', label: 'Still waiting', tone: 's-applied', count: data.outcomes.waiting },
     { key: 'rejected', label: 'Rejected', tone: 's-rejected', count: data.outcomes.rejected },
     // Only worth a line when it happened.
+    ...(data.outcomes.noResponse
+      ? [{ key: 'noResponse', label: 'No response', tone: styles.neutral, count: data.outcomes.noResponse }]
+      : []),
     ...(data.outcomes.withdrawn
       ? [{ key: 'withdrawn', label: 'Withdrawn', tone: 's-withdrawn', count: data.outcomes.withdrawn }]
       : []),
@@ -70,6 +73,9 @@ export default async function Analytics({
           <p className="page-meta">
             {rangeLabel(range)} · {plural(data.weeks.length, 'week')} · weeks start Monday in {zone}.
           </p>
+        </div>
+        <div className="topbar-actions">
+          <Link href="/analytics/efforts" className="btn">Report</Link>
         </div>
       </div>
 
@@ -204,8 +210,9 @@ export default async function Analytics({
                 <p className={styles.note} id="outcomes-note">
                   Heard back is counted from the status changes you confirmed — a job that ever reached
                   interviewing, offer or rejected — not from every email reply. A rejection alone
-                  doesn’t count as an interview; interviewed includes offers. Each job counts once,
-                  and deleted jobs and jobs you never sent stay out.
+                  doesn’t count as an interview; interviewed includes offers. No response is applications
+                  you closed as no response: not answered, and never counted as a rejection. Each job
+                  counts once, and deleted jobs and jobs you never sent stay out.
                 </p>
               </section>
 

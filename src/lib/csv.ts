@@ -12,6 +12,11 @@ function csvCell(v: unknown): string {
 
 const day = (t?: number) => (t ? new Date(t).toISOString().slice(0, 10) : '');
 
+/** A CSV with the given header and rows, every cell protected against spreadsheet formulas. */
+export function csvTable(header: readonly string[], rows: readonly (readonly unknown[])[]): string {
+  return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+}
+
 /** Stable column order: Company, Title, Location, Status, Applied, Added, Source, URL, Notes. */
 export function applicationsCsv(apps: Application[]): string {
   const header = ['Company', 'Title', 'Location', 'Status', 'Applied', 'Added', 'Source', 'URL', 'Notes'];
@@ -26,7 +31,7 @@ export function applicationsCsv(apps: Application[]): string {
     a.url,
     a.notes,
   ]);
-  return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  return csvTable(header, rows);
 }
 
 /** The name a stored document keeps when downloaded, stripped of any path parts. */

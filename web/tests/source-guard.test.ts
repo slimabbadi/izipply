@@ -52,6 +52,7 @@ describe('the API routes', () => {
   const OWNER = /await viewer\(\)|viewer\(\) ===|requireOwner|canSync|signedIn/;
   const WAYS_IN: Record<string, { how: string; shows: RegExp }> = {
     'api/auth/[...all]/route.ts': { how: 'the sign-in library’s own handlers', shows: /toNextJsHandler|getAuth/ },
+    'api/calendar/[token]/route.ts': { how: 'a private calendar token in the path, checked in createCalendarFeedHandler', shows: /createCalendarFeedHandler/ },
     'api/events/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/export/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/gmail/callback/route.ts': { how: 'the owner’s session', shows: OWNER },
@@ -79,5 +80,22 @@ describe('the API routes', () => {
     // A code or its hash is never matched with an operator or a query on the hash column.
     expect(source).not.toMatch(/[!=]==?\s*(?:row|match|candidate)\.hash|\.hash\s*[!=]==?/);
     expect(source).not.toMatch(/eq\(pairingCodes\.hash/);
+  });
+});
+
+/**
+ * The database refuses a no-response closure on any status but applied, so a status write that
+ * leaves the closure in place fails at runtime. Every update of jobs that sets a status must also
+ * say what happens to noResponseAt.
+ */
+describe('status writes on jobs', () => {
+  it('each say what happens to the no-response closure', () => {
+    const misses = sources(join(web, 'lib')).flatMap((path) => {
+      const text = readFileSync(path, 'utf8');
+      return [...text.matchAll(/update\(jobs\)([\s\S]*?)\.where\(/g)]
+        .filter(([, set]) => /\bstatus\b|\.\.\.fields/.test(set!) && !/noResponseAt/.test(set!))
+        .map((match) => `${relative(web, path)}:${text.slice(0, match.index).split('\n').length}`);
+    });
+    expect(misses).toEqual([]);
   });
 });

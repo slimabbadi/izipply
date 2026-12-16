@@ -64,6 +64,20 @@ heard back means it ever reached interviewing, offer or rejected; interviewed in
 a rejection alone isn't an interview. Jobs you never sent and deleted jobs stay out. See
 [lib/analytics.ts](lib/analytics.ts).
 
+## Proof of efforts
+
+**Report** on Analytics opens **Proof of efforts**: a printable dated list of applications for a
+job centre or agency (Agentur für Arbeit, Jobcenter, AMS, RAV), with a chosen month or date range
+and a sheet language (German by default, or English). It includes applications with an applied date
+in the range and your own records of efforts outside izipply (a call, job fair, agency visit,
+unsolicited application or other), added, edited and deleted on the page. Saved-only jobs stay out;
+a deleted job or own record stays out too. Own records live in `effort_entries`, are exported and
+imported with the JSON file, and never sync to the extension or reach a model or an MCP client.
+The optional name line is for the printout only and never leaves the page. **Print or save as PDF**
+renders an A4 black-on-white sheet with a repeated header; **Download CSV** uses the same CSV
+helper and formula protection as the jobs export. Nothing is submitted anywhere. See
+[lib/efforts.ts](lib/efforts.ts) and [lib/efforts-report.ts](lib/efforts-report.ts).
+
 ## Posting text and recruiter contacts
 
 A job's page also keeps the posting's text and its recruiter contacts. Both are typed or pasted by

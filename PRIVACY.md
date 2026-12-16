@@ -60,6 +60,12 @@ If you connect Gmail to your own copy of the web app:
   names no company on your list is never sent to a model: izipply looks for applications in it with
   word matching on your own server, even if you switched word matching off. Word matching, the
   default, sends nothing.
+- If you create a calendar subscription in Settings, a calendar app can fetch your interviews,
+  follow-ups, application deadlines and own calendar entries from your server using the link shown
+  there. Anyone with the link can read those dates and titles, so keep it private. izipply stores
+  only a hash of the link token; the feed leaves out notes, email text, posting text, contacts, job
+  location and links, is never synced to the extension or sent to a model, is not exported, and
+  stops working when you replace the link or turn it off.
 - Nothing is sold, used for advertising, or used by izipply to train AI models.
 
 izipply's use and transfer of information received from Google APIs adheres to the

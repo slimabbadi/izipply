@@ -1,6 +1,7 @@
 import { viewer } from '@/lib/auth';
 import { exportCalendarEntries } from '@/lib/calendar';
 import { db } from '@/lib/db';
+import { exportEffortEntries } from '@/lib/efforts';
 import { exportCsv, exportFileName, exportJobs, exportJson } from '@/lib/export';
 import { storedFollowUpTemplates } from '@/lib/template-store';
 
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
       now,
       (await storedFollowUpTemplates(db)) ?? undefined,
       await exportCalendarEntries(db),
+      await exportEffortEntries(db),
     )
     : exportCsv(applications);
   return new Response(body, {

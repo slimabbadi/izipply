@@ -45,8 +45,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   with type filters and add, edit and delete), job page (status, schedule, timeline of status changes and emails, editable details, company details,
   requirements and tasks, resume fit, posting text and contacts, interview preparation with notes and questions over time, and a local `.ics` download for
   a scheduled interview), Analytics
-  (applications per week, what came back and which sources answered, for a chosen range), Add job, Settings
-  (connect a browser with a one-time code, browser device tokens, import extension backup, Gmail state, follow-up templates in German and
+  (applications per week, what came back and which sources answered, for a chosen range), Proof of efforts
+  (reached from Analytics: a printable dated list of applications and of the owner's own records of efforts
+  outside izipply, in German or English, for a chosen month or date range, with CSV download), Add job, Settings
+  (connect a browser with a one-time code, browser device tokens, calendar subscription, import extension backup, Gmail state, follow-up templates in German and
   English, sign out), Google sign-in limited to the owner. The sidebar links to Trash and shows the signed-in owner's
   Google picture (initials when it cannot load), name and email, with Settings and Sign out in its menu; the avatar
   moves to the phone brand bar with Trash in its menu.
@@ -86,6 +88,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
   was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
+- No response: the owner can close an application that never got an answer, from the job page, on Today’s waiting rows or in bulk selection on the board and Today. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Today schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
@@ -95,6 +98,17 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
   a job's status.
+- Calendar subscription: Settings → Connection → Calendar subscription creates a private `.ics` feed at
+  `/api/calendar/<token>.ics` that brings the owner's interviews, follow-ups, application deadlines and own calendar
+  entries into Google, Apple or Outlook calendar. The path works without a session because the 256-bit token is the
+  credential; only its SHA-256 hash is stored, the raw link is shown only when it is created, and afterwards Settings
+  shows only its creation date and last fetch time. Anyone with the link can see those dates, so the owner keeps it
+  private; Google may take up to a day to update. The feed carries only the event title (the kind, company and role,
+  or the own entry's title), start and end or all-day day, a stable UID, SEQUENCE, LAST-MODIFIED and confirmed status.
+  It never carries schedule or own-entry notes, email text, posting text, contacts, job location or URL, or a meeting
+  link. It covers 90 days back to 365 days ahead, capped at 500 events; finished items and items of deleted jobs are
+  left out, and a removed item disappears from the feed. Replacing the link or turning it off stops the old link;
+  the link is never synced to the extension, sent to a model or an MCP client, and its token hash is never in an export.
 - Interview invitations: when a job email carries real iCalendar data (an inline text/calendar part or
   a `.ics` attachment), izipply reads a timed, non-recurring event and offers Add to calendar on the reply
   card on Today, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
@@ -147,6 +161,18 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   other address under Direct / Other. Weekly activity draws as stacked bars, lines, overlaid areas or
   an open table, and where those jobs stand now as a bar or a donut; both choices stay in that
   browser's storage and are never synced, exported or sent to the server.
+- Proof of efforts (Eigenbemühungen), reached from Analytics by Report, lists applications and the
+  owner's own records of efforts for a chosen month or date range, to print for an Agentur für Arbeit,
+  Jobcenter, AMS or RAV. Applications count when they have an applied date inside the range and are
+  not deleted; saved-only jobs never count. Each row shows the date, employer, position, place, how
+  it was made and the result from the current status (applied without a reply is Offen / Open). The
+  owner can add, edit and delete their own records (application, call, job fair, agency, unsolicited
+  application or other, with day, employer, position and result), kept in the web app's
+  `effort_entries` table with soft delete. These records are web-only like the schedule: included in
+  the JSON export and import, never synced to the extension, sent to a model or an MCP client. The
+  sheet prints in German by default or English on A4, black on white, with a repeated header and no
+  row split across pages, and downloads as CSV. A name line typed on the page appears on the printout
+  only and is never stored on the server. The page only lists records and never submits anything.
 - When the owner records a job in the extension (filling the form, marking it applied, saving it for
   later or submitting it), izipply reads the visible posting description and company details (website,
   industry, size, description, employment type, salary, work mode), requirements and tasks from the open
@@ -202,9 +228,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   delete, and the server answers any later change to it, however new, with that delete and stores nothing.
   Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled
   into a job page never sync, and the posting text and contacts saved on the web job page, the schedule, own
-  calendar entries, preparation notes, email and agent suggestions stay web-only (the waiting-mail notification
-  events above go only through their own read-only endpoint). A change reaches the extension only once the owner
-  accepts it.
+  calendar entries, own effort entries, preparation notes, email and agent suggestions stay web-only (the
+  waiting-mail notification events above go only through their own read-only endpoint). A change reaches the
+  extension only once the owner accepts it.
 - A device or server from before these details existed sends none, which leaves the other side's saved values
   in place.
 - Sync also carries one owner setting, the accent colour: one of teal, yellow, indigo, orchid or rose, and when it was
@@ -223,6 +249,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw
   error text. The raw error is logged in the extension without the device token or pairing code.
 - The brand rename changed only visible copy; no synced key, value or protocol field changed.
+- A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync
+  field, and the extension keeps reading its unchanged status.
 - [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
   in the same PR.
 

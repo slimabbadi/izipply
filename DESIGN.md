@@ -224,7 +224,7 @@ All other readable text also meets WCAG AA (4.5:1 small, 3:1 large). Check a new
 ### Status
 Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewing #4cc0d9, offer #60b46f, rejected #f0625b, withdrawn #5d5c63.
 
-A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough.
+A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough. A web-only **No response** closure is not a status: its chip uses the neutral `--text-3` tone with its name.
 
 ### Named rules
 **The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The Nest mark in the app lockup is its one brand use.
@@ -263,7 +263,7 @@ Index pages (Today, Jobs, Analytics, Settings) open with a page header that scro
 
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
-Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with Withdrawn in a collapsible section below.
+Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Today’s waiting list; the job page, its timeline and the analytics outcomes name it in neutral tone.
 
 **Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
 
@@ -361,7 +361,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Reply card | `.reply` `.reply-excerpt` `.decide` `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
 | Found card | `.found-card` `.found-body` `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Evidence | `.evidence` `.evidence-item` `.evidence-mark` | [web/app/globals.css](web/app/globals.css) | The lines of an email that justify a suggestion. |
-| Wait track | `.track` `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited. |
+| Wait track | `.track` `.wait` `.today-item` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Empty state | `.empty` | [src/ui/empty.css](src/ui/empty.css) | A dashed block that says what is missing and the next action. |
 | Skeleton | `.skeleton` `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
@@ -423,7 +423,8 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Calendar` | [web/components/calendar.tsx](web/components/calendar.tsx) | The Calendar page: month, week and list views over derived history, scheduled items and the owner's own entries, with filters and entry dialogs. |
 | `ReplyList`, `ReviewEmail`, `FoundApplications` | [web/components/reply-list.tsx](web/components/reply-list.tsx), [web/components/review-email.tsx](web/components/review-email.tsx), [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ChartTypePicker`, `WeeklyActivity`, `WeeklyChart`, `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
-| `AppearanceSettings`, `SortingSettings`, `DesktopNotifications`, `FollowUpTemplatesForm`, `CreateDeviceToken`, `ImportBackup`, `McpProposals`, `SystemHealthCard` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx), [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx), [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx), [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx), [web/components/create-device-token.tsx](web/components/create-device-token.tsx), [web/components/import-backup.tsx](web/components/import-backup.tsx), [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx), [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `EffortsReport` | [web/components/efforts-report.tsx](web/components/efforts-report.tsx) | Proof of efforts: month or date-range report, own entry add/edit/delete dialogs, A4 print sheet and CSV download. |
+| `AppearanceSettings`, `SortingSettings`, `DesktopNotifications`, `FollowUpTemplatesForm`, `CreateDeviceToken`, `CalendarSubscription`, `ImportBackup`, `McpProposals`, `SystemHealthCard` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx), [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx), [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx), [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx), [web/components/create-device-token.tsx](web/components/create-device-token.tsx), [web/components/calendar-subscription.tsx](web/components/calendar-subscription.tsx), [web/components/import-backup.tsx](web/components/import-backup.tsx), [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx), [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
 
 #### Token exceptions
 
@@ -433,6 +434,7 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 - **Public landing page** — `web/app/(site)/[locale]/site.css` keeps the lighter text tints of the status colours (`--iz-attention-text`, `--iz-danger-text`, `--iz-s-*-text`) for 4.5:1 contrast, the 30% white link underline, the 16px hero frame radius and shadow, the alpha-only masks, the 6px bar-fill corner, and the light picture of someone else's application form. `web/app/(site)/[locale]/og/route.tsx` holds the share image's fixed colours because an image cannot read CSS; the share-card check in [tests/accent.test.ts](tests/accent.test.ts) compares them to the default theme.
 - **Extension notice** — `src/entrypoints/dashboard/dashboard.css` and `src/entrypoints/popup/popup.css` keep the notice amber (border and text) and the dashboard's 0.018 wash from before tokens, plus the popup hover wash and white text.
 - **Arrival flash** — `web/components/whats-new.module.css` starts at the notice amber edge rather than `--attention`.
+- **Proof of efforts print sheet** — `web/components/efforts-report.module.css` sets pure black ink, white paper and a grey row rule inside its print block, because the printed A4 sheet cannot read the dark app tokens.
 - **Off-scale sizes** — the 18px empty-state headings in `src/ui/empty.css`, the 11.5px evidence mark in `web/app/globals.css`, the 16px field floor that stops iOS zooming, the 19px clear-search glyph in `src/ui/list-tools.css`, the 28px one-time code in `web/components/connect-browser.module.css`, the 10px error bang in `site.css`, the 2px match-highlight corner in `src/ui/list-tools.css`, the 2px swatch and 3px half-track corners in `web/app/(app)/(shell)/analytics/analytics.module.css`, and the 6px bar-fill corner on the landing page. Each is a measured one-off; change it to a token only with a matching visual baseline update.
 
 ## Motion

@@ -16,7 +16,7 @@ type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
   const {
-    appliedAt, createdAt, updatedAt, deletedAt, trashedAt, purgedAt, revision,
+    appliedAt, createdAt, updatedAt, deletedAt, trashedAt, purgedAt, revision, noResponseAt,
     postingText, companyMeta, requirements, tasks, ...fields
   } = job;
   return {
@@ -159,7 +159,11 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   if (!previous) {
     [previous] = await db.insert(jobs).values({ id, ...fields, createdAt }).returning();
   } else if (wins) {
-    [previous] = await db.update(jobs).set({ ...fields, createdAt }).where(eq(jobs.id, id)).returning();
+    // A push that only edits notes keeps the owner's no-response closure; a real status change ends it.
+    const ended = fields.status !== previous.status;
+    [previous] = await db.update(jobs)
+      .set({ ...fields, createdAt, ...(ended ? { noResponseAt: null } : {}) })
+      .where(eq(jobs.id, id)).returning();
   }
   const events = [...incoming.history];
   if (!events.some((event) => event.status === incoming.status)) {
