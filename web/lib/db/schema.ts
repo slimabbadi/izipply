@@ -29,9 +29,10 @@ export const jobs = pgTable('jobs', {
   status: text('status', { enum: STATUSES }).notNull(),
   notes: text('notes').notNull(),
   /**
-   * The posting's text as the owner pasted it in the extension, carried by sync so the job page can
-   * offer it without the posting. Nothing is scraped, and this copy is only ever written by a sync
-   * push; the job's saved posting text stays in `job_references`.
+   * The posting's text: pasted or edited by the owner in the extension, or saved from the posting
+   * page when a job is recorded or its link is read. It travels by sync so the job page can show it
+   * without the posting. Null when no text was ever saved; an empty string is the owner clearing
+   * it. The web app's own saved posting text stays in `job_references`.
    */
   postingText: text('posting_text'),
   /**

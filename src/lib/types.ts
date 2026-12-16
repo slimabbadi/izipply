@@ -92,8 +92,9 @@ export interface Application extends PostingDetails {
   updatedAt: number;
   notes: string;
   /**
-   * The posting's text, pasted by the owner. Nothing reads it off the page, and it syncs with the
-   * job so the web app can offer it back without opening the posting again.
+   * The posting's text: pasted or edited by the owner, or read from the visible posting when a job
+   * is recorded or its link is read. It syncs with the job so the web app shows it without opening
+   * the posting again; nothing ever overwrites text that is already there.
    */
   postingText?: string;
   history: { status: Status; at: number }[];
@@ -116,6 +117,8 @@ export interface Settings {
   reportUnsupportedForms: boolean;
   /** Show desktop notifications for new job mail while sync is on. Off by default; needs the browser permission. */
   desktopNotifications: boolean;
+  /** Keep the visible posting text when a job is recorded or its link is read. On by default. */
+  savePostingText: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -128,6 +131,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyGoalPrompt: true,
   reportUnsupportedForms: false,
   desktopNotifications: false,
+  savePostingText: true,
 };
 
 export interface JobInfo extends PostingDetails {
@@ -137,6 +141,8 @@ export interface JobInfo extends PostingDetails {
   url: string;
   urlKey: string;
   source: string;
+  /** The visible posting text read from the page, absent when the page had no clear description. */
+  postingText?: string;
 }
 
 /** Everything the fill engine needs, loaded once per fill. */

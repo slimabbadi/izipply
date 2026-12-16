@@ -114,7 +114,7 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     source: incoming.source,
     status: incoming.status,
     notes: incoming.notes,
-    // The owner's pasted posting text travels with the job. An older device that does not send one
+    // The owner's posting text travels with the job. An older device that does not send one
     // leaves what the server has rather than clearing it; an empty value is the owner clearing it.
     postingText: incoming.postingText === undefined
       ? (previous?.postingText ?? null)
