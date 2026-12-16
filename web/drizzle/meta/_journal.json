@@ -194,8 +194,15 @@
     {
       "idx": 27,
       "version": "7",
-      "when": 1797418527563,
-      "tag": "0027_effort_entries",
+      "when": 1797413274851,
+      "tag": "0027_superseded_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797419732816,
+      "tag": "0028_effort_entries",
       "breakpoints": true
     }
   ]

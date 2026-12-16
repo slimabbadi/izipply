@@ -149,7 +149,7 @@ test('Analytics Report opens Proof of efforts: own entries, language, local name
       actions: getComputedStyle(cells[cells.length - 1]!).display,
     };
   });
-  expect(print.backgroundColor).toBe('rgb(255, 255, 255)');
+  expect(print.background).toBe('rgb(255, 255, 255)');
   expect(print.color).toBe('rgb(0, 0, 0)');
   expect(print.thead).toBe('table-header-group');
   expect(print.rowBreak).toBe('avoid');

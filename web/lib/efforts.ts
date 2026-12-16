@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Status } from '@shared/types';
 import { dayString } from './activities';
 import { CALENDAR_MAX_DATE, CALENDAR_MIN_DATE } from './calendar-view';
-import { fileTime } from './calendar';
+import { fileTime } from './file-time';
 import type { Db } from './db';
 import { effortEntries, jobs } from './db/schema';
 import { dayOf, timeZone } from './dates';

@@ -10,6 +10,7 @@ import type { CalendarItem, CalendarJob, CalendarRange } from './calendar-view';
 import type { Db } from './db';
 import { calendarEntries, emails, jobActivities, jobs, statusEvents } from './db/schema';
 import { dayOf, timeZone } from './dates';
+import { fileTime } from './file-time';
 import { invitationOffersInRange } from './invitations';
 import { UNPRINTABLE } from './unprintable';
 
@@ -202,12 +203,6 @@ export async function deleteCalendarEntry(db: Db, id: string): Promise<boolean> 
     .returning({ id: calendarEntries.id });
   return deleted.length > 0;
 }
-
-/** The largest timestamp a JavaScript Date can hold, which is also inside Postgres's range. */
-const MAX_FILE_TIME = 8_640_000_000_000_000;
-export const fileTime = z.number()
-  .refine((ms) => Number.isFinite(ms) && ms >= 0 && ms <= MAX_FILE_TIME, 'Use a valid timestamp.')
-  .transform((ms) => new Date(ms));
 
 /** One own entry in a JSON export. Reuses the form's own rules for title, day, time and notes. */
 export const calendarEntryFile = z.object({

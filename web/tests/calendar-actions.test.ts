@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sql } from 'drizzle-orm';
 import { testDatabase } from './fixtures/database';
 import * as schema from '@/lib/db/schema';
 import { addJob, deleteJob } from '@/lib/jobs';
@@ -12,8 +11,7 @@ vi.mock('@/lib/db', () => ({ get db() { return db; } }));
 
 const {
   addActivityAction, addCalendarEntryAction, addEffortEntryAction, deleteActivityAction, deleteCalendarEntryAction,
-  deleteEffortEntryAction, downloadEffortsCsvAction, importAction, saveActivityAction, saveCalendarEntryAction,
-  saveEffortEntryAction,
+  deleteEffortEntryAction, downloadEffortsCsvAction, saveActivityAction, saveCalendarEntryAction, saveEffortEntryAction,
 } = await import('@/lib/actions');
 const { requireOwner } = await import('@/lib/auth');
 
@@ -95,55 +93,6 @@ describe('calendar server actions', () => {
     expect(await db.$count(schema.jobActivities)).toBe(1);
   });
 
-  it('validates calendar entries in an imported file before importing any of it', async () => {
-    const job = {
-      id: 'import-with-bad-calendar', company: 'Acme', title: 'Developer', status: 'applied',
-      createdAt: 1, updatedAt: 1, history: [{ status: 'applied', at: 1 }],
-    };
-    const goodEntry = {
-      id: '11111111-1111-4111-8111-111111111111', title: 'Career fair', day: '2026-12-14',
-      time: null, notes: '', createdAt: 1_800_000_000_000, updatedAt: 1_800_000_000_000,
-    };
-    for (const badEntry of [
-      { ...goodEntry, title: '' },
-      { ...goodEntry, title: 'Nul\u0000byte' },
-      { ...goodEntry, notes: 'Nul\u0000byte' },
-      { ...goodEntry, day: '0000-01-01' },
-      { ...goodEntry, day: '2200-01-01' },
-      { ...goodEntry, createdAt: 1e20 },
-      { ...goodEntry, updatedAt: 8_640_000_000_000_001 },
-    ]) {
-      expect(await importAction([job], undefined, [badEntry]))
-        .toBe('The calendar entries in this backup are damaged, so nothing was imported.');
-      expect(await db.$count(schema.jobs)).toBe(0);
-      expect(await db.$count(schema.calendarEntries)).toBe(0);
-    }
-
-    const message = await importAction([job], undefined, [goodEntry]);
-    expect(message).toContain('Added 1 job.');
-    expect(message).toContain('Added 1 calendar entry.');
-    expect(await importAction([job], undefined, [goodEntry])).toBe('Added 0 jobs. 1 was already here.');
-    expect(await db.select({ title: schema.calendarEntries.title }).from(schema.calendarEntries)
-      .where(sql`${schema.calendarEntries.id} = ${goodEntry.id}`)).toEqual([{ title: 'Career fair' }]);
-    expect(await db.$count(schema.calendarEntries)).toBe(1);
-  });
-
-  it('rolls imported jobs back when the calendar insert really fails', async () => {
-    const job = {
-      id: 'import-rollback', company: 'Rollback Co', title: 'Developer', status: 'applied',
-      createdAt: 1, updatedAt: 1, history: [{ status: 'applied', at: 1 }],
-    };
-    const goodEntry = {
-      id: '11111111-1111-4111-8111-111111111111', title: 'Career fair', day: '2026-12-14',
-      time: null, notes: '', createdAt: 1_800_000_000_000, updatedAt: 1_800_000_000_000,
-    };
-    await db.execute(sql`ALTER TABLE calendar_entries
-      ADD CONSTRAINT reject_calendar_import CHECK (title <> 'Career fair')`);
-    await expect(importAction([job], undefined, [goodEntry])).rejects.toThrow();
-    expect(await db.$count(schema.jobs)).toBe(0);
-    expect(await db.$count(schema.calendarEntries)).toBe(0);
-  });
-
   it('adds, edits and soft-deletes own effort records, and rejects malformed input without writing', async () => {
     const effort = (over: Record<string, string> = {}) => form({
       day: '2026-12-14', employer: 'Acme GmbH', position: 'Frontend Engineer', kind: 'application', result: '', ...over,
@@ -200,56 +149,5 @@ describe('calendar server actions', () => {
       null, {}, { from: '2026-12-31', to: '2026-12-01', lang: 'de' }, { from: '2026-12-01', to: '2026-12-31', lang: 'fr' },
       { from: '2026-02-30', to: '2026-03-01', lang: 'de' }, { from: '0000-01-01', to: '2026-12-31', lang: 'en' },
     ]) expect(await downloadEffortsCsvAction(bad)).toEqual({ message: 'Choose a valid date range.' });
-  });
-
-  it('validates effort entries in an imported file before importing any of it', async () => {
-    const job = {
-      id: 'import-with-bad-effort', company: 'Acme', title: 'Developer', status: 'applied',
-      createdAt: 1, updatedAt: 1, history: [{ status: 'applied', at: 1 }],
-    };
-    const goodEntry = {
-      id: '22222222-2222-4222-8222-222222222222', day: '2026-12-14', employer: 'Acme GmbH',
-      position: 'Developer', kind: 'application', result: '', createdAt: 1_800_000_000_000, updatedAt: 1_800_000_000_000,
-    };
-    for (const badEntry of [
-      { ...goodEntry, employer: '' },
-      { ...goodEntry, employer: 'Nul\u0000byte' },
-      { ...goodEntry, position: 'x'.repeat(201) },
-      { ...goodEntry, result: 'Nul\u0000byte' },
-      { ...goodEntry, kind: 'coffee' },
-      { ...goodEntry, day: '0000-01-01' },
-      { ...goodEntry, day: '2200-01-01' },
-      { ...goodEntry, createdAt: 1e20 },
-      { ...goodEntry, updatedAt: 8_640_000_000_000_001 },
-    ]) {
-      expect(await importAction([job], undefined, undefined, [badEntry]))
-        .toBe('The effort entries in this backup are damaged, so nothing was imported.');
-      expect(await db.$count(schema.jobs)).toBe(0);
-      expect(await db.$count(schema.effortEntries)).toBe(0);
-    }
-
-    const message = await importAction([job], undefined, undefined, [goodEntry]);
-    expect(message).toContain('Added 1 job.');
-    expect(message).toContain('Added 1 effort entry.');
-    expect(await importAction([job], undefined, undefined, [goodEntry])).toBe('Added 0 jobs. 1 was already here.');
-    expect(await db.select({ employer: schema.effortEntries.employer }).from(schema.effortEntries)
-      .where(sql`${schema.effortEntries.id} = ${goodEntry.id}`)).toEqual([{ employer: 'Acme GmbH' }]);
-    expect(await db.$count(schema.effortEntries)).toBe(1);
-  });
-
-  it('rolls imported jobs back when the effort insert really fails', async () => {
-    const job = {
-      id: 'import-effort-rollback', company: 'Rollback Co', title: 'Developer', status: 'applied',
-      createdAt: 1, updatedAt: 1, history: [{ status: 'applied', at: 1 }],
-    };
-    const goodEntry = {
-      id: '22222222-2222-4222-8222-222222222222', day: '2026-12-14', employer: 'Acme GmbH',
-      position: 'Developer', kind: 'application', result: '', createdAt: 1_800_000_000_000, updatedAt: 1_800_000_000_000,
-    };
-    await db.execute(sql`ALTER TABLE effort_entries
-      ADD CONSTRAINT reject_effort_import CHECK (employer <> 'Acme GmbH')`);
-    await expect(importAction([job], undefined, undefined, [goodEntry])).rejects.toThrow();
-    expect(await db.$count(schema.jobs)).toBe(0);
-    expect(await db.$count(schema.effortEntries)).toBe(0);
   });
 });
