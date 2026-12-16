@@ -26,8 +26,7 @@ export const isSent = (status: Status) => status !== 'saved' && status !== 'fill
  *
  * Because writers holding this lock never run side by side, the order in which one of them takes rows can't
  * deadlock it against another: addFoundJob, acceptReplies and undoAcceptedReplies take emails before the job,
- * safely. A transaction that locks a job and changes existing mail must hold this lock too (linkFound). The one
- * that locks both without it, storeEmail (emails.ts), follows the order above and only inserts an email.
+ * safely. Every transaction that locks a job and changes mail must hold this lock too (linkFound, storeEmail).
  */
 export function writeJobs<T>(db: Db, write: (tx: Db) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {

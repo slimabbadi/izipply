@@ -1874,6 +1874,95 @@ describe('syncing Gmail', () => {
     await expectNothingStored('switched');
   });
 
+  const gate = () => {
+    let open!: () => void;
+    let reached!: () => void;
+    const waiting = new Promise<void>((done) => { open = done; });
+    const arrived = new Promise<void>((done) => { reached = done; });
+    return { waiting, arrived, open, reached };
+  };
+
+  it('leaves a reconnected credential healthy when an old run gets a revoked result last', async () => {
+    const run = gate();
+    const gmail = fakeGmail([]);
+    gmail.client.historyId = async () => {
+      run.reached();
+      await run.waiting;
+      throw new GmailProblem('Google disconnected Gmail. Connect it again below.');
+    };
+    const running = syncGmail(db, () => gmail.client, { ...quick, now: start });
+    await run.arrived;
+    await saveAccount(db, 'me@example.com', 'reconnected-token');
+    run.open();
+
+    expect(await running).toMatchObject({ state: 'superseded' });
+
+    const [account] = await db.select().from(schema.gmailAccount);
+    expect(account).toMatchObject({ ...untouched, email: 'me@example.com' });
+    expect(unseal(account.refreshToken)).toBe('reconnected-token');
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('leaves a reconnected credential healthy when an old run would succeed last', async () => {
+    const run = gate();
+    const gmail = fakeGmail(['m1']);
+    const list = gmail.client.list;
+    gmail.client.list = async (query, pageToken) => {
+      run.reached();
+      await run.waiting;
+      return list(query, pageToken);
+    };
+    const running = syncGmail(db, () => gmail.client, { ...quick, now: start });
+    await run.arrived;
+    await saveAccount(db, 'me@example.com', 'reconnected-token');
+    run.open();
+
+    expect(await running).toMatchObject({ state: 'superseded', listed: 0, downloaded: 0 });
+
+    const [account] = await db.select().from(schema.gmailAccount);
+    expect(account).toMatchObject({ ...untouched, email: 'me@example.com' });
+    expect(unseal(account.refreshToken)).toBe('reconnected-token');
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('leaves no account, mail or cursor when a run finishes after a disconnect', async () => {
+    const run = gate();
+    const gmail = fakeGmail(['m1']);
+    const list = gmail.client.list;
+    gmail.client.list = async (query, pageToken) => {
+      run.reached();
+      await run.waiting;
+      return list(query, pageToken);
+    };
+    const running = syncGmail(db, () => gmail.client, { ...quick, now: start });
+    await run.arrived;
+    await forgetAccount(db);
+    run.open();
+
+    expect(await running).toMatchObject({ state: 'superseded', listed: 0, downloaded: 0 });
+    expect(await db.select().from(schema.gmailAccount)).toEqual([]);
+    expect(await emailIds()).toEqual([]);
+    expect(await cachedIds()).toEqual([]);
+  });
+
+  it('records a revoked credential on the connection that ran', async () => {
+    const gmail = fakeGmail([]);
+    gmail.client.historyId = async () => {
+      throw new GmailProblem('Google disconnected Gmail. Connect it again below.');
+    };
+
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'problem' });
+
+    const [account] = await db.select().from(schema.gmailAccount);
+    expect(account).toMatchObject({
+      listedUntil: null, searchedFrom: null, historyId: null, lastRunAt: start, pausedUntil: null,
+      problem: 'Google disconnected Gmail. Connect it again below.',
+    });
+    expect(unseal(account.refreshToken)).toBe('refresh-token');
+  });
+
   it('makes its Gmail client for the connection it runs on', async () => {
     await changes.switched();
     const connected: string[] = [];
@@ -3316,14 +3405,15 @@ describe('trash', () => {
     expect(logged()).toHaveLength(1);
   });
 
-  it('locks the job, then the downloaded mail, then emails, when it erases and when it stores an email', async () => {
+  it('takes the writeJobs lock, then the job, the downloaded mail and emails, when it erases and when it stores an email', async () => {
     const id = await add('Acme');
     await db.insert(schema.gmailMessages).values({ id: 'm-order', receivedAt: rejection.receivedAt, fetchedAt: rejection.receivedAt });
     queries.length = 0;
     await fileEmail(db, { ...rejection, id: 'm-order' }, byWords, { cached: true });
     const first = (pattern: RegExp) => queries.findIndex((query) => pattern.test(query));
     const stored = [
-      first(/from "jobs" where .* for share/), first(/from "gmail_messages" where .* for share/), first(/insert into "emails"/),
+      first(/pg_advisory_xact_lock/), first(/from "jobs" where .* for share/),
+      first(/from "gmail_messages" where .* for share/), first(/insert into "emails"/),
     ];
     expect(stored.every((at) => at >= 0), queries.join('\n')).toBe(true);
     expect(stored).toEqual([...stored].sort((a, b) => a - b));
