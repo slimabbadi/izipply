@@ -30,6 +30,9 @@ vi.mock('wxt/browser', () => ({
           for (const [key, value] of Object.entries(items)) h.storage.set(key, structuredClone(value));
           for (const listener of h.listeners) listener(items, 'local');
         },
+        remove: async (keys: string | string[]) => {
+          for (const key of Array.isArray(keys) ? keys : [keys]) h.storage.delete(key);
+        },
       },
       onChanged: {
         addListener: (fn: never) => h.listeners.add(fn),
@@ -56,8 +59,8 @@ vi.mock('wxt/browser', () => ({
   },
 }));
 
-import { editLocalApplication, updateLocalSettings } from '../src/lib/sync-client';
-import type { ApplicationEdit } from '../src/lib/store';
+import { correctVariantLink, editLocalVariant, replyToApplicationEdit, updateLocalSettings } from '../src/lib/sync-client';
+import type { ApplicationEdit, VariantEdit } from '../src/lib/store';
 import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
@@ -70,7 +73,9 @@ import type { SyncStatus } from '../src/lib/sync-status';
 import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
 import { App } from '../src/entrypoints/dashboard/App';
 
-h.background['edit-application'] = (message) => editLocalApplication(message.edit as ApplicationEdit);
+h.background['edit-application'] = (message) => replyToApplicationEdit(message.edit as ApplicationEdit);
+h.background['edit-variant'] = (message) => editLocalVariant(message.edit as VariantEdit);
+h.background['link-variant'] = (message) => correctVariantLink(message.applicationId as string, message.variantId as string);
 h.background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
 h.background['sync-open'] = async () => undefined;
 h.background['sync-status'] = async () => ({ url: '', enabled: false, pending: 0, pendingIds: [] });
@@ -209,7 +214,10 @@ function Drawer({ id, sync }: { id?: string; sync?: SyncStatus }) {
   const data = useStore();
   if (!data) return null;
   const open = data.applications.find((a) => a.id === id) ?? null;
-  return createElement(AppDrawer, { app: open, resumeText: data.resumeText, sync, onClose: () => {} });
+  return createElement(AppDrawer, {
+    app: open, resumeText: data.resumeText, sync, variants: data.variants,
+    link: open ? data.variantLinks?.[open.id] : undefined, onClose: () => {},
+  });
 }
 async function openDrawer(patch: Partial<Application> = {}, sync?: SyncStatus) {
   h.storage.set('applications', [{ ...app, ...patch }]);
@@ -341,6 +349,64 @@ describe('drawer', () => {
     expect(selected()).toBe('Notes & posting');
     await key('ArrowRight');
     expect(selected()).toBe('Overview');
+  });
+
+  it('shows the used résumé and turns a correction into a visible edit without touching the job', async () => {
+    const first = {
+      id: '6f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'Backend', fileName: 'backend.pdf',
+      type: 'application/pdf', size: 10, createdAt: 1, updatedAt: 1,
+    };
+    const second = {
+      id: '7f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'Frontend', fileName: 'frontend.pdf',
+      type: 'application/pdf', size: 12, createdAt: 2, updatedAt: 2,
+    };
+    h.storage.set('variants', [first, second]);
+    h.storage.set('variantLinks', { [app.id]: { variantId: first.id, at: 5, source: 'default', corrections: [] } });
+    await openDrawer();
+    const select = control<HTMLSelectElement>('Résumé used');
+    expect(select.value).toBe(first.id);
+    expect(text()).toContain('backend.pdf');
+    expect(text()).toContain('Assumed from your last choice');
+
+    await enter(select, second.id);
+    await settle(() => expect((h.storage.get('variantLinks') as Record<string, unknown>)[app.id]).toMatchObject({
+      variantId: second.id, source: 'chosen', corrections: [{ from: first.id, to: second.id, at: expect.any(Number) }],
+    }));
+    expect(stored()).toMatchObject({ updatedAt: 1, history: [{ status: 'saved', at: 1 }] });
+    await settle(() => expect(text()).toContain('Changed '));
+    expect(control<HTMLSelectElement>('Résumé used').value).toBe(second.id);
+    expect(text()).toContain('Backend → Frontend');
+  });
+
+  it('names a deleted or missing variant instead of hiding its link, and still offers live ones', async () => {
+    const deleted = {
+      id: '8f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'Old CV', fileName: 'old.pdf',
+      type: 'application/pdf', size: 10, createdAt: 1, updatedAt: 1, deletedAt: 50,
+    };
+    const live = {
+      id: '9f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'Current CV', fileName: 'current.pdf',
+      type: 'application/pdf', size: 10, createdAt: 2, updatedAt: 2,
+    };
+    h.storage.set('variants', [deleted, live]);
+    h.storage.set('variantLinks', { [app.id]: { variantId: deleted.id, at: 5, source: 'chosen', corrections: [] } });
+    await openDrawer();
+    const select = control<HTMLSelectElement>('Résumé used');
+    expect(select.selectedOptions[0]?.textContent).toBe('Old CV (deleted)');
+    expect([...select.options].map((option) => option.textContent)).toEqual(['Old CV (deleted)', 'Current CV']);
+    await enter(select, live.id);
+    await settle(() => expect((h.storage.get('variantLinks') as Record<string, unknown>)[app.id]).toMatchObject({
+      variantId: live.id, corrections: [{ from: deleted.id, to: live.id }],
+    }));
+    expect(control<HTMLSelectElement>('Résumé used').value).toBe(live.id);
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.storage.set('variantLinks', { [app.id]: { variantId: 'gone', at: 5, source: 'chosen', corrections: [] } });
+    h.storage.set('variants', []);
+    await render(createElement(Drawer, { id: app.id }));
+    await settle(() => expect(text()).toContain('Variant missing'));
+    expect(control<HTMLSelectElement>('Résumé used').selectedOptions[0]?.textContent).toBe('Variant missing');
   });
 
   it('opens the tab holding an invalid field instead of saving it', async () => {
@@ -512,6 +578,82 @@ describe('extension board', () => {
       .toEqual(['Co same-new', 'Co same-old', 'Co old', 'Co saved']);
     expect(container.textContent).toContain(OPEN_BOARD_IN_IZIPPLY);
     expect(container.textContent).toContain(OPEN_IN_IZIPPLY);
+  });
+});
+
+describe('variant analytics fold', () => {
+  const now = Date.now();
+  const backend = {
+    id: '6f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'Backend', fileName: 'backend.pdf',
+    type: 'application/pdf', size: 10, createdAt: 1, updatedAt: 1,
+  };
+  const frontend = {
+    id: '7f2c1f3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'Frontend', fileName: 'frontend.pdf',
+    type: 'application/pdf', size: 10, createdAt: 2, updatedAt: 2,
+  };
+
+  it('stays closed by default, remembers opening, and shows counts before rates with the sample floor', async () => {
+    localStorage.removeItem('jobfill:variant-stats-folded');
+    const links: Record<string, unknown> = {};
+    const jobs = Array.from({ length: 10 }, (_, index) => {
+      const item = board(`b${index}`, 'applied', {
+        appliedAt: now - 1000,
+        history: index === 0 ? [{ status: 'applied', at: now - 1000 }, { status: 'interviewing', at: now }] : [{ status: 'applied', at: now - 1000 }],
+      });
+      links[item.id] = { variantId: backend.id, at: 1, source: 'chosen', corrections: [] };
+      return item;
+    });
+    for (let index = 0; index < 7; index++) {
+      const item = board(`f${index}`, 'applied', { appliedAt: now - 5 * 7 * 86_400_000, history: [{ status: 'applied', at: now - 5 * 7 * 86_400_000 }] });
+      links[item.id] = { variantId: frontend.id, at: 1, source: 'chosen', corrections: [] };
+      jobs.push(item);
+    }
+    const unlinked = board('u1', 'applied', { appliedAt: now - 1000, history: [{ status: 'applied', at: now - 1000 }] });
+    jobs.push(unlinked);
+    h.storage.set('applications', jobs);
+    h.storage.set('variants', [backend, frontend]);
+    h.storage.set('variantLinks', links);
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    const fold = container.querySelector<HTMLButtonElement>('.variant-stats-section .fold-toggle')!;
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.variant-stats')).toBeNull();
+
+    await act(async () => fold.click());
+    expect(container.querySelector('.variant-stats')).not.toBeNull();
+    expect(localStorage.getItem('jobfill:variant-stats-folded')).toBe('open');
+    expect(text()).toContain('Heard back 1 of 10 · 10%');
+    expect(text()).toContain('Interviewed 1 of 10 · 10%');
+    expect(text()).toContain('Too few to compare — 7 of 10 applications');
+    expect(text()).toContain('No variant recorded');
+    expect(text()).toContain('Not compared.');
+    expect(text()).toContain('Uses this browser’s time zone');
+    expect(text()).not.toContain('Heard back 1 of 14');
+
+    await act(async () => {
+      [...container.querySelectorAll<HTMLButtonElement>('.variant-stats .segmented button')]
+        .find((button) => button.textContent === '4 weeks')!.click();
+    });
+    await settle(() => expect(text()).toContain('Too few to compare — 0 of 10 applications'));
+    expect(text()).not.toContain('Too few to compare — 7 of 10 applications');
+  });
+  it('says in one line when no variant in the range reaches ten applications', async () => {
+    localStorage.removeItem('jobfill:variant-stats-folded');
+    const links: Record<string, unknown> = {};
+    const jobs = Array.from({ length: 7 }, (_, index) => {
+      const item = board(`b${index}`, 'applied', { appliedAt: now - 1000, history: [{ status: 'applied', at: now - 1000 }] });
+      links[item.id] = { variantId: backend.id, at: 1, source: 'chosen', corrections: [] };
+      return item;
+    });
+    h.storage.set('applications', jobs);
+    h.storage.set('variants', [backend]);
+    h.storage.set('variantLinks', links);
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    await act(async () => container.querySelector<HTMLButtonElement>('.variant-stats-section .fold-toggle')!.click());
+    expect(text()).toContain('One variant has fewer than 10 applications in this range. Widen the range or keep going.');
+    expect(text()).toContain('Too few to compare — 7 of 10 applications');
+    expect(container.querySelector('.variant-meter')).toBeNull();
   });
 });
 
@@ -766,6 +908,81 @@ describe('profile resume text', () => {
     await enter(resumeBox(), 'Typed');
     await act(async () => { window.dispatchEvent(new Event('pagehide')); });
     expect(h.storage.get('resumeText')).toBe('Typed');
+  });
+});
+
+describe('profile résumé variants', () => {
+  const variants = () => h.storage.get('variants') as {
+    id: string; name: string; note?: string; fileName: string; size: number; deletedAt?: number;
+  }[];
+  async function chooseVariantFile(input: HTMLInputElement, name: string, content: string) {
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File([content], name, { type: 'application/pdf' })] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+  }
+
+  it('saves the current résumé, adds, edits, replaces and deletes variants with a tombstone', async () => {
+    const legacy = { name: 'legacy.pdf', type: 'application/pdf', size: 9, dataUrl: 'data:application/pdf;base64,JVBERi0xLjQK' };
+    h.storage.set('resume', legacy);
+    await openProfile();
+    expect(text()).toContain('0 of 6 variants. Variants use 0.0 MB of 30 MB.');
+
+    await click('Save your résumé as a variant');
+    await settle(() => expect(variants()).toHaveLength(1));
+    const first = variants()[0]!;
+    expect(first).toMatchObject({ name: 'legacy', fileName: 'legacy.pdf', size: 9 });
+    expect(h.storage.get(`variant:${first.id}`)).toEqual(legacy);
+    expect(text()).toContain('1 of 6 variants');
+
+    await click('Add variant');
+    await enter(control('Variant name'), 'Frontend, German');
+    await enter(control<HTMLTextAreaElement>('Variant note'), 'One page');
+    await chooseVariantFile(control('Variant file'), 'frontend.pdf', 'hello');
+    await click('Save variant');
+    await settle(() => expect(variants()).toHaveLength(2));
+    const second = variants().find((variant) => variant.name === 'Frontend, German')!;
+    expect(second).toMatchObject({ note: 'One page', fileName: 'frontend.pdf', size: 5 });
+    expect(h.storage.get(`variant:${second.id}`)).toMatchObject({ name: 'frontend.pdf', size: 5 });
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Edit legacy"]')!.click();
+    });
+    await enter(control('Name for legacy'), 'Backend');
+    await enter(control<HTMLTextAreaElement>('Note for legacy'), 'Updated note');
+    await click('Save variant');
+    await settle(() => expect(variants().find((variant) => variant.id === first.id)).toMatchObject({
+      name: 'Backend', note: 'Updated note',
+    }));
+    expect(variants().find((variant) => variant.id === first.id)?.id).toBe(first.id);
+
+    const replace = container.querySelector<HTMLInputElement>('input[aria-label="Replace file for Backend"]')!;
+    await chooseVariantFile(replace, 'backend-v2.pdf', 'newer');
+    await settle(() => expect(variants().find((variant) => variant.id === first.id)).toMatchObject({
+      fileName: 'backend-v2.pdf', size: 5,
+    }));
+    expect(h.storage.get(`variant:${first.id}`)).toMatchObject({ name: 'backend-v2.pdf', size: 5 });
+
+    h.storage.set('variantLinks', {
+      app1: { variantId: first.id, at: 10, source: 'chosen', corrections: [] },
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Delete Backend"]')!.click();
+    });
+    await settle(() => expect(variants().find((variant) => variant.id === first.id)?.deletedAt).toBeGreaterThan(0));
+    expect(h.storage.has(`variant:${first.id}`)).toBe(false);
+    expect((h.storage.get('variantLinks') as Record<string, unknown>).app1).toMatchObject({ variantId: first.id });
+    expect(text()).toContain('1 of 6 variants');
+    await settle(() => expect(text()).toContain('Deleted Backend'));
+  });
+
+  it('caps adding at six variants and keeps the form when the write fails', async () => {
+    h.storage.set('variants', Array.from({ length: 6 }, (_, index) => ({
+      id: crypto.randomUUID(), name: `Variant ${index}`, fileName: `cv-${index}.pdf`, type: 'application/pdf',
+      size: 10, createdAt: 1, updatedAt: 1,
+    })));
+    await openProfile();
+    expect(button('Add variant')?.disabled).toBe(true);
+    expect(button('Save your résumé as a variant')).toBeUndefined();
+    expect(text()).toContain('6 of 6 variants');
   });
 });
 

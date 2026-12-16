@@ -5,7 +5,8 @@ import type { FieldRow, RowStatus } from '@/lib/fill';
 import { buildFormReport } from '@/lib/report';
 import { editAnswer, findApplication, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
 import { STATUS_LABEL } from '@/lib/types';
-import type { Application, FillReport, JobInfo, Resume } from '@/lib/types';
+import type { Application, FillReport, JobInfo, Resume, ResumeVariant } from '@/lib/types';
+import { lastVariant, liveVariants } from '@/lib/variants';
 import { copyText } from './copy-text';
 import {
   clearLastFill,
@@ -21,9 +22,10 @@ import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 import { clearReveal, revealField } from './reveal-field';
 
 export interface PanelDeps {
-  /** Describe the fields on the page with the latest saved data */
-  describe: (data: Awaited<ReturnType<typeof getAll>>) => FieldRow[];
-  fill: () => Promise<FillReport>;
+  /** Describe the fields on the page with the latest saved data. `variant` is the picked resume, when one is picked. */
+  describe: (data: Awaited<ReturnType<typeof getAll>>, variant?: ResumeVariant) => FieldRow[];
+  /** `variantId` is the chosen variant, or `null`/undefined for the single saved resume. */
+  fill: (variantId?: string | null) => Promise<FillReport>;
   /** The job on this page, for the header */
   job: () => JobInfo;
   openDashboard: () => Promise<unknown>;
@@ -193,6 +195,8 @@ export function createPanel(deps: PanelDeps) {
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let copyAttempt = 0;
   let returnFocus: HTMLElement | null = null;
+  /** `undefined` follows the last choice; `null` is the single saved resume; a string is the owner's pick. */
+  let chosenVariantId: string | null | undefined;
   const expanded = new Set<FieldRow['target']['el']>();
 
   const mount = () => {
@@ -419,7 +423,17 @@ export function createPanel(deps: PanelDeps) {
     const data = await getAll();
     // Closed while the store was loading: leave the hidden panel alone.
     if (!open) return;
-    const rows = deps.describe(data);
+    const variants = data.variants ?? [];
+    const live = liveVariants(variants);
+    const defaultVariant = lastVariant(variants, data.variantLinks ?? {});
+    let selectedVariant: ResumeVariant | undefined;
+    if (chosenVariantId === null) selectedVariant = undefined;
+    else if (typeof chosenVariantId === 'string') selectedVariant = live.find((variant) => variant.id === chosenVariantId) ?? defaultVariant;
+    else selectedVariant = defaultVariant;
+    const effective = selectedVariant
+      ? { ...data, resume: { name: selectedVariant.fileName, type: selectedVariant.type, size: selectedVariant.size, dataUrl: '' } }
+      : data;
+    const rows = deps.describe(effective, selectedVariant);
     const count = (s: RowStatus) => rows.filter((r) => r.status === s).length;
     const report = getLastFill();
 
@@ -430,7 +444,7 @@ export function createPanel(deps: PanelDeps) {
     const fillFromPanel = async () => {
       fillBtn.disabled = true;
       try {
-        const result = await deps.fill();
+        const result = await deps.fill(selectedVariant?.id ?? null);
         flash(`Filled ${result.filled} ${result.filled === 1 ? 'field' : 'fields'}`);
       } catch {
         flash("Couldn't fill this page. Try again.");
@@ -441,6 +455,27 @@ export function createPanel(deps: PanelDeps) {
     fillBtn.addEventListener('click', () => launch('filling from the panel', fillFromPanel));
     const dash = h('button', { type: 'button', class: 'btn' }, 'Dashboard');
     dash.addEventListener('click', () => attempt('open the dashboard', deps.openDashboard));
+
+    let picker: HTMLElement | null = null;
+    if (live.length) {
+      const choose = h('select', { id: 'jobfill-variant', 'aria-label': 'Résumé variant' });
+      choose.append(h('option', { value: '' }, data.resume ? `Saved résumé (${data.resume.name})` : 'No résumé'));
+      for (const variant of live) choose.append(h('option', { value: variant.id }, variant.name));
+      choose.value = selectedVariant?.id ?? '';
+      choose.addEventListener('change', () => {
+        chosenVariantId = choose.value || null;
+        draw();
+      });
+      picker = h(
+        'div',
+        { class: 'variant-pick' },
+        h('label', { for: 'jobfill-variant' }, 'Résumé variant'),
+        choose,
+        selectedVariant
+          ? h('p', { class: 'hint' }, [selectedVariant.fileName, selectedVariant.note].filter(Boolean).join(' · '))
+          : h('p', { class: 'hint' }, 'Uses the single saved résumé.'),
+      );
+    }
 
     const summary = rows.length
       ? h(
@@ -495,6 +530,7 @@ export function createPanel(deps: PanelDeps) {
       ...[
         h('header', { class: 'head' }, h('strong', { id: 'jobfill-panel-title' }, 'izipply'), h('span', { class: 'status', role: 'status' }, status), close),
         jobHeader(deps.job(), data.applications ?? []),
+        picker,
         h('div', { class: 'actions' }, fillBtn, dash),
         body,
       ].filter((el): el is HTMLElement => el !== null),

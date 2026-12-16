@@ -77,6 +77,8 @@ export const PANEL_CSS = `
 .close:active { background: var(--ground-active); }
 
 .actions { display: flex; gap: 8px; padding: 12px 16px 0; }
+.variant-pick { display: flex; flex-direction: column; gap: 4px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.variant-pick label { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
 .job { padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .job p { margin: 0; line-height: 1.4; }
 .job .company { font-weight: 600; }

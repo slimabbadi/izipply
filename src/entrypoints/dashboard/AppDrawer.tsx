@@ -2,12 +2,13 @@ import { launch } from '@/lib/tasks';
 import { lazy, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { Application, CompanyMeta, Status } from '@/lib/types';
+import type { Application, CompanyMeta, ResumeVariant, Status, VariantLink } from '@/lib/types';
 import { STATUS_LABEL, STATUSES } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { extractJob, urlKey } from '@/lib/job';
 import { lastActivityAt, safePostingUrl } from '@/lib/list-view';
-import { addApplication, deleteApplication, getSettings, id, updateApplication } from '@/lib/store';
+import { addApplication, deleteApplication, getSettings, id, linkVariant, updateApplication } from '@/lib/store';
+import { isTombstone, liveVariants } from '@/lib/variants';
 import { sanitizeCompanyMeta, sanitizeItems } from '@/lib/job-details';
 import { parsePostingSections } from '@/lib/posting-sections';
 import { statusColor } from '@/ui/status';
@@ -97,8 +98,13 @@ const fillGaps = (typed: CompanyMeta, found: Partial<CompanyMeta> = {}): Company
 
 const count = (n: number, noun: string) => `${n} ${n === 1 ? noun : `${noun}s`}`;
 
-export function AppDrawer({ app, resumeText, sync, onClose }: {
+/** "12 Dec, 19:40" for the correction trail. */
+const changedAt = (at: number) =>
+  new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+export function AppDrawer({ app, resumeText, sync, onClose, variants = [], link }: {
   app: Application | null; resumeText: string; sync?: SyncStatus; onClose: () => void;
+  variants?: ResumeVariant[]; link?: VariantLink;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(app));
   const initial = useRef(draft);
@@ -109,6 +115,9 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
   const [reading, setReading] = useState(false);
   const [urlMessage, setUrlMessage] = useState('');
   const [formMessage, setFormMessage] = useState('');
+  const [variantLink, setVariantLink] = useState<VariantLink | undefined>(link);
+  const [variantProblem, setVariantProblem] = useState('');
+  const [savingVariant, setSavingVariant] = useState(false);
   const [copied, setCopied] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   // The parent passes a new function on every render; the effect below must run once per open.
@@ -144,6 +153,42 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const postingUrl = safePostingUrl(draft.url);
+
+  useEffect(() => {
+    setVariantLink(link);
+  }, [link]);
+
+  const liveResumeVariants = liveVariants(variants);
+  const linkedVariant = variantLink ? variants.find((variant) => variant.id === variantLink.variantId) : undefined;
+  const linkedLabel = !variantLink
+    ? ''
+    : linkedVariant
+      ? `${linkedVariant.name}${isTombstone(linkedVariant) ? ' (deleted)' : ''}`
+      : 'Variant missing';
+  const linkedOptions = variantLink && !liveResumeVariants.some((variant) => variant.id === variantLink.variantId)
+    ? [{ id: variantLink.variantId, label: linkedLabel }]
+    : [];
+  const variantName = (variantId: string) => {
+    const variant = variants.find((item) => item.id === variantId);
+    return variant ? `${variant.name}${isTombstone(variant) ? ' (deleted)' : ''}` : 'Variant missing';
+  };
+
+  function changeVariant(variantId: string) {
+    if (!app || !variantId || variantId === variantLink?.variantId) return;
+    setVariantProblem('');
+    setSavingVariant(true);
+    launch('changing the résumé variant', async () => {
+      try {
+        const saved = await linkVariant(app.id, variantId);
+        if (saved) setVariantLink(saved);
+      } catch (error) {
+        console.error('izipply: could not change the résumé variant:', error);
+        setVariantProblem('Couldn’t change the résumé variant. Try again.');
+      } finally {
+        setSavingVariant(false);
+      }
+    });
+  }
 
   useEffect(() => {
     if (!copied) return;
@@ -384,6 +429,42 @@ export function AppDrawer({ app, resumeText, sync, onClose }: {
                   <input type="date" min="2000-01-01" value={draft.appliedDate} onChange={(e) => set('appliedDate', e.target.value)} />
                 </label>
               </div>
+              {app && (
+                <div className="field">
+                  <span>Résumé used</span>
+                  <select
+                    id="drawer-variant"
+                    aria-label="Résumé used"
+                    value={variantLink?.variantId ?? ''}
+                    disabled={savingVariant || (!variantLink && !liveResumeVariants.length)}
+                    onChange={(e) => changeVariant(e.target.value)}
+                  >
+                    {!variantLink && <option value="">Not recorded</option>}
+                    {linkedOptions.map((option) => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
+                    ))}
+                    {liveResumeVariants.filter((variant) => !linkedOptions.some((option) => option.id === variant.id)).map((variant) => (
+                      <option key={variant.id} value={variant.id}>{variant.name}</option>
+                    ))}
+                  </select>
+                  {linkedVariant && !isTombstone(linkedVariant) && (
+                    <small>{linkedVariant.fileName}</small>
+                  )}
+                  {variantLink?.source === 'default' && (
+                    <small>Assumed from your last choice. Correct it if this application used another résumé.</small>
+                  )}
+                  {variantLink?.corrections.map((correction, index) => (
+                    <small key={`${correction.at}-${index}`}>
+                      Changed {changedAt(correction.at)}
+                      {correction.from ? `: ${variantName(correction.from)} → ${variantName(correction.to)}` : ` to ${variantName(correction.to)}`}
+                    </small>
+                  ))}
+                  {!variantLink && !liveResumeVariants.length && (
+                    <small>No résumé variants yet. <a href="#profile" target="_blank">Add one on Profile</a>.</small>
+                  )}
+                  {variantProblem && <p className="problem" role="status">{variantProblem}</p>}
+                </div>
+              )}
               <CompanyCard meta={draft.companyMeta}
                 onChange={(key, value) => setDraft((d) => ({ ...d, companyMeta: { ...d.companyMeta, [key]: value } }))} />
               {app && (

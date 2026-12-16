@@ -110,7 +110,10 @@ export function SettingsPage({ data }: { data: StoreData }) {
     if (!confirm('Restore your profile and saved answers from this file? If you’ve set up sync, backup jobs merge with your list. Otherwise they replace it.')) return;
     try {
       const result = await restoreJson(await file.text());
-      setMessage(`Restored ${result.applications} jobs and ${result.answers} saved answers.`);
+      const variants = result.variants || result.links
+        ? ` Restored ${result.variants} ${result.variants === 1 ? 'variant' : 'variants'} and ${result.links} application ${result.links === 1 ? 'link' : 'links'}.`
+        : '';
+      setMessage(`Restored ${result.applications} jobs and ${result.answers} saved answers.${variants}`);
     } catch (e) {
       setMessage((e as Error).message);
     }
