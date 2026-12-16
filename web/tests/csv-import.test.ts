@@ -6,8 +6,8 @@ import { addJob } from '@/lib/jobs';
 import { dayOf } from '@/lib/dates';
 import { stageSpans } from '@/lib/analytics';
 import {
-  MAX_CSV_BYTES, MAX_CSV_ROWS, csvFileSizeError, detectDelimiter, guessMapping, parseCsv,
-  type ParsedCsvRow,
+  CSV_FIELDS, CSV_TEMPLATE_FILENAME, MAX_CSV_BYTES, MAX_CSV_ROWS, csvFileSizeError, csvTemplate, detectDelimiter,
+  guessMapping, parseCsv, validateCsvRows, type ParsedCsvRow,
 } from '@/lib/csv-file';
 import { importCsv, previewCsvImport } from '@/lib/csv-import';
 import { testDatabase } from './fixtures/database';
@@ -72,6 +72,18 @@ describe('CSV parsing and mapping', () => {
       .toEqual({ company: 0, title: 1, applied: 2, salary: 3, tags: 4, favourite: 5 });
     expect(guessMapping(['Arbeitgeber', 'Stelle', 'Bewerbungsdatum', 'Quelle']))
       .toEqual({ company: 0, title: 1, applied: 2, source: 3 });
+  });
+
+  it('downloads a template whose every column guessMapping maps and whose example rows are valid', () => {
+    const parsed = parseCsv(csvTemplate());
+    expect(CSV_TEMPLATE_FILENAME).toBe('izipply-import-template.csv');
+    expect(parsed.error).toBeUndefined();
+    expect(parsed.rows.length).toBeGreaterThan(0);
+    const mapping = guessMapping(parsed.headers);
+    expect(mapping).toEqual(Object.fromEntries(CSV_FIELDS.map((field, index) => [field.key, index])));
+    const { rows, rejected } = validateCsvRows(parsed.rows, mapping, now, '2026-12-12', true);
+    expect(rejected).toEqual([]);
+    expect(rows).toHaveLength(parsed.rows.length);
   });
 });
 

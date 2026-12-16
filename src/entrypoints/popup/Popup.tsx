@@ -5,8 +5,9 @@ import type { CSSProperties } from 'react';
 import { browser } from 'wxt/browser';
 import type { Application, FillReport, FormInfo, Message, PageInfo, Status } from '@/lib/types';
 import { STATUSES, STATUS_LABEL } from '@/lib/types';
-import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
+import { applicationStreak, relativeDay, sentSince, startOfDay, startOfWeek, streakText } from '@/lib/dates';
 import { useStore } from '@/ui/useStore';
+import { Icon } from '@/ui/icons';
 import { Lockup } from '@/ui/brand';
 import { LazyBoundary } from '@/ui/LazyBoundary';
 import { statusColor } from '@/ui/status';
@@ -277,6 +278,7 @@ export function Popup() {
   const canAct = !!page && !unreachable;
   const locked = busy || opening;
   const sentToday = sentSince(apps, startOfDay());
+  const streak = applicationStreak(apps);
   const target = data?.settings.dailyGoal ?? 0;
   const context = page ? pageContext(page, form) : undefined;
   const isJobPosting = context?.posting ?? false;
@@ -328,18 +330,28 @@ export function Popup() {
               onChange={(e) => launch('switching izipply', () => toggleEnabled(e.target.checked))} />
           </label>
         </div>
-        {(sync || target > 0) && (
+        {(sync || target > 0 || streak.days > 0) && (
           <div className="popup-head-row popup-head-meta">
             {sync && <SyncPill status={sync} onClick={() => openDashboard('settings')} />}
-            {target > 0 && (
-              <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
-                aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(sentToday, target)}
-                aria-valuetext={`${sentToday} of ${target}`} data-met={sentToday >= target || undefined}>
-                <span aria-hidden="true">Today</span>
-                <span className="popup-meter-count" aria-hidden="true">{sentToday}/{target}</span>
-                <span className="popup-meter-track" aria-hidden="true">
-                  <span style={{ width: `${Math.min(100, (100 * sentToday) / target)}%` }} />
-                </span>
+            {(target > 0 || streak.days > 0) && (
+              <span className="popup-head-goals">
+                {streak.days > 0 && (
+                  <span className="popup-streak">
+                    <Icon name="calendar" size={13} />
+                    <span>{streakText(streak)}</span>
+                  </span>
+                )}
+                {target > 0 && (
+                  <span className="popup-meter" role="progressbar" aria-label="Sent today, towards your daily goal"
+                    aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(sentToday, target)}
+                    aria-valuetext={`${sentToday} of ${target}`} data-met={sentToday >= target || undefined}>
+                    <span aria-hidden="true">Today</span>
+                    <span className="popup-meter-count" aria-hidden="true">{sentToday}/{target}</span>
+                    <span className="popup-meter-track" aria-hidden="true">
+                      <span style={{ width: `${Math.min(100, (100 * sentToday) / target)}%` }} />
+                    </span>
+                  </span>
+                )}
               </span>
             )}
           </div>

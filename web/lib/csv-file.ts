@@ -27,6 +27,7 @@ export type CsvField = (typeof CSV_FIELDS)[number]['key'];
 /** Header index per field; missing means the file has no such column. */
 export type CsvMapping = Partial<Record<CsvField, number>>;
 
+export const CSV_TEMPLATE_FILENAME = 'izipply-import-template.csv';
 export const MAX_CSV_ROWS = 5000;
 /**
  * A file the browser accepts. The server action body is allowed 6 MB (web/next.config.ts):
@@ -191,6 +192,30 @@ const SYNONYMS: Record<CsvField, string[]> = {
   tags: ['tags', 'tag', 'labels', 'label', 'schlagwoerter'],
   favourite: ['favourite', 'favorite', 'starred', 'star', 'fav'],
 };
+
+/** The template's header comes from the same synonyms `guessMapping` reads, so every column maps on import. */
+export function csvTemplate(): string {
+  const columns = CSV_FIELDS.map((field) => SYNONYMS[field.key][0]);
+  const examples: Record<CsvField, string>[] = [
+    {
+      company: 'Example Company GmbH', title: 'Example Engineer', location: 'Example City', status: 'Applied',
+      applied: '2024-01-15', source: 'Example Job Board', url: 'https://example.com/jobs/example-1',
+      notes: 'Made-up example row, safe to delete.', salary: '50000 EUR', arrangement: 'Hybrid',
+      tags: 'example, sample', favourite: 'yes',
+    },
+    {
+      company: 'Second Example Ltd', title: 'Example Designer', location: 'Example Town', status: 'Saved',
+      applied: '', source: 'Example Referral', url: 'https://example.com/jobs/example-2',
+      notes: 'Another made-up row.', salary: '', arrangement: 'Remote', tags: 'example', favourite: 'no',
+    },
+  ];
+  const cell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  const lines = [
+    columns,
+    ...examples.map((row) => CSV_FIELDS.map((field) => row[field.key])),
+  ].map((row) => row.map(cell).join(','));
+  return `${lines.join('\r\n')}\r\n`;
+}
 
 /** What each column looks like it holds, so the mapping step starts useful. */
 export function guessMapping(headers: string[]): CsvMapping {
