@@ -13,6 +13,8 @@ const LOCATOR_ACTIONS = new Set([
   'click', 'dblclick', 'check', 'uncheck', 'setChecked', 'fill', 'clear', 'press', 'pressSequentially',
   'type', 'focus', 'blur', 'hover', 'selectOption', 'setInputFiles', 'tap', 'dragTo', 'dispatchEvent',
   'scrollIntoViewIfNeeded', 'selectText',
+  // Layout reads: a measurement taken while the page is still streaming sees elements that are not laid out yet.
+  'evaluate', 'evaluateAll', 'evaluateHandle', 'boundingBox',
 ]);
 
 const PAGE_BUILDERS = new Set([
