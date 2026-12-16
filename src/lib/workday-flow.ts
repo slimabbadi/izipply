@@ -65,7 +65,7 @@ function historyField(el: HTMLElement, section: HistorySection): HistoryField {
     if (hasId(/startdate|fromdate/) || hasLabel(/^(start date|startdatum|beginn|from|von)\b/)) return 'start';
     if (hasId(/enddate|todate/) || hasLabel(/^(end date|enddatum|ende|to|bis)\b/)) return 'end';
     if (hasId(/description|jobdescription|responsibilities/) || hasLabel(/description|beschreibung|aufgaben|taetigkeiten/)) return 'description';
-    if (hasId(/jobtitle|position|^title$/) || hasLabel(/^(job title|title|position|role)\b|berufsbezeichnung/)) return 'title';
+    if (hasId(/jobtitle|position|^title$/) || hasLabel(/^(job title|title|position|role)\b/) || hasLabel(/berufsbezeichnung/)) return 'title';
     if (hasId(/company|employer|organization|organisation/) || hasLabel(/^(company|employer|organization|organisation|arbeitgeber|unternehmen)\b/)) return 'company';
     if (hasId(/location|city|worklocation/) || hasLabel(/^(location|city|ort|standort|arbeitsort)\b/)) return 'location';
   } else {
