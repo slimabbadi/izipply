@@ -1,5 +1,5 @@
 import { norm } from './text';
-import { STATUSES, STATUS_LABEL } from './types';
+import { STATUSES, STATUS_LABEL, compareStatusEvents } from './types';
 import type { Status } from './types';
 
 export const DATE_FIELDS = { applied: 'Applied date', activity: 'Last activity', received: 'Received date' };
@@ -41,6 +41,7 @@ export const DEFAULT_VIEW: ListView = {
 };
 
 export interface ListItem {
+  id?: string;
   company?: string;
   title?: string;
   location?: string;
@@ -156,14 +157,19 @@ function compareDates(a: number | null | undefined, b: number | null | undefined
   return (a - b) * direction;
 }
 
+const statusTie = (a: ListItem, b: ListItem, direction: number) =>
+  a.status && b.status
+    ? compareStatusEvents({ status: a.status, at: 0, id: a.id }, { status: b.status, at: 0, id: b.id }) * direction
+    : 0;
+
 export function sortItems<T extends ListItem>(rows: T[], sort: ListView['sort']): T[] {
   if (!sort) return rows;
   return [...rows].sort((a, b) => {
     switch (sort) {
       case 'applied': return compareDates(a.appliedAt, b.appliedAt, -1);
       case 'applied-oldest': return compareDates(a.appliedAt, b.appliedAt, 1);
-      case 'activity': return compareDates(a.updatedAt, b.updatedAt, -1);
-      case 'activity-oldest': return compareDates(a.updatedAt, b.updatedAt, 1);
+      case 'activity': return compareDates(a.updatedAt, b.updatedAt, -1) || statusTie(a, b, -1);
+      case 'activity-oldest': return compareDates(a.updatedAt, b.updatedAt, 1) || statusTie(a, b, 1);
       case 'received': return compareDates(a.receivedAt, b.receivedAt, -1);
       case 'received-oldest': return compareDates(a.receivedAt, b.receivedAt, 1);
       case 'company': return alphabet.compare(a.company || '\uffff', b.company || '\uffff');

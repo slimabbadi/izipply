@@ -7,6 +7,7 @@ import { STATUS_LABEL } from '@shared/types';
 import type { Db } from './db';
 import { appSettings, LINKED_EMAIL_STATES } from './db/schema';
 import { dayOf, dayPlus, timeZone } from './dates';
+import { statusEventRank } from './status-event-order';
 import { defaultHomeLayout, parseHomeLayout } from './home-layout';
 import type { HomeEvent, HomeEventKind, HomeLayout, HomeLayoutSaveResult, HomeRange } from './home-layout';
 
@@ -76,35 +77,36 @@ export async function recentEvents(
   const result = await db.execute(sql`
     select 'status' as kind, se.id::text as event_id, se.at as at,
       j.id as job_id, j.company as company, j.title as title,
-      se.status as value, null::text as extra
+      se.status as value, null::text as extra,
+      ${statusEventRank(sql.raw('se.status'))} as status_rank
     from status_events se
     inner join jobs j on j.id = se.job_id
     where j.deleted_at is null and se.at >= ${start} and se.at < ${end}
     union all
-    select 'job', j.id, j.created_at, j.id, j.company, j.title, null::text, null::text
+    select 'job', j.id, j.created_at, j.id, j.company, j.title, null::text, null::text, null::int
     from jobs j
     where j.deleted_at is null and j.created_at >= ${start} and j.created_at < ${end}
     union all
-    select 'reply', e.id, e.filed_at, j.id, j.company, j.title, e.kind, e.state
+    select 'reply', e.id, e.filed_at, j.id, j.company, j.title, e.kind, e.state, null::int
     from emails e
     inner join jobs j on j.id = e.job_id
     where j.deleted_at is null and e.state in (${linkedStates})
       and e.filed_at >= ${start} and e.filed_at < ${end}
     union all
-    select 'activity-scheduled', a.id::text, a.created_at, j.id, j.company, j.title, a.kind, null::text
+    select 'activity-scheduled', a.id::text, a.created_at, j.id, j.company, j.title, a.kind, null::text, null::int
     from job_activities a
     inner join jobs j on j.id = a.job_id
     where j.deleted_at is null and a.created_at >= ${start} and a.created_at < ${end}
     union all
-    select 'activity-completed', a.id::text, a.completed_at, j.id, j.company, j.title, a.kind, null::text
+    select 'activity-completed', a.id::text, a.completed_at, j.id, j.company, j.title, a.kind, null::text, null::int
     from job_activities a
     inner join jobs j on j.id = a.job_id
     where j.deleted_at is null and a.completed_at >= ${start} and a.completed_at < ${end}
     union all
-    select 'effort', ee.id::text, ee.created_at, null::text, null::text, null::text, ee.employer, ee.position
+    select 'effort', ee.id::text, ee.created_at, null::text, null::text, null::text, ee.employer, ee.position, null::int
     from effort_entries ee
     where ee.deleted_at is null and ee.created_at >= ${start} and ee.created_at < ${end}
-    order by at desc, kind, event_id
+    order by at desc, kind, status_rank desc nulls last, event_id
   `) as unknown as { rows?: EventRow[] };
   const rows = result.rows ?? [];
   const clock = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' });

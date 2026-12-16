@@ -1,10 +1,11 @@
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { ATS_HOSTS } from '@shared/job';
 import type { Status } from '@shared/types';
-import { STATUSES } from '@shared/types';
+import { STATUSES, compareStatusEvents } from '@shared/types';
 import type { Db } from './db';
 import { jobs, statusEvents } from './db/schema';
 import { calendarDay, dayOf, timeZone } from './dates';
+import { statusEventRank } from './status-event-order';
 import type { StageAverage } from './stages';
 
 export { durationLabel } from './stages';
@@ -244,7 +245,7 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
     status: statusEvents.status,
     at: statusEvents.at,
     next: sql<Date | null>`lead(${statusEvents.at}) over (
-      partition by ${statusEvents.jobId} order by ${statusEvents.at}, ${statusEvents.id}
+      partition by ${statusEvents.jobId} order by ${statusEvents.at}, ${statusEventRank(statusEvents.status)}, ${statusEvents.id}
     )`.as('next_at'),
   })
     .from(statusEvents)
@@ -381,8 +382,7 @@ export interface StageSpan {
 
 /** The spans between consecutive status changes, oldest first. The current stage has no span yet. */
 export function stageSpans(events: { status: Status; at: Date; id?: string }[]): StageSpan[] {
-  const ordered = [...events].sort((a, b) =>
-    a.at.getTime() - b.at.getTime() || (a.id ?? '').localeCompare(b.id ?? ''));
+  const ordered = [...events].sort(compareStatusEvents);
   return ordered.slice(0, -1).map((event, index) => {
     const to = ordered[index + 1].at;
     return { status: event.status, from: event.at, to, days: (to.getTime() - event.at.getTime()) / DAY };

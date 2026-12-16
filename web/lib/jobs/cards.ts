@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, not, sql } from 'drizzle-orm';
 import { norm } from '@shared/text';
 import type { Db } from '../db';
 import { emails, jobs, jobViews, LINKED_EMAIL_STATES, statusEvents } from '../db/schema';
+import { statusEventOrder } from '../status-event-order';
 import { latestStatusChange } from './status';
 import { supersededEvents } from './timeline';
 
@@ -119,7 +120,8 @@ export async function getJob(db: Db, id: string) {
   }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
   if (!job) return undefined;
   const [events, mail, blocked] = await Promise.all([
-    db.select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at }).from(statusEvents).where(eq(statusEvents.jobId, id)),
+    db.select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at }).from(statusEvents)
+      .where(eq(statusEvents.jobId, id)).orderBy(...statusEventOrder('asc')),
     // The same states the reply marker counts, so a marker never points at mail this page hides.
     db.select({
       id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt,

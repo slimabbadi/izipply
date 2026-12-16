@@ -1,11 +1,12 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Status } from '@shared/types';
-import { isSent } from '@shared/types';
+import { compareStatusEvents, isSent } from '@shared/types';
 import type { Db } from '../db';
 import { jobs, statusEvents } from '../db/schema';
+import { statusEventOrder } from '../status-event-order';
 import { CHANNEL, notify } from '../live';
 import { newId, writeJobs } from './internal';
-import { byTime, supersede, supersededEvents } from './timeline';
+import { supersede, supersededEvents } from './timeline';
 
 export async function setStatus(db: Db, id: string, status: Status, at?: Date): Promise<{ eventId: string; updatedAt: Date } | null> {
   return writeJobs(db, async (tx) => {
@@ -55,7 +56,7 @@ export async function setReplyStatus(
     .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
     .from(statusEvents)
     .where(eq(statusEvents.jobId, jobId))
-    .orderBy(desc(statusEvents.at), desc(statusEvents.id))
+    .orderBy(...statusEventOrder('desc'))
     .limit(1);
   if (newest && newest.status === 'rejected' && newest.at.getTime() === at.getTime()) return null;
   const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
@@ -85,7 +86,7 @@ export function latestStatusChange(
   events: { id: string; status: Status; at: Date }[],
   undoneAt?: Date | null,
 ): StatusUndo | undefined {
-  const ordered = [...events].sort(byTime);
+  const ordered = [...events].sort(compareStatusEvents);
   const latest = ordered.at(-1);
   if (!latest || latest.status !== job.status) return undefined;
   // One undo per change: once an event has been taken back, nothing older is offered.
@@ -108,7 +109,7 @@ export async function undoStatusChange(db: Db, id: string, expected: Status): Pr
     }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
     if (!job) return null;
     const events = await tx.select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
-      .from(statusEvents).where(eq(statusEvents.jobId, id)).orderBy(asc(statusEvents.at), asc(statusEvents.id));
+      .from(statusEvents).where(eq(statusEvents.jobId, id)).orderBy(...statusEventOrder('asc'));
     const blocked = await supersededEvents(tx, id);
     const undo = latestStatusChange(job, events, blocked.undoneAt);
     if (!undo || undo.to !== expected) return null;

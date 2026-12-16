@@ -9,6 +9,7 @@ import {
   getVariants, mergeProfile, rank, saveAnswers, saveSettings, storeAccent, variantFileKey, wireApplication,
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, RestoreMessage, RestorePart, RestoreReply, VariantEdit } from './store';
+import { compareStatusEvents } from './types';
 import type { Application, Resume, ResumeVariant, Settings, VariantLink } from './types';
 import { logSyncFailure, SyncProblem, syncProblem, UNEXPECTED_SYNC } from './sync-error';
 import { DOWN, jobId, readState, serverOrigin, UNREACHABLE } from './sync-status';
@@ -644,7 +645,8 @@ function applyChange(apps: Map<string, Application>, change: SyncChange, moved?:
   const { undid: _wire, ...job } = change.job;
   const local = moved ?? apps.get(job.id);
   const kept = keepOwnFields(job, moved, apps.get(job.id));
-  apps.set(job.id, local?.undoneAt !== undefined ? { ...kept, undoneAt: local.undoneAt } : kept);
+  const sorted = { ...kept, history: [...kept.history].sort(compareStatusEvents) };
+  apps.set(job.id, local?.undoneAt !== undefined ? { ...sorted, undoneAt: local.undoneAt } : sorted);
 }
 
 async function dropRefused(generation: string, sent: SyncMutation) {

@@ -75,6 +75,18 @@ describe('job and mail list views', () => {
     expect(ids(rows)).toEqual(['a', 'b', 'c']);
   });
 
+  it('orders same-instant status events by lifecycle before id in activity sorts', () => {
+    const at = instant('2026-12-11T21:35:00Z');
+    for (const [appliedId, rejectedId] of [['a-applied', 'z-rejected'], ['z-applied', 'a-rejected']]) {
+      const rows = [
+        { id: rejectedId, status: 'rejected' as const, updatedAt: at },
+        { id: appliedId, status: 'applied' as const, updatedAt: at },
+      ];
+      expect(sortItems(rows, 'activity').map((row) => row.id)).toEqual([rejectedId, appliedId]);
+      expect(sortItems(rows, 'activity-oldest').map((row) => row.id)).toEqual([appliedId, rejectedId]);
+    }
+  });
+
   it('round-trips an independent URL scope and rejects invalid saved values', () => {
     const params = new URLSearchParams('other=value&status=irrelevant');
     const view: ListView = {

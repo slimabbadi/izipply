@@ -311,6 +311,31 @@ describe('analytics data', () => {
       .toEqual(['6 hours', '1 day', '1.4 days', '13 days', '23 days']);
   });
 
+  it.each([
+    ['a-applied', 'z-rejected'],
+    ['z-applied', 'a-rejected'],
+  ])('orders same-instant status events by lifecycle before id in time in stage (%s, %s)', async (appliedId, rejectedId) => {
+    const at = new Date('2026-12-02T09:00:00Z');
+    const next = new Date('2026-12-03T09:00:00Z');
+    const id = await add(`Tie stages ${appliedId}`, at);
+    await db.delete(schema.statusEvents).where(eq(schema.statusEvents.jobId, id));
+    await db.insert(schema.statusEvents).values([
+      { id: rejectedId, jobId: id, status: 'rejected', at },
+      { id: appliedId, jobId: id, status: 'applied', at },
+      { id: `next-${appliedId}`, jobId: id, status: 'offer', at: next },
+    ]);
+
+    const result = await analytics(db, { from: '2026-12-01', to: '2026-12-31' });
+    expect(result.stages).toContainEqual({ status: 'applied', days: 0, spans: 1 });
+    expect(result.stages).toContainEqual({ status: 'rejected', days: 1, spans: 1 });
+
+    expect(stageSpans((await getJob(db, id))!.events.map((event) => ({ ...event }))))
+      .toEqual([
+        { status: 'applied', from: at, to: at, days: 0 },
+        { status: 'rejected', from: at, to: next, days: 1 },
+      ]);
+  });
+
   it('opens the exact jobs counted in one week, including range edges', async () => {
     const inWeek = await add('Monday', new Date('2026-12-07T09:00:00Z'));
     const sunday = await add('Sunday', new Date('2026-12-13T20:00:00Z'));

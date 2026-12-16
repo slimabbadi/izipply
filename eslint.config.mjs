@@ -84,6 +84,11 @@ export const lintConfig = tseslint.config(
     rules: { 'jobfill/no-raw-error-to-client': 'error' },
   },
   {
+    // Same-instant status events order by the shared lifecycle rank before id, never by at and id alone.
+    files: ['web/lib/**/*.{ts,tsx}', 'web/app/**/*.{ts,tsx}', 'web/mcp/**/*.{ts,tsx}', 'src/**/*.{ts,tsx}'],
+    rules: { 'jobfill/status-event-order': 'error' },
+  },
+  {
     files: ['web/components/**/*.{ts,tsx}', 'src/entrypoints/**/*.{ts,tsx}'],
     rules: { 'jobfill/fetch-checks-ok': 'error' },
   },
