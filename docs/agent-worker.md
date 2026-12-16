@@ -9,7 +9,7 @@ comes from sharing one machine with other agents and handing work back.
 - Test data only: PGlite tests and the throwaway Postgres that `pnpm e2e` starts. The owner's database, `.env.local`,
   running containers, Gmail, dev server and production server belong to the owner.
 - Create the branch your brief names from your current commit, and commit there. Push only to `wip/<your-branch>`
-  (for example `git push origin HEAD:wip/feat-home`), never to any other ref, and never force-push someone else's wip
+  (for example `git push origin HEAD:wip/feat/home-dashboard` for branch `feat/home-dashboard`), never to any other ref, and never force-push someone else's wip
   branch.
 - A wip branch runs the full CI pipeline before a PR exists; a newer push to the same branch cancels the older run.
   Read results with `gh run list --branch wip/<branch>` and `gh run view <id> --log-failed`. You still never open a
