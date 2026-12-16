@@ -48,6 +48,7 @@
 .what { grid-column: 1; grid-row: 1; min-width: 0; color: var(--text); }
 .label { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .meta { grid-column: 1; grid-row: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-3); }
+.kind { grid-column: 1; grid-row: 2; }
 .when { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 12.5px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 6ch; text-align: right; }
 /* Lines up under the labels, past the status dot. */
 .more { padding: 4px 0 0 16px; font-size: 12.5px; color: var(--text-3); }

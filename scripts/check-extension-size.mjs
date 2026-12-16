@@ -71,7 +71,8 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
   const root = typeof dist === 'string' ? dist : fileURLToPath(dist);
   const initial = initialChunkPaths(root);
   const budgets = [
-    { name: 'Background', files: ['background.js'], limit: 50_000 },
+    // Raised from 50 KB for the notifications check, badge and desktop notification clicks in the service worker.
+    { name: 'Background', files: ['background.js'], limit: 54_000 },
     // First paint only: the entry scripts and everything they load statically. The 360 KB limit is unchanged; lazy
     // views no longer spend it before the owner opens them.
     { name: 'Dashboard and popup', files: initial, limit: 360_000 },

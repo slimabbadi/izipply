@@ -1,5 +1,10 @@
-import { expect, it } from 'vitest';
+// @vitest-environment jsdom
+/* eslint-disable jobfill/no-direct-storage -- the tests seed and read this browser's storage directly to check the switch, known list and panel */
+import { act, createElement } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { WhatsNew } from '@/components/whats-new';
 import { SEEN_KEY, eventKey, readKeys, remember, step, summary, writeKeys } from '@/lib/whats-new';
+import { mount } from './fixtures/dom';
 
 function memory(): Storage {
   const data = new Map<string, string>();
@@ -86,4 +91,24 @@ it('sums up what arrived in one plain sentence', () => {
   expect(summary(1, 0)).toBe('1 reply to check.');
   expect(summary(2, 1)).toBe('2 replies to check and 1 application found in your email.');
   expect(summary(0, 3)).toBe('3 applications found in your email.');
+});
+
+afterEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+});
+
+it('shows a reply’s kind as the review card’s coloured status tag, not plain grey text', async () => {
+  localStorage.setItem(SEEN_KEY, JSON.stringify(['already-seen']));
+  sessionStorage.clear();
+  const view = await mount(createElement(WhatsNew, {
+    replies: [{ id: 'mail-1', label: 'Acme, Developer', kind: 'rejected', when: 'Today', basics: null }],
+    found: [],
+  }));
+  await act(async () => { await Promise.resolve(); });
+  const chip = view.container.querySelector('.status.s-rejected');
+  expect(chip?.textContent).toBe('Rejection');
+  expect(view.container.querySelector('.meta')).toBeNull();
+  await view.unmount();
 });

@@ -59,6 +59,7 @@ describe('the API routes', () => {
     'api/health/route.ts': { how: 'nothing: it answers 204 and reads no data', shows: /204/ },
     'api/import/route.ts': { how: 'the owner’s session, checked against the same origin', shows: /await viewer\(\)[\s\S]*sameOrigin/ },
     'api/mcp/route.ts': { how: 'an mcp device token, checked in createMcpHttpHandler', shows: /createMcpHttpHandler/ },
+    'api/notifications/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
     'api/pair/route.ts': { how: 'a one-time pairing code, checked in createPairHandler', shows: /createPairHandler/ },
     'api/sync/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
   };

@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { GET, POST } from '@/app/api/sync/route';
+import { GET as notificationsGET } from '@/app/api/notifications/route';
 import { createDeviceTokenAction } from '@/lib/actions';
 import { createDeviceToken, listDeviceTokens, revokeDeviceToken, verifyDeviceToken } from '@/lib/device-tokens';
 import * as schema from '@/lib/db/schema';
@@ -184,6 +185,59 @@ it('gives back every synced value it was sent, through the database', async () =
   expect(pulled.changes.find((change) => change.kind === 'upsert' && change.job.id === job.id)).toEqual({ kind: 'upsert', job });
 });
 
+it('authorizes notifications like sync, with the owner session or a sync token, and returns only the pinned keys', async () => {
+  const feed = (authorization?: string) => {
+    const headers = new Headers();
+    if (authorization) headers.set('authorization', authorization);
+    return notificationsGET(new Request('https://jobs.example.com/api/notifications', { headers }));
+  };
+
+  viewer.mockResolvedValue('nobody');
+  expect((await feed()).status).toBe(401);
+  viewer.mockResolvedValue('stranger');
+  expect((await feed()).status).toBe(401);
+  viewer.mockResolvedValue('owner');
+  const mcp = `Bearer ${await createDeviceToken(db, 'Notifications agent', 'mcp')}`;
+  expect((await feed(mcp)).status).toBe(401);
+  const syncToken = `Bearer ${await createDeviceToken(db, 'Notifications browser', 'sync')}`;
+  expect((await feed(syncToken)).status).toBe(200);
+
+  viewer.mockResolvedValue('owner');
+  await db.delete(schema.emails);
+  const job = {
+    id: 'notify-job', company: 'Notify Co', title: 'Mail Dev', location: '', url: '', urlKey: '', source: '', status: 'applied',
+    appliedAt: 2, createdAt: 1, updatedAt: 2, notes: '', history: [{ status: 'applied', at: 2 }],
+  };
+  expect((await send(undefined, { kind: 'upsert', job })).status).toBe(200);
+  const receivedAt = new Date('2026-12-12T10:00:00Z');
+  await db.insert(schema.emails).values([
+    {
+      id: 'notify-reply', from: 'HR <hr@secret.test>', subject: 'Secret subject', excerpt: 'private excerpt',
+      receivedAt, kind: 'rejected', phrase: '', state: 'pending', jobId: 'notify-job',
+    },
+    {
+      id: 'notify-open', from: 'jobs@other.test', subject: 'Another secret', excerpt: 'more private',
+      receivedAt: new Date('2026-12-12T09:00:00Z'), kind: 'unsorted', phrase: '', state: 'pending',
+      jobId: null, company: 'Leaked Co', role: 'Leaked Role',
+    },
+  ]);
+
+  const response = await feed();
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  const body = await response.json();
+  expect(Object.keys(body).sort()).toEqual(['events', 'total']);
+  expect(body.total).toBe(2);
+  const [linked, unlinked] = body.events;
+  expect(Object.keys(linked).sort()).toEqual(['at', 'company', 'id', 'jobId', 'kind', 'title', 'type']);
+  expect(linked).toMatchObject({
+    type: 'reply', kind: 'rejected', company: 'Notify Co', title: 'Mail Dev', jobId: 'notify-job', at: receivedAt.getTime(),
+  });
+  // A reply with no known job carries no company or title, and no mail content crosses the wire.
+  expect(Object.keys(unlinked).sort()).toEqual(['at', 'id', 'kind', 'type']);
+  expect(JSON.stringify(body)).not.toMatch(/notify-reply|Secret|private|secret\.test|Leaked/);
+});
+
 describe('the accent colour', () => {
   const pushAccent = (accent: unknown, updatedAt: unknown = Date.now()) => send(undefined, { kind: 'accent', accent, updatedAt });
   const pull = async () => syncPull.parse(await (await send()).json());
@@ -315,4 +369,38 @@ describe('the accent colour', () => {
     await pushAccent('yellow', 8_000);
     await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
   });
+});
+
+it('shortens long company and title to the shared schema limits instead of failing the whole feed', async () => {
+  viewer.mockResolvedValue('owner');
+  await db.delete(schema.emails);
+  const now = new Date('2026-12-12T10:00:00Z');
+  const company = 'C'.repeat(250);
+  const title = 'T'.repeat(350);
+  await db.insert(schema.jobs).values({
+    id: 'notify-long', company, title, location: '', url: '', urlKey: '', source: '', status: 'applied', notes: '',
+    createdAt: now, updatedAt: now,
+  });
+  await db.insert(schema.emails).values([
+    {
+      id: 'long-reply', from: 'HR <hr@secret.test>', subject: 'Secret subject', excerpt: 'private excerpt',
+      receivedAt: now, kind: 'rejected', phrase: '', state: 'pending', jobId: 'notify-long',
+    },
+    {
+      id: 'long-found', from: 'jobs@found.test', subject: 'Found subject', excerpt: 'found excerpt',
+      receivedAt: new Date('2026-12-12T09:00:00Z'), kind: 'interview', phrase: '', state: 'found',
+      jobId: null, company: 'F'.repeat(240), role: 'R'.repeat(360),
+    },
+  ]);
+
+  const response = await notificationsGET(new Request('https://jobs.example.com/api/notifications'));
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.total).toBe(2);
+  const reply = body.events.find((event: { jobId?: string }) => event.jobId === 'notify-long');
+  expect(reply.company).toBe('C'.repeat(200));
+  expect(reply.title).toBe('T'.repeat(300));
+  const found = body.events.find((event: { type: string }) => event.type === 'found');
+  expect(found.company).toBe('F'.repeat(200));
+  expect(found.title).toBe('R'.repeat(300));
 });
