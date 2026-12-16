@@ -149,10 +149,12 @@ it('sends the extension only the pinned sync keys, whatever columns the jobs tab
 
   const pulled = await (await send()).json();
   const keys = (value: object) => Object.keys(value).sort();
+  // `undid` is a write-only marker on an undo push, never stored or sent back in a pull.
+  const pulledKeys = SYNC_JOB_KEYS.filter((key) => key !== 'undid');
   expect(keys(pulled)).toEqual(SYNC_PULL_KEYS);
   const change = pulled.changes.find((item: { job?: { id: string } }) => item.job?.id === 'contract-job');
   expect(keys(change)).toEqual(SYNC_CHANGE_KEYS.upsert);
-  expect(keys(change.job)).toEqual(SYNC_JOB_KEYS);
+  expect(keys(change.job)).toEqual(pulledKeys);
   expect(keys(change.job.history[0])).toEqual(SYNC_HISTORY_KEYS);
 });
 
@@ -172,7 +174,7 @@ it('gives back every synced value it was sent, through the database', async () =
     requirements: ['TypeScript', 'SQL'], tasks: ['Ship'],
     history: [{ status: 'applied', at: 1_700_000_100_000 }, { status: 'offer', at: 1_700_000_200_000 }],
   };
-  expect(Object.keys(job).sort()).toEqual(SYNC_JOB_KEYS);
+  expect(Object.keys(job).sort()).toEqual(SYNC_JOB_KEYS.filter((key) => key !== 'undid'));
   expect(Object.keys(job.companyMeta).sort()).toEqual(SYNC_COMPANY_META_KEYS);
   expect((await send(undefined, { kind: 'upsert', job })).status).toBe(200);
 

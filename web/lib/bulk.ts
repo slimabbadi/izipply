@@ -1,5 +1,6 @@
-import { and, asc, eq, inArray, isNull, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, isNotNull, ne } from 'drizzle-orm';
 import type { Status } from '@shared/types';
+import { norm } from '@shared/text';
 import type { Db } from './db';
 import { emails, jobs, statusEvents } from './db/schema';
 import { addFoundJob, fileReply } from './emails';
@@ -237,16 +238,69 @@ export function ignoreEmails(db: Db, ids: string[], from: Waiting): Promise<{ ig
   });
 }
 
+/**
+ * Wakes ignored emails that are still ignored. The single guard every restore path shares, so an
+ * email can never be restored twice and every count comes from what the write returned.
+ */
+function wakeIgnored(tx: Db, ids: string[], to: Waiting) {
+  return tx
+    .update(emails)
+    .set({ state: to })
+    .where(and(inArray(emails.id, ids), eq(emails.state, 'ignored')))
+    .returning({ id: emails.id, company: emails.company, role: emails.role, kind: emails.kind, receivedAt: emails.receivedAt });
+}
+
 /** Undoes ignoreEmails. Only emails still ignored are touched. */
-export function restoreIgnored(db: Db, ids: string[], to: Waiting): Promise<{ restored: number }> {
+export async function restoreIgnored(db: Db, ids: string[], to: Waiting): Promise<{ restored: number }> {
   return db.transaction(async (tx) => {
-    const rows = await tx
-      .update(emails)
-      .set({ state: to })
-      .where(and(inArray(emails.id, ids), eq(emails.state, 'ignored')))
-      .returning({ id: emails.id });
+    const rows = await wakeIgnored(tx, ids, to);
     if (rows.length) await notify(tx, CHANNEL.changed);
     return { restored: rows.length };
+  });
+}
+
+/**
+ * Brings applications ignored from Found in your email back. Each row only wakes while it is still
+ * ignored, so running this twice restores nothing twice. A company and role already on the board
+ * files the email under that job and moves its stage forward, instead of creating a second
+ * application; otherwise the email waits in Found again.
+ */
+export function restoreIgnoredFound(db: Db, ids: string[]): Promise<{ restored: number; filed: number; advanced: number }> {
+  return writeJobs(db, async (tx) => {
+    const eligible = await tx.select({ id: emails.id }).from(emails).where(and(
+      inArray(emails.id, ids),
+      eq(emails.state, 'ignored'),
+      ne(emails.company, ''),
+      ne(emails.kind, 'unsorted'),
+    ));
+    if (!eligible.length) return { restored: 0, filed: 0, advanced: 0 };
+    const rows = await wakeIgnored(tx, eligible.map((row) => row.id), 'found');
+    const live = await tx.select({ id: jobs.id, company: jobs.company, title: jobs.title, status: jobs.status })
+      .from(jobs).where(isNull(jobs.deletedAt));
+    const matched = new Map<string, { job: (typeof live)[number]; ids: string[] }>();
+    for (const row of rows) {
+      const company = norm(row.company);
+      const role = norm(row.role);
+      // The same narrow match adding a job uses: company and role together, nothing wider.
+      const job = company && role
+        ? live.find((candidate) => norm(candidate.company) === company && norm(candidate.title) === role)
+        : undefined;
+      if (!job) continue;
+      const group = matched.get(job.id);
+      if (group) group.ids.push(row.id);
+      else matched.set(job.id, { job, ids: [row.id] });
+    }
+    let filed = 0;
+    let advanced = 0;
+    for (const { job, ids: matchedIds } of matched.values()) {
+      const placed = await addFoundJob(tx, matchedIds, job.company, job.title);
+      if (!placed) continue;
+      filed += matchedIds.length;
+      const [after] = await tx.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, placed.id));
+      if (after && after.status !== job.status) advanced++;
+    }
+    await notify(tx, CHANNEL.changed);
+    return { restored: rows.length, filed, advanced };
   });
 }
 
