@@ -20,6 +20,8 @@ export interface ChartWeek {
   count: number;
   heard: number;
   interviewing: number;
+  /** Opens the jobs counted in this week inside the chosen range. */
+  href?: string;
 }
 
 export interface OutcomeDatum {
@@ -135,7 +137,9 @@ function WeeklyNumbers({ weeks, label }: { weeks: ChartWeek[]; label: string }) 
       <tbody>
         {weeks.map((week) => (
           <tr key={week.week} data-week={week.week}>
-            <th scope="row">{week.label}</th>
+            <th scope="row">
+              {week.href ? <a href={week.href}>{week.label}</a> : week.label}
+            </th>
             <td>{week.count}</td>
             <td>{week.heard}</td>
             <td>{week.interviewing}</td>
@@ -216,7 +220,7 @@ export function WeeklyChart({ weeks, average, label, type = 'bars' }: {
     setHovered(index >= 0 && index < weeks.length ? index : null);
   };
 
-  const move = (event: KeyboardEvent<SVGGElement>, index: number) => {
+  const move = (event: KeyboardEvent<HTMLAnchorElement>, index: number) => {
     if (event.key === 'Escape') return hide();
     const next = {
       ArrowLeft: index - 1,
@@ -227,7 +231,7 @@ export function WeeklyChart({ weeks, average, label, type = 'bars' }: {
     if (next === undefined || next < 0 || next >= weeks.length) return;
     event.preventDefault();
     setHovered(null);
-    (event.currentTarget.parentElement?.querySelector(`[data-index="${next}"]`) as SVGGElement | null)?.focus();
+    (event.currentTarget.parentElement?.querySelector(`[data-index="${next}"]`) as SVGElement | null)?.focus();
   };
 
   const points = SERIES.map((series) => ({
@@ -325,12 +329,12 @@ export function WeeklyChart({ weeks, average, label, type = 'bars' }: {
             ].filter((part) => part.value > 0);
             let below = 0;
             return (
-              <g
+              <a
                 key={week.week}
                 className={styles.column}
+                href={week.href}
                 data-index={index}
                 data-active={active === index || undefined}
-                role="img"
                 aria-label={describe(week)}
                 tabIndex={index === tabStop ? 0 : -1}
                 onFocus={() => { setFocused(index); setTabStop(index); }}
@@ -351,7 +355,7 @@ export function WeeklyChart({ weeks, average, label, type = 'bars' }: {
                     />
                   );
                 })}
-              </g>
+              </a>
             );
           })}
         </g>

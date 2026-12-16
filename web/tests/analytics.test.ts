@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ATS_HOSTS } from '@shared/job';
 import { addJob, deleteJob, getJob, markNoResponses, setStatus } from '@/lib/jobs';
 import {
-  analytics, defaultRange, OTHER_SOURCE, rangeLabel, rangePresets, resolveRange, weekDays, weekLabel, weekStarts,
+  analytics, defaultRange, durationLabel, OTHER_SOURCE, rangeLabel, rangePresets, resolveRange,
+  stageDurations, stageSpans, weekDays, weekJobs, weekLabel, weekStarts,
 } from '@/lib/analytics';
 import * as schema from '@/lib/db/schema';
 import { testDatabase } from './fixtures/database';
@@ -258,6 +259,76 @@ describe('analytics data', () => {
     expect(await analytics(db, { from: '2026-12-01', to: '2026-12-31' })).toMatchObject({ sent: 0, heard: 0 });
   });
 
+  it('averages completed stage spans across several status changes, never the running one', async () => {
+    const first = await add('First', new Date('2026-12-01T09:00:00Z'));
+    await setStatus(db, first, 'interviewing', new Date('2026-12-11T09:00:00Z'));
+    await setStatus(db, first, 'offer', new Date('2026-12-15T09:00:00Z'));
+
+    const second = await add('Second', new Date('2026-12-01T09:00:00Z'));
+    await setStatus(db, second, 'rejected', new Date('2026-12-03T09:00:00Z'));
+
+    // One status only: the stage is still running, so it contributes no span.
+    await add('Running', new Date('2026-12-02T09:00:00Z'));
+
+    const result = await analytics(db, { from: '2026-12-01', to: '2026-12-31' });
+
+    expect(result.stages).toEqual([
+      { status: 'applied', days: 6, spans: 2 },
+      { status: 'interviewing', days: 4, spans: 1 },
+    ]);
+  });
+
+  it('orders stages by the pipeline, not alphabetically', async () => {
+    const id = (await addJob(db, {
+      ...blank, company: 'Pipeline', appliedAt: null,
+    }, 'saved', new Date('2026-12-01T09:00:00Z'))).id;
+    await setStatus(db, id, 'applied', new Date('2026-12-02T09:00:00Z'));
+    await setStatus(db, id, 'interviewing', new Date('2026-12-03T09:00:00Z'));
+
+    const result = await analytics(db, { from: '2026-12-02', to: '2026-12-31' });
+    expect(result.stages.map((stage) => stage.status)).toEqual(['saved', 'applied']);
+  });
+
+  it('derives one job’s stage durations from its timeline, averaging a repeated stage', () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day, 9));
+    const events = [
+      { id: 'a', status: 'applied' as const, at: at(1) },
+      { id: 'b', status: 'interviewing' as const, at: at(6) },
+      { id: 'c', status: 'applied' as const, at: at(11) },
+      { id: 'd', status: 'offer' as const, at: at(14) },
+    ];
+
+    expect(stageSpans(events)).toEqual([
+      { status: 'applied', from: at(1), to: at(6), days: 5 },
+      { status: 'interviewing', from: at(6), to: at(11), days: 5 },
+      { status: 'applied', from: at(11), to: at(14), days: 3 },
+    ]);
+    expect(stageDurations(events)).toEqual([
+      { status: 'applied', days: 4, spans: 2 },
+      { status: 'interviewing', days: 5, spans: 1 },
+    ]);
+    expect([durationLabel(0.25), durationLabel(1), durationLabel(1.44), durationLabel(12.6), durationLabel(23)])
+      .toEqual(['6 hours', '1 day', '1.4 days', '13 days', '23 days']);
+  });
+
+  it('opens the exact jobs counted in one week, including range edges', async () => {
+    const inWeek = await add('Monday', new Date('2026-12-07T09:00:00Z'));
+    const sunday = await add('Sunday', new Date('2026-12-13T20:00:00Z'));
+    const nextWeek = await add('Next Monday', new Date('2026-12-14T09:00:00Z'));
+    const gone = await add('Gone', new Date('2026-12-08T09:00:00Z'));
+    await deleteJob(db, gone);
+    await add('Unsent', null, 'saved');
+
+    const week = await weekJobs(db, { from: '2026-12-07', to: '2026-12-20' }, '2026-12-07');
+    expect(week.map((job) => job.id)).toEqual([inWeek, sunday]);
+    expect(week[0]).toMatchObject({ company: 'Monday', status: 'applied' });
+
+    // A range that starts inside the week counts only its own days, like the bar does.
+    const clipped = await weekJobs(db, { from: '2026-12-12', to: '2026-12-20' }, '2026-12-07');
+    expect(clipped.map((job) => job.id)).toEqual([sunday]);
+    expect(nextWeek).not.toBe(sunday);
+  });
+
   it('answers an empty range with zero weeks and no conversions', async () => {
     const result = await analytics(db, { from: '2026-12-07', to: '2026-12-20' });
     expect(result).toEqual({
@@ -268,32 +339,38 @@ describe('analytics data', () => {
       sent: 0, heard: 0, interviewing: 0, offers: 0,
       outcomes: { waiting: 0, noResponse: 0, interviewing: 0, offer: 0, rejected: 0, withdrawn: 0 },
       sources: [],
+      stages: [],
       firstResponse: { count: 0, medianDays: null, averageDays: null },
       summary: { responseRate: 0, interviewRate: 0, active: 0, perWeek: 0 },
     });
   });
 
-  it('reads the page in one aggregate query without job prose or email columns', async () => {
+  it('reads the page in two aggregate queries without job prose or email columns', async () => {
     const id = await add('Acme', new Date('2026-12-08T09:00:00Z'));
     await setStatus(db, id, 'interviewing', new Date('2026-12-09T09:00:00Z'));
     queries.length = 0;
 
     await analytics(db, { from: '2026-12-07', to: '2026-12-13' });
 
-    expect(queries).toHaveLength(1);
-    const [query] = queries;
-    expect(query).not.toMatch(/"(notes|url|url_key|location|excerpt|subject|revision|company|title|posting_text)"/);
+    expect(queries).toHaveLength(2);
+    const main = queries.find((query) => query.includes('grouping sets'))!;
+    expect(main).toMatch(/^select to_char\(.*?, "source_name", count\(\*\)::int/s);
     // Stored sources are named once per distinct value, in SQL, and only the name is selected.
     // Naming every row instead took 1.6s on 20k seeded Postgres.
-    expect(query).toMatch(/^select to_char\(.*?, "source_name", count\(\*\)::int/s);
-    expect(query).toMatch(/then \$\d+::text\s+else \$\d+::text end as "source_name" from "jobs" where .*? group by "jobs"\."source"\) "named"/s);
-    expect(query).toMatch(/group by grouping sets \(\(1\), \(2\), \(\)\)$/);
+    expect(main).toMatch(/then \$\d+::text\s+else \$\d+::text end as "source_name" from "jobs" where .*? group by "jobs"\."source"\) "named"/s);
+    expect(main).toMatch(/group by grouping sets \(\(1\), \(2\), \(\)\)$/);
     // The no-response closure is counted in SQL alongside the other current outcomes.
-    expect(query).toMatch(/no_response_at/);
+    expect(main).toMatch(/no_response_at/);
     // Conversions come from one grouped pass over the status history joined to the cohort,
     // not an EXISTS probe per job per conversion (13x slower on 20k seeded Postgres).
-    expect(query).toMatch(/left join \(select "job_id", bool_or\("status_events"\."status" in \(\$\d+(, \$\d+)*\)\) as "heard"/);
-    expect(query).toMatch(/group by "status_events"\."job_id"/);
-    expect(query).not.toMatch(/exists \(/i);
+    expect(main).toMatch(/left join \(select "job_id", bool_or\("status_events"\."status" in \(\$\d+(, \$\d+)*\)\) as "heard"/);
+    expect(main).toMatch(/group by "status_events"\."job_id"/);
+    expect(main).not.toMatch(/exists \(/i);
+    expect(queries.join('\n')).not.toMatch(/"(notes|url|url_key|location|excerpt|subject|revision|company|title|posting_text)"/);
+
+    const stages = queries.find((query) => query.includes('lead('))!;
+    expect(stages).toMatch(/lead\("status_events"\."at"\) over/);
+    expect(stages).toMatch(/avg\(extract\(epoch from "next_at" - "at"\)\)/);
+    expect(stages).toMatch(/where "next_at" is not null/);
   });
 });

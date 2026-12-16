@@ -225,6 +225,13 @@
       "when": 1797433192777,
       "tag": "0031_bumpy_sway",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797435537781,
+      "tag": "0032_tracking_analytics",
+      "breakpoints": true
     }
   ]
 }
