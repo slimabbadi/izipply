@@ -1,5 +1,6 @@
 import { getAll, replaceAll, updateSettings } from './store';
 import type { Backup } from './store';
+import { cleanWorkHistory } from './work-history';
 
 export { applicationsCsv } from './csv';
 
@@ -66,10 +67,10 @@ export async function restoreJson(text: string): Promise<{ applications: number;
   if (parsed.format !== FORMAT) throw new Error('This file isn’t an izipply backup.');
   const applications = parsed.applications ?? [];
   const answers = Array.isArray(parsed.answers) ? parsed.answers : [];
+  const history = cleanWorkHistory({ experience: parsed.experience, education: parsed.education });
   await replaceAll({
     profile: (parsed.profile as Backup['profile']) ?? {},
-    experience: parsed.experience as Backup['experience'],
-    education: parsed.education as Backup['education'],
+    ...history,
     resume: (parsed.resume as Backup['resume']) ?? null,
     coverLetter: (parsed.coverLetter as Backup['coverLetter']) ?? null,
     ...(typeof parsed.resumeText === 'string' && { resumeText: parsed.resumeText }),

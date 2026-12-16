@@ -20,14 +20,13 @@ vi.mock('wxt/browser', () => ({
 }));
 import { editAnswer, getAll, getProfile, learnAnswers, replaceAll, updateProfile, updateSettings, updateWorkHistory } from '../src/lib/store';
 import type { Shape } from '../src/lib/store';
-import { editLocalAnswer, restoreLocalBackup, updateLocalProfile, updateLocalSettings, updateLocalWorkHistory } from '../src/lib/sync-client';
+import { editLocalAnswer, restoreLocalBackup, updateLocalProfile, updateLocalSettings } from '../src/lib/sync-client';
 import { profileValue } from '../src/lib/fields';
 import { backupJson, markBackedUp, restoreJson } from '../src/lib/backup';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import type { AnswerEdit } from '../src/lib/store';
 
 background['update-profile'] = (message) => updateLocalProfile(message.fields);
-background['update-history'] = (message) => updateLocalWorkHistory(message.patch);
 background['restore-backup'] = (message) => restoreLocalBackup(message.data as Shape);
 background['edit-answer'] = (message) => editLocalAnswer(message.edit as AnswerEdit);
 background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
@@ -197,14 +196,8 @@ it('saves work history sanitized and keeps both lists when updating one', async 
   expect((await getAll())).toMatchObject({ experience: storage.get('experience'), education: [educationEntry] });
 });
 
-it('sanitizes damaged stored work history on read', async () => {
-  storage.set('experience', { not: 'a list' });
-  storage.set('education', [{ school: 42, degree: '  MSc ', startMonth: '2020-13' }, null, { school: 'Uni', startMonth: '2019-09' }]);
-  expect((await getAll()).experience).toEqual([]);
-  expect((await getAll()).education).toEqual([
-    { school: '', degree: 'MSc', field: '', startMonth: '', endMonth: '', years: '', grade: '' },
-    { school: 'Uni', degree: '', field: '', startMonth: '2019-09', endMonth: '', years: '', grade: '' },
-  ]);
+it('starts with empty work history when nothing is stored', async () => {
+  expect(await getAll()).toMatchObject({ experience: [], education: [] });
 });
 
 it('includes work history in a backup and restores it without queueing it for sync', async () => {
@@ -238,7 +231,7 @@ it('sanitizes work history from a restored backup', async () => {
   await restoreJson(backup);
   const experience = storage.get('experience') as { title: string; extra?: string }[];
   expect(experience).toHaveLength(20);
-  expect(experience[0]).toMatchObject({ title: ' x '.repeat(200).trim().slice(0, 120) });
+  expect(experience[0]).toMatchObject({ title: ' x '.repeat(200).trim().slice(0, 120).trimEnd() });
   expect(experience[0]?.extra).toBeUndefined();
   expect(storage.get('education')).toEqual([{ ...educationEntry, degree: 'MSc', endMonth: '' }]);
 });

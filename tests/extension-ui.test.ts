@@ -56,7 +56,7 @@ vi.mock('wxt/browser', () => ({
   },
 }));
 
-import { editLocalApplication, updateLocalSettings, updateLocalWorkHistory } from '../src/lib/sync-client';
+import { editLocalApplication, updateLocalSettings } from '../src/lib/sync-client';
 import type { ApplicationEdit } from '../src/lib/store';
 import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
@@ -72,7 +72,6 @@ import { App } from '../src/entrypoints/dashboard/App';
 
 h.background['edit-application'] = (message) => editLocalApplication(message.edit as ApplicationEdit);
 h.background['update-settings'] = (message) => updateLocalSettings(message.patch as object);
-h.background['update-history'] = (message) => updateLocalWorkHistory(message.patch);
 h.background['sync-open'] = async () => undefined;
 h.background['sync-status'] = async () => ({ url: '', enabled: false, pending: 0, pendingIds: [] });
 
@@ -827,8 +826,8 @@ describe('profile work history', () => {
     await settle(() => expect(experienceStored()[0]).toMatchObject({ title: 'x'.repeat(120), company: 'Acme GmbH' }));
 
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const original = h.background['update-history']!;
-    h.background['update-history'] = async () => { throw new Error('storage full'); };
+    const { browser } = await import('wxt/browser');
+    const set = vi.spyOn(browser.storage.local, 'set').mockRejectedValueOnce(new Error('storage full'));
     try {
       await act(async () => {
         container.querySelector<HTMLButtonElement>('[aria-label^="Remove "]')!.click();
@@ -836,7 +835,7 @@ describe('profile work history', () => {
       await settle(() => expect(text()).toContain('Couldn’t remove this job. Try again.'));
       expect(experienceStored()).toHaveLength(1);
     } finally {
-      h.background['update-history'] = original;
+      set.mockRestore();
       error.mockRestore();
     }
   });

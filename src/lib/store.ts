@@ -56,8 +56,6 @@ async function get<K extends keyof Shape>(key: K): Promise<Shape[K]> {
   const result = await browser.storage.local.get(key);
   const value = result[key] as Shape[K] | undefined;
   if (key === 'profile') return cleanProfile(value) as Shape[K];
-  if (key === 'experience') return cleanWorkHistory({ experience: value }).experience as Shape[K];
-  if (key === 'education') return cleanWorkHistory({ education: value }).education as Shape[K];
   if (key === 'resumeText') return (typeof value === 'string' ? value : '') as Shape[K];
   if (key === 'settings') return { ...DEFAULT_SETTINGS, ...(value as Settings | undefined) } as Shape[K];
   return value ?? structuredClone(DEFAULTS[key]);
@@ -80,20 +78,13 @@ export async function updateProfile(fields: Profile): Promise<void> {
 /** Background only: call it through the write queue (`updateLocalProfile`), never from a page. */
 export const mergeProfile = async (fields: unknown) => set('profile', { ...(await getProfile()), ...cleanProfile(fields) });
 
-/** Save one or both history lists from the Profile page. */
+/** Save one or both history lists from the Profile page, sanitized before writing. */
 export async function updateWorkHistory(patch: Partial<Pick<Shape, 'experience' | 'education'>>): Promise<void> {
-  await sendToExtension({ type: 'update-history', patch });
-}
-
-/** Background only: merges the sanitized history lists in the write queue, so a restore and an edit can't drop each other. */
-export async function mergeWorkHistory(patch: unknown): Promise<void> {
-  const raw = patch && typeof patch === 'object' && !Array.isArray(patch) ? (patch as Record<string, unknown>) : {};
   const next = cleanWorkHistory({
-    experience: raw.experience !== undefined ? raw.experience : await get('experience'),
-    education: raw.education !== undefined ? raw.education : await get('education'),
+    experience: patch.experience ?? (await get('experience')),
+    education: patch.education ?? (await get('education')),
   });
-  await set('experience', next.experience);
-  await set('education', next.education);
+  await browser.storage.local.set({ experience: next.experience, education: next.education });
 }
 export const getResume = () => get('resume');
 export const saveResume = (r: Resume | null) => set('resume', r);

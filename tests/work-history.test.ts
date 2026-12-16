@@ -63,6 +63,21 @@ it('drops blank, malformed and extra entries, and caps each list at 20', () => {
   });
 });
 
+it('drops unpaired surrogates left when a long value is cut', () => {
+  const smile = '😀';
+  const cleaned = cleanWorkHistory({
+    experience: [{
+      title: `${'a'.repeat(119)}${smile}`,
+      description: `Built ${'b'.repeat(1993)}${smile}`,
+    }],
+    education: [{ school: `Uni\uD83D Zentrum` }],
+  });
+  expect(cleaned.experience[0]!.title).toBe('a'.repeat(119));
+  expect(cleaned.experience[0]!.description).toBe(`Built ${'b'.repeat(1993)}`);
+  expect(cleaned.education[0]!.school).toBe('Uni Zentrum');
+  expect(JSON.stringify(cleaned)).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i);
+});
+
 it('clears endMonth for a current job and treats non-objects as empty', () => {
   const current = cleanWorkHistory({
     experience: [{ title: 'Engineer', company: 'Acme', startMonth: '2022-05', endMonth: '2024-01', current: true }],
