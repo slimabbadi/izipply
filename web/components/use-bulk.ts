@@ -71,7 +71,11 @@ export function useJobBulk(picks: Selection, optimistic: Optimistic) {
       optimistic({ ids: moved.filter((m) => m.from === from).map((m) => m.id), status: from });
     }
     const { reverted } = await bulkRevertMovesAction(moved);
-    show(reverted ? `Moved ${plural(reverted, 'job')} back.` : 'Nothing moved back: those jobs were moved again.');
+    const left = moved.length - reverted;
+    const note = left
+      ? ` ${plural(left, 'job')} changed since, so ${left === 1 ? 'it was' : 'they were'} left alone.`
+      : '';
+    show(reverted ? `Moved ${plural(reverted, 'job')} back.${note}` : `Nothing moved back.${note}`);
   });
 
   const moveSelected = (to: Status) => {

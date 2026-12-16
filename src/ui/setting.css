@@ -8,3 +8,6 @@
 .setting-body .problem { color: var(--danger); }
 .setting-body + form > .setting-body { padding-top: 0; }
 .setting-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px; background: var(--wash); border-top: 1px solid var(--line); }
+/* A long label wraps instead of widening the panel when text is enlarged. */
+.setting-foot .btn { max-width: 100%; height: auto; min-height: 36px; padding-block: 6px; text-align: center; white-space: normal; }
+@media (pointer: coarse) { .setting-foot .btn { min-height: 44px; } }

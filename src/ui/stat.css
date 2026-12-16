@@ -1,5 +1,7 @@
 /* The stat strip: label over a tabular value. Shared by the web app and the extension. */
+/* The four-column strip responds to its own width: the sidebar makes the viewport width misleading. */
 .stats { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--bg-raised); overflow: hidden; }
+.stats:has(> .stat:nth-child(4)) { container-type: inline-size; }
 .stat { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 20px; }
 .stat + .stat { border-left: 1px solid var(--line); }
 /* The label is the link; its box stretches over the whole cell. */
@@ -9,11 +11,12 @@
 @media (hover: hover) { .stat:has(.stat-link):hover { background: var(--bg-hover); } }
 .stat:has(.stat-link:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .stat dt { font-size: 13px; color: var(--text-2); }
-.stat dd { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 30px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+/* The value never breaks inside its digits; when the cell is tight the note moves under it. */
+.stat dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 30px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: normal; white-space: nowrap; }
 .stat dd[data-loud] { color: var(--attention); }
-.stat dd span { font: 12px var(--font); color: var(--text-3); letter-spacing: 0; }
-@media (max-width: 760px) {
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stat:nth-child(3) { border-left: 0; }
+.stat dd span { font: 12px var(--font); color: var(--text-3); letter-spacing: 0; overflow-wrap: anywhere; white-space: normal; }
+@container (max-width: 760px) {
+  .stat { grid-column: span 2; }
+  .stat:nth-child(odd) { border-left: 0; }
   .stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }

@@ -17,5 +17,5 @@
 @media (hover: hover) { .btn.danger:hover { background: var(--danger-soft); color: var(--danger); } }
 .btn:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 @media (pointer: coarse) {
-  .btn { min-height: 44px; }
+  .btn { min-width: 44px; min-height: 44px; }
 }

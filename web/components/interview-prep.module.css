@@ -99,3 +99,7 @@
   .panel { padding: 16px; }
   .exportFields { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (pointer: coarse) {
+  .posting summary { display: flex; align-items: center; min-height: 44px; }
+}
