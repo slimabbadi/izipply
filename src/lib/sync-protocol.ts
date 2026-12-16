@@ -1,19 +1,20 @@
-import { z } from 'zod/mini';
 import { ACCENT_IDS } from './accent';
 import { DETAIL_LIMITS } from './job-details';
+import {
+  array, boolean, discriminatedUnion, enumOf, integer, literal, nullable, object, optional, string, uuid,
+} from './schema';
+import type { Infer } from './schema';
 import { STATUSES } from './types';
 
-export const syncId = z.string().check(z.minLength(1), z.maxLength(200));
-const time = z.int().check(z.minimum(0), z.maximum(8_640_000_000_000_000));
-const status = z.enum(STATUSES);
+export const syncId = string({ min: 1, max: 200 });
+const time = integer({ min: 0, max: 8_640_000_000_000_000 });
+const status = enumOf(STATUSES);
 
 const metaText = (key: keyof typeof DETAIL_LIMITS.companyMeta) =>
-  z.optional(z.string().check(z.maxLength(DETAIL_LIMITS.companyMeta[key])));
-const items = z.optional(
-  z.array(z.string().check(z.maxLength(DETAIL_LIMITS.item))).check(z.maxLength(DETAIL_LIMITS.items)),
-);
+  optional(string({ max: DETAIL_LIMITS.companyMeta[key] }));
+const items = optional(array(string({ max: DETAIL_LIMITS.item }), { max: DETAIL_LIMITS.items }));
 
-export const syncCompanyMeta = z.object({
+export const syncCompanyMeta = object({
   website: metaText('website'),
   industry: metaText('industry'),
   size: metaText('size'),
@@ -23,63 +24,66 @@ export const syncCompanyMeta = z.object({
   workMode: metaText('workMode'),
 });
 
-export const syncApplication = z.object({
+export const syncApplication = object({
   id: syncId,
   // The same limits as the web app's job form.
-  company: z.string().check(z.maxLength(200)),
-  title: z.string().check(z.maxLength(300)),
-  location: z.string().check(z.maxLength(200)),
-  url: z.string().check(z.maxLength(2000)),
-  urlKey: z.string().check(z.maxLength(2000)),
-  source: z.string().check(z.maxLength(100)),
+  company: string({ max: 200 }),
+  title: string({ max: 300 }),
+  location: string({ max: 200 }),
+  url: string({ max: 2000 }),
+  urlKey: string({ max: 2000 }),
+  source: string({ max: 100 }),
   status,
-  appliedAt: z.optional(time),
+  appliedAt: optional(time),
   createdAt: time,
   updatedAt: time,
-  notes: z.string().check(z.maxLength(20_000)),
+  notes: string({ max: 20_000 }),
   // Pasted by the owner, never scraped. Older devices simply have none.
-  postingText: z.optional(z.string().check(z.maxLength(20_000))),
+  postingText: optional(string({ max: 20_000 })),
   // Read from the posting when the owner records the job. Older devices send none.
-  companyMeta: z.optional(syncCompanyMeta),
+  companyMeta: optional(syncCompanyMeta),
   requirements: items,
   tasks: items,
-  history: z.array(z.object({ status, at: time })),
+  history: array(object({ status, at: time })),
   /**
    * Set only on a push that takes back a status change: the exact event it undid. The server
    * removes that event while it is still the newest one; an older server ignores the field.
    */
-  undid: z.optional(z.object({ status, at: time })),
+  undid: optional(object({ status, at: time })),
 });
+export type SyncApplication = Infer<typeof syncApplication>;
 
-export const syncMutation = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('upsert'), job: syncApplication }),
-  z.object({ kind: z.literal('status'), id: syncId, status, updatedAt: time }),
-  z.object({ kind: z.literal('delete'), id: syncId, updatedAt: time }),
+export const syncMutation = discriminatedUnion('kind', [
+  object({ kind: literal('upsert'), job: syncApplication }),
+  object({ kind: literal('status'), id: syncId, status, updatedAt: time }),
+  object({ kind: literal('delete'), id: syncId, updatedAt: time }),
 ]);
-export type SyncMutation = z.infer<typeof syncMutation>;
+export type SyncMutation = Infer<typeof syncMutation>;
 
-export const syncChange = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('upsert'), job: syncApplication }),
-  z.object({ kind: z.literal('delete'), id: syncId }),
+export const syncChange = discriminatedUnion('kind', [
+  object({ kind: literal('upsert'), job: syncApplication }),
+  object({ kind: literal('delete'), id: syncId }),
 ]);
-export type SyncChange = z.infer<typeof syncChange>;
+export type SyncChange = Infer<typeof syncChange>;
 
 /**
  * The owner's accent theme and when it was chosen, so the latest choice wins on both sides. `value` is a plain string
  * so a theme this build doesn't know yet can't make a whole pull unreadable; the client ignores it.
  */
-export const syncAccent = z.object({ value: z.string(), at: time });
+export const syncAccent = object({ value: string(), at: time });
+export type SyncAccent = Infer<typeof syncAccent>;
 
 /** The extension sends its choice only to a server whose pull carried `accent`; an older server would refuse it. */
-export const syncAccentMutation = z.object({ kind: z.literal('accent'), accent: z.enum(ACCENT_IDS), updatedAt: time });
-export type SyncAccentMutation = z.infer<typeof syncAccentMutation>;
+export const syncAccentMutation = object({ kind: literal('accent'), accent: enumOf(ACCENT_IDS), updatedAt: time });
+export type SyncAccentMutation = Infer<typeof syncAccentMutation>;
 
-export const syncCursor = z.int().check(z.nonnegative());
-export const syncPull = z.object({
-  changes: z.array(syncChange),
+export const syncCursor = integer({ min: 0 });
+export const syncPull = object({
+  changes: array(syncChange),
   cursor: syncCursor,
-  more: z.boolean(),
-  epoch: z.optional(z.uuid()),
+  more: boolean(),
+  epoch: optional(uuid()),
   // Absent from a server that doesn't know accents; null when the owner never chose one.
-  accent: z.optional(z.nullable(syncAccent)),
+  accent: optional(nullable(syncAccent)),
 });
+export type SyncPull = Infer<typeof syncPull>;

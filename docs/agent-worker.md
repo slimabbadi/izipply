@@ -22,6 +22,7 @@ comes from sharing one machine with other agents and handing work back.
 - Bundle limits in [scripts/check-extension-size.mjs](../scripts/check-extension-size.mjs) are shared by every branch
   in flight. Trim or load lazily before raising one; a raise needs its reason in the comment beside it.
 - A new migration: generate exactly one file with Drizzle. Other branches may add one too; the lead renumbers on merge.
+- Insert new items in sorted position and on one line in DESIGN.md's Inventory, PRODUCT.md's What syncs list and docs/USAGE.md feature lists; tests/docs-structure.test.ts checks each order and one line per item.
 
 ## Before you report
 
@@ -33,6 +34,24 @@ comes from sharing one machine with other agents and handing work back.
 4. Any merge you make only to measure or try something, in a throwaway worktree, runs as
    `git -c rerere.enabled=false merge …`. Recorded conflict resolutions are shared by every worktree of the
    repository, and a one-sided resolution from a throwaway merge was once replayed silently into a real branch.
+
+## Merging a train of ready PRs
+
+The master ruleset requires a branch to be up to date with `master` plus four checks: `CI result` and the three
+`PR guards` jobs. There is no merge queue, so merge several ready PRs one at a time with:
+
+```sh
+node scripts/merge-train.mjs 101 102 104
+```
+
+In order, for each PR: it skips an already merged PR, and stops if the PR is closed, a draft or has conflicts. A
+branch behind `master` gets `gh pr update-branch`, then waits for the new head commit to register before it polls
+`gh pr checks` every 20 s for up to 30 min until `CI result` and the three guard checks finish. A failing check or
+timeout stops the whole train, prints the PR, the failing check and its link, and exits non-zero. Otherwise it runs
+`gh pr merge --squash --auto` (never `--admin`) and waits until the PR's state is `MERGED` before starting the next
+one. It prints one status line per step.
+
+Add `--dry-run` to print the plan without updating branches, polling or merging.
 
 ## Report
 

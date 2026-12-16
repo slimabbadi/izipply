@@ -21,61 +21,18 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
 
 ## Using it
 
-- **Fill:** on an application form, press `Alt+Shift+F`, click **Fill this form** in the toolbar
-  popup, or open the panel and use **Fill empty fields**. Filled fields get a green outline.
-  Required fields it couldn't answer get an amber one. When a form has a single file field with a
-  generic label, izipply asks **Attach** or **Skip** before putting your résumé there; a field
-  labelled résumé or cover letter is filled directly. It never submits for you.
-- **Panel:** **Open field panel** in the toolbar popup names the job and lists the page's fields:
-  needs your confirmation, missing from your profile, no saved answer, ready to fill, and already
-  filled on the page. Edit values in place (profile values, saved answers, résumé and cover
-  letter), use **Go to field** or **Show** to scroll to the field and focus it, or **Copy** a saved
-  value exactly as fill would use it. **Fill empty fields** fills the rest, and **Dashboard** opens
-  your job list (the web app's board when sync is on). Fields inside embedded frames aren't
-  listed.
-- **Last fill:** **Review last fill** in the message after a fill opens the panel at a summary of
-  that fill: what changed, what it left alone and why, what it couldn't fill, and what waits for
-  your confirmation, each with its source (profile, saved answer, résumé or cover letter). It shows
-  labels and sources, never the values, and is dropped when the panel closes.
-- **Resume fit:** add your resume on the Profile page (or paste its text there) to see, in the popup
-  and on each job, which requirements and keywords it doesn't mention. It is keyword matching done
-  in the browser; the text is never synced.
-- **LinkedIn:** turn on **LinkedIn job highlighter** under Tools in the dashboard to mark LinkedIn
-  jobs you've applied to or been rejected from, plus possible matches by title or company. With
-  sync on, the badge can open the job in the web app.
-- **German and English:** labels are matched in both languages (Vorname, PLZ, Ort,
-  Gehaltsvorstellung, Kündigungsfrist, Deutschkenntnisse...), Ja/Nein answers, German date formats,
-  and German ATSs (Personio, softgarden, JOIN, Recruitee, onlyfy, d.vinci, rexx, SuccessFactors and
-  more), including ones running on a company's own domain.
-- **Tracking:** filling a form puts the job on your board as *Filled, not sent*. Clicking the
-  form's Submit button, or reaching a "thank you for applying" page, moves it to *Applied*. Drag
-  cards between columns as things move along, or add a job by its link. In the list view, tick
-  several jobs (shift-click for a range) to move or delete them together, with undo.
-- **Undo, duplicates and ignored mail:** a status change on the web job page or in the extension
-  offers **Undo** once for the latest change, saying which status it goes back to; a newer change
-  replaces it. The extension works without sync; with sync on, both sides agree after sync. Adding a
-  job on the web shows a similar job with the same company and role, with a link to it and **Add
-  anyway**. Editing a job in the extension warns before saving a change that would duplicate another
-  saved job. Under **Settings → Export & data → Ignored mail**, restoring an ignored application files
-  it under the job already on the board or puts it back in Found; doing it twice changes nothing.
-- **Posting text:** when you record a job (fill, mark as applied, save for later or submit) or
-  choose **Read details** in the job drawer, izipply saves the visible posting description as plain
-  text with the job, so it stays if the posting comes down. On an application form page without a
-  description, the text read earlier is kept. Text you pasted, edited or cleared is never
-  overwritten. Turn **Save the posting text** off under Settings to stop saving it. On the web it
-  appears under Posting & contacts and feeds the fit score.
-- **Saved answers:** when you submit, answers you typed to questions your profile doesn't cover
-  ("How did you hear about us?") are saved and reused on the next form. Edit or delete them on the
-  Saved answers page.
-- **Work history:** on the Profile page, add your jobs under **Work experience** and your degrees or schools
-  under **Education history**. Use the **Move up** and **Move down** buttons to reorder an entry, **Edit** to
-  change it, and **Remove** to delete it, with **Undo** right after. When a section is empty and your flat
-  profile has a current job or degree, **Start from your current job** / **Start from your degree** opens an
-  entry prefilled from those fields; it never changes them. Everything stays in this browser and in your
-  local backups, and is never synced. On Workday’s experience step, **Fill** fills the rows already on the
-  page in order and never clicks Add, Next, Save or Submit; fields that already have a value are left alone.
-  If you have more entries than rows, the panel says how many rows to add, then fill again.
 - **Already applied:** opening a posting you already applied to shows a notice.
+- **Fill:** on an application form, press `Alt+Shift+F`, click **Fill this form** in the toolbar popup, or open the panel and use **Fill empty fields**. Filled fields get a green outline. Required fields it couldn't answer get an amber one. When a form has a single file field with a generic label, izipply asks **Attach** or **Skip** before putting your résumé there; a field labelled résumé or cover letter is filled directly. It never submits for you.
+- **German and English:** labels are matched in both languages (Vorname, PLZ, Ort, Gehaltsvorstellung, Kündigungsfrist, Deutschkenntnisse...), Ja/Nein answers, German date formats, and German ATSs (Personio, softgarden, JOIN, Recruitee, onlyfy, d.vinci, rexx, SuccessFactors and more), including ones running on a company's own domain.
+- **Last fill:** **Review last fill** in the message after a fill opens the panel at a summary of that fill: what changed, what it left alone and why, what it couldn't fill, and what waits for your confirmation, each with its source (profile, saved answer, résumé or cover letter). It shows labels and sources, never the values, and is dropped when the panel closes.
+- **LinkedIn:** turn on **LinkedIn job highlighter** under Tools in the dashboard to mark LinkedIn jobs you've applied to or been rejected from, plus possible matches by title or company. With sync on, the badge can open the job in the web app.
+- **Panel:** **Open field panel** in the toolbar popup names the job and lists the page's fields: needs your confirmation, missing from your profile, no saved answer, ready to fill, and already filled on the page. Edit values in place (profile values, saved answers, résumé and cover letter), use **Go to field** or **Show** to scroll to the field and focus it, or **Copy** a saved value exactly as fill would use it. **Fill empty fields** fills the rest, and **Dashboard** opens your job list (the web app's board when sync is on). Fields inside embedded frames aren't listed.
+- **Posting text:** when you record a job (fill, mark as applied, save for later or submit) or choose **Read details** in the job drawer, izipply saves the visible posting description as plain text with the job, so it stays if the posting comes down. On an application form page without a description, the text read earlier is kept. Text you pasted, edited or cleared is never overwritten. Turn **Save the posting text** off under Settings to stop saving it. On the web it appears under Posting & contacts and feeds the fit score.
+- **Resume fit:** add your resume on the Profile page (or paste its text there) to see, in the popup and on each job, which requirements and keywords it doesn't mention. It is keyword matching done in the browser; the text is never synced.
+- **Saved answers:** when you submit, answers you typed to questions your profile doesn't cover ("How did you hear about us?") are saved and reused on the next form. Edit or delete them on the Saved answers page.
+- **Tracking:** filling a form puts the job on your board as *Filled, not sent*. Clicking the form's Submit button, or reaching a "thank you for applying" page, moves it to *Applied*. Drag cards between columns as things move along, or add a job by its link. In the list view, tick several jobs (shift-click for a range) to move or delete them together, with undo.
+- **Undo, duplicates and ignored mail:** a status change on the web job page or in the extension offers **Undo** once for the latest change, saying which status it goes back to; a newer change replaces it. The extension works without sync; with sync on, both sides agree after sync. Adding a job on the web shows a similar job with the same company and role, with a link to it and **Add anyway**. Editing a job in the extension warns before saving a change that would duplicate another saved job. Under **Settings → Export & data → Ignored mail**, restoring an ignored application files it under the job already on the board or puts it back in Found; doing it twice changes nothing.
+- **Work history:** on the Profile page, add your jobs under **Work experience** and your degrees or schools under **Education history**. Use the **Move up** and **Move down** buttons to reorder an entry, **Edit** to change it, and **Remove** to delete it, with **Undo** right after. When a section is empty and your flat profile has a current job or degree, **Start from your current job** / **Start from your degree** opens an entry prefilled from those fields; it never changes them. Everything stays in this browser and in your local backups, and is never synced. On Workday’s experience step, **Fill** fills the rows already on the page in order and never clicks Add, Next, Save or Submit; fields that already have a value are left alone. If you have more entries than rows, the panel says how many rows to add, then fill again.
 
 ## Install on your phone
 

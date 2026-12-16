@@ -250,40 +250,53 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 
 ## What syncs
 
-- Sync carries, per job, only: id, company, title, location, url, urlKey, source, status, appliedAt, createdAt,
-  updatedAt, notes, the posting text saved with the job (pasted, edited, or read from the posting), the company
-  details, requirements and tasks read from the posting when the job was recorded or edited on the job page, and
-  the status history (status and time), plus deletes and one optional `undid` marker on an extension undo push
-  naming the exact status change it takes back (a server that does not know the marker ignores it). A job erased from Trash reaches the extension as an ordinary
-  delete, and the server answers any later change to it, however new, with that delete and stores nothing.
-  Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled
-  into a job page never sync, and the posting text and contacts saved on the web job page, the schedule, own
-  calendar entries, own effort entries, preparation notes, email and agent suggestions stay web-only (the
-  waiting-mail notification events above go only through their own read-only endpoint). The local work experience and education history never syncs, though
-  local backups include it. A change reaches the
-  extension only once the owner accepts it.
-- A device or server from before these details existed sends none, which leaves the other side's saved values
-  in place.
-- Sync also carries one owner setting, the accent colour: one of teal, yellow, indigo, orchid or rose, and when it was
-  chosen. The server puts it in every pull; the extension sends its own choice, once, only to a server whose pull
-  included it, and only when its choice is the later one. The latest choice wins on both sides, a choice dated in the
-  future counts as now, and any other value is refused on the server, in the extension and in the database. A server
-  from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's
-  choice alone. It is the only setting that syncs.
-- A bulk status change undone on the web takes its timeline entry back. A browser that hasn't synced since can still push
-  that entry; the server then keeps the status and date sent it went back to and accepts the rest of the change.
-- A change that can't be sent stays in this browser, and sync settings name its job until a later change to it
-  gets through.
-- Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in
-  a row it sends nothing and says so, while automatic sync keeps retrying.
-- A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
-- A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw
-  error text. The raw error is logged in the extension without the device token or pairing code.
-- The brand rename changed only visible copy; no synced key, value or protocol field changed.
-- A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync
-  field, and the extension keeps reading its unchanged status.
-- [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated
-  in the same PR.
+- **Accent colour** — Sync also carries this one owner setting: one of teal, yellow, indigo, orchid or rose, and when it was chosen. The server puts it in every pull; the extension sends its own choice, once, only to a server whose pull included it, and only when its choice is the later one. The latest choice wins on both sides, a choice dated in the future counts as now, and any other value is refused on the server, in the extension and in the database. A server from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's choice alone. It is the only setting that syncs.
+- **Agent suggestions** — Stay web-only.
+- `appliedAt` — Sync carries it per job.
+- **Automatic sync failure** — A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
+- **Brand rename** — The brand rename changed only visible copy; no synced key, value or protocol field changed.
+- **Bulk status undo** — A bulk status change undone on the web takes its timeline entry back. A browser that hasn't synced since can still push that entry; the server then keeps the status and date sent it went back to and accepts the rest of the change.
+- **Calendar entries of your own** — Stay web-only.
+- `company` — Sync carries it per job.
+- **Company details** — Sync carries them per job.
+- **Contacts** — Saved on the web job page; stay web-only.
+- `createdAt` — Sync carries it per job.
+- **Deletes** — Sync carries them per job. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing.
+- **Effort entries of your own** — Stay web-only.
+- **Email** — Stays web-only.
+- **Failed sync copy** — A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw error text. The raw error is logged in the extension without the device token or pairing code.
+- `id` — Sync carries it per job.
+- `location` — Sync carries it per job.
+- **No response** — A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync field, and the extension keeps reading its unchanged status.
+- `notes` — Sync carries them per job.
+- **Older devices** — A device or server from before these fields and data kinds existed sends none, which leaves the other side's saved values in place.
+- **Owner acceptance** — A change reaches the extension only once the owner accepts it.
+- **Pending change** — A change that can't be sent stays in this browser, and sync settings name its job until a later change to it gets through.
+- **Posting text** — Sync carries it per job when saved with the job (pasted, edited, or read from the posting); posting text saved on the web job page stays web-only.
+- **Preparation notes** — Stay web-only.
+- **Profile** — Never syncs.
+- `requirements` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
+- **Resume** — Never syncs.
+- **Resume text** — Never syncs.
+- **Saved answers** — Never sync.
+- **Schedule** — Stays web-only.
+- **Scope** — Per job, sync carries only the job fields and data kinds that say they sync, plus deletes; everything else about the job never syncs or stays web-only.
+- **Settings** — Never sync, except the accent colour.
+- `source` — Sync carries it per job.
+- `status` — Sync carries it per job.
+- **Status history** — Sync carries the status history per job: status and time.
+- **Sync contract** — [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated in the same PR.
+- **Sync now** — Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in a row it sends nothing and says so, while automatic sync keeps retrying.
+- `tasks` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
+- `title` — Sync carries it per job.
+- `undid` — Set only on an extension undo push: names the exact status event it takes back; the server removes it while it is still the newest event, and a server that does not know it ignores the field.
+- `updatedAt` — Sync carries it per job.
+- `url` — Sync carries it per job.
+- `urlKey` — Sync carries it per job.
+- **Validation** — The extension and the server check every sync and notification message with [src/lib/schema.ts](src/lib/schema.ts), which accepts and rejects exactly what the earlier zod schemas did ([tests/schema-parity.test.ts](tests/schema-parity.test.ts)); the wire format is unchanged.
+- **Values filled into a job page** — Never sync.
+- **Waiting-mail notification events** — Go only through their own read-only endpoint.
+- **Work experience and education history** — Never syncs, though local backups include it.
 
 ## Brand Commitments
 

@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { CONNECTION_CONNECTED, CONNECTION_OFF, CONNECTION_PROBLEM, CONNECTION_UNREACHABLE, connectionWaiting } from './vocab';
 import type { SyncChange, SyncMutation } from './sync-protocol';
 
-// Reading sync state needs no validators, so content scripts can link to the server without loading zod.
+// Reading sync state needs no validators, so content scripts can link to the server without loading the protocol schema.
 
 export interface SyncState {
   url: string;

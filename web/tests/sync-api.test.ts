@@ -7,7 +7,6 @@ import { createDeviceTokenAction } from '@/lib/actions';
 import { createDeviceToken, listDeviceTokens, revokeDeviceToken, verifyDeviceToken } from '@/lib/device-tokens';
 import * as schema from '@/lib/db/schema';
 import { freshDb } from './pglite';
-import { z } from 'zod/mini';
 import { syncPull } from '@shared/sync-protocol';
 import { urlKey } from '@shared/job';
 import {
@@ -241,7 +240,7 @@ describe('the accent colour', () => {
   const pull = async () => syncPull.parse(await (await send()).json());
   const stored = () => db.select({ accent: schema.appSettings.accent, at: schema.appSettings.accentUpdatedAt }).from(schema.appSettings);
   // What an extension from before accents parses a pull with: the same schema without the field.
-  const legacyPull = z.omit(syncPull, { accent: true });
+  const legacyPull = syncPull.omit({ accent: true });
 
   beforeEach(async () => {
     viewer.mockResolvedValue('owner');
