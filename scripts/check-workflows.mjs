@@ -1,7 +1,8 @@
 // Mechanical guard for .github/workflows/*.yml so CI stays lean and bounded.
 // Checks every workflow for:
 //   1. Top-level `concurrency` (and never unconditional `cancel-in-progress: true` on `push` workflows)
-//   2. No duplicate PR + wildcard-branch `push` triggers
+//   2. No duplicate PR + wildcard-branch `push` triggers: with `pull_request` present, push is limited to `master`
+//      and `wip/**`
 //   3. `timeout-minutes` on every non-reusable job (jobs without job-level `uses:`)
 //   4. `cache:` on every `actions/setup-node` step
 //   5. A `ci-result` gate job, where present, needs every other job that does not run `if: always()`
@@ -26,6 +27,27 @@ const stripComment = (line) => {
 };
 
 const indentOf = (line) => line.length - line.trimStart().length;
+
+const unquote = (value) => value.trim().replace(/^(['"])(.*)\1$/, '$2');
+
+/** Parses a scalar or block YAML list field into trimmed, unquoted string values. */
+function yamlList(field) {
+  if (!field) return [];
+  const values = [];
+  for (const raw of [field.inline, ...field.body]) {
+    const line = raw.trim().replace(/^-\s*/, '');
+    if (!line) continue;
+    if (line.startsWith('[') && line.endsWith(']')) {
+      values.push(...line.slice(1, -1).split(',').map(unquote).filter(Boolean));
+    } else {
+      values.push(unquote(line));
+    }
+  }
+  return values;
+}
+
+/** Branch patterns a pull_request + push workflow may trigger on. */
+const ALLOWED_PUSH_BRANCHES = new Set(['master', 'wip/**']);
 
 /** Extracts lines belonging to a top-level YAML block (`key:`), excluding blank/comment-only lines. */
 function topLevelBlock(lines, key) {
@@ -111,10 +133,9 @@ export function checkWorkflowContent(file, content) {
         const pushChildren = childBlocks(pushTrigger.body);
         const branches = pushChildren.find((c) => c.key === 'branches');
         const tags = pushChildren.find((c) => c.key === 'tags');
-        const branchText = branches ? `${branches.inline}\n${branches.body.join('\n')}` : '';
-        const hasWildcard = /['"]?\*+['"]?/.test(branchText);
-        if ((!branches && !tags) || hasWildcard) {
-          problems.push(`${file}: triggers on both pull_request and unrestricted/wildcard push (runs CI twice per PR commit); restrict push to branches: [master]`);
+        const branchPatterns = yamlList(branches);
+        if (!branchPatterns.length || branchPatterns.some((branch) => !ALLOWED_PUSH_BRANCHES.has(branch)) || tags) {
+          problems.push(`${file}: triggers on both pull_request and unrestricted/wildcard push (runs CI twice per PR commit); restrict push to branches: [master] or [master, 'wip/**']`);
         }
       }
     }
