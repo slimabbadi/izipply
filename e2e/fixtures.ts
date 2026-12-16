@@ -98,7 +98,7 @@ export interface FeedChange {
   kind: string;
   id?: string;
   job?: {
-    id: string; company: string; title: string; status: string; postingText?: string;
+    id: string; company: string; title: string; status: string; postingText?: string; requirements?: string[];
     history?: { status: string; at: number }[];
   };
 }
