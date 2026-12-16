@@ -12,6 +12,7 @@ import { InterviewInvite } from '@/components/interview-invite';
 import { JobBasics } from '@/components/job-basics';
 import styles from '@/components/job-detail.module.css';
 import { JobPanel } from '@/components/job-panel';
+import { MarkViewed } from '@/components/mark-viewed';
 import { useNotice } from '@/components/notice';
 import type { InvitationView } from '@/lib/invitation-view';
 import type { JobBasicsData } from '@/lib/job-basics';
@@ -32,6 +33,8 @@ interface Event {
   noResponse?: boolean;
   /** `open` and `search` are Gmail links; search is null when the email has no subject or sender to search by. */
   email: { from: string; excerpt: string; open: string; search: string | null; invites?: InvitationView[] } | null;
+  /** A reply linked to this job that still waits for the owner's decision on Today. */
+  waiting?: boolean;
   source: string;
 }
 
@@ -44,8 +47,10 @@ export interface AppliedDateCorrection {
   sent: string;
 }
 
-export function JobTimeline({ jobId, basics, timeline, added, timeZone, correction, footer }: {
+export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, timeZone, correction, footer }: {
   jobId: string;
+  /** Filing time of the newest reply here the owner has not seen, or null. */
+  unseenThrough: string | null;
   basics: JobBasicsData;
   timeline: Event[];
   added: string;
@@ -53,7 +58,8 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
   correction?: AppliedDateCorrection;
   footer?: React.ReactNode;
 }) {
-  const { view, update, busy: viewBusy } = useListView('history-');
+  // One search per job: the same URL prefix, but this job's own saved view.
+  const { view, update, busy: viewBusy, restored } = useListView('history-', `history-${jobId}`);
   const show = useNotice();
   const [fixing, fix] = useTransition();
   const [saving, save] = useTransition();
@@ -89,6 +95,8 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
     ],
   }));
   const visible = sortItems(filterItems(rows, view, { timeZone, dateField: 'activity' }), view.sort || 'activity');
+  // A search can hide a reply. Until every one is on screen, none of them counts as seen.
+  const repliesShown = visible.filter((event) => event.email).length === rows.filter((event) => event.email).length;
   return (
     <JobPanel
       name="history"
@@ -97,6 +105,7 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
       className={styles.history}
       actions={visible.filter((event) => event.email).length > 1 ? <ExpandEmails target="timeline" /> : undefined}
     >
+      <MarkViewed jobId={jobId} through={restored && repliesShown ? unseenThrough : null} />
       <JobBasics {...basics} />
       {correction && (
         <div className="prompt" role="note">
@@ -140,6 +149,7 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
             )}
             <span className="event-meta">
               <time dateTime={new Date(event.updatedAt).toISOString()}>{event.when}</time>
+              {event.waiting && <a className="btn quiet date-edit" href="/#replies">Waiting for your check</a>}
               {event.status && RESPONSE_STATUSES.has(event.status) && (
                 editing === event.id ? (
                   <form className="event-date" onSubmit={(submit) => {
