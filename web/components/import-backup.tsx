@@ -18,8 +18,12 @@ export function ImportBackup() {
       if (!IMPORTABLE.includes(backup?.format)) {
         setMessage('This isn’t an izipply backup or export. Choose a backup from Downloads, in jobfill-backups, or a jobfill-jobs file.');
       }
-      // Only the job list, templates and calendar entries leave this device; the backup also holds your profile and resume.
-      else setMessage(await importAction(backup.applications ?? [], backup.templates, backup.calendarEntries));
+      // Only the job list, templates, calendar entries and effort records leave this device; the backup also holds your profile and resume.
+      else {
+        setMessage(await importAction(
+          backup.applications ?? [], backup.templates, backup.calendarEntries, backup.effortEntries,
+        ));
+      }
     } catch {
       setMessage('The file couldn’t be imported. Check your connection, or export a new backup from the extension.');
     } finally {

@@ -13,6 +13,11 @@ import {
   addCalendarEntry, calendarEntriesFile, deleteCalendarEntry, importCalendarEntriesParsed, readCalendarEntry,
   updateCalendarEntry,
 } from './calendar';
+import {
+  addEffortEntry, deleteEffortEntry, effortCsv, effortCsvInput, effortEntriesFile, importEffortEntriesParsed,
+  readEffortEntry, updateEffortEntry,
+} from './efforts';
+import { effortsCsvFileName } from './efforts-report';
 import { dayMoment } from './dates';
 import { db } from './db';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
@@ -222,6 +227,46 @@ export async function deleteCalendarEntryAction(entryId: string): Promise<boolea
   return deleted;
 }
 
+export async function addEffortEntryAction(_: FormResult | null, form: FormData): Promise<FormResult> {
+  await requireOwner();
+  const input = readEffortEntry(form);
+  if ('message' in input) return { message: input.message };
+  await addEffortEntry(db, input.data);
+  refresh();
+  return { message: 'Added.' };
+}
+
+export async function saveEffortEntryAction(entryId: string, _: FormResult | null, form: FormData): Promise<FormResult> {
+  await requireOwner();
+  const input = readEffortEntry(form);
+  if ('message' in input) return { message: input.message };
+  const entry = z.uuid().safeParse(entryId);
+  if (!entry.success) return { message: 'This effort entry is no longer in your report.' };
+  const saved = await updateEffortEntry(db, entry.data, input.data);
+  if (!saved) return { message: 'This effort entry is no longer in your report.' };
+  refresh();
+  return { message: 'Saved.' };
+}
+
+export async function deleteEffortEntryAction(entryId: string): Promise<boolean> {
+  await requireOwner();
+  const entry = z.uuid().safeParse(entryId);
+  if (!entry.success) return false;
+  const deleted = await deleteEffortEntry(db, entry.data);
+  refresh();
+  return deleted;
+}
+
+export type EffortCsvResult = { csv: string; fileName: string } | { message: string };
+
+/** The current report as CSV, for the Download CSV button. Validated again here, like every action. */
+export async function downloadEffortsCsvAction(value: unknown): Promise<EffortCsvResult> {
+  await requireOwner();
+  const parsed = effortCsvInput.safeParse(value);
+  if (!parsed.success) return { message: 'Choose a valid date range.' };
+  return { csv: await effortCsv(db, parsed.data), fileName: effortsCsvFileName(parsed.data) };
+}
+
 export type InvitationActionResult = { ok: true } | { ok: false; message: string };
 
 const invitationRef = z.object({
@@ -351,16 +396,23 @@ export async function saveAccentAction(value: unknown): Promise<boolean> {
   return true;
 }
 
-export async function importAction(jobs: unknown, templates?: unknown, calendarEntries?: unknown): Promise<string> {
+export async function importAction(
+  jobs: unknown, templates?: unknown, calendarEntries?: unknown, effortEntries?: unknown,
+): Promise<string> {
   await requireOwner();
   const parsed = store.backupJobs.safeParse(jobs);
   if (!parsed.success) return 'The job list in this backup is damaged, so nothing was imported.';
   const entries = calendarEntriesFile.safeParse(calendarEntries ?? []);
   if (!entries.success) return 'The calendar entries in this backup are damaged, so nothing was imported.';
-  // One transaction under the writeJobs lock: a failed calendar insert rolls the imported jobs back too.
-  const { jobResult: { added, skipped, filled }, calendarResult } = await store.writeJobs(db, async (tx) => ({
+  const efforts = effortEntriesFile.safeParse(effortEntries ?? []);
+  if (!efforts.success) return 'The effort entries in this backup are damaged, so nothing was imported.';
+  // One transaction under the writeJobs lock: a failed calendar or effort insert rolls the imported jobs back too.
+  const {
+    jobResult: { added, skipped, filled }, calendarResult, effortResult,
+  } = await store.writeJobs(db, async (tx) => ({
     jobResult: await store.importJobsIn(tx, parsed.data),
     calendarResult: await importCalendarEntriesParsed(tx, entries.data),
+    effortResult: await importEffortEntriesParsed(tx, efforts.data),
   }));
   // Imported before the pages are refreshed, so Settings shows what the file brought.
   const templatesResult = templates === undefined ? undefined : await importFollowUpTemplates(db, templates);
@@ -371,6 +423,9 @@ export async function importAction(jobs: unknown, templates?: unknown, calendarE
   if (filled) message += ` Posting details, schedule and preparation were added where they were missing, for ${filled} of ${skipped === 1 ? 'it' : 'them'}.`;
   if (calendarResult.added) {
     message += ` Added ${calendarResult.added} calendar ${calendarResult.added === 1 ? 'entry' : 'entries'}.`;
+  }
+  if (effortResult.added) {
+    message += ` Added ${effortResult.added} effort ${effortResult.added === 1 ? 'entry' : 'entries'}.`;
   }
   if (templatesResult === 'imported') message += ' Follow-up templates were imported.';
   if (templatesResult === 'invalid') message += ' The follow-up templates in the file are damaged, so the ones here were kept.';

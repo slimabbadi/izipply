@@ -28,6 +28,7 @@ import { dayMoment, dayOf } from '@/lib/dates';
 import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, markDeleted, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
 import { calendarItems, exportCalendarEntries, importCalendarEntries, listCalendarJobs } from '@/lib/calendar';
+import { exportEffortEntries, importEffortEntries } from '@/lib/efforts';
 import { readJobReference, saveJobReference } from '@/lib/references';
 import { addPrepNote, deletePrepNote, listPrepNotes, prepNoteInput, updatePrepNote } from '@/lib/prep';
 import { parseJobReference } from '@/lib/job-reference';
@@ -332,7 +333,7 @@ describe('jobs', () => {
     expect(JSON.stringify(exported)).not.toMatch(/Gone|Private subject|private excerpt|hr@acme/);
 
     const file = JSON.parse(exportJson(exported, new Date('2026-12-12T10:00:00Z')));
-    expect(file).toMatchObject({ format: 'jobfill-jobs', version: 4, exportedAt: '2026-12-12T10:00:00.000Z', calendarEntries: [] });
+    expect(file).toMatchObject({ format: 'jobfill-jobs', version: 5, exportedAt: '2026-12-12T10:00:00.000Z', calendarEntries: [], effortEntries: [] });
     // Nothing was saved on Settings, so the starter text is not written as the owner's own.
     expect(file).not.toHaveProperty('templates');
     await db.delete(schema.emails);
@@ -2701,7 +2702,7 @@ describe('saved posting text and contacts', () => {
     expect(JSON.stringify(exported)).not.toMatch(/Private posting|Private preparation|Gone Co|deadline/);
 
     const json = JSON.parse(exportJson(exported, now));
-    expect(json).toMatchObject({ format: 'jobfill-jobs', version: 4 });
+    expect(json).toMatchObject({ format: 'jobfill-jobs', version: 5 });
     expect(json).not.toHaveProperty('templates');
     await db.delete(schema.statusEvents);
     // eslint-disable-next-line jobfill/no-job-hard-delete -- the test empties the table to prove an import restores it; no device syncs here
@@ -3644,6 +3645,7 @@ describe('export completeness', () => {
     'jobs.purged_at': 'an erased job is deleted too, so it stays out of the file',
     'jobs.trashed_at': 'the server\'s Trash clock for a deleted job, which stays out of the file with it',
     'jobs.revision': 'sync cursor, assigned by the server on every write',
+    'effort_entries.deleted_at': 'deleted effort entries stay out of the file; the column only marks them',
     'job_activities.id': 'regenerated on import',
     'job_activities.job_id': 'the row nests under its job in the file',
     'job_activities.created_at': 'regenerated on import',
@@ -3670,7 +3672,7 @@ describe('export completeness', () => {
   };
 
   const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];
-  const exported = ['jobs', 'job_activities', 'job_references', 'job_prep_notes', 'status_events', 'calendar_entries'];
+  const exported = ['jobs', 'job_activities', 'job_references', 'job_prep_notes', 'status_events', 'calendar_entries', 'effort_entries'];
   const name = (table: PgTable) => getTableConfig(table).name;
   const columnsOf = (table: PgTable) => Object.entries(getTableColumns(table))
     .map(([key, column]) => ({ key, column, id: `${name(table)}.${column.name}` }));
@@ -3701,7 +3703,7 @@ describe('export completeness', () => {
       return column.dataType === 'string' ? `sentinel-${table}-${column.name}` : n;
     };
     const rows = (table: PgTable) => Object.fromEntries(columnsOf(table)
-      .filter(({ id }) => !['jobs.deleted_at', 'jobs.trashed_at', 'jobs.purged_at'].includes(id))
+      .filter(({ id }) => !['jobs.deleted_at', 'jobs.trashed_at', 'jobs.purged_at', 'effort_entries.deleted_at'].includes(id))
       .map(({ key, column }) => [key, sentinel(name(table), column)]));
     const seeded = exported.map((table) => tables.find((candidate) => name(candidate) === table)!);
     const values = new Map(seeded.map((table) => [name(table), rows(table)]));
@@ -3720,15 +3722,21 @@ describe('export completeness', () => {
       }));
 
     const now = new Date('2026-12-12T10:00:00Z');
-    const first = JSON.parse(exportJson(await exportJobs(db), now, undefined, await exportCalendarEntries(db)));
+    const first = JSON.parse(exportJson(
+      await exportJobs(db), now, undefined, await exportCalendarEntries(db), await exportEffortEntries(db),
+    ));
     expect(missing(first), 'Not in the export: add each to web/lib/export.ts and the import, or to COLUMNS_NOT_EXPORTED with a reason').toEqual([]);
 
     // eslint-disable-next-line jobfill/no-job-hard-delete -- reset the isolated export fixture before restoring it
     await db.delete(schema.jobs);
     await db.delete(schema.calendarEntries);
+    await db.delete(schema.effortEntries);
     await importJobs(db, backupJobs.parse(first.applications));
     await importCalendarEntries(db, first.calendarEntries);
-    const second = JSON.parse(exportJson(await exportJobs(db), now, undefined, await exportCalendarEntries(db)));
+    await importEffortEntries(db, first.effortEntries);
+    const second = JSON.parse(exportJson(
+      await exportJobs(db), now, undefined, await exportCalendarEntries(db), await exportEffortEntries(db),
+    ));
     expect(missing(second), 'Not restored by the import: a backup would lose these').toEqual([]);
   });
 });

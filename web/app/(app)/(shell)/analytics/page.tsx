@@ -71,6 +71,9 @@ export default async function Analytics({
             {rangeLabel(range)} · {plural(data.weeks.length, 'week')} · weeks start Monday in {zone}.
           </p>
         </div>
+        <div className="topbar-actions">
+          <Link href="/analytics/efforts" className="btn">Report</Link>
+        </div>
       </div>
 
       <div className={`content ${styles.page}`}>

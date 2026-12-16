@@ -205,7 +205,7 @@ export async function deleteCalendarEntry(db: Db, id: string): Promise<boolean> 
 
 /** The largest timestamp a JavaScript Date can hold, which is also inside Postgres's range. */
 const MAX_FILE_TIME = 8_640_000_000_000_000;
-const fileTime = z.number()
+export const fileTime = z.number()
   .refine((ms) => Number.isFinite(ms) && ms >= 0 && ms <= MAX_FILE_TIME, 'Use a valid timestamp.')
   .transform((ms) => new Date(ms));
 
