@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { ATS_HOSTS } from '@shared/job';
-import { addJob, deleteJob, getJob, setStatus } from '@/lib/jobs';
+import { addJob, deleteJob, getJob, markNoResponses, setStatus } from '@/lib/jobs';
 import {
   analytics, defaultRange, OTHER_SOURCE, rangeLabel, rangePresets, resolveRange, weekDays, weekLabel, weekStarts,
 } from '@/lib/analytics';
@@ -135,7 +135,7 @@ describe('analytics data', () => {
 
     expect(result).toMatchObject({ sent: 3, heard: 2, interviewing: 2, offers: 1 });
     // Where the same three stand now, not how far they ever got.
-    expect(result.outcomes).toEqual({ waiting: 1, interviewing: 0, offer: 1, rejected: 1, withdrawn: 0 });
+    expect(result.outcomes).toEqual({ waiting: 1, noResponse: 0, interviewing: 0, offer: 1, rejected: 1, withdrawn: 0 });
     expect(result.summary).toEqual({ responseRate: 2 / 3, interviewRate: 2 / 3, active: 1, perWeek: 3 / result.weeks.length });
   });
 
@@ -166,9 +166,22 @@ describe('analytics data', () => {
 
     const result = await analytics(db, december);
 
-    expect(result.outcomes).toEqual({ waiting: 2, interviewing: 1, offer: 1, rejected: 1, withdrawn: 1 });
+    expect(result.outcomes).toEqual({ waiting: 2, noResponse: 0, interviewing: 1, offer: 1, rejected: 1, withdrawn: 1 });
     expect(Object.values(result.outcomes).reduce((sum, count) => sum + count, 0)).toBe(result.sent);
     expect(result.summary.active).toBe(3);
+  });
+
+  it('puts a no-response closure in its own outcome, never as waiting, answered or rejected', async () => {
+    await add('Still waiting', new Date('2026-12-02T09:00:00Z'));
+    const closed = await add('Closed silently', new Date('2026-12-03T09:00:00Z'));
+    await markNoResponses(db, [closed], new Date('2026-12-10T09:00:00Z'));
+
+    const result = await analytics(db, december);
+
+    expect(result.outcomes).toEqual({ waiting: 1, noResponse: 1, interviewing: 0, offer: 0, rejected: 0, withdrawn: 0 });
+    expect(result).toMatchObject({ sent: 2, heard: 0, interviewing: 0, offers: 0 });
+    expect(result.summary).toMatchObject({ responseRate: 0, interviewRate: 0, active: 1 });
+    expect(Object.values(result.outcomes).reduce((sum, count) => sum + count, 0)).toBe(result.sent);
   });
 
   it('groups sources by job board or ATS, from a stored name or a hostname', async () => {
@@ -253,7 +266,7 @@ describe('analytics data', () => {
         { week: '2026-12-14', count: 0, heard: 0, interviewing: 0 },
       ],
       sent: 0, heard: 0, interviewing: 0, offers: 0,
-      outcomes: { waiting: 0, interviewing: 0, offer: 0, rejected: 0, withdrawn: 0 },
+      outcomes: { waiting: 0, noResponse: 0, interviewing: 0, offer: 0, rejected: 0, withdrawn: 0 },
       sources: [],
       firstResponse: { count: 0, medianDays: null, averageDays: null },
       summary: { responseRate: 0, interviewRate: 0, active: 0, perWeek: 0 },
@@ -275,6 +288,8 @@ describe('analytics data', () => {
     expect(query).toMatch(/^select to_char\(.*?, "source_name", count\(\*\)::int/s);
     expect(query).toMatch(/then \$\d+::text\s+else \$\d+::text end as "source_name" from "jobs" where .*? group by "jobs"\."source"\) "named"/s);
     expect(query).toMatch(/group by grouping sets \(\(1\), \(2\), \(\)\)$/);
+    // The no-response closure is counted in SQL alongside the other current outcomes.
+    expect(query).toMatch(/no_response_at/);
     // Conversions come from one grouped pass over the status history joined to the cohort,
     // not an EXISTS probe per job per conversion (13x slower on 20k seeded Postgres).
     expect(query).toMatch(/left join \(select "job_id", bool_or\("status_events"\."status" in \(\$\d+(, \$\d+)*\)\) as "heard"/);

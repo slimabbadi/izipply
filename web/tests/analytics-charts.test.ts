@@ -245,6 +245,22 @@ describe('Where they stand now', () => {
     reset();
   });
 
+  it('shows a no-response closure in both the bar and donut outcomes', async () => {
+    reset();
+    const withClosed: OutcomeDatum[] = [
+      ...outcomes,
+      { key: 'noResponse', label: 'No response', tone: 'neutral', count: 1 },
+    ];
+    const { container, unmount } = await mount(createElement(OutcomeBreakdown, { outcomes: withClosed, sent: 4 }));
+    const bar = container.querySelector('[data-outcome="noResponse"]')!;
+    expect(bar.textContent).toBe('No response125%');
+    await click(buttons(container).find((button) => button.textContent?.trim() === 'Donut')!);
+    expect([...container.querySelectorAll('[data-arc]')].map((arc) => arc.getAttribute('data-arc'))).toContain('noResponse');
+    expect(container.querySelector('[data-outcome="noResponse"]')!.textContent).toBe('No response125%');
+    await unmount();
+    reset();
+  });
+
   it('draws a single 100% outcome as a full ring and zero outcomes as no arcs', async () => {
     reset();
     writeStorage('local', OUTCOME_VIEW_KEY, 'donut');
