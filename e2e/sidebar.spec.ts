@@ -56,7 +56,8 @@ test('the account menu works from the keyboard, closes on Escape, outside click 
 
   await trigger.click();
   await expect(menu).toBeVisible();
-  await page.mouse.click(600, 400);
+  // Plain text: a fixed point can land on a job link, and that navigation closes the next menu.
+  await page.getByRole('heading', { level: 1 }).click();
   await expect(menu).toHaveCount(0);
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
