@@ -30,6 +30,7 @@ test('Settings downloads the owner’s jobs as JSON and CSV, without deleted job
     id: keptId, company: 'Müller & Söhne, GmbH', title: '=Engineer', location: 'Köln',
     url: `https://jobs.example.com/${keptId}`, urlKey: `jobs.example.com/${keptId}`,
     source: 'e2e', status: 'interviewing', notes: 'Said "hi", then\nwaited',
+    salary: '', arrangement: null, tags: [], favourite: false,
     appliedAt: APPLIED, createdAt: ADDED, updatedAt: APPLIED + 1000,
     history: [{ status: 'applied', at: APPLIED }, { status: 'interviewing', at: APPLIED + 1000 }],
   };

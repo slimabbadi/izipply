@@ -105,6 +105,10 @@ const pageJob = vi.hoisted(() => ({
   location: '',
   url: 'javascript:alert(1)',
   notes: '',
+  salary: '',
+  arrangement: null as 'on-site' | 'hybrid' | 'remote' | null,
+  tags: [] as string[],
+  favourite: false,
   status: 'saved',
   appliedAt: null as Date | null,
   createdAt: new Date('2026-12-14T12:00:00Z'),
@@ -122,6 +126,7 @@ vi.mock('@/lib/gmail-account', () => ({ connectedMailbox: async () => null }));
 vi.mock('@/lib/jobs', () => ({
   getJob: async () => ({ job: { ...pageJob }, events: [], emails: [] }),
   importedAppliedEvent: () => null,
+  companyOptions: async () => [],
 }));
 vi.mock('@/lib/prep', () => ({ listPrepNotes: async () => [] }));
 vi.mock('@/lib/references', () => ({ readJobReference: async () => null }));

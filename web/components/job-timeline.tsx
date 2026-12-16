@@ -16,6 +16,7 @@ import { useNotice } from '@/components/notice';
 import type { InvitationView } from '@/lib/invitation-view';
 import type { JobBasicsData } from '@/lib/job-basics';
 import { NO_RESPONSE_LABEL } from '@/lib/no-response';
+import { durationLabel, type StageAverage } from '@/lib/stages';
 import { useListView } from '@/components/use-list-view';
 import { correctAppliedDateAction, setEventDateAction } from '@/lib/actions';
 
@@ -44,7 +45,7 @@ export interface AppliedDateCorrection {
   sent: string;
 }
 
-export function JobTimeline({ jobId, basics, timeline, added, timeZone, correction, footer }: {
+export function JobTimeline({ jobId, basics, timeline, added, timeZone, correction, footer, stages }: {
   jobId: string;
   basics: JobBasicsData;
   timeline: Event[];
@@ -52,6 +53,7 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
   timeZone: string;
   correction?: AppliedDateCorrection;
   footer?: React.ReactNode;
+  stages?: StageAverage[];
 }) {
   const { view, update, busy: viewBusy } = useListView('history-');
   const show = useNotice();
@@ -159,6 +161,21 @@ export function JobTimeline({ jobId, basics, timeline, added, timeZone, correcti
         ))}
         {timeline.length === 0 && <li><strong>Added</strong><time>{added}</time></li>}
       </ol>
+      {stages && stages.length > 0 && (
+        <div className="stage-times">
+          <h3>Time in stage</h3>
+          <ul>
+            {stages.map((stage) => (
+              <li key={stage.status} className={`s-${stage.status}`}>
+                <span className="status">{STATUS_LABEL[stage.status]}</span>
+                <span className="stage-time">{durationLabel(stage.days)}</span>
+                <span className="stage-span-count">{stage.spans === 1 ? '1 change' : `${stage.spans} changes`}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Worked out from the status changes below. The current stage has no end yet.</p>
+        </div>
+      )}
       {footer}
     </JobPanel>
   );

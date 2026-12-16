@@ -25,7 +25,10 @@ import { availableJudges, byWords, chooseJudge, chosenJudge, sortingSettings, st
 import { emptyWordRules, ruleIssues, sanitizeWordRules, type WordRules } from '@/lib/word-rules';
 import { findMeaning, isNoise } from '@/lib/keywords';
 import { dayMoment, dayOf } from '@/lib/dates';
-import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, markDeleted, markNoResponses, reopenNoResponses, retimeResponseEvent, setStatus, supersededEvents, undoNoResponses, updateJob } from '@/lib/jobs';
+import { COMPANY_LIMIT, addJob, backupJobs, companyOptions, correctImportedAppliedDate, deleteJob, getJob, importJobs, importedAppliedEvent, jobCard, jobInput, listJobCards, listJobs, markDeleted, markNoResponses, reopenNoResponses, retimeResponseEvent, setStatus, supersededEvents, undoNoResponses, updateJob } from '@/lib/jobs';
+import { analytics, weekJobs } from '@/lib/analytics';
+import { importCsv } from '@/lib/csv-import';
+import { norm } from '@shared/text';
 import { respondToInvitation } from '@/lib/invitations';
 import { activityInput, addActivity, checkKindTime, completeActivity, deleteActivity, dueActivities, listJobActivities, reopenActivity, updateActivity, type ActivityInput } from '@/lib/activities';
 import { calendarItems, exportCalendarEntries, importCalendarEntries, listCalendarJobs } from '@/lib/calendar';
@@ -235,6 +238,27 @@ describe('jobs', () => {
     expect(events.find((event) => event.status === 'applied')!.at).toEqual(sentAt);
   });
 
+  it('keeps tags, favourite, salary and arrangement when a save leaves them out, and clears them on purpose', async () => {
+    const id = (await addJob(db, {
+      ...blank, company: 'Kake', title: 'Dev', salary: '90k €', arrangement: 'hybrid',
+      tags: ['Frontend', 'Berlin'], favourite: true,
+    }, 'saved')).id;
+
+    // An older caller saving only the fields it knows about must not erase the new ones.
+    await updateJob(db, id, { ...blank, company: 'Kake', title: 'Dev', notes: 'A note' });
+    expect((await getJob(db, id))!.job).toMatchObject({
+      notes: 'A note', salary: '90k €', arrangement: 'hybrid', tags: ['Frontend', 'Berlin'], favourite: true,
+    });
+
+    // The job page's save always sends every field, so clearing one is still possible.
+    await updateJob(db, id, {
+      ...blank, company: 'Kake', title: 'Dev', salary: '', arrangement: null, tags: [], favourite: false,
+    });
+    expect((await getJob(db, id))!.job).toMatchObject({
+      salary: '', arrangement: null, tags: [], favourite: false,
+    });
+  });
+
   it('stores a date-only application added this morning inside today, not later', async () => {
     const now = new Date('2026-12-12T05:00:00Z');
     // What the form and MCP send for today before noon: today's moment, which is now, not noon.
@@ -302,6 +326,28 @@ describe('jobs', () => {
     expect(jobInput.safeParse({ ...blank, url: 'javascript:alert(1)' }).success).toBe(false);
   });
 
+  it('cleans every free-text job field and refuses a hidden character in the link', () => {
+    // A new free-text field must be added here, or the key comparison fails.
+    const expected = ['company', 'title', 'location', 'url', 'notes', 'salary'];
+    const nonText = new Set(['arrangement', 'tags', 'favourite', 'appliedAt', 'companyMeta', 'requirements', 'tasks']);
+    const textFields = Object.keys(jobInput.shape).filter((field) => !nonText.has(field));
+    expect(textFields.sort()).toEqual(expected.sort());
+
+    for (const field of ['company', 'title', 'location', 'notes', 'salary'] as const) {
+      const parsed = jobInput.safeParse({ ...blank, [field]: 'A\u0001B' });
+      expect(parsed.success, field).toBe(true);
+      if (parsed.success) expect(parsed.data[field]).toBe('AB');
+    }
+
+    const link = jobInput.safeParse({ ...blank, url: 'https://a.com/\u0001x' });
+    expect(link.success).toBe(false);
+    if (!link.success) {
+      expect(link.error.issues).toContainEqual(expect.objectContaining({
+        path: ['url'], message: 'Link contains an invisible character.',
+      }));
+    }
+  });
+
   it('imports a backup once, and does not revive deleted jobs', async () => {
     const backup = backupJobs.parse([
       { id: 'b1', company: 'Acme', title: 'Dev', status: 'applied', appliedAt: 1, createdAt: 1, updatedAt: 1, history: [{ status: 'applied', at: 1 }] },
@@ -313,7 +359,10 @@ describe('jobs', () => {
   });
 
   it('exports live jobs with notes and history but no email, in a file the import takes back', async () => {
-    const kept = (await addJob(db, { ...blank, company: 'Acme', title: 'Dev', url: 'https://acme.io/jobs/1', notes: 'Ask about visa' }, 'saved')).id;
+    const kept = (await addJob(db, {
+      ...blank, company: 'Acme', title: 'Dev', url: 'https://acme.io/jobs/1', notes: 'Ask about visa',
+      salary: '80–95k €', arrangement: 'remote', tags: ['Frontend', 'Berlin'], favourite: true,
+    }, 'saved')).id;
     await setStatus(db, kept, 'applied', new Date('2030-01-02T09:00:00Z'));
     await db.update(schema.jobs).set({ postingText: 'Pasted posting' }).where(eq(schema.jobs.id, kept));
     await addPrepNote(db, kept, { notes: 'Reread the posting', questions: 'Ask about on-call' });
@@ -330,6 +379,7 @@ describe('jobs', () => {
     expect(queries.join('\n')).not.toMatch(/"(emails|gmail_messages)"/);
     expect(exported).toEqual([expect.objectContaining({
       id: kept, company: 'Acme', notes: 'Ask about visa', postingText: 'Pasted posting', status: 'applied', appliedAt: Date.parse('2030-01-02T09:00:00Z'),
+      salary: '80–95k €', arrangement: 'remote', tags: ['Frontend', 'Berlin'], favourite: true,
       history: [expect.objectContaining({ status: 'saved' }), { status: 'applied', at: Date.parse('2030-01-02T09:00:00Z') }],
       prepNotes: [expect.objectContaining({ notes: 'Reread the posting', questions: 'Ask about on-call', createdAt: expect.any(Number) })],
     })]);
@@ -436,6 +486,69 @@ describe('job sync', () => {
     expect(await pullChanges(db, first.cursor)).toEqual({
       changes: [], cursor: first.cursor, more: false, accent: null, epoch: first.epoch,
     });
+  });
+
+  it('keeps the web-only fields on a device push and strips them from a pull', async () => {
+    const id = (await addJob(db, {
+      ...blank, company: 'Acme', title: 'Developer', url: 'https://acme.example/jobs/9',
+      salary: '90k €', arrangement: 'remote', tags: ['Frontend'], favourite: true,
+    }, 'saved')).id;
+    // The extension knows none of these fields; its newer edit must not clear them.
+    await upsert({
+      ...posting, id, company: 'Acme', title: 'Developer', url: 'https://acme.example/jobs/9',
+      appliedAt: Date.parse('2026-12-10T09:00:00Z'), updatedAt: Date.now() + 60_000, status: 'applied',
+      history: [{ status: 'applied', at: Date.parse('2026-12-10T09:00:00Z') }],
+    });
+    expect((await getJob(db, id))!.job).toMatchObject({
+      salary: '90k €', arrangement: 'remote', tags: ['Frontend'], favourite: true, status: 'applied',
+    });
+
+    const pulled = await pullChanges(db, 0);
+    expect(JSON.stringify(pulled.changes)).not.toMatch(/salary|arrangement|tags|favourite|90k|Frontend/);
+    expect(pulled.changes.find((change) => change.kind === 'upsert' && change.job.id === id))
+      .toMatchObject({ kind: 'upsert', job: { status: 'applied' } });
+  });
+
+  it('re-saves anything a sync push, backup import or CSV import accepted', async () => {
+    const control = 'Pasted from PDF\fpage 2';
+    await upsert({
+      ...posting, id: 'sync-controls', company: 'A\u0001cme', title: 'Dev\u0000eloper',
+      location: 'Ber\u0007lin', notes: control,
+    });
+    await importJobs(db, backupJobs.parse([{
+      id: 'backup-controls', company: 'B\u0001ackup', title: 'Dev\u0000', location: 'X\u0007', url: '',
+      urlKey: '', source: '', status: 'saved', notes: control, createdAt: 1, updatedAt: 1, history: [],
+    }]));
+    await importCsv(db, {
+      headers: ['Company', 'Role', 'Notes'],
+      rows: [{ line: 2, cells: ['C\u0001SV', 'Dev\u0000', control] }],
+      mapping: { company: 0, title: 1, notes: 2 },
+      withStatus: false,
+    });
+
+    const stored = [
+      (await getJob(db, 'sync-controls'))!.job,
+      (await getJob(db, 'backup-controls'))!.job,
+      (await listJobs(db)).find((job) => job.company === 'CSV')!,
+    ];
+    expect(stored.map((job) => job.company)).toEqual(['Acme', 'Backup', 'CSV']);
+    expect(stored.map((job) => job.notes)).toEqual([control.replace('\f', ''), control.replace('\f', ''), control.replace('\f', '')]);
+
+    // Every stored value parses and saves again through the form's own input; nothing throws.
+    for (const job of stored) {
+      const input = {
+        company: job.company, title: job.title, location: job.location, url: job.url, notes: job.notes,
+        salary: job.salary, arrangement: job.arrangement, tags: job.tags, favourite: job.favourite,
+        appliedAt: job.appliedAt,
+      };
+      const parsed = jobInput.safeParse(input);
+      expect(parsed.success, job.company).toBe(true);
+      if (!parsed.success) continue;
+      await expect(updateJob(db, job.id, parsed.data)).resolves.toBeUndefined();
+      expect((await getJob(db, job.id))!.job).toMatchObject({
+        company: job.company, title: job.title, location: job.location, notes: job.notes,
+      });
+    }
   });
 
   it('dates an applied status sent without its history on the day it was applied', async () => {
@@ -2936,6 +3049,27 @@ describe('saved posting text and contacts', () => {
     expect(await words(id)).toEqual(before);
   });
 
+  it('refuses a backup with an empty or invisible tag, and trims what it accepts', () => {
+    const empty = backupJobs.safeParse([fileJob({ tags: [''] })]);
+    expect(empty.success).toBe(false);
+
+    // A control-only tag strips to empty and is refused rather than stored as a blank tag.
+    const nul = backupJobs.safeParse([fileJob({ tags: ['a\u0000b'] })]);
+    expect(nul.success).toBe(true);
+    if (nul.success) expect(nul.data[0].tags).toEqual(['ab']);
+    expect(backupJobs.safeParse([fileJob({ tags: ['\u0000'] })]).success).toBe(false);
+
+    const spaced = backupJobs.safeParse([fileJob({
+      company: ' A\u0001cme ', notes: 'Pasted from PDF\fpage 2', salary: '  90k €  ', tags: [' Frontend '],
+    })]);
+    expect(spaced.success).toBe(true);
+    if (spaced.success) {
+      expect(spaced.data[0]).toMatchObject({
+        company: 'Acme', notes: 'Pasted from PDFpage 2', salary: '90k €', tags: ['Frontend'],
+      });
+    }
+  });
+
   it('refuses a file whose prep note is empty once cleaned', () => {
     const parsed = backupJobs.safeParse([
       fileJob({ prepNotes: [{ notes: '\u0000\u0007', questions: '  ', createdAt: 1 }] }),
@@ -3186,6 +3320,7 @@ describe('trash', () => {
     expect((await everything()).toLowerCase()).not.toMatch(/zebra |quagga/);
     expect(await row(zebra.id)).toEqual({
       id: zebra.id, company: '', title: '', location: '', url: '', urlKey: '', source: '', status: 'saved', notes: '',
+      salary: '', arrangement: null, tags: [], favourite: false,
       postingText: null, companyMeta: null, requirements: null, tasks: null, appliedAt: null, noResponseAt: null,
       createdAt: before.deletedAt, updatedAt: before.updatedAt, deletedAt: before.deletedAt, trashedAt: before.trashedAt, purgedAt: now,
       revision: expect.any(Number),
@@ -3969,6 +4104,7 @@ describe('export completeness', () => {
     'jobs.company_meta': { website: 'https://sentinel.example/' },
     'jobs.requirements': ['Sentinel requirement'],
     'jobs.tasks': ['Sentinel task'],
+    'jobs.arrangement': 'remote',
     'job_activities.kind': 'interview',
     'job_activities.time': '14:30',
     'job_references.contacts': [{ name: 'Sentinel Contact', role: 'Recruiter', email: 'sentinel@example.de' }],
@@ -4004,6 +4140,8 @@ describe('export completeness', () => {
       if (column.columnType === 'PgUUID') return crypto.randomUUID();
       if (column.columnType === 'PgDateString') return new Date(Date.UTC(2026, 2, 10 + n)).toISOString().slice(0, 10);
       if (column.columnType === 'PgTimestamp') return new Date(1_800_000_000_000 + n * 60_000);
+      if (column.dataType === 'array') return [`sentinel-${table}-${column.name}`];
+      if (column.dataType === 'boolean') return true;
       return column.dataType === 'string' ? `sentinel-${table}-${column.name}` : n;
     };
     const rows = (table: PgTable) => Object.fromEntries(columnsOf(table)
@@ -4186,5 +4324,82 @@ describe('calendar queries', () => {
     expect(jobs.map((job) => job.id)).toEqual([live]);
     expect(queries).toHaveLength(1);
     expect(queries[0]).not.toMatch(/"(notes|location|url|posting_text|revision)"/);
+  });
+});
+
+describe('analytics queries', () => {
+  it('pins the two aggregate reads behind the analytics page, and the week drill-down', async () => {
+    const id = await addJob(db, {
+      ...blank, company: 'Acme', url: 'https://www.linkedin.com/jobs/view/1', appliedAt: new Date('2026-12-08T09:00:00Z'),
+    }, 'applied');
+    await setStatus(db, id.id, 'interviewing', new Date('2026-12-10T09:00:00Z'));
+    queries.length = 0;
+
+    const data = await analytics(db, { from: '2026-12-07', to: '2026-12-13' });
+    expect(data.sources).toEqual([{ source: 'LinkedIn', sent: 1, heard: 1, interviewing: 1 }]);
+    expect(data.stages).toEqual([{ status: 'applied', days: 2, spans: 1 }]);
+    // Weeks/totals/sources in one grouped pass, plus completed stage spans. Nothing reads job prose or mail.
+    expect(queries).toHaveLength(2);
+    expect(queries.join('\n')).not.toMatch(/"(notes|url|url_key|location|excerpt|subject|revision|company|title|posting_text)"/);
+    expect(queries[0]).toMatch(/grouping sets \(\(1\), \(2\), \(\)\)/);
+    expect(queries[1]).toMatch(/lead\("status_events"\."at"\) over/);
+
+    queries.length = 0;
+    expect((await weekJobs(db, { from: '2026-12-07', to: '2026-12-13' }, '2026-12-07')).map((job) => job.id)).toEqual([id.id]);
+    expect(queries).toHaveLength(1);
+    // Only the columns the drill-down draws, and only the week's live, sent jobs.
+    expect(queries[0]).toMatch(/^select "id", "company", "title", "status", "source", "applied_at" from "jobs"/);
+    expect(queries[0]).toMatch(/"jobs"\."deleted_at" is null/);
+  });
+
+  it('migrates the range and per-job history indexes', async () => {
+    const indexes = await db.select({ definition: sql<string>`indexdef` })
+      .from(sql`pg_indexes`)
+      .where(sql`indexname in ('jobs_applied_at', 'status_events_job_at')`);
+
+    expect(indexes.map(({ definition }) => definition)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/INDEX jobs_applied_at .*\(applied_at\).*WHERE.*applied_at IS NOT NULL.*deleted_at IS NULL/),
+      expect.stringMatching(/INDEX status_events_job_at .*\(job_id, at, id\)$/),
+    ]));
+    // The autocomplete's grouped recency query is a fast sequential read at this size; no index
+    // that the planner ignores is left behind.
+    expect(await db.select({ definition: sql<string>`indexdef` }).from(sql`pg_indexes`)
+      .where(sql`indexname = 'jobs_company'`)).toEqual([]);
+  });
+
+  it('keeps the board’s single job-card query for the new tag and favourite filters', async () => {
+    await addJob(db, {
+      ...blank, company: 'Acme', tags: ['Frontend', 'Berlin'], favourite: true, salary: '80–95k €', arrangement: 'remote',
+    }, 'saved');
+    queries.length = 0;
+
+    const [card] = (await listJobCards(db)).map(jobCard);
+    expect(card).toMatchObject({ tags: ['Frontend', 'Berlin'], favourite: true, salary: '80–95k €', arrangement: 'remote' });
+    expect(queries).toHaveLength(1);
+  });
+
+  it('caps company autocomplete at 500 names and de-duplicates their normalized spelling', async () => {
+    const now = new Date('2026-12-12T10:00:00Z');
+    const at = (offset: number) => new Date(now.getTime() - offset * 1000);
+    const job = (id: string, company: string, offset: number) => ({
+      id, company, title: 'Engineer', location: '', url: '', urlKey: '', source: '', notes: '',
+      status: 'saved' as const, salary: '', arrangement: null, tags: [], favourite: false,
+      createdAt: at(offset), updatedAt: at(offset),
+    });
+    await db.insert(schema.jobs).values(
+      Array.from({ length: COMPANY_LIMIT + 20 }, (_, index) => job(`company-${index}`, `Company ${String(index).padStart(3, '0')}`, index + 10)),
+    );
+    // Two spellings of one company, newest first: one option, keeping the newest spelling.
+    await db.insert(schema.jobs).values([
+      job('company-acme-old', '  acme  ', 2),
+      job('company-acme-new', 'ACME', 1),
+    ]);
+    queries.length = 0;
+
+    const options = await companyOptions(db);
+    expect(queries).toHaveLength(1);
+    expect(options).toHaveLength(COMPANY_LIMIT);
+    expect(options.filter((option) => norm(option.company) === 'acme')).toEqual([{ company: 'ACME' }]);
+    expect(new Set(options.map((option) => norm(option.company))).size).toBe(COMPANY_LIMIT);
   });
 });

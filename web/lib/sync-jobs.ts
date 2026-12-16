@@ -10,6 +10,7 @@ import type { Job } from './db/schema';
 import { changeStatus, findDuplicate, jobInput, markDeleted, resolveJobId, supersededEvents, writeJobs } from './jobs';
 import type { BlockedEvents } from './jobs';
 import { sanitizePostingText } from './posting-text';
+import { stripUnprintable } from './unprintable';
 
 type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
 
@@ -17,7 +18,7 @@ function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
   const {
     appliedAt, createdAt, updatedAt, deletedAt, trashedAt, purgedAt, revision, noResponseAt,
-    postingText, companyMeta, requirements, tasks, ...fields
+    postingText, companyMeta, requirements, tasks, salary, arrangement, tags, favourite, ...fields
   } = job;
   return {
     kind: 'upsert',
@@ -106,14 +107,15 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     }
   }
   const fields = {
-    company: incoming.company,
-    title: incoming.title,
-    location: incoming.location,
+    // Same text rule as the form, so a device's paste re-saves on the job page afterwards.
+    company: jobInput.shape.company.parse(incoming.company),
+    title: jobInput.shape.title.parse(incoming.title),
+    location: jobInput.shape.location.parse(incoming.location),
     url: url.success ? url.data : '',
     urlKey: url.success && url.data ? urlKey(url.data) : '',
-    source: incoming.source,
+    source: stripUnprintable(incoming.source).trim().slice(0, 100),
     status: incoming.status,
-    notes: incoming.notes,
+    notes: jobInput.shape.notes.parse(incoming.notes),
     // The owner's posting text travels with the job. An older device that does not send one
     // leaves what the server has rather than clearing it; an empty value is the owner clearing it.
     postingText: incoming.postingText === undefined
