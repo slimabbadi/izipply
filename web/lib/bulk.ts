@@ -3,7 +3,10 @@ import type { Status } from '@shared/types';
 import type { Db } from './db';
 import { emails, jobs, statusEvents } from './db/schema';
 import { acceptEmail, addFoundJob } from './emails';
-import { changeStatusEvent, findDuplicate, markDeleted, supersede, writeJobs } from './jobs';
+import {
+  changeStatusEvent, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, supersede, undoNoResponses, writeJobs,
+} from './jobs';
+import type { NoResponseMark } from './jobs';
 import { CHANNEL, notify } from './live';
 
 /**
@@ -27,6 +30,21 @@ export interface MovedJob {
   /** The timeline entry the move added, and when the job was last changed just after it. */
   eventId: string;
   updatedAt: number;
+}
+
+/** Closes applied jobs as no response; other statuses, deleted and already closed jobs are skipped. */
+export async function markJobsNoResponse(db: Db, ids: string[], now = new Date()): Promise<{ changed: NoResponseMark[] }> {
+  return { changed: await markNoResponses(db, ids, now) };
+}
+
+/** Reopens jobs closed as no response. Returns the ids that changed. */
+export async function reopenJobsNoResponse(db: Db, ids: string[]): Promise<{ reopened: string[] }> {
+  return { reopened: await reopenNoResponses(db, ids) };
+}
+
+/** Undoes marking jobs as no response, only where the job is still closed at the same moment. */
+export async function undoJobsNoResponse(db: Db, marks: NoResponseMark[]): Promise<{ reverted: number }> {
+  return { reverted: await undoNoResponses(db, marks) };
 }
 
 /** Moves jobs to one status. Jobs already there, or deleted since, are left alone. */
@@ -68,7 +86,11 @@ async function revertMove(tx: Db, move: MovedJob, chained = false): Promise<bool
   // A device that has not pulled the undo still carries this moment and must not bring it back.
   await supersede(tx, move.id, [{ status: move.to, at: event.at }], 'undone');
   await tx.update(jobs)
-    .set({ status: move.from, appliedAt: move.appliedAt === null ? null : new Date(move.appliedAt), updatedAt: bump(job) })
+    // A no-response closure belongs to the status being undone, so it goes with it.
+    .set({
+      status: move.from, appliedAt: move.appliedAt === null ? null : new Date(move.appliedAt),
+      noResponseAt: null, updatedAt: bump(job),
+    })
     .where(eq(jobs.id, move.id));
   return true;
 }

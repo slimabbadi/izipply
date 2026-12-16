@@ -6,6 +6,7 @@ import { jobs, jobActivities, jobPrepNotes, jobReferences, statusEvents } from '
 import { hasJobReference, type JobReference } from './job-reference';
 import type { ActivityKind } from './activity-kind';
 import type { ExportedCalendarEntry } from './calendar';
+import type { ExportedEffortEntry } from './efforts';
 import type { FollowUpTemplates } from './templates';
 
 /** Its own format, so the extension's restore, which replaces the profile and resume, refuses it. */
@@ -14,9 +15,9 @@ export const EXPORT_FORMAT = 'jobfill-jobs';
 /**
  * Version 2 adds each job's posting text and contacts, and its schedule. Version 3 adds each job's
  * interview preparation and the follow-up templates. Version 4 adds the owner's own calendar
- * entries. Older files still import.
+ * entries. Version 5 adds the owner's own effort records. Older files still import.
  */
-export const EXPORT_VERSION = 4;
+export const EXPORT_VERSION = 5;
 
 /** One scheduled item as it is exported: the fields the import takes back, with the done moment. */
 export interface ExportedActivity {
@@ -40,6 +41,8 @@ export interface ExportedPrepNote {
 
 /** A job in a JSON export: the board's fields plus the web-only details and schedule, when saved. */
 export type ExportedApplication = Application & {
+  /** Web-only: when the owner closed an application that never got an answer. */
+  noResponseAt?: number;
   reference?: JobReference;
   activities?: ExportedActivity[];
   prepNotes?: ExportedPrepNote[];
@@ -66,6 +69,7 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
       requirements: jobs.requirements,
       tasks: jobs.tasks,
       appliedAt: jobs.appliedAt,
+      noResponseAt: jobs.noResponseAt,
       createdAt: jobs.createdAt,
       updatedAt: jobs.updatedAt,
     }).from(jobs).where(isNull(jobs.deletedAt)).orderBy(asc(jobs.createdAt), asc(jobs.id));
@@ -99,13 +103,14 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
     const byJobReference = new Map(references.filter(hasJobReference).map((row) => [row.jobId, row]));
     const byJobActivities = Map.groupBy(activities, (activity) => activity.jobId);
     const byJobPrepNotes = Map.groupBy(prepNotes, (note) => note.jobId);
-    return rows.map(({ appliedAt, createdAt, updatedAt, postingText, companyMeta, requirements, tasks, ...job }) => ({
+    return rows.map(({ appliedAt, noResponseAt, createdAt, updatedAt, postingText, companyMeta, requirements, tasks, ...job }) => ({
       ...job,
       ...(postingText !== null && { postingText }),
       ...(companyMeta !== null && { companyMeta }),
       ...(requirements !== null && { requirements }),
       ...(tasks !== null && { tasks }),
       ...(appliedAt && { appliedAt: appliedAt.getTime() }),
+      ...(noResponseAt && { noResponseAt: noResponseAt.getTime() }),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),
       history: (byJob.get(job.id) ?? []).map(({ status, at }) => ({ status, at: at.getTime() })),
@@ -135,6 +140,7 @@ export const exportJson = (
   now: Date,
   templates?: FollowUpTemplates,
   calendarEntries: ExportedCalendarEntry[] = [],
+  effortEntries: ExportedEffortEntry[] = [],
 ) =>
   JSON.stringify(
     {
@@ -145,6 +151,7 @@ export const exportJson = (
       ...(templates && { templates }),
       applications,
       calendarEntries,
+      effortEntries,
     },
     null,
     2,

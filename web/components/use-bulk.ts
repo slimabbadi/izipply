@@ -7,10 +7,13 @@ import type { Selection } from '@shared-ui/useSelection';
 import { duringListMutation } from '@/components/use-list-view';
 import { useNotice } from '@/components/notice';
 import type { AddedFound, FoundGroup, MovedJob, Waiting } from '@/lib/bulk';
+import type { NoResponseMark } from '@/lib/jobs';
 import {
-  bulkAddFoundAction, bulkDeleteJobsAction, bulkIgnoreEmailsAction, bulkMoveJobsAction, bulkRestoreIgnoredAction,
-  bulkRestoreJobsAction, bulkRevertMovesAction, bulkUndoAddedFoundAction,
+  bulkAddFoundAction, bulkDeleteJobsAction, bulkIgnoreEmailsAction, bulkMarkNoResponseAction, bulkMoveJobsAction,
+  bulkReopenNoResponseAction, bulkRestoreIgnoredAction, bulkRestoreJobsAction, bulkRevertMovesAction,
+  bulkUndoAddedFoundAction, bulkUndoNoResponseAction,
 } from '@/lib/bulk-actions';
+import { markNoResponseAction, reopenNoResponseAction } from '@/lib/actions';
 import { TRASH_DAYS } from '@/lib/trash';
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -60,11 +63,51 @@ export function useAddFound(onDone: () => void) {
   return { busy, add };
 }
 
-type Optimistic = (change: { ids: string[]; status: Status | 'deleted' }) => void;
+export type JobOptimistic = (change: { ids: string[]; status: Status | 'deleted' } | { ids: string[]; noResponseAt: number | null }) => void;
 
-/** Moving and deleting the picked jobs on the board, each with Undo. `show` the change at once with `optimistic`. */
+/** Closes one waiting job as no response, with an Undo that never overwrites a later change. */
+export function useSingleNoResponse(optimistic: JobOptimistic) {
+  const [busy, start] = useTransition();
+  const show = useNotice();
+  const mark = (id: string, name: string) => start(async () => {
+    optimistic({ ids: [id], noResponseAt: Date.now() });
+    try {
+      const at = await markNoResponseAction(id);
+      if (at === null) {
+        show('That job is no longer waiting to hear.');
+        return;
+      }
+      show(`${name} marked as no response.`, () => start(async () => {
+        optimistic({ ids: [id], noResponseAt: null });
+        try {
+          const reverted = await reopenNoResponseAction(id, at);
+          show(reverted
+            ? `${name} is waiting to hear again.`
+            : `Nothing moved back: ${name} changed since.`);
+        } catch {
+          show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
+        }
+      }));
+    } catch {
+      show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
+    }
+  });
+  return { busy, mark };
+}
+
+type Optimistic = JobOptimistic;
+
+/** Moving, closing and deleting the picked jobs on the board, each with Undo. `show` the change at once with `optimistic`. */
 export function useJobBulk(picks: Selection, optimistic: Optimistic) {
   const { busy, run, show } = useBulkTask();
+
+  const undoMark = (marked: NoResponseMark[]) => run(async () => {
+    optimistic({ ids: marked.map((mark) => mark.id), noResponseAt: null });
+    const { reverted } = await bulkUndoNoResponseAction(marked);
+    show(reverted
+      ? `${plural(reverted, 'job')} ${reverted === 1 ? 'is' : 'are'} waiting to hear again.`
+      : 'Nothing moved back: those jobs changed since.');
+  });
 
   const undoMoves = (moved: MovedJob[]) => run(async () => {
     for (const from of new Set(moved.map((m) => m.from))) {
@@ -77,6 +120,29 @@ export function useJobBulk(picks: Selection, optimistic: Optimistic) {
       : '';
     show(reverted ? `Moved ${plural(reverted, 'job')} back.${note}` : `Nothing moved back.${note}`);
   });
+
+  const markNoResponse = () => {
+    const ids = picks.ids;
+    return run(async () => {
+      optimistic({ ids, noResponseAt: Date.now() });
+      const { changed } = await bulkMarkNoResponseAction(ids);
+      picks.clear();
+      if (!changed.length) return show('Nothing changed: only applications waiting to hear can be marked no response.');
+      const skipped = ids.length - changed.length;
+      show(`${plural(changed.length, 'job')} marked as no response.${skipped ? ` ${skipped} skipped.` : ''}`, () => undoMark(changed));
+    });
+  };
+
+  const reopenNoResponse = () => {
+    const ids = picks.ids;
+    return run(async () => {
+      optimistic({ ids, noResponseAt: null });
+      const { reopened } = await bulkReopenNoResponseAction(ids);
+      picks.clear();
+      if (!reopened.length) return show('Nothing changed: those jobs are not marked as no response.');
+      show(`${plural(reopened.length, 'job')} ${reopened.length === 1 ? 'is' : 'are'} waiting to hear again.`);
+    });
+  };
 
   const moveSelected = (to: Status) => {
     const ids = picks.ids;
@@ -106,5 +172,5 @@ export function useJobBulk(picks: Selection, optimistic: Optimistic) {
     });
   };
 
-  return { busy, moveSelected, deleteSelected };
+  return { busy, moveSelected, markNoResponse, reopenNoResponse, deleteSelected };
 }

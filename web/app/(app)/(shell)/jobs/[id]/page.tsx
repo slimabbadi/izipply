@@ -33,6 +33,7 @@ import { readJobReference } from '@/lib/references';
 import { readFollowUpTemplates } from '@/lib/template-store';
 import { canFill, safeJobUrl } from '@/lib/job-fill';
 import { isClosed, QUIET_DAYS } from '@/lib/stages';
+import { isNoResponse } from '@/lib/no-response';
 import { saveJobReferenceAction } from '@/lib/actions';
 
 // The title and the page both need the job; read it once per request.
@@ -61,17 +62,22 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
     invitationViewsForMessages(db, emails.map((email) => email.id), now),
   ]);
   const today = dayOf(now);
+  const noResponse = isNoResponse(job);
   const timeline = [
     ...events.map((e) => ({ id: e.id, updatedAt: e.at.getTime(), day: dayOf(e.at), when: shortDate(e.at), status: e.status, email: null, source: 'Status change' })),
+    ...(job.noResponseAt
+      ? [{ id: 'no-response', updatedAt: job.noResponseAt.getTime(), day: dayOf(job.noResponseAt), when: shortDate(job.noResponseAt), status: null, noResponse: true, email: null, source: 'No response' }]
+      : []),
     ...emails.map((e) => ({ id: e.id, updatedAt: e.receivedAt.getTime(), receivedAt: e.receivedAt.getTime(), when: shortDate(e.receivedAt), status: null, email: { from: e.from, excerpt: e.excerpt, open: gmailMessageUrl(e.id, mailbox), search: gmailSearchUrl(e, mailbox), invites: invites.get(e.id) ?? [] }, subject: e.subject, source: 'Email' })),
   ];
 
   const basics = jobBasics({
     company: job.company, title: job.title, status: job.status, appliedAt: job.appliedAt,
+    noResponseAt: job.noResponseAt,
   }, now);
 
   // How long an application has gone unanswered, so the page says whether it needs a nudge.
-  const waited = job.status === 'applied' && job.appliedAt ? daysSince(job.appliedAt) : null;
+  const waited = !noResponse && job.status === 'applied' && job.appliedAt ? daysSince(job.appliedAt) : null;
   const quiet = waited !== null && waited >= QUIET_DAYS;
   const sentOn = job.appliedAt ? shortDate(job.appliedAt) : '';
 
@@ -139,14 +145,16 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
               {terms.map((term, index) => <li key={index} className={styles.chip}>{term}</li>)}
             </ul>
           )}
-          {waited !== null && (
+          {job.noResponseAt ? (
+            <p className="job-wait">Closed as no response on {shortDate(job.noResponseAt)}.</p>
+          ) : waited !== null && (
             <p className="job-wait" data-quiet={quiet || undefined}>
               {waited === 0 ? 'Applied today.' : `Applied ${sentOn}, ${waited === 1 ? 'yesterday' : `${waited} days ago`}.`}
               {quiet && ' Worth a follow-up.'}
             </p>
           )}
           <div className={styles.status}>
-            <StatusPicker jobId={job.id} status={job.status} />
+            <StatusPicker jobId={job.id} status={job.status} noResponseAt={job.noResponseAt?.getTime() ?? null} name={job.company || job.title || 'Job'} />
           </div>
           {fillable && postingUrl && (
             <div className="job-fill">
@@ -163,7 +171,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
             <JobTimeline jobId={job.id} basics={basics} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} />
             <JobSchedule
               jobId={job.id}
-              closed={isClosed(job.status)}
+              closed={isClosed(job.status) || noResponse}
               today={today}
               items={schedule}
             />

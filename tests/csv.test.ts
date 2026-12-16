@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicationsCsv, documentFileName, downloadStoredDocuments, storedDocuments } from '../src/lib/csv';
+import { applicationsCsv, csvTable, documentFileName, downloadStoredDocuments, storedDocuments } from '../src/lib/csv';
 import { DEFAULT_VIEW, filterItems } from '../src/lib/list-view';
 import type { Application, Resume } from '../src/lib/types';
 
@@ -65,6 +65,18 @@ describe('application CSV export', () => {
     expect(lines[1]).toContain('Acme');
     expect(lines[1]).toContain('Offer');
     expect(lines.join('\n')).not.toContain('Beta');
+  });
+});
+
+describe('generic CSV tables', () => {
+  it('uses the same quoting and formula protection for any header and rows', () => {
+    const csv = csvTable(['Date', 'Employer'], [
+      ['2026-12-02', '=SUM(A1)'],
+      ['2026-12-03', 'Müller, "GmbH"\nBerlin'],
+    ]);
+    expect(csv).toBe(
+      'Date,Employer\r\n2026-12-02,\'=SUM(A1)\r\n2026-12-03,"Müller, ""GmbH""\nBerlin"',
+    );
   });
 });
 

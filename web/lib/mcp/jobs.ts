@@ -5,6 +5,7 @@ import type { Status } from '@shared/types';
 import type { Db } from '../db';
 import { jobs, statusEvents } from '../db/schema';
 import { addJob, markDeleted, updateJob, writeJobs, type JobInput } from '../jobs';
+import { clearNoResponse } from '../no-response-db';
 import { dayOf } from '../dates';
 import { jobIssues, type JobIssue, type ValidationDuplicate } from './validation';
 
@@ -286,6 +287,8 @@ export function editJob(
       appliedAt: patch.appliedAt === undefined ? current.appliedAt : patch.appliedAt,
     };
     await updateJob(tx, id, input);
+    // An accepted agent edit is a real change, so it ends a no-response closure.
+    await clearNoResponse(tx, id);
     const job = await readJob(tx, id);
     if (!job) return { ok: false, reason: 'not_found' };
     return { ok: true, job };
