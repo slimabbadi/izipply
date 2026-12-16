@@ -96,10 +96,19 @@ jobs:
           # tests against the data their first pass left behind and reported that as flakiness.
           status=0
           for run in 1 2 3; do
-            PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/flake-results/e2e-$run.json" \
+            PLAYWRIGHT_OUTPUT_DIR="$PWD/e2e/output/results/pass-$run" \
+              PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/flake-results/e2e-$run.json" \
               pnpm exec playwright test --retries=0 --reporter=list,json "${specs[@]}" || status=1
           done
           exit "$status"
+      - name: Upload e2e failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-e2e-results
+          path: e2e/output/results
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Upload e2e results
         if: always()
         uses: actions/upload-artifact@v7
