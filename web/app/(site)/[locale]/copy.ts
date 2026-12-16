@@ -11,9 +11,16 @@ export interface Copy {
   other: { locale: WaitlistLocale; name: string; label: string };
   home: string;
   skip: string;
-  nav: { label: string; how: string; selfHost: string; github: string };
+  nav: { label: string; how: string; selfHost: string; demo: string; github: string };
   cta: string;
-  hero: { title: string; lede: string; secondary: string; note: string; figure: string; phoneFigure: string };
+  hero: { title: string; lede: string; secondary: string; demo: string; note: string; figure: string; phoneFigure: string };
+  demoPage: {
+    meta: { title: string; description: string };
+    heading: string;
+    intro: string;
+    back: string;
+    figure: string;
+  };
   /** Said under every product picture: the data in it is made up. */
   exampleData: string;
   loop: { head: Head; text: string; points: Point[]; figure: string; replay: string };
@@ -77,15 +84,26 @@ export const COPY: Record<WaitlistLocale, Copy> = {
     other: { locale: 'de', name: 'Deutsch', label: 'Diese Seite auf Deutsch' },
     home: 'izipply home',
     skip: 'Skip to content',
-    nav: { label: 'Main', how: 'How it works', selfHost: 'Self-host', github: 'GitHub' },
+    nav: { label: 'Main', how: 'How it works', selfHost: 'Self-host', demo: 'Demo', github: 'GitHub' },
     cta: 'Get it on GitHub',
     hero: {
       title: 'Fills the form. You press send.',
       lede: 'izipply fills German and English application forms from details you save once, and keeps every application on one board. It never submits for you.',
       secondary: 'See how it works',
+      demo: 'Try the demo',
       note: 'Free and open source. For now you build the extension yourself and load it unpacked in Chrome, Edge or Brave.',
-      figure: 'The Today screen of the web app: two replies to check, each with a suggested status, the schedule with one overdue follow-up, and jobs waiting to hear back.',
-      phoneFigure: 'Replies to check on the Today screen: two emails, each with a suggested status to accept or ignore.',
+      figure: 'The Home screen of the web app: two replies to check, each with a suggested status, the schedule with one overdue follow-up, and jobs waiting to hear back.',
+      phoneFigure: 'Replies to check on the Home screen: two emails, each with a suggested status to accept or ignore.',
+    },
+    demoPage: {
+      meta: {
+        title: 'izipply demo: try the app with example data',
+        description: 'Try the izipply web app with made-up jobs and replies. Nothing is saved and nothing is sent anywhere.',
+      },
+      heading: 'Try the demo.',
+      intro: 'This is the izipply web app with made-up jobs and replies. Nothing you do here is saved or sent anywhere.',
+      back: 'Back to the overview',
+      figure: 'The demo web app: switch between Home, Jobs, Analytics and Settings, accept or ignore replies, add a job and reset the demo.',
     },
     exampleData: 'Example data.',
     loop: {
@@ -204,15 +222,26 @@ export const COPY: Record<WaitlistLocale, Copy> = {
     other: { locale: 'en', name: 'English', label: 'This page in English' },
     home: 'izipply Startseite',
     skip: 'Zum Inhalt springen',
-    nav: { label: 'Hauptmenü', how: 'So funktioniert’s', selfHost: 'Selbst hosten', github: 'GitHub' },
+    nav: { label: 'Hauptmenü', how: 'So funktioniert’s', selfHost: 'Selbst hosten', demo: 'Demo', github: 'GitHub' },
     cta: 'Auf GitHub holen',
     hero: {
       title: 'Ausgefüllt wird automatisch. Abgeschickt von dir.',
       lede: 'izipply füllt deutsche und englische Bewerbungsformulare mit Angaben aus, die du einmal speicherst, und führt jede Bewerbung auf einem Board. Abgeschickt wird nichts ohne dich.',
       secondary: 'So funktioniert’s',
+      demo: 'Demo ausprobieren',
       note: 'Kostenlos und Open Source. Die Erweiterung baust du vorerst selbst und lädst sie entpackt in Chrome, Edge oder Brave.',
-      figure: 'Die Ansicht „Heute“ der Web-App: zwei Antworten zum Prüfen, jede mit einem vorgeschlagenen Status, Termine mit einer überfälligen Nachfrage und Jobs, bei denen du auf Antwort wartest.',
-      phoneFigure: 'Antworten zum Prüfen in der Ansicht „Heute“: zwei E-Mails, jede mit einem Statusvorschlag zum Übernehmen oder Ignorieren.',
+      figure: 'Die Ansicht „Start“ der Web-App: zwei Antworten zum Prüfen, jede mit einem vorgeschlagenen Status, Termine mit einer überfälligen Nachfrage und Jobs, bei denen du auf Antwort wartest.',
+      phoneFigure: 'Antworten zum Prüfen in der Ansicht „Start“: zwei E-Mails, jede mit einem Statusvorschlag zum Übernehmen oder Ignorieren.',
+    },
+    demoPage: {
+      meta: {
+        title: 'izipply Demo: die App mit Beispieldaten ausprobieren',
+        description: 'Probier die izipply Web-App mit erfundenen Jobs und Antworten aus. Nichts wird gespeichert und nichts gesendet.',
+      },
+      heading: 'Probier die Demo.',
+      intro: 'Das ist die izipply Web-App mit erfundenen Jobs und Antworten. Was du hier machst, wird nicht gespeichert und nicht gesendet.',
+      back: 'Zurück zur Übersicht',
+      figure: 'Die Demo der Web-App: zwischen Start, Jobs, Auswertung und Einstellungen wechseln, Antworten übernehmen oder ignorieren, einen Job hinzufügen und die Demo zurücksetzen.',
     },
     exampleData: 'Beispieldaten.',
     loop: {
