@@ -1,4 +1,4 @@
-FROM node:26-bookworm-slim AS node-base
+FROM mirror.gcr.io/library/node:26-bookworm-slim AS node-base
 WORKDIR /jobfill
 
 FROM node-base AS workspace

@@ -61,7 +61,7 @@ export default async function globalSetup() {
       'run', '--detach', '--rm', '--name', container, '--label', 'jobfill-e2e=1',
       '--env', 'POSTGRES_USER=jobfill', '--env', 'POSTGRES_PASSWORD=jobfill', '--env', 'POSTGRES_DB=jobfill',
       '--publish', `127.0.0.1:${dbPort}:5432`,
-      'postgres:17-alpine', '-c', 'fsync=off',
+      'mirror.gcr.io/library/postgres:17-alpine', '-c', 'fsync=off',
     );
     await until('Postgres', 60_000, async () => {
       await docker('exec', container, 'pg_isready', '--host', '127.0.0.1', '--username', 'jobfill');
