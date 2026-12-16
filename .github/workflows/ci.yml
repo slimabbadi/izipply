@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'wip/**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number || (startsWith(github.ref, 'refs/heads/wip/') && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/wip/') }}
 
 jobs:
   changes:
@@ -94,6 +94,8 @@ jobs:
         run: bash deploy/tests/pi-update.test.sh
       - name: Check Pi smoke script
         run: bash deploy/tests/pi-smoke.test.sh
+      - name: Check PR preflight script
+        run: bash deploy/tests/pr-preflight.test.sh
       - name: Build extension and check JS budgets
         run: |
           pnpm build

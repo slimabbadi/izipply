@@ -102,7 +102,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   back. Trash shows the days each job has left. The 90 days count on a server-set clock (`trashedAt`, which stops on
   restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
   was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
-- Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
+- Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn. A job's
+  applied date is its application date and the applied history entry follows it when the job is recorded,
+  imported or corrected; a new rejection email for a job already rejected adds its own rejected event at the
+  email's time.
 - Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
   the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
   local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
@@ -329,7 +332,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Settings** — Never sync, except the accent colour.
 - `source` — Sync carries it per job.
 - `status` — Sync carries it per job.
-- **Status history** — Sync carries the status history per job: status and time.
+- **Status history** — Sync carries the status history per job: status and time. The applied entry follows `appliedAt`: a push that records or corrects a job with an older date sent has its applied entry moved to that date, and the moved moment is remembered so an older device cannot push it back. The wire format is unchanged.
 - **Sync contract** — [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated in the same PR.
 - **Sync now** — Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in a row it sends nothing and says so, while automatic sync keeps retrying.
 - `tags` — Optional free-form tags. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves them out and a push never clears them.

@@ -1,5 +1,5 @@
 {
-  "id": "788ab122-9db9-4bb7-88c3-f51315837cac",
+  "id": "fb0ca008-3134-424e-b8ee-6f4be65fa997",
   "prevId": "8fbac46c-cd2a-42f6-b162-599005d76582",
   "version": "7",
   "dialect": "postgresql",
@@ -57,12 +57,6 @@
         "accent_updated_at": {
           "name": "accent_updated_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "home_layout": {
-          "name": "home_layout",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         }
@@ -147,9 +141,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -196,10 +190,10 @@
       "uniqueConstraints": {
         "calendar_feeds_hash_unique": {
           "name": "calendar_feeds_hash_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "hash"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -255,10 +249,10 @@
       "uniqueConstraints": {
         "device_tokens_hash_unique": {
           "name": "device_tokens_hash_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "hash"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -341,10 +335,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"effort_entries\".\"deleted_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"effort_entries\".\"deleted_at\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -472,9 +466,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "emails_job": {
           "name": "emails_job",
@@ -487,9 +481,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "emails_interview_received": {
           "name": "emails_interview_received",
@@ -502,25 +496,25 @@
             }
           ],
           "isUnique": false,
-          "where": "\"emails\".\"kind\" = 'interview' AND \"emails\".\"state\" <> 'ignored'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"emails\".\"kind\" = 'interview' AND \"emails\".\"state\" <> 'ignored'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "emails_job_id_jobs_id_fk": {
           "name": "emails_job_id_jobs_id_fk",
           "tableFrom": "emails",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -697,9 +691,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "gmail_messages_received": {
           "name": "gmail_messages_received",
@@ -712,9 +706,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "gmail_messages_discovery": {
           "name": "gmail_messages_discovery",
@@ -727,10 +721,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"gmail_messages\".\"fetched_at\" IS NOT NULL AND \"gmail_messages\".\"judged_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"gmail_messages\".\"fetched_at\" IS NOT NULL AND \"gmail_messages\".\"judged_at\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -824,37 +818,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "interview_invitation_decisions_job_id_jobs_id_fk": {
           "name": "interview_invitation_decisions_job_id_jobs_id_fk",
           "tableFrom": "interview_invitation_decisions",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "interview_invitation_decisions_activity_id_job_activities_id_fk": {
           "name": "interview_invitation_decisions_activity_id_job_activities_id_fk",
           "tableFrom": "interview_invitation_decisions",
-          "tableTo": "job_activities",
           "columnsFrom": [
             "activity_id"
           ],
+          "tableTo": "job_activities",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -933,24 +927,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "interview_invitations_message_id_gmail_messages_id_fk": {
           "name": "interview_invitations_message_id_gmail_messages_id_fk",
           "tableFrom": "interview_invitations",
-          "tableTo": "gmail_messages",
           "columnsFrom": [
             "message_id"
           ],
+          "tableTo": "gmail_messages",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1042,10 +1036,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"job_activities\".\"completed_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"job_activities\".\"completed_at\" IS NULL",
+          "concurrently": false
         },
         "job_activities_job": {
           "name": "job_activities_job",
@@ -1058,9 +1052,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "job_activities_day": {
           "name": "job_activities_day",
@@ -1073,24 +1067,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "job_activities_job_id_jobs_id_fk": {
           "name": "job_activities_job_id_jobs_id_fk",
           "tableFrom": "job_activities",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1121,15 +1115,15 @@
         "job_aliases_job_id_jobs_id_fk": {
           "name": "job_aliases_job_id_jobs_id_fk",
           "tableFrom": "job_aliases",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1196,24 +1190,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "job_prep_notes_job_id_jobs_id_fk": {
           "name": "job_prep_notes_job_id_jobs_id_fk",
           "tableFrom": "job_prep_notes",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1259,15 +1253,15 @@
         "job_references_job_id_jobs_id_fk": {
           "name": "job_references_job_id_jobs_id_fk",
           "tableFrom": "job_references",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1299,15 +1293,15 @@
         "job_views_job_id_jobs_id_fk": {
           "name": "job_views_job_id_jobs_id_fk",
           "tableFrom": "job_views",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1487,9 +1481,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "jobs_applied_at": {
           "name": "jobs_applied_at",
@@ -1502,10 +1496,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"jobs\".\"applied_at\" IS NOT NULL AND \"jobs\".\"deleted_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"jobs\".\"applied_at\" IS NOT NULL AND \"jobs\".\"deleted_at\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -1604,25 +1598,25 @@
             }
           ],
           "isUnique": false,
-          "where": "\"mcp_proposals\".\"status\" = 'pending'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"mcp_proposals\".\"status\" = 'pending'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "mcp_proposals_job_id_jobs_id_fk": {
           "name": "mcp_proposals_job_id_jobs_id_fk",
           "tableFrom": "mcp_proposals",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1699,34 +1693,34 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "pairing_codes_token_id_device_tokens_id_fk": {
           "name": "pairing_codes_token_id_device_tokens_id_fk",
           "tableFrom": "pairing_codes",
-          "tableTo": "device_tokens",
           "columnsFrom": [
             "token_id"
           ],
+          "tableTo": "device_tokens",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "pairing_codes_hash_unique": {
           "name": "pairing_codes_hash_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "hash"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1786,9 +1780,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "status_events_at": {
           "name": "status_events_at",
@@ -1801,25 +1795,25 @@
             }
           ],
           "isUnique": false,
-          "where": "\"status_events\".\"status\" IN ('interviewing', 'offer', 'rejected', 'withdrawn')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"status_events\".\"status\" IN ('interviewing', 'offer', 'rejected', 'withdrawn')",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "status_events_job_id_jobs_id_fk": {
           "name": "status_events_job_id_jobs_id_fk",
           "tableFrom": "status_events",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1863,15 +1857,15 @@
         "superseded_status_events_job_id_jobs_id_fk": {
           "name": "superseded_status_events_job_id_jobs_id_fk",
           "tableFrom": "superseded_status_events",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1944,9 +1938,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -1968,21 +1962,21 @@
   },
   "enums": {},
   "schemas": {},
+  "views": {},
   "sequences": {
     "public.job_sync_revision": {
       "name": "job_sync_revision",
-      "schema": "public",
       "increment": "1",
-      "startWith": "1",
       "minValue": "1",
       "maxValue": "9223372036854775807",
+      "startWith": "1",
       "cache": "1",
-      "cycle": false
+      "cycle": false,
+      "schema": "public"
     }
   },
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

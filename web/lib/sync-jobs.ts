@@ -7,7 +7,7 @@ import type { Db } from './db';
 import { dayOf } from './dates';
 import { appSettings, jobAliases, jobs, statusEvents } from './db/schema';
 import type { Job } from './db/schema';
-import { changeStatus, findDuplicate, jobInput, markDeleted, resolveJobId, supersede, supersededEvents, writeJobs } from './jobs';
+import { changeStatus, findDuplicate, jobInput, markDeleted, repairLateAppliedEvent, resolveJobId, retimeAppliedEvent, supersede, supersededEvents, writeJobs } from './jobs';
 import type { BlockedEvents } from './jobs';
 import { sanitizePostingText } from './posting-text';
 
@@ -163,7 +163,7 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   };
 
   // A tombstone always belongs to a job that exists, so a new job needs no lookup.
-  const blocked: BlockedEvents = previous
+  let blocked: BlockedEvents = previous
     ? await supersededEvents(db, id)
     : { keys: new Set(), appliedAt: new Set(), appliedDays: new Set(), undoneAt: null };
   // The owner corrected the date sent on the server. A device edit that carries the old day is
@@ -183,6 +183,14 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   }
 
   const wins = !previous || incoming.updatedAt > previous.updatedAt.getTime();
+  const existed = !!previous;
+  // The extension corrected the date sent and synced it: move the applied event along with it
+  // before merging the incoming history, so the old and new stamps are not kept as two events.
+  if (previous && wins && previous.appliedAt && fields.appliedAt
+    && previous.appliedAt.getTime() !== fields.appliedAt.getTime()) {
+    await retimeAppliedEvent(db, previous, previous.appliedAt, fields.appliedAt);
+    blocked = await supersededEvents(db, id);
+  }
   const timeline = previous ? await history(db, [id]) : [];
   // Only a winning push may take an event back: the status it carries is the one being applied.
   if (previous && wins) await takeBackUndone(db, id, incoming, previous, timeline, blocked);
@@ -203,6 +211,11 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     events.push({ status: incoming.status, at: at.getTime() });
   }
   if (await mergeHistory(db, id, timeline, events, blocked) && !wins) {
+    await db.update(jobs).set({ updatedAt: previous.updatedAt }).where(eq(jobs.id, id));
+  }
+  // A recording or import can carry an applied date older than the event it wrote at recording time.
+  const repaired = await repairLateAppliedEvent(db, { id, createdAt, appliedAt: fields.appliedAt });
+  if (repaired && existed && !wins) {
     await db.update(jobs).set({ updatedAt: previous.updatedAt }).where(eq(jobs.id, id));
   }
   return previous;

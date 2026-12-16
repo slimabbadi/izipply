@@ -80,6 +80,27 @@ jobs:
     ]);
   });
 
+  it("allows push to master and wip/** only alongside pull_request, and rejects other branches", () => {
+    const wipPush = validWorkflow.replace('branches: [master]', "branches: [master, 'wip/**']");
+    expect(checkWorkflowContent('wip.yml', wipPush)).toEqual([]);
+
+    const blockWipPush = validWorkflow.replace(
+      '    branches: [master]',
+      "    branches:\n      - master\n      - 'wip/**'",
+    );
+    expect(checkWorkflowContent('block-wip.yml', blockWipPush)).toEqual([]);
+
+    const featureWildcard = validWorkflow.replace('branches: [master]', "branches: [master, 'feature/**']");
+    expect(checkWorkflowContent('feature-wildcard.yml', featureWildcard)).toEqual([
+      expect.stringContaining('runs CI twice per PR commit'),
+    ]);
+
+    const featureExact = validWorkflow.replace('branches: [master]', 'branches: [master, feature]');
+    expect(checkWorkflowContent('feature.yml', featureExact)).toEqual([
+      expect.stringContaining('runs CI twice per PR commit'),
+    ]);
+  });
+
   it('rejects a non-reusable job without timeout-minutes', () => {
     const noTimeout = validWorkflow.replace('    timeout-minutes: 10\n', '');
     const problems = checkWorkflowContent('no-timeout.yml', noTimeout);
