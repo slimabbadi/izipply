@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { expect } from 'vitest';
+import { compareStatusEvents } from '@shared/types';
 import type { Db } from '@/lib/db';
 import { dayOf } from '@/lib/dates';
 import { jobs, statusEvents } from '@/lib/db/schema';
@@ -19,7 +20,7 @@ export async function statusTimelineMismatches(db: Db) {
       .from(statusEvents)
       .where(eq(statusEvents.jobId, job.id)))
       .filter((event) => event.status === 'applied')
-      .sort((a, b) => a.at.getTime() - b.at.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      .sort(compareStatusEvents);
     if (!events.length) continue;
     const first = events[0]!;
     if (dayOf(first.at) > dayOf(job.appliedAt)) {

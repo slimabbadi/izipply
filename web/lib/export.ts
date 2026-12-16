@@ -3,6 +3,7 @@ import { applicationsCsv } from '@shared/csv';
 import type { Application, Arrangement } from '@shared/types';
 import type { Db } from './db';
 import { jobs, jobActivities, jobPrepNotes, jobReferences, statusEvents } from './db/schema';
+import { statusEventOrder } from './status-event-order';
 import { hasJobReference, type JobReference } from './job-reference';
 import type { ActivityKind } from './activity-kind';
 import type { ExportedCalendarEntry } from './calendar';
@@ -89,7 +90,7 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
       .from(statusEvents)
       .innerJoin(jobs, eq(jobs.id, statusEvents.jobId))
       .where(isNull(jobs.deletedAt))
-      .orderBy(asc(statusEvents.at), asc(statusEvents.id));
+      .orderBy(...statusEventOrder('asc'));
     // Web-only details: one narrow query each, joined so deleted jobs take nothing with them.
     const references = await tx.select({
       jobId: jobReferences.jobId, description: jobReferences.description, contacts: jobReferences.contacts,

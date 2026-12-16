@@ -1038,6 +1038,22 @@ it('takes back the latest status change in the local job store, without sync', a
   expect(await editLocalApplication({ kind: 'undo', id: saved.id, expected: 'applied' })).toBeUndefined();
 });
 
+it('takes back the newest status event by lifecycle when an instant is shared, not by stored order', async () => {
+  const at = 5000;
+  for (const history of [
+    [{ status: 'applied' as const, at }, { status: 'rejected' as const, at }],
+    [{ status: 'rejected' as const, at }, { status: 'applied' as const, at }],
+  ]) {
+    storage.clear();
+    await addApplication({
+      id: 'tie-order', ...localJob, status: 'rejected', createdAt: at, updatedAt: at, notes: '', history,
+    });
+    vi.spyOn(Date, 'now').mockReturnValue(6000);
+    const undone = await editLocalApplication({ kind: 'undo', id: 'tie-order', expected: 'rejected' });
+    expect(undone).toMatchObject({ status: 'applied', history: [{ status: 'applied', at }] });
+  }
+});
+
 it('takes back only the newest change, and clears the date sent when it goes back to unsent', async () => {
   const saved = await editLocalApplication({ kind: 'record', job: localJob, status: 'saved' });
   if (!saved) throw new Error('Expected the job to be saved');

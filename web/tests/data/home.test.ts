@@ -59,6 +59,27 @@ describe('home layout and recent events', () => {
     });
   });
 
+  it('orders same-instant status events by lifecycle before id in recent events', async () => {
+    const now = new Date('2026-12-17T09:00:00Z');
+    const at = new Date('2026-12-16T09:00:00Z');
+    const job = (id: string) => ({
+      id, company: `${id} Co`, title: 'Developer', location: '', url: '', urlKey: '', source: '',
+      status: 'rejected' as const, notes: '', createdAt: new Date('2026-12-10T08:00:00Z'),
+      updatedAt: new Date('2026-12-10T08:00:00Z'),
+    });
+    await db.insert(schema.jobs).values([job('tie-a'), job('tie-b')]);
+    await db.insert(schema.statusEvents).values([
+      { id: 'a-applied', jobId: 'tie-a', status: 'applied', at },
+      { id: 'z-rejected', jobId: 'tie-a', status: 'rejected', at },
+      { id: 'z-applied', jobId: 'tie-b', status: 'applied', at },
+      { id: 'a-rejected', jobId: 'tie-b', status: 'rejected', at },
+    ]);
+    const events = await recentEvents(db, 3, now);
+    expect(events.map((event) => event.key)).toEqual([
+      'status:a-rejected', 'status:z-rejected', 'status:a-applied', 'status:z-applied',
+    ]);
+  });
+
   it('starts and ends each range at local midnight in the owner’s time zone and groups by that day', async () => {
     const now = new Date('2026-12-17T09:00:00Z');
     await db.insert(schema.jobs).values({
