@@ -111,7 +111,10 @@ it('turns sync on with the token the code was traded for, and keeps no code', as
   });
   expect(reply).toEqual({ ok: true });
   expect(h.storage.get('syncState')).toMatchObject({ url: server, token: issued });
-  expect(JSON.stringify([...h.storage])).not.toContain('2345');
+  // The random sync generation is left out: its hex digits can contain 2345 by chance.
+  const { generation: _generation, ...state } = h.storage.get('syncState') as Record<string, unknown>;
+  const rest = [...h.storage].filter(([key]) => key !== 'syncState');
+  expect(JSON.stringify([state, ...rest])).not.toMatch(/abcd|2345/i);
 });
 
 it('answers a refused code with the reason and leaves sync as it was', async () => {
