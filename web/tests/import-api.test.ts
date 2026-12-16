@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import * as schema from '@/lib/db/schema';
+import { addEffortEntry, deleteEffortEntry, effortEntryInput, exportEffortEntries } from '@/lib/efforts';
 import { addJob } from '@/lib/jobs';
 import { testDatabase } from './fixtures/database';
 import { POST } from '@/app/api/import/route';
@@ -22,6 +23,10 @@ const job = (id: string, company = 'Import Co') => ({
 const entry = {
   id: '11111111-1111-4111-8111-111111111111', title: 'Career fair', day: '2026-12-14',
   time: null, notes: '', createdAt: 1_800_000_000_000, updatedAt: 1_800_000_000_000,
+};
+const effort = {
+  id: '22222222-2222-4222-8222-222222222222', day: '2026-12-14', employer: 'Acme GmbH', position: 'Developer',
+  kind: 'application', result: '', createdAt: 1_800_000_000_000, updatedAt: 1_800_000_000_000,
 };
 
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -80,6 +85,9 @@ describe('the backup import route', () => {
     for (const [body, message] of [
       [{ format: 'jobfill-jobs', applications: [{ ...job('bad-job'), createdAt: 1e20 }] }, 'The job list in this backup is damaged, so nothing was imported.'],
       [{ format: 'jobfill-jobs', applications: [job('good-job')], calendarEntries: [{ ...entry, day: '2200-01-01' }] }, 'The calendar entries in this backup are damaged, so nothing was imported.'],
+      [{ format: 'jobfill-jobs', applications: [job('good-job')], effortEntries: [{ ...effort, employer: 'Nul\u0000byte' }] }, 'The effort entries in this backup are damaged, so nothing was imported.'],
+      [{ format: 'jobfill-jobs', applications: [job('good-job')], effortEntries: [{ ...effort, kind: 'coffee' }] }, 'The effort entries in this backup are damaged, so nothing was imported.'],
+      [{ format: 'jobfill-jobs', applications: [job('good-job')], effortEntries: [{ ...effort, day: '2200-01-01' }] }, 'The effort entries in this backup are damaged, so nothing was imported.'],
     ] as const) {
       const response = await post(body);
       expect(response.status).toBe(400);
@@ -87,6 +95,7 @@ describe('the backup import route', () => {
     }
     expect(await db.$count(schema.jobs)).toBe(0);
     expect(await db.$count(schema.calendarEntries)).toBe(0);
+    expect(await db.$count(schema.effortEntries)).toBe(0);
   });
 
   it('imports a valid backup in one transaction and answers with what was imported', async () => {
@@ -177,6 +186,55 @@ describe('the backup import route', () => {
     expect(await response.json()).toEqual({ error: IMPORT_TOO_LARGE });
     expect(pulled).toBeLessThanOrEqual(MAX_IMPORT_BYTES + 2 * chunk.byteLength);
     expect(await db.$count(schema.jobs)).toBe(0);
+  });
+
+  it('round-trips own effort records through the export and import route, keeping deleted rows deleted', async () => {
+    await addEffortEntry(db, effortEntryInput.parse({
+      day: '2026-12-14', employer: 'Acme GmbH', position: 'Frontend Engineer', kind: 'fair', result: 'Good talks',
+    }));
+    await addEffortEntry(db, effortEntryInput.parse({ day: '2026-12-15', employer: 'Removed GmbH', kind: 'call' }));
+    const [removed] = await db.select({ id: schema.effortEntries.id }).from(schema.effortEntries)
+      .where(eq(schema.effortEntries.employer, 'Removed GmbH'));
+    await deleteEffortEntry(db, removed!.id);
+    const exported = await exportEffortEntries(db);
+    expect(exported).toHaveLength(1);
+    const file = {
+      format: 'jobfill-jobs', version: 5, exportedAt: '2026-12-12T10:00:00.000Z',
+      applications: [], calendarEntries: [], effortEntries: exported,
+    };
+
+    // Empty the table to prove the import path restores the rows from the file.
+    await db.delete(schema.effortEntries);
+    const response = await post(file);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ message: 'Added 0 jobs. Added 1 effort entry.' });
+    expect(await exportEffortEntries(db)).toEqual(exported);
+    expect(await db.$count(schema.effortEntries)).toBe(1);
+
+    // Importing again adds nothing; a row deleted here stays deleted even when an older file is imported.
+    expect(await (await post(file)).json()).toEqual({ message: 'Added 0 jobs.' });
+    const [live] = await exportEffortEntries(db);
+    await deleteEffortEntry(db, live!.id);
+    expect(await (await post(file)).json()).toEqual({ message: 'Added 0 jobs.' });
+    expect(await exportEffortEntries(db)).toEqual([]);
+    expect(await db.$count(schema.effortEntries)).toBe(1);
+  });
+
+  it('rolls imported jobs back when the effort insert really fails', async () => {
+    await db.execute(sql`ALTER TABLE effort_entries
+      ADD CONSTRAINT reject_effort_import CHECK (employer <> 'Acme GmbH')`);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await post({
+        format: 'jobfill-jobs', applications: [job('effort-rollback-job')], effortEntries: [effort],
+      });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: IMPORT_FAILED });
+    } finally {
+      logged.mockRestore();
+    }
+    expect(await db.$count(schema.jobs)).toBe(0);
+    expect(await db.$count(schema.effortEntries)).toBe(0);
   });
 
   it('leaves an existing job alone when the same backup is imported twice', async () => {

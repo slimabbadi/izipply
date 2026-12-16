@@ -17,11 +17,11 @@
     "lint:types": "wxt prepare && pnpm --filter jobfill-web --filter jobfill-inbound run types",
     "test": "vitest run",
     "postinstall": "wxt prepare",
-    "check": "pnpm -r --include-workspace-root run typecheck && eslint . && pnpm lint:css && node scripts/check-workflows.mjs && bash deploy/tests/pi-update.test.sh && pnpm -r --include-workspace-root run test",
+    "check": "pnpm -r --include-workspace-root run typecheck && eslint . && pnpm lint:css && node scripts/check-workflows.mjs && node scripts/check-import-cycles.mjs && bash deploy/tests/pi-update.test.sh && bash deploy/tests/pi-smoke.test.sh && pnpm -r --include-workspace-root run test",
     "check:full": "pnpm check && pnpm e2e && node scripts/check-extension-size.mjs",
-    "e2e": "playwright test",
-    "e2e:visual": "JOBFILL_E2E_VISUAL=1 bash scripts/visual-baselines.sh",
-    "e2e:visual:update": "JOBFILL_E2E_VISUAL=1 bash scripts/visual-baselines.sh --update-snapshots"
+    "e2e": "node scripts/heavy-lock.mjs playwright test",
+    "e2e:visual": "JOBFILL_E2E_VISUAL=1 node scripts/heavy-lock.mjs bash scripts/visual-baselines.sh",
+    "e2e:visual:update": "JOBFILL_E2E_VISUAL=1 node scripts/heavy-lock.mjs bash scripts/visual-baselines.sh --update-snapshots"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
@@ -37,6 +37,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@wxt-dev/module-react": "^1.2.2",
+    "dependency-cruiser": "18.9.1",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "fast-check": "4.11.0",

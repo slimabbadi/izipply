@@ -8,6 +8,7 @@ export function syncBoundaryProblem(changedFiles: string[], baseProduct: string,
 export function editedMigrationProblem(changes: string[][]): string | undefined;
 export function closedIssues(body: string, repository?: string): number[];
 export function openCriteria(issueBody: string): string[];
+export function issueCriteria(issueBody: string): { done: boolean; text: string }[];
 export function unmetCriteria(issueBody: string, prBody: string): string[];
 export function closingProblems(prBody: string, read: (number: number) => Promise<string | undefined>, repository?: string): Promise<string[]>;
 export function schemaMigrations(addedFiles: string[], read: (file: string) => string): string[];

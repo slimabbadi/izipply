@@ -4,6 +4,7 @@ import { ACCENT_IDS } from '@shared/accent';
 import { STATUSES } from '@shared/types';
 import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
+import { EFFORT_KINDS } from '../effort-kind';
 import type { TokenScope } from '../device-tokens';
 import type { JobContact } from '../job-reference';
 import type { FollowUpTemplates } from '../templates';
@@ -148,6 +149,45 @@ export const calendarEntries = pgTable(
   },
   (t) => [index('calendar_entries_day').on(t.day)],
 );
+
+/**
+ * One job-search effort the owner made outside the board, for the proof of efforts report: a
+ * phone call, a job fair, an application by email. Web-only like the schedule, never synced to the
+ * extension, and soft-deleted so a later import of an old file cannot bring it back. A new table,
+ * so no backfill is needed.
+ */
+export const effortEntries = pgTable(
+  'effort_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Calendar day in the owner's time zone, as 2026-12-14. A day, never a moment in time. */
+    day: date('day', { mode: 'string' }).notNull(),
+    employer: text('employer').notNull(),
+    position: text('position').notNull().default(''),
+    kind: text('kind', { enum: EFFORT_KINDS }).notNull(),
+    result: text('result').notNull().default(''),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    /** Deleted entries stay as markers, hidden from the report and the export. */
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [index('effort_entries_day').on(t.day).where(sql`${t.deletedAt} IS NULL`)],
+);
+
+/**
+ * The one private calendar subscription link the owner can have. Only the SHA-256 hash of its
+ * 256-bit token is stored, so a copy of the database or an export can't be used to read the feed.
+ * Web-only: never synced to the extension, sent to a model or included in an export. A new table,
+ * so no backfill is needed.
+ */
+export const calendarFeeds = pgTable('calendar_feeds', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** SHA-256 of the token in `/api/calendar/<token>.ics`. */
+  hash: text('hash').notNull().unique(),
+  createdAt: at('created_at').notNull().defaultNow(),
+  /** Written at most once an hour, so repeated fetches don't turn into a write each time. */
+  lastFetchedAt: at('last_fetched_at'),
+});
 
 /**
  * Saved posting text and recruiter contacts for one job, at most one row per job. Web-only like
