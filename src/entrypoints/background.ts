@@ -6,6 +6,7 @@ import type { AnswerEdit, ApplicationEdit, Backup } from '@/lib/store';
 import { isStale } from '@/lib/dates';
 import { ignoreMissingReceiver, onRequest, sendToTab } from '@/lib/messaging';
 import { exchangePairingCode } from '@/lib/pairing-client';
+import { logSyncFailure, SyncProblem, UNEXPECTED_SYNC_SETTINGS } from '@/lib/sync-error';
 import { launch } from '@/lib/tasks';
 import type { Settings } from '@/lib/types';
 import {
@@ -36,12 +37,13 @@ async function startSync() {
   await kickSync();
 }
 
-async function syncSettings(action: () => Promise<void>) {
+async function syncSettings(action: () => Promise<void>, secrets: () => readonly (string | undefined)[] = () => []) {
   try {
     await action();
     return { ok: true };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Sync settings couldn’t be updated.' };
+    logSyncFailure('izipply: sync settings failed:', error, secrets());
+    return { ok: false, error: error instanceof SyncProblem ? error.message : UNEXPECTED_SYNC_SETTINGS };
   }
 }
 
@@ -132,13 +134,17 @@ export default defineBackground(() => {
       case 'sync-open': return startSync();
       case 'sync-status': return getSyncStatus();
       case 'sync-now': return syncNow();
-      case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token));
-      case 'sync-enable': return syncSettings(() => configureSync(msg.url, msg.token));
+      case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token), () => [msg.token]);
+      case 'sync-enable': return syncSettings(() => configureSync(msg.url, msg.token), () => [msg.token]);
       case 'sync-pause': return syncSettings(pauseSync);
-      case 'sync-pair': return syncSettings(async () => {
-        const { url, token } = await exchangePairingCode(msg.url, msg.code);
-        await configureSync(url, token);
-      });
+      case 'sync-pair': {
+        let issued: string | undefined;
+        return syncSettings(async () => {
+          const { url, token } = await exchangePairingCode(msg.url, msg.code);
+          issued = token;
+          await configureSync(url, token);
+        }, () => [msg.code, issued]);
+      }
     }
     return undefined;
   });

@@ -618,8 +618,9 @@ Choose with the person (question 5). Tell them what only they can do in the cons
            - "127.0.0.1:3400:3400"
      ```
 
-     Leave this file local (untracked); include `-f compose.loopback.yml` after
-     `-f docker-compose.prod.yml` in every compose command.
+     Leave this file local (untracked). `deploy/pi-update.sh` adds it to every Compose command
+     automatically; include `-f compose.loopback.yml` after `-f docker-compose.prod.yml` in manual
+     Compose commands.
   6. Put this in `/etc/caddy/Caddyfile`, replacing the hostname:
 
      ```caddyfile
@@ -640,7 +641,8 @@ Choose with the person (question 5). Tell them what only they can do in the cons
      sign in on every browser device that should reach izipply.
   2. In `.env`, clear `COMPOSE_PROFILES` (`COMPOSE_PROFILES=`) and set
      `CLIENT_IP_HEADER=x-forwarded-for`, the header Tailscale Serve sets.
-  3. Create `compose.loopback.yml` exactly as in 3B and include it in every compose command.
+  3. Create `compose.loopback.yml` exactly as in 3B in the repository root.
+     `deploy/pi-update.sh` adds it automatically; include it in manual Compose commands.
   4. Run `tailscale serve --bg 3400` and note the printed HTTPS hostname, such as
      `https://<machine>.<tailnet>.ts.net`. Use that as the public address everywhere below; it
      only works from devices on the tailnet.
@@ -1016,26 +1018,12 @@ Give the person the checks for the path they chose; do not claim a check passed 
   clone folder at the same path.
 - **Local web app:** `git pull`, `pnpm install`, then from `web/` run `pnpm db:migrate` and restart
   `pnpm dev`. The database volume keeps the jobs.
-- **Server with Caddy or Tailscale (3B, 3C):** do not use `deploy/pi-update.sh` or its cron line. It
-  starts the stack without `compose.loopback.yml`, which unpublishes port 3400 and takes the site
-  offline. Update by hand instead: dump the database, then move to the new tag.
-
-  ```sh
-  cd /opt/jobfill/app
-  mkdir -p /opt/jobfill/backups && chmod 700 /opt/jobfill/backups
-  (umask 077; docker compose -f docker-compose.prod.yml exec -T db pg_dump -U jobfill -Fc jobfill \
-    > /opt/jobfill/backups/before-<tag>.dump)
-  git fetch --tags origin && git checkout <tag>
-  sed -i 's/^JOBFILL_TAG=.*/JOBFILL_TAG=<tag>/' .env
-  docker compose -f docker-compose.prod.yml -f compose.loopback.yml pull
-  docker compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait
-  ```
-
-  Check that the dump is not empty before continuing past it.
-- **Server with Cloudflare Tunnel (3A):** [web/DEPLOY.md → Release and update](web/DEPLOY.md#release-and-update) explains the
+- **Server (3A, 3B, 3C):** [web/DEPLOY.md → Release and update](web/DEPLOY.md#release-and-update) explains the
   release workflow and `deploy/pi-update.sh`: it dumps the database to `backups/before-<tag>.dump`,
   checks out the newest release tag, sets `JOBFILL_TAG`, pulls images, restarts, waits for health
-  and rolls back on failure. With approval, add it to cron with the standard layout:
+  and rolls back on failure. For 3B/3C it adds `-f compose.loopback.yml` to every Compose command
+  when that local file exists and checks `/api/health` on the published port from the host before
+  counting the update healthy. With approval, add it to cron with the standard layout:
 
   ```cron
   */10 * * * * /opt/jobfill/app/deploy/pi-update.sh >> /opt/jobfill/update.log 2>&1
@@ -1043,6 +1031,16 @@ Give the person the checks for the path they chose; do not claim a check passed 
 
   It uses the same Docker permissions as the manual commands; if Docker needs `sudo` on this host,
   use `sudo` for that cron entry too. Run it once manually and check `ps -a` and logs.
+
+  A server set up with an older `deploy/pi-update.sh` still runs that old script for its first
+  update, so keep `compose.loopback.yml` in the repository root and, after that update finishes,
+  publish port 3400 once from the app folder (the fixed updater checked out by that update uses
+  the override from then on):
+
+  ```sh
+  cd /opt/jobfill/app
+  docker compose -f docker-compose.prod.yml -f compose.loopback.yml up -d --no-build --wait
+  ```
 
 ### Back up before uninstalling
 

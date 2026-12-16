@@ -531,6 +531,29 @@ it('keeps scheduling and attempting automatic sync after many consecutive failur
   expect(storage.get('syncState')).toMatchObject({ failures: undefined, retryAt: undefined });
 });
 
+it('shows fixed copy for an unexpected failure and logs the raw error without the token', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const state = { url: server, token, generation: 'g1', cursor: 0, queue: [] };
+    storage.set('syncState', state);
+    read.mockResolvedValueOnce({ syncState: structuredClone(state) })
+      .mockRejectedValueOnce(new Error(`storage broke for ${token}`));
+    fetchServer.mockResolvedValue(Response.json({ changes: [], cursor: 1, more: false }));
+
+    const engine = await import('../src/lib/sync-client');
+    await engine.kickSync();
+
+    const status = await engine.getSyncStatus();
+    expect(status.error).toBe('Sync failed. izipply will try again.');
+    expect(status.error).not.toContain('storage broke');
+    const output = logged.mock.calls.map((call) => call.map(String).join(' ')).join('\n');
+    expect(output).toContain('storage broke');
+    expect(output).not.toContain(token);
+  } finally {
+    logged.mockRestore();
+  }
+});
+
 it('strips keys outside the protocol from a pushed job, whether stored or added by an edit', async () => {
   fetchServer.mockRejectedValue(new Error('offline'));
   const engine = await import('../src/lib/sync-client');

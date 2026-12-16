@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
 import { Icon } from '@shared-ui/icons';
 import {
-  NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_JOBS, NAV_SETTINGS, NAV_TODAY,
+  NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_JOBS, NAV_SETTINGS,
+  NAV_TODAY, NAV_TRASH,
 } from '@shared/vocab';
 
 export function Nav({ waiting, children }: { waiting: number; children?: React.ReactNode }) {
@@ -42,7 +43,13 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
           </div>
         ))}
       </nav>
-      {children}
+      <div className="sidebar-bottom">
+        <Link href="/trash" className="sidebar-trash" aria-current={path === '/trash' ? 'page' : undefined}>
+          <Icon name="trash" />
+          <span>{NAV_TRASH}</span>
+        </Link>
+        {children}
+      </div>
     </header>
   );
 }
