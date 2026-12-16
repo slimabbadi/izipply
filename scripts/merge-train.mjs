@@ -16,7 +16,7 @@ export const REQUIRED_CHECKS = [
 export const POLL_INTERVAL_MS = 20_000;
 export const TIMEOUT_MS = 30 * 60_000;
 
-const PR_VIEW_FIELDS = 'state,isDraft,mergeable,mergeStateStatus,url';
+const PR_VIEW_FIELDS = 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url';
 const CHECKS_VIEW_FIELDS = 'name,state,bucket,link';
 const PENDING_STATES = new Set(['PENDING', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED']);
 const FAILED_STATES = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE']);
@@ -101,6 +101,20 @@ async function waitForChecks(pr, { runner, log, sleep, now, pollIntervalMs, time
   }
 }
 
+async function waitForNewHead(pr, oldHead, { runner, log, sleep, now, pollIntervalMs, timeoutMs }) {
+  log(`#${pr}: waiting for branch update to register`);
+  const deadline = now() + timeoutMs;
+  for (;;) {
+    const { headRefOid } = JSON.parse(await runner(['pr', 'view', String(pr), '--json', 'headRefOid']));
+    if (headRefOid !== oldHead) return true;
+    if (now() >= deadline) {
+      log(`#${pr}: timed out after ${timeoutLabel(timeoutMs)} waiting for head to update`);
+      return false;
+    }
+    await sleep(pollIntervalMs);
+  }
+}
+
 async function waitForMerged(pr, { runner, sleep, now, pollIntervalMs, timeoutMs }) {
   const deadline = now() + timeoutMs;
   for (;;) {
@@ -154,6 +168,10 @@ export async function runMergeTrain(prNumbers, options = {}) {
     if (stale) {
       log(`#${pr}: updating branch from master`);
       await runner(['pr', 'update-branch', String(pr)]);
+      if (!(await waitForNewHead(pr, info.headRefOid, poll))) {
+        log(`#${pr}: stopping train`);
+        return 1;
+      }
     } else {
       log(`#${pr}: branch is up to date with master`);
     }
@@ -164,7 +182,7 @@ export async function runMergeTrain(prNumbers, options = {}) {
     }
 
     log(`#${pr}: merging (squash)`);
-    await runner(['pr', 'merge', String(pr), '--squash']);
+    await runner(['pr', 'merge', String(pr), '--squash', '--auto']);
     if (!(await waitForMerged(pr, poll))) {
       log(`#${pr}: PR did not merge; stopping train`);
       return 1;

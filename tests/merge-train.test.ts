@@ -8,7 +8,11 @@ type Pr = {
   isDraft?: boolean;
   mergeable?: string;
   mergeStateStatus?: string;
-  checks?: Check[] | (() => Check[]);
+  headRefOid?: string;
+  nextHeadRefOid?: string;
+  headPollsBeforeUpdate?: number;
+  mergeHeadRefOid?: string;
+  checks?: Check[] | ((pr: Pr) => Check[]);
 };
 
 const passingChecks = (): Check[] => REQUIRED_CHECKS.map((name) => ({
@@ -34,6 +38,8 @@ const failingCheck = (name: string, link: string): Check => ({
 
 function fakeGh(prs: Record<number, Pr>) {
   const calls: string[][] = [];
+  const pendingUpdates = new Map<number, { pendingPolls: number; newHead: string }>();
+  const headOf = (pr: Pr, number: number) => pr.headRefOid ?? `head-${number}`;
   const runner = async (args: string[]): Promise<string> => {
     calls.push(args);
     const [command, subcommand, prArg] = args;
@@ -43,24 +49,43 @@ function fakeGh(prs: Record<number, Pr>) {
     if (subcommand === 'view') {
       const fields = args[args.indexOf('--json') + 1];
       if (fields === 'state') return JSON.stringify({ state: pr.state ?? 'OPEN' });
+      if (fields === 'headRefOid') {
+        const update = pendingUpdates.get(number);
+        if (update) {
+          if (update.pendingPolls > 0) {
+            update.pendingPolls -= 1;
+            return JSON.stringify({ headRefOid: headOf(pr, number) });
+          }
+          pr.headRefOid = update.newHead;
+          pendingUpdates.delete(number);
+        }
+        return JSON.stringify({ headRefOid: headOf(pr, number) });
+      }
       return JSON.stringify({
         state: pr.state ?? 'OPEN',
         isDraft: pr.isDraft ?? false,
         mergeable: pr.mergeable ?? 'MERGEABLE',
         mergeStateStatus: pr.mergeStateStatus ?? 'CLEAN',
+        headRefOid: headOf(pr, number),
         url: `https://github.com/o/r/pull/${number}`,
       });
     }
     if (subcommand === 'checks') {
-      return JSON.stringify(typeof pr.checks === 'function' ? pr.checks() : pr.checks ?? passingChecks());
+      return JSON.stringify(typeof pr.checks === 'function' ? pr.checks(pr) : pr.checks ?? passingChecks());
     }
     if (subcommand === 'update-branch') {
+      const oldHead = headOf(pr, number);
       pr.mergeStateStatus = 'CLEAN';
+      pendingUpdates.set(number, {
+        pendingPolls: pr.headPollsBeforeUpdate ?? 0,
+        newHead: pr.nextHeadRefOid ?? `${oldHead}-updated`,
+      });
       return '';
     }
     if (subcommand === 'merge') {
       if (args.includes('--admin')) throw new Error('merge must not use --admin');
-      expect(args.slice(3)).toEqual(['--squash']);
+      expect(args.slice(3)).toEqual(['--squash', '--auto']);
+      pr.mergeHeadRefOid = headOf(pr, number);
       pr.state = 'MERGED';
       return '';
     }
@@ -84,13 +109,13 @@ describe('merge-train', () => {
     });
     expect(code).toBe(0);
     expect(calls).toEqual([
-      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,url'],
+      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url'],
       ['pr', 'checks', '101', '--json', 'name,state,bucket,link'],
-      ['pr', 'merge', '101', '--squash'],
+      ['pr', 'merge', '101', '--squash', '--auto'],
       ['pr', 'view', '101', '--json', 'state'],
-      ['pr', 'view', '102', '--json', 'state,isDraft,mergeable,mergeStateStatus,url'],
+      ['pr', 'view', '102', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url'],
       ['pr', 'checks', '102', '--json', 'name,state,bucket,link'],
-      ['pr', 'merge', '102', '--squash'],
+      ['pr', 'merge', '102', '--squash', '--auto'],
       ['pr', 'view', '102', '--json', 'state'],
     ]);
     expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
@@ -109,7 +134,7 @@ describe('merge-train', () => {
     expect(code).toBe(0);
     expect(logs).toContain('#101: already merged; skipping');
     expect(calls.filter((args) => args[2] === '101')).toEqual([
-      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,url'],
+      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url'],
     ]);
     expect(calls.some((args) => args[2] === '102' && args[1] === 'merge')).toBe(true);
   });
@@ -161,6 +186,38 @@ describe('merge-train', () => {
     expect(calls[updateIndex]).toEqual(['pr', 'update-branch', '101']);
     expect(calls.filter((args) => args[1] === 'checks')).toHaveLength(2);
     expect(sleeps).toEqual([POLL_INTERVAL_MS]);
+  });
+
+  it('waits for the updated head before trusting check results after update-branch', async () => {
+    let newHeadCheckPolls = 0;
+    const pr: Pr = {
+      mergeStateStatus: 'BEHIND',
+      headRefOid: 'old-head',
+      nextHeadRefOid: 'new-head',
+      headPollsBeforeUpdate: 2,
+      checks: (current) => {
+        if (current.headRefOid !== 'new-head') return passingChecks();
+        newHeadCheckPolls += 1;
+        return newHeadCheckPolls === 1 ? pendingChecks() : passingChecks();
+      },
+    };
+    const { runner, calls } = fakeGh({ 101: pr });
+    const sleeps: number[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: () => {},
+      sleep: async (ms) => { sleeps.push(ms); },
+    });
+    expect(code).toBe(0);
+    expect(pr.mergeHeadRefOid).toBe('new-head');
+    expect(newHeadCheckPolls).toBe(2);
+    const lastHeadPollIndex = calls.findLastIndex((args) => args[1] === 'view' && args[4] === 'headRefOid');
+    const firstChecksIndex = calls.findIndex((args) => args[1] === 'checks');
+    const mergeIndex = calls.findIndex((args) => args[1] === 'merge');
+    expect(calls.filter((args) => args[1] === 'view' && args[4] === 'headRefOid')).toHaveLength(3);
+    expect(firstChecksIndex).toBeGreaterThan(lastHeadPollIndex);
+    expect(mergeIndex).toBeGreaterThan(firstChecksIndex);
+    expect(sleeps).toEqual([POLL_INTERVAL_MS, POLL_INTERVAL_MS, POLL_INTERVAL_MS]);
   });
 
   it('times out after the per-PR limit when checks never finish', async () => {
