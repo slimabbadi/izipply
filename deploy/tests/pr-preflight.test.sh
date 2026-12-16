@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+repo="$work/repo"
+mkdir -p "$repo/scripts" "$repo/bin"
+cp "$root/scripts/pr-preflight.sh" "$root/scripts/pr-guards.mjs" "$repo/scripts/"
+chmod +x "$repo/scripts/pr-preflight.sh"
+
+cat > "$repo/bin/gh" <<'EOS'
+#!/usr/bin/env bash
+if [[ ${1-} == issue && ${2-} == view && ${3-} == 1 && ${4-} == --json && ${5-} == body ]]; then
+  printf '%s\n' '{"body":"- [ ] Alpha"}'
+  exit 0
+fi
+echo "unexpected gh call: $*" >&2
+exit 1
+EOS
+chmod +x "$repo/bin/gh"
+export PATH="$repo/bin:$PATH"
+
+git init -q "$repo"
+git -C "$repo" config user.name t
+git -C "$repo" config user.email t@example.invalid
+git -C "$repo" config commit.gpgsign false
+printf 'base\n' > "$repo/README.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm base
+git -C "$repo" update-ref refs/remotes/origin/master HEAD
+mkdir -p "$repo/web/drizzle"
+printf 'CREATE TABLE "notes" ("id" text PRIMARY KEY);\n' > "$repo/web/drizzle/20261216000000_new_table.sql"
+git -C "$repo" add -A
+git -C "$repo" commit -qm 'add timestamped migration'
+
+run_preflight() { # cwd, body args...
+  local cwd=$1
+  shift
+  local status=0
+  (cd "$cwd" && bash "$repo/scripts/pr-preflight.sh" "$@") >"$work/log" 2>&1 || status=$?
+  printf '%s\n' "$status"
+}
+
+status=$(run_preflight "$repo")
+[[ $status == 2 ]] || { echo "missing argument exited $status, expected 2" >&2; cat "$work/log" >&2; exit 1; }
+
+status=$(run_preflight "$repo" "$work/no-such-body.md")
+[[ $status == 2 ]] || { echo "missing body exited $status, expected 2" >&2; cat "$work/log" >&2; exit 1; }
+
+: > "$work/empty.md"
+status=$(run_preflight "$repo" "$work/empty.md")
+[[ $status == 2 ]] || { echo "empty body exited $status, expected 2" >&2; cat "$work/log" >&2; exit 1; }
+
+cat > "$work/backfill.md" <<'EOT'
+New column/table derived from existing data? yes/no — if yes, the migration backfills it and a migration test proves it
+EOT
+status=$(run_preflight "$repo" "$work/backfill.md")
+if [[ $status == 0 ]]; then
+  echo "unanswered backfill question passed" >&2
+  cat "$work/log" >&2
+  exit 1
+fi
+grep -q 'This PR adds a table or column in web/drizzle/20261216000000_new_table.sql' "$work/log" || { cat "$work/log" >&2; exit 1; }
+
+cat > "$repo/good.md" <<'EOT'
+New column/table derived from existing data? no
+
+Closes #1
+| Alpha | ✅ | a.ts | a.test.ts |
+EOT
+# Run from a subdirectory with a relative body path: the script resolves the path before changing directory.
+status=$(run_preflight "$repo/web" ../good.md)
+[[ $status == 0 ]] || { echo "good body exited $status, expected 0" >&2; cat "$work/log" >&2; exit 1; }
+grep -q 'preflight rc=0' "$work/log" || { cat "$work/log" >&2; exit 1; }
+
+echo 'pr-preflight fixture cases passed'

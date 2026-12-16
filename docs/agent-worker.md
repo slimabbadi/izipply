@@ -13,6 +13,7 @@ comes from sharing one machine with other agents and handing work back.
   ports), so run them directly. `pnpm e2e:visual` uses a fixed browser port: run it as
   `flock /tmp/izipply-visual.lock pnpm e2e:visual`. A machine-wide lock around everything made eight agents wait
   in one queue while most cores sat idle.
+- Run at most one `pnpm check` or e2e run at a time per worker; several workers share the machine, and parallel `pnpm check` runs caused PGlite setup timeouts.
 
 ## How you build
 
@@ -21,7 +22,7 @@ comes from sharing one machine with other agents and handing work back.
   Save them outside the repo.
 - Bundle limits in [scripts/check-extension-size.mjs](../scripts/check-extension-size.mjs) are shared by every branch
   in flight. Trim or load lazily before raising one; a raise needs its reason in the comment beside it.
-- A new migration: generate exactly one file with Drizzle. Other branches may add one too; the lead renumbers on merge.
+- A new migration: generate exactly one file with Drizzle. Filenames carry a timestamp, so branches adding one at the same time do not collide.
 - Insert new items in sorted position and on one line in DESIGN.md's Inventory, PRODUCT.md's What syncs list and docs/USAGE.md feature lists; tests/docs-structure.test.ts checks each order and one line per item.
 
 ## Before you report
@@ -65,5 +66,5 @@ Your final message, short and factual:
 6. Every function you changed that other modules also call, with its callers and its behaviour before and after.
    Reviews treat an unlisted change to a shared function as a blocker.
 7. For the PR template: the backfill answer for a new table or column, in a form the check accepts: `no`,
-   `no — <why>`, or `yes, backfilled in <migration file>`. `no. <why>` fails it. Whoever opens the PR can test a
-   body first: `git diff --name-status origin/master...HEAD -- web/drizzle | PR_BODY="$(cat body.md)" node scripts/pr-guards.mjs migration-backfill`.
+   `no — <why>`, or `yes, backfilled in <migration file>`. `no. <why>` fails it. Run `scripts/pr-preflight.sh <body>`
+   before handing the PR back, so all three PR guards pass on the draft body.
