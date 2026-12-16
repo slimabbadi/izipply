@@ -8,7 +8,13 @@ comes from sharing one machine with other agents and handing work back.
 - Your own git worktree only. Several agents run at once, each in its own; the owner's main checkout is not yours.
 - Test data only: PGlite tests and the throwaway Postgres that `pnpm e2e` starts. The owner's database, `.env.local`,
   running containers, Gmail, dev server and production server belong to the owner.
-- Create the branch your brief names from your current commit, and commit there. The lead pushes and opens the PR.
+- Create the branch your brief names from your current commit, and commit there. Push only to `wip/<your-branch>`
+  (for example `git push origin HEAD:wip/feat/home-dashboard` for branch `feat/home-dashboard`), never to any other ref, and never force-push someone else's wip
+  branch.
+- A wip branch runs the full CI pipeline before a PR exists; a newer push to the same branch cancels the older run.
+  Read results with `gh run list --branch wip/<branch>` and `gh run view <id> --log-failed`. You still never open a
+  PR; the lead opens it from the real branch.
+- Run e2e locally only if the brief says so; otherwise rely on the wip run.
 - `pnpm check`, `pnpm build` and `pnpm e2e` are isolated per worktree (own `dist`, random container names, free
   ports), so run them directly. `pnpm e2e:visual` uses a fixed browser port: run it as
   `flock /tmp/izipply-visual.lock pnpm e2e:visual`. A machine-wide lock around everything made eight agents wait
