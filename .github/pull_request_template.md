@@ -10,6 +10,8 @@ One row per `- [ ]` criterion in the issue. Copy the criterion's text verbatim f
 | --- | --- | --- | --- |
 |  |  |  |  |
 
+Print these rows from an issue with `node scripts/pr-criteria.mjs <issue-number>`.
+
 ## Verification
 
 Commands you ran on this head, with exit codes and the counts they printed. Say which required checks you did not run, and why.
