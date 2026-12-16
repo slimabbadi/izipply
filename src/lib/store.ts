@@ -233,6 +233,8 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
         ...(!existing.companyMeta && edit.job.companyMeta && { companyMeta: edit.job.companyMeta }),
         ...(!existing.requirements && edit.job.requirements && { requirements: edit.job.requirements }),
         ...(!existing.tasks && edit.job.tasks && { tasks: edit.job.tasks }),
+        // Text the owner pasted, edited or cleared is kept; read text fills only a job that never had any.
+        ...(existing.postingText === undefined && edit.job.postingText && { postingText: edit.job.postingText }),
         status: forward ? edit.status : existing.status,
         history: forward ? [...existing.history, { status: edit.status, at: now }] : existing.history,
         appliedAt: forward && edit.status === 'applied' ? now : existing.appliedAt,

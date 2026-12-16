@@ -66,10 +66,11 @@ a rejection alone isn't an interview. Jobs you never sent and deleted jobs stay 
 
 ## Posting text and recruiter contacts
 
-A job's page also keeps the posting's text and its recruiter contacts, typed or pasted by hand:
-nothing is scraped from the posting, and a contact only ever becomes a mail draft. A contact is a
-name, a role and an email; a name or an email is enough, and a role on its own is refused. izipply
-keeps up to 20,000 characters of posting text and 20 contacts per job.
+A job's page also keeps the posting's text and its recruiter contacts. Both are typed or pasted by
+hand, and the posting text the extension saves from the visible posting (or the owner pastes there)
+arrives by sync; the web app itself never fetches a posting, and a contact only ever becomes a mail
+draft. A contact is a name, a role and an email; a name or an email is enough, and a role on its own
+is refused. izipply keeps up to 20,000 characters of posting text and 20 contacts per job.
 
 Like the schedule, these are web-only: they are not synced to the extension and never change a
 job's status. [lib/job-reference.ts](lib/job-reference.ts) holds the limits and validation, and

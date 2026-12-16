@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS } from '../src/lib/types';
 
 const state = vi.hoisted(() => ({
   enabled: false,
+  savePostingText: true,
   listener: null as null | ((msg: unknown, sender: unknown, respond: (reply: unknown) => void) => unknown),
   fillPage: vi.fn(async () => ({ filled: 1, needsYou: 0 })),
   recordJob: vi.fn(),
@@ -15,8 +16,11 @@ vi.mock('wxt/browser', () => ({
   browser: { runtime: { onMessage: { addListener: (fn: typeof state.listener) => { state.listener = fn; } } } },
 }));
 vi.mock('../src/lib/store', () => ({
-  getSettings: async () => ({ ...DEFAULT_SETTINGS, enabled: state.enabled }),
-  getAll: async () => ({ profile: { firstName: 'Slim' }, answers: [], settings: { ...DEFAULT_SETTINGS, enabled: state.enabled } }),
+  getSettings: async () => ({ ...DEFAULT_SETTINGS, enabled: state.enabled, savePostingText: state.savePostingText }),
+  getAll: async () => ({
+    profile: { firstName: 'Slim' }, answers: [],
+    settings: { ...DEFAULT_SETTINGS, enabled: state.enabled, savePostingText: state.savePostingText },
+  }),
   getApplications: async () => [],
   getAccent: async () => 'teal',
   findApplication: () => undefined,
@@ -40,6 +44,7 @@ import content from '../src/entrypoints/content';
 beforeEach(() => {
   vi.clearAllMocks();
   state.enabled = false;
+  state.savePostingText = true;
   document.body.replaceChildren();
 });
 
@@ -66,5 +71,30 @@ it('blocks filling and tracking while off, then resumes without a reload', async
   await send('fill');
   expect(state.fillPage).toHaveBeenCalledOnce();
   expect(state.recordJob).toHaveBeenCalledOnce();
+  cleanup.forEach((fn) => fn());
+});
+
+it('saves the page’s posting text only while Save the posting text is on', async () => {
+  document.body.innerHTML = `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'JobPosting', title: 'Developer', hiringOrganization: { name: 'Acme' },
+    description: '<p>Build reliable APIs.</p><ul><li>Own the queue</li></ul>',
+  })}</script><h1>Developer</h1>`;
+  state.enabled = true;
+  state.savePostingText = false;
+  const cleanup: (() => void)[] = [];
+  content.main({ onInvalidated: (fn: () => void) => cleanup.push(fn) } as never);
+  await vi.waitFor(() => expect(state.setVisible).toHaveBeenLastCalledWith(true));
+
+  await send('save-job');
+  const withoutText = state.recordJob.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+  expect(withoutText.title).toBe('Developer');
+  expect(withoutText).not.toHaveProperty('postingText');
+
+  state.recordJob.mockResolvedValue({ title: 'Developer', company: 'Acme' });
+  state.recordJob.mockClear();
+  state.savePostingText = true;
+  await send('mark-applied');
+  const withText = state.recordJob.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+  expect(withText.postingText).toContain('Build reliable APIs.');
   cleanup.forEach((fn) => fn());
 });

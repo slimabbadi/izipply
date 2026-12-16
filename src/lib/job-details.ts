@@ -4,6 +4,7 @@
  * the extension (extraction, local edits, restore) and the server (sync push, web edits, import).
  */
 import type { Application, CompanyMeta } from './types';
+import { capPostingText } from './posting-text';
 
 export const DETAIL_LIMITS = {
   items: 40,
@@ -71,9 +72,10 @@ export function sanitizeCompanyMeta(meta: object): CompanyMeta {
 }
 
 /** A job with its details cleaned. An absent detail stays absent, and an empty one stays empty. */
-export function withCleanDetails<T extends Pick<Application, 'companyMeta' | 'requirements' | 'tasks'>>(job: T): T {
+export function withCleanDetails<T extends Pick<Application, 'companyMeta' | 'requirements' | 'tasks'> & Partial<Pick<Application, 'postingText'>>>(job: T): T {
   return {
     ...job,
+    ...(job.postingText !== undefined && { postingText: capPostingText(job.postingText) }),
     ...(job.companyMeta !== undefined && { companyMeta: sanitizeCompanyMeta(job.companyMeta) }),
     ...(job.requirements !== undefined && { requirements: sanitizeItems(job.requirements) }),
     ...(job.tasks !== undefined && { tasks: sanitizeItems(job.tasks) }),

@@ -253,6 +253,7 @@ export function Popup() {
                     {chips.map((chip) => <li key={chip}>{chip}</li>)}
                   </ul>
                 )}
+                {postingText?.trim() && <p className="popup-job-meta">Posting text saved from the posting.</p>}
                 <div className="popup-job-state">
                   {tracked ? (
                     <>

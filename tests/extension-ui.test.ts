@@ -177,6 +177,12 @@ describe('popup', () => {
     await render(createElement(Popup));
     await settle(() => expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('1 of 5'));
   });
+
+  it('says the posting text was saved from the posting', async () => {
+    h.storage.set('applications', [{ ...app, postingText: 'Build reliable APIs.' }]);
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Posting text saved from the posting.'));
+  });
 });
 
 function Drawer({ id, sync }: { id?: string; sync?: SyncStatus }) {
@@ -239,6 +245,55 @@ describe('drawer', () => {
     await settle(() => expect(stored().requirements).toEqual(['Go']));
     expect(stored().tasks).toEqual(['Own the queue']);
     expect(stored().companyMeta).toMatchObject({ salary: '€99k', employmentType: 'Full-time' });
+  });
+
+  const ldPage = (description: string) =>
+    `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'JobPosting', title: 'Backend Engineer', hiringOrganization: { name: 'Acme' }, description,
+    })}</script><h1>Backend Engineer</h1>`;
+
+  it('saves the posting text read from the link, and says it was saved from the posting', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(ldPage('<p>Build reliable APIs.</p>'))));
+    await openDrawer({ url: 'https://jobs.acme.test/1' });
+    await click('Read details');
+    await settle(() => expect(text()).toContain('Posting text saved from the posting.'));
+    await tab('Notes & posting');
+    await settle(() => expect(control<HTMLTextAreaElement>('Posting text').value).toContain('Build reliable APIs.'));
+    await save();
+    await settle(() => expect(stored().postingText).toContain('Build reliable APIs.'));
+  });
+
+  it('never overwrites posting text the owner edited or cleared when reading the link', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(ldPage('<p>New text from the page.</p>'))));
+    await openDrawer({ url: 'https://jobs.acme.test/1', postingText: 'My own text' });
+    await click('Read details');
+    await settle(() => expect(text()).toContain('Filled in from the posting'));
+    await tab('Notes & posting');
+    expect(control<HTMLTextAreaElement>('Posting text').value).toBe('My own text');
+    await save();
+    await settle(() => expect(stored().postingText).toBe('My own text'));
+  });
+
+  it('keeps cleared posting text cleared when reading the link', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(ldPage('<p>New text from the page.</p>'))));
+    await openDrawer({ url: 'https://jobs.acme.test/1', postingText: '' });
+    await click('Read details');
+    await settle(() => expect(text()).toContain('Filled in from the posting'));
+    await save();
+    await settle(() => expect(stored().updatedAt).toBeGreaterThan(1));
+    expect(stored().postingText).toBe('');
+  });
+
+  it('saves no posting text from the link when the setting is off', async () => {
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false, savePostingText: false });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(ldPage('<p>New text from the page.</p>'))));
+    await openDrawer({ url: 'https://jobs.acme.test/1' });
+    await click('Read details');
+    await settle(() => expect(text()).toContain('Filled in from the posting'));
+    expect(text()).not.toContain('Posting text saved from the posting.');
+    await save();
+    await settle(() => expect(stored().updatedAt).toBeGreaterThan(1));
+    expect(stored()).not.toHaveProperty('postingText');
   });
 
   it('links to the profile for a missing resume text, and scores once there is one', async () => {

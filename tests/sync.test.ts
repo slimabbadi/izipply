@@ -884,6 +884,51 @@ it('sends the details read when a job is recorded, and a later page only fills t
   });
 });
 
+it('saves posting text on record only when a job has none, never overwriting edited or cleared text', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const posted = { ...job, url: 'https://example.com/job', urlKey: 'example.com/job' };
+  const saved = await engine.editLocalApplication({
+    kind: 'record', job: { ...posted, postingText: 'Read from the posting' }, status: 'saved',
+  });
+  expect(saved).toMatchObject({ postingText: 'Read from the posting' });
+
+  // A later page with different text leaves the saved text alone.
+  const later = await engine.editLocalApplication({
+    kind: 'record', job: { ...posted, postingText: 'Different text' }, status: 'filled',
+  });
+  expect(later).toMatchObject({ postingText: 'Read from the posting' });
+
+  // Text the owner edited (here as it arrives from the other side) is never overwritten by recording.
+  if (!saved) throw new Error('Expected the job to be saved');
+  await engine.editLocalApplication({ kind: 'update', id: saved.id, patch: { postingText: 'Edited on the web' } });
+  const edited = await engine.editLocalApplication({
+    kind: 'record', job: { ...posted, postingText: 'From the page again' }, status: 'applied',
+  });
+  expect(edited).toMatchObject({ postingText: 'Edited on the web' });
+
+  // A cleared text is a deliberate value, not an absent one, so recording does not fill it again.
+  await engine.editLocalApplication({ kind: 'update', id: saved.id, patch: { postingText: '' } });
+  const cleared = await engine.editLocalApplication({
+    kind: 'record', job: { ...posted, postingText: 'From the page again' }, status: 'applied' },
+  );
+  expect(cleared).toMatchObject({ postingText: '' });
+  expect(storage.get('applications')).toEqual([expect.objectContaining({ postingText: '' })]);
+
+  // A form page without a description keeps the text the posting page saved.
+  await engine.editLocalApplication({ kind: 'update', id: saved.id, patch: { postingText: 'Read from the posting' } });
+  const noDescription = await engine.editLocalApplication({ kind: 'record', job: posted, status: 'applied' });
+  expect(noDescription).toMatchObject({ postingText: 'Read from the posting' });
+
+  // A job recorded without any text before this feature gets text once a page has it.
+  const fresh = await engine.editLocalApplication({ kind: 'record', job: { ...job, title: 'Old job' }, status: 'saved' });
+  if (!fresh) throw new Error('Expected the job to be saved');
+  expect(fresh).not.toHaveProperty('postingText');
+  const filled = await engine.editLocalApplication({
+    kind: 'record', job: { ...job, title: 'Old job', postingText: 'Saved now' }, status: 'applied',
+  });
+  expect(filled).toMatchObject({ postingText: 'Saved now' });
+});
+
 it('keeps posting details through an older server’s answers, and takes an explicit clear', async () => {
   const engine = await import('../src/lib/sync-client');
   const pulled: object[] = [];

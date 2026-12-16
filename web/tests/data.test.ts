@@ -30,7 +30,7 @@ import { activityInput, addActivity, checkKindTime, completeActivity, deleteActi
 import { calendarItems, exportCalendarEntries, importCalendarEntries, listCalendarJobs } from '@/lib/calendar';
 import { readJobReference, saveJobReference } from '@/lib/references';
 import { addPrepNote, deletePrepNote, listPrepNotes, prepNoteInput, updatePrepNote } from '@/lib/prep';
-import { parseJobReference } from '@/lib/job-reference';
+import { parseJobReference, postingFor } from '@/lib/job-reference';
 import type { JobReference } from '@/lib/job-reference';
 import { exportJobs, exportJson } from '@/lib/export';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
@@ -2737,7 +2737,29 @@ describe('saved posting text and contacts', () => {
     await db.update(schema.jobs).set({ postingText: 'Typed here' }).where(eq(schema.jobs.id, id));
     expect(await importJobs(db, backupJobs.parse([fromFile({ postingText: 'From the file' })]))).toEqual({ added: 0, skipped: 1, filled: 0 });
     expect((await getJob(db, id))!.job.postingText).toBe('Typed here');
+    // A cleared posting text is the owner's clear, not an absent one, so a file does not fill it.
+    await db.update(schema.jobs).set({ postingText: '' }).where(eq(schema.jobs.id, id));
+    expect(await importJobs(db, backupJobs.parse([fromFile({ postingText: 'From the file' })]))).toEqual({ added: 0, skipped: 1, filled: 0 });
+    expect((await getJob(db, id))!.job.postingText).toBe('');
     expect(await listPrepNotes(db, id)).toHaveLength(1);
+  });
+
+  it('keeps posting text edited on the web when the extension records the job again', async () => {
+    const recorded = {
+      id: 'edited-web', company: 'Acme', title: 'Developer', location: '', url: 'https://example.com/jobs/1',
+      urlKey: '', source: '', status: 'applied' as const, notes: '', createdAt: 10, updatedAt: 20,
+      history: [{ status: 'applied' as const, at: 20 }],
+    };
+    await mutateJob(db, { kind: 'upsert', job: { ...recorded, postingText: 'Read from the posting' } });
+    await saveJobReference(db, 'edited-web', { description: 'Edited on the web', contacts: [] });
+
+    // The extension records the same job again from its page, reading another description.
+    await mutateJob(db, {
+      kind: 'upsert', job: { ...recorded, postingText: 'Read from the page again', updatedAt: Date.now() + 60_000 },
+    });
+
+    expect(postingFor(await readJobReference(db, 'edited-web'), (await getJob(db, 'edited-web'))!.job.postingText))
+      .toBe('Edited on the web');
   });
 
   it('reads the follow-up templates with one narrow query and keeps them when a file has a damaged pair', async () => {

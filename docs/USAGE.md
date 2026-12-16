@@ -51,6 +51,12 @@ remain available, and scheduled backups continue. Turn it on again to resume wit
   form's Submit button, or reaching a "thank you for applying" page, moves it to *Applied*. Drag
   cards between columns as things move along, or add a job by its link. In the list view, tick
   several jobs (shift-click for a range) to move or delete them together, with undo.
+- **Posting text:** when you record a job (fill, mark as applied, save for later or submit) or
+  choose **Read details** in the job drawer, izipply saves the visible posting description as plain
+  text with the job, so it stays if the posting comes down. On an application form page without a
+  description, the text read earlier is kept. Text you pasted, edited or cleared is never
+  overwritten. Turn **Save the posting text** off under Settings to stop saving it. On the web it
+  appears under Posting & contacts and feeds the fit score.
 - **Saved answers:** when you submit, answers you typed to questions your profile doesn't cover
   ("How did you hear about us?") are saved and reused on the next form. Edit or delete them on the
   Saved answers page.
