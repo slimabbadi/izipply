@@ -579,7 +579,7 @@ test('answers and settings saved from different pages at once all keep their cha
 
   await dashboard.getByRole('link', { name: 'Settings', exact: true }).click();
   const weekly = dashboard.getByLabel(/Save a backup every week/);
-  const enabled = other.getByRole('switch');
+  const enabled = other.getByRole('switch', { name: 'Fill and track on all sites' });
   // Clicked without the pointer: two pointer clicks on one page race to scroll and can miss. The boxes show the
   // stored setting, so they flip once the save lands rather than on the click.
   const click = (el: HTMLElement) => el.click();

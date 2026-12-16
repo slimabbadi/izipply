@@ -54,6 +54,7 @@ export function SiteHeader({ locale, otherHref, sections }: { locale: WaitlistLo
               <a className="lp-nav-link lp-wide-only" href="#self-host">{copy.nav.selfHost}</a>
             </>
           )}
+          <Link href={`/${locale}/demo`} className="lp-nav-link">{copy.nav.demo}</Link>
           <Link
             href={otherHref}
             className="lp-nav-link lp-lang"

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
 import { absoluteSiteUrl, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
@@ -142,6 +143,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               <p className="lp-lede">{copy.hero.lede}</p>
               <div className="lp-actions">
                 <GithubCta locale={locale} />
+                <Link className="lp-ghost" href={`/${locale}/demo`}>{copy.hero.demo}</Link>
                 <a className="lp-ghost" href="#how">{copy.hero.secondary}</a>
               </div>
               <p className="lp-note">{copy.hero.note}</p>
@@ -152,7 +154,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
             </picture>
           </div>
           <div className="lp-wrap lp-hero-shot">
-            <Shot label={copy.hero.figure} caption={copy.exampleData} className="lp-shot--today">
+            <Shot interactive label={copy.hero.figure} caption={copy.exampleData} className="lp-shot--today">
               <TodayFrame locale={locale} />
             </Shot>
             <Shot label={copy.hero.phoneFigure} caption={copy.exampleData} className="lp-shot--phone">
