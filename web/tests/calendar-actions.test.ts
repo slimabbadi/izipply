@@ -110,10 +110,25 @@ describe('calendar server actions', () => {
       { ...goodEntry, day: '0000-01-01' },
       { ...goodEntry, day: '2200-01-01' },
       { ...goodEntry, createdAt: 1e20 },
+      { ...goodEntry, createdAt: -8_640_000_000_000_000 },
       { ...goodEntry, updatedAt: 8_640_000_000_000_001 },
     ]) {
       expect(await importAction([job], undefined, [badEntry]))
         .toBe('The calendar entries in this backup are damaged, so nothing was imported.');
+      expect(await db.$count(schema.jobs)).toBe(0);
+      expect(await db.$count(schema.calendarEntries)).toBe(0);
+    }
+
+    for (const jobWithBadTime of [
+      { ...job, appliedAt: 1e20 },
+      { ...job, createdAt: 1e20 },
+      { ...job, updatedAt: -8_640_000_000_000_000 },
+      { ...job, history: [{ status: 'applied', at: 1e20 }] },
+      { ...job, activities: [{ kind: 'follow-up', day: '2026-12-14', time: null, notes: '', completedAt: 1e20 }] },
+      { ...job, prepNotes: [{ notes: 'Round', questions: '', createdAt: 8_640_000_000_000_001 }] },
+    ]) {
+      expect(await importAction([jobWithBadTime], undefined, []))
+        .toBe('The job list in this backup is damaged, so nothing was imported.');
       expect(await db.$count(schema.jobs)).toBe(0);
       expect(await db.$count(schema.calendarEntries)).toBe(0);
     }

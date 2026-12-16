@@ -10,6 +10,7 @@ import { activityFile, type ActivityFile } from './activities';
 import type { Db } from './db';
 import { emails, jobAliases, jobActivities, jobPrepNotes, jobs, jobReferences, statusEvents, supersededStatusEvents } from './db/schema';
 import { dayMoment, dayOf } from './dates';
+import { fileTime } from './file-time';
 import { hasJobReference, jobReferenceSchema, type JobReference } from './job-reference';
 import { prepNoteInput } from './prep';
 import { POSTING_TEXT_LIMIT, sanitizePostingText } from './posting-text';
@@ -485,7 +486,7 @@ export async function markDeleted(db: Db, id: string, at: Date, now = new Date()
   return deleted;
 }
 
-const time = z.number().transform((ms) => new Date(ms));
+const time = fileTime;
 
 /** One round of preparation as a file carries it. Its saved moment identifies it. */
 const prepNoteFile = z.object({
