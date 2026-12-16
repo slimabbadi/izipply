@@ -131,7 +131,7 @@ async function lockBoardJob(tx: Db, id: string): Promise<boolean> {
  * back afterwards.
  *
  * It runs under writeJobs (jobs.ts), which holds the advisory lock and documents the lock order: connection,
- * job, downloaded mail, then email. tests/data.test.ts pins the order of the statements.
+ * job, downloaded mail, then email. tests/data/ pins the order of the statements.
  */
 function storeEmail(db: Db, row: typeof emails.$inferInsert, { cached, connection }: Origin): Promise<boolean> {
   return writeJobs(db, async (tx) => {
