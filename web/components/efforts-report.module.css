@@ -90,7 +90,7 @@
 }
 .table tbody td { color: var(--text-2); }
 .table tbody td.employerCell { color: var(--text); font-weight: 500; }
-.dateCell { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table tbody td.dateCell { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .actionsCell { width: 1%; white-space: nowrap; }
 .rowActions { display: flex; gap: 4px; justify-content: flex-end; }
 .tfoot th, .tfoot td {
@@ -194,6 +194,21 @@
 @page { size: A4 portrait; margin: 15mm 12mm; }
 
 @media print {
+  :global(:root) {
+    /* stylelint-disable-next-line izipply/no-raw-colour -- the printed sheet is black ink on white paper, not the app theme */
+    --print-ink: #000;
+    /* stylelint-disable-next-line izipply/no-raw-colour -- the printed sheet is black ink on white paper, not the app theme */
+    --print-paper: #fff;
+    /* stylelint-disable-next-line izipply/no-raw-colour -- a light grey rule between rows on the printed sheet */
+    --print-rule: #888;
+    background: var(--print-paper);
+    color: var(--print-ink);
+    color-scheme: light;
+  }
+  :global(body) {
+    background: var(--print-paper);
+    color: var(--print-ink);
+  }
   .screenOnly { display: none !important; }
   :global(.shell) { display: block; }
   :global(.shell) :global(.sidebar),
@@ -205,12 +220,6 @@
   :global(dialog) { display: none !important; }
 
   .sheet {
-    /* stylelint-disable-next-line izipply/no-raw-colour -- the printed sheet is black ink on white paper, not the app theme */
-    --print-ink: #000;
-    /* stylelint-disable-next-line izipply/no-raw-colour -- the printed sheet is black ink on white paper, not the app theme */
-    --print-paper: #fff;
-    /* stylelint-disable-next-line izipply/no-raw-colour -- a light grey rule between rows on the printed sheet */
-    --print-rule: #888;
     display: block;
     padding: 0;
     border: 0;
@@ -244,7 +253,13 @@
     border-radius: 0;
     background: transparent;
   }
-  .table { display: table; width: 100%; border-collapse: collapse; font-size: 9.75pt; }
+  .table {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 9.75pt;
+  }
   .thead { display: table-header-group; }
   .tbody { display: table-row-group; }
   .tfoot { display: table-row-group; }
@@ -260,15 +275,23 @@
     text-align: left;
     vertical-align: top;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
+  .table th:nth-child(1) { width: 13%; }
+  .table th:nth-child(2) { width: 24%; }
+  .table th:nth-child(3) { width: 22%; }
+  .table th:nth-child(4) { width: 11%; }
+  .table th:nth-child(5) { width: 13%; }
+  .table th:nth-child(6) { width: 17%; }
   .table thead th {
     border-bottom: 1pt solid var(--print-ink);
     font-weight: 600;
+    hyphens: manual;
   }
   .table td::before { content: none; }
   .table tbody td.employerCell { color: var(--print-ink); font-weight: 600; }
-  .dateCell { white-space: nowrap; }
+  .table tbody td.dateCell { white-space: nowrap; }
   .actionsCell { display: none !important; }
   .tfoot th, .tfoot td { border-top: 1pt solid var(--print-ink); border-bottom: 0; color: var(--print-ink); font-weight: 600; }
   .emptyNote { display: none; }

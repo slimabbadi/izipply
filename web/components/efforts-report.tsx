@@ -140,10 +140,10 @@ export function EffortsReport({ params, today, rows }: {
       </section>
 
       <p className={`${styles.note} ${styles.screenOnly}`}>
-        These are your own records. Ask your adviser how many efforts and which form they need; izipply never submits anything.
+        These are your own records; ask your adviser how many efforts and which form they need, and izipply never submits anything.
       </p>
 
-      <section className={styles.sheet} aria-labelledby="efforts-sheet-title">
+      <section className={styles.sheet} aria-labelledby="efforts-sheet-title" lang={params.lang}>
         <header className={styles.sheetHead}>
           <div>
             <h2 id="efforts-sheet-title" className={styles.sheetTitle}>{text.sheetTitle}</h2>

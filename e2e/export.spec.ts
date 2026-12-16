@@ -221,8 +221,10 @@ test('an extension backup sends only the job keys, not the profile, resume or an
     await expect(page.locator('.file-status')).toContainText('Added 1 job.');
     expect(sent).not.toMatch(/MARKER/);
     const body = JSON.parse(sent);
-    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'format', 'templates']);
-    expect(body).toEqual({ format: 'jobfill-backup', applications: [job], templates: null, calendarEntries: [] });
+    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'effortEntries', 'format', 'templates']);
+    expect(body).toEqual({
+      format: 'jobfill-backup', applications: [job], templates: null, calendarEntries: [], effortEntries: [],
+    });
     expect((await pullAllChanges(server(), process.env.E2E_TOKEN!)).findLast((change) => change.job?.id === job.id)?.job?.company)
       .toBe('Private Co');
   } finally {
