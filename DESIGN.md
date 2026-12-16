@@ -267,7 +267,7 @@ Today shows the headline and the stat strip, then what arrived in the mail, the 
 
 **Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
 
-**Responsive.** At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control, stats become a 2×2 grid and forms one column. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
+**Responsive.** At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control and forms one column. The stat strip and Calendar switch to their compact layouts when their own column is narrower than 760px, so the sidebar counts: stats become a 2×2 grid and month/week show dots and stacked days. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
 
 ## Elevation and depth
 

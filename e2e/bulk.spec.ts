@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { seedJob, seedMutation } from './seed';
 import { forget, push, server } from './sync';
 
@@ -40,6 +40,17 @@ async function statuses(ids: string[]) {
 }
 
 const stageCount = (page: Page, name: string) => page.locator('.board > section', { has: page.getByRole('heading', { name }) }).locator('.column-head .count');
+
+/** How many line boxes a text node occupies: more than one means it wrapped. */
+async function textLines(target: Locator) {
+  return target.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()]
+      .filter((rect) => rect.width > 0 && rect.height > 0)
+      .map((rect) => Math.round(rect.top / 4))).size;
+  });
+}
 
 test('Today offers next steps after the last open job closes', async ({ page }) => {
   const seed = seedMutation();
@@ -282,6 +293,24 @@ test('Today’s stat strip links to its sections through valid list markup', asy
       const heading = document.querySelector('#waiting')!.getBoundingClientRect().top;
       return heading >= document.querySelector('.topbar')!.getBoundingClientRect().bottom;
     })).toBe(true);
+  } finally {
+    await forget(ids);
+  }
+});
+
+test('Today’s status chips and a long job’s breadcrumb keep their text on one line at 320px', async ({ page }) => {
+  const ids = await seedJobs('nowrap', ['Sächsische Maschinenbau- und Automatisierungstechnik Aktiengesellschaft'], 'interviewing');
+  try {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(server());
+    const chip = page.locator('.today-jobs .status').first();
+    await expect(chip).toBeVisible();
+    expect(await textLines(chip)).toBe(1);
+
+    await page.goto(`${server()}/jobs/${ids[0]}`);
+    const crumb = page.locator('.crumbs a').first();
+    await expect(crumb).toHaveText('Jobs');
+    expect(await textLines(crumb)).toBe(1);
   } finally {
     await forget(ids);
   }
@@ -1095,5 +1124,21 @@ test.describe('coarse pointer controls', () => {
     await expect(toggle).toBeVisible();
     const box = await toggle.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(40);
+  });
+
+  test('fold headings, calendar arrows, breadcrumbs and the brand meet the 44px touch target', async ({ page }) => {
+    await page.goto(server());
+    const fold = page.locator('.fold').first();
+    await expect(fold).toBeVisible();
+    expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    await page.goto(`${server()}/calendar`);
+    for (const name of ['Previous month', 'Next month']) {
+      expect((await page.getByRole('button', { name }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.goto(`${server()}/jobs/new`);
+    expect((await page.locator('.crumbs a').first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await page.locator('.wordmark').boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });
