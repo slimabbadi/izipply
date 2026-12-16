@@ -21,7 +21,7 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
         { href: '/jobs/new', label: NAV_ADD_JOB, icon: 'plus', on: path === '/jobs/new' },
       ],
     },
-    { label: NAV_GROUP_REVIEW, links: [{ href: '/analytics', label: NAV_ANALYTICS, icon: 'analytics', on: path === '/analytics' }] },
+    { label: NAV_GROUP_REVIEW, links: [{ href: '/analytics', label: NAV_ANALYTICS, icon: 'analytics', on: path.startsWith('/analytics') }] },
     { label: NAV_GROUP_WORKSPACE, links: [{ href: '/settings', label: NAV_SETTINGS, icon: 'settings', on: path === '/settings' }] },
   ] as const;
   return (

@@ -105,6 +105,20 @@ default. It works only while izipply is open in a tab and shows notifications on
 leave it off if the extension already notifies you in this browser. Refused permission keeps it off and
 shows the reason, and a browser without notifications shows that instead.
 
+## Proof of efforts (web app)
+
+**Report** on Analytics opens **Proof of efforts**: a dated list of applications for a job centre or
+agency (Agentur für Arbeit, Jobcenter, AMS, RAV) covering a month or a date range. It includes every
+application with an applied date in that range, with its place, how you applied and a result from
+its current status, plus records you add yourself for efforts outside izipply: calls, job fairs,
+agency visits, unsolicited applications and others. Saved jobs stay out.
+
+Add, edit or delete your own records on the page. They are kept only in the web app and are
+included in the JSON export and import. The name line is for the printout only and is never saved.
+Choose **Deutsch** or **English** for the sheet, **Print or save as PDF** for an A4 black-on-white
+printout, or **Download CSV** for a spreadsheet. izipply never submits anything; ask your adviser
+how many efforts and which form they need.
+
 ## Web app, MCP and self-hosting
 
 The self-hosted web app holds your job list, Gmail replies and the MCP endpoint. See
