@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 // Row locks between two writers, against the real Postgres: the unit tests' database has a single connection.
 const run = promisify(execFile);
