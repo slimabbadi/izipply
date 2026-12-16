@@ -97,6 +97,14 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   restore), never a device's; jobs already in Trash when it was added started counting at its migration, so none
   was erased on the first run. The worker erases due jobs on each check, with or without Gmail.
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn.
+- Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
+  the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
+  local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
+  timeline entry, so the server removes it and both sides agree after sync. Adding a job on the web shows a similar
+  job with the same company and role, with a link and Add anyway; editing in the extension warns before saving a
+  change that would duplicate another saved job. Ignored applications from Found in your email can be restored from
+  Settings: one matching a live job's company and role is filed under it, otherwise it returns to Found, and a
+  repeat restore changes nothing.
 - No response: the owner can close an application that never got an answer, from the job page, on Today’s waiting rows or in bulk selection on the board and Today. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Today schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Today from its overdue day through the next seven days, leaving once it is done or
@@ -245,7 +253,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Sync carries, per job, only: id, company, title, location, url, urlKey, source, status, appliedAt, createdAt,
   updatedAt, notes, the posting text saved with the job (pasted, edited, or read from the posting), the company
   details, requirements and tasks read from the posting when the job was recorded or edited on the job page, and
-  the status history (status and time), plus deletes. A job erased from Trash reaches the extension as an ordinary
+  the status history (status and time), plus deletes and one optional `undid` marker on an extension undo push
+  naming the exact status change it takes back (a server that does not know the marker ignores it). A job erased from Trash reaches the extension as an ordinary
   delete, and the server answers any later change to it, however new, with that delete and stores nothing.
   Profile, resume, resume text, saved answers, settings (except the accent colour, below) and the values filled
   into a job page never sync, and the posting text and contacts saved on the web job page, the schedule, own
