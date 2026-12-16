@@ -147,6 +147,10 @@ test('Analytics Report opens Proof of efforts: own entries, language, local name
       thead: getComputedStyle(thead).display,
       rowBreak: getComputedStyle(row).breakInside,
       actions: getComputedStyle(cells[cells.length - 1]!).display,
+      // Every printed cell, including its inner text, is black: offices photocopy these sheets.
+      inks: [...new Set([...sheet.querySelectorAll('th, td, th *, td *')]
+        .filter((el) => getComputedStyle(el).display !== 'none' && el.textContent?.trim())
+        .map((el) => getComputedStyle(el).color))],
     };
   });
   expect(print.background).toBe('rgb(255, 255, 255)');
@@ -154,6 +158,7 @@ test('Analytics Report opens Proof of efforts: own entries, language, local name
   expect(print.thead).toBe('table-header-group');
   expect(print.rowBreak).toBe('avoid');
   expect(print.actions).toBe('none');
+  expect(print.inks).toEqual(['rgb(0, 0, 0)']);
   await page.emulateMedia({ media: 'screen' });
 });
 

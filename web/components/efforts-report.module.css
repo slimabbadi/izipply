@@ -290,6 +290,8 @@
     hyphens: manual;
   }
   .table td::before { content: none; }
+  /* As specific as the screen rule `.table tbody td`, so the grey theme text never reaches paper. */
+  .table tbody td { color: var(--print-ink); }
   .table tbody td.employerCell { color: var(--print-ink); font-weight: 600; }
   .table tbody td.dateCell { white-space: nowrap; }
   .actionsCell { display: none !important; }
