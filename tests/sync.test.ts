@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { z } from 'zod/mini';
-import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncCompanyMeta, syncMutation, syncPull } from '../src/lib/sync-protocol';
-import type { SyncMutation } from '../src/lib/sync-protocol';
+import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncCompanyMeta, syncCursor, syncMutation, syncPull } from '../src/lib/sync-protocol';
+import type { SyncApplication, SyncMutation } from '../src/lib/sync-protocol';
 import type { Application } from '../src/lib/types';
 import {
   SYNC_ACCENT_KEYS, SYNC_ACCENT_MUTATION_KEYS, SYNC_CHANGE_KEYS, SYNC_COMPANY_META_KEYS, SYNC_HISTORY_KEYS, SYNC_JOB_KEYS, SYNC_MUTATION_KEYS, SYNC_PULL_KEYS,
@@ -439,6 +438,69 @@ it('reports a server behind a proxy that is down as unreachable and pushes the q
   expect(engine.isUnreachable(back)).toBe(false);
 });
 
+describe('protocol validation', () => {
+  const job = {
+    id: 'a', company: 'Acme', title: 'Developer', location: '', url: '', urlKey: '', source: '', status: 'saved',
+    createdAt: 1, updatedAt: 1, notes: '', history: [],
+  };
+
+  it('counts string limits in code points, not UTF-16 units, and strips unknown keys', () => {
+    const atLimit = syncApplication.safeParse({ ...job, company: '😀'.repeat(200), extra: 'gone' });
+    expect(atLimit.success).toBe(true);
+    if (!atLimit.success) return;
+    expect(atLimit.data.company).toBe('😀'.repeat(200));
+    expect(atLimit.data).not.toHaveProperty('extra');
+    expect(syncApplication.safeParse({ ...job, company: '😀'.repeat(201) }).success).toBe(false);
+    const nested = syncApplication.safeParse({ ...job, companyMeta: { website: 'https://acme.example', extra: 'gone' } });
+    expect(nested.success && nested.data.companyMeta).toEqual({ website: 'https://acme.example' });
+  });
+
+  it('keeps optional keys absent unless present, and accepts them with undefined', () => {
+    const absent = syncApplication.parse(job);
+    expect(absent).not.toHaveProperty('appliedAt');
+    const present = syncApplication.parse({ ...job, appliedAt: undefined });
+    expect(present).toHaveProperty('appliedAt', undefined);
+  });
+
+  it('rejects values outside the integer, enum and list limits', () => {
+    expect(syncCursor.safeParse(0).success).toBe(true);
+    for (const value of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '1']) {
+      expect(syncCursor.safeParse(value).success).toBe(false);
+    }
+    const upsert = (extra: object) => syncMutation.safeParse({ kind: 'upsert', job: { ...job, ...extra } });
+    expect(upsert({ status: 'unknown' }).success).toBe(false);
+    expect(upsert({ createdAt: 8_640_000_000_000_000 }).success).toBe(true);
+    expect(upsert({ createdAt: 8_640_000_000_000_001 }).success).toBe(false);
+    expect(upsert({ appliedAt: -1 }).success).toBe(false);
+    expect(upsert({ requirements: Array(40).fill('x') }).success).toBe(true);
+    expect(upsert({ requirements: Array(41).fill('x') }).success).toBe(false);
+    expect(upsert({ tasks: ['x'.repeat(500)] }).success).toBe(true);
+    expect(upsert({ tasks: ['x'.repeat(501)] }).success).toBe(false);
+    expect(syncMutation.safeParse({ kind: 'unknown' }).success).toBe(false);
+    expect(syncMutation.safeParse(null).success).toBe(false);
+  });
+
+  it('accepts only RFC 9562 UUIDs for the epoch, including nil and max', () => {
+    const pull = (epoch: unknown) => syncPull.safeParse({ changes: [], cursor: 0, more: false, epoch }).success;
+    expect(pull('c0c0259c-cffe-412b-8a35-582c21a7b037')).toBe(true);
+    expect(pull('C0C0259C-CFFE-412B-8A35-582C21A7B037')).toBe(true);
+    expect(pull('00000000-0000-0000-0000-000000000000')).toBe(true);
+    expect(pull('ffffffff-ffff-ffff-ffff-ffffffffffff')).toBe(true);
+    for (const bad of [
+      'c0c0259c-cffe-912b-8a35-582c21a7b037',
+      'c0c0259c-cffe-412b-0a35-582c21a7b037',
+      'c0c0259c-cffe-412b-8a35-582c21a7b03',
+      'not-a-uuid',
+      1,
+      null,
+    ]) expect(pull(bad)).toBe(false);
+    expect(syncPull.safeParse({ changes: [], cursor: 0, more: false }).success).toBe(true);
+    expect(syncPull.safeParse({ changes: [], cursor: 0, more: false, accent: null }).success).toBe(true);
+    expect(syncPull.safeParse({ changes: [], cursor: 0, more: false, accent: { value: 'rose', at: 1 } }).success).toBe(true);
+    expect(syncPull.safeParse({ changes: [], cursor: 0, more: false, accent: { value: 'rose', at: -1 } }).success).toBe(false);
+  });
+});
+
 const keysOf = (value: object) => Object.keys(value).sort();
 const variants = (union: { def: { options: readonly { shape: object }[] } }) =>
   Object.fromEntries(union.def.options.map((option) => {
@@ -607,7 +669,7 @@ it('classifies every Application key as synced or local-only', () => {
   // Checked by tsc: a key added to Application or to the protocol alone makes `pnpm typecheck` fail until it is
   // either in both or listed in LOCAL_ONLY_KEYS with a reason.
   expectTypeOf<Exclude<keyof Application, (typeof LOCAL_ONLY_KEYS)[number]>>()
-    .toEqualTypeOf<keyof z.infer<typeof syncApplication>>();
+    .toEqualTypeOf<keyof SyncApplication>();
   for (const key of LOCAL_ONLY_KEYS) expect(SYNC_JOB_KEYS).not.toContain(key);
 });
 
