@@ -360,6 +360,7 @@ test('Today’s status chips and a long job’s breadcrumb keep their text on on
     await page.goto(`${server()}/jobs/${ids[0]}`);
     const crumb = page.locator('.crumbs a').first();
     await expect(crumb).toHaveText('Jobs');
+    await expect(crumb).toBeVisible();
     expect(await textLines(crumb)).toBe(1);
   } finally {
     await forget(ids);
