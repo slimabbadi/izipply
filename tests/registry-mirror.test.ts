@@ -14,7 +14,7 @@ export function dockerHubBases(dockerfile: string): string[] {
   for (const line of dockerfile.split('\n')) {
     const match = /^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
     if (!match) continue;
-    const [, image, stage] = match;
+    const [, image = '', stage] = match;
     if (!stages.has(image) && !image.startsWith(MIRROR) && !/^[\w.-]+\.[\w.-]+\//.test(image)) bad.push(image);
     if (stage) stages.add(stage);
   }
