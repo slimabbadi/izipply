@@ -1,3 +1,7 @@
+html {
+  width: 340px;
+}
+
 body {
   width: 340px;
   background: var(--bg);
@@ -207,6 +211,125 @@ body {
   border-radius: 99px;
   font-size: 12px;
   color: var(--text-2);
+}
+
+/* Waiting mail: the newest three events, each opening the job or Today on the server. */
+.popup-new {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.popup-new-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popup-new-head h2 {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.popup-new-count {
+  font: 500 12px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.popup-new-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.popup-new-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.popup-new-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .popup-new-row:hover {
+    background: var(--bg-hover);
+  }
+}
+
+.popup-new-row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.popup-new-what {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.popup-new-company,
+.popup-new-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-new-company {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.popup-new-role {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.popup-new-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.popup-new-when {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.popup-new-more {
+  padding: 6px 2px 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+@media (pointer: coarse) {
+  .popup-new-row {
+    min-height: 44px;
+  }
 }
 
 /* What stands between the owner and a filled form: one hairline-divided list. */
