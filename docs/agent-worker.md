@@ -34,6 +34,24 @@ comes from sharing one machine with other agents and handing work back.
    `git -c rerere.enabled=false merge …`. Recorded conflict resolutions are shared by every worktree of the
    repository, and a one-sided resolution from a throwaway merge was once replayed silently into a real branch.
 
+## Merging a train of ready PRs
+
+The master ruleset requires a branch to be up to date with `master` plus four checks: `CI result` and the three
+`PR guards` jobs. There is no merge queue, so merge several ready PRs one at a time with:
+
+```sh
+node scripts/merge-train.mjs 101 102 104
+```
+
+In order, for each PR: it skips an already merged PR, and stops if the PR is closed, a draft or has conflicts. A
+branch behind `master` gets `gh pr update-branch`, then waits for the new head commit to register before it polls
+`gh pr checks` every 20 s for up to 30 min until `CI result` and the three guard checks finish. A failing check or
+timeout stops the whole train, prints the PR, the failing check and its link, and exits non-zero. Otherwise it runs
+`gh pr merge --squash --auto` (never `--admin`) and waits until the PR's state is `MERGED` before starting the next
+one. It prints one status line per step.
+
+Add `--dry-run` to print the plan without updating branches, polling or merging.
+
 ## Report
 
 Your final message, short and factual:
