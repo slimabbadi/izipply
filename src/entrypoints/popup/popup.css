@@ -1,3 +1,7 @@
+html {
+  width: 340px;
+}
+
 body {
   width: 340px;
   background: var(--bg);

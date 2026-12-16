@@ -36,7 +36,7 @@ async function startSync() {
     await browser.alarms.create(SYNC_ALARM, { periodInMinutes: 5 });
   }
   await kickSync();
-  await refreshNotifications();
+  launch('checking notifications after sync', refreshNotifications);
 }
 
 /** A new server or token starts notifications fresh; every connection catches up after changing sync. */
@@ -45,7 +45,7 @@ async function configureAndRefresh(work: () => Promise<void>) {
   await work();
   const after = await readState();
   if (before?.url !== after?.url || before?.token !== after?.token) await resetNotifications();
-  await refreshNotifications();
+  launch('checking notifications after sync settings', refreshNotifications);
 }
 
 async function syncSettings(action: () => Promise<void>) {
@@ -149,8 +149,8 @@ export default defineBackground(() => {
       case 'restore-backup': return restoreLocalBackup(msg.data);
       case 'sync-open': return startSync();
       case 'sync-status': return getSyncStatus();
-      case 'sync-now': return syncNow().then(async (result) => {
-        await refreshNotifications();
+      case 'sync-now': return syncNow().then((result) => {
+        launch('checking notifications after sync', refreshNotifications);
         return result;
       });
       case 'sync-test': return syncSettings(() => testConnection(msg.url, msg.token));

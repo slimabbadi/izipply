@@ -1,10 +1,15 @@
 import { and, asc, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import type { NotificationEvent, NotificationFeed } from '@shared/notifications';
-import { NOTIFICATION_LIMIT } from '@shared/notifications';
+import {
+  NOTIFICATION_COMPANY_MAX, NOTIFICATION_LIMIT, NOTIFICATION_TITLE_MAX,
+} from '@shared/notifications';
 import type { Db } from './db';
 import { emails, jobs } from './db/schema';
 import { groupFoundEmails } from './emails';
 import { eventKey } from './whats-new';
+
+/** Shortens a name to the schema's limit by code point, so a long one never breaks the whole feed. */
+const shorten = (value: string, max: number) => Array.from(value).slice(0, max).join('');
 
 /**
  * What waits for the owner in the mail, as Today shows it: replies to check and applications found in
@@ -36,7 +41,11 @@ export async function waitingNotifications(db: Db): Promise<NotificationFeed> {
     id: eventKey(email.id),
     type: 'reply',
     kind: email.kind,
-    ...(email.jobId ? { jobId: email.jobId, company: email.company ?? '', title: email.title ?? '' } : {}),
+    ...(email.jobId ? {
+      jobId: email.jobId,
+      company: shorten(email.company ?? '', NOTIFICATION_COMPANY_MAX),
+      title: shorten(email.title ?? '', NOTIFICATION_TITLE_MAX),
+    } : {}),
     at: email.receivedAt.getTime(),
   }));
 
@@ -46,8 +55,8 @@ export async function waitingNotifications(db: Db): Promise<NotificationFeed> {
       id: eventKey(deciding),
       type: 'found',
       kind: group.kind,
-      ...(group.company ? { company: group.company } : {}),
-      ...(group.role ? { title: group.role } : {}),
+      ...(group.company ? { company: shorten(group.company, NOTIFICATION_COMPANY_MAX) } : {}),
+      ...(group.role ? { title: shorten(group.role, NOTIFICATION_TITLE_MAX) } : {}),
       at: group.last.getTime(),
     };
   });

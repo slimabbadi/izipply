@@ -29,17 +29,28 @@ export function isDesktopNotificationsOn(): boolean {
  * Asks the browser for notification permission. Call it straight from the switch click so the browser
  * still counts it as the owner's gesture. Turning it on starts the next fetch as a backlog baseline.
  */
-export async function enableDesktopNotifications(): Promise<NotificationPermission | 'unsupported'> {
+export async function enableDesktopNotifications(): Promise<NotificationPermission | 'unsupported' | 'unavailable'> {
   if (!desktopNotificationsSupported()) return 'unsupported';
   const result = await Notification.requestPermission();
-  if (result === 'granted') {
-    writeStorage('local', DESKTOP_NOTIFICATIONS_KEY, 'on');
-    // Emptying the known list makes the first fetch mark what already waits as known, not as news.
-    writeStorage('local', KNOWN_EVENTS_KEY, '');
-  } else {
+  if (result !== 'granted') {
     writeStorage('local', DESKTOP_NOTIFICATIONS_KEY, 'off');
+    return result;
   }
-  return result;
+  try {
+    // Confirms notifications can actually appear: Android Chrome has the API but throws on the constructor.
+    new Notification('Desktop notifications are on', {
+      body: 'New job mail will show here while izipply is open in a hidden tab.',
+      tag: 'jobfill-desktop-enabled',
+      icon: '/icon.png',
+    });
+  } catch {
+    writeStorage('local', DESKTOP_NOTIFICATIONS_KEY, 'off');
+    return 'unavailable';
+  }
+  writeStorage('local', DESKTOP_NOTIFICATIONS_KEY, 'on');
+  // Emptying the known list makes the first fetch mark what already waits as known, not as news.
+  writeStorage('local', KNOWN_EVENTS_KEY, '');
+  return 'granted';
 }
 
 export function turnOffDesktopNotifications(): void {

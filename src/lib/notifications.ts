@@ -30,6 +30,9 @@ export interface NotificationFeed {
 
 /** How many waiting events the endpoint sends at once; `total` still counts them all. */
 export const NOTIFICATION_LIMIT = 50;
+/** The longest company and title a notification event carries, shared by the schema and the endpoint. */
+export const NOTIFICATION_COMPANY_MAX = 200;
+export const NOTIFICATION_TITLE_MAX = 300;
 
 export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   received: 'Application received',
@@ -60,4 +63,20 @@ export function notificationHeading(event: Pick<NotificationEvent, 'kind' | 'com
 /** The role is the body of a one-event notification. */
 export function notificationBody(event: Pick<NotificationEvent, 'title' | 'company'>): string {
   return event.title || event.company || '';
+}
+
+export function notificationSummaryHeading(count: number): string {
+  return count === 1 ? 'New job mail' : `${count} new job emails`;
+}
+
+/** One plain sentence for several events that arrived together. */
+export function notificationSummary(events: readonly Pick<NotificationEvent, 'type'>[]): string {
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const replies = events.filter((event) => event.type === 'reply').length;
+  const found = events.length - replies;
+  const parts = [
+    replies && `${count(replies, 'reply', 'replies')} to check`,
+    found && `${count(found, 'application', 'applications')} found in your email`,
+  ].filter(Boolean);
+  return `${parts.join(' and ')}.`;
 }

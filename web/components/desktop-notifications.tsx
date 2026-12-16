@@ -42,6 +42,12 @@ export function DesktopNotifications() {
         await checkDesktopNotifications();
         return;
       }
+      if (result === 'unavailable') {
+        setPermission('unsupported');
+        setOn(false);
+        setMessage('This browser can’t show desktop notifications.');
+        return;
+      }
       setPermission(result);
       setOn(false);
       setMessage(result === 'unsupported'

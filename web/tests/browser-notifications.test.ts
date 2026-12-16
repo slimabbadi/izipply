@@ -85,9 +85,13 @@ describe('browser desktop notifications', () => {
 
     permission.request.mockResolvedValue('granted');
     permission.current = 'granted';
+    shown.length = 0;
     expect(await enableDesktopNotifications()).toBe('granted');
     expect(localStorage.getItem(DESKTOP_NOTIFICATIONS_KEY)).toBe('on');
     expect(isDesktopNotificationsOn()).toBe(true);
+    // One confirmation notification proves this browser can actually show one.
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.title).toBe('Desktop notifications are on');
     // The known list is emptied so the next fetch treats waiting mail as backlog.
     expect(localStorage.getItem(KNOWN_EVENTS_KEY)).toBe('');
     turnOffDesktopNotifications();
@@ -204,8 +208,30 @@ describe('browser desktop notifications', () => {
     expect(input.checked).toBe(true);
     expect(permission.request).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledWith('/api/notifications', expect.objectContaining({ cache: 'no-store' }));
-    expect(shown).toHaveLength(0);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.title).toBe('Desktop notifications are on');
     expect(JSON.parse(localStorage.getItem(KNOWN_EVENTS_KEY)!)).toEqual(['event-1']);
+    await view.unmount();
+  });
+
+  it('keeps the switch off and explains when the browser throws on constructing a notification (Android Chrome)', async () => {
+    class ThrowingNotification {
+      static get permission() { return permission.current; }
+      static requestPermission = permission.request;
+      constructor() { throw new TypeError('Illegal constructor'); }
+    }
+    vi.stubGlobal('Notification', ThrowingNotification);
+    permission.current = 'granted';
+    permission.request.mockResolvedValue('granted');
+    const view = await mount(createElement(DesktopNotifications));
+    const input = view.container.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    await click(input);
+    await settle();
+    expect(input.checked).toBe(false);
+    expect(input.disabled).toBe(true);
+    expect(view.container.textContent).toContain('This browser can’t show desktop notifications');
+    expect(localStorage.getItem(DESKTOP_NOTIFICATIONS_KEY)).toBe('off');
+    expect(fetchMock).not.toHaveBeenCalled();
     await view.unmount();
   });
 
@@ -227,6 +253,7 @@ describe('browser desktop notifications', () => {
     const view = await mount(createElement(LiveRefresh));
     await settle();
     expect(FakeEventSource.instances[0]!.url).toBe('/api/events');
+    // Only the notification shown during this test is the live event, not an enabling confirmation.
     expect(shown).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(KNOWN_EVENTS_KEY)!)).toEqual(['old-1']);
 

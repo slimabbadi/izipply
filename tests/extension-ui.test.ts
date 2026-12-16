@@ -536,6 +536,19 @@ describe('popup notification section', () => {
     await settle(() => expect(text()).toContain('Fill this form'));
     expect(container.querySelector('.popup-new')).toBeNull();
   });
+
+  it('names a reply with no known job Unknown company without repeating its kind', async () => {
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.storage.set('waitingNotifications', {
+      url: 'https://jobs.example.com', generation: 'g', total: 1,
+      events: [{ id: 'no-job', type: 'reply', kind: 'unsorted', at: Date.now() }],
+    });
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.popup-new-row')).not.toBeNull());
+    const row = container.querySelector('.popup-new-row')!;
+    expect(row.querySelector('.popup-new-company')?.textContent).toBe('Unknown company');
+    expect(row.querySelector('.status.s-saved')?.textContent).toBe('New email');
+  });
 });
 
 function Settings() {

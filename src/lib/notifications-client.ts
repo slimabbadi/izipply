@@ -1,17 +1,19 @@
 import { browser } from 'wxt/browser';
 import { notificationFeed } from './notifications-protocol';
-import { NOTIFICATION_KIND_LABEL } from './notifications';
+import {
+  notificationBody, notificationHeading, notificationSummary, notificationSummaryHeading,
+} from './notifications';
 import type { NotificationEvent, NotificationFeed } from './notifications';
 import { getSettings } from './store';
 import { getSyncStatus, readState, serverLink } from './sync-status';
+import {
+  NOTIFIED_KEY, SEEN_KEY, WAITING_KEY, clearNotificationStorage, readList, readWaitingNotifications,
+  remember, setBadge,
+} from './notifications-state';
 
 const REQUEST_TIMEOUT = 15_000;
 const SINGLE_PREFIX = 'jobfill-event:';
 const SUMMARY_PREFIX = 'jobfill-summary:';
-const WAITING_KEY = 'waitingNotifications';
-const SEEN_KEY = 'notificationSeen';
-const NOTIFIED_KEY = 'notificationNotified';
-const LIMIT = 500;
 
 interface NotificationOptions {
   type: 'basic';
@@ -26,12 +28,9 @@ interface ExtensionNotifications {
   onClicked?: { addListener: (listener: (id: string) => void) => void };
 }
 
-interface BadgeAction {
-  setBadgeText?: (details: { text: string }) => Promise<void> | void;
-}
-
 interface Permissions {
   contains?: (details: { permissions: string[] }) => Promise<boolean> | boolean;
+  onAdded?: { addListener: (listener: () => void) => void };
 }
 
 function notificationsApi(): ExtensionNotifications | undefined {
@@ -50,42 +49,6 @@ async function notificationPermissionGranted(): Promise<boolean> {
   }
 }
 
-function setBadge(count: number): void {
-  const api = browser as unknown as { action?: BadgeAction; browserAction?: BadgeAction };
-  const action = api.action ?? api.browserAction;
-  if (!action?.setBadgeText) return;
-  try {
-    const result = action.setBadgeText({ text: count > 0 ? String(count) : '' });
-    if (result && typeof result.then === 'function') result.catch((error) => console.error('izipply: could not update the toolbar badge:', error));
-  } catch (error) {
-    console.error('izipply: could not update the toolbar badge:', error);
-  }
-}
-
-function remember(known: readonly string[], ids: readonly string[]): string[] {
-  const added = new Set(ids);
-  const next = [...known.filter((id) => !added.has(id)), ...added];
-  return next.slice(Math.max(0, next.length - LIMIT));
-}
-
-async function readList(key: string): Promise<string[] | null> {
-  const raw = (await browser.storage.local.get(key))[key];
-  if (!Array.isArray(raw)) return null;
-  return raw.filter((item): item is string => typeof item === 'string');
-}
-
-interface StoredFeed {
-  url: string;
-  generation: string;
-  events: NotificationEvent[];
-  total: number;
-}
-
-async function readWaiting(): Promise<StoredFeed | undefined> {
-  const raw = (await browser.storage.local.get(WAITING_KEY))[WAITING_KEY] as StoredFeed | null | undefined;
-  return raw && typeof raw === 'object' && Array.isArray(raw.events) ? raw : undefined;
-}
-
 // One background instance writes waiting events and the notified list together. Network waits stay outside this lock.
 let writes = Promise.resolve();
 function serial<T>(work: () => Promise<T>): Promise<T> {
@@ -99,19 +62,12 @@ function serial<T>(work: () => Promise<T>): Promise<T> {
 let resetEpoch = 0;
 const activeFetches = new Set<AbortController>();
 
-async function clearStored(): Promise<void> {
-  const local = browser.storage.local as typeof browser.storage.local & { remove?: (keys: string[]) => Promise<void> | void };
-  if (typeof local.remove === 'function') await Promise.resolve(local.remove([WAITING_KEY, SEEN_KEY, NOTIFIED_KEY]));
-  else await browser.storage.local.set({ [WAITING_KEY]: null, [SEEN_KEY]: [], [NOTIFIED_KEY]: null });
-  setBadge(0);
-}
-
 /** Stops any answer still on its way and empties everything tied to the old connection. */
 export async function resetNotifications(): Promise<void> {
   resetEpoch++;
   for (const controller of activeFetches) controller.abort();
   activeFetches.clear();
-  await serial(clearStored);
+  await serial(clearNotificationStorage);
 }
 
 async function fetchNotifications(url: string, token: string): Promise<NotificationFeed | null> {
@@ -154,20 +110,13 @@ async function showNotifications(events: NotificationEvent[]): Promise<void> {
   try {
     if (events.length === 1) {
       const event = events[0]!;
-      const label = NOTIFICATION_KIND_LABEL[event.kind];
-      const title = event.company ? `${label} from ${event.company}` : label;
-      await Promise.resolve(api.create(`${SINGLE_PREFIX}${event.id}`, options(title, event.title || event.company || '')));
+      await Promise.resolve(api.create(`${SINGLE_PREFIX}${event.id}`, options(
+        notificationHeading(event), notificationBody(event),
+      )));
       return;
     }
-    const replies = events.filter((event) => event.type === 'reply').length;
-    const found = events.length - replies;
-    const parts = [
-      replies ? `${replies} ${replies === 1 ? 'reply' : 'replies'} to check` : '',
-      found ? `${found} ${found === 1 ? 'application' : 'applications'} found in your email` : '',
-    ].filter(Boolean);
     await Promise.resolve(api.create(`${SUMMARY_PREFIX}${Date.now()}`, options(
-      events.length === 1 ? 'New job mail' : `${events.length} new job emails`,
-      `${parts.join(' and ')}.`,
+      notificationSummaryHeading(events.length), notificationSummary(events),
     )));
   } catch (error) {
     console.warn('izipply: could not show a desktop notification:', error);
@@ -184,7 +133,7 @@ export async function refreshNotifications(): Promise<void> {
     const state = await readState();
     if (!state?.token || !state.url) return;
     const snapshot = { url: state.url, token: state.token, generation: state.generation };
-    const stored = await readWaiting();
+    const stored = await readWaitingNotifications();
     if (stored && stored.url !== snapshot.url) {
       await resetNotifications();
       epoch = resetEpoch;
@@ -200,18 +149,17 @@ export async function refreshNotifications(): Promise<void> {
         return;
       }
       const notified = await readList(NOTIFIED_KEY);
-      const seen = (await readList(SEEN_KEY)) ?? [];
       const ids = feed.events.map((event) => event.id);
       // A null list means the first fetch after connecting or turning the switch on: mark it known.
       const fresh = notified === null ? [] : feed.events.filter((event) => !notified.includes(event.id));
       const nextNotified = remember(notified ?? [], ids);
+      // The seen list belongs to the popup; never write it back from a snapshot taken before it changed.
       await browser.storage.local.set({
         [WAITING_KEY]: { url: snapshot.url, generation: snapshot.generation, events: feed.events, total: feed.total },
-        [SEEN_KEY]: seen,
         [NOTIFIED_KEY]: nextNotified,
       });
-      const seenSet = new Set(seen);
-      setBadge(feed.events.filter((event) => !seenSet.has(event.id)).length);
+      const seen = new Set((await readList(SEEN_KEY)) ?? []);
+      setBadge(feed.events.filter((event) => !seen.has(event.id)).length);
       if (!fresh.length) return;
       const settings = await getSettings();
       if (settings.desktopNotifications && (await notificationPermissionGranted())) await showNotifications(fresh);
@@ -237,7 +185,7 @@ export async function handleNotificationClick(id: string): Promise<void> {
   const eventId = id.startsWith(SINGLE_PREFIX) ? id.slice(SINGLE_PREFIX.length) : null;
   if (!eventId && !id.startsWith(SUMMARY_PREFIX)) return;
   const status = await getSyncStatus();
-  const waiting = await readWaiting();
+  const waiting = await readWaitingNotifications();
   const event = eventId ? waiting?.events.find((item) => item.id === eventId) : undefined;
   const seen = (await readList(SEEN_KEY)) ?? [];
   const nextSeen = eventId ? remember(seen, [eventId]) : remember(seen, waiting?.events.map((item) => item.id) ?? []);
@@ -248,9 +196,19 @@ export async function handleNotificationClick(id: string): Promise<void> {
   if (link) await browser.tabs.create({ url: link });
 }
 
-/** Listens for clicks on the owner's desktop notifications. */
+let clicksWatched = false;
+
+/** Listens for clicks on the owner's desktop notifications, once the optional permission is granted. */
 export function watchNotificationClicks(): void {
-  notificationsApi()?.onClicked?.addListener((id) => {
+  if (clicksWatched) return;
+  const api = notificationsApi();
+  if (!api?.onClicked?.addListener) return;
+  clicksWatched = true;
+  api.onClicked.addListener((id) => {
     handleNotificationClick(id).catch((error) => console.error('izipply: could not open a notification:', error));
   });
 }
+
+// The notifications API only appears once the optional permission is granted, so watch for that too.
+const permissions = (browser as unknown as { permissions?: Permissions }).permissions;
+permissions?.onAdded?.addListener(() => watchNotificationClicks());

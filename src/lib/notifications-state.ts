@@ -94,3 +94,15 @@ export async function markAllSeen(): Promise<void> {
 export async function clearNotifiedList(): Promise<void> {
   await browser.storage.local.set({ [NOTIFIED_KEY]: null });
 }
+
+export async function clearNotificationStorage(): Promise<void> {
+  const local = browser.storage.local as typeof browser.storage.local & {
+    remove?: (keys: string[]) => Promise<void> | void;
+  };
+  if (typeof local.remove === 'function') {
+    await Promise.resolve(local.remove([WAITING_KEY, SEEN_KEY, NOTIFIED_KEY]));
+  } else {
+    await browser.storage.local.set({ [WAITING_KEY]: null, [SEEN_KEY]: [], [NOTIFIED_KEY]: null });
+  }
+  setBadge(0);
+}

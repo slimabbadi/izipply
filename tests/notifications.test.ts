@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   clearNotification: vi.fn(async (_id: string) => true),
   containsPermission: vi.fn(async () => true),
   createTab: vi.fn(async (_details: { url: string }) => undefined),
+  onRefreshWrite: null as null | (() => Promise<void>),
 }));
 
 vi.mock('wxt/browser', () => ({
@@ -19,6 +20,11 @@ vi.mock('wxt/browser', () => ({
         return { [key]: structuredClone(h.storage.get(key)) };
       },
       set: async (items: Record<string, unknown>) => {
+        if (WAITING_KEY in items && h.onRefreshWrite) {
+          const hook = h.onRefreshWrite;
+          h.onRefreshWrite = null;
+          await hook();
+        }
         for (const [key, value] of Object.entries(items)) h.storage.set(key, structuredClone(value));
       },
       remove: async (keys: string | string[]) => {
@@ -63,6 +69,7 @@ beforeEach(() => {
   h.clearNotification.mockClear();
   h.containsPermission.mockReset().mockResolvedValue(true);
   h.createTab.mockClear();
+  h.onRefreshWrite = null;
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   syncOn();
@@ -256,6 +263,19 @@ it('opens the job or Today on click and clears the notification', async () => {
   await client.handleNotificationClick('jobfill-summary:123');
   expect(h.clearNotification).toHaveBeenLastCalledWith('jobfill-summary:123');
   expect(h.createTab).toHaveBeenLastCalledWith({ url: `${server}/` });
+});
+
+it('does not write the seen list back and reads it fresh for the badge after a popup marks events seen', async () => {
+  const client = await import('../src/lib/notifications-client');
+  h.storage.set(WAITING_KEY, { url: server, generation: 'g1', events: [event()], total: 1 });
+  fetchMock.mockResolvedValue(feedResponse(event()));
+  // The popup marks the event seen while refresh is about to write its own results.
+  h.onRefreshWrite = () => markAllSeen();
+
+  await client.refreshNotifications();
+
+  expect(h.storage.get(SEEN_KEY)).toEqual(['e1']);
+  expect(h.setBadge).toHaveBeenLastCalledWith({ text: '' });
 });
 
 it('bounds both lists to the newest 500 ids', () => {

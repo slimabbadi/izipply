@@ -370,3 +370,37 @@ describe('the accent colour', () => {
     await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
   });
 });
+
+it('shortens long company and title to the shared schema limits instead of failing the whole feed', async () => {
+  viewer.mockResolvedValue('owner');
+  await db.delete(schema.emails);
+  const now = new Date('2026-12-12T10:00:00Z');
+  const company = 'C'.repeat(250);
+  const title = 'T'.repeat(350);
+  await db.insert(schema.jobs).values({
+    id: 'notify-long', company, title, location: '', url: '', urlKey: '', source: '', status: 'applied', notes: '',
+    createdAt: now, updatedAt: now,
+  });
+  await db.insert(schema.emails).values([
+    {
+      id: 'long-reply', from: 'HR <hr@secret.test>', subject: 'Secret subject', excerpt: 'private excerpt',
+      receivedAt: now, kind: 'rejected', phrase: '', state: 'pending', jobId: 'notify-long',
+    },
+    {
+      id: 'long-found', from: 'jobs@found.test', subject: 'Found subject', excerpt: 'found excerpt',
+      receivedAt: new Date('2026-12-12T09:00:00Z'), kind: 'interview', phrase: '', state: 'found',
+      jobId: null, company: 'F'.repeat(240), role: 'R'.repeat(360),
+    },
+  ]);
+
+  const response = await notificationsGET(new Request('https://jobs.example.com/api/notifications'));
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.total).toBe(2);
+  const reply = body.events.find((event: { jobId?: string }) => event.jobId === 'notify-long');
+  expect(reply.company).toBe('C'.repeat(200));
+  expect(reply.title).toBe('T'.repeat(300));
+  const found = body.events.find((event: { type: string }) => event.type === 'found');
+  expect(found.company).toBe('F'.repeat(200));
+  expect(found.title).toBe('R'.repeat(300));
+});

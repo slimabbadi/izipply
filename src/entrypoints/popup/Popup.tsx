@@ -70,7 +70,9 @@ function PopupNew({ waiting, sync }: { waiting: WaitingNotifications; sync?: Syn
               <button type="button" className="popup-new-row" disabled={!link}
                 onClick={() => { if (link) openTab(link); }}>
                 <span className="popup-new-what">
-                  <span className="popup-new-company">{event.company || label}</span>
+                  {event.company ? (
+                    <span className="popup-new-company">{event.company}</span>
+                  ) : !event.title && <span className="popup-new-company">Unknown company</span>}
                   {event.title && <span className="popup-new-role">{event.title}</span>}
                 </span>
                 <span className="popup-new-meta">
