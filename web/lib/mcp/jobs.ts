@@ -7,6 +7,7 @@ import { jobs, statusEvents } from '../db/schema';
 import { addJob, markDeleted, updateJob, writeJobs, type JobInput } from '../jobs';
 import { clearNoResponse } from '../no-response-db';
 import { dayOf } from '../dates';
+import { statusEventOrder } from '../status-event-order';
 import { jobIssues, type JobIssue, type ValidationDuplicate } from './validation';
 
 /** Search stays small enough to read in one answer; the tool refuses to ask for more. */
@@ -134,7 +135,7 @@ export async function readJob(db: Db, id: string): Promise<JobDetail | undefined
     .select({ status: statusEvents.status, at: statusEvents.at })
     .from(statusEvents)
     .where(eq(statusEvents.jobId, id))
-    .orderBy(desc(statusEvents.at), desc(statusEvents.id))
+    .orderBy(...statusEventOrder('desc'))
     .limit(MAX_HISTORY + 1);
   const truncated = events.length > MAX_HISTORY;
   // Newest first for the limit, then the oldest first for a timeline the owner reads forwards.

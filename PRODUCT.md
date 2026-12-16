@@ -105,7 +105,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Statuses: saved, filled (form filled, not sent), applied, interviewing, offer, rejected, withdrawn. A job's
   applied date is its application date and the applied history entry follows it when the job is recorded,
   imported or corrected; a new rejection email for a job already rejected adds its own rejected event at the
-  email's time.
+  email's time. Status events at the same instant order by lifecycle (saved, filled, applied, interviewing,
+  offer, then rejected or withdrawn), never by id.
 - Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
   the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
   local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
@@ -285,9 +286,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page
   and drops them when the panel closes; it never holds values and is not stored or synced.
-- The LinkedIn job highlighter is off until the owner turns it on in Tools. It marks jobs on
-  linkedin.com/jobs that were applied to or rejected, or possibly so by title or company, and can
-  open the job in the web app when sync is on.
+- The LinkedIn job highlighter is on by default, and the owner can turn it off or back on in Tools or the toolbar
+  popup. It marks jobs on linkedin.com/jobs that were applied to or rejected, or possibly so by title or company,
+  and can open the job in the web app when sync is on.
 - Web app: Next.js, Postgres via Drizzle. Extension: WXT, React. Shared types and UI live in `src/`.
 
 ## What syncs
@@ -332,7 +333,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Settings** — Never sync, except the accent colour.
 - `source` — Sync carries it per job.
 - `status` — Sync carries it per job.
-- **Status history** — Sync carries the status history per job: status and time. The applied entry follows `appliedAt`: a push that records or corrects a job with an older date sent has its applied entry moved to that date, and the moved moment is remembered so an older device cannot push it back. The wire format is unchanged.
+- **Status history** — Sync carries the status history per job: status and time. The applied entry follows `appliedAt`: a push that records or corrects a job with an older date sent has its applied entry moved to that date, and the moved moment is remembered so an older device cannot push it back. Two events at the same instant are ordered by status lifecycle (applied before rejected), never by id, on both sides. The wire format is unchanged.
 - **Sync contract** — [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated in the same PR.
 - **Sync now** — Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in a row it sends nothing and says so, while automatic sync keeps retrying.
 - `tags` — Optional free-form tags. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves them out and a push never clears them.

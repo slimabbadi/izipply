@@ -1,4 +1,5 @@
 import { formatCalendarDay } from '@shared/calendar-day';
+import type { Status } from '@shared/types';
 import { addDays } from './zone';
 
 /** Every widget Home can show, in the order a fresh home puts them. */
@@ -136,6 +137,8 @@ export interface HomeEvent {
   day: string;
   /** What happened, as a short line: "Moved to Interviewing". */
   label: string;
+  /** The status the event's status word names, when it has one, so the word can take its colour. */
+  status?: Status;
   /** The job or record the line is about: "Acme · Developer". */
   detail: string;
   href: string;

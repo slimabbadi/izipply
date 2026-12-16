@@ -7,6 +7,7 @@ import { STATUS_LABEL } from '@shared/types';
 import type { Db } from './db';
 import { appSettings, LINKED_EMAIL_STATES } from './db/schema';
 import { dayOf, dayPlus, timeZone } from './dates';
+import { statusEventRank } from './status-event-order';
 import { defaultHomeLayout, parseHomeLayout } from './home-layout';
 import type { HomeEvent, HomeEventKind, HomeLayout, HomeLayoutSaveResult, HomeRange } from './home-layout';
 
@@ -37,6 +38,14 @@ export async function resetHomeLayout(db: Db): Promise<HomeLayoutSaveResult> {
     .onConflictDoUpdate({ target: appSettings.id, set: { homeLayout: null } });
   return { ok: true, layout: defaultHomeLayout() };
 }
+
+/** A reply's status, matching how an accepted mail kind moves a job. */
+const REPLY_STATUS: Record<string, Status | undefined> = {
+  received: 'applied',
+  interview: 'interviewing',
+  offer: 'offer',
+  rejected: 'rejected',
+};
 
 function dayOfIn(at: Date, zone: string): string {
   return zone === timeZone
@@ -76,35 +85,36 @@ export async function recentEvents(
   const result = await db.execute(sql`
     select 'status' as kind, se.id::text as event_id, se.at as at,
       j.id as job_id, j.company as company, j.title as title,
-      se.status as value, null::text as extra
+      se.status as value, null::text as extra,
+      ${statusEventRank(sql.raw('se.status'))} as status_rank
     from status_events se
     inner join jobs j on j.id = se.job_id
     where j.deleted_at is null and se.at >= ${start} and se.at < ${end}
     union all
-    select 'job', j.id, j.created_at, j.id, j.company, j.title, null::text, null::text
+    select 'job', j.id, j.created_at, j.id, j.company, j.title, null::text, null::text, null::int
     from jobs j
     where j.deleted_at is null and j.created_at >= ${start} and j.created_at < ${end}
     union all
-    select 'reply', e.id, e.filed_at, j.id, j.company, j.title, e.kind, e.state
+    select 'reply', e.id, e.filed_at, j.id, j.company, j.title, e.kind, e.state, null::int
     from emails e
     inner join jobs j on j.id = e.job_id
     where j.deleted_at is null and e.state in (${linkedStates})
       and e.filed_at >= ${start} and e.filed_at < ${end}
     union all
-    select 'activity-scheduled', a.id::text, a.created_at, j.id, j.company, j.title, a.kind, null::text
+    select 'activity-scheduled', a.id::text, a.created_at, j.id, j.company, j.title, a.kind, null::text, null::int
     from job_activities a
     inner join jobs j on j.id = a.job_id
     where j.deleted_at is null and a.created_at >= ${start} and a.created_at < ${end}
     union all
-    select 'activity-completed', a.id::text, a.completed_at, j.id, j.company, j.title, a.kind, null::text
+    select 'activity-completed', a.id::text, a.completed_at, j.id, j.company, j.title, a.kind, null::text, null::int
     from job_activities a
     inner join jobs j on j.id = a.job_id
     where j.deleted_at is null and a.completed_at >= ${start} and a.completed_at < ${end}
     union all
-    select 'effort', ee.id::text, ee.created_at, null::text, null::text, null::text, ee.employer, ee.position
+    select 'effort', ee.id::text, ee.created_at, null::text, null::text, null::text, ee.employer, ee.position, null::int
     from effort_entries ee
     where ee.deleted_at is null and ee.created_at >= ${start} and ee.created_at < ${end}
-    order by at desc, kind, event_id
+    order by at desc, kind, status_rank desc nulls last, event_id
   `) as unknown as { rows?: EventRow[] };
   const rows = result.rows ?? [];
   const clock = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' });
@@ -115,12 +125,17 @@ export async function recentEvents(
     let label: string;
     let detail: string;
     let href: string;
+    let status: Status | undefined;
     switch (row.kind) {
-      case 'status':
-        label = `Moved to ${STATUS_LABEL[row.value as Status] ?? row.value ?? 'another status'}`;
+      case 'status': {
+        const value = row.value as Status;
+        const known = Boolean(STATUS_LABEL[value]);
+        label = `Moved to ${known ? STATUS_LABEL[value] : row.value ?? 'another status'}`;
+        status = known ? value : undefined;
         detail = jobName;
         href = `/jobs/${jobId}`;
         break;
+      }
       case 'job':
         label = 'Job added';
         detail = jobName;
@@ -128,6 +143,7 @@ export async function recentEvents(
         break;
       case 'reply':
         label = `Reply filed: ${READS_AS[row.value as keyof typeof READS_AS] ?? 'email'}`;
+        status = row.value ? REPLY_STATUS[row.value] : undefined;
         detail = jobName;
         href = `/jobs/${jobId}`;
         break;
@@ -154,6 +170,7 @@ export async function recentEvents(
       time: clock.format(at),
       day: dayOfIn(at, zone),
       label,
+      ...(status ? { status } : {}),
       detail,
       href,
     };

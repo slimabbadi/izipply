@@ -38,13 +38,6 @@ test('LinkedIn highlighting follows the Tools preference, navigation, and job sy
   const rejectedCard = jobs.getByRole('listitem').filter({ hasText: 'Research Engineer' });
   const companyCard = jobs.getByRole('listitem').filter({ hasText: 'Product Designer' });
 
-  await dashboard.getByRole('link', { name: 'Tools', exact: true }).click();
-  await expect(dashboard.getByRole('heading', { name: 'Tools' })).toBeVisible();
-  const toggle = dashboard.getByRole('checkbox', { name: 'LinkedIn job highlighter' });
-  await expect(toggle).not.toBeChecked();
-  await expect(jobs.locator(badge)).toHaveCount(0);
-
-  await toggle.check();
   await expect(firstCard.locator(badge)).toHaveText(/^Applied/);
   await expect(rejectedCard.locator(badge)).toHaveText(/^Rejected/);
   await expect(companyCard.locator(badge)).toHaveText('Rejected here before');
@@ -56,6 +49,11 @@ test('LinkedIn highlighting follows the Tools preference, navigation, and job sy
   await expect(rejectedCard).toHaveCSS('box-shadow', 'rgb(242, 114, 127) 4px 0px 0px 0px inset');
   await expect(companyCard).toHaveCSS('box-shadow', /4px 0px 0px 0px inset/);
   await expect(firstCard.locator(badge)).not.toHaveCSS('color', await jobs.locator('body').evaluate((body) => getComputedStyle(body).color));
+
+  await dashboard.getByRole('link', { name: 'Tools', exact: true }).click();
+  await expect(dashboard.getByRole('heading', { name: 'Tools' })).toBeVisible();
+  const toggle = dashboard.getByRole('checkbox', { name: 'LinkedIn job highlighter' });
+  await expect(toggle).toBeChecked();
 
   await dashboard.screenshot({ path: 'e2e/output/tools/tools-page.png' });
   await jobs.emulateMedia({ colorScheme: 'light' });
