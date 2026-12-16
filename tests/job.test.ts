@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectAts, extractJob, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
 import { DETAIL_LIMITS } from '../src/lib/job-details';
-import { POSTING_TEXT_LIMIT, sanitizePostingText } from '../src/lib/posting-text';
 import { syncApplication } from '../src/lib/sync-protocol';
 import { WORKDAY_MATCHES } from '../src/lib/workday-hosts';
 import { createLinkedInMatcher, isLinkedInJobsPage, linkedInJobId, LINKEDIN_HOST } from '../src/lib/linkedin-match';
@@ -412,7 +411,9 @@ describe('extractJob posting text', () => {
   });
 
   it('cleans the text and caps it without splitting a surrogate pair', () => {
-    expect(sanitizePostingText('one\r\ntwo\u0000three\tfour')).toBe('one\ntwothree\tfour');
+    const POSTING_TEXT_LIMIT = 20_000;
+    expect(extractJob(doc(posting({ description: 'one\r\ntwo\u0000three\u0007four' })), ACME).postingText)
+      .toBe('one\ntwothreefour');
 
     const exact = 'a'.repeat(POSTING_TEXT_LIMIT - 2) + '😀' + 'tail';
     expect(extractJob(doc(posting({ description: exact })), ACME).postingText).toBe('a'.repeat(POSTING_TEXT_LIMIT - 2) + '😀');
