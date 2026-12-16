@@ -13,26 +13,41 @@ mkdirSync(emptyPath);
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** The fallback only runs without flock on PATH, so tests give the script an empty PATH. */
-const env = (lock: string, extra: Record<string, string> = {}) => ({
-  ...process.env, CI: '', PATH: emptyPath, JOBFILL_HEAVY_LOCK_PATH: lock, ...extra,
+const env = (dir: string, extra: Record<string, string> = {}) => ({
+  ...process.env, CI: '', PATH: emptyPath, IZIPPLY_HEAVY_LOCK_DIR: dir, IZIPPLY_HEAVY_SLOTS: '1', ...extra,
 });
 
-it('runs the command while holding the mkdir lock, then releases it', () => {
-  const lock = join(scratch, 'acquire.lock');
+function spawnAsync(dir: string, command: string, args: string[], extra: Record<string, string> = {}) {
+  return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+    const child = spawn(process.execPath, [script, command, ...args], {
+      env: env(dir, extra), stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
+    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+it('runs the command while holding one mkdir slot, then releases it', () => {
+  const dir = join(scratch, 'acquire.d');
+  const slot = join(dir, 'slot-0');
   const result = spawnSync(process.execPath, [script, '/bin/sh', '-c',
-    'test -d "$LOCK" && read pid < "$LOCK/pid" && test "$pid" = "$PPID" && echo ran',
-  ], { encoding: 'utf8', env: env(lock, { LOCK: lock }) });
+    'test -d "$SLOT" && read pid < "$SLOT/pid" && test "$pid" = "$PPID" && echo ran',
+  ], { encoding: 'utf8', env: env(dir, { SLOT: slot }) });
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toContain('ran');
-  expect(existsSync(lock)).toBe(false);
+  expect(existsSync(slot)).toBe(false);
 });
 
 it('waits for a live holder, prints the waiting line once, then runs after it leaves', async () => {
-  const lock = join(scratch, 'wait.lock');
-  mkdirSync(lock);
-  writeFileSync(join(lock, 'pid'), `${process.pid}\n`);
+  const dir = join(scratch, 'wait.d');
+  const slot = join(dir, 'slot-0');
+  mkdirSync(slot, { recursive: true });
+  writeFileSync(join(slot, 'pid'), `${process.pid}\n`);
   const child = spawn(process.execPath, [script, '/bin/sh', '-c', 'echo ran'], {
-    env: env(lock), stdio: ['ignore', 'pipe', 'pipe'],
+    env: env(dir), stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stdout = '';
   let stderr = '';
@@ -44,63 +59,89 @@ it('waits for a live holder, prints the waiting line once, then runs after it le
   for (let i = 0; i < 100 && !stdout.includes(waiting); i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  expect(existsSync(lock)).toBe(true);
+  expect(existsSync(slot)).toBe(true);
   expect(stdout).toBe(`${waiting}\n`);
-  rmSync(lock, { recursive: true, force: true });
+  rmSync(slot, { recursive: true, force: true });
   expect(await closed, stderr).toBe(0);
   expect(stdout).toBe(`${waiting}\nran\n`);
 });
 
-it('recovers a stale mkdir lock whose holder PID is gone', () => {
-  const lock = join(scratch, 'stale.lock');
+it('recovers a stale mkdir slot whose holder PID is gone', () => {
+  const dir = join(scratch, 'stale.d');
+  const slot = join(dir, 'slot-0');
   const dead = spawnSync('/bin/sh', ['-c', 'echo $$'], { encoding: 'utf8' });
   expect(dead.status).toBe(0);
-  mkdirSync(lock);
-  writeFileSync(join(lock, 'pid'), dead.stdout.trim());
+  mkdirSync(slot, { recursive: true });
+  writeFileSync(join(slot, 'pid'), dead.stdout.trim());
   const result = spawnSync(process.execPath, [script, '/bin/sh', '-c', 'echo recovered'], {
-    encoding: 'utf8', env: env(lock),
+    encoding: 'utf8', env: env(dir),
   });
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toBe('recovered\n');
-  expect(existsSync(lock)).toBe(false);
+  expect(existsSync(slot)).toBe(false);
 });
 
 it('propagates the command exit code and its stdio', () => {
-  const lock = join(scratch, 'exit.lock');
   const result = spawnSync(process.execPath, [script, '/bin/sh', '-c', 'echo out; echo err >&2; exit 7'], {
-    encoding: 'utf8', env: env(lock),
+    encoding: 'utf8', env: env(join(scratch, 'exit.d')),
   });
   expect(result.status).toBe(7);
   expect(result.stdout).toBe('out\n');
   expect(result.stderr).toBe('err\n');
-  expect(existsSync(lock)).toBe(false);
+  expect(existsSync(join(scratch, 'exit.d', 'slot-0'))).toBe(false);
 });
 
-it('releases the lock and exits 130 when sent SIGINT', async () => {
-  const lock = join(scratch, 'signal.lock');
+it('releases the slot and exits 130 when sent SIGINT', async () => {
+  const dir = join(scratch, 'signal.d');
+  const slot = join(dir, 'slot-0');
   const child = spawn(process.execPath, [script, '/bin/sleep', '30'], {
-    env: env(lock), stdio: ['ignore', 'pipe', 'pipe'],
+    env: env(dir), stdio: ['ignore', 'pipe', 'pipe'],
   });
   const closed = new Promise<number | null>((resolve) => {
     child.on('close', (code) => resolve(code));
   });
-  for (let i = 0; i < 100 && !existsSync(join(lock, 'pid')); i += 1) {
+  for (let i = 0; i < 100 && !existsSync(join(slot, 'pid')); i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  expect(readFileSync(join(lock, 'pid'), 'utf8').trim()).toBe(String(child.pid));
+  expect(readFileSync(join(slot, 'pid'), 'utf8').trim()).toBe(String(child.pid));
   child.kill('SIGINT');
   expect(await closed).toBe(130);
-  expect(existsSync(lock)).toBe(false);
+  expect(existsSync(slot)).toBe(false);
 });
 
 it('skips the lock in CI, where one job owns the machine', () => {
-  const lock = join(scratch, 'ci.lock');
-  mkdirSync(lock);
-  writeFileSync(join(lock, 'pid'), `${process.pid}\n`);
+  const dir = join(scratch, 'ci.d');
+  const slot = join(dir, 'slot-0');
+  mkdirSync(slot, { recursive: true });
+  writeFileSync(join(slot, 'pid'), `${process.pid}\n`);
   const result = spawnSync(process.execPath, [script, '/bin/sh', '-c', 'echo ci'], {
-    encoding: 'utf8', env: env(lock, { CI: 'true' }),
+    encoding: 'utf8', env: env(dir, { CI: 'true' }),
   });
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toBe('ci\n');
-  rmSync(lock, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+it('admits N runs at once when N slots are free', async () => {
+  const dir = join(scratch, 'slots.d');
+  const barrier = join(scratch, 'slots-barrier');
+  const code = `
+    const fs = process.getBuiltinModule('node:fs');
+    fs.appendFileSync(process.env.BARRIER, 'x');
+    const deadline = Date.now() + 2000;
+    while (fs.readFileSync(process.env.BARRIER, 'utf8').length < 2 && Date.now() < deadline) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+    process.exit(fs.readFileSync(process.env.BARRIER, 'utf8').length >= 2 ? 0 : 9);
+  `;
+  const extra = { IZIPPLY_HEAVY_SLOTS: '2', BARRIER: barrier };
+  const [first, second] = await Promise.all([
+    spawnAsync(dir, process.execPath, ['-e', code], extra),
+    spawnAsync(dir, process.execPath, ['-e', code], extra),
+  ]);
+  expect(first.code, first.stderr).toBe(0);
+  expect(second.code, second.stderr).toBe(0);
+  expect(readFileSync(barrier, 'utf8')).toBe('xx');
+  expect(existsSync(join(dir, 'slot-0'))).toBe(false);
+  expect(existsSync(join(dir, 'slot-1'))).toBe(false);
 });

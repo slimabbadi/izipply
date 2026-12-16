@@ -1,22 +1,23 @@
 #!/usr/bin/env node
-// Runs a command while holding the machine-wide heavy-run lock, so two izipply e2e or check runs
-// on one machine wait for each other instead of colliding.
+// Runs a command while holding one slot of a machine-wide counting semaphore, so concurrent e2e
+// runs share the machine without composing a serial queue.
 //
 //   node scripts/heavy-lock.mjs <command> [arguments...]
 //
-// Uses flock when installed, on the same /tmp/izipply-heavy.lock path as a hand-wrapped
-// `flock /tmp/izipply-heavy.lock <command>`. Without flock it falls back to an atomic mkdir lock
-// at that path holding the owner's PID, recovering the lock when that process is gone.
+// Slots are /tmp/izipply-heavy.d/slot-0 … slot-(N-1). Each slot is held with flock when installed,
+// or else an atomic mkdir containing the holder's PID with stale-lock recovery when that PID is
+// gone. N is IZIPPLY_HEAVY_SLOTS, default max(1, floor(min(cpus/5, freeMemGiB/3))).
 // CI runs one job per machine, so there the lock is skipped.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { accessSync, constants, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism, freemem } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const DEFAULT_LOCK_PATH = '/tmp/izipply-heavy.lock';
+export const DEFAULT_LOCK_DIR = '/tmp/izipply-heavy.d';
 export const WAITING_MESSAGE = 'Waiting for another izipply e2e run to finish…';
 
-const RETRY_MS = 100;
+const RETRY_MS = 200;
 const MISSING_PID_GRACE_MS = 2000;
 const SIGNAL_CODES = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
 const state = { child: undefined, signal: undefined };
@@ -32,8 +33,15 @@ const wait = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
 
-function lockPath() {
-  return process.env.JOBFILL_HEAVY_LOCK_PATH || DEFAULT_LOCK_PATH;
+function lockDir() {
+  return process.env.IZIPPLY_HEAVY_LOCK_DIR || DEFAULT_LOCK_DIR;
+}
+
+function slotCount() {
+  const raw = process.env.IZIPPLY_HEAVY_SLOTS;
+  if (raw !== undefined && /^[1-9][0-9]*$/.test(raw)) return Number(raw);
+  const freeMemGiB = freemem() / 1024 ** 3;
+  return Math.max(1, Math.floor(Math.min(availableParallelism() / 5, freeMemGiB / 3)));
 }
 
 function findFlock() {
@@ -50,9 +58,9 @@ function findFlock() {
   return undefined;
 }
 
-function readPid(path) {
+function readPid(slot) {
   try {
-    return readFileSync(join(path, 'pid'), 'utf8').trim();
+    return readFileSync(join(slot, 'pid'), 'utf8').trim();
   } catch {
     return undefined;
   }
@@ -68,17 +76,17 @@ function alive(pid) {
   }
 }
 
-/** Whether the mkdir lock at `path` belongs to no live process (or is not a directory). */
-function stale(path) {
+/** Whether the mkdir slot at `slot` belongs to no live process (or is not a directory). */
+function stale(slot) {
   let stats;
   try {
-    stats = lstatSync(path);
+    stats = lstatSync(slot);
   } catch (error) {
     if (error.code === 'ENOENT') return false;
     throw error;
   }
   if (!stats.isDirectory()) return true;
-  const pid = readPid(path);
+  const pid = readPid(slot);
   if (pid === undefined) {
     // A holder has just created the directory and is about to write its PID; give it a moment.
     return Date.now() - stats.mtimeMs > MISSING_PID_GRACE_MS;
@@ -87,11 +95,11 @@ function stale(path) {
 }
 
 /**
- * Removes the stale lock. Only one reaper at a time, and it renames the lock away before deleting
- * it, so a contender that acquires the path right after cannot lose its fresh lock.
+ * Removes one stale slot. Only one reaper at a time, and it renames the slot away before deleting
+ * it, so a contender that acquires the path right after cannot lose its fresh slot.
  */
-function reap(path) {
-  const claim = `${path}.reap`;
+function reap(slot) {
+  const claim = `${slot}.reap`;
   try {
     mkdirSync(claim);
   } catch (error) {
@@ -105,10 +113,10 @@ function reap(path) {
     return false;
   }
   try {
-    if (!stale(path)) return false;
-    const doomed = `${path}.stale.${process.pid}.${Math.random().toString(36).slice(2)}`;
+    if (!stale(slot)) return false;
+    const doomed = `${slot}.stale.${process.pid}.${Math.random().toString(36).slice(2)}`;
     try {
-      renameSync(path, doomed);
+      renameSync(slot, doomed);
     } catch (error) {
       if (error.code === 'ENOENT') return true;
       throw error;
@@ -120,25 +128,105 @@ function reap(path) {
   }
 }
 
-async function acquireMkdir(path, announceWait) {
+function tryAcquireMkdirSlot(slot) {
+  for (;;) {
+    try {
+      mkdirSync(slot);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      if (!stale(slot) || !reap(slot)) return undefined;
+      continue;
+    }
+    try {
+      writeFileSync(join(slot, 'pid'), `${process.pid}\n`);
+    } catch (error) {
+      rmSync(slot, { recursive: true, force: true });
+      throw error;
+    }
+    return () => {
+      if (readPid(slot) === String(process.pid)) rmSync(slot, { recursive: true, force: true });
+    };
+  }
+}
+
+/**
+ * Takes one free slot with `flock -n`; the helper stays alive holding the lock until its stdin
+ * closes. Returns undefined as soon as the slot is already held.
+ */
+function tryAcquireFlockSlot(flock, slot) {
+  return new Promise((resolve) => {
+    let helper;
+    try {
+      helper = spawn(flock, ['-n', slot, 'sh', '-c', 'printf ready; cat >/dev/null'], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        detached: process.platform !== 'win32',
+      });
+    } catch {
+      resolve(undefined);
+      return;
+    }
+    helper.stdin.on('error', () => {
+      // The helper exited before release finished writing; it already released the slot.
+    });
+    const exited = new Promise((resolveExit) => {
+      helper.once('exit', () => resolveExit());
+    });
+    let output = '';
+    let settled = false;
+    const settle = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    helper.once('error', () => settle(undefined));
+    helper.stdout.on('data', (chunk) => {
+      output += chunk.toString();
+      if (settled || !output.includes('ready')) return;
+      settle({
+        release: async () => {
+          try {
+            helper.stdin.end();
+          } catch {
+            // The helper already exited.
+          }
+          const timeout = setTimeout(() => {
+            try {
+              if (helper.pid) process.kill(-helper.pid, 'SIGTERM');
+            } catch {
+              // The helper already exited.
+            }
+          }, 5000);
+          await exited;
+          clearTimeout(timeout);
+        },
+      });
+    });
+    helper.once('exit', () => settle(undefined));
+  });
+}
+
+async function acquireSlot(dir, count, announceWait) {
+  const flock = findFlock();
+  const paths = Array.from({ length: count }, (_, index) => join(dir, `slot-${index}`));
   let announced = false;
   for (;;) {
     if (state.signal) throw new Interrupted(state.signal);
-    try {
-      mkdirSync(path);
-      try {
-        writeFileSync(join(path, 'pid'), `${process.pid}\n`);
-      } catch (error) {
-        rmSync(path, { recursive: true, force: true });
-        throw error;
+    for (const path of paths) {
+      if (state.signal) throw new Interrupted(state.signal);
+      if (flock) {
+        const held = await tryAcquireFlockSlot(flock, path);
+        if (held) {
+          if (state.signal) {
+            await held.release();
+            throw new Interrupted(state.signal);
+          }
+          return held.release;
+        }
+      } else {
+        const release = tryAcquireMkdirSlot(path);
+        if (release) return release;
       }
-      return () => {
-        if (readPid(path) === String(process.pid)) rmSync(path, { recursive: true, force: true });
-      };
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
     }
-    if (stale(path) && reap(path)) continue;
     if (!announced) {
       announceWait();
       announced = true;
@@ -194,28 +282,19 @@ function forwardSignal(signal) {
 }
 
 async function main() {
-  const [first, ...rest] = process.argv.slice(2);
-  if (!first) {
+  const [command, ...args] = process.argv.slice(2);
+  if (!command) {
     console.error('Usage: node scripts/heavy-lock.mjs <command> [arguments...]');
     process.exitCode = 2;
     return;
   }
-  let command = first;
-  let args = rest;
   let release = async () => {};
   try {
     const ci = Boolean(process.env.CI) && process.env.CI !== 'false';
     if (!ci) {
-      const path = lockPath();
-      const announceWait = () => console.log(WAITING_MESSAGE);
-      const flock = findFlock();
-      if (flock) {
-        if (spawnSync(flock, ['-n', path, 'sh', '-c', 'exit 0'], { stdio: 'ignore' }).status !== 0) announceWait();
-        command = flock;
-        args = [path, first, ...rest];
-      } else {
-        release = await acquireMkdir(path, announceWait);
-      }
+      const dir = lockDir();
+      mkdirSync(dir, { recursive: true });
+      release = await acquireSlot(dir, slotCount(), () => console.log(WAITING_MESSAGE));
     }
     if (state.signal) throw new Interrupted(state.signal);
     process.exitCode = await run(command, args);
