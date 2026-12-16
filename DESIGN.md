@@ -376,7 +376,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Selection | `.bulk-bar` `.bulk-count` `.bulk-actions` `.bulk-note` `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Fold | `.fold` `.fold-body` `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Accent picker | `.accents` `.accent-choice` `.accent-swatch` | [src/ui/accent-picker.css](src/ui/accent-picker.css) | The theme radio group. |
-| Popup | `.popup-head` `.popup-meter` `.popup-job` `.popup-toggle` `.popup-actions` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
+| Popup | `.popup-head` `.popup-meter` `.popup-job` `.popup-toggle` `.popup-actions` `.popup-new` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 
 Dialogs on third-party pages are not classes: the in-page field panel is `src/content/panel-css.ts` and the upload dialog `src/content/upload-confirm.ts`, both inside a shadow root.
 
@@ -421,7 +421,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Calendar` | [web/components/calendar.tsx](web/components/calendar.tsx) | The Calendar page: month, week and list views over derived history, scheduled items and the owner's own entries, with filters and entry dialogs. |
 | `ReplyList`, `ReviewEmail`, `FoundApplications` | [web/components/reply-list.tsx](web/components/reply-list.tsx), [web/components/review-email.tsx](web/components/review-email.tsx), [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | The weekly bar chart on Analytics. |
-| `AppearanceSettings`, `SortingSettings`, `FollowUpTemplatesForm`, `CreateDeviceToken`, `ImportBackup`, `McpProposals`, `SystemHealthCard` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx), [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx), [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx), [web/components/create-device-token.tsx](web/components/create-device-token.tsx), [web/components/import-backup.tsx](web/components/import-backup.tsx), [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx), [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `AppearanceSettings`, `SortingSettings`, `DesktopNotifications`, `FollowUpTemplatesForm`, `CreateDeviceToken`, `ImportBackup`, `McpProposals`, `SystemHealthCard` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx), [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx), [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx), [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx), [web/components/create-device-token.tsx](web/components/create-device-token.tsx), [web/components/import-backup.tsx](web/components/import-backup.tsx), [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx), [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
 
 #### Token exceptions
 

@@ -33,6 +33,8 @@ import { addPrepNote, deletePrepNote, listPrepNotes, prepNoteInput, updatePrepNo
 import { parseJobReference } from '@/lib/job-reference';
 import type { JobReference } from '@/lib/job-reference';
 import { exportJobs, exportJson } from '@/lib/export';
+import { waitingNotifications } from '@/lib/notifications';
+import { eventKey } from '@/lib/whats-new';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import { syncMutation } from '@shared/sync-protocol';
 import type { SyncMutation } from '@shared/sync-protocol';
@@ -3640,6 +3642,112 @@ describe('export completeness', () => {
     await importCalendarEntries(db, first.calendarEntries);
     const second = JSON.parse(exportJson(await exportJobs(db), now, undefined, await exportCalendarEntries(db)));
     expect(missing(second), 'Not restored by the import: a backup would lose these').toEqual([]);
+  });
+});
+
+describe('waiting notifications', () => {
+  const mail = (overrides: Partial<typeof schema.emails.$inferInsert> & { id: string }) => ({
+    from: 'HR <hr@secret.test>',
+    subject: 'Secret subject',
+    excerpt: 'private excerpt',
+    receivedAt: new Date('2026-12-01T10:00:00Z'),
+    kind: 'rejected' as const,
+    phrase: '',
+    state: 'pending' as const,
+    ...overrides,
+  });
+
+  it('reads the waiting set in two narrow queries, matches Today, and never exposes mail content', async () => {
+    const live = (await addJob(db, { ...blank, company: 'Acme', title: 'Developer' }, 'applied')).id;
+    const trashed = await add('Old Co', 'Analyst');
+    await deleteJob(db, trashed);
+    await db.insert(schema.emails).values([
+      mail({ id: 'reply-live', jobId: live, kind: 'rejected', receivedAt: new Date('2026-12-02T10:00:00Z') }),
+      mail({ id: 'reply-unlinked', jobId: null, kind: 'interview', company: 'Leak Co', role: 'Leak Role', receivedAt: new Date('2026-12-04T10:00:00Z') }),
+      mail({ id: 'reply-trashed', jobId: trashed, kind: 'offer', receivedAt: new Date('2026-12-03T10:00:00Z') }),
+      mail({
+        id: 'found-1', jobId: null, kind: 'received', state: 'found', company: 'Foundco', role: 'Analyst',
+        receivedAt: new Date('2026-12-05T10:00:00Z'),
+      }),
+      mail({
+        id: 'found-2', jobId: null, kind: 'rejected', state: 'found', company: 'Foundco GmbH', role: '',
+        receivedAt: new Date('2026-12-06T10:00:00Z'),
+      }),
+      mail({
+        id: 'found-3', jobId: null, kind: 'offer', state: 'found', company: '', role: '',
+        receivedAt: new Date('2026-12-07T10:00:00Z'),
+      }),
+    ]);
+    const todayReplies = await pendingEmails(db);
+    const todayFound = await foundApplications(db);
+    expect(todayReplies.map((email) => email.id)).toContain('reply-trashed');
+    queries.length = 0;
+
+    const feed = await waitingNotifications(db);
+
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toMatch(/^select/i);
+    expect(queries[0]).toMatch(/"emails"\."id", "emails"\."kind", "emails"\."received_at", "jobs"\."id", "jobs"\."company", "jobs"\."title"/);
+    expect(queries[0]).toMatch(/left join "jobs" on .*"jobs"\."deleted_at" is null/);
+    expect(queries[1]).toMatch(/^select "id", "company", "role", "kind", "received_at" from "emails"/);
+    expect(queries.join('\n')).not.toMatch(/"(subject|excerpt|from|reason|phrase|words_kind|confidence)"/);
+
+    // Newest first: found-3, found-2 (group), reply-unlinked, reply-live. Foundco's two emails are one event.
+    expect(feed).toEqual({
+      total: 4,
+      events: [
+        { id: eventKey('found-3'), type: 'found', kind: 'offer', at: new Date('2026-12-07T10:00:00Z').getTime() },
+        {
+          id: eventKey('found-2'), type: 'found', kind: 'rejected', company: 'Foundco', title: 'Analyst',
+          at: new Date('2026-12-06T10:00:00Z').getTime(),
+        },
+        { id: eventKey('reply-unlinked'), type: 'reply', kind: 'interview', at: new Date('2026-12-04T10:00:00Z').getTime() },
+        {
+          id: eventKey('reply-live'), type: 'reply', kind: 'rejected', jobId: live, company: 'Acme', title: 'Developer',
+          at: new Date('2026-12-02T10:00:00Z').getTime(),
+        },
+      ],
+    });
+    // The same found group Today shows, with the deciding (last) email's kind and id.
+    const group = todayFound.find((found) => found.company === 'Foundco')!;
+    expect(group.ids).toEqual(['found-1', 'found-2']);
+    expect(group.role).toBe('Analyst');
+    expect(feed.events.find((event) => event.type === 'found' && event.company === 'Foundco')?.id).toBe(eventKey(group.ids.at(-1)!));
+    const text = JSON.stringify(feed);
+    expect(text).not.toContain('Secret');
+    expect(text).not.toContain('private excerpt');
+    expect(text).not.toContain('hr@secret.test');
+    expect(text).not.toContain('Leak');
+    expect(text).not.toContain('reply-live');
+    for (const event of feed.events) {
+      expect(Object.keys(event).sort()).toEqual(expect.arrayContaining(['at', 'id', 'kind', 'type']));
+      for (const key of Object.keys(event)) {
+        expect(['at', 'company', 'id', 'jobId', 'kind', 'title', 'type']).toContain(key);
+      }
+    }
+  });
+
+  it('caps the events at 50 newest first and keeps the full total', async () => {
+    const start = Date.parse('2026-12-01T10:00:00Z');
+    await db.insert(schema.emails).values(Array.from({ length: 55 }, (_, index) => mail({
+      id: `many-${index}`,
+      jobId: null,
+      kind: 'received',
+      state: 'pending',
+      receivedAt: new Date(start + index * 60_000),
+    })));
+    queries.length = 0;
+
+    const feed = await waitingNotifications(db);
+
+    expect(queries).toHaveLength(2);
+    expect(feed.total).toBe(55);
+    expect(feed.events).toHaveLength(50);
+    expect(feed.events[0]!.id).toBe(eventKey('many-54'));
+    expect(feed.events.at(-1)!.id).toBe(eventKey('many-5'));
+    for (let index = 1; index < feed.events.length; index++) {
+      expect(feed.events[index - 1]!.at).toBeGreaterThanOrEqual(feed.events[index]!.at);
+    }
   });
 });
 
