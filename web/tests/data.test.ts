@@ -1187,8 +1187,9 @@ describe('status timeline', () => {
     onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
     mkdirSync(join(folder, 'meta'));
     const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
-    expect(journal.entries.length).toBeGreaterThan(1);
-    journal.entries = journal.entries.slice(0, -1);
+    const target = journal.entries.findIndex((entry: { tag: string }) => entry.tag.endsWith('_repair_late_applied_events'));
+    expect(target).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, target);
     writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
     for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(folder, `${tag}.sql`));
     const memory = new PGlite();
