@@ -1012,7 +1012,7 @@ describe('status timeline', () => {
     });
     await acceptEmail(db, 'older-rejection', id, 'rejected');
 
-    ({ job, events } = (await getJob(db, id))!);
+    ({ job } = (await getJob(db, id))!);
     expect(job.status).toBe('rejected');
     expect(await ordered(id)).toEqual([
       expect.objectContaining({ status: 'applied', at: appliedAt }),
