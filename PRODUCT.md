@@ -284,6 +284,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - `updatedAt` — Sync carries it per job.
 - `url` — Sync carries it per job.
 - `urlKey` — Sync carries it per job.
+- **Validation** — The extension and the server check every sync and notification message with [src/lib/schema.ts](src/lib/schema.ts), which accepts and rejects exactly what the earlier zod schemas did ([tests/schema-parity.test.ts](tests/schema-parity.test.ts)); the wire format is unchanged.
 - **Values filled into a job page** — Never sync.
 - **Waiting-mail notification events** — Go only through their own read-only endpoint.
 - **Work experience and education history** — Never syncs, though local backups include it.
