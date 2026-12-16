@@ -206,12 +206,17 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   page, board cards and list rows; tags are searchable and filterable, and favourite has its own
   filter. They stay in the web app, travel in the JSON export and import, and are erased with the
   job in Trash. Company input on Add job and the job page suggests companies already on the board.
+- Daily streak: Home and the extension's popup and Jobs header show the number of consecutive local
+  calendar days, ending today or yesterday until today has an application, with at least one sent
+  application on a live job; it shows nothing at zero, reads existing applied dates, and stores or
+  syncs nothing new.
 - Spreadsheet import in Settings → Export & data reads a CSV file after the owner matches its
   columns, shows a dry run with rejected rows and reasons, and writes nothing until Import. It is
   cancellable before that write, accepts up to 5,000 rows and 2 MB, checks every row again on the
-  server and commits in one transaction. Rows land as saved jobs with no applied date unless the
-  owner keeps the file's status; a live job matched by link or company and role is left untouched,
-  and the first of repeated rows in the file wins.
+  server and commits in one transaction. The Download a template link produces `izipply-import-template.csv`
+  from the columns the importer recognizes, so it maps every column unchanged. Rows land as saved
+  jobs with no applied date unless the owner keeps the file's status; a live job matched by link or
+  company and role is left untouched, and the first of repeated rows in the file wins.
 - Proof of efforts (Eigenbemühungen), reached from Analytics by Report, lists applications and the
   owner's own records of efforts for a chosen month or date range, to print for an Agentur für Arbeit,
   Jobcenter, AMS or RAV. Applications count when they have an applied date inside the range and are

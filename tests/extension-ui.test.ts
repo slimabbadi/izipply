@@ -175,6 +175,7 @@ describe('popup', () => {
     expect(Array.from(container.querySelectorAll('.popup-chips li'), (li) => li.textContent)).toEqual(['Remote', 'Full-time', '€70k']);
     expect(text()).toContain('cv.pdf');
     expect(text()).not.toContain('Kubernetes');
+    expect(container.querySelector('.popup-streak')).toBeNull();
     const fit = container.querySelector<HTMLButtonElement>('.popup-fit')!;
     expect(fit.textContent).toMatch(/\d+ matched, \d+ missing/);
     await act(async () => fit.click());
@@ -213,6 +214,18 @@ describe('popup', () => {
     h.storage.set('applications', [{ ...app, status: 'applied', appliedAt: Date.now() }]);
     await render(createElement(Popup));
     await settle(() => expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('1 of 5'));
+  });
+
+  it('shows the streak in the header next to the daily goal and says when today has none yet', async () => {
+    const now = new Date();
+    const dayAt = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12).getTime();
+    h.storage.set('applications', [
+      { ...app, id: 'streak-yesterday', status: 'applied', appliedAt: dayAt(1) },
+      { ...app, id: 'streak-before', status: 'interviewing', appliedAt: dayAt(2) },
+    ]);
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.popup-streak')?.textContent).toBe('2 days, send one today to keep it'));
+    expect(container.querySelector('.popup-streak .icon')).not.toBeNull();
   });
 
   it('shows the daily goal once per local day and respects a dismissal', async () => {
@@ -760,6 +773,28 @@ describe('extension board', () => {
     expect(names(column('To send'))).toEqual(expect.arrayContaining(['Co a', 'Co b']));
     expect(column('To send').textContent).toContain('Filled, not sent');
     expect(column('Applied').textContent).not.toContain('Filled, not sent');
+  });
+
+  it('shows the streak beside the daily goal, and nothing when there is none', async () => {
+    const now = new Date();
+    const dayAt = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12).getTime();
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    expect([...container.querySelectorAll('.week .stat')].some((stat) => stat.querySelector('dt')?.textContent === 'Streak')).toBe(false);
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.storage.set('applications', [
+      board('streak-today', 'applied', { appliedAt: dayAt(0) }),
+      board('streak-yesterday', 'interviewing', { appliedAt: dayAt(1) }),
+    ]);
+    await render(createElement(Dashboard, {}));
+    await settle(() => {
+      const stat = [...container.querySelectorAll('.week .stat')]
+        .find((entry) => entry.querySelector('dt')?.textContent === 'Streak');
+      expect(stat?.querySelector('dd')?.textContent).toBe('2days in a row');
+    });
   });
 
   it('folds Withdrawn below the columns and remembers whether it was left open', async () => {

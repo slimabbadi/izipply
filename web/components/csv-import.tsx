@@ -3,7 +3,9 @@
 import { launch } from '@shared/tasks';
 import { useRef, useState } from 'react';
 import { STATUS_LABEL } from '@shared/types';
-import { CSV_FIELDS, MAX_CSV_ROWS, csvFileSizeError, guessMapping, parseCsv } from '@/lib/csv-file';
+import {
+  CSV_FIELDS, CSV_TEMPLATE_FILENAME, MAX_CSV_ROWS, csvFileSizeError, csvTemplate, guessMapping, parseCsv,
+} from '@/lib/csv-file';
 import type { CsvField, CsvMapping, ParsedCsvRow } from '@/lib/csv-file';
 import type { CsvPreview } from '@/lib/csv-import';
 import { importCsvAction, previewCsvImportAction } from '@/lib/actions';
@@ -53,6 +55,15 @@ export function CsvImport() {
   const [busy, setBusy] = useState<'preview' | 'import' | null>(null);
   const [message, setMessage] = useState('');
   const input = useRef<HTMLInputElement>(null);
+
+  function downloadTemplate() {
+    const url = URL.createObjectURL(new Blob([csvTemplate()], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = CSV_TEMPLATE_FILENAME;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function reset() {
     setFile(null);
@@ -150,19 +161,31 @@ export function CsvImport() {
     return (
       <>
         <p role="status" className={styles.status}>{message}</p>
-        <label className="btn primary file">
-          {busy ? 'Reading…' : 'Choose spreadsheet (CSV)'}
-          <input
-            ref={input}
-            type="file"
-            accept="text/csv,.csv,text/plain"
-            disabled={!!busy}
-            onChange={(event) => {
-              const chosen = event.target.files?.[0];
-              if (chosen) launch('reading the spreadsheet', () => read(chosen));
+        <div className={styles.pick}>
+          <label className="btn primary file">
+            {busy ? 'Reading…' : 'Choose spreadsheet (CSV)'}
+            <input
+              ref={input}
+              type="file"
+              accept="text/csv,.csv,text/plain"
+              disabled={!!busy}
+              onChange={(event) => {
+                const chosen = event.target.files?.[0];
+                if (chosen) launch('reading the spreadsheet', () => read(chosen));
+              }}
+            />
+          </label>
+          <a
+            href="#"
+            className={styles.template}
+            onClick={(event) => {
+              event.preventDefault();
+              downloadTemplate();
             }}
-          />
-        </label>
+          >
+            Download a template
+          </a>
+        </div>
       </>
     );
   }
