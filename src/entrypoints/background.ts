@@ -2,7 +2,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { backupFileName, backupJson } from '@/lib/backup';
 import { getApplications, getSettings } from '@/lib/store';
-import type { AnswerEdit, ApplicationEdit, Backup } from '@/lib/store';
+import type { AnswerEdit, ApplicationEdit, RestoreMessage, VariantEdit } from '@/lib/store';
 import { isStale } from '@/lib/dates';
 import { ignoreMissingReceiver, onRequest, sendToTab } from '@/lib/messaging';
 import { exchangePairingCode } from '@/lib/pairing-client';
@@ -10,7 +10,8 @@ import { logSyncFailure, SyncProblem, UNEXPECTED_SYNC_SETTINGS } from '@/lib/syn
 import { launch } from '@/lib/tasks';
 import type { Settings } from '@/lib/types';
 import {
-  configureSync, editLocalAnswer, editLocalApplication, getSyncStatus, kickSync, pauseSync, restoreLocalBackup,
+  cleanUpStorage, configureSync, correctVariantLink, editLocalAnswer, editLocalVariant, getSyncStatus,
+  handleRestoreMessage, kickSync, pauseSync, replyToApplicationEdit,
   serverLink, SYNC_ALARM, SYNC_RETRY, syncNow, testConnection, updateLocalProfile,
   saveLocalAccent, updateLocalSettings,
 } from '@/lib/sync-client';
@@ -23,11 +24,13 @@ type BackgroundMessage =
   | { type: 'open-dashboard'; tab?: string }
   | { type: 'panel-script' }
   | { type: 'edit-application'; edit: ApplicationEdit }
+  | { type: 'edit-variant'; edit: VariantEdit }
+  | { type: 'link-variant'; applicationId: string; variantId: string }
   | { type: 'update-profile'; fields: unknown }
   | { type: 'edit-answer'; edit: AnswerEdit }
   | { type: 'update-settings'; patch: Partial<Settings> }
   | { type: 'save-accent'; accent: unknown }
-  | { type: 'restore-backup'; data: Backup }
+  | RestoreMessage
   | { type: 'sync-open' | 'sync-status' | 'sync-pause' | 'sync-now' }
   | { type: 'sync-test' | 'sync-enable'; url: string; token: string }
   | { type: 'sync-pair'; url: string; code: string };
@@ -92,12 +95,16 @@ async function openDashboard(tab?: string) {
 export default defineBackground(() => {
   watchNotificationClicks();
   browser.runtime.onInstalled.addListener(({ reason }) => launch('setting up after install', async () => {
+    await cleanUpStorage();
     await browser.alarms.create(BACKUP_ALARM, { periodInMinutes: 6 * 60, delayInMinutes: 1 });
     if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html#welcome') });
     await startSync();
   }));
 
-  browser.runtime.onStartup.addListener(() => launch('starting sync', startSync));
+  browser.runtime.onStartup.addListener(() => launch('starting sync', async () => {
+    await cleanUpStorage();
+    await startSync();
+  }));
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === BACKUP_ALARM) launch('the weekly backup', backupIfDue);
@@ -139,16 +146,20 @@ export default defineBackground(() => {
         files: ['/content-scripts/panel.js'],
       }).then((results) => results.some((result) => result.result === true));
     }
-    if (msg.type === 'edit-application') return editLocalApplication(msg.edit);
+    if (msg.type === 'edit-application') return replyToApplicationEdit(msg.edit);
     if (msg.type === 'update-profile') return updateLocalProfile(msg.fields);
     if (msg.type === 'edit-answer') return editLocalAnswer(msg.edit);
-    // Settings change only from the extension's own pages: the popup and the dashboard.
+    // Settings, variant edits and variant links change only from the extension's own pages: the popup and the dashboard.
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) return undefined;
     if (msg.type === 'update-settings') return updateLocalSettings(msg.patch);
+    if (msg.type === 'edit-variant') return editLocalVariant(msg.edit);
     if (msg.type === 'save-accent') return saveLocalAccent(msg.accent);
     if (sender.url?.split('#')[0] !== browser.runtime.getURL('/dashboard.html')) return undefined;
     switch (msg.type) {
-      case 'restore-backup': return restoreLocalBackup(msg.data);
+      case 'link-variant': return correctVariantLink(msg.applicationId, msg.variantId);
+      case 'restore-part':
+      case 'restore-commit':
+      case 'restore-abort': return handleRestoreMessage(msg);
       case 'sync-open': return startSync();
       case 'sync-status': return getSyncStatus();
       case 'sync-now': return syncNow().then((result) => {
