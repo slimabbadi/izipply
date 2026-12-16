@@ -18,7 +18,7 @@ import { dayMoment, shortDate } from './dates';
 import { db } from './db';
 import { calendarFeedBaseUrl, createCalendarFeed, removeCalendarFeed } from './calendar-feed';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
-import { restoreJobs } from './bulk';
+import { restoreIgnoredFound, restoreJobs } from './bulk';
 import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchAfterRestore, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
@@ -66,11 +66,19 @@ export async function addJobAction(_: FormResult | null, form: FormData): Promis
   const input = readJob(form);
   if (!input.success) return { message: BAD_FIELDS };
   if (!input.data.company && !input.data.title) return { message: 'Add a company or a role.' };
-  const result = await store.addJob(db, input.data, status.parse(form.get('status')));
+  // The similar-jobs notice names the job already tracked; Add anyway keeps the second application.
+  const duplicate = form.get('duplicate') === 'ok';
+  const result = await store.addJob(db, input.data, status.parse(form.get('status')), new Date(), duplicate);
   if (result.existed) return { message: 'You already track this job.', jobId: result.id };
   await rematchCached(db, undefined, await currentJudge(db));
   refresh();
   redirect(`/jobs/${result.id}`);
+}
+
+/** The live jobs one company and role already match, for the Add job form's notice. */
+export async function findSimilarJobsAction(company: string, title: string) {
+  await requireOwner();
+  return store.similarJobs(db, z.string().max(200).parse(company), z.string().max(300).parse(title));
 }
 
 export async function saveJobAction(jobId: string, _: FormResult | null, form: FormData): Promise<FormResult> {
@@ -87,6 +95,15 @@ export async function setStatusAction(jobId: string, next: Status): Promise<void
   await requireOwner();
   await store.setStatus(db, id.parse(jobId), status.parse(next));
   refresh();
+}
+
+/** Takes back the job's latest status change, on the surface where it was made. */
+export async function undoStatusAction(jobId: string, expected: Status): Promise<boolean> {
+  await requireOwner();
+  const reverted = await store.undoStatusChange(db, id.parse(jobId), status.parse(expected));
+  // A refused undo still refreshes, so the page shows the status that moved on.
+  refresh();
+  return !!reverted;
 }
 
 /** Closes an applied job that never got an answer. Returns the moment it was closed, or null when it didn't change. */
@@ -515,6 +532,13 @@ export async function addFoundAction(form: FormData): Promise<void> {
 export async function ignoreFoundAction(form: FormData): Promise<void> {
   await requireOwner();
   await ignoreFound(db, foundIds(form));
+  refresh();
+}
+
+/** Wakes ignored mail again. Files it under the job already tracked, or back in Found to review. */
+export async function restoreIgnoredFoundAction(form: FormData): Promise<void> {
+  await requireOwner();
+  await restoreIgnoredFound(db, foundIds(form));
   refresh();
 }
 

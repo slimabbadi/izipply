@@ -35,16 +35,18 @@ function cues(app: Application): string {
   ].filter(Boolean).join(', ');
 }
 
-export function LocalBoard({ data, onOpen }: {
+export function LocalBoard({ data, onOpen, onStatusChanged, onNotice, onFailure }: {
   data: StoreData;
   onOpen: (id: string | 'new') => void;
+  onStatusChanged?: (app: Application, status: Status) => void;
+  onNotice?: (notice: { text: string; undo?: () => Promise<void>; failed?: boolean } | null) => void;
+  onFailure?: (text: string) => void;
 }) {
   const { applications } = data;
   const { view: stored, update, failed } = useListView('applications');
   const filters = useMemo(() => jobListView(stored), [stored]);
   const [view, setView] = useState<View>(() => (readStorage('local', 'jobfill:view') as View) || 'board');
   const [exported, setExported] = useState('');
-  const [moveProblem, setMoveProblem] = useState('');
   const [withdrawnOpen, setWithdrawnOpen] = useState(readWithdrawnOpen);
 
   const visible = useMemo(() => {
@@ -69,11 +71,14 @@ export function LocalBoard({ data, onOpen }: {
 
   /** A status change from the board or the list. A rejected write leaves the job where it was. */
   function moveJob(jobId: string, status: Status) {
-    setMoveProblem('');
-    updateApplication(jobId, { status }).catch((error) => {
-      console.error('izipply: could not move the job:', error);
-      setMoveProblem('Couldn’t move that job. It is still where it was. Try again.');
-    });
+    const app = applications.find((a) => a.id === jobId);
+    if (!app || app.status === status) return;
+    updateApplication(jobId, { status })
+      .then(() => onStatusChanged?.(app, status))
+      .catch((error) => {
+        console.error('izipply: could not move the job:', error);
+        onFailure?.('That status didn’t save. Check your browser and try again.');
+      });
   }
 
   // A new filter makes the old export note misleading.
@@ -120,7 +125,6 @@ export function LocalBoard({ data, onOpen }: {
         </p>
       )}
       {exported && <p className="form-message" role="status">{exported}</p>}
-      {moveProblem && <p className="problem" role="status">{moveProblem}</p>}
       {failed && <p className="problem" role="status">Couldn’t save your list settings in this browser.</p>}
 
       {applications.length === 0 ? (
@@ -158,7 +162,7 @@ export function LocalBoard({ data, onOpen }: {
           onWithdrawnOpen={changeWithdrawnOpen}
         />
       )}
-      <ApplicationsBulk apps={applications} picks={picks} total={listed.length} />
+      <ApplicationsBulk apps={applications} picks={picks} total={listed.length} onNotice={onNotice ?? (() => {})} onFailure={onFailure ?? (() => {})} />
     </>
   );
 }

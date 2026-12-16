@@ -52,7 +52,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
   const found = await loadJob(id);
   if (!found) notFound();
   const now = new Date();
-  const { job, events, emails } = found;
+  const { job, events, emails, undo } = found;
   const [mailbox, activities, reference, prepNotes, templates, invites] = await Promise.all([
     connectedMailbox(db),
     listJobActivities(db, id),
@@ -154,7 +154,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
             </p>
           )}
           <div className={styles.status}>
-            <StatusPicker jobId={job.id} status={job.status} noResponseAt={job.noResponseAt?.getTime() ?? null} name={job.company || job.title || 'Job'} />
+            <StatusPicker jobId={job.id} status={job.status} undo={undo} noResponseAt={job.noResponseAt?.getTime() ?? null} name={job.company || job.title || 'Job'} />
           </div>
           {fillable && postingUrl && (
             <div className="job-fill">

@@ -4,38 +4,58 @@ import { useOptimistic, useState, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { useNotice } from '@/components/notice';
-import { deleteJobAction, markNoResponseAction, reopenNoResponseAction, setStatusAction } from '@/lib/actions';
+import { deleteJobAction, markNoResponseAction, reopenNoResponseAction, setStatusAction, undoStatusAction } from '@/lib/actions';
 import { NO_RESPONSE_LABEL } from '@/lib/no-response';
 import { TRASH_DAYS } from '@/lib/trash';
 
-export function StatusPicker({ jobId, status, noResponseAt = null, name = 'Job' }: {
+/** The latest change Undo takes back, and the status it puts back. */
+interface Undo {
+  from: Status;
+  to: Status;
+}
+
+export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 'Job' }: {
   jobId: string;
   status: Status;
+  undo?: Undo;
   /** When the job is closed as no response, in milliseconds; null otherwise. */
   noResponseAt?: number | null;
   /** The job's name for the toast. */
   name?: string;
 }) {
   const [shown, show] = useOptimistic(status);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   const [working, start] = useTransition();
+  const [reverting, revert] = useTransition();
   const notice = useNotice();
   const closed = status === 'applied' && noResponseAt !== null;
   const pick = (next: Status) =>
     start(async () => {
       show(next);
-      setFailed(false);
+      setFailed('');
       try {
         await setStatusAction(jobId, next);
       } catch {
-        setFailed(true);
+        setFailed('The status didn’t save. Check your connection and try again.');
       }
     });
+  const takeBack = () => {
+    if (!undo) return;
+    revert(async () => {
+      setFailed('');
+      try {
+        const reverted = await undoStatusAction(jobId, undo.to);
+        if (!reverted) setFailed('That change can’t be undone any more: the status has moved on since.');
+      } catch {
+        setFailed('That change wasn’t taken back. Check your connection and try again.');
+      }
+    });
+  };
   const mark = () => start(async () => {
-    setFailed(false);
+    setFailed('');
     try {
       const at = await markNoResponseAction(jobId);
-      if (at === null) return setFailed(true);
+      if (at === null) return setFailed('The status didn’t save. Check your connection and try again.');
       notice(`${name} marked as no response.`, () => start(async () => {
         try {
           const reverted = await reopenNoResponseAction(jobId, at);
@@ -47,16 +67,16 @@ export function StatusPicker({ jobId, status, noResponseAt = null, name = 'Job' 
         }
       }));
     } catch {
-      setFailed(true);
+      setFailed('The status didn’t save. Check your connection and try again.');
     }
   });
   const reopen = () => start(async () => {
-    setFailed(false);
+    setFailed('');
     try {
       await reopenNoResponseAction(jobId);
       notice(`${name} is waiting to hear again.`);
     } catch {
-      setFailed(true);
+      setFailed('The status didn’t save. Check your connection and try again.');
     }
   });
   return (
@@ -74,6 +94,17 @@ export function StatusPicker({ jobId, status, noResponseAt = null, name = 'Job' 
           <span className="hint">This job is closed as no response. It stays out of Waiting to hear.</span>
         </div>
       )}
+      {undo && shown === undo.to && (
+        <p className="status-undo" role="note">
+          <span>
+            Moved to {STATUS_LABEL[undo.to]}.{' '}
+            <button type="button" className="btn quiet" disabled={reverting || working} onClick={takeBack}>
+              {reverting ? 'Undoing…' : 'Undo'}
+            </button>{' '}
+            back to {STATUS_LABEL[undo.from]}.
+          </span>
+        </p>
+      )}
       {status === 'applied' && !closed && (
         <div className="row">
           <button type="button" className="btn" disabled={working} onClick={mark}>No response</button>
@@ -84,7 +115,7 @@ export function StatusPicker({ jobId, status, noResponseAt = null, name = 'Job' 
           <button type="button" className="btn" disabled={working} onClick={reopen}>Reopen</button>
         </div>
       )}
-      {failed && <p role="alert" className="problem">The status didn’t save. Check your connection and try again.</p>}
+      {failed && <p role="alert" className="problem">{failed}</p>}
     </>
   );
 }

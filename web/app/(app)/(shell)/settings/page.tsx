@@ -12,12 +12,13 @@ import { InstallPhone } from '@/components/install-phone';
 import { SettingsTabs } from '@/components/settings-tabs';
 import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
-import { disconnectGmailAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
+import { disconnectGmailAction, restoreIgnoredFoundAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
 import { requireOwner } from '@/lib/auth';
 import { readCalendarFeed } from '@/lib/calendar-feed';
 import { agoInline, clockTime, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { listDeviceTokens } from '@/lib/device-tokens';
+import { ignoredApplications } from '@/lib/emails';
 import { browserSync } from '@/lib/extension-connection';
 import { getAccount } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
@@ -39,13 +40,14 @@ const RETURNED: Record<string, string> = {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ gmail?: string; tab?: string }> }) {
   await requireOwner();
-  const [account, waiting, sorting, devices, templates, trashed, lastSync, feed, { gmail, tab }] = await Promise.all([
+  const [account, waiting, sorting, devices, templates, trashed, ignored, lastSync, feed, { gmail, tab }] = await Promise.all([
     getAccount(db),
     waitingCount(db),
     sortingSettings(db),
     listDeviceTokens(db),
     readFollowUpTemplates(db),
     trashCount(db),
+    ignoredApplications(db),
     browserSync(),
     readCalendarFeed(db),
     searchParams,
@@ -217,6 +219,31 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       <Link className="btn" href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link>
                     </div>
                   </section>
+                  {ignored.length > 0 && (
+                    <section className="setting" aria-labelledby="ignored-h">
+                      <div className="setting-body">
+                        <h2 id="ignored-h">Ignored mail</h2>
+                        <p>
+                          Applications you set aside from Found in your email. Restoring one puts it back for review, or
+                          files it under the job you already track, so nothing is added twice.
+                        </p>
+                        {ignored.map((app) => (
+                          <div className="row device" key={app.key}>
+                            <div>
+                              <strong>{app.company}</strong>
+                              <p className="hint">
+                                {app.role || app.subject || 'No role recorded'} · last email {shortDate(app.last)}
+                              </p>
+                            </div>
+                            <form action={restoreIgnoredFoundAction}>
+                              {app.ids.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
+                              <button type="submit" className="btn" aria-label={`Restore ${app.company}`}>Restore</button>
+                            </form>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                 </>
               ),
             },

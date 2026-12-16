@@ -484,7 +484,7 @@ it('sends only the pinned keys over the wire, for a saved job, a status change a
     if (!body.job) continue;
     // JSON drops an undefined value: a job never applied has no appliedAt, one never pasted into no postingText, and
     // one recorded without posting details none of those.
-    const optional = ['appliedAt', 'postingText', 'companyMeta', 'requirements', 'tasks'];
+    const optional = ['appliedAt', 'postingText', 'companyMeta', 'requirements', 'tasks', 'undid'];
     expect(keysOf(body.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !optional.includes(key) || key in body.job));
     for (const event of body.job.history) expect(keysOf(event)).toEqual(SYNC_HISTORY_KEYS);
   }
@@ -576,7 +576,7 @@ it('strips keys outside the protocol from a pushed job, whether stored or added 
   expect(bodies).toHaveLength(3);
   for (const body of bodies) expect(body).not.toMatch(/typedText|SECRET/);
   const [, edited] = bodies.map((body) => JSON.parse(body));
-  expect(keysOf(edited.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !['appliedAt', 'postingText', 'companyMeta', 'requirements', 'tasks'].includes(key)));
+  expect(keysOf(edited.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !['appliedAt', 'postingText', 'companyMeta', 'requirements', 'tasks', 'undid'].includes(key)));
   expect(edited.job.notes).toBe('kept');
 });
 
@@ -601,7 +601,7 @@ it('skips a change the protocol rejects without sending it, and carries on with 
 });
 
 /** Application keys that stay in the browser. Every other key must be in the sync protocol, and so in PRODUCT.md. */
-const LOCAL_ONLY_KEYS = [] as const satisfies readonly (keyof Application)[];
+const LOCAL_ONLY_KEYS = ['undoneAt'] as const satisfies readonly (keyof Application)[];
 
 it('classifies every Application key as synced or local-only', () => {
   // Checked by tsc: a key added to Application or to the protocol alone makes `pnpm typecheck` fail until it is
@@ -1193,4 +1193,56 @@ describe('the accent colour', () => {
     await engine.restoreLocalBackup({ profile: {}, resume: null, coverLetter: null, answers: [], applications: [], settings: {}, accent: 'indigo', accentAt: 999 } as never);
     expect(stored()).toEqual({ accent: 'rose', at: 100_000 });
   });
+});
+
+it('pins the synced job fields named in PRODUCT.md', () => {
+  expect(Object.keys(syncApplication.shape)).toEqual([
+    'id', 'company', 'title', 'location', 'url', 'urlKey', 'source', 'status', 'appliedAt',
+    'createdAt', 'updatedAt', 'notes', 'postingText', 'companyMeta', 'requirements', 'tasks', 'history', 'undid',
+  ]);
+});
+
+it('sends an extension undo as an upsert with the exact undone event as its marker', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const pushed: SyncMutation[] = [];
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const sent: SyncMutation = JSON.parse(String(init.body));
+      pushed.push(sent);
+      return Response.json(sent);
+    }
+    return Response.json({ changes: [], cursor: 1, more: false });
+  });
+  await engine.configureSync(server, token);
+  const saved = await engine.editLocalApplication({ kind: 'record', job, status: 'applied' });
+  if (!saved) throw new Error('Expected the job to be saved');
+  fetchServer.mockClear();
+  await engine.editLocalApplication({ kind: 'update', id: saved.id, patch: { status: 'interviewing' } });
+  await engine.kickSync();
+  expect(pushed.map((mutation) => mutation.kind === 'upsert' && mutation.job.status)).toEqual(['applied', 'interviewing']);
+  pushed.length = 0;
+
+  const undone = await engine.editLocalApplication({ kind: 'undo', id: saved.id, expected: 'interviewing' });
+  await engine.kickSync();
+  expect(undone).toMatchObject({ status: 'applied' });
+  expect(pushed).toMatchObject([{
+    kind: 'upsert',
+    job: {
+      id: saved.id,
+      status: 'applied',
+      history: [{ status: 'applied', at: expect.any(Number) }],
+      undid: { status: 'interviewing', at: expect.any(Number) },
+    },
+  }]);
+  // The marker is in the queue item only, and is gone with it after the push.
+  const stored = (storage.get('applications') as Application[])[0];
+  expect(stored?.history.map((entry) => entry.status)).toEqual(['applied']);
+  expect(stored).not.toHaveProperty('undid');
+
+  // A later ordinary edit never carries the marker again.
+  pushed.length = 0;
+  await engine.editLocalApplication({ kind: 'update', id: saved.id, patch: { notes: 'Later' } });
+  await engine.kickSync();
+  expect(pushed).toHaveLength(1);
+  expect(pushed[0]).not.toHaveProperty('job.undid');
 });

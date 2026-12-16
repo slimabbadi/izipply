@@ -516,6 +516,43 @@ export async function foundApplications(db: Db): Promise<FoundApplication[]> {
   }));
 }
 
+/** One ignored application, grouped the way the review shows a found one. */
+export interface IgnoredApplication {
+  key: string;
+  company: string;
+  role: string;
+  ids: string[];
+  last: Date;
+  subject: string;
+}
+
+/**
+ * Applications the owner set aside from Found in your email, newest first. Emails word matching
+ * dismissed are not applications and stay out; so does anything without a company to look for.
+ */
+export async function ignoredApplications(db: Db): Promise<IgnoredApplication[]> {
+  const rows = await db.select({
+    id: emails.id, company: emails.company, role: emails.role, receivedAt: emails.receivedAt, subject: emails.subject,
+  }).from(emails)
+    .where(and(eq(emails.state, 'ignored'), ne(emails.company, ''), ne(emails.kind, 'unsorted')))
+    .orderBy(asc(emails.receivedAt), asc(emails.id));
+  const groups = new Map<string, IgnoredApplication>();
+  for (const email of rows) {
+    const key = companyKey(email.company);
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, {
+        key, company: email.company, role: email.role, ids: [email.id],
+        last: email.receivedAt, subject: email.subject,
+      });
+      continue;
+    }
+    Object.assign(group, { last: email.receivedAt, subject: email.subject, role: group.role || email.role });
+    group.ids.push(email.id);
+  }
+  return [...groups.values()].sort((a, b) => b.last.getTime() - a.last.getTime());
+}
+
 /** One row of waiting mail that belongs to a found application. */
 export interface FoundEmailRow {
   id: string;
