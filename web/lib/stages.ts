@@ -24,3 +24,11 @@ export function durationLabel(days: number): string {
   const value = days < 10 ? Math.round(days * 10) / 10 : Math.round(days);
   return `${value} ${value === 1 ? 'day' : 'days'}`;
 }
+
+/** Which Today list a job belongs in. A new reply keeps a job on Today when its stage would not. */
+export function todayGroup(job: { status: Status; appliedAt: number | null; noResponseAt?: number | null; newReplies: number }) {
+  if (job.status === 'applied' && job.appliedAt !== null && job.noResponseAt == null) return 'waiting';
+  if (job.status === 'interviewing' || job.status === 'offer') return 'talking';
+  if (job.status === 'saved' || job.status === 'filled') return 'unsent';
+  return job.newReplies > 0 ? 'replied' : null;
+}

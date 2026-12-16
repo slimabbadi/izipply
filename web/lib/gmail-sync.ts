@@ -31,8 +31,11 @@ export class HistoryGone extends Error {}
 
 /** A problem to show in Settings. Nothing is lost: the queue waits for the next run. */
 export class GmailProblem extends Error {
-  /** How long to leave Gmail alone, when it asked to slow down. */
-  constructor(message: string, readonly pauseMs = 0) {
+  /**
+   * How long to leave Gmail alone, when it asked to slow down. `reauth` marks a token Google no
+   * longer accepts, which only connecting again can fix.
+   */
+  constructor(message: string, readonly pauseMs = 0, readonly reauth = false) {
     super(message);
   }
 }
@@ -144,7 +147,8 @@ export async function syncGmail(
           historyId = page.historyId;
           pageToken = page.nextPageToken;
         } while (pageToken);
-        await saveOrStop({ historyId, listedUntil: now });
+        // This phase read Gmail, whatever the downloads after it do.
+        await saveOrStop({ historyId, listedUntil: now, lastSuccessAt: now });
         caughtUp = true;
       } catch (error) {
         if (!(error instanceof HistoryGone)) throw error;
@@ -162,7 +166,7 @@ export async function syncGmail(
         await queue(page.ids);
         pageToken = page.nextPageToken;
       } while (pageToken);
-      await saveOrStop({ historyId, listedUntil: now, searchedFrom });
+      await saveOrStop({ historyId, listedUntil: now, lastSuccessAt: now, searchedFrom });
     }
 
     // Once: search back a year, for job emails from before the first search went that far.
@@ -231,7 +235,7 @@ export async function syncGmail(
       result.downloaded++;
       if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') result.filed++;
     }
-    await saveOrStop({ lastRunAt: now, pausedUntil: null, problem: '' });
+    await saveOrStop({ lastRunAt: now, pausedUntil: null, problem: '', needsReauth: false });
   } catch (error) {
     if (error instanceof Superseded) {
       result.state = 'superseded';
@@ -242,8 +246,10 @@ export async function syncGmail(
       // A revoked token fails too: that problem isn't the new connection's to show.
       const saved = await save({
         lastRunAt: now,
+        // lastSuccessAt is left alone: only a completed history read or search writes it.
         pausedUntil: problem.pauseMs ? new Date(now.getTime() + problem.pauseMs) : null,
         problem: problem.message,
+        needsReauth: problem.reauth,
       });
       result.state = saved ? 'problem' : 'superseded';
     }

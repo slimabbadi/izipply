@@ -72,8 +72,18 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
     ...(job.noResponseAt
       ? [{ id: 'no-response', updatedAt: job.noResponseAt.getTime(), day: dayOf(job.noResponseAt), when: shortDate(job.noResponseAt), status: null, noResponse: true, email: null, source: 'No response' }]
       : []),
-    ...emails.map((e) => ({ id: e.id, updatedAt: e.receivedAt.getTime(), receivedAt: e.receivedAt.getTime(), when: shortDate(e.receivedAt), status: null, email: { from: e.from, excerpt: e.excerpt, open: gmailMessageUrl(e.id, mailbox), search: gmailSearchUrl(e, mailbox), invites: invites.get(e.id) ?? [] }, subject: e.subject, source: 'Email' })),
+    ...emails.map((e) => ({
+      id: e.id, updatedAt: e.receivedAt.getTime(), receivedAt: e.receivedAt.getTime(), when: shortDate(e.receivedAt),
+      status: null, subject: e.subject, source: 'Email',
+      email: { from: e.from, excerpt: e.excerpt, open: gmailMessageUrl(e.id, mailbox), search: gmailSearchUrl(e, mailbox), invites: invites.get(e.id) ?? [] },
+      // A reply waiting on Today is shown here too, so the reply marker never points at hidden mail.
+      waiting: e.state === 'pending',
+    })),
   ];
+
+  // The newest new reply in the list above: viewing this page covers it and everything older.
+  const unseen = emails.filter((e) => e.unseen).map((e) => e.filedAt.getTime());
+  const unseenThrough = unseen.length ? new Date(Math.max(...unseen)).toISOString() : null;
 
   const basics = jobBasics({
     company: job.company, title: job.title, status: job.status, appliedAt: job.appliedAt,
@@ -180,7 +190,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
 
         <div className={styles.workspace}>
           <div className={styles.column}>
-            <JobTimeline jobId={job.id} basics={basics} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} stages={stages} />
+            <JobTimeline key={job.id} jobId={job.id} basics={basics} unseenThrough={unseenThrough} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} stages={stages} />
             <JobSchedule
               jobId={job.id}
               closed={isClosed(job.status) || noResponse}
