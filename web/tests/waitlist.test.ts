@@ -229,6 +229,9 @@ it('serves the landing site without the job app or waitlist in landing-only mode
     expect(proxy(request('/de/datenschutz')).headers.get('x-middleware-next')).toBe('1');
     expect(proxy(request('/api/sync')).status).toBe(404);
     expect(proxy(request('/settings')).status).toBe(404);
+    // The private calendar feed belongs to the job app, so landing-only mode hides it too.
+    expect(proxy(request(`/api/calendar/${'A'.repeat(43)}.ics`)).status).toBe(404);
+    expect(proxy(request(`/api/calendar/${'A'.repeat(43)}.ics`, 'HEAD')).status).toBe(404);
     expect(proxy(request('/en', 'POST')).status).toBe(405);
     const params = Promise.resolve({ locale: 'en' });
     const html = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
