@@ -81,6 +81,12 @@ const data: FillData = {
   overwrite: false,
 };
 
+it('matches the Mx salutation by its prefix or by neutral anywhere in the option', () => {
+  const mx = enumMatcher('salutation', 'mx')!;
+  for (const text of ['mx', 'divers', 'divers (d)', 'geschlechtsneutral', 'neutral']) expect(mx.test(text), text).toBe(true);
+  for (const text of ['herr', 'frau', 'mixed', 'keine angabe']) expect(mx.test(text), text).toBe(false);
+});
+
 describe('Greenhouse-style form', () => {
   beforeEach(() => load('greenhouse.html'));
 

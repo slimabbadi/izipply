@@ -37,7 +37,7 @@ export const ENUMS = {
   salutation: [
     { value: 'mr', label: 'Mr (Herr)', de: 'Herr', match: /^(mr|herr)\b/ },
     { value: 'ms', label: 'Ms (Frau)', de: 'Frau', match: /^(ms|mrs|miss|frau)\b/ },
-    { value: 'mx', label: 'Mx (Divers)', de: 'Divers', match: /^(mx|divers)\b|neutral/ },
+    { value: 'mx', label: 'Mx (Divers)', de: 'Divers', match: /^(?:mx|divers)\b|^.*neutral/ },
     decline,
   ],
   gender: [
