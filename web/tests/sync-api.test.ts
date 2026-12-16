@@ -1,14 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { GET, POST } from '@/app/api/sync/route';
 import { GET as notificationsGET } from '@/app/api/notifications/route';
 import { createDeviceTokenAction } from '@/lib/actions';
 import { createDeviceToken, listDeviceTokens, revokeDeviceToken, verifyDeviceToken } from '@/lib/device-tokens';
 import * as schema from '@/lib/db/schema';
+import { freshDb } from './pglite';
 import { z } from 'zod/mini';
 import { syncPull } from '@shared/sync-protocol';
 import { urlKey } from '@shared/job';
@@ -25,10 +23,8 @@ vi.mock('@/lib/auth', () => ({ viewer, requireOwner: vi.fn(), getAuth: vi.fn() }
 vi.mock('@/lib/live', () => ({ CHANNEL: { sync: 'sync', changed: 'changed' }, notify: vi.fn(async () => undefined) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-const memory = new PGlite();
-const db = drizzle(memory, { schema });
+const { memory, db } = freshDb();
 beforeAll(async () => {
-  await migrate(db, { migrationsFolder: 'drizzle' });
   getDb.mockReturnValue(db);
 });
 afterAll(() => memory.close());
