@@ -4,6 +4,7 @@ import '@shared-ui/tokens.css';
 import { ACCENT_BOOT_SCRIPT, DEFAULT_ACCENT } from '@shared/accent';
 import type { Accent } from '@shared/accent';
 import { AccentCache } from '@/components/accent-cache';
+import { HydrationMark } from '@/components/hydration-mark';
 import '@shared-ui/btn.css';
 import '@shared-ui/status-chip.css';
 import '@shared-ui/status-select.css';
@@ -46,6 +47,7 @@ export function RootDocument({ lang, ownerAccent = false, accent = null, childre
       <body>
         {fromServer && <AccentCache accent={accent} />}
         {children}
+        <HydrationMark />
       </body>
     </html>
   );

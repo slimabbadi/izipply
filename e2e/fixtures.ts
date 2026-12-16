@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, expect, test as base } from '@playwright/test';
+import { chromium } from '@playwright/test';
+import { expect, test as base } from './test';
 import type { BrowserContext, Page } from '@playwright/test';
 
 const extensionPath = new URL('../dist/chrome-mv3', import.meta.url).pathname;

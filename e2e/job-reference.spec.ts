@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { forget, push, seedJob as pushJob, server } from './sync';
 
 const seeded: string[] = [];
@@ -19,7 +19,7 @@ const panel = (page: Page) =>
   page.getByRole('region', { name: /^(Add posting|Edit posting|Posting) & contacts$/ });
 
 test('posting text and contacts save, survive a reload, and clear back to nothing', async ({ page }) => {
-  const id = await seedJob('reference-keep', 'Reference Co');
+  const id = await seedJob(`reference-keep-${Date.now().toString(36)}`, 'Reference Co');
   await page.goto(`${server()}/jobs/${id}`);
   const card = panel(page);
 
@@ -47,6 +47,8 @@ test('posting text and contacts save, survive a reload, and clear back to nothin
   await card.getByLabel('Description').fill('');
   await card.getByRole('button', { name: 'Remove contact 1' }).click();
   await card.getByRole('button', { name: 'Save details' }).click();
+  // The save is a server action; wait for its answer before reloading, or the reload can beat it.
+  await expect(card.getByRole('status')).toContainText('Saved.');
   await page.reload();
   await expect(card.getByRole('button', { name: 'Add details' })).toBeVisible();
   await expect(card).toContainText('Paste the posting and add the people you talk to.');

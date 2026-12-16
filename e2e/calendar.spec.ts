@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { forget, ownerDay, seedJob as pushJob, server } from './sync';
 
 const seeded: string[] = [];
