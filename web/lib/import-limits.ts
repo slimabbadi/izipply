@@ -1,4 +1,7 @@
-/** The largest backup Settings imports, enforced while reading and before uploading. */
+/** The file formats Settings imports: an extension backup or a web app export. */
+export const IMPORT_FORMATS = ['jobfill-backup', 'jobfill-jobs'] as const;
+
+/** The largest backup Settings imports, enforced on the sanitized body in the browser and while reading on the server. */
 export const MAX_IMPORT_MB = 25;
 export const MAX_IMPORT_BYTES = MAX_IMPORT_MB * 1024 * 1024;
 

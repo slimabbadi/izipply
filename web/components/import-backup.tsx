@@ -3,7 +3,17 @@
 import { launch } from '@shared/tasks';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { IMPORT_FAILED, IMPORT_TOO_LARGE, MAX_IMPORT_BYTES } from '@/lib/import-limits';
+import {
+  IMPORT_FORMATS, IMPORT_FAILED, IMPORT_INVALID_JSON, IMPORT_NOT_BACKUP, IMPORT_TOO_LARGE, MAX_IMPORT_BYTES,
+} from '@/lib/import-limits';
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 export function ImportBackup() {
   const router = useRouter();
@@ -14,15 +24,35 @@ export function ImportBackup() {
     setBusy(true);
     setMessage('');
     try {
-      if (file.size > MAX_IMPORT_BYTES) {
+      const backup = parseJson(await file.text());
+      if (backup === undefined) {
+        setMessage(IMPORT_INVALID_JSON);
+        return;
+      }
+      if (typeof backup !== 'object' || backup === null || Array.isArray(backup)) {
+        setMessage(IMPORT_NOT_BACKUP);
+        return;
+      }
+      const source = backup as Record<string, unknown>;
+      if (typeof source.format !== 'string' || !IMPORT_FORMATS.includes(source.format as typeof IMPORT_FORMATS[number])) {
+        setMessage(IMPORT_NOT_BACKUP);
+        return;
+      }
+      // Only the job list, templates and calendar entries leave this device; the backup also holds your profile and resume.
+      const payload = JSON.stringify({
+        format: source.format,
+        applications: source.applications ?? [],
+        templates: source.templates ?? null,
+        calendarEntries: source.calendarEntries ?? [],
+      });
+      if (new TextEncoder().encode(payload).byteLength > MAX_IMPORT_BYTES) {
         setMessage(IMPORT_TOO_LARGE);
         return;
       }
-      // Only the job list, templates and calendar entries are read on the server; the backup also holds your profile and resume.
       const response = await fetch('/api/import', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: file,
+        body: payload,
       });
       if (!response.ok) {
         if (response.status === 413) {

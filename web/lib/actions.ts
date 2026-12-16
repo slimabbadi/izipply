@@ -22,7 +22,6 @@ import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
 import { saveJobReference } from './references';
 import { addPrepNote, deletePrepNote, readPrepNote, updatePrepNote } from './prep';
-import { importBackupData } from './import-backup';
 import { storeFollowUpTemplates } from './template-store';
 import { writeAccent } from './accent-store';
 import { invitationFailureMessage, INVITATION_UID_MAX, respondToInvitation, type InvitationAction } from './invitations';
@@ -347,14 +346,6 @@ export async function saveAccentAction(value: unknown): Promise<boolean> {
   if (!stored) return false;
   refresh();
   return true;
-}
-
-export async function importAction(jobs: unknown, templates?: unknown, calendarEntries?: unknown): Promise<string> {
-  await requireOwner();
-  const result = await importBackupData(db, { applications: jobs, templates, calendarEntries });
-  if (!result.ok) return result.message;
-  refresh();
-  return result.message;
 }
 
 export async function createDeviceTokenAction(

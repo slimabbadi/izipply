@@ -1,9 +1,9 @@
 import { revalidatePath } from 'next/cache';
 import { viewer } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { IMPORT_FORMATS, importBackupData } from '@/lib/import-backup';
+import { importBackupData } from '@/lib/import-backup';
 import {
-  IMPORT_FAILED, IMPORT_INVALID_JSON, IMPORT_NOT_BACKUP, IMPORT_TOO_LARGE, MAX_IMPORT_BYTES,
+  IMPORT_FORMATS, IMPORT_FAILED, IMPORT_INVALID_JSON, IMPORT_NOT_BACKUP, IMPORT_TOO_LARGE, MAX_IMPORT_BYTES,
 } from '@/lib/import-limits';
 import { isLandingOnly } from '@/lib/site';
 
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     }
     const result = await importBackupData(db, {
       applications: backup.applications ?? [],
-      templates: backup.templates,
+      templates: backup.templates ?? undefined,
       calendarEntries: backup.calendarEntries,
     });
     if (!result.ok) return fail(400, result.message);

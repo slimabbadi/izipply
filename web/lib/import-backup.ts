@@ -5,9 +5,6 @@ import { currentJudge } from './judge';
 import { importFollowUpTemplates } from './template-store';
 import type { Db } from './db';
 
-/** The file formats Settings imports: an extension backup or a web app export. */
-export const IMPORT_FORMATS = ['jobfill-backup', 'jobfill-jobs'] as const;
-
 export type ImportOutcome = { ok: true; message: string } | { ok: false; message: string };
 
 /**

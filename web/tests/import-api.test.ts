@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
 import * as schema from '@/lib/db/schema';
 import { addJob } from '@/lib/jobs';
 import { testDatabase } from './fixtures/database';
 import { POST } from '@/app/api/import/route';
-import { IMPORT_INVALID_JSON, IMPORT_NOT_BACKUP, IMPORT_TOO_LARGE, MAX_IMPORT_BYTES } from '@/lib/import-limits';
+import { IMPORT_FAILED, IMPORT_INVALID_JSON, IMPORT_NOT_BACKUP, IMPORT_TOO_LARGE, MAX_IMPORT_BYTES } from '@/lib/import-limits';
 
 // The boundaries are mocked (who is signed in, Next's cache); the database and the route are real.
 const { viewer, revalidatePath } = vi.hoisted(() => ({ viewer: vi.fn(), revalidatePath: vi.fn() }));
@@ -95,7 +96,65 @@ describe('the backup import route', () => {
     expect(await response.json()).toEqual({ message: 'Added 1 job. Added 1 calendar entry.' });
     expect(await db.$count(schema.jobs)).toBe(1);
     expect(await db.$count(schema.calendarEntries)).toBe(1);
+    expect(await db.select({ title: schema.calendarEntries.title }).from(schema.calendarEntries)
+      .where(eq(schema.calendarEntries.id, entry.id))).toEqual([{ title: 'Career fair' }]);
     expect(revalidatePath).toHaveBeenCalledWith('/', 'layout');
+
+    const duplicate = await post({ format: 'jobfill-jobs', applications: [job('api-import-job')], calendarEntries: [entry] });
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toEqual({ message: 'Added 0 jobs. 1 was already here.' });
+    expect(await db.$count(schema.jobs)).toBe(1);
+    expect(await db.$count(schema.calendarEntries)).toBe(1);
+  });
+
+  it('validates every job and calendar timestamp before importing any of it', async () => {
+    const goodJob = job('validated-job');
+    for (const badEntry of [
+      { ...entry, title: '' },
+      { ...entry, title: 'Nul\u0000byte' },
+      { ...entry, notes: 'Nul\u0000byte' },
+      { ...entry, day: '0000-01-01' },
+      { ...entry, day: '2200-01-01' },
+      { ...entry, createdAt: 1e20 },
+      { ...entry, createdAt: -8_640_000_000_000_000 },
+      { ...entry, updatedAt: 8_640_000_000_000_001 },
+    ]) {
+      const response = await post({ format: 'jobfill-jobs', applications: [goodJob], calendarEntries: [badEntry] });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'The calendar entries in this backup are damaged, so nothing was imported.' });
+      expect(await db.$count(schema.jobs)).toBe(0);
+      expect(await db.$count(schema.calendarEntries)).toBe(0);
+    }
+
+    for (const jobWithBadTime of [
+      { ...goodJob, appliedAt: 1e20 },
+      { ...goodJob, createdAt: 1e20 },
+      { ...goodJob, updatedAt: -8_640_000_000_000_000 },
+      { ...goodJob, history: [{ status: 'applied', at: 1e20 }] },
+      { ...goodJob, activities: [{ kind: 'follow-up', day: '2026-12-14', time: null, notes: '', completedAt: 1e20 }] },
+      { ...goodJob, prepNotes: [{ notes: 'Round', questions: '', createdAt: 8_640_000_000_000_001 }] },
+    ]) {
+      const response = await post({ format: 'jobfill-jobs', applications: [jobWithBadTime], calendarEntries: [entry] });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'The job list in this backup is damaged, so nothing was imported.' });
+      expect(await db.$count(schema.jobs)).toBe(0);
+      expect(await db.$count(schema.calendarEntries)).toBe(0);
+    }
+  });
+
+  it('rolls imported jobs back when the calendar insert really fails', async () => {
+    await db.execute(sql`ALTER TABLE calendar_entries
+      ADD CONSTRAINT reject_calendar_import CHECK (title <> 'Career fair')`);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await post({ format: 'jobfill-jobs', applications: [job('rollback-job')], calendarEntries: [entry] });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: IMPORT_FAILED });
+    } finally {
+      logged.mockRestore();
+    }
+    expect(await db.$count(schema.jobs)).toBe(0);
+    expect(await db.$count(schema.calendarEntries)).toBe(0);
   });
 
   it('stops reading a streamed body as soon as it passes the limit', async () => {

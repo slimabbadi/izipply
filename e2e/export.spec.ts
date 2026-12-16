@@ -188,6 +188,48 @@ test('a job export over 1 MB imports back through Settings', async ({ page }) =>
   }
 });
 
+test('an extension backup sends only the job keys, not the profile, resume or answers', async ({ page }, testInfo) => {
+  const job = {
+    id: `privacy-import-${crypto.randomUUID()}`, company: 'Private Co', title: 'Engineer', location: '',
+    url: '', urlKey: '', source: 'e2e', status: 'applied', notes: '', appliedAt: 1_800_000_000_000,
+    createdAt: 1_800_000_000_000, updatedAt: 1_800_000_000_000, history: [{ status: 'applied', at: 1_800_000_000_000 }],
+  };
+  const backup = {
+    format: 'jobfill-backup', version: 1, exportedAt: new Date().toISOString(),
+    profile: { firstName: 'PROFILE-MARKER', email: 'PROFILE-MARKER@example.test' },
+    resume: { name: 'RESUME-MARKER', dataUrl: 'data:application/pdf;base64,RESUME-BYTES-MARKER' },
+    coverLetter: { name: 'COVER-MARKER' },
+    resumeText: 'RESUME-TEXT-MARKER',
+    answers: [{ id: 'ANSWER-ID-MARKER', question: 'ANSWER-QUESTION-MARKER', answer: 'ANSWER-VALUE-MARKER' }],
+    settings: { dailyGoal: 5 },
+    applications: [job],
+  };
+  const file = testInfo.outputPath('extension-backup.json');
+  await writeFile(file, JSON.stringify(backup));
+  let sent = '';
+  await page.route('**/api/import', async (route) => {
+    sent = route.request().postData() ?? '';
+    await route.continue();
+  });
+  try {
+    await page.goto(`${server()}/settings`);
+    await page.getByRole('link', { name: 'Export & data' }).click();
+    const chooser = page.getByLabel('Choose backup file');
+    await expect.poll(() => chooser.evaluate((input) => Object.keys(input).some((key) => key.startsWith('__reactProps')))).toBe(true);
+    await chooser.setInputFiles(file);
+    await expect(page.locator('.file-status')).toContainText('Added 1 job.');
+    expect(sent).not.toMatch(/MARKER/);
+    const body = JSON.parse(sent);
+    expect(Object.keys(body).sort()).toEqual(['applications', 'calendarEntries', 'format', 'templates']);
+    expect(body).toEqual({ format: 'jobfill-backup', applications: [job], templates: null, calendarEntries: [] });
+    expect((await pullAllChanges(server(), process.env.E2E_TOKEN!)).findLast((change) => change.job?.id === job.id)?.job?.company)
+      .toBe('Private Co');
+  } finally {
+    await page.unroute('**/api/import');
+    await forget([job.id]);
+  }
+});
+
 test('a 20 MB backup imports through the real server', async ({ page }, testInfo) => {
   const run = crypto.randomUUID();
   const count = 525;
@@ -242,7 +284,11 @@ test('Settings import says clearly when a file is damaged, too large or can’t 
   await expect(page.locator('.file-status')).toHaveText('The job list in this backup is damaged, so nothing was imported.');
 
   await (await chooser()).setInputFiles({
-    name: 'huge.json', mimeType: 'application/json', buffer: Buffer.alloc(25 * 1024 * 1024 + 1, 0x20),
+    name: 'huge.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      format: 'jobfill-jobs',
+      applications: [{ id: 'huge-job', notes: 'n'.repeat(25 * 1024 * 1024) }],
+    })),
   });
   await expect(page.locator('.file-status')).toHaveText('This file is too large. The limit is 25 MB, so nothing was imported.');
 
