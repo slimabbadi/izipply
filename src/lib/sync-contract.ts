@@ -9,7 +9,7 @@
  */
 export const SYNC_JOB_KEYS = [
   'appliedAt', 'company', 'companyMeta', 'createdAt', 'history', 'id', 'location', 'notes', 'postingText', 'requirements',
-  'source', 'status', 'tasks', 'title', 'updatedAt', 'url', 'urlKey',
+  'source', 'status', 'tasks', 'title', 'undid', 'updatedAt', 'url', 'urlKey',
 ];
 export const SYNC_COMPANY_META_KEYS = [
   'description', 'employmentType', 'industry', 'salary', 'size', 'website', 'workMode',
