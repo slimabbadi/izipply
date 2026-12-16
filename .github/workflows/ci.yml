@@ -90,6 +90,8 @@ jobs:
         run: node scripts/check-workflows.mjs
       - name: Check Pi update script
         run: bash deploy/tests/pi-update.test.sh
+      - name: Check Pi smoke script
+        run: bash deploy/tests/pi-smoke.test.sh
       - name: Build extension and check JS budgets
         run: |
           pnpm build
