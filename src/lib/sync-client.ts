@@ -5,7 +5,7 @@ import { array } from './schema';
 import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
 import type { SyncAccent, SyncAccentMutation, SyncChange, SyncMutation, SyncPull } from './sync-protocol';
 import {
-  editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, mergeProfile, saveAnswers, saveSettings, storeAccent,
+  editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, mergeProfile, saveAnswers, saveSettings, storeAccent, wireApplication,
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, Shape } from './store';
 import type { Application, Settings } from './types';
@@ -109,7 +109,7 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
     const education = Array.isArray(backup.education) ? backup.education : [];
     const data: Omit<Shape, 'resumeText'> & { resumeText?: string } = {
       profile, experience, education, resume, coverLetter, answers, ...(resumeText !== undefined && { resumeText }),
-      applications: jobs.data.map(withCleanDetails), settings,
+      applications: jobs.data.map((job) => wireApplication(withCleanDetails(job))), settings,
     };
     const state = await readState();
     if (!state) {
@@ -120,7 +120,7 @@ export async function restoreLocalBackup(backup: Backup): Promise<{ ok: boolean;
     for (const job of data.applications) {
       const current = applications.get(job.id);
       if (!current || job.updatedAt > current.updatedAt) applications.set(job.id, job);
-      state.queue.push({ kind: 'upsert', job });
+      state.queue.push({ kind: 'upsert', job: wireApplication(job) });
     }
     await browser.storage.local.set({ ...data, applications: [...applications.values()], syncState: state });
   });
@@ -185,7 +185,7 @@ export async function testConnection(url: string, token: string): Promise<void> 
 }
 
 async function localUpserts(): Promise<SyncMutation[]> {
-  return (await getApplications()).map((job) => ({ kind: 'upsert', job }));
+  return (await getApplications()).map((job) => ({ kind: 'upsert', job: wireApplication(job) }));
 }
 
 export async function configureSync(url: string, token: string): Promise<void> {
@@ -236,8 +236,13 @@ function keepOwnFields(job: Application, ...local: (Application | undefined)[]):
 
 /** `moved` is the local job under the id this change replaces. */
 function applyChange(apps: Map<string, Application>, change: SyncChange, moved?: Application) {
-  if (change.kind === 'upsert') apps.set(change.job.id, keepOwnFields(change.job, moved, apps.get(change.job.id)));
-  else apps.delete(change.id);
+  if (change.kind === 'delete') return apps.delete(change.id);
+  // A marker only ever travels up. The local "undo is spent" note survives a pull, so the same
+  // change cannot be undone twice, and a newer status change clears it through its own timestamp.
+  const { undid: _wire, ...job } = change.job;
+  const local = moved ?? apps.get(job.id);
+  const kept = keepOwnFields(job, moved, apps.get(job.id));
+  apps.set(job.id, local?.undoneAt !== undefined ? { ...kept, undoneAt: local.undoneAt } : kept);
 }
 
 async function dropRefused(generation: string, sent: SyncMutation) {

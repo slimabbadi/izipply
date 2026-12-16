@@ -51,6 +51,7 @@ const zApplication = z.object({
   requirements: zItems,
   tasks: zItems,
   history: z.array(z.object({ status: zStatus, at: zTime })),
+  undid: z.optional(z.object({ status: zStatus, at: zTime })),
 });
 const zMutation = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('upsert'), job: zApplication }),
@@ -378,6 +379,7 @@ const applicationArb = fc.record({
   requirements: fc.oneof(fc.constant(undefined), fc.array(smallString(500), { maxLength: 3 })),
   tasks: fc.oneof(fc.constant(undefined), fc.array(smallString(500), { maxLength: 3 })),
   history: fc.array(fc.record({ status: statusArb, at: timeArb }), { maxLength: 3 }),
+  undid: fc.oneof(fc.constant(undefined), fc.record({ status: statusArb, at: timeArb })),
 });
 const changeArb = fc.oneof(
   fc.record({ kind: fc.constant('upsert' as const), job: applicationArb }),

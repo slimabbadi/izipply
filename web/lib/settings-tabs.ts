@@ -20,6 +20,7 @@ export const SETTINGS_SECTION_TAB: Record<string, SettingsTabId> = {
   'judge-h': 'sorting',
   'templates-h': 'templates',
   'export-h': 'data',
+  'ignored-h': 'data',
   'import-h': 'data',
   'csv-h': 'data',
   'trash-h': 'data',

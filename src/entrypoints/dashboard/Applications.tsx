@@ -1,7 +1,10 @@
 import type { CSSProperties } from 'react';
 import { lazy, useEffect, useMemo, useState } from 'react';
-import type { Application } from '@/lib/types';
+import type { Application, Status } from '@/lib/types';
+import { STATUS_LABEL } from '@/lib/types';
 import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
+import { undoApplication } from '@/lib/store';
+import { launch } from '@/lib/tasks';
 import { isUnreachable, serverJobLink, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import { DEFAULT_JOB_SORT, sortItems } from '@/lib/list-view';
@@ -103,6 +106,52 @@ export function DrawerLoading({ onClose }: { onClose: () => void }) {
 export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatus }) {
   const { applications, settings } = data;
   const [openId, setOpenId] = useState<string | 'new' | null>(null);
+  // The latest status change in this browser, with the Undo the change made here can offer.
+  const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void>; failed?: boolean } | null>(null);
+  const [failure, setFailure] = useState('');
+  const [undoing, setUndoing] = useState(false);
+
+  useEffect(() => {
+    // A failure stays until it is dismissed, so it can't vanish before it is read.
+    if (!notice || notice.failed) return;
+    const timer = setTimeout(() => setNotice(null), 10_000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!failure) return;
+    const timer = setTimeout(() => setFailure(''), 10_000);
+    return () => clearTimeout(timer);
+  }, [failure]);
+
+  const nameOf = (app: Application) => app.company || app.title || 'The job';
+
+  /** The toast for a change that has already been saved, wherever it was made. */
+  function announce(app: Application, status: Status) {
+    const name = nameOf(app);
+    const back = app.status;
+    setNotice({
+      text: back !== status
+        ? `${name} moved to ${STATUS_LABEL[status]}. Undo back to ${STATUS_LABEL[back]}.`
+        : `${name} moved to ${STATUS_LABEL[status]}.`,
+      undo: back !== status ? async () => {
+        setUndoing(true);
+        try {
+          const undone = await undoApplication({ id: app.id, expected: status });
+          setNotice({
+            text: undone
+              ? `${name} is back in ${STATUS_LABEL[undone.status]}.`
+              : 'That change can’t be undone any more: the status has moved on since.',
+            failed: !undone,
+          });
+        } catch {
+          setNotice({ text: 'That change wasn’t taken back. Try again.', failed: true });
+        } finally {
+          setUndoing(false);
+        }
+      } : undefined,
+    });
+  }
 
   const week = sentSince(applications, startOfWeek());
   const today = sentSince(applications, startOfDay());
@@ -155,7 +204,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
             </p>
           )}
           <LazyBoundary fallback={<BoardLoading />}>
-            <LocalBoard data={data} onOpen={setOpenId} />
+            <LocalBoard data={data} onOpen={setOpenId} onStatusChanged={announce} onNotice={setNotice} onFailure={setFailure} />
           </LazyBoundary>
         </>
       )}
@@ -167,9 +216,41 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
           onClose={() => setOpenId(null)}
           fallback={<DrawerLoading onClose={() => setOpenId(null)} />}
         >
-          <AppDrawer key={openId} app={open ?? null} resumeText={data.resumeText} sync={sync} onClose={() => setOpenId(null)} />
+          <AppDrawer key={openId} app={open ?? null} others={applications} resumeText={data.resumeText} sync={sync}
+            onStatusChanged={announce}
+            onUndone={(name, status) => setNotice({ text: `${name} is back in ${STATUS_LABEL[status]}.` })}
+            onClose={() => setOpenId(null)} />
         </LazyBoundary>
       )}
+
+      <div role="status" className="toast-area">
+        {failure && <div className="toast failed">{failure}</div>}
+        {notice && (
+          <div className="toast">
+            {notice.text}
+            {notice.undo && (
+              <button
+                type="button"
+                disabled={undoing}
+                onClick={() => launch('undoing the status change', async () => {
+                  const undo = notice.undo;
+                  setNotice(null);
+                  try {
+                    await undo?.();
+                  } catch {
+                    setNotice({ text: 'That change wasn’t taken back. Try again.', failed: true });
+                  }
+                })}
+              >
+                {undoing ? 'Undoing…' : 'Undo'}
+              </button>
+            )}
+            {notice.failed && (
+              <button type="button" onClick={() => setNotice(null)}>Dismiss</button>
+            )}
+          </div>
+        )}
+      </div>
     </>
   );
 }
