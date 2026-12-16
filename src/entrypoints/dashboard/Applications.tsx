@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { lazy, useEffect, useMemo, useState } from 'react';
 import type { Application, Status } from '@/lib/types';
 import { STATUS_LABEL } from '@/lib/types';
-import { relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
+import { applicationStreak, relativeDay, sentSince, startOfDay, startOfWeek } from '@/lib/dates';
 import { undoApplication } from '@/lib/store';
 import { launch } from '@/lib/tasks';
 import { isUnreachable, serverJobLink, serverLink } from '@/lib/sync-status';
@@ -156,6 +156,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
 
   const week = sentSince(applications, startOfWeek());
   const today = sentSince(applications, startOfDay());
+  const streak = applicationStreak(applications);
 
   // The compact list has no filter controls, so a saved list filter must not hide jobs from it.
   const compactApps = useMemo(() => {
@@ -192,6 +193,18 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
               <span>of {settings.dailyGoal}</span>
             </dd>
           </div>
+          {streak.days > 0 && (
+            <div className="stat">
+              <dt>Streak</dt>
+              <dd>
+                {streak.days}
+                <span>
+                  {streak.days === 1 ? 'day' : 'days'}
+                  {streak.extendedToday ? ' in a row' : ', send one today to keep it'}
+                </span>
+              </dd>
+            </div>
+          )}
         </dl>
       </header>
 

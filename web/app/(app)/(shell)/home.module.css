@@ -1,5 +1,18 @@
 /* Home: the widget grid and the compact summary blocks beside Today's full-width lists. */
 
+.streak {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.streak .icon { color: var(--text-2); }
+.streak strong { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

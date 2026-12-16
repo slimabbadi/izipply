@@ -27,7 +27,7 @@ import { contradicts, foundApplications, ignoredApplications, pendingEmails } fr
 import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
 import { groupHomeEvents } from '@/lib/home-layout';
 import type { HomeWidgetId } from '@/lib/home-layout';
-import { homeLayout, recentEvents } from '@/lib/home';
+import { applicationStreak, homeLayout, recentEvents } from '@/lib/home';
 import { invitationViewsForMessages } from '@/lib/invitations';
 import { jobCard, listJobCards } from '@/lib/jobs';
 import { jobBasics } from '@/lib/job-basics';
@@ -50,7 +50,7 @@ export default async function Home() {
   const now = new Date();
   const todayDay = dayOf(now);
   const monthRange = { from: `${todayDay.slice(0, 7)}-01`, to: endOfMonth(todayDay) };
-  const [jobs, emails, found, account, due, proposals, layout, analyticsData, upcoming, efforts, trashed, ignored] = await Promise.all([
+  const [jobs, emails, found, account, due, proposals, layout, analyticsData, upcoming, efforts, trashed, ignored, streak] = await Promise.all([
     listJobCards(db),
     pendingEmails(db),
     foundApplications(db),
@@ -63,6 +63,7 @@ export default async function Home() {
     effortRows(db, monthRange),
     trashCount(db),
     ignoredApplications(db),
+    applicationStreak(db, now),
   ]);
   const mailbox = account?.email ?? '';
   // What the worker last recorded, so the line below never claims more than happened.
@@ -434,6 +435,15 @@ export default async function Home() {
         <div>
           <h1 className="crumb">Home</h1>
           <p className="page-meta">{longDate(now)}</p>
+          {streak.days > 0 && (
+            <p className={styles.streak}>
+              <Icon name="calendar" size={14} />
+              <span>
+                <strong>{streak.days} {streak.days === 1 ? 'day' : 'days'}</strong>
+                {streak.extendedToday ? ' in a row' : ', send one today to keep it'}
+              </span>
+            </p>
+          )}
         </div>
         <div className="topbar-actions">
           <HomeCustomize layout={layout} />
