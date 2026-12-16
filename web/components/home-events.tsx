@@ -1,7 +1,24 @@
 import Link from 'next/link';
 import { HomeRange } from '@/components/home-range';
-import type { HomeEventGroup, HomeRange as Range } from '@/lib/home-layout';
+import type { HomeEvent, HomeEventGroup, HomeRange as Range } from '@/lib/home-layout';
 import styles from './home-events.module.css';
+
+const TITLE_PREFIX: Partial<Record<HomeEvent['kind'], string>> = {
+  status: 'Moved to ',
+  reply: 'Reply filed: ',
+};
+
+/** The status word in an event title carries its status chip; events without a status stay plain. */
+function EventTitle({ event }: { event: HomeEvent }) {
+  const prefix = TITLE_PREFIX[event.kind];
+  if (!event.status || !prefix || !event.label.startsWith(prefix)) return event.label;
+  return (
+    <>
+      {prefix}
+      <b className={`status s-${event.status}`} data-status={event.status}>{event.label.slice(prefix.length)}</b>
+    </>
+  );
+}
 
 /**
  * What happened in the chosen range, newest first and grouped by day in the owner's time zone.
@@ -33,7 +50,7 @@ export function HomeEvents({ range, groups }: { range: Range; groups: HomeEventG
                   <li key={event.key}>
                     <Link href={event.href} className="line">
                       <span className="who">
-                        <strong>{event.label}</strong>
+                        <strong className={styles.eventTitle}><EventTitle event={event} /></strong>
                         <span>{event.detail}</span>
                       </span>
                       <time className="when" dateTime={new Date(event.at).toISOString()}>{event.time}</time>

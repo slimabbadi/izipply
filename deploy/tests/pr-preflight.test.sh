@@ -74,4 +74,19 @@ status=$(run_preflight "$repo/web" ../good.md)
 [[ $status == 0 ]] || { echo "good body exited $status, expected 0" >&2; cat "$work/log" >&2; exit 1; }
 grep -q 'preflight rc=0' "$work/log" || { cat "$work/log" >&2; exit 1; }
 
+# A sync file changed without PRODUCT.md's "What syncs" section: the sync-boundary guard fails.
+mkdir -p "$repo/web/lib"
+printf 'export {};\n' > "$repo/web/lib/sync-jobs.ts"
+git -C "$repo" add -A
+git -C "$repo" commit -qm 'change a sync file'
+status=$(run_preflight "$repo" "$repo/good.md")
+[[ $status != 0 ]] || { echo "sync change without What syncs passed" >&2; cat "$work/log" >&2; exit 1; }
+grep -q 'update PRODUCT.md' "$work/log" || { cat "$work/log" >&2; exit 1; }
+
+printf '# P\n\n## What syncs\n\n- **Jobs** - Sync carries them.\n' > "$repo/PRODUCT.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm 'describe the sync change'
+status=$(run_preflight "$repo" "$repo/good.md")
+[[ $status == 0 ]] || { echo "sync change with What syncs exited $status, expected 0" >&2; cat "$work/log" >&2; exit 1; }
+
 echo 'pr-preflight fixture cases passed'

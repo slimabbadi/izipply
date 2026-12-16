@@ -39,6 +39,14 @@ export async function resetHomeLayout(db: Db): Promise<HomeLayoutSaveResult> {
   return { ok: true, layout: defaultHomeLayout() };
 }
 
+/** A reply's status, matching how an accepted mail kind moves a job. */
+const REPLY_STATUS: Record<string, Status | undefined> = {
+  received: 'applied',
+  interview: 'interviewing',
+  offer: 'offer',
+  rejected: 'rejected',
+};
+
 function dayOfIn(at: Date, zone: string): string {
   return zone === timeZone
     ? dayOf(at)
@@ -117,12 +125,17 @@ export async function recentEvents(
     let label: string;
     let detail: string;
     let href: string;
+    let status: Status | undefined;
     switch (row.kind) {
-      case 'status':
-        label = `Moved to ${STATUS_LABEL[row.value as Status] ?? row.value ?? 'another status'}`;
+      case 'status': {
+        const value = row.value as Status;
+        const known = Boolean(STATUS_LABEL[value]);
+        label = `Moved to ${known ? STATUS_LABEL[value] : row.value ?? 'another status'}`;
+        status = known ? value : undefined;
         detail = jobName;
         href = `/jobs/${jobId}`;
         break;
+      }
       case 'job':
         label = 'Job added';
         detail = jobName;
@@ -130,6 +143,7 @@ export async function recentEvents(
         break;
       case 'reply':
         label = `Reply filed: ${READS_AS[row.value as keyof typeof READS_AS] ?? 'email'}`;
+        status = row.value ? REPLY_STATUS[row.value] : undefined;
         detail = jobName;
         href = `/jobs/${jobId}`;
         break;
@@ -156,6 +170,7 @@ export async function recentEvents(
       time: clock.format(at),
       day: dayOfIn(at, zone),
       label,
+      ...(status ? { status } : {}),
       detail,
       href,
     };
