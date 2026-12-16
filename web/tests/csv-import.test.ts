@@ -200,6 +200,18 @@ describe('CSV import', () => {
     }
   });
 
+  it('writes an applied status row’s applied event on its applied date', async () => {
+    const result = await importCsv(db, input([
+      row({ 0: 'Applied Co', 1: 'Engineer', 3: 'Applied', 4: '2026-12-03' }),
+    ], true), now);
+
+    expect(result).toMatchObject({ added: 1, withStatus: 1 });
+    const [job] = await db.select().from(schema.jobs);
+    const events = await db.select({ status: schema.statusEvents.status, at: schema.statusEvents.at })
+      .from(schema.statusEvents).where(eq(schema.statusEvents.jobId, job!.id));
+    expect(events).toEqual([{ status: 'applied', at: job!.appliedAt }]);
+  });
+
   it('leaves an existing job alone, by link or by company and role, and keeps the first repeated row', async () => {
     const existing = (await addJob(db, {
       ...blank, company: 'Acme', title: 'Developer', url: 'https://acme.example/jobs/1',
