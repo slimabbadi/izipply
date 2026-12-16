@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildEventIcs, escapeText, eventSequence, foldLine, icsDateTime, icsFileName } from '@/lib/ics';
+import { buildCalendarIcs, buildEventIcs, escapeText, eventSequence, foldLine, icsDateTime, icsFileName } from '@/lib/ics';
 import { addDays, dayTimeIn, timedEnd, zonedMoment } from '@/lib/zone';
 
 const octets = (line: string) => new TextEncoder().encode(line).length;
@@ -196,5 +196,54 @@ describe('the calendar format’s escaping and time zones', () => {
 
   it('names the downloaded file by its day, with nothing about the company in it', () => {
     expect(icsFileName('2026-12-15')).toBe('jobfill-interview-2026-12-15.ics');
+  });
+});
+
+describe('a calendar subscription feed', () => {
+  it('holds several events with their revision, last change and confirmed status', () => {
+    const file = buildCalendarIcs([
+      {
+        uid: 'jobfill-activity-1',
+        title: 'Interview · Acme GmbH · Senior Entwicklerin (m/w/d)',
+        timing: { kind: 'timed', start: new Date('2026-12-15T13:30:00Z'), end: new Date('2026-12-15T14:30:00Z') },
+        stamp: new Date('2026-12-12T10:00:00Z'),
+        sequence: 42,
+        lastModified: new Date('2026-12-11T09:08:07Z'),
+        status: 'CONFIRMED',
+      },
+      {
+        uid: 'jobfill-entry-2',
+        title: 'Career fair',
+        timing: { kind: 'all-day', day: '2026-12-16' },
+        stamp: new Date('2026-12-12T10:00:00Z'),
+        status: 'CONFIRMED',
+      },
+    ]);
+
+    const flat = unfold(file);
+    expect(flat.match(/BEGIN:VEVENT\r\n/g)).toHaveLength(2);
+    expect(flat).toContain('X-WR-CALNAME:izipply\r\n');
+    expect(flat).toContain('UID:jobfill-activity-1\r\n');
+    expect(flat).toContain('SEQUENCE:42\r\nLAST-MODIFIED:20261211T090807Z\r\nSTATUS:CONFIRMED\r\n');
+    expect(flat).toContain('DTSTART:20261215T133000Z\r\nDTEND:20261215T143000Z\r\n');
+    expect(flat).toContain('UID:jobfill-entry-2\r\n');
+    expect(flat).toContain('DTSTART;VALUE=DATE:20261216\r\nDTEND;VALUE=DATE:20261217\r\n');
+    // Every event comes before the calendar ends, and no other properties sneak in.
+    expect(flat).not.toContain('DESCRIPTION');
+    expect(flat).not.toContain('LOCATION');
+    expect(flat.endsWith('END:VEVENT\r\nEND:VCALENDAR\r\n')).toBe(true);
+  });
+
+  it('folds long feed lines at 75 octets without splitting a multi-byte character', () => {
+    const file = buildCalendarIcs([{
+      uid: 'jobfill-activity-long',
+      title: 'Interview · Gesellschaft für Gebäudetechnik und Energiewende mbH · Senior-Entwicklerin für erneuerbare Energien',
+      timing: { kind: 'all-day', day: '2026-12-15' },
+      stamp: new Date('2026-12-12T10:00:00Z'),
+    }]);
+
+    for (const line of lines(file)) expect(octets(line)).toBeLessThanOrEqual(75);
+    expect(unfold(file)).not.toContain('\uFFFD');
+    expect(unfold(file)).toContain(' · Senior-Entwicklerin für erneuerbare Energien\r\n');
   });
 });

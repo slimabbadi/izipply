@@ -1,5 +1,5 @@
 {
-  "id": "0ec5b7c3-a9a4-455c-b108-68ebff942f3e",
+  "id": "a0c25978-5fff-47fa-b0a8-ec07da265eb1",
   "prevId": "15996592-53a7-4651-ad29-45c6d954206c",
   "version": "7",
   "dialect": "postgresql",
@@ -149,6 +149,53 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.calendar_feeds": {
+      "name": "calendar_feeds",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_fetched_at": {
+          "name": "last_fetched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "calendar_feeds_hash_unique": {
+          "name": "calendar_feeds_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hash"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1202,12 +1249,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "no_response_at": {
-          "name": "no_response_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1287,10 +1328,6 @@
         "jobs_trash_clock": {
           "name": "jobs_trash_clock",
           "value": "(\"jobs\".\"deleted_at\" is null) = (\"jobs\".\"trashed_at\" is null)"
-        },
-        "jobs_no_response_applied": {
-          "name": "jobs_no_response_applied",
-          "value": "\"jobs\".\"no_response_at\" is null or \"jobs\".\"status\" = 'applied'"
         }
       },
       "isRLSEnabled": false
