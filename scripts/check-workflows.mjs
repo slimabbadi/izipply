@@ -4,6 +4,9 @@
 //   2. No duplicate PR + wildcard-branch `push` triggers
 //   3. `timeout-minutes` on every non-reusable job (jobs without job-level `uses:`)
 //   4. `cache:` on every `actions/setup-node` step
+//   5. A `ci-result` gate job, where present, needs every other job that does not run `if: always()`
+//   6. No Playwright `--repeat-each`: the e2e tests share one database per run, so a repeat sees the
+//      data its first pass left and fails for that, not for flakiness
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -171,6 +174,24 @@ export function checkWorkflowContent(file, content) {
         }
       }
     }
+    // 5. The required gate must wait for every job, or a new job could fail without blocking a merge.
+    const jobs = childBlocks(jobsBlock.body);
+    const gate = jobs.find((job) => job.key === 'ci-result');
+    if (gate) {
+      const needs = childBlocks(gate.body).find((f) => f.key === 'needs');
+      const listed = new Set((needs?.inline ?? '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean));
+      for (const job of jobs) {
+        if (job.key === gate.key) continue;
+        const runsAlways = childBlocks(job.body).some((f) => f.key === 'if' && /^always\(\)$/.test(f.inline.trim()));
+        if (!runsAlways && !listed.has(job.key)) {
+          problems.push(`${file}: the ci-result gate does not need job "${job.key}", so its failure would not block a merge`);
+        }
+      }
+    }
+  }
+
+  if (lines.some((line) => /--repeat-each\b/.test(line))) {
+    problems.push(`${file}: uses --repeat-each, which reruns e2e tests on the data their first pass left; run the suite again instead`);
   }
 
   return problems;

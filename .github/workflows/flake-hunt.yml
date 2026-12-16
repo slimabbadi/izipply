@@ -85,7 +85,6 @@ jobs:
       - name: Run the e2e suite three times without retries
         env:
           JOBFILL_E2E_SKIP_BUILD: "1"
-          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/flake-results/e2e.json
         run: |
           mkdir -p flake-results
           specs=()
@@ -93,7 +92,14 @@ jobs:
             if [ "$(basename "$file")" = "00-visual.spec.ts" ]; then continue; fi
             specs+=("$file")
           done
-          pnpm exec playwright test --repeat-each=3 --retries=0 --reporter=list,json "${specs[@]}"
+          # Three separate runs, each with its own global setup and fresh database. --repeat-each reran
+          # tests against the data their first pass left behind and reported that as flakiness.
+          status=0
+          for run in 1 2 3; do
+            PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/flake-results/e2e-$run.json" \
+              pnpm exec playwright test --retries=0 --reporter=list,json "${specs[@]}" || status=1
+          done
+          exit "$status"
       - name: Upload e2e results
         if: always()
         uses: actions/upload-artifact@v7
