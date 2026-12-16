@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
-import { FIELD_BY_KEY, formatDate } from '@/lib/fields';
+import { FIELD_BY_KEY } from '@/lib/fields';
+import { formatDate } from '@/lib/field-rules';
 import type { FieldRow, RowStatus } from '@/lib/fill';
 import { buildFormReport } from '@/lib/report';
 import { editAnswer, findApplication, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
@@ -11,10 +12,10 @@ import {
   getLastFill,
   onLastFill,
   registerLastFillOpener,
-  summariseFill,
 } from './last-fill';
+import { summariseFill } from './fill-summary';
+import type { FillSummaryEntry } from './fill-summary';
 import { launch, logFailure } from '@/lib/tasks';
-import type { FillSummaryEntry } from './last-fill';
 import { PANEL_CSS } from './panel-css';
 import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 import { clearReveal, revealField } from './reveal-field';

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
+import { NOTIFICATION_COMPANY_MAX, NOTIFICATION_LIMIT } from '../src/lib/notifications';
+import { notificationFeed } from '../src/lib/notifications-protocol';
 import { NOTIFIED_KEY, SEEN_KEY, WAITING_KEY, markAllSeen, remember } from '../src/lib/notifications-state';
 
 const h = vi.hoisted(() => ({
@@ -276,6 +278,18 @@ it('does not write the seen list back and reads it fresh for the badge after a p
 
   expect(h.storage.get(SEEN_KEY)).toEqual(['e1']);
   expect(h.setBadge).toHaveBeenLastCalledWith({ text: '' });
+});
+
+it('validates the feed schema with the same limits and strips unknown keys', () => {
+  expect(notificationFeed.safeParse({ events: Array.from({ length: NOTIFICATION_LIMIT }, () => event()), total: 1 }).success).toBe(true);
+  expect(notificationFeed.safeParse({ events: Array.from({ length: NOTIFICATION_LIMIT + 1 }, () => event()), total: 1 }).success).toBe(false);
+  expect(notificationFeed.safeParse({ events: [event({ company: 'x'.repeat(NOTIFICATION_COMPANY_MAX) })], total: 1 }).success).toBe(true);
+  expect(notificationFeed.safeParse({ events: [event({ company: 'x'.repeat(NOTIFICATION_COMPANY_MAX + 1) })], total: 1 }).success).toBe(false);
+  expect(notificationFeed.safeParse({ events: [event({ type: 'bogus' })], total: 1 }).success).toBe(false);
+  expect(notificationFeed.safeParse({ events: [event()], total: -1 }).success).toBe(false);
+  expect(notificationFeed.safeParse({ events: [event()], total: 1, extra: true })).toEqual({
+    success: true, data: { events: [event()], total: 1 },
+  });
 });
 
 it('bounds both lists to the newest 500 ids', () => {

@@ -1,4 +1,4 @@
-import { profileValue } from './fields';
+import { profileValue } from './field-rules';
 import {
   clickChoice, currentValue, focusEvents, optionLists, optionText, resolve, setNativeValue, setTypedValue, wait,
 } from './fill';
