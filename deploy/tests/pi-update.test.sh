@@ -4,9 +4,17 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/app" "$work/backups" "$work/bin"
+mkdir -p "$work/app/deploy" "$work/backups" "$work/bin"
 printf 'JOBFILL_TAG=v1\n' > "$work/app/.env"
 printf 'previous backup' > "$work/backups/before-v2.dump"
+cat > "$work/app/deploy/pi-smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+if [[ -n ${SMOKE_EXIT-} && ${SMOKE_EXIT} != 0 ]]; then
+  echo "smoke output: failed"
+  exit "$SMOKE_EXIT"
+fi
+echo "smoke output: ok"
+EOF
 
 cat > "$work/bin/git" <<'EOF'
 #!/usr/bin/env bash
@@ -221,4 +229,24 @@ if PUBLISHED= UPDATE_FAILS= FAIL_ONCE= CURL_STATUS=0 loop_run v2; then
   echo "update with an unpublished port succeeded" >&2
   exit 1
 fi
+
+# A healthy update runs the smoke check and logs its output. A failing smoke check is logged but
+# does not roll back the healthy update, and a failed update never runs it.
+printf 'JOBFILL_TAG=v1\n' >"$work/app/.env"
+if ! PATH="$work/retain-bin:$PATH" JOBFILL_KEEP_BEFORE_DUMPS=3 SMOKE_EXIT=1 \
+    bash "$root/deploy/pi-update.sh" v9 >"$work/log" 2>&1; then
+  echo "a failing smoke check rolled back a healthy update" >&2
+  cat "$work/log" >&2
+  exit 1
+fi
+grep -q 'smoke output: failed' "$work/log"
+grep -q 'production smoke check failed' "$work/log"
+printf 'JOBFILL_TAG=v1\n' >"$work/app/.env"
+if PATH="$work/retain-bin:$PATH" JOBFILL_KEEP_BEFORE_DUMPS=3 SMOKE_EXIT=1 UPDATE_FAILS=1 \
+  bash "$root/deploy/pi-update.sh" v9 >"$work/log" 2>&1; then
+  echo "failed update unexpectedly succeeded" >&2
+  exit 1
+fi
+! grep -q 'smoke output' "$work/log"
+
 echo 'pi-update backup fixture cases passed'
