@@ -1014,9 +1014,10 @@ test('Undo fill restores the fields the fill changed and keeps a later hand edit
   await expect(page.locator('#email')).toHaveValue('');
   await expect(page.locator('#heard')).toHaveValue('');
   await expect(page.locator('#first_name')).toHaveValue('Ada L.');
-  // Undo never empties a file input; it names it instead.
-  await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: First name, Resume/CV.');
-  expect(await page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).length)).toBe(1);
+  await expect.poll(() => page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).length)).toBe(0);
+  await expect.poll(() => uiText(cdp)).toContain('Put 4 fields back');
+  await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: First name.');
+  await expect.poll(() => uiText(cdp)).not.toContain('First name, Resume/CV');
 });
 
 /** Unticking the first office submits the application, as a page's own label handler can. */
@@ -1041,7 +1042,7 @@ const submitOnUntickForm = `<!doctype html>
 </script>
 </body></html>`;
 
-test('Undo fill never clicks a checkbox, so it cannot submit the application', async ({ context, extensionId }) => {
+test('Undo fill restores a checkbox without clicking, so it cannot submit the application', async ({ context, extensionId }) => {
   const page = await openForm(context, extensionId, submitOnUntickForm, {
     profile, answers: [{ id: 'office', question: 'Which office?', answer: 'Berlin', updatedAt: 0 }],
   });
@@ -1064,10 +1065,10 @@ test('Undo fill never clicks a checkbox, so it cannot submit the application', a
 
   await expect(page.locator('#first_name')).toHaveValue('');
   await expect(page.locator('#email')).toHaveValue('');
-  await expect.poll(() => uiText(cdp)).toContain('Not undone, check these: Which office?.');
-  await clickUi(page, cdp, { name: 'Dismiss' });
+  await expect.poll(() => page.locator('#resume').evaluate((el) => Array.from((el as HTMLInputElement).files ?? []).length)).toBe(0);
+  await expect(page.locator('[value="berlin"]')).not.toBeChecked();
+  await expect(page.locator('[value="hamburg"]')).not.toBeChecked();
   await expect.poll(() => uiText(cdp)).not.toContain('Not undone');
-  await expect(page.locator('[value="berlin"]')).toBeChecked();
   expect(await submits()).toBe(0);
   expect(await statuses()).toEqual(['filled']);
 });
