@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 
 // The base facts of a job (company, role, status, applied date, last reply) travel with every

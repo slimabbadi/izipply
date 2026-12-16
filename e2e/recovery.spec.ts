@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
-import { expect as baseExpect, test as baseTest } from '@playwright/test';
+import { expect as baseExpect, test as baseTest } from './test';
 import { expect, openJobs, pullAllChanges, test as extensionTest, turnOnSync } from './fixtures';
 import { forget, push, server } from './sync';
 

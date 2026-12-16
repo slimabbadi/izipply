@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { pullAllChanges } from './fixtures';
 
 const server = () => process.env.E2E_SERVER!;

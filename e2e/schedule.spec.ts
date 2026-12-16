@@ -1,5 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { pullAllChanges } from './fixtures';
 import { forget, ownerDay, push, seedJob as pushJob, server } from './sync';
 
