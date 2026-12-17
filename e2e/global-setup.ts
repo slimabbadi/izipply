@@ -53,15 +53,11 @@ export default async function globalSetup() {
     await docker('rm', '--force', '--volumes', container).catch((error) => console.error(`Could not remove the test database container ${container}:`, error));
   };
 
-  const setupStart = Date.now();
-  const mark = (phase: string) => console.log(`[e2e setup +${((Date.now() - setupStart) / 1000).toFixed(1)}s] ${phase}`);
   try {
-    mark('start');
     if (process.env.JOBFILL_E2E_SKIP_BUILD !== '1' || !existsSync(`${root}dist/chrome-mv3/manifest.json`)) {
       console.log('Building the extension…');
       await pnpm(['build']);
     }
-    mark('extension ready');
 
     const dbPort = await freePort();
     const port = await freePort();
@@ -104,8 +100,6 @@ export default async function globalSetup() {
 
     const migrated = postgresReady.then(() =>
       run(webBin('drizzle-kit'), ['migrate'], { cwd: webRoot, env: { ...process.env, ...env }, maxBuffer }));
-    await migrated;
-    mark('postgres ready and migrated');
 
     const serverReady = until(
       'the web app', 120_000,
@@ -117,7 +111,6 @@ export default async function globalSetup() {
     const tokenPromise = migrated.then(() =>
       run(webBin('tsx'), ['scripts/e2e-token.ts'], { cwd: webRoot, env: { ...process.env, ...env }, maxBuffer }));
     const [, { stdout }] = await Promise.all([serverReady, tokenPromise]);
-    mark('server ready and token created');
     const token = stdout.trim();
 
     // Seed through the sync API, as a device would, while compiling the board page for the first test.
@@ -129,7 +122,6 @@ export default async function globalSetup() {
     const boardPromise = fetch(`${server}/board`);
     const [seeded] = await Promise.all([seededPromise, boardPromise]);
     if (!seeded.ok) throw new Error(`Seeding the job failed: ${seeded.status} ${await seeded.text()}`);
-    mark('seeded and board compiled');
 
     process.env.E2E_SERVER = server;
     process.env.E2E_TOKEN = token;

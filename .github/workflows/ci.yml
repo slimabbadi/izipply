@@ -130,11 +130,15 @@ jobs:
           pnpm --filter jobfill-inbound run test
 
   test-web:
-    name: Unit tests (web)
+    name: Unit tests (web ${{ matrix.shard }}/2)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -146,7 +150,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Run web unit tests
-        run: pnpm --filter jobfill-web run test
+        run: pnpm --filter jobfill-web exec vitest run --shard=${{ matrix.shard }}/2
 
   e2e:
     # The real extension in a real browser against the real web app, so a change to the sync
