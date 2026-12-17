@@ -5,9 +5,10 @@ import type { Db } from './db';
 import { emails, jobs, statusEvents } from './db/schema';
 import { addFoundJob, fileReply } from './emails';
 import {
-  changeStatusEvent, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, seeMail, supersede, undoNoResponses, writeJobs,
+  changeStatusEvent, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, seeMail, undoNoResponses, writeJobs,
 } from './jobs';
 import type { NoResponseMark } from './jobs';
+import { recordUndoneEvent } from './jobs/timeline';
 import { CHANNEL, notify } from './live';
 
 /**
@@ -85,7 +86,7 @@ async function revertMove(tx: Db, move: MovedJob, chained = false): Promise<bool
     .returning({ id: statusEvents.id });
   if (!removed.length) return false;
   // A device that has not pulled the undo still carries this moment and must not bring it back.
-  await supersede(tx, move.id, [{ status: move.to, at: event.at }], 'undone');
+  await recordUndoneEvent(tx, move.id, { status: move.to, at: event.at });
   await tx.update(jobs)
     // A no-response closure belongs to the status being undone, so it goes with it.
     .set({

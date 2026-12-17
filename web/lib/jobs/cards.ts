@@ -3,8 +3,7 @@ import { norm } from '@shared/text';
 import type { Db } from '../db';
 import { emails, jobs, jobViews, LINKED_EMAIL_STATES, statusEvents } from '../db/schema';
 import { statusEventOrder } from '../status-event-order';
-import { latestStatusChange } from './status';
-import { supersededEvents } from './timeline';
+import { loadJobTimeline } from './timeline';
 
 export function listJobs(db: Db) {
   return db.select().from(jobs).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt));
@@ -119,7 +118,7 @@ export async function getJob(db: Db, id: string) {
     appliedAt: jobs.appliedAt, noResponseAt: jobs.noResponseAt,
   }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
   if (!job) return undefined;
-  const [events, mail, blocked] = await Promise.all([
+  const [events, mail, timeline] = await Promise.all([
     db.select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at }).from(statusEvents)
       .where(eq(statusEvents.jobId, id)).orderBy(...statusEventOrder('asc')),
     // The same states the reply marker counts, so a marker never points at mail this page hides.
@@ -130,7 +129,7 @@ export async function getJob(db: Db, id: string) {
       unseen: sql<boolean>`${emails.filedAt} > coalesce(${jobViews.viewedAt}, 'epoch'::timestamptz)`,
     }).from(emails).leftJoin(jobViews, eq(jobViews.jobId, emails.jobId))
       .where(and(eq(emails.jobId, id), inArray(emails.state, LINKED_EMAIL_STATES))),
-    supersededEvents(db, id),
+    loadJobTimeline(db, id),
   ]);
   return {
     job: {
@@ -139,6 +138,6 @@ export async function getJob(db: Db, id: string) {
     },
     events,
     emails: mail,
-    undo: latestStatusChange(job, events, blocked.undoneAt),
+    undo: timeline.latestUndo(job, events),
   };
 }

@@ -192,6 +192,11 @@ Every `v*` tag deploys both, after the images are published, through the `vercel
 build, switches the domain, checks the live address and switches back if the check fails. A failed
 deploy never blocks the release. Rerun the failed job to try again.
 
+The demo check runs the smoke test five times in a row on the live address and stops at the first
+failure. A single run cannot catch a problem that builds up with use, like leaked database connections.
+Five runs create 70 of the 200 visitor schemas, so an immediate rerun of the job still fits. The site
+check is unaffected.
+
 The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN` for one Vercel project
 and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
 (Account Settings, Tokens) with that single project as scope.
@@ -248,18 +253,24 @@ so updates take seconds even on a Raspberry Pi. Run it from cron every 10 minute
 Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use the default
 `/opt/jobfill` layout. When a new release appears, the script:
 
-1. Dumps PostgreSQL to `before-<tag>.dump`.
-2. Checks out the tag, sets `JOBFILL_TAG` in `.env`, then pulls the images.
-3. Restarts the stack and waits for it to be healthy.
-4. Only once it is healthy, deletes older `before-*.dump` files in the backup folder. It keeps
+1. Checks that both release images (`jobfill-web:<tag>` and `jobfill-worker:<tag>`) exist on
+   GHCR, after taking the backup lock. If either is missing, it names the image and exits 1
+   without dumping the database or changing the checkout, `.env` or containers.
+2. Dumps PostgreSQL to `before-<tag>.dump`.
+3. Checks out the tag, sets `JOBFILL_TAG` in `.env`, then pulls the images.
+4. Restarts the stack and waits for it to be healthy.
+5. Only once it is healthy, deletes older `before-*.dump` files in the backup folder. It keeps
    the newest 5 (by modification time) and always this update's own; set
    `JOBFILL_KEEP_BEFORE_DUMPS` (a positive integer) to change that. A failed update prunes
    nothing. Pruning only removes regular files named `before-*.dump` directly in that folder,
    never the nightly `jobfill-*.dump` files, R2 copies or the database.
 
-If the stack doesn't become healthy, it switches back to the previous version and exits with an
-error. Run `deploy/pi-update.sh v1.1.0` to move to a specific release, including going back to
-an older one.
+When another update already holds the update lock, the script logs why it stopped and exits 0.
+When the server is already on the requested version, it says so only if a version was passed as
+an argument; a no-argument cron run stays silent. If the stack doesn't become healthy, it
+switches back to the previous version and exits with an error. Run `deploy/pi-update.sh v1.1.0`
+to move to a specific release, including going back to an older one. The image check is part of
+the script itself, so it first applies to the update after the one that installs it.
 
 When `compose.loopback.yml` exists, the updater passes it in every Compose command and verifies
 `/api/health` on the published port from the host before it counts the update as healthy;

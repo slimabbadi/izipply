@@ -2,15 +2,41 @@
 // The review card's excerpt: jsdom has no layout, so the test sets the quote's heights itself and checks
 // what the card does with them, and where its Gmail link goes for a connected mailbox.
 import { act, createElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FoundApplications } from '@/components/found-applications';
+import { ReplyList } from '@/components/reply-list';
 import { ReviewEmail } from '@/components/review-email';
+import type { EmailKind } from '@/lib/db/schema';
 import type { InvitationView } from '@/lib/invitation-view';
-import { buttons, click, mount } from './fixtures/dom';
+import { buttons, click, mount, settle } from './fixtures/dom';
+
+const spies = vi.hoisted(() => ({
+  acceptEmailAction: vi.fn(),
+  loadFoundEvidenceAction: vi.fn(),
+  bulkAcceptRepliesAction: vi.fn(),
+  bulkUndoAcceptedRepliesAction: vi.fn(),
+  bulkIgnoreEmailsAction: vi.fn(),
+  bulkRestoreIgnoredAction: vi.fn(),
+}));
 
 vi.mock('@/lib/actions', () => ({
-  acceptEmailAction: vi.fn(), ignoreEmailAction: vi.fn(),
+  acceptEmailAction: spies.acceptEmailAction,
+  ignoreEmailAction: vi.fn(),
+  loadFoundEvidenceAction: spies.loadFoundEvidenceAction,
+  addFoundAction: vi.fn(),
   addInvitationAction: vi.fn(), updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
+  markNoResponseAction: vi.fn(), reopenNoResponseAction: vi.fn(),
 }));
+vi.mock('@/lib/bulk-actions', () => ({
+  bulkAcceptRepliesAction: spies.bulkAcceptRepliesAction,
+  bulkUndoAcceptedRepliesAction: spies.bulkUndoAcceptedRepliesAction,
+  bulkIgnoreEmailsAction: spies.bulkIgnoreEmailsAction,
+  bulkRestoreIgnoredAction: spies.bulkRestoreIgnoredAction,
+  bulkAddFoundAction: vi.fn(), bulkUndoAddedFoundAction: vi.fn(), bulkDeleteJobsAction: vi.fn(),
+  bulkMarkNoResponseAction: vi.fn(), bulkMoveJobsAction: vi.fn(), bulkReopenNoResponseAction: vi.fn(),
+  bulkRestoreJobsAction: vi.fn(), bulkRevertMovesAction: vi.fn(), bulkUndoNoResponseAction: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 
 const email = {
   id: 'mail-1',
@@ -43,6 +69,12 @@ class StubObserver {
   disconnect() {}
 }
 const fonts = new EventTarget();
+
+beforeEach(() => {
+  for (const spy of Object.values(spies)) spy.mockReset();
+  Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+  vi.stubGlobal('ResizeObserver', StubObserver);
+});
 const open = (overrides: Partial<typeof email> = {}, mailbox = '', jobs: Job[] = [], choice: Choice = { jobId: '', status: '' }) => {
   Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
   vi.stubGlobal('ResizeObserver', StubObserver);
@@ -170,5 +202,136 @@ describe('review email job basics', () => {
     expect(nameOnly.querySelector('.status')).toBeNull();
     expect(nameOnly.textContent).not.toContain('Applied');
     await known.unmount();
+  });
+});
+
+
+describe('reply suggestions', () => {
+  type ListProps = Parameters<typeof ReplyList>[0];
+  type ListReply = ListProps['emails'][number];
+  const listJobs: ListProps['jobs'] = [{
+    id: 'job-1', label: 'Acme, Engineer', status: 'applied',
+    company: 'Acme', title: 'Engineer', location: '', notes: '',
+    basics: { company: 'Acme', title: 'Engineer', status: 'applied', applied: null, reply: null },
+  }];
+  const reply = (kind: EmailKind, overrides: Partial<ListReply> = {}): ListReply => ({
+    ...email, id: `mail-${kind}`, kind, jobId: 'job-1', ...overrides,
+  });
+  const selectNamed = (container: ParentNode, name: string) => {
+    const label = [...container.querySelectorAll('label')].find((item) => item.querySelector('span')?.textContent === name);
+    return label?.querySelector<HTMLSelectElement>('select') ?? null;
+  };
+  const choose = async (select: HTMLSelectElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  };
+  const byText = (scope: ParentNode, text: string) => buttons(scope).find((button) => button.textContent?.trim() === text);
+
+  const kinds: [EmailKind, string][] = [
+    ['received', 'applied'],
+    ['interview', 'interviewing'],
+    ['offer', 'offer'],
+    ['rejected', 'rejected'],
+    ['unsorted', ''],
+  ];
+
+  it.each(kinds)('defaults a %s reply to the expected status %s, with matching styling and no write', async (kind, expected) => {
+    const view = await mount(createElement(ReplyList, {
+      emails: [reply(kind)],
+      jobs: listJobs,
+      timeZone: 'UTC',
+      mailbox: '',
+    }));
+    expect(view.container.querySelector('.reply header .status')?.className).toContain(expected ? `s-${expected}` : 's-saved');
+    expect(selectNamed(view.container, 'Change status to')?.value).toBe(expected);
+    expect(spies.acceptEmailAction).not.toHaveBeenCalled();
+    expect(spies.bulkAcceptRepliesAction).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+
+  it('lets the owner override the suggestion with a status or keep the job as it is', async () => {
+    spies.acceptEmailAction.mockResolvedValue(undefined);
+    const override = await mount(createElement(ReplyList, {
+      emails: [reply('received')], jobs: listJobs, timeZone: 'UTC', mailbox: '',
+    }));
+    const status = selectNamed(override.container, 'Change status to')!;
+    expect(status.value).toBe('applied');
+    await choose(status, 'offer');
+    await click(byText(override.container, 'Mark as offer')!);
+    await settle();
+    expect(spies.acceptEmailAction).toHaveBeenCalledWith('mail-received', 'job-1', 'offer');
+    await override.unmount();
+
+    spies.acceptEmailAction.mockClear();
+    const keep = await mount(createElement(ReplyList, {
+      emails: [reply('received', { id: 'keep' })], jobs: listJobs, timeZone: 'UTC', mailbox: '',
+    }));
+    await choose(selectNamed(keep.container, 'Change status to')!, '');
+    await click(byText(keep.container, 'Add to job')!);
+    await settle();
+    expect(spies.acceptEmailAction).toHaveBeenCalledWith('keep', 'job-1', null);
+    await keep.unmount();
+  });
+
+  it('leaves a disputed reply out of bulk accept and files it only by the owner’s single-card choice', async () => {
+    spies.acceptEmailAction.mockResolvedValue(undefined);
+    const disputed = reply('received', {
+      id: 'disputed',
+      contradicts: { kind: 'rejected', phrase: 'not moving forward' },
+    });
+    const view = await mount(createElement(ReplyList, {
+      emails: [disputed], jobs: listJobs, timeZone: 'UTC', mailbox: '',
+    }));
+    expect(view.container.querySelector('.reply')?.hasAttribute('data-flagged')).toBe(true);
+    expect(view.container.textContent).toContain('Word matching reads this as rejection');
+    await click(view.container.querySelector('input.pick')!);
+    const accept = buttons(view.container).find((button) => button.textContent?.trim().startsWith('Accept'))!;
+    expect(accept.disabled).toBe(true);
+    expect(view.container.textContent).toContain('won’t be accepted');
+    expect(spies.acceptEmailAction).not.toHaveBeenCalled();
+    expect(spies.bulkAcceptRepliesAction).not.toHaveBeenCalled();
+
+    await choose(selectNamed(view.container, 'Change status to')!, 'rejected');
+    await click(byText(view.container, 'Mark as rejected')!);
+    await settle();
+    expect(spies.acceptEmailAction).toHaveBeenCalledWith('disputed', 'job-1', 'rejected');
+    await view.unmount();
+
+    spies.acceptEmailAction.mockClear();
+    const noStatus = await mount(createElement(ReplyList, {
+      emails: [reply('received', { id: 'disputed-keep', contradicts: { kind: 'rejected', phrase: 'not moving forward' } })],
+      jobs: listJobs, timeZone: 'UTC', mailbox: '',
+    }));
+    await choose(selectNamed(noStatus.container, 'Change status to')!, '');
+    await click(byText(noStatus.container, 'Add to job')!);
+    await settle();
+    expect(spies.acceptEmailAction).toHaveBeenCalledWith('disputed-keep', 'job-1', null);
+    await noStatus.unmount();
+  });
+
+  it('shows an unsorted found email with the neutral Saved dot', async () => {
+    spies.loadFoundEvidenceAction.mockResolvedValue({
+      messages: [{
+        id: 'unsorted-email', from: 'jobs@example.com', subject: 'Hello', excerpt: 'No clear meaning yet.',
+        partial: false, when: 'Today', iso: '2026-12-17T09:00:00Z', kind: 'unsorted', wordsKind: null, phrase: '',
+      }],
+      deciding: null,
+    });
+    const view = await mount(createElement(FoundApplications, {
+      found: [{
+        key: 'found-1', company: 'Acme', role: 'Engineer', status: 'applied', ids: ['unsorted-email'],
+        subject: 'Hello', text: [], receivedAt: 0, disputed: false, last: 'Today',
+      }],
+      timeZone: 'UTC',
+      mailbox: '',
+    }));
+    await click(byText(view.container, 'Review email')!);
+    await settle();
+    const chip = view.container.querySelector('.evidence-item .status');
+    expect(chip?.className).toContain('s-saved');
+    expect(chip?.textContent).toBe('New email');
+    await view.unmount();
   });
 });
