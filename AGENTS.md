@@ -5,6 +5,7 @@
 - Delegated worker? Read [docs/agent-worker.md](docs/agent-worker.md) before you start.
 - Leading: reviewing, merging or releasing? Read [docs/agent-lead.md](docs/agent-lead.md).
 - Read [PRODUCT.md](PRODUCT.md) for owner confirmation, Gmail, and sync constraints. Read [DESIGN.md](DESIGN.md) before UI work.
+- Before changing `web/lib/demo/**`, read [How the hosting behaves](web/DEPLOY.md#how-the-hosting-behaves) and run [scripts/demo-freeze-check.sh](scripts/demo-freeze-check.sh).
 - Reuse a component or class from the [DESIGN.md](DESIGN.md) Inventory before making a new one; add any new shared component or class to the Inventory in the same PR (`tests/design-inventory.test.ts` fails otherwise).
 - Use SQL counts for badges, and select only the columns a list or batch consumes. Pin important query counts in the files in [web/tests/data/](web/tests/data). For growing tables, compare `EXPLAIN (ANALYZE, BUFFERS)` on seeded Postgres and verify new indexes through the Drizzle migrations.
 - Use `writeJobs` before taking email row locks when one owner action writes both jobs and emails. Check rollback on a failing write so the board and inbox commit together.

@@ -150,6 +150,41 @@ self-hosted server above, and needs no worker, Google credentials, Gmail or mode
    combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, when it has no demo database URL, or when
    `JOBFILL_DEMO` is a value other than `1` or `0`.
 
+### How the hosting behaves
+
+Demo mode runs on Vercel's serverless functions against a small managed PostgreSQL database. These
+limits shaped the code, and anyone changing demo storage or connections needs to account for them:
+
+- **Several servers at once.** Requests from one visitor can reach different servers. Anything in
+  process memory may only be a cache that is safe to lose. The visitor id lives in a signed cookie
+  and each visitor's data is a Postgres schema; the pool's in-memory `known` map only remembers
+  which schemas were checked recently (`web/lib/demo/pool.ts`).
+- **Servers pause between requests.** Timers stop, and open sockets stay open on the database
+  side. Cleanup has to happen during a request or in Postgres itself. The pool's own idle timer
+  cannot run while the instance is frozen, so `SESSION_SETUP` sets Postgres's
+  `idle_session_timeout = '10s'` (and `idle_in_transaction_session_timeout = '30s'`) on every
+  connection (`web/lib/demo/pool.ts`). Schema cleanup also runs during a request, when a visitor
+  schema is created.
+- **A connection can be dead after a pause.** Every checkout must expect a socket that died while
+  the instance was frozen: discard it and open or verify a live connection instead of returning a
+  stale client. `rawConnect` and `isConnectionError` in `web/lib/demo/pool.ts` do that, and a cached
+  schema is verified with `SELECT current_schema()` before use.
+- **The proxy runs separately.** `web/proxy.ts` and the start hook `web/instrumentation.ts` run in a
+  function that does not contain the migration files. `web/proxy.ts` only signs and reads the
+  visitor cookie and forwards the visitor id in a header, and `web/instrumentation.ts` checks only
+  environment variables, never the database or migrations. The demo pool validates the database and
+  loads the migrations on its first request.
+- **The database is small.** It has 1 GB of memory and about 110 connections, shared by every
+  server. The pool allows 3 connections per server (`DEMO_POOL_MAX` in `web/lib/demo/pool.ts`), and
+  `CONNECT_BACKOFF_MS` waits and retries when the database refuses another session. Keep queries
+  short, put the database in the same region as the deployment, and keep visitor schemas bounded by
+  `JOBFILL_DEMO_VISITORS`.
+- **Secrets are not in the build.** Vercel gives the build the text `[SENSITIVE]` in place of
+  secret values, so the build must work without them. `DEMO_DATABASE_URL_UNPOOLED` and
+  `DEMO_DATABASE_URL` are read and validated only at server start and on first use
+  (`web/lib/demo/mode.ts`), never at build time; the build must also succeed when they are unset or
+  `[SENSITIVE]`.
+
 ### Automatic deploys of the demo and izipply.com
 
 Every `v*` tag deploys both, after the images are published, through the `vercel` job in
@@ -166,7 +201,7 @@ The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN`
 and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
 (Account Settings, Tokens) with that single project as scope.
 
-What demo mode does:
+### What demo mode does
 
 - Each visitor gets a signed cookie id and their own schema `demo_v_<sha256 of id>` in the demo
   database. The schema is migrated with the normal Drizzle migrations in `web/drizzle` (rewritten
