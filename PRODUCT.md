@@ -311,6 +311,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Company details** — Sync carries them per job.
 - **Contacts** — Saved on the web job page; stay web-only.
 - `createdAt` — Sync carries it per job.
+- **Demo deployment** — A server started with `JOBFILL_DEMO=1` has no sync: `/api/sync`, pairing and notifications answer 404 before any database work, so no extension can push to or pull from the demo.
 - **Deletes** — Sync carries them per job. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing.
 - **Effort entries of your own** — Stay web-only.
 - **Email** — Stays web-only.
