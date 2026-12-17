@@ -93,6 +93,19 @@ describe('demo boot', () => {
     })).toBe('postgres://user:pass@ep-demo.eu-central-1.aws.neon.tech/neondb');
   });
 
+  it('checks only the environment at server start, so a function without migration files or a database still starts', async () => {
+    vi.stubEnv('JOBFILL_DEMO', '1');
+    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+    vi.stubEnv('JOBFILL_DRIZZLE_DIR', '/nowhere');
+    vi.stubEnv('DEMO_DATABASE_URL_UNPOOLED', 'postgres://user:pass@127.0.0.1:1/demo');
+    const { register } = await import('@/instrumentation');
+    await expect(register()).resolves.toBeUndefined();
+    vi.stubEnv('DEMO_DATABASE_URL_UNPOOLED', '');
+    vi.stubEnv('DEMO_DATABASE_URL', '');
+    await expect(register()).rejects.toThrow(/DEMO_DATABASE_URL/);
+  });
+
   it('disallows every crawler in robots.txt only in demo mode', async () => {
     vi.stubEnv('JOBFILL_DEMO', '1');
     const demo = await import('@/app/robots');
@@ -395,8 +408,8 @@ describe('the per-visitor demo Postgres store', () => {
 
       const active = await store.ensureVisitor(db, oldActive, T0);
       await store.ensureVisitor(db, oldActive, T0 + 15 * minute); // hits = 2
-      const crawlerSchema = await store.ensureVisitor(db, crawler, T0 + 27 * minute);
-      // At T0 + 30 min: oldActive has been idle 15 min (>10), crawler has hits=1 and has been idle 3 min (>2).
+      const crawlerSchema = await store.ensureVisitor(db, crawler, T0 + 23 * minute);
+      // At T0 + 30 min: oldActive has been idle 15 min (>10), crawler has hits=1 and has been idle 7 min (>6).
       const freshSchema = await store.ensureVisitor(db, fresh, T0 + 30 * minute);
       expect(freshSchema.created).toBe(true);
       expect(await schemaNames(memory)).not.toContain(crawlerSchema.schema);

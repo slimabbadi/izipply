@@ -13,8 +13,11 @@ export const DEFAULT_MAX_VISITORS = 200;
 export const DEMO_IDLE_MS = 2 * 60 * 60_000;
 /** How long a process remembers a visitor's schema before touching its registry row again. */
 export const DEMO_CACHE_MS = 5 * 60_000;
-/** Crawlers that only ever made one request become evictable after this idle time. */
-export const DEMO_CRAWLER_IDLE_MS = 2 * 60_000;
+/**
+ * Crawlers that only ever made one request become evictable after this idle time. Longer than DEMO_CACHE_MS:
+ * a process records a visitor again only when its cache expires, so an active reader can look idle until then.
+ */
+export const DEMO_CRAWLER_IDLE_MS = DEMO_CACHE_MS + 60_000;
 /** Any other visitor becomes evictable after this idle time when the demo is at its cap. */
 export const DEMO_EVICT_IDLE_MS = 10 * 60_000;
 /** The most idle schemas one cleanup pass drops. */
@@ -131,10 +134,6 @@ export function loadDemoMigrations(options: { folder?: string; seedVersion?: str
   const migrations: DemoMigrations = { version: version.digest('hex'), statements };
   shared[MIGRATION_CACHE_KEY] = { folder, seedVersion, migrations };
   return migrations;
-}
-
-export function clearDemoMigrationCacheForTests(): void {
-  delete (globalThis as Record<string, unknown>)[MIGRATION_CACHE_KEY];
 }
 
 /** The Drizzle schema migration for one visitor schema as one multi-statement SQL string. */

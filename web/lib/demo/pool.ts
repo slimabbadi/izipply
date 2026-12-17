@@ -1,5 +1,5 @@
 import { Pool, type PoolClient, type PoolConfig } from 'pg';
-import { assertDemoRuntimeConfig, demoDatabaseUrl, isDemoMode } from './mode';
+import { demoDatabaseUrl } from './mode';
 import {
   DEMO_CACHE_MS, DemoStore, assertDemoDatabaseSafe, demoVisitorSchemaName, isDemoSchemaName,
   type DemoDatabase,
@@ -201,18 +201,3 @@ export function getDemoPool(): DemoPool {
   if (!shared[POOL_STATE_KEY]) shared[POOL_STATE_KEY] = new DemoPool();
   return shared[POOL_STATE_KEY] as DemoPool;
 }
-
-/** Called at server start from instrumentation, and again safely on first use. */
-export async function prepareDemoRuntime(): Promise<void> {
-  assertDemoRuntimeConfig();
-  if (!isDemoMode()) return;
-  await getDemoPool().start();
-}
-
-export async function resetDemoRuntimeForTests(): Promise<void> {
-  const shared = globalThis as Record<string, unknown>;
-  const pool = shared[POOL_STATE_KEY] as DemoPool | undefined;
-  delete shared[POOL_STATE_KEY];
-  if (pool) await pool.end();
-}
-

@@ -140,7 +140,7 @@ self-hosted server above, and needs no worker, Google credentials, Gmail or mode
    demo uses a fixed default when unset).
 3. Deploy with the normal Next.js build. The project must run on the Node.js runtime. The build
    works with the DEMO_* variables unset or set to `[SENSITIVE]`; the URL is checked when the server
-   starts and on first use. The demo database must be its own empty database: startup refuses one
+   starts and on first use. The demo database must be its own empty database: the first query refuses one
    that already has `public.jobs`, which would be a real izipply install.
 4. Run `node scripts/demo-smoke.mjs https://demo.izipply.com` after every demo deploy; do not link
    to the demo if it fails. With several instances in front of the same database, pass each base URL
@@ -160,7 +160,7 @@ What demo mode does:
   missing is recreated rather than answered with an error.
 - Cleanup runs only when a visitor schema is created, off the visitor’s request path: one pass drops
   up to five registered schemas idle for more than two hours. The total is capped by
-  `JOBFILL_DEMO_VISITORS` (default 200). Over the cap, single-hit visitors idle over two minutes are
+  `JOBFILL_DEMO_VISITORS` (default 200). Over the cap, single-hit visitors idle over six minutes are
   evicted first, then the oldest visitor idle over ten minutes; if nothing is evictable the request
   fails with a clear message.
 - `robots.txt` in demo mode disallows every crawler, so crawlers do not create visitor schemas.
