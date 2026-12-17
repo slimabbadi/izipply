@@ -13,6 +13,7 @@ import { LazyBoundary } from '@/ui/LazyBoundary';
 import { statusColor } from '@/ui/status';
 import type { StoreData } from '@/ui/useStore';
 import { VariantStats } from './VariantStats';
+import { SectionGroup } from './SectionGroup';
 
 const LocalBoard = lazy(() => import('./LocalBoard').then((module) => ({ default: module.LocalBoard })));
 const AppDrawer = lazy(() => import('./AppDrawer').then((module) => ({ default: module.AppDrawer })));
@@ -209,13 +210,15 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
       </header>
 
       {applications.length > 0 && (
-        <VariantStats applications={applications} variants={data.variants ?? []} links={data.variantLinks ?? {}} />
+        <SectionGroup title="Résumé outcomes" description="By résumé variant.">
+          <VariantStats applications={applications} variants={data.variants ?? []} links={data.variantLinks ?? {}} />
+        </SectionGroup>
       )}
 
       {compact && sync ? (
         <CompactJobs apps={compactApps} sync={sync} onOpen={setOpenId} onAdd={() => setOpenId('new')} />
       ) : (
-        <>
+        <SectionGroup title="Board & list" description="Drag stages or search.">
           {unreachable && (
             <p className="hint" role="status">
               Couldn’t reach your server, so this is the copy saved in this browser.
@@ -224,7 +227,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
           <LazyBoundary fallback={<BoardLoading />}>
             <LocalBoard data={data} onOpen={setOpenId} onStatusChanged={announce} onNotice={setNotice} onFailure={setFailure} />
           </LazyBoundary>
-        </>
+        </SectionGroup>
       )}
 
       {(openId === 'new' || open) && (

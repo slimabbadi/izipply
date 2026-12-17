@@ -11,6 +11,7 @@ import { documentFileName, downloadStoredDocuments, storedDocuments } from '@/li
 import type { StoreData } from '@/ui/useStore';
 import { useBackupExport } from './useBackupExport';
 import { SyncSettings } from './SyncSettings';
+import { SectionGroup } from './SectionGroup';
 import { NAV_SETTINGS } from '@/lib/vocab';
 
 interface PermissionsApi {
@@ -39,7 +40,6 @@ function Check({ checked, onChange, title, children }: {
     </label>
   );
 }
-
 
 export function SettingsPage({ data }: { data: StoreData }) {
   const { settings } = data;
@@ -178,154 +178,160 @@ export function SettingsPage({ data }: { data: StoreData }) {
         </div>
       </header>
 
-      <section className="panel">
-        <h2>Appearance</h2>
-        <p className="muted">Buttons, links and selections take this colour. It follows your web app while sync is on, and stays in this browser when it’s off.</p>
-        <AccentPicker save={saveAccent} />
-      </section>
+      <SectionGroup title="Sync & server" description="Your own server." grid>
+        <SyncSettings />
+      </SectionGroup>
 
-      <SyncSettings />
-
-      <section className="panel">
-        <h2>Notifications</h2>
-        <p className="muted">When sync is on, izipply checks your server for new job mail while this browser is open.</p>
-        <Check checked={notificationsAllowed && settings.desktopNotifications} title="Desktop notifications"
-          onChange={(e) => toggleDesktopNotifications(e.target.checked)}>
-          Off by default. Asks your browser for permission when you turn it on, then shows a notification for a
-          reply to check or an application found in email. The New section in the popup always lists waiting mail.
-        </Check>
-        {notificationsMessage && <p className="form-message" role="alert">{notificationsMessage}</p>}
-      </section>
-
-      <section className="panel">
-        <h2>Backup</h2>
-        <p className="muted">
-          Uninstalling the extension or clearing browser data deletes your local data. Keep a backup file somewhere safe.
-        </p>
-        <p className="small">{last ? `Last backup: ${last}` : 'No backup yet.'}</p>
-        <div className="actions">
-          <button className="btn primary" type="button" onClick={backup.run}>
-            Export backup
-          </button>
-          <label className="btn">
-            Restore from backup
-            <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => launch('restoring the backup', () => restore(e.target.files?.[0]))} />
-          </label>
-          <button
-            className="btn"
-            type="button"
-            onClick={() => {
-              downloadText(applicationsCsv(data.applications), 'jobfill-applications.csv', 'text/csv');
-              setMessage(`Exported all ${data.applications.length} jobs to a CSV file.`);
-            }}
-            disabled={!data.applications.length}
-          >
-            Export all jobs (CSV)
-          </button>
-        </div>
-        <p className="hint">
-          Columns: company, role, location, status, applied date, added date, source, posting URL and notes. Fields with
-          commas or quotes are quoted so spreadsheets read them correctly.
-        </p>
-        {backup.message && <p className="form-message" role="status">{backup.message}</p>}
-        {message && (
-          <p className="form-message" role="status">
-            {message}
+      <SectionGroup title="Backup & data" description="Backups and documents." grid>
+        <section className="panel">
+          <h3>Backup</h3>
+          <p className="muted">
+            Uninstalling the extension or clearing browser data deletes your local data. Keep a backup file somewhere safe.
           </p>
-        )}
-        <Check checked={settings.autoBackup} title="Save a backup every week automatically"
-          onChange={(e) => set(setMessage, { autoBackup: e.target.checked })}>
-          Goes to your Downloads folder, under jobfill-backups.
-        </Check>
-      </section>
-
-      <section className="panel">
-        <h2>Documents</h2>
-        <p className="muted">The files saved with your profile. They stay in this browser; downloading copies them to your Downloads folder.</p>
-        {documents.length === 0 ? (
-          <p className="hint">
-            No files saved yet. Add a resume or cover letter on the <a href="#profile">Profile page</a>.
-          </p>
-        ) : (
-          documents.map(({ label, file }) => (
-            <div className="resume" key={label}>
-              <p>
-                <span className="doc-label">{label}</span>
-                <strong>{file.name}</strong> <span className="muted">({Math.max(1, Math.round(file.size / 1024))} KB)</span>
-              </p>
-              <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download this file', () => download(file, label))}>
-                Download
-              </button>
-            </div>
-          ))
-        )}
-        {documents.length > 1 && (
+          <p className="small">{last ? `Last backup: ${last}` : 'No backup yet.'}</p>
           <div className="actions">
-            <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download the files', downloadAll)}>
-              Download all ({documents.length})
+            <button className="btn primary" type="button" onClick={backup.run}>
+              Export backup
+            </button>
+            <label className="btn">
+              Restore from backup
+              <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => launch('restoring the backup', () => restore(e.target.files?.[0]))} />
+            </label>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                downloadText(applicationsCsv(data.applications), 'jobfill-applications.csv', 'text/csv');
+                setMessage(`Exported all ${data.applications.length} jobs to a CSV file.`);
+              }}
+              disabled={!data.applications.length}
+            >
+              Export all jobs (CSV)
             </button>
           </div>
-        )}
-        {documentMessage && (
-          <p className="form-message" role="status">
-            {documentMessage}
+          <p className="hint">
+            Columns: company, role, location, status, applied date, added date, source, posting URL and notes. Fields with
+            commas or quotes are quoted so spreadsheets read them correctly.
           </p>
-        )}
-      </section>
+          {backup.message && <p className="form-message" role="status">{backup.message}</p>}
+          {message && (
+            <p className="form-message" role="status">
+              {message}
+            </p>
+          )}
+          <Check checked={settings.autoBackup} title="Save a backup every week automatically"
+            onChange={(e) => set(setMessage, { autoBackup: e.target.checked })}>
+            Goes to your Downloads folder, under jobfill-backups.
+          </Check>
+        </section>
 
-      <section className="panel">
-        <h2>Filling forms</h2>
-        <Check checked={settings.overwriteFilled} title="Replace answers already in a form"
-          onChange={(e) => set(setFormsMessage, { overwriteFilled: e.target.checked })}>
-          Off by default, so whatever a site pre-filled from your account stays.
-        </Check>
-        <Check checked={settings.learnAnswers} title="Save new answers when I submit an application"
-          onChange={(e) => set(setFormsMessage, { learnAnswers: e.target.checked })}>
-          Passwords and ID numbers are never saved.
-        </Check>
-        <Check checked={settings.savePostingText} title="Save the posting text"
-          onChange={(e) => set(setFormsMessage, { savePostingText: e.target.checked })}>
-          Keeps the visible posting description when you record a job, so it stays if the posting comes down. Text you
-          pasted or changed is never overwritten.
-        </Check>
-        <div className="row narrow">
-          <label className="field">
-            <span>Daily goal</span>
-            <input
-              type="number"
-              min={0}
-              max={200}
-              value={settings.dailyGoal}
-              onChange={(e) => set(setFormsMessage, { dailyGoal: Math.max(0, Number(e.target.value) || 0) })}
-            />
-          </label>
-        </div>
-        <Check checked={settings.dailyGoalPrompt} title="Show today’s goal once a day"
-          onChange={(e) => set(setFormsMessage, { dailyGoalPrompt: e.target.checked })}>
-          Appears in the toolbar popup once per local day. Turn it off here any time.
-        </Check>
-        <Check checked={settings.reportUnsupportedForms} title="Preview reports for forms izipply can’t fill"
-          onChange={(e) => set(setFormsMessage, { reportUnsupportedForms: e.target.checked })}>
-          Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
-          never what you type. Sending isn’t available yet.
-        </Check>
-        <p className="small">
-          Keyboard shortcuts: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> fills a form, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>{' '}
-          opens this dashboard, and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> switch sections.{' '}
-          <button
-            className="btn quiet"
-            type="button"
-            onClick={() => attempt(setFormsMessage, 'open the shortcuts page', () => browser.tabs.create({ url: 'chrome://extensions/shortcuts' }))}
-          >
-            Change shortcut
-          </button>
-        </p>
-        {formsMessage && (
-          <p className="form-message" role="alert">
-            {formsMessage}
+        <section className="panel">
+          <h3>Documents</h3>
+          <p className="muted">The files saved with your profile. They stay in this browser; downloading copies them to your Downloads folder.</p>
+          {documents.length === 0 ? (
+            <p className="hint">
+              No files saved yet. Add a resume or cover letter on the <a href="#profile">Profile page</a>.
+            </p>
+          ) : (
+            documents.map(({ label, file }) => (
+              <div className="resume" key={label}>
+                <p>
+                  <span className="doc-label">{label}</span>
+                  <strong>{file.name}</strong> <span className="muted">({Math.max(1, Math.round(file.size / 1024))} KB)</span>
+                </p>
+                <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download this file', () => download(file, label))}>
+                  Download
+                </button>
+              </div>
+            ))
+          )}
+          {documents.length > 1 && (
+            <div className="actions">
+              <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download the files', downloadAll)}>
+                Download all ({documents.length})
+              </button>
+            </div>
+          )}
+          {documentMessage && (
+            <p className="form-message" role="status">
+              {documentMessage}
+            </p>
+          )}
+        </section>
+      </SectionGroup>
+
+      <SectionGroup title="Notifications & preferences" description="Look, alerts, filling." grid>
+        <section className="panel">
+          <h3>Appearance</h3>
+          <p className="muted">Buttons, links and selections take this colour. It follows your web app while sync is on, and stays in this browser when it’s off.</p>
+          <AccentPicker save={saveAccent} />
+        </section>
+
+        <section className="panel">
+          <h3>Notifications</h3>
+          <p className="muted">When sync is on, izipply checks your server for new job mail while this browser is open.</p>
+          <Check checked={notificationsAllowed && settings.desktopNotifications} title="Desktop notifications"
+            onChange={(e) => toggleDesktopNotifications(e.target.checked)}>
+            Off by default. Asks your browser for permission when you turn it on, then shows a notification for a
+            reply to check or an application found in email. The New section in the popup always lists waiting mail.
+          </Check>
+          {notificationsMessage && <p className="form-message" role="alert">{notificationsMessage}</p>}
+        </section>
+
+        <section className="panel">
+          <h3>Filling forms</h3>
+          <Check checked={settings.overwriteFilled} title="Replace answers already in a form"
+            onChange={(e) => set(setFormsMessage, { overwriteFilled: e.target.checked })}>
+            Off by default, so whatever a site pre-filled from your account stays.
+          </Check>
+          <Check checked={settings.learnAnswers} title="Save new answers when I submit an application"
+            onChange={(e) => set(setFormsMessage, { learnAnswers: e.target.checked })}>
+            Passwords and ID numbers are never saved.
+          </Check>
+          <Check checked={settings.savePostingText} title="Save the posting text"
+            onChange={(e) => set(setFormsMessage, { savePostingText: e.target.checked })}>
+            Keeps the visible posting description when you record a job, so it stays if the posting comes down. Text you
+            pasted or changed is never overwritten.
+          </Check>
+          <div className="row narrow">
+            <label className="field">
+              <span>Daily goal</span>
+              <input
+                type="number"
+                min={0}
+                max={200}
+                value={settings.dailyGoal}
+                onChange={(e) => set(setFormsMessage, { dailyGoal: Math.max(0, Number(e.target.value) || 0) })}
+              />
+            </label>
+          </div>
+          <Check checked={settings.dailyGoalPrompt} title="Show today’s goal once a day"
+            onChange={(e) => set(setFormsMessage, { dailyGoalPrompt: e.target.checked })}>
+            Appears in the toolbar popup once per local day. Turn it off here any time.
+          </Check>
+          <Check checked={settings.reportUnsupportedForms} title="Preview reports for forms izipply can’t fill"
+            onChange={(e) => set(setFormsMessage, { reportUnsupportedForms: e.target.checked })}>
+            Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
+            never what you type. Sending isn’t available yet.
+          </Check>
+          <p className="small">
+            Keyboard shortcuts: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> fills a form, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>{' '}
+            opens this dashboard, and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> switch sections.{' '}
+            <button
+              className="btn quiet"
+              type="button"
+              onClick={() => attempt(setFormsMessage, 'open the shortcuts page', () => browser.tabs.create({ url: 'chrome://extensions/shortcuts' }))}
+            >
+              Change shortcut
+            </button>
           </p>
-        )}
-      </section>
+          {formsMessage && (
+            <p className="form-message" role="alert">
+              {formsMessage}
+            </p>
+          )}
+        </section>
+      </SectionGroup>
     </>
   );
 }
