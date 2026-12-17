@@ -124,31 +124,46 @@ port answers after an update.
 
 ## Demo deployment (demo.izipply.com)
 
-The public demo at https://demo.izipply.com runs the real web app against example data. It is a
-separate Vercel project, not the self-hosted server above, and needs no PostgreSQL, worker, Google
-credentials, Gmail or model keys.
+The public demo at https://demo.izipply.com runs the real web app against one schema per visitor in
+a dedicated PostgreSQL database (Neon works well). It is a separate Vercel project, not the
+self-hosted server above, and needs no worker, Google credentials, Gmail or model keys.
 
 1. Import the repository into Vercel as a Next.js project and set **Root Directory** to `web`.
-2. Add `JOBFILL_DEMO=1` to the project’s environment variables. Do **not** set `DATABASE_URL`, and
-   keep `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, Gmail/Pub/Sub and model keys out
-   of this project. Optional settings: `TIME_ZONE` (defaults to `Europe/Berlin`),
-   `JOBFILL_DEMO_VISITORS` (most in-memory visitor databases one instance keeps, default 8) and
-   `JOBFILL_DEMO_SECRET` (cookie signing key; the demo uses a fixed default when unset).
-3. Deploy with the normal Next.js build. The project must run on the Node.js runtime, since PGlite
-   needs Node rather than Edge.
-4. Never set `JOBFILL_DEMO=1` on the self-hosted production server. Demo mode throws at startup
-   when combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, or when `JOBFILL_DEMO` is a value
-   other than `1` or `0`.
+2. Add `JOBFILL_DEMO=1` and the demo database URL to the project’s environment variables:
+   `DEMO_DATABASE_URL_UNPOOLED` (preferred), else `DEMO_DATABASE_URL`. Use the direct (unpooled)
+   host, never one containing `-pooler`: demo mode sets a session `search_path`, which PgBouncer
+   transaction pooling does not keep. Put the database in the region next to the deployment so
+   every query stays short. Do **not** set `DATABASE_URL`, and keep `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, Gmail/Pub/Sub and model keys out of this project. Optional
+   settings: `TIME_ZONE` (defaults to `Europe/Berlin`), `JOBFILL_DEMO_VISITORS` (cap on visitor
+   schemas across the database, default 200) and `JOBFILL_DEMO_SECRET` (cookie signing key; the
+   demo uses a fixed default when unset).
+3. Deploy with the normal Next.js build. The project must run on the Node.js runtime. The build
+   works with the DEMO_* variables unset or set to `[SENSITIVE]`; the URL is checked when the server
+   starts and on first use. The demo database must be its own empty database: startup refuses one
+   that already has `public.jobs`, which would be a real izipply install.
+4. Run `node scripts/demo-smoke.mjs https://demo.izipply.com` after every demo deploy; do not link
+   to the demo if it fails. With several instances in front of the same database, pass each base URL
+   to check writes survive across them.
+5. Never set `JOBFILL_DEMO=1` on the self-hosted production server. Demo mode throws at startup when
+   combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, when it has no demo database URL, or when
+   `JOBFILL_DEMO` is a value other than `1` or `0`.
 
 What demo mode does:
 
-- Each visitor gets a signed cookie id and their own in-memory PGlite database, migrated with the
-  normal Drizzle migrations in `web/drizzle` and seeded with fictional example data whose dates are
-  relative to the visit. One process keeps at most `JOBFILL_DEMO_VISITORS` databases (LRU) and
-  evicts a database after 30 minutes idle. On a cold start the migrations run once per instance
-  into an in-memory template, which each visitor clones and seeds. Because the database lives in
-  one serverless instance, a visitor’s changes last on that instance and reset after a cold start
-  or a move to another instance; the banner says so.
+- Each visitor gets a signed cookie id and their own schema `demo_v_<sha256 of id>` in the demo
+  database. The schema is migrated with the normal Drizzle migrations in `web/drizzle` (rewritten
+  to that schema) and seeded with fictional example data whose dates are relative to the visit.
+  The schema lives in Postgres, so a visitor’s changes are seen by every serverless instance.
+  `demo_meta.visitors` keeps the schema version (a hash of the migration files and seed version),
+  last use and hit count; a version change recreates that visitor’s schema, and a schema that went
+  missing is recreated rather than answered with an error.
+- Cleanup runs only when a visitor schema is created, off the visitor’s request path: one pass drops
+  up to five registered schemas idle for more than two hours. The total is capped by
+  `JOBFILL_DEMO_VISITORS` (default 200). Over the cap, single-hit visitors idle over two minutes are
+  evicted first, then the oldest visitor idle over ten minutes; if nothing is evictable the request
+  fails with a clear message.
+- `robots.txt` in demo mode disallows every crawler, so crawlers do not create visitor schemas.
 - The owner is a fixed demo account and `/sign-in` redirects into the app.
 - Normal pages and writes work, including Export. Everything that reaches outside is off and its
   API route answers 404: Gmail connect, callback and polling, sync, pairing, notifications, MCP,
@@ -156,9 +171,10 @@ What demo mode does:
   `/api/events` answers 204 so live refresh stops without opening a stream. Home and Settings say
   these integrations are not available in the demo where the owner would use them. A thin banner on
   every page says “Demo with example data. Changes reset.” and links back to https://izipply.com.
-- Run it locally without a database: `JOBFILL_DEMO=1 pnpm --filter jobfill-web dev`, or from `web/`
-  run `JOBFILL_DEMO=1 pnpm dev`, with `DATABASE_URL` unset in the environment and no `.env.local`.
-  No worker or migration command runs alongside the demo.
+- Run it locally against a throwaway or dedicated PostgreSQL database: from `web/` run
+  `JOBFILL_DEMO=1 DEMO_DATABASE_URL_UNPOOLED=postgres://user:pass@host:5432/demo pnpm dev`, with
+  `DATABASE_URL` unset in the environment and no `.env.local`. No worker or migration command runs
+  alongside the demo.
 
 ## Release and update
 

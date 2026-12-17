@@ -5,11 +5,8 @@ export async function register() {
   const { assertDemoBootConfig, isDemoMode } = await import('./lib/demo/mode');
   assertDemoBootConfig();
   if (isDemoMode() && process.env.NEXT_RUNTIME === 'nodejs') {
-    const { prepareDemoTemplate } = await import('./lib/demo/store');
-    // Warm the migrated template once per instance; the first visitor request then only clones and seeds.
-    await prepareDemoTemplate().catch((error: unknown) => {
-      console.error('Could not prepare the demo database template:', error);
-    });
+    const { prepareDemoRuntime } = await import('./lib/demo/pool');
+    await prepareDemoRuntime();
   }
 }
 

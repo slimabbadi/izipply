@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
-import { createDemoDb, type DemoQueryClient } from '../demo/db-proxy';
+import { getDemoPool } from '../demo/pool';
 import { assertDemoBootConfig, isDemoMode } from '../demo/mode';
 import * as schema from './schema';
 
@@ -18,11 +18,9 @@ function postgresDb(): Db {
   return drizzle(pool, { schema });
 }
 
-let demoModules: Promise<[typeof import('../demo/store'), typeof import('../demo/visitor')]> | undefined;
-function demoClient(): Promise<DemoQueryClient> {
-  demoModules ??= Promise.all([import('../demo/store'), import('../demo/visitor')]);
-  return demoModules.then(async ([{ getDemoClient }, { resolveDemoVisitorId }]) =>
-    await getDemoClient(await resolveDemoVisitorId()) as unknown as DemoQueryClient);
+function demoDb(): Db {
+  // The DemoPool reads no DEMO_* variables until a server starts or a query runs, so next build works with them unset.
+  return drizzle(getDemoPool(), { schema });
 }
 
-export const db: Db = isDemoMode() ? createDemoDb(demoClient) : postgresDb();
+export const db: Db = isDemoMode() ? demoDb() : postgresDb();
