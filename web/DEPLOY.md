@@ -150,6 +150,41 @@ self-hosted server above, and needs no worker, Google credentials, Gmail or mode
    combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, when it has no demo database URL, or when
    `JOBFILL_DEMO` is a value other than `1` or `0`.
 
+### How the hosting behaves
+
+Demo mode runs on Vercel's serverless functions against a small managed PostgreSQL database. These
+limits shaped the code, and anyone changing demo storage or connections needs to account for them:
+
+- **Several servers at once.** Requests from one visitor can reach different servers. Anything in
+  process memory may only be a cache that is safe to lose. The visitor id lives in a signed cookie
+  and each visitor's data is a Postgres schema; the pool's in-memory `known` map only remembers
+  which schemas were checked recently (`web/lib/demo/pool.ts`).
+- **Servers pause between requests.** Timers stop, and open sockets stay open on the database
+  side. Cleanup has to happen during a request or in Postgres itself. The pool's own idle timer
+  cannot run while the instance is frozen, so `SESSION_SETUP` sets Postgres's
+  `idle_session_timeout = '10s'` (and `idle_in_transaction_session_timeout = '30s'`) on every
+  connection (`web/lib/demo/pool.ts`). Schema cleanup also runs during a request, when a visitor
+  schema is created.
+- **A connection can be dead after a pause.** Every checkout must expect a socket that died while
+  the instance was frozen: discard it and open or verify a live connection instead of returning a
+  stale client. `rawConnect` and `isConnectionError` in `web/lib/demo/pool.ts` do that, and a cached
+  schema is verified with `SELECT current_schema()` before use.
+- **The proxy runs separately.** `web/proxy.ts` and the start hook `web/instrumentation.ts` run in a
+  function that does not contain the migration files. `web/proxy.ts` only signs and reads the
+  visitor cookie and forwards the visitor id in a header, and `web/instrumentation.ts` checks only
+  environment variables, never the database or migrations. The demo pool validates the database and
+  loads the migrations on its first request.
+- **The database is small.** It has 1 GB of memory and about 110 connections, shared by every
+  server. The pool allows 3 connections per server (`DEMO_POOL_MAX` in `web/lib/demo/pool.ts`), and
+  `CONNECT_BACKOFF_MS` waits and retries when the database refuses another session. Keep queries
+  short, put the database in the same region as the deployment, and keep visitor schemas bounded by
+  `JOBFILL_DEMO_VISITORS`.
+- **Secrets are not in the build.** Vercel gives the build the text `[SENSITIVE]` in place of
+  secret values, so the build must work without them. `DEMO_DATABASE_URL_UNPOOLED` and
+  `DEMO_DATABASE_URL` are read and validated only at server start and on first use
+  (`web/lib/demo/mode.ts`), never at build time; the build must also succeed when they are unset or
+  `[SENSITIVE]`.
+
 ### Automatic deploys of the demo and izipply.com
 
 Every `v*` tag deploys both, after the images are published, through the `vercel` job in
@@ -157,11 +192,16 @@ Every `v*` tag deploys both, after the images are published, through the `vercel
 build, switches the domain, checks the live address and switches back if the check fails. A failed
 deploy never blocks the release. Rerun the failed job to try again.
 
+The demo check runs the smoke test five times in a row on the live address and stops at the first
+failure. A single run cannot catch a problem that builds up with use, like leaked database connections.
+Five runs create 70 of the 200 visitor schemas, so an immediate rerun of the job still fits. The site
+check is unaffected.
+
 The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN` for one Vercel project
 and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
 (Account Settings, Tokens) with that single project as scope.
 
-What demo mode does:
+### What demo mode does
 
 - Each visitor gets a signed cookie id and their own schema `demo_v_<sha256 of id>` in the demo
   database. The schema is migrated with the normal Drizzle migrations in `web/drizzle` (rewritten
@@ -213,18 +253,24 @@ so updates take seconds even on a Raspberry Pi. Run it from cron every 10 minute
 Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use the default
 `/opt/jobfill` layout. When a new release appears, the script:
 
-1. Dumps PostgreSQL to `before-<tag>.dump`.
-2. Checks out the tag, sets `JOBFILL_TAG` in `.env`, then pulls the images.
-3. Restarts the stack and waits for it to be healthy.
-4. Only once it is healthy, deletes older `before-*.dump` files in the backup folder. It keeps
+1. Checks that both release images (`jobfill-web:<tag>` and `jobfill-worker:<tag>`) exist on
+   GHCR, after taking the backup lock. If either is missing, it names the image and exits 1
+   without dumping the database or changing the checkout, `.env` or containers.
+2. Dumps PostgreSQL to `before-<tag>.dump`.
+3. Checks out the tag, sets `JOBFILL_TAG` in `.env`, then pulls the images.
+4. Restarts the stack and waits for it to be healthy.
+5. Only once it is healthy, deletes older `before-*.dump` files in the backup folder. It keeps
    the newest 5 (by modification time) and always this update's own; set
    `JOBFILL_KEEP_BEFORE_DUMPS` (a positive integer) to change that. A failed update prunes
    nothing. Pruning only removes regular files named `before-*.dump` directly in that folder,
    never the nightly `jobfill-*.dump` files, R2 copies or the database.
 
-If the stack doesn't become healthy, it switches back to the previous version and exits with an
-error. Run `deploy/pi-update.sh v1.1.0` to move to a specific release, including going back to
-an older one.
+When another update already holds the update lock, the script logs why it stopped and exits 0.
+When the server is already on the requested version, it says so only if a version was passed as
+an argument; a no-argument cron run stays silent. If the stack doesn't become healthy, it
+switches back to the previous version and exits with an error. Run `deploy/pi-update.sh v1.1.0`
+to move to a specific release, including going back to an older one. The image check is part of
+the script itself, so it first applies to the update after the one that installs it.
 
 When `compose.loopback.yml` exists, the updater passes it in every Compose command and verifies
 `/api/health` on the published port from the host before it counts the update as healthy;

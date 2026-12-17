@@ -180,6 +180,32 @@ describe('bulk actions', () => {
     expect((await pendingEmails(db)).map((e) => e.id).sort()).toEqual(['m1', 'm2', 'm3']);
   });
 
+  it.each([
+    ['received', 'offer', 'offer'],
+    ['rejected', null, 'applied'],
+  ] as const)('files a %s reply with the owner’s choice (%s) rather than its suggestion', async (kind, choice, expected) => {
+    const id = await add('Choice Co');
+    await mail('chosen', { jobId: id, kind });
+    const result = await acceptReplies(db, [{ emailId: 'chosen', jobId: id, status: choice }]);
+    expect(result.skipped).toBe(0);
+    expect(result.accepted).toHaveLength(1);
+    expect(await statusOf(id)).toBe(expected);
+    expect(await pendingEmails(db)).toEqual([]);
+  });
+
+  it.each([
+    ['explicit status', 'interviewing', 'interviewing'],
+    ['no status', null, 'applied'],
+  ] as const)('files a disputed reply with %s as the owner chose', async (_label, choice, expected) => {
+    const id = await add('Disputed Co');
+    await mail('disputed', { jobId: id, kind: 'received', wordsKind: 'rejected', phrase: 'not moving forward' });
+    const result = await acceptReplies(db, [{ emailId: 'disputed', jobId: id, status: choice }]);
+    expect(result.skipped).toBe(0);
+    expect(result.accepted).toMatchObject([{ emailId: 'disputed', jobId: id }]);
+    expect(await statusOf(id)).toBe(expected);
+    expect(await pendingEmails(db)).toEqual([]);
+  });
+
   it('dates a confirmed reply in bulk by when it arrived', async () => {
     const a = await add('A');
     await mail('m1', { jobId: a, kind: 'rejected', receivedAt: new Date('2026-11-20T09:00:00Z') });
@@ -258,6 +284,53 @@ describe('bulk actions', () => {
     await mail('h2', { jobId: second.added[0].jobId, state: 'accepted' });
     await undoAddedFound(db, second.added);
     expect(await jobIds()).toContain(second.added[0].jobId);
+  });
+
+  it.each([
+    ['received', 'applied'],
+    ['interview', 'interviewing'],
+    ['offer', 'offer'],
+    ['rejected', 'rejected'],
+    ['unsorted', 'applied'],
+  ] as const)('groups a found application by its latest %s email, reading %s', async (kind, expected) => {
+    const company = `Latest ${kind}`;
+    await mail(`older-${kind}`, { state: 'found', company, role: 'Developer', kind: 'rejected', receivedAt: new Date('2026-11-01') });
+    await mail(`latest-${kind}`, { state: 'found', company, role: 'Developer', kind, receivedAt: new Date('2026-11-20') });
+    const found = (await foundApplications(db)).find((group) => group.company === company);
+    expect(found).toMatchObject({ status: expected, ids: [`older-${kind}`, `latest-${kind}`] });
+  });
+
+  it('shows a found application’s suggested stage without adding a job', async () => {
+    await mail('found-only', { state: 'found', company: 'Foundco', role: 'Developer', kind: 'offer', receivedAt: new Date('2026-11-20') });
+    expect(await jobIds()).toEqual([]);
+    const [found] = await foundApplications(db);
+    expect(found).toMatchObject({ status: 'offer', ids: ['found-only'] });
+    expect(await jobIds()).toEqual([]);
+    expect(await db.select().from(schema.emails).where(eq(schema.emails.id, 'found-only'))).toMatchObject([{ state: 'found' }]);
+  });
+
+  it('adds a found application whose latest email is unsorted at the Applied default', async () => {
+    await mail('older-received', { state: 'found', company: 'Hooli', role: 'Developer', kind: 'received', receivedAt: new Date('2026-11-01') });
+    await mail('latest-unsorted', { state: 'found', company: 'Hooli', role: 'Developer', kind: 'unsorted', receivedAt: new Date('2026-11-20') });
+    const [found] = await foundApplications(db);
+    expect(found).toMatchObject({ status: 'applied' });
+    const result = await addFoundGroups(db, [{ ids: found.ids, company: 'Hooli', role: 'Developer' }]);
+    expect(result.added).toHaveLength(1);
+    expect(await statusOf(result.added[0]!.jobId)).toBe('applied');
+  });
+
+  it('does not let an older found application with an unsorted latest email move a newer job', async () => {
+    const existing = await add('Kake', 'Developer');
+    await setStatus(db, existing, 'offer', new Date('2026-11-10'));
+    const before = (await getJob(db, existing))!;
+    await mail('older-offer', { state: 'found', company: 'Kake', role: 'Developer', kind: 'offer', receivedAt: new Date('2026-09-05') });
+    await mail('latest-unsorted', { state: 'found', company: 'Kake', role: 'Developer', kind: 'unsorted', receivedAt: new Date('2026-09-20') });
+    const [found] = await foundApplications(db);
+    expect(found).toMatchObject({ status: 'applied', ids: ['older-offer', 'latest-unsorted'] });
+    const result = await addFoundGroups(db, [{ ids: found.ids, company: 'Kake', role: 'Developer' }]);
+    expect(result.added).toMatchObject([{ jobId: existing, created: false }]);
+    expect(await statusOf(existing)).toBe('offer');
+    expect((await getJob(db, existing))!.events).toEqual(before.events);
   });
 
   it('does not move a job back when an older application’s rejection is added', async () => {
