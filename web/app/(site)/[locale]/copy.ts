@@ -17,7 +17,9 @@ export interface Copy {
   skip: string;
   nav: { label: string; how: string; selfHost: string; demo: string; github: string };
   cta: string;
-  hero: { title: string; lede: string; secondary: string; demo: string; note: string; figure: string };
+  hero: { title: string; lede: string; secondary: string; demo: string; note: string };
+  /** The section right below the hero: the interactive Home mini-demo and the link to the live demo. */
+  demo: { head: Head; text: string; cta: string; figure: string };
   howPage: {
     meta: { title: string; description: string };
     heading: string;
@@ -159,6 +161,11 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       secondary: 'See how it works',
       demo: 'Try the demo',
       note: 'Free and open source. For now you build the extension yourself and load it unpacked in Chrome, Edge or Brave.',
+    },
+    demo: {
+      head: { title: 'Try it here.', rest: 'The real Home screen.' },
+      text: 'Accept a reply, ignore one or undo it right on this page. Nothing is sent and nothing leaves your browser. Open the live demo for the full app.',
+      cta: 'Open the live demo',
       figure: 'The Home screen: two replies to check and the schedule.',
     },
     howPage: {
@@ -404,6 +411,11 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       secondary: 'So funktioniert’s',
       demo: 'Demo ausprobieren',
       note: 'Kostenlos und Open Source. Die Erweiterung baust du vorerst selbst und lädst sie entpackt in Chrome, Edge oder Brave.',
+    },
+    demo: {
+      head: { title: 'Probier es aus.', rest: 'Die echte Startansicht.' },
+      text: 'Nimm eine Antwort an, ignoriere sie oder mach es rückgängig, direkt auf dieser Seite. Nichts wird gesendet.',
+      cta: 'Live-Demo öffnen',
       figure: 'Die Ansicht „Start“: zwei Antworten zum Prüfen und Termine.',
     },
     howPage: {

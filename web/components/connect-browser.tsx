@@ -1,5 +1,7 @@
 'use client';
 
+import { launch } from '@shared/tasks';
+import { Icon } from '@shared-ui/icons';
 import { CONNECTION_CONNECT } from '@shared/vocab';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
@@ -17,6 +19,8 @@ export function ConnectBrowser() {
   const created = result && 'code' in result ? result : undefined;
   const [seen, setSeen] = useState<{ id: string; view: PairingView }>();
   const [pollFailed, setPollFailed] = useState<string>();
+  const [copied, setCopied] = useState<string>();
+  const [copyFailed, setCopyFailed] = useState<string>();
 
   useEffect(() => {
     if (!created) return;
@@ -47,6 +51,20 @@ export function ConnectBrowser() {
   const view = created && seen?.id === created.id ? seen.view : undefined;
   const state = view?.state ?? 'waiting';
   const ended = state === 'expired' || state === 'locked';
+  const copyOk = !!created && copied === created.id;
+  const copyError = !!created && copyFailed === created.id;
+
+  async function copyCode() {
+    if (!created) return;
+    setCopyFailed(undefined);
+    try {
+      await navigator.clipboard.writeText(created.code);
+      setCopied(created.id);
+    } catch (error) {
+      console.error('izipply: could not copy the one-time code', error);
+      setCopyFailed(created.id);
+    }
+  }
 
   return (
     <form action={create}>
@@ -58,8 +76,17 @@ export function ConnectBrowser() {
         </p>
         <label className="field">
           <span>Device name</span>
-          <input type="text" name="name" defaultValue={created?.deviceName ?? 'My browser'} maxLength={80} required />
+          <input type="text" name="name" defaultValue={created?.deviceName ?? 'My browser'} maxLength={80} required disabled={pending} />
         </label>
+        {pending && (
+          <div className={styles.progress} role="status" data-state="loading">
+            <span className={styles.spinner} aria-hidden="true" />
+            <div>
+              <p className={styles.progressTitle}>{created ? 'Creating a new one-time code…' : 'Creating your one-time code…'}</p>
+              <p className={styles.progressNote}>This only takes a moment.</p>
+            </div>
+          </div>
+        )}
         {created && (
           <div className={styles.pair}>
             <dl>
@@ -80,12 +107,54 @@ export function ConnectBrowser() {
                 </dd>
               </div>
             </dl>
-            <p role="status" className={`status ${state === 'connected' ? 's-offer' : ended ? styles.attention : styles.neutral}`}>
-              {state === 'connected' && view?.state === 'connected' && `${view.deviceName} connected`}
-              {state === 'waiting' && `Waiting for your browser. Valid until ${clockTime(new Date(created.expiresAt))}.`}
-              {state === 'expired' && 'This code expired. Create a new one.'}
-              {state === 'locked' && 'Too many wrong tries ended this code. Create a new one.'}
-            </p>
+            <div className={styles.copyRow}>
+              <button
+                type="button"
+                className="btn"
+                disabled={pending || ended || state === 'connected'}
+                onClick={() => launch('copying the one-time code', copyCode)}
+              >
+                {copyOk ? <Icon name="check" size={14} /> : null}
+                {copyOk ? 'Copied' : 'Copy code'}
+              </button>
+              {copyOk && (
+                <p className={styles.copyDone} role="status">
+                  <Icon name="check" size={14} />
+                  Code copied. Paste it in the extension.
+                </p>
+              )}
+            </div>
+            {copyError && (
+              <p className="problem" role="alert">Couldn’t copy the code. Select it and copy it instead.</p>
+            )}
+            {state === 'waiting' && !pending && (
+              <div className={styles.progress} role="status" data-state="loading">
+                <span className={styles.spinner} aria-hidden="true" />
+                <div>
+                  <p className={styles.progressTitle}>Waiting for your browser</p>
+                  <p className={styles.progressNote}>
+                    Valid until {clockTime(new Date(created.expiresAt))}. Keep this page open; it updates when a browser connects.
+                  </p>
+                </div>
+              </div>
+            )}
+            {state === 'connected' && view?.state === 'connected' && (
+              <div className={styles.success} role="status" data-state="success">
+                <span className={styles.badge} aria-hidden="true"><Icon name="check" size={18} /></span>
+                <div>
+                  <p className={styles.successTitle}>{`${view.deviceName} connected`}</p>
+                  <p className={styles.successNote}>
+                    Next step: open the extension in that browser. It now syncs with this server.
+                  </p>
+                </div>
+              </div>
+            )}
+            {ended && (
+              <p role="status" className={`status ${styles.attention}`}>
+                {state === 'expired' && 'This code expired. Create a new one.'}
+                {state === 'locked' && 'Too many wrong tries ended this code. Create a new one.'}
+              </p>
+            )}
             {pollFailed === created.id && state === 'waiting' && (
               <p className="problem" role="alert">Couldn’t check whether your browser connected. Retrying.</p>
             )}

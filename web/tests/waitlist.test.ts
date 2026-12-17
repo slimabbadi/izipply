@@ -224,6 +224,45 @@ it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird aut
   },
 );
 
+it.each(['en', 'de'] as const)('keeps the /%s hero to the copy and artwork and puts the mini-demo in the second section', async (locale) => {
+  const params = Promise.resolve({ locale });
+  const html = renderToStaticMarkup(
+    await SiteLayout({ params, children: await Landing({ params } as Parameters<typeof Landing>[0]) } as Parameters<typeof SiteLayout>[0]),
+  );
+  const copy = COPY[locale];
+  const main = /<main[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? '';
+  const heroStart = main.indexOf('<section class="lp-hero"');
+  const demoStart = main.indexOf('<section id="demo-preview"');
+  const howStart = main.indexOf('<section id="how"');
+  expect(heroStart).toBeGreaterThan(-1);
+  expect(demoStart).toBeGreaterThan(heroStart);
+  expect(howStart).toBeGreaterThan(demoStart);
+  const hero = main.slice(heroStart, demoStart);
+  const demo = main.slice(demoStart, howStart);
+  // The hero holds only the title, subtitle, actions, note and artwork: no mini-demo.
+  expect(hero).toContain('<h1 id="hero-title">');
+  expect(hero).toContain(`<p class="lp-lede">${copy.hero.lede}</p>`);
+  expect(hero).toContain('class="lp-actions"');
+  expect(hero).toContain(`<p class="lp-note">${copy.hero.note}</p>`);
+  expect(hero).toContain('class="lp-hero-art"');
+  expect(hero).not.toContain('lp-real-home');
+  expect(hero).not.toContain('lp-shot');
+  // The second section carries the heading, intro, interactive media stage and the live demo link.
+  expect(demo).toContain('aria-labelledby="demo-preview-title"');
+  expect(demo).toContain(`<h2 id="demo-preview-title" class="lp-h2">${copy.demo.head.title} <span>${copy.demo.head.rest}</span></h2>`);
+  expect(demo).toContain(`<p class="lp-body">${copy.demo.text}</p>`);
+  expect(demo).toContain('class="lp-media-stage"');
+  expect(demo).toContain('class="lp-shot lp-shot--hero"');
+  expect(demo).toContain(`<span class="lp-sr">${copy.demo.figure} </span>`);
+  expect(demo).toContain(copy.exampleData);
+  expect(demo).toContain('class="lp-real-home"');
+  expect(demo).toContain('id="replies"');
+  expect(demo).toContain('id="schedule"');
+  expect(demo).toContain(`<p class="lp-demo-cta"><a class="lp-ghost" href="${DEMO_URL}">${copy.demo.cta}</a></p>`);
+  // The interactive mini-demo is reachable, not hidden from assistive technology.
+  expect(demo).toContain('class="iz-app lp-shot-frame"');
+});
+
 it.each([
   ['en', '0123456789abcdef0123456789abcdef', true],
   ['de', '0123456789abcdef0123456789abcdef', true],

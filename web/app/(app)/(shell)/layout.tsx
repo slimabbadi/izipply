@@ -1,4 +1,5 @@
 import { AccountMenu } from '@/components/account-menu';
+import { DemoLinkGuard } from '@/components/demo-link-guard';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { BrowserConnected } from '@/components/extension-link';
 import { LiveRefresh } from '@/components/live-refresh';
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </BrowserConnected>
       </NoticeProvider>
       {!isDemoMode() && <LiveRefresh />}
+      {isDemoMode() && <DemoLinkGuard />}
     </div>
   );
 }
