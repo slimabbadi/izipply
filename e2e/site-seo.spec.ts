@@ -195,7 +195,7 @@ const LEGAL = { en: ['/en/imprint', '/en/privacy'], de: ['/de/impressum', '/de/d
 test('the landing page shows every section and reaches the repository and both legal pages', async ({ page, request }) => {
   for (const locale of ['en', 'de'] as const) {
     await page.goto(`${server}/${locale}`);
-    for (const id of ['how', 'forms', 'board', 'privacy', 'self-host']) {
+    for (const id of ['demo-preview', 'how', 'forms', 'board', 'privacy', 'self-host']) {
       await expect(page.locator(`section#${id} > .lp-wrap h2#${id}-title`), `${locale} #${id}`).toBeVisible();
     }
     // The brand is the Nest lockup in the header and the footer.
@@ -203,14 +203,17 @@ test('the landing page shows every section and reaches the repository and both l
       await expect(page.locator(`${brand} svg.lp-lockup`)).toBeVisible();
       await expect(page.locator(`${brand} .brand-lockup-mark`)).toHaveCount(1);
     }
-    // The hero is the real Home widgets from web/components.
-    await expect(page.locator('.lp-real-home .reply').first()).toBeVisible();
-    await expect(page.locator('.lp-real-home #replies')).toBeVisible();
+    // The hero is only its copy, actions and artwork; the real Home widgets live in the second section.
+    await expect(page.locator('.lp-hero .lp-shot')).toHaveCount(0);
+    await expect(page.locator('.lp-hero .lp-real-home')).toHaveCount(0);
+    await expect(page.locator('#demo-preview .lp-media-stage .lp-shot--hero .lp-real-home .reply').first()).toBeVisible();
+    await expect(page.locator('#demo-preview .lp-media-stage .lp-real-home #replies')).toBeVisible();
     // The main action, in the header, the hero and the close.
     await expect(page.locator('a.lp-cta[href="https://github.com/slimabbadi/izipply"]')).toHaveCount(3);
-    // The demo links go to the real demo in the same tab.
+    // The demo links go to the real demo in the same tab, including the demo section's call to action.
     await expect(page.locator('.lp-header a.lp-nav-link[href="https://demo.izipply.com"]')).toBeVisible();
     await expect(page.locator('.lp-hero a.lp-ghost[href="https://demo.izipply.com"]')).toBeVisible();
+    await expect(page.locator('#demo-preview .lp-demo-cta a.lp-ghost[href="https://demo.izipply.com"]')).toBeVisible();
     // How it works is linked from the header, hero and footer.
     await expect(page.locator(`.lp-header a[href="/${locale}/how-it-works"]`)).toBeVisible();
     await expect(page.locator(`.lp-hero a[href="/${locale}/how-it-works"]`)).toBeVisible();
@@ -326,6 +329,28 @@ test('the two small product loops run and stop under reduced motion', async ({ p
     await expect(reduced.locator('[data-loop="board"] .lp-mini-card')).toBeVisible();
   } finally {
     await context.close();
+  }
+});
+
+test('the landing hero fills the first desktop view without the mini-demo and the demo section follows below', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const locale of ['en', 'de'] as const) {
+    await page.goto(`${server}/${locale}`);
+    await expect(page.locator('.lp-hero h1')).toBeVisible();
+    await expect(page.locator('.lp-hero .lp-lede')).toBeVisible();
+    await expect(page.locator('.lp-hero .lp-actions')).toBeVisible();
+    await expect(page.locator('.lp-hero .lp-hero-art')).toBeVisible();
+    await expect(page.locator('.lp-hero .lp-shot')).toHaveCount(0);
+    await expect(page.locator('.lp-hero .lp-real-home')).toHaveCount(0);
+    const hero = await page.locator('.lp-hero').boundingBox();
+    const demo = await page.locator('#demo-preview').boundingBox();
+    expect(hero, `${locale} hero`).not.toBeNull();
+    expect(demo, `${locale} demo`).not.toBeNull();
+    // The hero spans the viewport below the 61px header, and the demo section starts beneath it.
+    expect(hero!.height, `${locale} hero height`).toBeGreaterThanOrEqual(800 - 61 - 1);
+    expect(demo!.y, `${locale} demo top`).toBeGreaterThanOrEqual(799);
+    await expect(page.locator('#demo-preview .lp-media-stage .lp-shot--hero .lp-real-home .reply').first()).toBeVisible();
+    await expect(page.locator('#demo-preview .lp-demo-cta a[href="https://demo.izipply.com"]')).toBeVisible();
   }
 });
 
