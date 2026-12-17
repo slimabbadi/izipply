@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 export default function sitemap(): MetadataRoute.Sitemap {
   const pages = [
     { path: '', priority: 1 },
+    { path: '/how-it-works', priority: 0.7 },
     { path: '/demo', priority: 0.7 },
   ];
   return pages.flatMap(({ path, priority }) => {
