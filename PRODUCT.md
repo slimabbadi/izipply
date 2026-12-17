@@ -266,7 +266,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Extension backups (format 2) include the profile, work experience and education history, resume, resume text,
   cover letter, saved answers, every résumé variant with its file and the variant link on each application
   with its corrections. A version 1 backup still restores without inventing a variant; a newer version is
-  refused. Sync and web imports send only the job list.
+  refused. A résumé variant deleted or edited while a restore is running stays: a backup that would bring a
+  deleted variant back or overwrite the change is refused with a message that nothing was changed, and a
+  nonconflicting deletion or edit is kept. Sync and web imports send only the job list.
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).

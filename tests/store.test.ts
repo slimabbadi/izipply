@@ -801,13 +801,174 @@ it('clears the parts of an abandoned restore when the next one starts, or at sta
   storage.set('profile', { firstName: 'Old' });
   await stage('first');
   expect(storage.has('restore:first:0')).toBe(true);
+  expect(storage.has('restore:first:base')).toBe(true);
   await stage('second');
   expect(storage.has('restore:first:0')).toBe(false);
+  expect(storage.has('restore:first:base')).toBe(false);
   await expect(handleRestoreMessage({ type: 'restore-commit', restoreId: 'first', parts: 1 }))
     .resolves.toEqual({ ok: false, error: expect.stringContaining('interrupted') });
   await cleanUpStorage();
   expect(storage.has('restore:second:0')).toBe(false);
+  expect(storage.has('restore:second:base')).toBe(false);
   expect(storage.get('profile')).toEqual({ firstName: 'Old' });
+});
+
+it('an old restore abort cannot discard a newer restore’s staged parts', async () => {
+  const part = { kind: 'text', text: '{}' } as const;
+  const stage = (restoreId: string) => handleRestoreMessage({ type: 'restore-part', restoreId, index: 0, part });
+  await stage('old-restore');
+  await stage('new-restore');
+  await handleRestoreMessage({ type: 'restore-abort', restoreId: 'old-restore' });
+  expect(storage.has('restore:new-restore:0')).toBe(true);
+  expect(storage.has('restore:new-restore:base')).toBe(true);
+  await handleRestoreMessage({ type: 'restore-abort', restoreId: 'new-restore' });
+  expect(storage.has('restore:new-restore:0')).toBe(false);
+  expect(storage.has('restore:new-restore:base')).toBe(false);
+  expect(storage.get('pendingRemovals')).toEqual([]);
+});
+
+it('variant cleanup does not sweep an active restore’s staged parts', async () => {
+  const variant = variantRecord();
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, pdfFile());
+  await handleRestoreMessage({
+    type: 'restore-part', restoreId: 'in-flight', index: 0, part: { kind: 'text', text: '{}' },
+  });
+  await editLocalVariant({ kind: 'delete', id: variant.id });
+  expect(storage.has(`variant:${variant.id}`)).toBe(false);
+  expect(storage.has('restore:in-flight:0')).toBe(true);
+  expect(storage.has('restore:in-flight:base')).toBe(true);
+  expect(storage.get('pendingRemovals')).toEqual(expect.arrayContaining(['restore:in-flight:0', 'restore:in-flight:base']));
+  expect(storage.get('pendingRemovals')).not.toContain(`variant:${variant.id}`);
+});
+
+it.each([false, true])('restore with intervening variant delete %s keeps the staged parts and the deletion when the backup has no variants', async (interleave) => {
+  const variant = variantRecord();
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, pdfFile());
+  storage.set('profile', { firstName: 'Original' });
+  const commit = background['restore-commit']!;
+  background['restore-commit'] = async (message) => {
+    const staged = [...storage.keys()].filter((key) => key.startsWith('restore:')).sort();
+    expect(staged.some((key) => key.startsWith(`restore:${String(message.restoreId)}:`))).toBe(true);
+    if (interleave) {
+      await editLocalVariant({ kind: 'delete', id: variant.id });
+      expect([...storage.keys()].filter((key) => key.startsWith('restore:')).sort()).toEqual(staged);
+    }
+    return commit(message);
+  };
+  try {
+    const counts = await restoreJson(backupV2({
+      profile: { firstName: 'Test' }, applications: [], answers: [], variants: [], variantLinks: {},
+    }));
+    expect(counts).toEqual({ applications: 0, answers: 0, variants: 0, links: 0 });
+  } finally {
+    background['restore-commit'] = commit;
+  }
+  expect(storage.get('profile')).toEqual({ firstName: 'Test' });
+  const variants = storage.get('variants') as ResumeVariant[];
+  if (interleave) {
+    expect(variants).toEqual([{ ...variant, deletedAt: expect.any(Number), updatedAt: expect.any(Number) }]);
+    expect(storage.has(`variant:${variant.id}`)).toBe(false);
+  } else {
+    expect(variants).toEqual([]);
+  }
+  expect([...storage.keys()].filter((key) => key.startsWith('restore:'))).toEqual([]);
+  expect(storage.get('pendingRemovals')).toEqual([]);
+});
+
+it.each([false, true])('restore with intervening variant delete %s refuses a backup that would bring the deleted variant back', async (interleave) => {
+  const file = pdfFile('cv-en.pdf');
+  const variant = variantRecord({ name: 'Backend, English', fileName: file.name, type: file.type, size: file.size });
+  storage.set('variants', [variant]);
+  storage.set(`variant:${variant.id}`, file);
+  storage.set('profile', { firstName: 'Original' });
+  storage.set('answers', [saved('a', 'Notice period', '1 month')]);
+  const commit = background['restore-commit']!;
+  background['restore-commit'] = async (message) => {
+    const staged = [...storage.keys()].filter((key) => key.startsWith('restore:')).sort();
+    expect(staged.some((key) => key.startsWith(`restore:${String(message.restoreId)}:`))).toBe(true);
+    if (interleave) {
+      await editLocalVariant({ kind: 'delete', id: variant.id });
+      expect([...storage.keys()].filter((key) => key.startsWith('restore:')).sort()).toEqual(staged);
+    }
+    return commit(message);
+  };
+  let restoring: Promise<unknown>;
+  try {
+    restoring = restoreJson(backupV2({
+      profile: { firstName: 'Test' },
+      applications: [],
+      answers: [{ id: 'r', question: 'Salary', answer: '60k', updatedAt: 1 }],
+      variants: [exportedVariant({
+        id: variant.id, name: variant.name, fileName: variant.fileName, type: variant.type,
+        size: variant.size, createdAt: variant.createdAt, updatedAt: variant.updatedAt, file,
+      })],
+      variantLinks: {},
+    }));
+    if (interleave) {
+      await expect(restoring).rejects.toThrow(/résumé variant changed during the restore, so nothing was changed/i);
+    } else {
+      await expect(restoring).resolves.toMatchObject({ applications: 0, variants: 1 });
+    }
+  } finally {
+    background['restore-commit'] = commit;
+  }
+  if (interleave) {
+    // The owner's newer deletion stays and nothing else changed; no removed bytes became live.
+    expect(storage.get('profile')).toEqual({ firstName: 'Original' });
+    expect(storage.get('answers')).toEqual([saved('a', 'Notice period', '1 month')]);
+    expect(storage.get('variants')).toEqual([{ ...variant, deletedAt: expect.any(Number), updatedAt: expect.any(Number) }]);
+    expect(storage.has(`variant:${variant.id}`)).toBe(false);
+  } else {
+    expect(storage.get('profile')).toEqual({ firstName: 'Test' });
+    expect(storage.get('variants')).toEqual([{ ...variant, size: file.size }]);
+    expect(storage.get(`variant:${variant.id}`)).toEqual(file);
+    expect(writes.filter((items) => 'profile' in items)).toHaveLength(1);
+  }
+  expect([...storage.keys()].filter((key) => key.startsWith('restore:'))).toEqual([]);
+  expect(storage.get('pendingRemovals')).toEqual([]);
+});
+
+it('keeps a variant added during a restore and its file', async () => {
+  const addedFile = pdfFile('portfolio.pdf');
+  storage.set('profile', { firstName: 'Old' });
+  const commit = background['restore-commit']!;
+  background['restore-commit'] = async (message) => {
+    await editLocalVariant({ kind: 'add', name: 'Portfolio', file: addedFile });
+    return commit(message);
+  };
+  try {
+    await expect(restoreJson(backupV2({
+      profile: { firstName: 'Test' }, applications: [], answers: [], variants: [], variantLinks: {},
+    }))).resolves.toEqual({ applications: 0, answers: 0, variants: 0, links: 0 });
+  } finally {
+    background['restore-commit'] = commit;
+  }
+  expect(storage.get('profile')).toEqual({ firstName: 'Test' });
+  const variants = storage.get('variants') as ResumeVariant[];
+  expect(variants).toHaveLength(1);
+  const kept = variants[0]!;
+  expect(kept).toMatchObject({ name: 'Portfolio', fileName: 'portfolio.pdf', size: addedFile.size });
+  expect(storage.get(`variant:${kept.id}`)).toEqual(addedFile);
+  expect(storage.get('pendingRemovals')).toEqual([]);
+});
+
+it('cleans pending entries from an older version and commits a restore staged without a baseline', async () => {
+  const gone = variantRecord();
+  storage.set(`variant:${gone.id}`, pdfFile());
+  const staged = JSON.stringify({
+    format: 'jobfill-backup', version: 2, profile: { firstName: 'Lena' }, experience: [], education: [],
+    resume: null, coverLetter: null, answers: [], applications: [], settings: {}, variants: [], variantLinks: {},
+  });
+  storage.set('restore:legacy:0', { kind: 'text', text: staged });
+  storage.set('pendingRemovals', [`variant:${gone.id}`, 'restore:legacy:0']);
+  await expect(handleRestoreMessage({ type: 'restore-commit', restoreId: 'legacy', parts: 1 }))
+    .resolves.toMatchObject({ ok: true, counts: { variants: 0 } });
+  expect(storage.get('profile')).toEqual({ firstName: 'Lena' });
+  expect(storage.has(`variant:${gone.id}`)).toBe(false);
+  expect(storage.has('restore:legacy:0')).toBe(false);
+  expect(storage.get('pendingRemovals')).toEqual([]);
 });
 
 it('leaves the data alone and discards the staged parts when the final write fails', async () => {

@@ -106,8 +106,10 @@ away. Choose **Turn off** to stop the subscription completely.
 Uninstalling the extension deletes its data. izipply saves a backup file every week to
 `Downloads/jobfill-backups/`, and **Settings** has export, restore and CSV. Extension backups use format
 version 2, which includes résumé variants and their application links; a version 1 backup still restores
-without inventing variants, and a newer version is refused. The web app's **Settings** imports a
-backup or JSON export when its job list, templates and calendar entries are up to 25 MB.
+without inventing variants, and a newer version is refused. A résumé variant deleted or edited while a
+restore is running stays: a backup that would bring a deleted variant back or overwrite the change is
+refused with a message that nothing was changed, and a nonconflicting deletion or edit is kept. The web app's
+**Settings** imports a backup or JSON export when its job list, templates and calendar entries are up to 25 MB.
 
 The seen and notified mail-event lists that drive the extension's badge and desktop notifications stay in
 this browser's extension storage, are bounded, and are never in a backup or synced.
