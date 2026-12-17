@@ -1,5 +1,6 @@
 import { expect, test } from './test';
 import type { Page } from '@playwright/test';
+import { seedJob } from './seed';
 import { forget, push, server } from './sync';
 
 const DAY = 86_400_000;
@@ -51,6 +52,66 @@ test('Home has almost no layout shift at 390px', async ({ page }) => {
   const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
   expect(cls, `Home CLS at 390px: ${cls}`).toBeLessThanOrEqual(0.05);
   await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test('wide screens use the balanced grids and every layout stays inside the viewport', async ({ page }) => {
+  const paths = ['/', '/analytics', '/calendar', '/board', `/jobs/${seedJob.id}`];
+  for (const width of [390, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of paths) {
+      await page.goto(`${server()}${path}`);
+      await expect(page.locator('h1')).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  }
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`${server()}/`);
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+  const home = await page.locator('[data-widget]').first().evaluate((first) => {
+    const grid = first.parentElement!;
+    const style = getComputedStyle(grid);
+    const tracks = style.gridTemplateColumns.split(' ').map((value) => Number.parseFloat(value));
+    const gap = Number.parseFloat(style.columnGap);
+    return {
+      trackCount: tracks.length,
+      widgets: [...grid.children].map((child) => {
+        const box = child.getBoundingClientRect();
+        const id = child.getAttribute('data-widget') ?? '';
+        const span = Math.round((box.width + gap) / (tracks[0]! + gap));
+        return { id, top: Math.round(box.top), span };
+      }),
+    };
+  });
+  expect(home.trackCount, 'Home wide grid has six tracks').toBe(6);
+  const fullWidgets = new Set(['waiting', 'replies', 'suggestions', 'found', 'events']);
+  for (const widget of home.widgets) {
+    if (fullWidgets.has(widget.id)) expect(widget.span, `${widget.id} spans the row`).toBe(6);
+    else expect([2, 3], `${widget.id} takes a third or a half`).toContain(widget.span);
+  }
+  const rows = new Map<number, number>();
+  for (const widget of home.widgets) rows.set(widget.top, (rows.get(widget.top) ?? 0) + widget.span);
+  expect([...rows.values()], 'no Home row leaves an orphan gap').toEqual([...rows.values()].map(() => 6));
+
+  await page.goto(`${server()}/analytics`);
+  await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
+  const analyticsPanels = await page.locator('section[aria-labelledby]').evaluateAll((nodes) => nodes.flatMap((node) => {
+    const title = node.querySelector('h2')?.textContent?.trim() ?? '';
+    if (!['What came back', 'Sources', 'Average time in stage'].includes(title)) return [];
+    const box = node.getBoundingClientRect();
+    return [{ title, top: Math.round(box.top), left: Math.round(box.left) }];
+  }));
+  expect(analyticsPanels).toHaveLength(3);
+  expect(new Set(analyticsPanels.map((panel) => panel.top)).size, 'Analytics panels share a row').toBe(1);
+  expect(new Set(analyticsPanels.map((panel) => panel.left)).size, 'Analytics panels sit side by side').toBe(3);
+
+  await page.goto(`${server()}/jobs/${seedJob.id}`);
+  await expect(page.locator('h1')).toBeVisible();
+  const jobColumns = await page.locator('section[aria-labelledby]').evaluateAll((nodes) => [...new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().left)))]);
+  expect(jobColumns.length, 'Job detail panels sit in three columns').toBeGreaterThanOrEqual(3);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
 });
 
 test('hides a widget, reorders it, keeps both after reload, and switches the recent events range', async ({ page }) => {

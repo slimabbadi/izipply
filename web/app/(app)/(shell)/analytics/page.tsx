@@ -283,34 +283,34 @@ export default async function Analytics({
                   interview doesn’t count. Each source is the posting’s site, as recorded when the job was added.
                 </p>
               </section>
-            </div>
 
-            <section className={styles.panel} aria-labelledby="stages-h">
-              <div className={styles.panelHead}>
-                <h2 id="stages-h">Average time in stage</h2>
-                <p>How long these applications sat in each stage before the next confirmed change.</p>
-              </div>
-              {data.stages.length ? (
-                <ul className={styles.stages}>
-                  {data.stages.map((stage) => (
-                    <li key={stage.status} className={`s-${stage.status}`} data-stage={stage.status}>
-                      <span className="status">{STATUS_LABEL[stage.status]}</span>
-                      <span className={styles.stageDays}>{durationLabel(stage.days)}</span>
-                      <span className={styles.stageSpans}>
-                        {stage.spans} {stage.spans === 1 ? 'change' : 'changes'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className={styles.note}>No stage has been completed yet in this range.</p>
-              )}
-              <p className={styles.note}>
-                Time in stage is worked out from the status timeline: the gap between one confirmed
-                change and the next. A stage that is still running has no end yet, so it isn’t
-                counted. Nothing is stored, so a corrected date moves the average too.
-              </p>
-            </section>
+              <section className={`${styles.panel} ${styles.stagesPanel}`} aria-labelledby="stages-h">
+                <div className={styles.panelHead}>
+                  <h2 id="stages-h">Average time in stage</h2>
+                  <p>How long these applications sat in each stage before the next confirmed change.</p>
+                </div>
+                {data.stages.length ? (
+                  <ul className={styles.stages}>
+                    {data.stages.map((stage) => (
+                      <li key={stage.status} className={`s-${stage.status}`} data-stage={stage.status}>
+                        <span className="status">{STATUS_LABEL[stage.status]}</span>
+                        <span className={styles.stageDays}>{durationLabel(stage.days)}</span>
+                        <span className={styles.stageSpans}>
+                          {stage.spans} {stage.spans === 1 ? 'change' : 'changes'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className={styles.note}>No stage has been completed yet in this range.</p>
+                )}
+                <p className={styles.note}>
+                  Time in stage is worked out from the status timeline: the gap between one confirmed
+                  change and the next. A stage that is still running has no end yet, so it isn’t
+                  counted. Nothing is stored, so a corrected date moves the average too.
+                </p>
+              </section>
+            </div>
 
             {selectedWeek && (
               <section className={styles.panel} aria-labelledby="week-jobs-h">
