@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
-import { absoluteSiteUrl, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
+import { absoluteSiteUrl, DEMO_URL, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { GithubCta, SiteFooter, SiteHeader } from './chrome';
 import { COPY, isLocale, type Head } from './copy';
@@ -134,7 +134,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               <p className="lp-lede">{copy.hero.lede}</p>
               <div className="lp-actions">
                 <GithubCta locale={locale} />
-                <Link className="lp-ghost" href={`/${locale}/demo`}>{copy.hero.demo}</Link>
+                <a className="lp-ghost" href={DEMO_URL}>{copy.hero.demo}</a>
                 <Link className="lp-ghost" href={`/${locale}/how-it-works`}>{copy.hero.secondary}</Link>
               </div>
               <p className="lp-note">{copy.hero.note}</p>
@@ -235,7 +235,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               <div className="lp-terminal-bar" aria-hidden="true"><i /><i /><i /></div>
               <pre tabIndex={0}><code>
                 <span className="lp-cmd">git clone {REPO_URL}.git</span>
-                <span className="lp-cmd">cd jobfill</span>
+                <span className="lp-cmd">cd izipply</span>
                 <span className="lp-cmd">install -m 600 web/.env.example .env</span>
                 <span className="lp-comment">{copy.selfHost.comment}</span>
                 <span className="lp-cmd">docker compose -f docker-compose.prod.yml up -d</span>

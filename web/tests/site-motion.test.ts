@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -132,7 +132,7 @@ describe('the site motion rules', () => {
     }
   });
 
-  it('builds the hero from web/components and imports none of the site demo files', () => {
+  it('builds the hero from web/components and imports none of the deleted site demo files', () => {
     const hero = readFileSync(resolve(siteFolder, 'hero-home.tsx'), 'utf8');
     const fixtures = readFileSync(resolve(siteFolder, 'hero-fixtures.ts'), 'utf8');
     const page = readFileSync(resolve(siteFolder, 'page.tsx'), 'utf8');
@@ -155,5 +155,15 @@ describe('the site motion rules', () => {
       '@shared/types',
       'react',
     ]);
+  });
+
+  it('leaves no file importing the deleted demo components', () => {
+    for (const name of ['demo-app.tsx', 'demo.ts', 'demo-parts.tsx', 'demo']) {
+      expect(existsSync(resolve(siteFolder, name)), name).toBe(false);
+    }
+    for (const name of readdirSync(siteFolder).filter((file) => /\.(?:ts|tsx)$/.test(file))) {
+      const source = readFileSync(resolve(siteFolder, name), 'utf8');
+      expect(source, name).not.toMatch(/from ['"][^'"]*\/(?:demo|demo-app|demo-parts)['"]/);
+    }
   });
 });
