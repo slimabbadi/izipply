@@ -100,7 +100,7 @@ export function SyncSettings() {
         launch('turning on sync', () => act(code.trim() ? 'sync-pair' : 'sync-enable'));
       }}>
         <div className="setting-body">
-          <h2 id="sync-h">Sync with your izipply server</h2>
+          <h3 id="sync-h">Sync with your izipply server</h3>
           <p>Share your job list with your own server. Your profile, files and saved answers stay in this browser.</p>
           <label className="field">
             <span>Server URL</span>

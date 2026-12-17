@@ -259,7 +259,7 @@ One neutral family does the work; weight and the three text colours carry hierar
 
 An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the extension dashboard) beside a fluid canvas.
 
-Index pages (Today, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. The extension dashboard's main column is 1280px max.
+Index pages (Today, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
 
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
@@ -441,6 +441,8 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Reply card | `.reply` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
 | Reply card | `.reply-excerpt` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
 | Drawer | `.scrim` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
+| Dashboard section | `.section-grid` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The responsive card layout inside a dashboard section group. |
+| Dashboard section | `.section-group` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | A titled group of related extension dashboard panels with a description. |
 | List toolbar | `.segmented` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
 | Setting | `.setting` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | Setting | `.setting-body` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
@@ -544,6 +546,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ReviewEmail` | [web/components/review-email.tsx](web/components/review-email.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a Today follow-up. |
+| `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
