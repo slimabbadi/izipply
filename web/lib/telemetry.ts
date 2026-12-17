@@ -3,6 +3,7 @@
  * bundle stays small. Nothing here throws: monitoring must never break the work it watches.
  */
 import { randomUUID } from 'node:crypto';
+import { isDemoMode } from './demo/mode';
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
@@ -190,6 +191,7 @@ function exception(error: unknown) {
 
 /** Sends one error to Sentry when `SENTRY_DSN` is set, and does nothing when it isn't. */
 export async function reportError(error: unknown, context: ErrorContext = {}): Promise<void> {
+  if (isDemoMode()) return;
   const dsn = process.env.SENTRY_DSN?.trim();
   if (!dsn) return;
   try {
@@ -235,6 +237,7 @@ export async function reportError(error: unknown, context: ErrorContext = {}): P
 
 /** Tells a dead-man's switch the job ran. False when no URL is set or the ping didn't arrive. */
 export async function pingHeartbeat(url: string | undefined): Promise<boolean> {
+  if (isDemoMode()) return false;
   const target = url?.trim();
   if (!target) return false;
   try {

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { agoInline } from '@/lib/dates';
+import { isDemoMode } from '@/lib/demo/mode';
 import type { GmailHealth, GmailHealthState } from '@/lib/gmail-account';
 import { settingsTabHref } from '@/lib/settings-tabs';
 
@@ -29,6 +30,19 @@ export const GMAIL_HEALTH_DOT: Record<GmailHealthState, string> = {
  * away, and a connection Google refused can be remade from here.
  */
 export function GmailHealthPanel({ health }: { health: GmailHealth }) {
+  if (isDemoMode()) {
+    return (
+      <section className="prompt gmail-health" aria-label="Gmail connection" data-state="never">
+        <div className="gmail-health-body">
+          <span className="status s-withdrawn">Gmail is off in the demo</span>
+          <span>The replies and emails on this page are example data. No mailbox is connected or read.</span>
+        </div>
+        <span className="gmail-health-actions">
+          <Link className="btn quiet" href={SETTINGS}>Gmail settings</Link>
+        </span>
+      </section>
+    );
+  }
   return (
     <section className="prompt gmail-health" aria-label="Gmail connection" data-state={health.state}>
       <div className="gmail-health-body">

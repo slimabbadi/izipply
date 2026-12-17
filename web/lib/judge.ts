@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from './db';
 import type { EmailKind, JudgeName } from './db/schema';
 import { appSettings, JUDGES } from './db/schema';
+import { isDemoMode } from './demo/mode';
 import { findMeaning } from './keywords';
 import { postedWordRules, ruleIssues, sanitizeWordRules, type WordRules, type WordRuleIssues } from './word-rules';
 
@@ -153,6 +154,8 @@ export function byChat(key: string, model: string, base = `${GO}/openai/v1`): Ju
 
 /** The judges this install has keys for, with names for Settings. */
 export function availableJudges(env: Record<string, string | undefined> = process.env): { name: JudgeName; label: string; judge: Judge }[] {
+  // The demo reaches no outside service: word matching is the only judge, whatever keys the host has.
+  if (isDemoMode(env)) return [{ name: 'words', label: 'Word matching', judge: byWords }];
   const typesafe = env.TYPESAFE_API_KEY?.trim();
   const opencode = env.OPENCODE_API_KEY?.trim();
   const chatKey = env.AI_API_KEY?.trim() || opencode;
