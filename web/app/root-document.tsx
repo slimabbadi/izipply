@@ -19,6 +19,7 @@ import './globals.css';
 import './bulk.css';
 import '@shared-ui/list-tools.css';
 import '@shared-ui/accent-picker.css';
+import '@shared-ui/skeleton.css';
 
 /**
  * The document shared by every root layout. There are several roots because the public site
