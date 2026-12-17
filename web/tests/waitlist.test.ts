@@ -563,6 +563,11 @@ it.each([
   // The two new looping animations are on the home page.
   expect(main).toContain('data-loop="autofill"');
   expect(main).toContain('data-loop="board"');
+  // Every feature section has its tile and a visual: privacy summary and agent suggestions.
+  expect(main).toContain('tile-privacy.webp');
+  expect(main).toContain('data-diagram="privacy"');
+  expect(main).toContain('class="iz-app lp-shot-frame"');
+  expect(main).toContain('iz-card lp-card lp-agents');
 });
 
 it.each(['en', 'de'])('keeps width and height on every image on the public pages', async (locale) => {

@@ -6,8 +6,8 @@ import { absoluteSiteUrl, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnaly
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { GithubCta, SiteFooter, SiteHeader } from './chrome';
 import { COPY, isLocale, type Head } from './copy';
-import { OverviewDiagram } from './diagrams';
-import { Shot } from './fragments';
+import { OverviewDiagram, PrivacySummary } from './diagrams';
+import { AgentFragment, Shot } from './fragments';
 import { HeroHome } from './hero-home';
 import { AutofillLoop, BoardMoveLoop } from './loops';
 import { ReplyLoop } from './reply-loop';
@@ -82,8 +82,8 @@ function Heading({ id, head, level = 2 }: { id: string; head: Head; level?: 2 | 
   );
 }
 
-/** A section's mark: one of the four glass tiles. Decorative, so it has no text alternative. */
-function Tile({ name }: { name: 'autofill' | 'board' | 'inbox' | 'agent' }) {
+/** A section's mark: one of the glass tiles. Decorative, so it has no text alternative. */
+function Tile({ name }: { name: 'autofill' | 'board' | 'inbox' | 'agent' | 'privacy' }) {
   return <img className="lp-tile" src={`/site/tile-${name}.webp`} width={88} height={88} alt="" loading="lazy" decoding="async" />;
 }
 
@@ -198,18 +198,25 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
 
         <section id="privacy" className="lp-section" aria-labelledby="privacy-title">
           <div className="lp-wrap">
-            <div className="lp-copy lp-copy--wide">
-              <Heading id="privacy-title" head={copy.privacy.head} />
-              <p className="lp-body">{copy.homeCopy.privacyText}</p>
-              <p className="lp-more"><a href={repoFile('PRIVACY.md')}>{copy.privacy.source}</a></p>
+            <div className="lp-split lp-media-split">
+              <div className="lp-copy">
+                <Tile name="privacy" />
+                <Heading id="privacy-title" head={copy.privacy.head} />
+                <p className="lp-body">{copy.homeCopy.privacyText}</p>
+                <p className="lp-more"><a href={repoFile('PRIVACY.md')}>{copy.privacy.source}</a></p>
+              </div>
+              <PrivacySummary locale={locale} />
             </div>
 
-            <div className="lp-agents-block">
+            <div className="lp-split lp-media-split lp-agents-block">
               <div className="lp-copy">
                 <Tile name="agent" />
                 <Heading id="agents-title" head={copy.agents.head} level={3} />
                 <p className="lp-body">{copy.homeCopy.agentsText}</p>
               </div>
+              <Shot label={copy.agents.figure} caption={copy.exampleData} className="lp-shot--agents">
+                <AgentFragment locale={locale} />
+              </Shot>
             </div>
           </div>
         </section>

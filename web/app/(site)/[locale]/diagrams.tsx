@@ -319,6 +319,33 @@ export function RepliesDiagram({ locale, theme = 'dark' }: { locale: WaitlistLoc
   );
 }
 
+/** The home page's compact privacy summary in the diagram style: local details and synced job data. */
+export function PrivacySummary({ locale, theme = 'dark' }: { locale: WaitlistLocale; theme?: DiagramTheme }) {
+  const local = COPY[locale].diagrams.data;
+  const sync = COPY[locale].privacy.table;
+  return (
+    <figure className="lp-dgm lp-dgm--privacy" data-diagram="privacy" data-theme={theme} lang={locale}>
+      <div className="lp-privacy-grid">
+        <div className="lp-dgm-card">
+          <Tile icon={ICON.lock} tone="accent" />
+          <p className="lp-dgm-name">{local.localTitle}</p>
+          <ul className="lp-dgm-local-items">
+            {local.localItems.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+        <div className="lp-dgm-card">
+          <Tile icon={ICON.server} />
+          <p className="lp-dgm-name">{sync.synced}</p>
+          <ul className="lp-dgm-local-items">
+            {sync.syncedItems.slice(0, 3).map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      </div>
+      <figcaption className="lp-sr">{COPY[locale].homeCopy.privacyFigure}</figcaption>
+    </figure>
+  );
+}
+
 /** Diagram 3: where data lives, from the local-first extension to the server and the web app. */
 export function DataDiagram({ locale, theme = 'dark' }: { locale: WaitlistLocale; theme?: DiagramTheme }) {
   const c = COPY[locale].diagrams.data;

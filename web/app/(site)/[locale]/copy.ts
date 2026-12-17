@@ -38,6 +38,7 @@ export interface Copy {
     formsText: string;
     boardText: string;
     privacyText: string;
+    privacyFigure: string;
     agentsText: string;
     selfHostText: string;
   };
@@ -165,7 +166,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       secondary: 'See how it works',
       demo: 'Try the demo',
       note: 'Free and open source. For now you build the extension yourself and load it unpacked in Chrome, Edge or Brave.',
-      figure: 'The Home screen of the web app: two replies to check, each with a suggested status, the schedule with an overdue follow-up, and jobs waiting to hear back.',
+      figure: 'The Home screen: two replies to check and the schedule.',
     },
     demoPage: {
       meta: {
@@ -192,13 +193,14 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       formsText: 'German and English labels, every field with its source. You press send.',
       boardText: 'Every application and its status, in one place.',
       privacyText: 'Local first. Sync only what you choose, to a server you run.',
+      privacyFigure: 'Privacy: your profile stays in your browser; job details go only to your server.',
       agentsText: 'Agent changes wait for your approval.',
       selfHostText: 'One Docker command on a VPS or a 64-bit Raspberry Pi. The extension needs no server.',
     },
     overview: {
       title: 'How izipply works',
-      subtitle: 'Your details stay in the browser. Your board keeps every application. Gmail replies suggest what changed.',
-      caption: 'Overview: the browser extension fills application forms and keeps your details in the browser; the board tracks every application; Gmail replies are read only and suggest status changes, which move a job only when you accept.',
+      subtitle: 'Your details stay local. Replies suggest; you decide.',
+      caption: 'Overview: the extension fills forms and keeps your details in the browser; the board tracks applications; Gmail replies suggest status changes.',
       steps: [
         { name: 'Browser extension', text: 'Fills German and English forms from details you save once. Never submits.' },
         { name: 'Your board', text: 'Every application and its status, on your own server or on your device.' },
@@ -231,7 +233,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         { name: 'A model, if you want one.', text: 'If you choose a model, emails that name a company on your list are sent to its provider to be sorted. Other mail is never sent. Word matching, the default, sends nothing.' },
         { name: 'Read-only.', text: 'izipply asks Gmail for read access only. It never sends, changes or deletes mail.' },
       ],
-      figure: 'A recruiter’s reply arrives, izipply suggests Interviewing, and the job moves only after Accept is pressed.',
+      figure: 'A reply arrives, izipply suggests Interviewing, and Accept moves the job.',
       replay: 'Play again',
     },
     forms: {
@@ -419,7 +421,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       secondary: 'So funktioniert’s',
       demo: 'Demo ausprobieren',
       note: 'Kostenlos und Open Source. Die Erweiterung baust du vorerst selbst und lädst sie entpackt in Chrome, Edge oder Brave.',
-      figure: 'Die Ansicht „Start“ der Web-App: zwei Antworten zum Prüfen, jede mit einem vorgeschlagenen Status, Termine mit einer überfälligen Nachfrage und Jobs, bei denen du auf Antwort wartest.',
+      figure: 'Die Ansicht „Start“: zwei Antworten zum Prüfen und Termine.',
     },
     demoPage: {
       meta: {
@@ -446,13 +448,14 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       formsText: 'Deutsche und englische Beschriftungen, jedes Feld mit seiner Quelle. Abschicken tust du.',
       boardText: 'Jede Bewerbung und ihr Status, an einem Ort.',
       privacyText: 'Lokal zuerst. Synchronisiere nur, was du willst, zu einem Server, den du betreibst.',
+      privacyFigure: 'Datenschutz: Dein Profil bleibt im Browser; Jobdaten gehen nur an deinen Server.',
       agentsText: 'Änderungen von Agenten warten auf deine Zustimmung.',
       selfHostText: 'Ein Docker-Befehl auf einem VPS oder einem 64-Bit-Raspberry-Pi. Die Erweiterung braucht keinen Server.',
     },
     overview: {
       title: 'So funktioniert izipply',
-      subtitle: 'Deine Angaben bleiben im Browser. Dein Board behält jede Bewerbung. Gmail-Antworten schlagen vor, was sich ändert.',
-      caption: 'Überblick: Die Browser-Erweiterung füllt Bewerbungsformulare aus und behält deine Angaben im Browser; das Board behält jede Bewerbung im Blick; Gmail-Antworten werden nur gelesen und schlagen Statusänderungen vor, die einen Job erst bewegen, wenn du zustimmst.',
+      subtitle: 'Deine Angaben bleiben lokal. Antworten schlagen vor; du entscheidest.',
+      caption: 'Überblick: Die Erweiterung füllt Formulare und behält deine Angaben im Browser; das Board verfolgt Bewerbungen; Gmail-Antworten schlagen Statusänderungen vor.',
       steps: [
         { name: 'Browser-Erweiterung', text: 'Füllt deutsche und englische Formulare mit Angaben aus, die du einmal speicherst. Schickt nie ab.' },
         { name: 'Dein Board', text: 'Jede Bewerbung und ihr Status, auf deinem Server oder auf deinem Gerät.' },
@@ -485,7 +488,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         { name: 'Ein Modell, wenn du willst.', text: 'Wählst du ein Modell, gehen E-Mails, die eine Firma von deiner Liste nennen, zum Sortieren an dessen Anbieter. Andere Mails nie. Der Wortabgleich, die Voreinstellung, sendet nichts.' },
         { name: 'Nur lesend.', text: 'izipply fragt bei Gmail nur Lesezugriff an. Es sendet, ändert und löscht keine Mails.' },
       ],
-      figure: 'Eine Antwort kommt an, izipply schlägt „Im Gespräch“ vor, und der Job wechselt erst nach „Übernehmen“.',
+      figure: 'Eine Antwort kommt an, izipply schlägt „Im Gespräch“ vor, und „Übernehmen“ verschiebt den Job.',
       replay: 'Noch einmal abspielen',
     },
     forms: {

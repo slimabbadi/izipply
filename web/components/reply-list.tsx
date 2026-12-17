@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { Fold, SelectionBar } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
-import { ReviewEmail, SUGGESTED } from '@/components/review-email';
-import type { Choice } from '@/components/review-email';
+import { DEFAULT_REVIEW_ACTIONS, ReviewEmail, SUGGESTED } from '@/components/review-email';
+import type { Choice, ReviewEmailActions } from '@/components/review-email';
 import type { AcceptedReply } from '@/lib/bulk';
 import { plural, useBulkTask, useIgnore } from '@/components/use-bulk';
 import { bulkAcceptRepliesAction, bulkUndoAcceptedRepliesAction } from '@/lib/bulk-actions';
@@ -16,17 +16,31 @@ import { useSelection } from '@shared-ui/useSelection';
 type Reply = Parameters<typeof ReviewEmail>[0]['email'];
 type Jobs = Parameters<typeof ReviewEmail>[0]['jobs'];
 
+/** The actions the list runs. The app uses the server actions; the site hero passes local ones. */
+export interface ReplyListActions extends ReviewEmailActions {
+  acceptReplies: (items: unknown) => Promise<{ accepted: AcceptedReply[] }>;
+  undoAcceptedReplies: (items: unknown) => Promise<{ restored: number }>;
+}
+
+const DEFAULT_ACTIONS: ReplyListActions = {
+  ...DEFAULT_REVIEW_ACTIONS,
+  acceptReplies: bulkAcceptRepliesAction,
+  undoAcceptedReplies: bulkUndoAcceptedRepliesAction,
+};
+
 /**
  * Replies to check, with the bulk actions. Accepting several at once files each under the job and
  * status shown on its own card, so it is the owner's confirmation, never a guess. A reply with no job
  * chosen, or one word matching reads differently, is left for a look of its own.
  */
-export function ReplyList({ emails, jobs, timeZone, mailbox }: {
+export function ReplyList({ emails, jobs, timeZone, mailbox, actions }: {
   emails: Reply[];
   jobs: (Jobs[number] & { company: string; title: string; location: string; notes: string })[];
   timeZone: string;
   mailbox: string;
+  actions?: Partial<ReplyListActions>;
 }) {
+  const act = { ...DEFAULT_ACTIONS, ...actions };
   const { view, update, busy: viewBusy } = useListView('replies-');
   const expansion = useListExpansion();
   const [chosen, setChosen] = useState<Record<string, Choice>>({});
@@ -47,18 +61,18 @@ export function ReplyList({ emails, jobs, timeZone, mailbox }: {
   const ready = picked.filter((e) => choiceOf(e).jobId && !e.contradicts);
   const left = picked.length - ready.length;
 
-  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), picks.clear);
+  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), picks.clear, act);
   const { busy: accepting, run, show } = useBulkTask();
   const busy = accepting || ignoring.busy;
 
   const undoAccept = (accepted: AcceptedReply[]) => run(async () => {
-    const { restored } = await bulkUndoAcceptedRepliesAction(accepted);
+    const { restored } = await act.undoAcceptedReplies(accepted);
     show(`${plural(restored, 'reply', 'replies')} back in Replies to check.`);
   });
 
   const accept = () => run(async () => {
     const items = ready.map((e) => ({ emailId: e.id, jobId: choiceOf(e).jobId, status: choiceOf(e).status || null }));
-    const { accepted } = await bulkAcceptRepliesAction(items);
+    const { accepted } = await act.acceptReplies(items);
     picks.clear();
     const moved = accepted.filter((a) => a.moved).length;
     show(
@@ -94,6 +108,7 @@ export function ReplyList({ emails, jobs, timeZone, mailbox }: {
             jobs={jobs}
             query={view.query}
             mailbox={mailbox}
+            actions={act}
             pick={{
               selected: picks.has(e.id),
               choice: choiceOf(e),

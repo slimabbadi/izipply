@@ -150,7 +150,10 @@ describe('the site motion rules', () => {
       '@/components/notice',
       '@/components/reply-list',
       '@/components/today-schedule',
+      '@/lib/bulk',
       '@/lib/waitlist',
+      '@shared/types',
+      'react',
     ]);
   });
 });

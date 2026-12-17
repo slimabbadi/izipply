@@ -149,15 +149,15 @@ html:has(body > .site) { scroll-padding-top: 76px; }
   font-size: 14px; line-height: 1.45; color: var(--iz-text); text-align: left;
 }
 .lp-shot figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; color: var(--iz-text-3); }
-.lp-shot--hero .lp-shot-frame { max-height: 540px; }
 /* The real Home widgets from web/components; the site's block rules for sections do not apply inside the app frame. */
-.lp-real-home { background: var(--iz-bg); }
-.lp-real-home .topbar.page-head { position: static; padding: 18px 20px 0; background: none; border: 0; backdrop-filter: none; }
+.lp-real-home { --lp-home-pad: 20px; background: var(--iz-bg); }
+.lp-real-home .topbar.page-head { position: static; max-width: none; margin-inline: 0; padding: 18px var(--lp-home-pad) 0; background: none; border: 0; backdrop-filter: none; }
 .lp-real-home .crumb { font-size: 22px; }
-.lp-real-home .content { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; max-width: none; padding: 14px 20px 36px; align-items: start; }
+.lp-real-home .content { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; max-width: none; padding: 14px var(--lp-home-pad) 36px; align-items: start; }
 .lp-real-home section { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .lp-real-home .reply { padding: 14px; }
 .lp-shot--hero figcaption { margin-top: 12px; }
+.site .toast-area { left: 0; }
 .lp-shot--demo { margin-top: 32px; }
 .lp-shot--demo .lp-shot-frame { border-radius: var(--iz-radius); }
 
@@ -462,7 +462,7 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .lp-sync-title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .lp-sync-head { padding-bottom: 10px; border-bottom: 1px solid var(--iz-line-strong); font-size: 13.5px; font-weight: 500; color: var(--iz-text-3); }
 .lp-sync ul { display: grid; gap: 6px; padding-top: 12px; font-size: 15px; color: var(--iz-text-2); }
-.lp-agents-block { margin-top: var(--lp-section); padding-top: var(--lp-section); border-top: 1px solid var(--iz-line); }
+.lp-agents-block { margin-top: 56px; padding-top: 56px; border-top: 1px solid var(--iz-line); }
 .lp-agents .lp-reply-list li { flex-wrap: nowrap; }
 
 /* Self-host */
@@ -579,9 +579,6 @@ html:has(body > .site) { scroll-padding-top: 76px; }
   .lp-hero h1 { font-size: clamp(50px, 4.6vw, 68px); }
   .lp-hero-art { display: block; translate: 0 8px; }
   .lp-hero-shot { margin-top: 8px; }
-  /* stylelint-disable-next-line izipply/no-raw-colour -- a mask reads only alpha, so the colour is never drawn */
-  .lp-shot--hero .lp-shot-frame { mask-image: linear-gradient(to bottom, #000 62%, transparent); max-height: 560px; }
-  .lp-shot--hero figcaption { margin-top: -28px; position: relative; }
   .lp-split { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr); gap: 72px; }
   .lp-split.lp-media-split { gap: 56px; }
   .lp-split--rev { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr); }
@@ -596,7 +593,8 @@ html:has(body > .site) { scroll-padding-top: 76px; }
   .lp-today--page .lp-analytics-split { grid-template-columns: 1fr; }
 }
 @media (max-width: 719px) {
-  .lp-real-home .content { grid-template-columns: 1fr; padding: 12px 14px 28px; }
+  .lp-real-home { --lp-home-pad: 14px; }
+  .lp-real-home .content { grid-template-columns: 1fr; padding-top: 12px; padding-bottom: 28px; }
   .lp-real-home #schedule { display: none; }
   .lp-today--page { grid-template-columns: 1fr; min-height: 0; }
   .lp-today--page .lp-today-side {
@@ -740,6 +738,10 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 .lp-dgm-loop { display: table; max-width: 100%; margin: 20px auto 0; padding: 8px 12px; border: 1px dashed var(--dgm-line-strong); border-radius: var(--radius); background: color-mix(in srgb, var(--dgm-text) 3%, transparent); color: var(--dgm-text-2); font-size: 12.5px; font-weight: 500; line-height: 1.4; text-align: center; }
 .lp-dgm-loop-back { display: inline; color: var(--dgm-text); font-weight: 600; }
 .lp-dgm-stack { display: grid; gap: 32px; margin-top: 64px; }
+.lp-dgm--privacy { padding: 18px; }
+.lp-privacy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.lp-dgm--privacy .lp-dgm-card { min-height: 100%; padding: 15px; }
+.lp-dgm--privacy .lp-dgm-local-items { margin-top: 4px; }
 .lp-dgm-fixture { width: 1000px; padding: 0; }
 .lp-dgm-fixture .lp-dgm { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
 
