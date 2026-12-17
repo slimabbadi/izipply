@@ -1,5 +1,5 @@
-import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
+import geistFont from '../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
 import '@shared-ui/tokens.css';
 import { ACCENT_BOOT_SCRIPT, DEFAULT_ACCENT } from '@shared/accent';
 import type { Accent } from '@shared/accent';
@@ -41,11 +41,10 @@ export function RootDocument({ lang, ownerAccent = false, accent = null, childre
   return (
     // The boot script may change data-accent before React hydrates, which is not a mismatch to repair.
     <html lang={lang} data-accent={fromServer ? accent : DEFAULT_ACCENT} suppressHydrationWarning={fromBrowser}>
-      {fromBrowser && (
-        <head>
-          <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT_SCRIPT }} />
-        </head>
-      )}
+      <head>
+        <link rel="preload" href={geistFont} as="font" type="font/woff2" crossOrigin="anonymous" />
+        {fromBrowser && <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT_SCRIPT }} />}
+      </head>
       <body>
         {isDemoMode() && <DemoBanner />}
         {fromServer && <AccentCache accent={accent} />}

@@ -29,8 +29,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <main className="main">
             {children}
             <footer className="app-footer">
-              <span>izipply</span>
-              <span className="version">{version}</span>
+              <div className="app-footer-inner">
+                <span>izipply</span>
+                <span className="version">{version}</span>
+              </div>
             </footer>
           </main>
         </BrowserConnected>

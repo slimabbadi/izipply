@@ -240,8 +240,8 @@ export function Calendar({
     : undefined;
 
   return (
-    <div ref={root} className={`content ${styles.page}`} aria-busy={navigating || undefined}>
-      <header className={styles.header}>
+    <>
+      <header className={`topbar page-head ${styles.header}`}>
         <div className={styles.headMain}>
           <div className={styles.todayTile} aria-hidden="true">
             <span>{todayTileMonth}</span>
@@ -297,6 +297,7 @@ export function Calendar({
         </div>
       </header>
 
+      <div ref={root} className={`content ${styles.page}`} aria-busy={navigating || undefined}>
       {/* Announces the month or week after prev/next, Today or a view switch. */}
       <p className="sr-only" role="status" aria-live="polite">{`${title}, ${rangeText}`}</p>
 
@@ -391,32 +392,30 @@ export function Calendar({
             ))}
           </div>
 
-          {phone && (
-            <section className={styles.phoneDay} aria-labelledby="phone-day-title">
-              <div className={styles.phoneDayHead}>
-                <h2 id="phone-day-title" className={styles.phoneDayTitle}>{fullDayLabel(activeDay)}</h2>
-                <button
-                  type="button"
-                  className="btn"
-                  aria-label={`Add an entry on ${shortDayLabel(activeDay)}`}
-                  onClick={(event) => open({ kind: 'add', day: activeDay }, event.currentTarget)}
-                >
-                  <Icon name="plus" />Add entry
-                </button>
-              </div>
-              {selectedItems.length === 0 ? (
-                <p className="hint">Nothing on this day yet.</p>
-              ) : (
-                <ul className={styles.rows}>
-                  {selectedItems.map((item) => (
-                    <li key={item.key}>
-                      <EventRow item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+          <section className={styles.phoneDay} aria-labelledby="phone-day-title">
+            <div className={styles.phoneDayHead}>
+              <h2 id="phone-day-title" className={styles.phoneDayTitle}>{fullDayLabel(activeDay)}</h2>
+              <button
+                type="button"
+                className="btn"
+                aria-label={`Add an entry on ${shortDayLabel(activeDay)}`}
+                onClick={(event) => open({ kind: 'add', day: activeDay }, event.currentTarget)}
+              >
+                <Icon name="plus" />Add entry
+              </button>
+            </div>
+            {selectedItems.length === 0 ? (
+              <p className="hint">Nothing on this day yet.</p>
+            ) : (
+              <ul className={styles.rows}>
+                {selectedItems.map((item) => (
+                  <li key={item.key}>
+                    <EventRow item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
 
@@ -601,7 +600,8 @@ export function Calendar({
           )}
         </Modal>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 

@@ -14,7 +14,7 @@ export default async function NewJob() {
   const companies = (await companyOptions(db)).map((row) => row.company);
   return (
     <>
-      <div className="topbar">
+      <div className="topbar narrow">
         <nav aria-label="Breadcrumb" className="crumbs">
           <Link href="/board">Jobs</Link>
           <Icon name="chevron" />

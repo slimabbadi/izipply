@@ -338,7 +338,7 @@ export function Popup() {
             {(target > 0 || streak.days > 0) && (
               <span className="popup-head-goals">
                 {streak.days > 0 && (
-                  <span className="popup-streak">
+                  <span className="popup-streak" title={streakText(streak)}>
                     <Icon name="calendar" size={13} />
                     <span>{streakText(streak)}</span>
                   </span>

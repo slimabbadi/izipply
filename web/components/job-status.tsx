@@ -83,10 +83,16 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
     <>
       <div className="picker" role="group" aria-label="Status">
         {STATUSES.map((s) => (
-          <button key={s} type="button" className={`s-${s}`} aria-pressed={shown === s} onClick={() => pick(s)}>
+          <button key={s} type="button" className={`status-pill s-${s}`} aria-pressed={shown === s} onClick={() => pick(s)}>
             {STATUS_LABEL[s]}
           </button>
         ))}
+        {status === 'applied' && !closed && (
+          <button type="button" className="btn" disabled={working} onClick={mark}>No response</button>
+        )}
+        {closed && (
+          <button type="button" className="btn" disabled={working} onClick={reopen}>Reopen</button>
+        )}
       </div>
       {closed && (
         <div className="row">
@@ -104,16 +110,6 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
             back to {STATUS_LABEL[undo.from]}.
           </span>
         </p>
-      )}
-      {status === 'applied' && !closed && (
-        <div className="row">
-          <button type="button" className="btn" disabled={working} onClick={mark}>No response</button>
-        </div>
-      )}
-      {closed && (
-        <div className="row">
-          <button type="button" className="btn" disabled={working} onClick={reopen}>Reopen</button>
-        </div>
       )}
       {failed && <p role="alert" className="problem">{failed}</p>}
     </>
