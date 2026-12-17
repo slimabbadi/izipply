@@ -1,5 +1,7 @@
 import { lazy, useEffect, useState } from 'react';
+import { browser } from 'wxt/browser';
 import { sendToExtension } from '@/lib/messaging';
+import { ONBOARDING_DISMISSED_KEY } from '@/lib/onboarding';
 import { Lockup } from '@/ui/brand';
 import { Icon } from '@/ui/icons';
 import { LazyBoundary } from '@/ui/LazyBoundary';
@@ -14,6 +16,7 @@ import {
 import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
+import { GettingStarted } from './GettingStarted';
 import { Welcome } from './Welcome';
 import { useBackupExport } from './useBackupExport';
 
@@ -67,6 +70,7 @@ export function App() {
   const backup = useBackupExport();
   const [page, setPage] = useState<PageId>(pageFromHash);
   const [welcome, setWelcome] = useState(isWelcome);
+  const [checklistDismissed, setChecklistDismissed] = useState<boolean | null>(null);
 
   useEffect(() => {
     const onHash = () => {
@@ -76,6 +80,26 @@ export function App() {
     launch('starting sync', () => sendToExtension({ type: 'sync-open' }));
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    browser.storage.local.get(ONBOARDING_DISMISSED_KEY).then(
+      (stored) => { if (alive) setChecklistDismissed(stored[ONBOARDING_DISMISSED_KEY] === true); },
+      (error: unknown) => {
+        console.error('izipply: checklist read:', error);
+        if (alive) setChecklistDismissed(false);
+      },
+    );
+    const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== 'local' || !(ONBOARDING_DISMISSED_KEY in changes)) return;
+      setChecklistDismissed(changes[ONBOARDING_DISMISSED_KEY]?.newValue === true);
+    };
+    browser.storage.onChanged.addListener(listener);
+    return () => {
+      alive = false;
+      browser.storage.onChanged.removeListener(listener);
+    };
   }, []);
 
   useEffect(() => {
@@ -97,7 +121,7 @@ export function App() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  if (!data) return null;
+  if (!data || checklistDismissed === null) return null;
   if (welcome) return <Welcome />;
 
   const counts: Partial<Record<PageId, number>> = {
@@ -141,6 +165,9 @@ export function App() {
         <p className="sidebar-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </header>
       <main className="main">
+        {page !== 'settings' && (
+          <GettingStarted data={data} dismissed={checklistDismissed} onDismissed={setChecklistDismissed} />
+        )}
         {backupDue && page !== 'settings' && (
           <div className="notice" role="status">
             <p>

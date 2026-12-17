@@ -11,9 +11,15 @@ export const BrowserConnected = Connected.Provider;
 
 /**
  * A passing mention of the extension. While no browser is connected it is the way to connect one; afterwards it is
- * plain text, because the owner already has it.
+ * plain text, because the owner already has it. `connectedText` and `className` let an onboarding action say it is
+ * connected and style the link like a button without changing any other mention.
  */
-export function ExtensionLink({ children }: { children: React.ReactNode }) {
+export function ExtensionLink({ children, connectedText, className }: {
+  children: React.ReactNode;
+  connectedText?: React.ReactNode;
+  className?: string;
+}) {
   const connected = useContext(Connected);
-  return connected ? <>{children}</> : <Link href={CONNECT_PATH} className="ext-link">{children}</Link>;
+  if (connected) return <>{connectedText ?? children}</>;
+  return <Link href={CONNECT_PATH} className={className ?? 'ext-link'}>{children}</Link>;
 }

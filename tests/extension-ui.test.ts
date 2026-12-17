@@ -82,6 +82,7 @@ import { NAV_GROUP_DAILY, NAV_GROUP_TOOLS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPL
 import type { SyncStatus } from '../src/lib/sync-status';
 import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
 import { App } from '../src/entrypoints/dashboard/App';
+import { ONBOARDING_DISMISSED_KEY, onboardingProgress } from '../src/lib/onboarding';
 
 h.background['edit-application'] = (message) => replyToApplicationEdit(message.edit as ApplicationEdit);
 h.background['edit-answer'] = (message) => editLocalAnswer(message.edit as AnswerEdit);
@@ -1462,5 +1463,90 @@ describe('profile work history', () => {
       set.mockRestore();
       error.mockRestore();
     }
+  });
+});
+
+describe('getting started checklist', () => {
+  const stepState = () => [...container.querySelectorAll('.getting-started-step')].map((item) => ({
+    label: item.querySelector('strong')?.textContent,
+    done: item.hasAttribute('data-done'),
+    action: item.querySelector('a')?.textContent ?? null,
+  }));
+  const progress = () => container.querySelector('.getting-started-progress');
+
+  it('reads progress from stored profile, résumé and job state and disappears once complete', async () => {
+    await render(createElement(App));
+    await settle(() => expect(container.querySelector('.getting-started')).not.toBeNull());
+    expect(container.querySelector('.getting-started-count')?.textContent).toBe('0 of 3 done');
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('0');
+    expect(stepState()).toEqual([
+      { label: 'Add profile details', done: false, action: 'Add details' },
+      { label: 'Upload your résumé', done: false, action: 'Add résumé' },
+      { label: 'Save or apply to your first job', done: false, action: 'Add job' },
+    ]);
+
+    const { browser } = await import('wxt/browser');
+    await act(async () => { await browser.storage.local.set({ profile: { firstName: 'Ada' } }); });
+    await settle(() => expect(container.querySelector('.getting-started-count')?.textContent).toBe('1 of 3 done'));
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('1');
+    expect(stepState()[0]).toEqual({ label: 'Add profile details', done: true, action: null });
+
+    await act(async () => { await browser.storage.local.set({ resumeText: 'TypeScript and SQL' }); });
+    await settle(() => expect(container.querySelector('.getting-started-count')?.textContent).toBe('2 of 3 done'));
+    expect(stepState()[1]).toEqual({ label: 'Upload your résumé', done: true, action: null });
+    expect(stepState()[2]).toEqual({ label: 'Save or apply to your first job', done: false, action: 'Add job' });
+
+    await act(async () => { await browser.storage.local.set({ applications: [app] }); });
+    await settle(() => expect(container.querySelector('.getting-started')).toBeNull());
+    expect(h.storage.has(ONBOARDING_DISMISSED_KEY)).toBe(false);
+  });
+
+  it('keeps a dismissed checklist closed across reloads and records the local flag', async () => {
+    await render(createElement(App));
+    await settle(() => expect(container.querySelector('.getting-started')).not.toBeNull());
+    await click('Dismiss');
+    await settle(() => expect(container.querySelector('.getting-started')).toBeNull());
+    await settle(() => expect(h.storage.get(ONBOARDING_DISMISSED_KEY)).toBe(true));
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    await render(createElement(App));
+    await settle(() => expect(container.querySelector('.sidebar')).not.toBeNull());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(container.querySelector('.getting-started')).toBeNull();
+  });
+
+  it('keeps the checklist open and says why when the dismissal cannot be saved', async () => {
+    await render(createElement(App));
+    await settle(() => expect(container.querySelector('.getting-started')).not.toBeNull());
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { browser } = await import('wxt/browser');
+    const set = vi.spyOn(browser.storage.local, 'set').mockRejectedValueOnce(new Error('storage full'));
+    try {
+      await click('Dismiss');
+      await settle(() => expect(container.querySelector('.getting-started [role="alert"]')?.textContent)
+        .toBe('Couldn’t dismiss. Try again.'));
+      expect(container.querySelector('.getting-started')).not.toBeNull();
+      expect(h.storage.has(ONBOARDING_DISMISSED_KEY)).toBe(false);
+    } finally {
+      set.mockRestore();
+      error.mockRestore();
+    }
+  });
+
+  it('does not count blank profile values or deleted résumé variants as progress', () => {
+    const state = {
+      profile: { firstName: '   ' },
+      resume: null,
+      resumeText: '  ',
+      variants: [{ id: 'v1', name: 'Old', fileName: 'cv.pdf', type: 'application/pdf', size: 1, createdAt: 1, updatedAt: 1, deletedAt: 2 }],
+      applications: [],
+    };
+    expect(onboardingProgress(state)).toMatchObject({ done: 0, complete: false });
+    expect(onboardingProgress({
+      ...state,
+      variants: [{ id: 'v2', name: 'Current', fileName: 'cv.pdf', type: 'application/pdf', size: 1, createdAt: 1, updatedAt: 1 }],
+    })).toMatchObject({ done: 1, complete: false });
   });
 });

@@ -116,9 +116,15 @@ it('welcomes a new install with two choices: use locally, or connect with an add
     expect(container.querySelector('h1')?.textContent).toBe('Welcome to izipply');
     expect([...container.querySelectorAll('h2')].map((item) => item.textContent)).toEqual(['Use locally', 'Connect your server']);
     expect(container.querySelector('input')).toBeNull();
+    expect([...container.querySelectorAll('.welcome-benefits')].map((list) => list.querySelectorAll('li').length)).toEqual([3, 3]);
+    expect(button(container, 'Use locally')?.className).toContain('primary');
+    expect(button(container, 'Connect your server')?.className).not.toContain('primary');
 
     await click(button(container, 'Connect your server'));
     expect(button(container, 'Connect')!.disabled).toBe(true);
+    expect(container.querySelector('.setting[data-open]')?.getAttribute('aria-labelledby')).toBe('welcome-server-h');
+    expect(button(container, 'Use locally')?.className).not.toContain('primary');
+    expect(button(container, 'Connect')?.className).toContain('primary');
     await type(field(container, 'Server URL'), 'https://jobs.example.com');
     await type(field(container, 'One-time code'), 'ABCD-2345');
     await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });

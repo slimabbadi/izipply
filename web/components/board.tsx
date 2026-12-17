@@ -8,6 +8,7 @@ import { JOB_SORT_CHOICES, filterItems, hasFilters, jobListView, jobSort, sortIt
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
 import { FoundList, JobList } from '@/components/job-list';
 import { LayoutToggle } from '@/components/layout-toggle';
+import { StartGuide } from '@/components/start-guide';
 import { useJobLayout } from '@/components/use-job-layout';
 import { useListView } from '@/components/use-list-view';
 import type { jobCard } from '@/lib/jobs';
@@ -159,6 +160,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
       </div>
 
       <div className="content wide board-content" data-selecting={picks.count + mailPicks.count > 0 || undefined} onKeyDown={picks.onKeyDown}>
+        {jobs.length === 0 && rejections.length === 0 && <StartGuide />}
         <ListControls label="Search jobs" placeholder="Search company, role or place" view={view} update={update}
           count={found.length + fromMail.length} total={shown.length + rejections.length} noun="jobs"
           busy={moving || viewBusy}

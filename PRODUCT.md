@@ -326,6 +326,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **No response** — A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync field, and the extension keeps reading its unchanged status.
 - `notes` — Sync carries them per job.
 - **Older devices** — A device or server from before these fields and data kinds existed sends none, which leaves the other side's saved values in place.
+- **Onboarding checklist** — Stays local: the dismissed flag for the extension's Get started checklist lives in extension storage only, is never synced, exported or imported, and the checklist's progress is derived from the stored profile, résumé and jobs.
 - **Owner acceptance** — A change reaches the extension only once the owner accepts it.
 - **Pending change** — A change that can't be sent stays in this browser, and sync settings name its job until a later change to it gets through.
 - **Posting text** — Sync carries it per job when saved with the job (pasted, edited, or read from the posting); posting text saved on the web job page stays web-only.

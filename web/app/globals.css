@@ -232,6 +232,18 @@ option { background: var(--bg-raised); color: var(--text); }
 .column-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-sm); padding: var(--space-xs) 4px 4px; font-size: 13px; font-weight: 600; overflow-wrap: normal; }
 .column-head::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--s); }
 .column-empty { padding: 4px; font-size: 13px; color: var(--text-3); }
+
+/* First-run actions on an empty Home or board. */
+.start-guide { justify-items: stretch; max-width: 720px; }
+.start-guide h2 { font-size: 17px; font-weight: 500; letter-spacing: -0.011em; }
+.start-actions { display: grid; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); overflow: hidden; }
+.start-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 60px; padding: 12px 14px; }
+.start-action + .start-action { border-top: 1px solid var(--line); }
+.start-action > div { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; }
+.start-action strong { color: var(--text); font-size: 14px; font-weight: 500; }
+.start-action span { color: var(--text-2); font-size: 13px; line-height: 1.4; }
+.start-action .btn { flex: none; }
+@media (pointer: coarse) { .start-action .btn { min-height: 44px; } }
 .board ul, .closed ul { display: grid; gap: var(--space-sm); }
 .card { background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); cursor: grab; min-width: 0; transition: border-color 120ms, box-shadow 160ms; }
 .card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-lift); }
