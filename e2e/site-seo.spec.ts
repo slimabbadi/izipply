@@ -112,11 +112,19 @@ test('the public site is localized and indexable in both languages', async ({ pa
   const urls = await sitemap.text();
   expect(urls).toContain(`${server}/en`);
   expect(urls).toContain(`${server}/de`);
-  expect(urls).toContain(`${server}/en/demo`);
-  expect(urls).toContain(`${server}/de/demo`);
+  expect(urls).not.toContain(`${server}/en/demo`);
+  expect(urls).not.toContain(`${server}/de/demo`);
   expect(urls).toContain(`${server}/en/how-it-works`);
   expect(urls).toContain(`${server}/de/how-it-works`);
   expect(urls).toContain('hreflang="de"');
+});
+
+test('the old demo pages redirect permanently to the real demo', async ({ request }) => {
+  for (const path of ['/en/demo', '/de/demo']) {
+    const response = await request.get(`${server}${path}`, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(308);
+    expect(response.headers()['location'], path).toBe('https://demo.izipply.com/');
+  }
 });
 
 test('omits absolute URLs instead of guessing when SITE_URL is unset', async ({ page, request }) => {
@@ -199,7 +207,10 @@ test('the landing page shows every section and reaches the repository and both l
     await expect(page.locator('.lp-real-home .reply').first()).toBeVisible();
     await expect(page.locator('.lp-real-home #replies')).toBeVisible();
     // The main action, in the header, the hero and the close.
-    await expect(page.locator('a.lp-cta[href="https://github.com/slimabbadi/jobfill"]')).toHaveCount(3);
+    await expect(page.locator('a.lp-cta[href="https://github.com/slimabbadi/izipply"]')).toHaveCount(3);
+    // The demo links go to the real demo in the same tab.
+    await expect(page.locator('.lp-header a.lp-nav-link[href="https://demo.izipply.com"]')).toBeVisible();
+    await expect(page.locator('.lp-hero a.lp-ghost[href="https://demo.izipply.com"]')).toBeVisible();
     // How it works is linked from the header, hero and footer.
     await expect(page.locator(`.lp-header a[href="/${locale}/how-it-works"]`)).toBeVisible();
     await expect(page.locator(`.lp-hero a[href="/${locale}/how-it-works"]`)).toBeVisible();
@@ -236,7 +247,7 @@ test('the public pages set no cookies and load nothing from another server', asy
     const url = req.url();
     if (!url.startsWith('data:') && new URL(url).origin !== origin) elsewhere.push(url);
   });
-  for (const path of ['/en', '/de', '/en/how-it-works', '/de/how-it-works', '/en/demo', '/de/demo', ...LEGAL.en, ...LEGAL.de]) {
+  for (const path of ['/en', '/de', '/en/how-it-works', '/de/how-it-works', ...LEGAL.en, ...LEGAL.de]) {
     await page.goto(`${server}${path}`);
     await page.waitForLoadState('networkidle');
     // Scroll through, so anything loaded lazily is loaded too.
@@ -322,7 +333,7 @@ test('the public pages fit a 390px phone without sideways scrolling', async ({ b
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   try {
-    for (const path of ['/en', '/de', '/en/how-it-works', '/de/how-it-works', '/en/demo', '/de/demo', ...LEGAL.de]) {
+    for (const path of ['/en', '/de', '/en/how-it-works', '/de/how-it-works', ...LEGAL.de]) {
       await page.goto(`${server}${path}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, path).toBe(0);
