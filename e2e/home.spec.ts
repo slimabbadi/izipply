@@ -65,7 +65,7 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
     await page.goto(`${server()}/`);
     await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
     await expect(page.locator('[data-widget="found"]')).toBeVisible();
-    await expect(page.locator('[data-widget]').first()).toHaveAttribute('data-widget', 'waiting');
+    await expect(page.locator('[data-widget]').first()).toHaveAttribute('data-widget', 'replies');
 
     await page.getByRole('button', { name: 'Customize' }).click();
     const dialog = page.getByRole('dialog');
@@ -73,15 +73,18 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
     const found = dialog.getByRole('checkbox', { name: 'Found in your email' });
     await expect(found).toBeChecked();
     await found.uncheck();
+    const eventsCheckbox = dialog.getByRole('checkbox', { name: 'Recent events' });
+    await expect(eventsCheckbox).not.toBeChecked();
+    await eventsCheckbox.check();
     await dialog.evaluate((element) => element.scrollTo(0, 0));
-    const waiting = await dialog.locator('li[data-widget="waiting"]').boundingBox();
-    const handle = await dialog.locator('li[data-widget="replies"]').getByRole('button', { name: 'Reorder Replies to check' }).boundingBox();
-    if (!waiting || !handle) throw new Error('The Home widget handle is not visible.');
+    const replies = await dialog.locator('li[data-widget="replies"]').boundingBox();
+    const handle = await dialog.locator('li[data-widget="waiting"]').getByRole('button', { name: 'Reorder Waiting to hear' }).boundingBox();
+    if (!replies || !handle) throw new Error('The Home widget handle is not visible.');
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
-    await page.mouse.move(waiting.x + waiting.width / 2, waiting.y + 4, { steps: 5 });
+    await page.mouse.move(replies.x + replies.width / 2, replies.y + 4, { steps: 5 });
     await page.mouse.up();
-    await expect(dialog.locator('li[data-widget]').first()).toHaveAttribute('data-widget', 'replies');
+    await expect(dialog.locator('li[data-widget]').first()).toHaveAttribute('data-widget', 'waiting');
     await dialog.getByRole('button', { name: 'Save layout' }).click();
     await expect(dialog).toBeHidden();
 
@@ -90,10 +93,11 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
     await expect(page.locator('[data-widget="found"]')).toHaveCount(0);
     const order = await page.locator('[data-widget]').evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute('data-widget')));
-    expect(order.slice(0, 2)).toEqual(['replies', 'waiting']);
+    expect(order.slice(0, 2)).toEqual(['waiting', 'replies']);
 
     await page.getByRole('button', { name: 'Customize' }).click();
     await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Found in your email' })).not.toBeChecked();
+    await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Recent events' })).toBeChecked();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
 

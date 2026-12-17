@@ -2,22 +2,38 @@ import { formatCalendarDay } from '@shared/calendar-day';
 import type { Status } from '@shared/types';
 import { addDays } from './zone';
 
-/** Every widget Home can show, in the order a fresh home puts them. */
+/** Every widget Home can show, in the order a fresh Home puts them, highest daily impact first. */
 export const HOME_WIDGET_IDS = [
-  'waiting',
   'replies',
-  'suggestions',
-  'found',
   'schedule',
-  'gmail',
+  'waiting',
+  'found',
+  'board',
   'analytics',
+  'events',
+  'suggestions',
   'calendar',
   'efforts',
-  'board',
+  'gmail',
   'trash',
-  'events',
 ] as const;
 export type HomeWidgetId = (typeof HOME_WIDGET_IDS)[number];
+
+/** Which widgets a fresh Home turns on: the daily action and overview ones first, the rest available in Customize. */
+export const DEFAULT_HOME_WIDGETS: Record<HomeWidgetId, boolean> = {
+  replies: true,
+  schedule: true,
+  waiting: true,
+  found: true,
+  board: true,
+  analytics: true,
+  events: false,
+  suggestions: false,
+  calendar: false,
+  efforts: false,
+  gmail: false,
+  trash: false,
+};
 
 /** How many days of recent events Home lists. */
 export const HOME_RANGES = [1, 3, 7] as const;
@@ -89,7 +105,7 @@ export const HOME_WIDGET_META: Record<HomeWidgetId, { label: string; description
   },
 };
 
-/** A saved or posted layout, dropping unknown widgets and adding new releases at the end, on. */
+/** A saved or posted layout: keeps explicit choices and order, drops unknown widgets, and adds missing ones at the end with their defaults. */
 export function parseHomeLayout(raw: unknown): HomeLayout {
   const source = raw && typeof raw === 'object' ? raw as { widgets?: unknown; range?: unknown } : {};
   const seen = new Set<HomeWidgetId>();
@@ -104,7 +120,7 @@ export function parseHomeLayout(raw: unknown): HomeLayout {
     }
   }
   for (const id of HOME_WIDGET_IDS) {
-    if (!seen.has(id)) widgets.push({ id, on: true });
+    if (!seen.has(id)) widgets.push({ id, on: DEFAULT_HOME_WIDGETS[id] });
   }
   return {
     widgets,
@@ -116,7 +132,10 @@ export function parseHomeLayout(raw: unknown): HomeLayout {
 export const mergeHomeLayout = parseHomeLayout;
 
 export function defaultHomeLayout(): HomeLayout {
-  return parseHomeLayout({ widgets: HOME_WIDGET_IDS.map((id) => ({ id, on: true })), range: DEFAULT_HOME_RANGE });
+  return {
+    widgets: HOME_WIDGET_IDS.map((id) => ({ id, on: DEFAULT_HOME_WIDGETS[id] })),
+    range: DEFAULT_HOME_RANGE,
+  };
 }
 
 export const isHomeWidgetId = (value: unknown): value is HomeWidgetId =>
