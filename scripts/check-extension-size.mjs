@@ -105,7 +105,9 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
     { name: 'Dashboard and popup', files: initial, limit: 300_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 418_000 },
+    // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups
+    // brings this to 419,376 bytes; first paint stays well below 300,000 bytes, so the growth alarm moves to 422,000.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 422_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.

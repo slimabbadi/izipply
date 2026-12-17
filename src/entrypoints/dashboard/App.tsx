@@ -1,5 +1,7 @@
 import { lazy, useEffect, useState } from 'react';
+import { browser } from 'wxt/browser';
 import { sendToExtension } from '@/lib/messaging';
+import { ONBOARDING_DISMISSED_KEY } from '@/lib/onboarding';
 import { Lockup } from '@/ui/brand';
 import { Icon } from '@/ui/icons';
 import { LazyBoundary } from '@/ui/LazyBoundary';
@@ -15,6 +17,7 @@ import {
 import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
+import { GettingStarted } from './GettingStarted';
 import { Welcome } from './Welcome';
 import { useBackupExport } from './useBackupExport';
 
@@ -45,42 +48,32 @@ function pageFromHash(): PageId {
   return PAGES.some((p) => p.id === id) ? (id as PageId) : 'applications';
 }
 
+function LoadingPanel(key: number | undefined, head: number, headHeight: number, line1: string, line2: string, lineHeight?: number, action?: number) {
+  return (
+    <section key={key} className="panel">
+      <Skeleton width={head} height={headHeight} />
+      <div className="skeleton-stack">
+        <Skeleton width={line1} height={lineHeight} />
+        <Skeleton width={line2} height={lineHeight} />
+      </div>
+      {action && <Skeleton width={action} height={36} />}
+    </section>
+  );
+}
+
 export function PageLoading({ title }: { title: string }) {
   return (
     <>
       <header className="page-head">
-        <div>
-          <h1>{title}</h1>
-        </div>
+        <h1>{title}</h1>
       </header>
       <div className="page-loading" aria-busy="true">
         <p className="sr-only" role="status">Loading…</p>
-        <section className="panel" aria-hidden="true">
-          <Skeleton width={172} height={17} />
-          <div className="skeleton-stack">
-            <Skeleton width="82%" />
-            <Skeleton width="58%" />
-          </div>
-          <Skeleton width={132} height={36} />
-        </section>
-        <div className="grid" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <section key={i} className="panel">
-              <Skeleton width={i === 1 ? 140 : 118} height={15} />
-              <div className="skeleton-stack">
-                <Skeleton width="76%" height={12} />
-                <Skeleton width="54%" height={12} />
-              </div>
-            </section>
-          ))}
+        {LoadingPanel(undefined, 172, 17, '82%', '58%', undefined, 132)}
+        <div className="grid">
+          {[0, 1, 2].map((i) => LoadingPanel(i, i === 1 ? 140 : 118, 15, '76%', '54%', 12))}
         </div>
-        <section className="panel" aria-hidden="true">
-          <Skeleton width={148} height={15} />
-          <div className="skeleton-stack">
-            <Skeleton width="88%" height={12} />
-            <Skeleton width="64%" height={12} />
-          </div>
-        </section>
+        {LoadingPanel(undefined, 148, 15, '88%', '64%', 12)}
       </div>
     </>
   );
@@ -94,6 +87,7 @@ export function App() {
   const backup = useBackupExport();
   const [page, setPage] = useState<PageId>(pageFromHash);
   const [welcome, setWelcome] = useState(isWelcome);
+  const [checklistDismissed, setChecklistDismissed] = useState<boolean | null>(null);
 
   useEffect(() => {
     const onHash = () => {
@@ -103,6 +97,27 @@ export function App() {
     launch('starting sync', () => sendToExtension({ type: 'sync-open' }));
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const update = (value: unknown) => { if (alive) setChecklistDismissed(value === true); };
+    browser.storage.local.get(ONBOARDING_DISMISSED_KEY).then(
+      (stored) => update(stored[ONBOARDING_DISMISSED_KEY]),
+      (error: unknown) => {
+        console.error('izipply: checklist read:', error);
+        update(false);
+      },
+    );
+    const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      const change = changes[ONBOARDING_DISMISSED_KEY];
+      if (area === 'local' && change) update(change.newValue);
+    };
+    browser.storage.onChanged.addListener(listener);
+    return () => {
+      alive = false;
+      browser.storage.onChanged.removeListener(listener);
+    };
   }, []);
 
   useEffect(() => {
@@ -124,7 +139,7 @@ export function App() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  if (!data) return null;
+  if (!data || checklistDismissed === null) return null;
   if (welcome) return <Welcome />;
 
   const counts: Partial<Record<PageId, number>> = {
@@ -168,6 +183,9 @@ export function App() {
         <p className="sidebar-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </header>
       <main className="main">
+        {page !== 'settings' && (
+          <GettingStarted data={data} dismissed={checklistDismissed} onDismissed={setChecklistDismissed} />
+        )}
         {backupDue && page !== 'settings' && (
           <div className="notice" role="status">
             <p>

@@ -36,7 +36,7 @@ import { settingsTabHref } from '@/lib/settings-tabs';
 import { isClosed, QUIET_DAYS, todayGroup } from '@/lib/stages';
 import { isNoResponse } from '@/lib/no-response';
 import { trashCount } from '@/lib/purge-jobs';
-import { ExtensionLink } from '@/components/extension-link';
+import { StartGuide } from '@/components/start-guide';
 import { TodaySchedule } from '@/components/today-schedule';
 import styles from './home.module.css';
 
@@ -480,15 +480,7 @@ export default async function Home() {
 
         <WhatsNew replies={news.replies} found={news.found} />
 
-        {jobs.length === 0 && !found.length && (
-          <section className="empty">
-            <p>Bring over the jobs you track <ExtensionLink>in the extension</ExtensionLink>, or add your first one.</p>
-            <div className="row">
-              <Link href={settingsTabHref('data')} className="btn primary"><Icon name="upload" />Import a backup</Link>
-              <Link href="/jobs/new" className="btn"><Icon name="plus" />Add job</Link>
-            </div>
-          </section>
-        )}
+        {jobs.length === 0 && !found.length && <StartGuide />}
 
         {allClosed && !emails.length && !found.length && !proposals.length && !replied && (
           <section className="empty">
