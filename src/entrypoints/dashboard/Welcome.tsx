@@ -22,6 +22,16 @@ const SERVER_BENEFITS = [
   'Profile, résumé stay local',
 ];
 
+function benefits(items: string[]) {
+  return (
+    <ul className="welcome-benefits">
+      {items.map((benefit) => (
+        <li key={benefit}><Icon name="check" size={14} />{benefit}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** How long the connected confirmation stays before the Profile page opens. */
 const ADVANCE_MS = 1000;
 
@@ -73,11 +83,7 @@ export function Welcome() {
           <div className="setting-body">
             <h2 id="welcome-local-h">Use locally</h2>
             <p>No account needed. Your jobs, profile and saved answers stay in this browser.</p>
-            <ul className="welcome-benefits">
-              {LOCAL_BENEFITS.map((benefit) => (
-                <li key={benefit}><Icon name="check" size={14} /><span>{benefit}</span></li>
-              ))}
-            </ul>
+            {benefits(LOCAL_BENEFITS)}
           </div>
           <div className="setting-foot">
             <button className={connecting ? 'btn' : 'btn primary'} type="button" disabled={busy} onClick={next}>Use locally</button>
@@ -125,13 +131,7 @@ export function Welcome() {
                   )}
                   <p className="hint">Have a device token instead? Paste it under <a href="#settings">Settings</a>.</p>
                 </>
-              ) : (
-                <ul className="welcome-benefits">
-                  {SERVER_BENEFITS.map((benefit) => (
-                    <li key={benefit}><Icon name="check" size={14} /><span>{benefit}</span></li>
-                  ))}
-                </ul>
-              )}
+              ) : benefits(SERVER_BENEFITS)}
             </div>
             <div className="setting-foot">
               {connecting

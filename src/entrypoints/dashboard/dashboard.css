@@ -1196,11 +1196,9 @@ kbd {
   gap: 8px 16px;
 }
 
-.getting-started-head > div {
+.getting-started-head > h2 {
   flex: 1 1 260px;
   min-width: 0;
-  display: grid;
-  gap: 4px;
 }
 
 .getting-started-count {
@@ -1249,18 +1247,13 @@ kbd {
   border-top: 1px solid var(--line);
 }
 
-.getting-started-step > div {
+.getting-started-step > strong {
   flex: 1 1 200px;
   min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.getting-started-step > div > p:first-child {
   font-size: 13px;
 }
 
-.getting-started-step[data-done] > div > p:first-child {
+.getting-started-step[data-done] > strong {
   color: var(--text-2);
 }
 

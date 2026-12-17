@@ -14,9 +14,9 @@ export function GettingStarted({ data, dismissed, onDismissed }: {
   onDismissed: (dismissed: boolean) => void;
 }) {
   const [failed, setFailed] = useState(false);
-  const progress = onboardingProgress(data);
+  const { steps, done, complete } = onboardingProgress(data);
 
-  if (dismissed || progress.complete) return null;
+  if (dismissed || complete) return null;
 
   function dismiss() {
     setFailed(false);
@@ -28,41 +28,32 @@ export function GettingStarted({ data, dismissed, onDismissed }: {
     });
   }
 
-  const percent = Math.round((progress.done / progress.steps.length) * 100);
-
   return (
     <section className="getting-started panel" aria-labelledby="getting-started-h">
       <header className="getting-started-head">
-        <div>
-          <h2 id="getting-started-h">Get started</h2>
-        </div>
-        <p className="getting-started-count">{progress.done} of {progress.steps.length} done</p>
-        <button className="btn quiet" type="button" onClick={dismiss}>Dismiss</button>
+        <h2 id="getting-started-h">Get started</h2>
+        <p className="getting-started-count">{done} of {steps.length} done</p>
+        <button className="btn quiet" onClick={dismiss}>Dismiss</button>
       </header>
       <div
         className="getting-started-progress"
         role="progressbar"
         aria-label="Progress"
-        aria-valuemin={0}
-        aria-valuemax={progress.steps.length}
-        aria-valuenow={progress.done}
+        aria-valuemax={steps.length}
+        aria-valuenow={done}
       >
-        <span style={{ width: `${percent}%` }} />
+        <span style={{ width: `${Math.round((done / steps.length) * 100)}%` }} />
       </div>
       {failed && <p className="problem" role="alert">Couldn’t dismiss. Try again.</p>}
       <ol className="getting-started-steps">
-        {progress.steps.map((step) => (
-          <li key={step.label} className="getting-started-step" data-done={step.done || undefined}>
-            <span className="getting-started-mark" aria-hidden="true">
-              {step.done && <Icon name="check" size={12} />}
+        {steps.map(({ label, done: stepDone, href, action }) => (
+          <li key={label} className="getting-started-step" data-done={stepDone || undefined}>
+            <span className="getting-started-mark">
+              {stepDone && <Icon name="check" size={12} />}
             </span>
-            <div>
-              <p>
-                <strong>{step.label}</strong>{' '}
-                <span className="sr-only">{step.done ? 'done' : 'to do'}</span>
-              </p>
-            </div>
-            {!step.done && <a className="btn" href={step.href}>{step.action}</a>}
+            <strong>{label}</strong>
+            <span className="sr-only">{stepDone ? 'done' : 'to do'}</span>
+            {!stepDone && <a className="btn" href={href}>{action}</a>}
           </li>
         ))}
       </ol>
