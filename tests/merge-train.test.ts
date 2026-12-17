@@ -36,13 +36,19 @@ const failingCheck = (name: string, link: string): Check => ({
   link,
 });
 
-function fakeGh(prs: Record<number, Pr>) {
+const RULESET_CMD = 'repos/{owner}/{repo}/rules/branches/master';
+
+function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHECKS) {
   const calls: string[][] = [];
   const pendingUpdates = new Map<number, { pendingPolls: number; newHead: string }>();
   const headOf = (pr: Pr, number: number) => pr.headRefOid ?? `head-${number}`;
   const runner = async (args: string[]): Promise<string> => {
     calls.push(args);
     const [command, subcommand, prArg] = args;
+    if (command === 'api') {
+      if (subcommand !== RULESET_CMD) throw new Error(`Unexpected gh api command: ${args.join(' ')}`);
+      return `${rulesetChecks.join('\n')}\n`;
+    }
     const number = Number(prArg);
     const pr = prs[number];
     if (command !== 'pr' || !pr) throw new Error(`Unexpected gh command: ${args.join(' ')}`);
@@ -109,6 +115,7 @@ describe('merge-train', () => {
     });
     expect(code).toBe(0);
     expect(calls).toEqual([
+      ['api', 'repos/{owner}/{repo}/rules/branches/master', '--jq', '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context'],
       ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url'],
       ['pr', 'checks', '101', '--json', 'name,state,bucket,link'],
       ['pr', 'merge', '101', '--squash', '--auto'],
@@ -298,9 +305,60 @@ describe('merge-train', () => {
       sleep: noSleep,
     });
     expect(code).toBe(0);
-    expect(calls.every((args) => args[1] === 'view')).toBe(true);
+    expect(calls.every((args) => args[0] === 'api' || args[1] === 'view')).toBe(true);
+    expect(logs).toContain(`Ruleset required checks match REQUIRED_CHECKS: ${REQUIRED_CHECKS.join(', ')}`);
     expect(logs).toContain('#101: dry run — would update branch from master');
     expect(logs).toContain('#101: dry run — would merge with squash and wait for MERGED');
     expect(logs).toContain('#102: dry run — branch is up to date with master');
+  });
+
+  it('stops before touching any PR when the ruleset requires an extra check', async () => {
+    const { runner, calls } = fakeGh(
+      { 101: { mergeStateStatus: 'BEHIND' } },
+      [...REQUIRED_CHECKS, 'New guard'],
+    );
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).not.toBe(0);
+    expect(logs.some((line) => line.includes('New guard'))).toBe(true);
+    expect(calls[0]?.[0]).toBe('api');
+    expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
+    expect(calls.some((args) => args[1] === 'merge')).toBe(false);
+  });
+
+  it('stops before touching any PR when the ruleset requires one check fewer', async () => {
+    const missingFromRuleset = REQUIRED_CHECKS[REQUIRED_CHECKS.length - 1]!;
+    const { runner, calls } = fakeGh(
+      { 101: { mergeStateStatus: 'BEHIND' } },
+      REQUIRED_CHECKS.slice(0, -1),
+    );
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).not.toBe(0);
+    expect(logs.some((line) => line.includes(missingFromRuleset))).toBe(true);
+    expect(calls[0]?.[0]).toBe('api');
+    expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
+    expect(calls.some((args) => args[1] === 'merge')).toBe(false);
+  });
+
+  it('accepts the same required checks in a different order', async () => {
+    const { runner, calls } = fakeGh({ 101: {} }, [...REQUIRED_CHECKS].reverse());
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).toBe(0);
+    expect(logs).toContain(`#101: merged`);
+    expect(calls.some((args) => args[1] === 'merge')).toBe(true);
   });
 });
