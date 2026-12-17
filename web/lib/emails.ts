@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { suggestedStatus } from '@shared/email-status';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
 import { cleanTitle } from '@shared/job';
@@ -24,14 +25,6 @@ export interface IncomingEmail {
   text: string;
   receivedAt: Date;
 }
-
-const KIND_STATUS: Record<EmailKind, Status | null> = {
-  received: 'applied',
-  interview: 'interviewing',
-  offer: 'offer',
-  rejected: 'rejected',
-  unsorted: null,
-};
 
 const LEGAL_FORM = /\b(gmbh|mbh|ag|se|kg|co|ug|ev|inc|ltd|llc|corp|group|holding|gruppe)\b/g;
 const companyKey = (name: string) => norm(name).replace(LEGAL_FORM, '').replace(/\s+/g, ' ').trim();
@@ -233,7 +226,7 @@ async function fileAgainstCompanies(
   // Set aside only when word matching agrees there's nothing in it.
   const dismissed = verdict.kind === 'unrelated' && !wordsKind;
   const kind: EmailKind = verdict.kind === 'unrelated' ? 'unsorted' : verdict.kind;
-  const next = KIND_STATUS[kind];
+  const next = suggestedStatus(kind);
   // A receipt or rejection the job's status already covers has nothing to decide, so file it,
   // unless word matching reads it differently.
   const settled =
@@ -589,7 +582,7 @@ export function groupFoundEmails<T extends FoundEmailRow>(rows: readonly T[]): F
   const groups = new Map<string, FoundEmailGroup<T>>();
   for (const email of rows) {
     const key = companyKey(email.company) || `email:${email.id}`;
-    const status = KIND_STATUS[email.kind] ?? 'applied';
+    const status = suggestedStatus(email.kind) ?? 'applied';
     const group = groups.get(key);
     if (!group) {
       groups.set(key, {
@@ -635,7 +628,7 @@ export function addFoundJob(db: Db, ids: string[], company: string, role: string
       { company, title: role, location: '', url: '', notes: '', appliedAt: first.receivedAt },
       'applied',
     );
-    const status = KIND_STATUS[last.kind];
+    const status = suggestedStatus(last.kind);
     // A new job is exactly this application; an existing one may be a different one at the same company.
     const live = existed
       ? (await tx.select({ status: jobs.status, appliedAt: jobs.appliedAt }).from(jobs).where(eq(jobs.id, id)))[0]

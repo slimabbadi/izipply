@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { Fold, SelectionBar } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
-import { DEFAULT_REVIEW_ACTIONS, ReviewEmail, SUGGESTED } from '@/components/review-email';
+import { DEFAULT_REVIEW_ACTIONS, ReviewEmail } from '@/components/review-email';
+import { suggestedStatus } from '@shared/email-status';
 import type { Choice, ReviewEmailActions } from '@/components/review-email';
 import type { AcceptedReply } from '@/lib/bulk';
 import { plural, useBulkTask, useIgnore } from '@/components/use-bulk';
@@ -44,14 +45,14 @@ export function ReplyList({ emails, jobs, timeZone, mailbox, actions }: {
   const { view, update, busy: viewBusy } = useListView('replies-');
   const expansion = useListExpansion();
   const [chosen, setChosen] = useState<Record<string, Choice>>({});
-  const choiceOf = (e: Reply): Choice => chosen[e.id] ?? { jobId: e.jobId ?? '', status: SUGGESTED[e.kind] ?? '' };
+  const choiceOf = (e: Reply): Choice => chosen[e.id] ?? { jobId: e.jobId ?? '', status: suggestedStatus(e.kind) ?? '' };
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const rows = emails.map((email) => {
     const job = byId.get(choiceOf(email).jobId);
     return {
       ...email, company: job?.company || email.company, title: job?.title || email.title,
       location: job?.location, notes: job?.notes, text: [email.from, email.excerpt],
-      status: SUGGESTED[email.kind], disputed: !!email.contradicts,
+      status: suggestedStatus(email.kind) ?? undefined, disputed: !!email.contradicts,
     };
   });
   const visible = sortItems(filterItems(rows, view, { timeZone, dateField: 'received' }), view.sort);
