@@ -266,7 +266,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Extension backups (format 2) include the profile, work experience and education history, resume, resume text,
   cover letter, saved answers, every résumé variant with its file and the variant link on each application
   with its corrections. A version 1 backup still restores without inventing a variant; a newer version is
-  refused. Sync and web imports send only the job list.
+  refused. A résumé variant deleted or edited while a restore is running stays: a backup that would bring a
+  deleted variant back or overwrite the change is refused with a message that nothing was changed, and a
+  nonconflicting deletion or edit is kept. Sync and web imports send only the job list.
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
@@ -332,7 +334,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - `requirements` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - **Resume** — Never syncs.
 - **Resume text** — Never syncs.
-- **Résumé variants** — Stay local: variant names, notes, files and per-application links are never sent to the server, and the sync job keys are unchanged.
+- **Résumé variants** — Stay local: variant names, notes, files and per-application links are never sent to the server, and the sync job keys are unchanged. Transient restore staging and baseline keys also stay in extension storage and never enter the sync queue.
 - `salary` — Optional salary text. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Saved answers** — Never sync.
 - **Schedule** — Stays web-only.
