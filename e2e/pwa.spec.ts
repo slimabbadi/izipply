@@ -160,7 +160,7 @@ test('a phone in standalone respects the top and bottom insets on the shell, dia
     // Dialogs keep clear of both cutouts.
     const day = ownerDay(1);
     await page.goto(`${server()}/calendar?date=${day}`);
-    await page.getByRole('button', { name: 'Add entry', exact: true }).click();
+    await page.getByRole('button', { name: /^Add an entry on / }).first().click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const box = (await dialog.boundingBox())!;

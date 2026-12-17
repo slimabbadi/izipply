@@ -141,7 +141,7 @@ export function App() {
         <p className="sidebar-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </header>
       <main className="main">
-        {backupDue && page !== 'settings' && (
+        {backupDue && (
           <div className="notice" role="status">
             <p>
               {data.settings.lastBackupAt

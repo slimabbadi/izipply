@@ -3,9 +3,9 @@
 
 .page { gap: 16px; container-type: inline-size; }
 
-/* Header */
-.header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.headMain { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* Header: the shell's page head, querying its own column width for the compact toolbar. */
+.header { container-type: inline-size; }
+.headMain { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .todayTile {
   display: grid;
   flex: none;
@@ -369,7 +369,6 @@
 }
 
 @container (max-width: 760px) {
-  .header { gap: 12px; }
   .headActions { width: 100%; }
   .viewSwitch { flex: 1 1 100%; justify-content: center; }
   .viewSwitch button { flex: 1; white-space: nowrap; }

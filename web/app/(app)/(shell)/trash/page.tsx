@@ -16,7 +16,7 @@ export default async function TrashPage() {
   const rows = await listTrash(db);
   return (
     <>
-      <div className="topbar">
+      <div className="topbar narrow">
         <nav aria-label="Breadcrumb" className="crumbs">
           <Link href="/settings">Settings</Link>
           <Icon name="chevron" />

@@ -1,6 +1,29 @@
 /* izipply's colour, type and shape, shared by the extension and the web app. Dark only. */
 @import './accents.css';
 
+/* One Geist face for both apps. Blocking paint until it arrives keeps the first frame in Geist instead of
+   laying out a wider fallback and moving wrapped controls when the swap lands. */
+@font-face {
+  font-family: 'Geist Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+/* Metric-matched local fallback for Geist: the variable font's 1005/295 metrics and measured average glyph width
+   (103.84% of Arial/Liberation Sans), so any later fallback keeps line boxes and wrapping still. */
+@font-face {
+  font-family: 'Geist Fallback';
+  font-style: normal;
+  font-weight: 100 900;
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  ascent-override: 96.79%;
+  descent-override: 28.41%;
+  line-gap-override: 0%;
+  size-adjust: 103.84%;
+}
+
 :root {
   /* Grounds, darkest to lightest (design-kit: graphite with a faint violet cast) */
   --bg-sidebar: #0d0c0f;
@@ -55,7 +78,15 @@
   --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
   --shadow-lift: 0 4px 14px -6px rgb(0 0 0 / 0.6); /* board card on hover */
 
-  --font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  /* The 4px spacing rhythm in DESIGN.md Layout. */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-xxl: 32px;
+
+  --font: 'Geist Variable', 'Geist Fallback', ui-sans-serif, system-ui, sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', monospace;
 
   color-scheme: dark;

@@ -177,7 +177,8 @@ textarea:focus {
 }
 
 .check input {
-  margin-top: 3px;
+  flex: none;
+  margin: 3px 0 0;
   width: 15px;
   height: 15px;
 }

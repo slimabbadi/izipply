@@ -1073,6 +1073,29 @@ test('Undo fill restores a checkbox without clicking, so it cannot submit the ap
   expect(await statuses()).toEqual(['filled']);
 });
 
+test('the extension dashboard keeps its layout still at 390px', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.setViewportSize({ width: 390, height: 844 });
+  await dashboard.addInitScript(() => {
+    const w = window as unknown as { __cls: number };
+    w.__cls = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean };
+        if (!shift.hadRecentInput && typeof shift.value === 'number') w.__cls += shift.value;
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#profile`);
+  await expect(dashboard.getByLabel('First name (Vorname)')).toBeVisible();
+  await dashboard.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  const cls = await dashboard.evaluate(() => (window as unknown as { __cls: number }).__cls);
+  expect(cls, `extension dashboard CLS at 390px: ${cls}`).toBeLessThanOrEqual(0.05);
+});
+
 test('an accent picked in the dashboard settings reaches the popup, survives a reload and stays out of backups', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);

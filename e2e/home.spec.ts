@@ -30,6 +30,29 @@ test.afterEach(async ({ page }) => {
   await resetLayout(page);
 });
 
+test('Home has almost no layout shift at 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __cls: number };
+    w.__cls = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean };
+        if (!shift.hadRecentInput && typeof shift.value === 'number') w.__cls += shift.value;
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.goto(`${server()}/`);
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+  expect(cls, `Home CLS at 390px: ${cls}`).toBeLessThanOrEqual(0.05);
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
 test('hides a widget, reorders it, keeps both after reload, and switches the recent events range', async ({ page }) => {
   const run = Date.now().toString(36);
   const todayId = `home-today-${run}`;

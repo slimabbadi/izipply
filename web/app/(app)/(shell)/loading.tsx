@@ -2,7 +2,7 @@ export default function Loading() {
   return (
     <>
       <div className="topbar"><span className="skeleton" style={{ width: 96 }} /></div>
-      <div className="content" aria-busy="true">
+      <div className="content loading-content" aria-busy="true">
         <p role="status" className="sr-only">Loading…</p>
         <span className="skeleton" style={{ width: 260, height: 24 }} />
         <ul className="list">

@@ -20,8 +20,8 @@ export function PopupFit({ resumeText, title, postingText, requirements, tasks }
   return (
     <li>
       <button type="button" className="popup-fit" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="popup-ready-label">{RESUME_FIT}</span>
         <span className="popup-score">{fit.score}</span>
+        <span className="popup-ready-label">{RESUME_FIT}</span>
         <span className="popup-ready-value">
           {fit.matchedKeywords.length} matched, {fit.missingKeywords.length} missing
         </span>

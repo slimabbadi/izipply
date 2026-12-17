@@ -1,4 +1,5 @@
 import { expect, test } from './test';
+import { seedJob } from './seed';
 
 const server = () => process.env.E2E_SERVER!;
 
@@ -65,6 +66,52 @@ test('the account menu works from the keyboard, closes on Escape, outside click 
   await page.getByRole('menuitem', { name: 'Settings' }).click();
   await expect(page).toHaveURL(`${server()}/settings`);
   await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('every page shares one title top edge and one shell column grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const headPages: [string, string | null][] = [
+    ['/', 'Home'],
+    ['/board', 'Jobs'],
+    ['/calendar', null],
+    ['/analytics', 'Analytics'],
+    ['/analytics/efforts', 'Proof of efforts'],
+    ['/settings', 'Settings'],
+  ];
+  const tops: number[] = [];
+  for (const [path, name] of headPages) {
+    await page.goto(`${server()}${path}`);
+    const heading = name
+      ? page.getByRole('heading', { level: 1, name })
+      : page.getByRole('heading', { level: 1 });
+    await expect(heading).toBeVisible();
+    const box = (await heading.boundingBox())!;
+    tops.push(Math.round(box.y * 10) / 10);
+  }
+  expect(new Set(tops).size, `the page title top edges: ${tops.join(', ')}`).toBe(1);
+
+  for (const path of ['/jobs/new', '/trash', `/jobs/${seedJob.id}`]) {
+    await page.goto(`${server()}${path}`);
+    const edges = await page.evaluate(() => {
+      const box = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`Missing ${selector}`);
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          left: rect.left,
+          right: rect.right,
+          insetLeft: rect.left + parseFloat(style.paddingLeft),
+          insetRight: rect.right - parseFloat(style.paddingRight),
+        };
+      };
+      return { topbar: box('.topbar'), content: box('.content'), crumbs: box('.crumbs') };
+    });
+    expect(edges.topbar.left, `${path} topbar left`).toBeCloseTo(edges.content.left, 1);
+    expect(edges.topbar.right, `${path} topbar right`).toBeCloseTo(edges.content.right, 1);
+    expect(edges.crumbs.left, `${path} breadcrumb left`).toBeCloseTo(edges.content.insetLeft, 1);
+  }
+  expect((await page.locator('.sidebar .wordmark').boundingBox())!.height).toBeGreaterThan(0);
 });
 
 test('at 390px the tab bar stays as it was, the avatar sits in the brand bar, and the menu contains Trash', async ({ page }) => {

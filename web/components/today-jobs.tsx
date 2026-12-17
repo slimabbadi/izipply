@@ -74,8 +74,10 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
                   <Link href={`/jobs/${j.id}`} className={id === 'waiting' ? 'wait' : 'line'} data-quiet={days >= QUIET_DAYS || undefined}>
                     <span className="who">
                       <strong><Highlight text={j.company || 'Unknown company'} query={view.query} /></strong>
-                      <span><Highlight text={j.title} query={view.query} /></span>
-                      {j.newReplies > 0 && <span className="new-reply">New reply</span>}
+                      <span className="who-meta">
+                        <span className="who-role"><Highlight text={j.title} query={view.query} /></span>
+                        {j.newReplies > 0 && <span className="new-reply">New reply</span>}
+                      </span>
                     </span>
                     {id === 'waiting' ? (
                       <>
