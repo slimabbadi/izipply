@@ -5,7 +5,9 @@ import {
 } from '@/lib/demo/visitor-cookie';
 import { isLandingOnly } from '@/lib/site';
 
-const publicPath = /^\/(?:en|de)(?:\/[^/]+)?\/?$/;
+// Only the public site's own pages are reachable in landing-only mode: /en/how-it-works stays,
+// /en/app and any other one-segment address is a 404.
+const publicPath = /^\/(?:en(?:\/(?:demo|how-it-works|og|imprint|privacy))?|de(?:\/(?:demo|how-it-works|og|impressum|datenschutz))?)\/?$/;
 const publicAssets = /^\/(?:_next\/static\/|site\/|icons\/|robots\.txt$|sitemap\.xml$|icon\.(?:png|svg)$|apple-icon\.png$)/;
 // The app icons are public brand files, never private data. The manifest is app-only: it is not in
 // this list, so landing-only mode answers it with 404.

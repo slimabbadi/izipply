@@ -17,13 +17,44 @@ export interface Copy {
   skip: string;
   nav: { label: string; how: string; selfHost: string; demo: string; github: string };
   cta: string;
-  hero: { title: string; lede: string; secondary: string; demo: string; note: string; figure: string; phoneFigure: string };
+  hero: { title: string; lede: string; secondary: string; demo: string; note: string; figure: string };
   demoPage: {
     meta: { title: string; description: string };
     heading: string;
     intro: string;
     back: string;
     figure: string;
+  };
+  howPage: {
+    meta: { title: string; description: string };
+    heading: string;
+    intro: string;
+    back: string;
+  };
+  /** Short lines that stay on the home page; the detailed copy lives on the How it works page. */
+  homeCopy: {
+    howText: string;
+    howLink: string;
+    formsText: string;
+    boardText: string;
+    privacyText: string;
+    privacyFigure: string;
+    agentsText: string;
+    selfHostText: string;
+  };
+  /** One high-level diagram on the home page: extension, your board, replies from Gmail. */
+  overview: {
+    title: string;
+    subtitle: string;
+    caption: string;
+    steps: DiagramStep[];
+    loop: string;
+    loopBack: string;
+  };
+  /** Two small looping product moments on the home page. */
+  loops: {
+    autofill: { label: string; value: string; source: string; figure: string };
+    board: { applied: string; interviewing: string; role: string; company: string; figure: string };
   };
   /** Said under every product picture: the data in it is made up. */
   exampleData: string;
@@ -135,8 +166,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       secondary: 'See how it works',
       demo: 'Try the demo',
       note: 'Free and open source. For now you build the extension yourself and load it unpacked in Chrome, Edge or Brave.',
-      figure: 'The Home screen of the web app: two replies to check, each with a suggested status, the schedule with one overdue follow-up, and jobs waiting to hear back.',
-      phoneFigure: 'Replies to check on the Home screen: two emails, each with a suggested status to accept or ignore.',
+      figure: 'The Home screen: two replies to check and the schedule.',
     },
     demoPage: {
       meta: {
@@ -148,6 +178,52 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       back: 'Back to the overview',
       figure: 'The demo web app: switch between Home, Jobs, Analytics and Settings, accept or ignore replies, add a job and reset the demo.',
     },
+    howPage: {
+      meta: {
+        title: 'How izipply works: forms, board and replies',
+        description: 'Three diagrams: filling a form, replies from Gmail, and where your data lives.',
+      },
+      heading: 'How izipply works.',
+      intro: 'Three diagrams: filling a form, replies from Gmail, and where your data lives.',
+      back: 'Back to the overview',
+    },
+    homeCopy: {
+      howText: 'Fill a form, track it on your board, and let Gmail replies suggest the next status.',
+      howLink: 'See how it works',
+      formsText: 'German and English labels, every field with its source. You press send.',
+      boardText: 'Every application and its status, in one place.',
+      privacyText: 'Local first. Sync only what you choose, to a server you run.',
+      privacyFigure: 'Privacy: your profile stays in your browser; job details go only to your server.',
+      agentsText: 'Agent changes wait for your approval.',
+      selfHostText: 'One Docker command on a VPS or a 64-bit Raspberry Pi. The extension needs no server.',
+    },
+    overview: {
+      title: 'How izipply works',
+      subtitle: 'Your details stay local. Replies suggest; you decide.',
+      caption: 'Overview: the extension fills forms and keeps your details in the browser; the board tracks applications; Gmail replies suggest status changes.',
+      steps: [
+        { name: 'Browser extension', text: 'Fills German and English forms from details you save once. Never submits.' },
+        { name: 'Your board', text: 'Every application and its status, on your own server or on your device.' },
+        { name: 'Replies from Gmail', text: 'Read-only. Suggests status changes; you accept or ignore each one.' },
+      ],
+      loopBack: 'You stay in control',
+      loop: 'Replies only suggest, and nothing moves until you accept.',
+    },
+    loops: {
+      autofill: {
+        label: 'Gehaltsvorstellung',
+        value: '75.000 € brutto/Jahr',
+        source: 'Profile',
+        figure: 'Autofill: a required salary field fills in and a Profile source chip appears beside it.',
+      },
+      board: {
+        applied: 'Applied',
+        interviewing: 'Interviewing',
+        role: 'Frontend Developer',
+        company: 'Nordlicht Software',
+        figure: 'A job card moves from Applied to Interviewing on the board.',
+      },
+    },
     exampleData: 'Example data.',
     loop: {
       head: { title: 'Nothing changes until you say so.', rest: 'izipply suggests. You decide.' },
@@ -157,7 +233,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         { name: 'A model, if you want one.', text: 'If you choose a model, emails that name a company on your list are sent to its provider to be sorted. Other mail is never sent. Word matching, the default, sends nothing.' },
         { name: 'Read-only.', text: 'izipply asks Gmail for read access only. It never sends, changes or deletes mail.' },
       ],
-      figure: 'A recruiter’s reply arrives, izipply suggests moving the job to Interviewing, and the job moves only after Accept is pressed.',
+      figure: 'A reply arrives, izipply suggests Interviewing, and Accept moves the job.',
       replay: 'Play again',
     },
     forms: {
@@ -167,18 +243,18 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       tested: 'Tested against forms from',
       testedNote: 'and a plain German application form. Other systems may work too.',
       report: 'Tell us about a form that didn’t fill',
-      figure: 'A German application form after a fill: name, postcode, salary expectation and notice period are filled, one required question is marked as unanswered, and the consent box is left alone. Beside it, the Last fill list names the source of each field.',
+      figure: 'A German application form after a fill, with the Last fill list and the source of each field.',
     },
     board: {
       head: { title: 'Your board.', rest: 'Every application, one status each.' },
       text: 'Filling a form puts the job on your board as Filled, not sent. Submitting moves it to Applied. From there you drag it along, or accept what a reply suggests.',
       points: [
-        { name: 'Today.', text: 'Replies to check, follow-ups that are due, deadlines and interviews, before anything else.' },
+        { name: 'Home.', text: 'Replies to check, follow-ups that are due, deadlines and interviews, before anything else.' },
         { name: 'Found in your email.', text: 'Applications from the last 12 months of mail, added to the board when you confirm.' },
         { name: 'Your numbers.', text: 'Response and interview rates, and which job boards and application systems answer.' },
       ],
-      boardFigure: 'The board: jobs in the columns To send, Applied, Interviewing, Offer and Rejected, each with a status label.',
-      analyticsFigure: 'Analytics: applications per week, response and interview rates, and replies by source.',
+      boardFigure: 'The board: jobs in five columns, each with a status.',
+      analyticsFigure: 'Analytics: applications per week, response and interview rates, and answers by source.',
     },
     privacy: {
       head: { title: 'Privacy you can check.', rest: 'Your profile stays in your browser.' },
@@ -276,8 +352,8 @@ export const COPY: Record<WaitlistLocale, Copy> = {
     },
     agents: {
       head: { title: 'Agents propose, you approve.', rest: 'Connect an AI client over MCP.' },
-      text: 'Whatever a client connected to your server adds, edits or deletes waits on Today as a suggestion, and nothing reaches your board until you accept it. Run locally, the MCP server asks you in the client before each change.',
-      figure: 'Two agent suggestions waiting on Today, each with Accept and Dismiss.',
+      text: 'Whatever a client connected to your server adds, edits or deletes waits on Home as a suggestion, and nothing reaches your board until you accept it. Run locally, the MCP server asks you in the client before each change.',
+      figure: 'Two agent suggestions waiting on Home, each with Accept and Dismiss.',
     },
     selfHost: {
       head: { title: 'Open source. Run it yourself.', rest: 'The extension needs no server.' },
@@ -345,8 +421,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       secondary: 'So funktioniert’s',
       demo: 'Demo ausprobieren',
       note: 'Kostenlos und Open Source. Die Erweiterung baust du vorerst selbst und lädst sie entpackt in Chrome, Edge oder Brave.',
-      figure: 'Die Ansicht „Start“ der Web-App: zwei Antworten zum Prüfen, jede mit einem vorgeschlagenen Status, Termine mit einer überfälligen Nachfrage und Jobs, bei denen du auf Antwort wartest.',
-      phoneFigure: 'Antworten zum Prüfen in der Ansicht „Start“: zwei E-Mails, jede mit einem Statusvorschlag zum Übernehmen oder Ignorieren.',
+      figure: 'Die Ansicht „Start“: zwei Antworten zum Prüfen und Termine.',
     },
     demoPage: {
       meta: {
@@ -358,6 +433,52 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       back: 'Zurück zur Übersicht',
       figure: 'Die Demo der Web-App: zwischen Start, Jobs, Auswertung und Einstellungen wechseln, Antworten übernehmen oder ignorieren, einen Job hinzufügen und die Demo zurücksetzen.',
     },
+    howPage: {
+      meta: {
+        title: 'So funktioniert izipply: Formulare, Board und Antworten',
+        description: 'Drei Diagramme: ein Formular ausfüllen, Antworten aus Gmail und wo deine Daten liegen.',
+      },
+      heading: 'So funktioniert izipply.',
+      intro: 'Drei Diagramme: ein Formular ausfüllen, Antworten aus Gmail und wo deine Daten liegen.',
+      back: 'Zurück zur Übersicht',
+    },
+    homeCopy: {
+      howText: 'Formular ausfüllen, auf dem Board verfolgen, und Gmail-Antworten schlagen den nächsten Status vor.',
+      howLink: 'So funktioniert’s',
+      formsText: 'Deutsche und englische Beschriftungen, jedes Feld mit seiner Quelle. Abschicken tust du.',
+      boardText: 'Jede Bewerbung und ihr Status, an einem Ort.',
+      privacyText: 'Lokal zuerst. Synchronisiere nur, was du willst, zu einem Server, den du betreibst.',
+      privacyFigure: 'Datenschutz: Dein Profil bleibt im Browser; Jobdaten gehen nur an deinen Server.',
+      agentsText: 'Änderungen von Agenten warten auf deine Zustimmung.',
+      selfHostText: 'Ein Docker-Befehl auf einem VPS oder einem 64-Bit-Raspberry-Pi. Die Erweiterung braucht keinen Server.',
+    },
+    overview: {
+      title: 'So funktioniert izipply',
+      subtitle: 'Deine Angaben bleiben lokal. Antworten schlagen vor; du entscheidest.',
+      caption: 'Überblick: Die Erweiterung füllt Formulare und behält deine Angaben im Browser; das Board verfolgt Bewerbungen; Gmail-Antworten schlagen Statusänderungen vor.',
+      steps: [
+        { name: 'Browser-Erweiterung', text: 'Füllt deutsche und englische Formulare mit Angaben aus, die du einmal speicherst. Schickt nie ab.' },
+        { name: 'Dein Board', text: 'Jede Bewerbung und ihr Status, auf deinem Server oder auf deinem Gerät.' },
+        { name: 'Antworten aus Gmail', text: 'Nur lesend. Schlägt Statusänderungen vor; du übernimmst oder ignorierst jede.' },
+      ],
+      loopBack: 'Du behältst die Kontrolle',
+      loop: 'Antworten schlagen nur vor, und nichts bewegt sich, bevor du zustimmst.',
+    },
+    loops: {
+      autofill: {
+        label: 'Gehaltsvorstellung',
+        value: '75.000 € brutto/Jahr',
+        source: 'Profil',
+        figure: 'Ausfüllen: Das Feld Gehaltsvorstellung wird ausgefüllt und daneben erscheint die Quelle „Profil“.',
+      },
+      board: {
+        applied: 'Beworben',
+        interviewing: 'Im Gespräch',
+        role: 'Frontend-Entwicklerin',
+        company: 'Nordlicht Software',
+        figure: 'Eine Jobkarte wechselt auf dem Board von „Beworben“ zu „Im Gespräch“.',
+      },
+    },
     exampleData: 'Beispieldaten.',
     loop: {
       head: { title: 'Nichts ändert sich, bevor du zustimmst.', rest: 'izipply schlägt vor. Du entscheidest.' },
@@ -367,7 +488,7 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         { name: 'Ein Modell, wenn du willst.', text: 'Wählst du ein Modell, gehen E-Mails, die eine Firma von deiner Liste nennen, zum Sortieren an dessen Anbieter. Andere Mails nie. Der Wortabgleich, die Voreinstellung, sendet nichts.' },
         { name: 'Nur lesend.', text: 'izipply fragt bei Gmail nur Lesezugriff an. Es sendet, ändert und löscht keine Mails.' },
       ],
-      figure: 'Eine Antwort aus der Personalabteilung kommt an, izipply schlägt „Im Gespräch“ vor, und der Job wechselt erst, nachdem „Übernehmen“ gedrückt wurde.',
+      figure: 'Eine Antwort kommt an, izipply schlägt „Im Gespräch“ vor, und „Übernehmen“ verschiebt den Job.',
       replay: 'Noch einmal abspielen',
     },
     forms: {
@@ -377,17 +498,17 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       tested: 'Getestet mit Formularen von',
       testedNote: 'und mit einem schlichten deutschen Bewerbungsformular. Andere Systeme können auch klappen.',
       report: 'Melde ein Formular, das nicht geklappt hat',
-      figure: 'Ein deutsches Bewerbungsformular nach dem Ausfüllen: Name, PLZ, Gehaltsvorstellung und Kündigungsfrist sind eingetragen, eine Pflichtfrage ist als unbeantwortet markiert, und der Einwilligungshaken bleibt leer. Daneben nennt „Letzte Füllung“ die Quelle jedes Felds.',
+      figure: 'Ein deutsches Bewerbungsformular nach dem Ausfüllen, mit „Letzte Füllung“ und der Quelle jedes Felds.',
     },
     board: {
       head: { title: 'Dein Board.', rest: 'Jede Bewerbung, ein Status.' },
       text: 'Wenn du ein Formular ausfüllst, landet der Job als „Ausgefüllt, nicht gesendet“ auf deinem Board. Schickst du es ab, wechselt er zu „Beworben“. Danach ziehst du ihn weiter oder übernimmst, was eine Antwort vorschlägt.',
       points: [
-        { name: 'Heute.', text: 'Antworten zum Prüfen, fällige Nachfragen, Fristen und Gespräche, vor allem anderen.' },
+        { name: 'Start.', text: 'Antworten zum Prüfen, fällige Nachfragen, Fristen und Gespräche, vor allem anderen.' },
         { name: 'In deinen Mails gefunden.', text: 'Bewerbungen aus den Mails der letzten 12 Monate, aufs Board übernommen, wenn du bestätigst.' },
         { name: 'Deine Zahlen.', text: 'Antwort- und Gesprächsquote, und welche Jobbörsen und Bewerbungssysteme antworten.' },
       ],
-      boardFigure: 'Das Board: Jobs in den Spalten Zu senden, Beworben, Im Gespräch, Angebot und Absage, jeder mit einem Status.',
+      boardFigure: 'Das Board: Jobs in fünf Spalten, jeder mit einem Status.',
       analyticsFigure: 'Auswertung: Bewerbungen pro Woche, Antwort- und Gesprächsquote und Antworten nach Quelle.',
     },
     privacy: {
@@ -486,8 +607,8 @@ export const COPY: Record<WaitlistLocale, Copy> = {
     },
     agents: {
       head: { title: 'Agenten schlagen vor, du entscheidest.', rest: 'Verbinde einen KI-Client über MCP.' },
-      text: 'Was ein Client über deinen Server hinzufügt, ändert oder löscht, wartet auf „Heute“ als Vorschlag, und auf dein Board kommt nichts, bevor du es übernimmst. Lokal fragt dich der MCP-Server vor jeder Änderung im Client.',
-      figure: 'Zwei Vorschläge eines Agenten warten auf „Heute“, jeder mit Übernehmen und Verwerfen.',
+      text: 'Was ein Client über deinen Server hinzufügt, ändert oder löscht, wartet auf „Start“ als Vorschlag, und auf dein Board kommt nichts, bevor du es übernimmst. Lokal fragt dich der MCP-Server vor jeder Änderung im Client.',
+      figure: 'Zwei Vorschläge eines Agenten warten auf „Start“, jeder mit Übernehmen und Verwerfen.',
     },
     selfHost: {
       head: { title: 'Open Source. Selbst betrieben.', rest: 'Die Erweiterung braucht keinen Server.' },

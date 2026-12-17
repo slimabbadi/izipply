@@ -11,6 +11,8 @@ import { duringListMutation } from '@/components/use-list-view';
 import type { InvitationView } from '@/lib/invitation-view';
 import { READS_AS } from '@/lib/email-kinds';
 import { acceptEmailAction } from '@/lib/actions';
+import { bulkIgnoreEmailsAction, bulkRestoreIgnoredAction } from '@/lib/bulk-actions';
+import type { Waiting } from '@/lib/bulk';
 import { gmailMessageUrl } from '@/lib/gmail-link';
 import { plural, useIgnore } from '@/components/use-bulk';
 import type { JobBasicsData } from '@/lib/job-basics';
@@ -20,6 +22,19 @@ export interface Choice {
   jobId: string;
   status: Status | '';
 }
+
+/** The actions a review card runs. The app uses the server actions; the site hero passes local ones. */
+export interface ReviewEmailActions {
+  acceptEmail: (emailId: string, jobId: string, status: Status | null) => Promise<void>;
+  ignoreEmails: (emailIds: string[], from: Waiting) => Promise<{ ignored: string[] }>;
+  restoreIgnored: (emailIds: string[], to: Waiting) => Promise<{ restored: number }>;
+}
+
+export const DEFAULT_REVIEW_ACTIONS: ReviewEmailActions = {
+  acceptEmail: acceptEmailAction,
+  ignoreEmails: bulkIgnoreEmailsAction,
+  restoreIgnored: bulkRestoreIgnoredAction,
+};
 
 interface Props {
   email: {
@@ -48,6 +63,7 @@ interface Props {
   /** The connected Gmail address, so the link opens that mailbox. Empty when none is connected. */
   mailbox: string;
   pick: { selected: boolean; choice: Choice; onPick: (range: boolean) => void; onChoice: (choice: Choice) => void };
+  actions?: Partial<ReviewEmailActions>;
 }
 
 
@@ -60,12 +76,13 @@ export const SUGGESTED: Partial<Record<EmailKind, Status>> = {
 
 const OUTCOMES: Status[] = ['applied', 'interviewing', 'offer', 'rejected'];
 
-export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
+export function ReviewEmail({ email, jobs, pick, query, mailbox, actions }: Props) {
   const { jobId, status } = pick.choice;
+  const act = { ...DEFAULT_REVIEW_ACTIONS, ...actions };
   const [failed, setFailed] = useState(false);
   const [accepting, start] = useTransition();
   // Ignoring goes through the same Undo toast as ignoring several replies.
-  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), () => undefined);
+  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), () => undefined, act);
   const busy = accepting || ignoring.busy;
   const quote = useRef<HTMLQuoteElement>(null);
   const quoteId = useId();
@@ -169,7 +186,7 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox }: Props) {
           <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore([email.id], 1)}>
             Ignore
           </button>
-          <button type="button" className="btn primary" disabled={busy || !jobId} onClick={() => run(() => acceptEmailAction(email.id, jobId, status || null))}>
+          <button type="button" className="btn primary" disabled={busy || !jobId} onClick={() => run(() => act.acceptEmail(email.id, jobId, status || null))}>
             {changes ? `Mark as ${STATUS_LABEL[status].toLowerCase()}` : 'Add to job'}
           </button>
         </div>
