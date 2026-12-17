@@ -49,6 +49,36 @@ a:hover { text-decoration-color: currentColor; }
 @media (hover: hover) { .sidebar-trash:hover { background: var(--bg-hover); color: var(--text); } }
 .sidebar-trash[aria-current] { background: var(--bg-active); color: var(--text); font-weight: 500; }
 .sidebar-trash:focus-visible { outline-offset: -2px; }
+/* Pending route feedback: a quiet bar at the viewport's top and an accent underline on the chosen link. */
+.nav-progress {
+  display: none;
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  height: 2px;
+  pointer-events: none;
+  background: var(--accent);
+}
+.nav-progress[data-pending] { display: block; opacity: 0.85; }
+.shell .sidebar nav a[data-pending],
+.shell .sidebar .sidebar-trash[data-pending] { position: relative; color: var(--text); }
+.shell .sidebar nav a[data-pending]::after,
+.shell .sidebar .sidebar-trash[data-pending]::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: var(--radius-xxs);
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-progress[data-pending] { animation: nav-progress-pulse 1.1s ease-in-out infinite; }
+  @keyframes nav-progress-pulse { 50% { opacity: 0.45; } }
+}
 
 /* The signed-in owner at the bottom of the sidebar: picture, name over email, and its menu. */
 .account { position: relative; min-width: 0; }
@@ -490,12 +520,6 @@ option { background: var(--bg-raised); color: var(--text); }
 
 /* Loading */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.skeleton { display: block; height: 14px; border-radius: var(--radius-xxs); background: var(--bg-active); }
-.skeleton-row { display: grid; gap: 8px; padding: var(--space-lg) 16px; }
-@media (prefers-reduced-motion: no-preference) {
-  .skeleton { animation: pulse 1.4s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.45; } }
-}
 
 /* Shared with the extension's base.css, which the web app doesn't load. */
 .hint { font-size: 12.5px; color: var(--text-3); }
