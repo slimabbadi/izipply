@@ -46,6 +46,24 @@ function historySlot(row: HTMLElement, section: HistorySection): number {
 }
 
 /** Workday's automation id first, the field's English or German label second. */
+type FieldRule = [field: HistoryField, id: RegExp, label: RegExp];
+const EXPERIENCE_FIELDS: FieldRule[] = [
+  ['start', /startdate|fromdate/, /^(start date|startdatum|beginn|from|von)\b/],
+  ['end', /enddate|todate/, /^(end date|enddatum|ende|to|bis)\b/],
+  ['description', /description|jobdescription|responsibilities/, /description|beschreibung|aufgaben|taetigkeiten/],
+  ['title', /jobtitle|position|^title$/, /^(job title|title|position|role)\b|berufsbezeichnung/],
+  ['company', /company|employer|organization|organisation/, /^(company|employer|organization|organisation|arbeitgeber|unternehmen)\b/],
+  ['location', /location|city|worklocation/, /^(location|city|ort|standort|arbeitsort)\b/],
+];
+const EDUCATION_FIELDS: FieldRule[] = [
+  ['start', /startdate|fromdate/, /^(start date|startdatum|beginn|from|von)\b/],
+  ['end', /enddate|todate/, /^(end date|enddatum|ende|to|bis)\b/],
+  ['field', /fieldofstudy|field_of_study|major|subject|areaofstudy/, /^(field of study|major|subject|studiengang|studienfach|fachrichtung)\b/],
+  ['grade', /grade|gpa/, /^(grade|gpa|abschlussnote|schnitt)\b/],
+  ['school', /school|university|college|institution/, /^(school|university|college|institution|hochschule|universitaet|schule)\b/],
+  ['degree', /degree|qualification/, /^(degree|abschluss|qualifikation)\b/],
+];
+
 function historyField(el: HTMLElement, section: HistorySection): HistoryField {
   const field = el.closest<HTMLElement>(WORKDAY_FIELD);
   const ids = [el.dataset.automationId, field?.dataset.automationId, el.id, field?.id]
@@ -57,24 +75,12 @@ function historyField(el: HTMLElement, section: HistorySection): HistoryField {
     el.getAttribute('placeholder') ?? '',
     el.closest('label')?.textContent ?? '',
   ].join(' '));
-  const hasId = (re: RegExp) => re.test(ids);
-  const hasLabel = (re: RegExp) => re.test(label);
   if (section === 'experience') {
-    if ((el instanceof HTMLInputElement && el.type === 'checkbox') || hasId(/currentlyworkhere|currentwork|iscurrent/) ||
-      hasLabel(/currently work here|currently employed|i currently|derzeit.*(beschaeftigt|taetig)|aktuell.*(beschaeftigt|taetig)/)) return 'current';
-    if (hasId(/startdate|fromdate/) || hasLabel(/^(start date|startdatum|beginn|from|von)\b/)) return 'start';
-    if (hasId(/enddate|todate/) || hasLabel(/^(end date|enddatum|ende|to|bis)\b/)) return 'end';
-    if (hasId(/description|jobdescription|responsibilities/) || hasLabel(/description|beschreibung|aufgaben|taetigkeiten/)) return 'description';
-    if (hasId(/jobtitle|position|^title$/) || hasLabel(/^(job title|title|position|role)\b/) || hasLabel(/berufsbezeichnung/)) return 'title';
-    if (hasId(/company|employer|organization|organisation/) || hasLabel(/^(company|employer|organization|organisation|arbeitgeber|unternehmen)\b/)) return 'company';
-    if (hasId(/location|city|worklocation/) || hasLabel(/^(location|city|ort|standort|arbeitsort)\b/)) return 'location';
-  } else {
-    if (hasId(/startdate|fromdate/) || hasLabel(/^(start date|startdatum|beginn|from|von)\b/)) return 'start';
-    if (hasId(/enddate|todate/) || hasLabel(/^(end date|enddatum|ende|to|bis)\b/)) return 'end';
-    if (hasId(/fieldofstudy|field_of_study|major|subject|areaofstudy/) || hasLabel(/^(field of study|major|subject|studiengang|studienfach|fachrichtung)\b/)) return 'field';
-    if (hasId(/grade|gpa/) || hasLabel(/^(grade|gpa|abschlussnote|schnitt)\b/)) return 'grade';
-    if (hasId(/school|university|college|institution/) || hasLabel(/^(school|university|college|institution|hochschule|universitaet|schule)\b/)) return 'school';
-    if (hasId(/degree|qualification/) || hasLabel(/^(degree|abschluss|qualifikation)\b/)) return 'degree';
+    if ((el instanceof HTMLInputElement && el.type === 'checkbox') || /currentlyworkhere|currentwork|iscurrent/.test(ids) ||
+      /currently work here|currently employed|i currently|derzeit.*(beschaeftigt|taetig)|aktuell.*(beschaeftigt|taetig)/.test(label)) return 'current';
+  }
+  for (const [name, id, text] of section === 'experience' ? EXPERIENCE_FIELDS : EDUCATION_FIELDS) {
+    if (id.test(ids) || text.test(label)) return name;
   }
   return 'unknown';
 }
@@ -315,24 +321,14 @@ export const workdayFlow: Flow = {
         return value ? { value, source } : null;
       }
       if (hit.field === 'end' && entry.current) return null;
-      const value = hit.field === 'title' ? entry.title
-        : hit.field === 'company' ? entry.company
-          : hit.field === 'location' ? entry.location
-            : hit.field === 'start' ? entry.startMonth
-              : hit.field === 'end' ? entry.endMonth
-                : hit.field === 'description' ? entry.description
-                  : '';
+      const key = hit.field === 'start' ? 'startMonth' : hit.field === 'end' ? 'endMonth' : hit.field;
+      const value = (entry as unknown as Record<string, string | undefined>)[key] ?? '';
       return value ? { value, source } : null;
     }
     const entry = data.education?.[hit.slot];
     if (!entry) return null;
-    const value = hit.field === 'school' ? entry.school
-      : hit.field === 'degree' ? entry.degree
-        : hit.field === 'field' ? entry.field
-          : hit.field === 'start' ? entry.startMonth
-            : hit.field === 'end' ? entry.endMonth
-              : hit.field === 'grade' ? entry.grade
-                : '';
+    const key = hit.field === 'start' ? 'startMonth' : hit.field === 'end' ? 'endMonth' : hit.field;
+    const value = (entry as unknown as Record<string, string | undefined>)[key] ?? '';
     return value ? { value, source } : null;
   },
   history: (t) => historyTarget(t.el)?.section ?? null,

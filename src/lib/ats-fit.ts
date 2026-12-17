@@ -191,7 +191,7 @@ const publicMatch = ({ text, matched, matchedTerms, missingTerms }: Line): AtsRe
 
 const mean = (items: Line[]) => items.reduce((sum, line) => sum + line.coverage, 0) / items.length;
 
-const BANDS = { strong: 'Strong fit', good: 'Good fit', partial: 'Partial fit', low: 'Low fit' } as const;
+export const BANDS = { strong: 'Strong fit', good: 'Good fit', partial: 'Partial fit', low: 'Low fit' } as const;
 const MAX_KEYWORDS = 30;
 
 export function scoreAtsFit(input: AtsFitInput): AtsFitResult {

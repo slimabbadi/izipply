@@ -19,6 +19,7 @@ const SELECTORS = {
   detailCompany: '.job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .jobs-details-top-card__company-url',
   companyLink: 'a[href*="/company/"]',
 } as const;
+const { card, jobLink, cardTitle, cardCompany, cardBody, detail: detailSel, detailTitle, detailCompany, companyLink } = SELECTORS;
 export const LINKEDIN_JOB_ATTRIBUTES = [...IDS, 'href', 'aria-label', 'data-view-name'];
 
 const MARK = 'data-jobfill-linkedin-status';
@@ -46,17 +47,17 @@ function visibleText(element: Element | null | undefined): string {
 }
 
 function readPosting(root: Element, page: URL, detail = false) {
-  const link = root.querySelector(SELECTORS.jobLink);
+  const link = root.querySelector(jobLink);
   const href = link?.getAttribute('href');
   const postingUrl = href ? URL.parse(href, page) : null;
   // Cards with hashed classes have no title or company elements to go by: the title is the first
   // paragraph, the company the second.
   const [firstLine, secondLine] = detail ? [] : Array.from(root.querySelectorAll('p'));
-  const title = root.querySelector(detail ? SELECTORS.detailTitle : SELECTORS.cardTitle) ?? link ?? firstLine;
+  const title = root.querySelector(detail ? detailTitle : cardTitle) ?? link ?? firstLine;
   const company = detail
-    ? root.querySelector(SELECTORS.detailCompany)
-      ?? Array.from(root.querySelectorAll(SELECTORS.companyLink)).find((link) => link.textContent?.trim())
-    : root.querySelector(SELECTORS.cardCompany) ?? secondLine;
+    ? root.querySelector(detailCompany)
+      ?? Array.from(root.querySelectorAll(companyLink)).find((link) => link.textContent?.trim())
+    : root.querySelector(cardCompany) ?? secondLine;
   const identifiedChild = root.querySelector(ID_ELEMENT);
   return {
     id: readId(root)
@@ -69,17 +70,17 @@ function readPosting(root: Element, page: URL, detail = false) {
 
 /** In the new layout the header is the smallest block holding the posting link and the company link. */
 function findNewDetail(doc: Document): Element | null {
-  const link = Array.from(doc.querySelectorAll('a[href*="/jobs/view/"]')).find((link) => !link.closest(`${SELECTORS.card}, li`));
+  const link = Array.from(doc.querySelectorAll('a[href*="/jobs/view/"]')).find((link) => !link.closest(`${card}, li`));
   for (let block = link?.parentElement; block && block !== doc.body; block = block.parentElement) {
-    if (block.querySelector(`${SELECTORS.card}, li`)) return null;
-    if (block.querySelector(SELECTORS.companyLink)) return block;
+    if (block.querySelector(`${card}, li`)) return null;
+    if (block.querySelector(companyLink)) return block;
   }
   return null;
 }
 
 /** The text column of a card. The new layout's card is a row, so the badge goes next to the title's paragraphs. */
 function cardSlot(card: Element): Element {
-  const body = card.querySelector(SELECTORS.cardBody);
+  const body = card.querySelector(cardBody);
   if (body || !card.matches(NEW_CARD)) return body ?? card;
   const [title, company] = card.querySelectorAll('p');
   let column = title?.parentElement;
@@ -89,13 +90,13 @@ function cardSlot(card: Element): Element {
 
 function findCards(doc: Document, detail: Element | null): Set<Element> {
   const cards = new Set<Element>();
-  const exclude = `${SELECTORS.detail}, a, button`;
-  for (const node of doc.querySelectorAll(SELECTORS.card)) {
-    if (node.closest(exclude) || node.parentElement?.closest(SELECTORS.card) || (detail && node.contains(detail))) continue;
+  const exclude = `${detailSel}, a, button`;
+  for (const node of doc.querySelectorAll(card)) {
+    if (node.closest(exclude) || node.parentElement?.closest(card) || (detail && node.contains(detail))) continue;
     cards.add(node);
   }
-  for (const link of doc.querySelectorAll(SELECTORS.jobLink)) {
-    if (link.parentElement?.closest(SELECTORS.card) || link.closest(SELECTORS.detail)) continue;
+  for (const link of doc.querySelectorAll(jobLink)) {
+    if (link.parentElement?.closest(card) || link.closest(detailSel)) continue;
     const item = link.closest('li, article');
     if (item && !(detail && item.contains(detail))) cards.add(item);
   }
@@ -107,10 +108,10 @@ function badgeFor(match: ReturnType<ReturnType<typeof createLinkedInMatcher>>) {
   const { job, confidence } = match;
   const rejected = job.status === 'rejected';
   const status = rejected ? 'rejected' : 'applied';
-  if (confidence === 'name') return { status: `possible-${status}`, text: `Possibly ${status}` };
-  if (confidence === 'company') return { status: `company-${status}`, text: `${rejected ? 'Rejected' : 'Applied'} here before` };
-
   const label = rejected ? 'Rejected' : 'Applied';
+  if (confidence === 'name') return { status: `possible-${status}`, text: `Possibly ${status}` };
+  if (confidence === 'company') return { status: `company-${status}`, text: `${label} here before` };
+
   const at = rejected
     ? job.history.findLast((event) => event.status === 'rejected')?.at
     : job.appliedAt ?? job.history.findLast((event) => event.status === 'applied')?.at;
@@ -166,7 +167,7 @@ export function createLinkedInHighlights(doc: Document) {
     /** `jobLink` returns the job's page in izipply, when there is one to open. */
     render(page: URL, match: ReturnType<typeof createLinkedInMatcher>, jobLink?: (job: TrackedJob) => string | undefined): LinkedInHighlightReport {
       const marked = new Set<Element>();
-      const classicDetail = doc.querySelector(SELECTORS.detail);
+      const classicDetail = doc.querySelector(detailSel);
       const detail = classicDetail ?? findNewDetail(doc);
       const selectedId = linkedInJobId(page.href);
       let selectedCardName: string | undefined;

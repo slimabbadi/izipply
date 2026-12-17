@@ -57,6 +57,21 @@ const toDateInput = (t?: number) => {
 /** Noon local time, so the date doesn't slip a day across time zones. */
 const fromDateInput = (s: string) => (s ? dayInstant(s) : undefined);
 
+function Field({ label, value, onChange, type = 'text', min }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  min?: string;
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input type={type} min={min} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
 function draftOf(app: Application | null): Draft {
   return {
     url: app?.url ?? '',
@@ -448,18 +463,9 @@ export function AppDrawer({ app, others = [], resumeText, sync, onClose, variant
                   {urlMessage}
                 </p>
               )}
-              <label className="field">
-                <span>Company</span>
-                <input type="text" value={draft.company} onChange={(e) => set('company', e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Role</span>
-                <input type="text" value={draft.title} onChange={(e) => set('title', e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Location</span>
-                <input type="text" value={draft.location} onChange={(e) => set('location', e.target.value)} />
-              </label>
+              <Field label="Company" value={draft.company} onChange={(company) => set('company', company)} />
+              <Field label="Role" value={draft.title} onChange={(title) => set('title', title)} />
+              <Field label="Location" value={draft.location} onChange={(location) => set('location', location)} />
               <div className="row">
                 <label className="field">
                   <span>Status</span>
@@ -471,10 +477,8 @@ export function AppDrawer({ app, others = [], resumeText, sync, onClose, variant
                     ))}
                   </select>
                 </label>
-                <label className="field">
-                  <span>Applied on</span>
-                  <input type="date" min="2000-01-01" value={draft.appliedDate} onChange={(e) => set('appliedDate', e.target.value)} />
-                </label>
+                <Field label="Applied on" type="date" min="2000-01-01" value={draft.appliedDate}
+                  onChange={(appliedDate) => set('appliedDate', appliedDate)} />
               </div>
               {app && (
                 <div className="field">

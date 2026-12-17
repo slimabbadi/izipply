@@ -97,23 +97,28 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
   const root = typeof dist === 'string' ? dist : fileURLToPath(dist);
   const initial = initialChunkPaths(root);
   const budgets = [
-    // Raised from 50 KB for the notifications check, badge and desktop notification clicks in the service worker.
+    // Earlier raised from 50 KB for the notifications check, badge and desktop notification clicks in the service worker.
+    // Issue #170: 45,311 -> 45,300 bytes after shared code trimming; limit left at 54,000 for notification features.
     { name: 'Background', files: ['background.js'], limit: 54_000 },
-    // First paint only: the entry scripts and everything they load statically. The 360 KB limit is unchanged; lazy
-    // views no longer spend it before the owner opens them.
-    { name: 'Dashboard and popup', files: initial, limit: 360_000 },
+    // First paint only: the entry scripts and everything they load statically. Lazy views stay out of it.
+    // Issue #170: 290,095 -> 289,667 bytes. Tightened from 360,000 to 300,000 (10,333 bytes headroom).
+    { name: 'Dashboard and popup', files: initial, limit: 300_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
-    // First paint stays at 360 KB; this catches code added anywhere in the extension pages while leaving room for new features.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 420_000 },
+    // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 418_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
-    // Raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
-    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 72_000 },
-    // Raised from 80 KB for Workday work history rows, degrees and the row-shortage note on the experience step,
+    // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
+    // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
+    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 69_500 },
+    // Earlier raised from 80 KB for Workday work history rows, degrees and the row-shortage note on the experience step,
     // then to 82.5 KB for reading the posting text, after trimming that feature by 1.3 KB.
-    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 82_500 },
+    // Issue #170: 82,456 -> 78,837 bytes after compacting Workday flow and shared rules. Tightened to 80,500.
+    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 80_500 },
     // Lazy: the background injects it only when someone opens the panel, never on page load.
-    { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 45_000 },
-    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 15_000 },
+    // Issue #170: 40,702 -> 39,747 bytes. Tightened from 45,000 to 43,000 (3,253 bytes headroom).
+    { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 43_000 },
+    // Issue #170: 14,981 -> 14,354 bytes after trimming the sync link path and highlight rendering. Tightened to 14,800.
+    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 14_800 },
   ];
   const lines = [];
   const problems = lazyViewProblems(root, initial);

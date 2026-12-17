@@ -393,6 +393,27 @@ async function mountOn(url: string, html: string, applications: Application[] = 
   return stop;
 }
 
+it('links badges to the job on the server while sync is on, except a job still waiting to send', async () => {
+  const card = (id: string) => `
+    <article data-job-id="${id}">
+      <a class="job-card-list__title" href="/jobs/view/${id}">Platform Engineer</a>
+      <p class="job-card-container__company-name">Example Systems</p>
+    </article>`;
+  await storage.set({
+    syncState: {
+      url: 'https://jobs.example.com', token: 'token', generation: 'g', cursor: 0,
+      queue: [{ kind: 'status', id: '202', status: 'applied', updatedAt: 2 }],
+    },
+  });
+  await mountOn(`${origin}/jobs/search/`, card('101') + card('202'), [
+    application('101', { company: 'Example Systems', title: 'Platform Engineer' }),
+    application('202', { company: 'Example Systems', title: 'Platform Engineer' }),
+  ]);
+  await vi.waitFor(() => expect(document.querySelector('[data-job-id="101"] [data-jobfill-linkedin-badge] a')?.getAttribute('href'))
+    .toBe('https://jobs.example.com/jobs/101'));
+  expect(document.querySelector('[data-job-id="202"] [data-jobfill-linkedin-badge] a')).toBeNull();
+});
+
 const mismatchHtml = `
   <main>
     <a href="/jobs/view/303?tracking=private-page-text">Platform Engineer private-page-text</a>
