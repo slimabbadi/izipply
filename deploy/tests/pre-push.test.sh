@@ -130,6 +130,15 @@ expect_contains "$work/push.log" 'refs/tags/old-tag' 'tag skip message'
 expect_contains "$work/push.log" 'not the commit checked out' 'tag skip message'
 [[ $(git -C "$remote" rev-parse refs/tags/old-tag) == "$base" ]] || { echo 'FAIL: tag was not pushed' >&2; exit 1; }
 
+# A tag on the checked-out commit runs the checks, including an annotated tag.
+git -C "$repo" tag -a current-tag -m current "$third"
+status=$(run_push origin refs/tags/current-tag)
+[[ $status == 0 ]] || { echo "FAIL: pushing tag on checked-out commit exited $status" >&2; cat "$work/push.log" >&2; exit 1; }
+expect_contains "$work/pnpm.log" 'run typecheck' 'tag on HEAD'
+expect_contains "$work/pnpm.log" 'exec eslint .' 'tag on HEAD'
+if grep -qF 'skipping checks' "$work/push.log"; then echo 'FAIL: tag on checked-out commit was skipped' >&2; cat "$work/push.log" >&2; exit 1; fi
+[[ $(git -C "$remote" rev-parse refs/tags/current-tag) == $(git -C "$repo" rev-parse refs/tags/current-tag) ]] || { echo 'FAIL: tag on checked-out commit was not pushed' >&2; exit 1; }
+
 # Uncommitted changes to tracked files still run the checks and warn.
 printf 'line four\n' >> "$repo/README.md"
 git -C "$repo" commit -qam fourth

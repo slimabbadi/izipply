@@ -14,7 +14,11 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [[ "$local_sha" =~ ^0+$ ]]; then
     continue
   fi
-  if [ -z "$head" ] || [ "$local_sha" != "$head" ]; then
+  commit=$local_sha
+  if [[ "$local_ref" == refs/tags/* ]]; then
+    commit=$(git rev-parse --verify --quiet "${local_ref}^{commit}" 2>/dev/null || printf '%s' "$local_sha")
+  fi
+  if [ -z "$head" ] || [ "$commit" != "$head" ]; then
     echo "pre-push: skipping checks for $local_ref ($local_sha): it is not the commit checked out (${head:-none}); the files on disk are not what is being pushed." >&2
     continue
   fi
