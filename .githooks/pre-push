@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Refuse pushes whose checked-out commit fails the type check or lint.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+head=$(git rev-parse --verify HEAD 2>/dev/null || true)
+run_checks=false
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "${local_ref:-}" ] && continue
+  # Deleting a remote ref sends an all-zero local sha; there is nothing to check.
+  if [[ "$local_sha" =~ ^0+$ ]]; then
+    continue
+  fi
+  if [ -z "$head" ] || [ "$local_sha" != "$head" ]; then
+    echo "pre-push: skipping checks for $local_ref ($local_sha): it is not the commit checked out (${head:-none}); the files on disk are not what is being pushed." >&2
+    continue
+  fi
+  run_checks=true
+done
+
+if [ "$run_checks" = false ]; then
+  exit 0
+fi
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "pre-push: uncommitted changes to tracked files are present; the result covers the files on disk, not only the commit." >&2
+fi
+
+if [ ! -d "$root/node_modules" ]; then
+  echo "pre-push: node_modules is missing. Run pnpm install first." >&2
+  exit 1
+fi
+
+if ! pnpm -r --include-workspace-root run typecheck; then
+  {
+    echo "pre-push: type check failed."
+    echo "Rerun it with: pnpm -r --include-workspace-root run typecheck"
+    echo "Use git push --no-verify only in emergencies."
+  } >&2
+  exit 1
+fi
+
+if ! pnpm exec eslint .; then
+  {
+    echo "pre-push: lint failed."
+    echo "Rerun it with: pnpm exec eslint ."
+    echo "Use git push --no-verify only in emergencies."
+  } >&2
+  exit 1
+fi
