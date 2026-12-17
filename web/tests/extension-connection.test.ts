@@ -60,6 +60,13 @@ describe('a passing mention of the extension', () => {
     expect(mention(true)).toBe('in the extension');
     expect(renderToStaticMarkup(createElement(ExtensionLink, null, 'in the extension'))).toBe('in the extension');
   });
+
+  it('names the connected state and styles the link as an action for onboarding', () => {
+    const render = (connected: boolean) => renderToStaticMarkup(createElement(BrowserConnected, { value: connected },
+      createElement(ExtensionLink, { className: 'btn', connectedText: 'Extension connected', children: 'Connect extension' })));
+    expect(render(false)).toBe(`<a class="btn" href="${CONNECT_PATH}">Connect extension</a>`);
+    expect(render(true)).toBe('Extension connected');
+  });
 });
 
 describe('Fill this application', () => {

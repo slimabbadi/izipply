@@ -304,7 +304,7 @@ Input ground, strong hairline, 8px radius, 36px high (34px in the extension). La
 A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
 ### One-time code
-Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A Copy code button confirms copying with a check. A loading row with a spinner tracks creating the code and waiting for the browser; a success row with a checkmark badge names the connected device and the next step. An ended code shows an orange status chip because the owner has to make a new one. The extension's welcome page and Settings use the same loading and success rows while pairing. The extension's welcome page is a single 560px column of two settings panels, Use locally and Connect your server; the primary button is Use locally until the server form is open, then Connect.
+Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A Copy code button confirms copying with a check. A status chip under them holds a dot and a label: quiet while waiting, green once the browser connected, orange when the code ended and the owner has to make a new one. A loading row with a spinner tracks creating the code and waiting for the browser; a success row with a checkmark badge names the connected device and the next step. The extension's welcome page and Settings use the same loading and success rows while pairing. The extension's welcome page is a centred column of two choice cards, Use locally and Connect your server, each listing what it keeps local; the primary button is Use locally until the server form is open, then Connect. After the first choice a dismissible Get started checklist above the dashboard pages follows the stored profile, résumé and first job, and stays closed in this browser once dismissed.
 
 ### Segmented control
 Two to four buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List, the calendar's Month / Week / List, Analytics' Bars / Line / Area / Table or Bar / Donut), not what is shown.
@@ -400,6 +400,13 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Found card | `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Found card | `.found-body` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Found card | `.found-card` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
+| Getting started | `.getting-started` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
+| Getting started | `.getting-started-count` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
+| Getting started | `.getting-started-head` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
+| Getting started | `.getting-started-mark` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
+| Getting started | `.getting-started-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
+| Getting started | `.getting-started-step` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
+| Getting started | `.getting-started-steps` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
 | Gmail health | `.gmail-health` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
 | Gmail health | `.gmail-health-actions` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
 | Gmail health | `.gmail-health-body` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
@@ -466,6 +473,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Job metadata | `.stage-time` | [web/app/globals.css](web/app/globals.css) | Time spent in a stage on the job timeline. |
 | Job metadata | `.stage-times` | [web/app/globals.css](web/app/globals.css) | The time-in-stage block under the job timeline. |
+| Web onboarding | `.start-action` | [web/app/globals.css](web/app/globals.css) | The empty Home and board guide with add, connect and import actions. |
+| Web onboarding | `.start-actions` | [web/app/globals.css](web/app/globals.css) | The empty Home and board guide with add, connect and import actions. |
+| Web onboarding | `.start-guide` | [web/app/globals.css](web/app/globals.css) | The empty Home and board guide with add, connect and import actions. |
 | Stat strip | `.stat` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Stat strip | `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Stat strip | `.stats` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
@@ -485,6 +495,8 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Résumé outcomes | `.variant-stats-section` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Wait track | `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 | Wait track | `.wait-actions` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
+| Welcome | `.welcome-benefits` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run choice cards for local or connected use. |
+| Welcome | `.welcome-choices` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run choice cards for local or connected use. |
 
 Dialogs on third-party pages are not classes: the in-page field panel is `src/content/panel-css.ts` and the upload dialog `src/content/upload-confirm.ts`, both inside a shadow root.
 
@@ -564,6 +576,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
 | `Skeleton` | [src/ui/Skeleton.tsx](src/ui/Skeleton.tsx) | A decorative loading placeholder block for route loading states and the extension dashboard. |
 | `SortingSettings` | [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `StartGuide` | [web/components/start-guide.tsx](web/components/start-guide.tsx) | The empty Home and board next steps: add a job, connect the extension or import. |
 | `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
 | `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup header and dashboard sidebar: a dot and a word for the sync state. |
 | `SystemHealthCard` | [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |

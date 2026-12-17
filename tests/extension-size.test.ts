@@ -73,7 +73,7 @@ it('counts lazy chunks in the all-chunks budget but not in first paint', () => {
   const { lines, problems } = checkExtensionSize({ dist: root });
   expect(problems).toEqual([]);
   expect(lines).toContain('Dashboard and popup 175 / 300000 bytes');
-  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 418000 bytes');
+  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 422000 bytes');
 });
 
 it('fails the all-chunks budget when a lazy chunk grows, even though first paint still fits', () => {
@@ -81,10 +81,10 @@ it('fails the all-chunks budget when a lazy chunk grows, even though first paint
     ...pages(),
     'chunks/entry.js': padded('', 100),
     'chunks/popup.js': padded('', 25),
-    'chunks/lazy.js': padded('', 418_001),
+    'chunks/lazy.js': padded('', 422_001),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup (all chunks) 418126 / 418000 bytes');
+  expect(problems).toContain('Dashboard and popup (all chunks) 422126 / 422000 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup ') && !problem.startsWith('Dashboard and popup ('))).toBe(false);
 });
 
