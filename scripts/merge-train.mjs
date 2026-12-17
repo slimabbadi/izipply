@@ -19,6 +19,7 @@ export const TIMEOUT_MS = 30 * 60_000;
 
 const PR_VIEW_FIELDS = 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url';
 const CHECKS_VIEW_FIELDS = 'name,state,bucket,link';
+const RULESET_CHECKS_JQ = '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context';
 const PENDING_STATES = new Set(['PENDING', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED']);
 const FAILED_STATES = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE']);
 
@@ -30,6 +31,24 @@ function defaultRunner(args) {
 async function viewPr(runner, pr) {
   const output = await runner(['pr', 'view', String(pr), '--json', PR_VIEW_FIELDS]);
   return JSON.parse(output);
+}
+
+async function readRulesetChecks(runner) {
+  const output = await runner([
+    'api',
+    'repos/{owner}/{repo}/rules/branches/master',
+    '--jq',
+    RULESET_CHECKS_JQ,
+  ]);
+  return output.split('\n').map((line) => line.trim()).filter(Boolean);
+}
+
+function checkListProblems(rulesetChecks) {
+  const ruleset = new Set(rulesetChecks);
+  const script = new Set(REQUIRED_CHECKS);
+  const missing = [...ruleset].filter((name) => !script.has(name)).sort();
+  const extra = [...script].filter((name) => !ruleset.has(name)).sort();
+  return { missing, extra };
 }
 
 async function readChecks(runner, pr) {
@@ -138,6 +157,15 @@ export async function runMergeTrain(prNumbers, options = {}) {
     dryRun = false,
   } = options;
   const poll = { runner, log, sleep, now, pollIntervalMs, timeoutMs };
+
+  const { missing, extra } = checkListProblems(await readRulesetChecks(runner));
+  if (missing.length || extra.length) {
+    log('Required status checks in the master ruleset differ from REQUIRED_CHECKS; stopping before touching any PR');
+    if (missing.length) log(`  required by the ruleset but missing in REQUIRED_CHECKS: ${missing.join(', ')}`);
+    if (extra.length) log(`  extra in REQUIRED_CHECKS but not required by the ruleset: ${extra.join(', ')}`);
+    return 1;
+  }
+  log(`Ruleset required checks match REQUIRED_CHECKS: ${REQUIRED_CHECKS.join(', ')}`);
 
   for (const pr of prNumbers) {
     const info = await viewPr(runner, pr);
