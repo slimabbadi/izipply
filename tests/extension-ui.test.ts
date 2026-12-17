@@ -81,7 +81,7 @@ import { STAGES } from '../src/lib/stages';
 import { NAV_GROUP_DAILY, NAV_GROUP_TOOLS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
 import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
-import { App } from '../src/entrypoints/dashboard/App';
+import { App, PageLoading } from '../src/entrypoints/dashboard/App';
 
 h.background['edit-application'] = (message) => replyToApplicationEdit(message.edit as ApplicationEdit);
 h.background['edit-answer'] = (message) => editLocalAnswer(message.edit as AnswerEdit);
@@ -1006,6 +1006,21 @@ describe('dashboard sidebar', () => {
     await settle(() => expect(container.querySelector('h2')?.textContent).toBe('Appearance'));
     expect(container.querySelector('.notice')).toBeNull();
     location.hash = '';
+  });
+});
+
+describe('extension page loading skeleton', () => {
+  it('renders a clean dashboard-shaped skeleton with an accessible status', async () => {
+    await render(createElement(PageLoading, { title: 'Settings' }));
+    expect(container.querySelector('h1')?.textContent).toBe('Settings');
+    const busy = container.querySelector('.page-loading[aria-busy="true"]');
+    expect(busy).not.toBeNull();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('Loading…');
+    const skeletons = [...container.querySelectorAll('.skeleton')];
+    expect(skeletons.length).toBeGreaterThan(5);
+    expect(skeletons.every((skeleton) => skeleton.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(container.querySelectorAll('.page-loading .panel').length).toBe(5);
+    expect(container.querySelectorAll('.page-loading .grid .panel')).toHaveLength(3);
   });
 });
 

@@ -958,6 +958,14 @@ body:has(.bulk-bar) .toast-area {
 
 /* Profile, answers, settings */
 
+/* Lazy page fallback: mirrors the panel column while its view loads. */
+.page-loading {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+  max-width: 880px;
+}
+
 /* Same width as the panels below it on the settings page. */
 .sync-settings { max-width: 880px; }
 
