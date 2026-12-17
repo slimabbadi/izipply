@@ -7,18 +7,24 @@ set -euo pipefail
 main() {
   local app=${JOBFILL_APP_DIR:-/opt/jobfill/app}
   local backups=${JOBFILL_BACKUP_DIR:-/opt/jobfill/backups}
-  local repo=slimabbadi/jobfill
+  local repo=slimabbadi/izipply
   local keep_before=${JOBFILL_KEEP_BEFORE_DUMPS:-5}
   [[ $keep_before =~ ^[1-9][0-9]*$ ]] || { echo "JOBFILL_KEEP_BEFORE_DUMPS must be a positive integer" >&2; exit 1; }
   cd "$app"
   exec 9>"$app/.update.lock"
-  flock -n 9 || exit 0
+  flock -n 9 || {
+    echo "$(date -Is) another update is running; not updating"
+    exit 0
+  }
 
   local want=${1:-$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')}
   local current
   current=$(sed -n 's/^JOBFILL_TAG=//p' .env)
-  [[ "$want" == "$current" ]] && exit 0
+  if [[ "$want" == "$current" ]]; then
+    if [[ -n ${1:-} ]]; then echo "$(date -Is) already on $want; not updating"; fi
+    exit 0
+  fi
   echo "$(date -Is) updating ${current:-local build} -> $want"
 
   local compose=(docker compose -f docker-compose.prod.yml)
@@ -36,6 +42,16 @@ main() {
     echo "$(date -Is) a backup is still running; not updating" >&2
     exit 1
   }
+  # Check the release images before dumping or changing anything, so a missing image (for
+  # example while the Release workflow is still building) leaves the server untouched.
+  local image missing=0
+  for image in web worker; do
+    if ! docker manifest inspect "ghcr.io/slimabbadi/jobfill-$image:$want" >/dev/null; then
+      echo "$(date -Is) release image ghcr.io/slimabbadi/jobfill-$image:$want is missing; not updating" >&2
+      missing=1
+    fi
+  done
+  ((missing == 0)) || exit 1
   # The EXIT trap runs after main's local variables have gone out of scope.
   dump=$(mktemp "$backups/.update-dump.XXXXXX")
   trap 'rm -f -- "$dump"' EXIT
