@@ -157,6 +157,11 @@ Every `v*` tag deploys both, after the images are published, through the `vercel
 build, switches the domain, checks the live address and switches back if the check fails. A failed
 deploy never blocks the release. Rerun the failed job to try again.
 
+The demo check runs the smoke test five times in a row on the live address and stops at the first
+failure. A single run cannot catch a problem that builds up with use, like leaked database connections.
+Five runs create 70 of the 200 visitor schemas, so an immediate rerun of the job still fits. The site
+check is unaffected.
+
 The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN` for one Vercel project
 and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
 (Account Settings, Tokens) with that single project as scope.
