@@ -84,3 +84,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+
+  # Runs last and on its own: a failure here leaves the release and the Pi alone.
+  vercel:
+    name: Deploy the ${{ matrix.target }}
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [demo, site]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Each environment holds a Vercel token for its one project and is open to v* tags only.
+    environment: vercel-${{ matrix.target }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for the demo check
+        if: matrix.target == 'demo'
+        run: pnpm exec playwright install chromium
+      - run: npm install --global vercel@69.4.0
+      - name: Deploy, check the live address, and switch back if it fails
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: deploy/vercel-release.sh ${{ matrix.target }}
