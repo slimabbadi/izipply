@@ -5,7 +5,7 @@ export function DemoBanner() {
   return (
     <aside className={styles.banner} aria-label="Demo notice">
       <span>Demo with example data. Changes reset.</span>
-      <a href="https://izipply.com" rel="noopener">Back to izipply.com</a>
+      <a href="https://izipply.com" rel="noopener" data-allow-external>Back to izipply.com</a>
     </aside>
   );
 }
