@@ -86,9 +86,17 @@ test('wide screens use the balanced grids and every layout stays inside the view
   });
   expect(home.trackCount, 'Home wide grid has six tracks').toBe(6);
   const fullWidgets = new Set(['waiting', 'replies', 'suggestions', 'found', 'events']);
-  for (const widget of home.widgets) {
-    if (fullWidgets.has(widget.id)) expect(widget.span, `${widget.id} spans the row`).toBe(6);
-    else expect([2, 3], `${widget.id} takes a third or a half`).toContain(widget.span);
+  const ids = home.widgets.map((widget) => widget.id);
+  for (const [index, widget] of home.widgets.entries()) {
+    if (fullWidgets.has(widget.id)) {
+      expect(widget.span, `${widget.id} spans the row`).toBe(6);
+      continue;
+    }
+    // A lone small widget between full rows takes the whole row; a run fills thirds and halves.
+    const prevSmall = index > 0 && !fullWidgets.has(ids[index - 1]!);
+    const nextSmall = index + 1 < ids.length && !fullWidgets.has(ids[index + 1]!);
+    const inRun = prevSmall || nextSmall;
+    expect(inRun ? [2, 3] : [6], `${widget.id} takes ${inRun ? 'a third or a half' : 'the row alone'}`).toContain(widget.span);
   }
   const rows = new Map<number, number>();
   for (const widget of home.widgets) rows.set(widget.top, (rows.get(widget.top) ?? 0) + widget.span);
