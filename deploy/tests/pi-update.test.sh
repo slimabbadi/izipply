@@ -18,17 +18,27 @@ EOF
 
 cat > "$work/bin/git" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"$GIT_CALLS"
 if [[ $1 == rev-parse ]]; then echo previous-commit; else exit 1; fi
 EOF
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 # Records whether the shared backup lock is held while a script talks to docker.
+printf '%s\n' "$*" >>"$DOCKER_CALLS"
 if flock -n "$JOBFILL_BACKUP_DIR/.backup.lock" true; then echo free; else echo held; fi >>"$LOCK_PROBE"
+if [[ $1 == manifest && $2 == inspect ]]; then
+  if [[ $3 == *"-${MISSING_IMAGE:-none}:"* ]]; then exit 1; fi
+  exit 0
+fi
 case "$DUMP_CASE" in
   failed) printf 'partial'; exit 1 ;;
   invalid) printf 'not a dump' ;;
   valid) printf 'PGDMP valid archive' ;;
 esac
+EOF
+cat > "$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '{"tag_name":"%s"}\n' "${LATEST_TAG:-v1}"
 EOF
 cat > "$work/bin/age" <<'EOF'
 #!/usr/bin/env bash
@@ -39,13 +49,16 @@ cat > "$work/bin/rclone" <<'EOF'
 #!/usr/bin/env bash
 if [[ $1 == lsf ]]; then echo "6;jobfill-$(date -u +%F).dump.age"; fi
 EOF
-chmod +x "$work/bin/git" "$work/bin/docker" "$work/bin/age" "$work/bin/rclone"
+chmod +x "$work/bin/git" "$work/bin/docker" "$work/bin/curl" "$work/bin/age" "$work/bin/rclone"
 printf 'recipient' > "$work/recipients"
 printf '[r]' > "$work/rclone.conf"
 export PATH="$work/bin:$PATH" JOBFILL_APP_DIR="$work/app" JOBFILL_BACKUP_DIR="$work/backups"
 export LOCK_PROBE="$work/probe" JOBFILL_LOCK_WAIT_SECONDS=1
+export DOCKER_CALLS="$work/docker-calls" GIT_CALLS="$work/git-calls"
 export JOBFILL_AGE_RECIPIENTS="$work/recipients" RCLONE_CONFIG="$work/rclone.conf"
 : >"$work/probe"
+: >"$work/docker-calls"
+: >"$work/git-calls"
 
 for DUMP_CASE in failed invalid valid; do
   export DUMP_CASE
@@ -67,6 +80,61 @@ done
 [[ $(stat -c %a "$work/app/.env") == 644 ]]
 
 export DUMP_CASE=valid
+
+# A missing release image stops before dumping, checking out, changing .env or starting.
+for missing in web worker; do
+  printf 'JOBFILL_TAG=v1\nOTHER=keep\n' >"$work/app/.env"
+  : >"$work/docker-calls"
+  : >"$work/git-calls"
+  rc=0
+  MISSING_IMAGE="$missing" bash "$root/deploy/pi-update.sh" v3 >"$work/log" 2>&1 || rc=$?
+  if [[ $rc != 1 ]]; then
+    echo "update with missing $missing image exited $rc, expected 1" >&2
+    exit 1
+  fi
+  grep -q "jobfill-$missing:v3 is missing" "$work/log"
+  if grep -q 'pg_dump' "$work/docker-calls"; then
+    echo "dumped database with missing $missing image" >&2
+    exit 1
+  fi
+  if grep -qE '(^| )up( |$)' "$work/docker-calls"; then
+    echo "started stack with missing $missing image" >&2
+    exit 1
+  fi
+  if grep -q 'checkout' "$work/git-calls"; then
+    echo "checked out with missing $missing image" >&2
+    exit 1
+  fi
+  [[ $(cat "$work/app/.env") == $'JOBFILL_TAG=v1\nOTHER=keep' ]]
+done
+printf 'JOBFILL_TAG=v1\n' >"$work/app/.env"
+
+# Another update holding .update.lock stops with a dated message and exit 0.
+: >"$work/docker-calls"
+flock "$work/app/.update.lock" sleep 2 & holder=$!
+sleep 0.3
+if ! bash "$root/deploy/pi-update.sh" v2 >"$work/log" 2>&1; then
+  echo "update while .update.lock was held exited non-zero" >&2
+  exit 1
+fi
+grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.*another update is running' "$work/log"
+[[ ! -s $work/docker-calls ]]
+wait "$holder"
+
+# Already on the target version: speak when given as an argument, stay silent otherwise.
+: >"$work/docker-calls"
+if ! bash "$root/deploy/pi-update.sh" v1 >"$work/log" 2>&1; then
+  echo "already-on-version update exited non-zero" >&2
+  exit 1
+fi
+grep -q 'already on v1' "$work/log"
+[[ ! -s $work/docker-calls ]]
+if ! LATEST_TAG=v1 bash "$root/deploy/pi-update.sh" >"$work/log" 2>&1; then
+  echo "already-on-latest update exited non-zero" >&2
+  exit 1
+fi
+[[ ! -s $work/log ]]
+[[ ! -s $work/docker-calls ]]
 
 # Retention. Stubs here let an update succeed or fail at `compose up`.
 mkdir -p "$work/retain-bin"
@@ -152,7 +220,7 @@ flock "$work/backups/.backup.lock" sleep 1 & holder=$!
 sleep 0.3
 JOBFILL_LOCK_WAIT_SECONDS=10 bash "$root/deploy/pi-update.sh" v2 >"$work/log" 2>&1 || true
 wait "$holder"
-[[ $(cat "$work/probe") == held ]]
+[[ -s $work/probe && -z $(grep -v '^held$' "$work/probe") ]]
 
 # Caddy and Tailscale installs keep compose.loopback.yml in the app folder. Every compose command,
 # including rollback, must include it when present, and must omit it otherwise.
