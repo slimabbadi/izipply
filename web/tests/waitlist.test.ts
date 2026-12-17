@@ -6,7 +6,6 @@ import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
 import { COPY, TESTED_SYSTEMS } from '@/app/(site)/[locale]/copy';
 import { DataDiagram, FillDiagram, RepliesDiagram } from '@/app/(site)/[locale]/diagrams';
-import DemoPage, { generateMetadata as demoMetadata } from '@/app/(site)/[locale]/demo/page';
 import HowItWorksPage, { generateMetadata as howMetadata } from '@/app/(site)/[locale]/how-it-works/page';
 import SiteLayout, { generateMetadata as siteMetadata } from '@/app/(site)/[locale]/layout';
 import Landing, { generateMetadata as landingMetadata } from '@/app/(site)/[locale]/page';
@@ -16,7 +15,7 @@ import sitemap from '@/app/sitemap';
 import { proxy } from '@/proxy';
 import * as schema from '@/lib/db/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
+import { DEMO_URL, PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 import { freshDb } from './pglite';
 
@@ -189,17 +188,18 @@ it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird aut
     expect(html).toContain('name="website"');
     expect(html).toContain(`href="/${locale === 'en' ? 'de' : 'en'}"`);
     // The main action goes to the repository, and the footer reaches both legal pages.
-    expect(html).toContain('href="https://github.com/slimabbadi/jobfill"');
+    expect(html).toContain('href="https://github.com/slimabbadi/izipply"');
     expect(html).toContain(locale === 'en' ? 'href="/en/imprint"' : 'href="/de/impressum"');
     expect(html).toContain(locale === 'en' ? 'href="/en/privacy"' : 'href="/de/datenschutz"');
     // How it works is in the header nav and the footer.
     expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?href="/${locale}/how-it-works"[^>]*>${COPY[locale as 'en' | 'de'].nav.how}</a>`));
     expect(html).toContain(`<footer class="lp-footer"`);
     expect(html).toMatch(new RegExp(`<footer[\\s\\S]*?href="/${locale}/how-it-works"`));
-    // The demo is linked from the header nav and from the hero.
+    // The demo is linked from the header nav and from the hero, in the same tab, at its own address.
     expect(html).toContain(`<nav class="lp-nav" aria-label="${COPY[locale as 'en' | 'de'].nav.label}"`);
-    expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?href="/${locale}/demo"[^>]*>${COPY[locale as 'en' | 'de'].nav.demo}</a>`));
-    expect(html).toMatch(new RegExp(`<div class="lp-actions">[\\s\\S]*?href="/${locale}/demo"[^>]*>${COPY[locale as 'en' | 'de'].hero.demo}</a>`));
+    expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?<a class="lp-nav-link" href="${DEMO_URL}">${COPY[locale as 'en' | 'de'].nav.demo}</a>`));
+    expect(html).toMatch(new RegExp(`<div class="lp-actions">[\\s\\S]*?<a class="lp-ghost" href="${DEMO_URL}">${COPY[locale as 'en' | 'de'].hero.demo}</a>`));
+    expect(html).not.toContain(`href="/${locale}/demo"`);
     // The hero is the real Home widgets from web/components, not the site's demo imitation.
     expect(html).toContain('class="lp-real-home"');
     expect(html).toContain('id="replies"');
@@ -254,6 +254,12 @@ it('serves the landing site without the job app or waitlist in landing-only mode
     expect(proxy(request('/en/how-it-works')).headers.get('x-middleware-next')).toBe('1');
     expect(proxy(request('/de/how-it-works')).headers.get('x-middleware-next')).toBe('1');
     expect(proxy(request('/en/og')).headers.get('x-middleware-next')).toBe('1');
+    // The old demo pages point at the real demo with a permanent redirect.
+    for (const path of ['/en/demo', '/de/demo']) {
+      const demo = proxy(request(path));
+      expect(demo.status, path).toBe(308);
+      expect(demo.headers.get('location'), path).toBe(new URL(DEMO_URL).href);
+    }
     // The private app's routes and any one-segment address stay hidden in landing-only mode.
     expect(proxy(request('/en/app')).status).toBe(404);
     expect(proxy(request('/de/app')).status).toBe(404);
@@ -314,56 +320,15 @@ it.each([
   }
 });
 
-it.each([
-  ['en', 'Try the demo.', 'Back to the overview', 'Example data.', 'de'],
-  ['de', 'Probier die Demo.', 'Zurück zur Übersicht', 'Beispieldaten.', 'en'],
-])('serves /%s/demo with translated copy and links back and to the other language', async (locale, heading, back, caption, other) => {
-  const params = Promise.resolve({ locale });
-  const html = renderToStaticMarkup(
-    await SiteLayout({ params, children: await DemoPage({ params } as Parameters<typeof DemoPage>[0]) } as Parameters<typeof SiteLayout>[0]),
-  );
-  expect(html).toContain(`lang="${locale}"`);
-  expect(html).toContain(`<h1>${heading}</h1>`);
-  expect(html).toContain(COPY[locale as 'en' | 'de'].demoPage.intro);
-  expect(html).toContain(`href="/${locale}"`);
-  expect(html).toContain(back);
-  expect(html).toContain(caption);
-  expect(html).toContain(`href="/${other}/demo"`);
-  expect(html).toContain(`href="/${locale}/demo"`);
-  // The full-width demo uses the same interactive component as the hero.
-  expect(html).toContain('class="lp-today lp-today--page"');
-  expect(html).toContain('aria-live="polite"');
-});
-
-it.each([
-  ['en', 'https://izipply.example/en/demo', 'en_US'],
-  ['de', 'https://izipply.example/de/demo', 'de_DE'],
-])('gives /%s/demo its own canonical, hreflang, Open Graph and Twitter metadata', async (locale, canonical, openGraphLocale) => {
-  vi.stubEnv('SITE_URL', 'https://izipply.example');
+it('does not redirect the old demo paths in demo mode', () => {
+  vi.stubEnv('JOBFILL_DEMO', '1');
   try {
-    const page = await demoMetadata({ params: Promise.resolve({ locale }) } as Parameters<typeof demoMetadata>[0]);
-    const copy = COPY[locale as 'en' | 'de'];
-    expect(page.robots).toEqual({ index: true, follow: true });
-    expect(page.title).toEqual({ absolute: copy.demoPage.meta.title });
-    expect(page.description).toBe(copy.demoPage.meta.description);
-    expect(page.alternates).toEqual({
-      canonical,
-      languages: {
-        de: 'https://izipply.example/de/demo',
-        en: 'https://izipply.example/en/demo',
-        'x-default': 'https://izipply.example/en/demo',
-      },
-    });
-    expect(page.openGraph).toMatchObject({
-      type: 'website',
-      siteName: 'izipply',
-      title: copy.demoPage.meta.title,
-      description: copy.demoPage.meta.description,
-      url: canonical,
-      locale: openGraphLocale,
-      alternateLocale: locale === 'en' ? 'de_DE' : 'en_US',
-    });
-    expect(page.twitter).toMatchObject({ card: 'summary_large_image', title: copy.demoPage.meta.title });
+    for (const path of ['/en/demo', '/de/demo']) {
+      const response = proxy(new NextRequest(`https://demo.izipply.com${path}`));
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get('x-middleware-next'), path).toBe('1');
+      expect(response.headers.get('location'), path).toBeNull();
+    }
   } finally {
     vi.unstubAllEnvs();
   }
@@ -398,19 +363,16 @@ it('points robots at the public pages and away from the app, and lists the sitem
   }
 });
 
-it('lists both locales, How it works and the demo with their language alternates in the sitemap', () => {
+it('lists both locales and How it works with their language alternates in the sitemap', () => {
   vi.stubEnv('SITE_URL', 'https://izipply.example');
   try {
     const languages = { de: 'https://izipply.example/de', en: 'https://izipply.example/en', 'x-default': 'https://izipply.example/en' };
     const howLanguages = { de: 'https://izipply.example/de/how-it-works', en: 'https://izipply.example/en/how-it-works', 'x-default': 'https://izipply.example/en/how-it-works' };
-    const demoLanguages = { de: 'https://izipply.example/de/demo', en: 'https://izipply.example/en/demo', 'x-default': 'https://izipply.example/en/demo' };
     expect(sitemap()).toEqual([
       { url: 'https://izipply.example/en', changeFrequency: 'monthly', priority: 1, alternates: { languages } },
       { url: 'https://izipply.example/de', changeFrequency: 'monthly', priority: 1, alternates: { languages } },
       { url: 'https://izipply.example/en/how-it-works', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: howLanguages } },
       { url: 'https://izipply.example/de/how-it-works', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: howLanguages } },
-      { url: 'https://izipply.example/en/demo', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: demoLanguages } },
-      { url: 'https://izipply.example/de/demo', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: demoLanguages } },
     ]);
   } finally {
     vi.unstubAllEnvs();
