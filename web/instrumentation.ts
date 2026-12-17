@@ -2,15 +2,10 @@ import type { Instrumentation } from 'next';
 import { logError, reportError } from '@/lib/telemetry';
 
 export async function register() {
-  const { assertDemoBootConfig, isDemoMode } = await import('./lib/demo/mode');
-  assertDemoBootConfig();
-  if (isDemoMode() && process.env.NEXT_RUNTIME === 'nodejs') {
-    const { prepareDemoTemplate } = await import('./lib/demo/store');
-    // Warm the migrated template once per instance; the first visitor request then only clones and seeds.
-    await prepareDemoTemplate().catch((error: unknown) => {
-      console.error('Could not prepare the demo database template:', error);
-    });
-  }
+  // Environment checks only. On Vercel the proxy runs this in its own function, which has no migration files
+  // and needs no database; the demo pool checks both before its first query.
+  const { assertDemoRuntimeConfig } = await import('./lib/demo/mode');
+  assertDemoRuntimeConfig();
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {

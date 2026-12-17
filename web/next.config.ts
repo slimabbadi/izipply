@@ -11,13 +11,9 @@ const config: NextConfig = {
   devIndicators: false,
   // E2E runs a second dev server with SITE_URL unset; a separate build directory keeps the two apart.
   distDir: process.env.NEXT_DIST_DIR?.trim() || '.next',
-  // Demo mode runs the normal Drizzle migrations from disk and loads PGlite's WASM/data files at runtime.
+  // Demo mode runs the normal Drizzle migrations from disk at runtime.
   outputFileTracingIncludes: {
-    '/*': [
-      './drizzle/**/*',
-      './node_modules/@electric-sql/pglite/**/*',
-      '../node_modules/.pnpm/@electric-sql+pglite*/node_modules/@electric-sql/pglite/**/*',
-    ],
+    '/*': ['./drizzle/**/*'],
   },
   // The public site and the private app have separate root layouts, so an unmatched URL needs a
   // document of its own rather than a `not-found.tsx` wrapped by one of them.

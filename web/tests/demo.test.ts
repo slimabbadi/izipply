@@ -12,9 +12,13 @@ import { effortRows } from '@/lib/efforts';
 import { calendarItems } from '@/lib/calendar';
 import { readAccent } from '@/lib/accent-store';
 import { getJob, listJobCards } from '@/lib/jobs';
-import { getDemoClient, getDemoDb, resetDemoStoreForTests, demoStoreStats } from '@/lib/demo/store';
-import { createDemoDb } from '@/lib/demo/db-proxy';
-import { DEMO_OWNER, assertDemoBootConfig, isDemoMode } from '@/lib/demo/mode';
+import {
+  DEFAULT_MAX_VISITORS, DEMO_IDLE_MS, DemoStore, assertDemoDatabaseSafe, demoMaxVisitors,
+  demoVisitorSchemaName, isDemoSchemaName, loadDemoMigrations, renderDemoSchemaSql,
+} from '@/lib/demo/store';
+import {
+  DEMO_OWNER, assertDemoBootConfig, assertDemoRuntimeConfig, demoDatabaseUrl, isDemoMode,
+} from '@/lib/demo/mode';
 import { DEMO_API_ROUTES, DEMO_OFF_MESSAGE } from '@/lib/demo/routes';
 import { seedDemoDb } from '@/lib/demo/seed';
 import { newDemoVisitorId, signedDemoVisitorCookie, verifyDemoVisitorCookie } from '@/lib/demo/visitor-cookie';
@@ -24,8 +28,10 @@ import { readJobReference } from '@/lib/references';
 import { recentEvents } from '@/lib/home';
 import { listPrepNotes } from '@/lib/prep';
 import { listTrash, trashCount } from '@/lib/purge-jobs';
-import { gmailAccount } from '@/lib/db/schema';
+import type { Db } from '@/lib/db';
+import { appSettings, gmailAccount } from '@/lib/db/schema';
 import { freshDb } from './pglite';
+import { demoTestMemory, schemaSnapshot } from './fixtures/demo-pglite';
 import { expectStatusTimelineInvariant } from './fixtures/timeline';
 
 const web = join(import.meta.dirname, '..');
@@ -35,11 +41,10 @@ vi.mock('next/headers', () => ({
   cookies: vi.fn(async () => new Map()),
 }));
 
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.resetModules();
-  await resetDemoStoreForTests();
 });
 
 describe('demo boot', () => {
@@ -53,6 +58,62 @@ describe('demo boot', () => {
     expect(() => assertDemoBootConfig({ JOBFILL_DEMO: '1', SITE_LANDING_ONLY: '1' })).toThrow(/SITE_LANDING_ONLY/);
     expect(() => assertDemoBootConfig({ JOBFILL_DEMO: 'true' })).toThrow(/JOBFILL_DEMO/);
     expect(() => assertDemoBootConfig({ DATABASE_URL: 'postgres://owner@db/jobfill' })).not.toThrow();
+  });
+
+  it('reads no DEMO_* variable when demo mode is off, and needs a direct, valid URL when it is on', () => {
+    expect(DEFAULT_MAX_VISITORS).toBe(200);
+    expect(demoMaxVisitors({})).toBe(200);
+    expect(demoMaxVisitors({ JOBFILL_DEMO_VISITORS: '3' })).toBe(3);
+    expect(demoMaxVisitors({ JOBFILL_DEMO_VISITORS: 'nope' })).toBe(200);
+
+    const untouched = new Proxy<Record<string, string | undefined>>({}, {
+      get(_target, property) {
+        if (typeof property === 'string' && property.startsWith('DEMO_')) throw new Error(`read ${property}`);
+        return undefined;
+      },
+    });
+    expect(() => assertDemoBootConfig(untouched)).not.toThrow();
+    expect(() => assertDemoRuntimeConfig(untouched)).not.toThrow();
+    expect(() => demoDatabaseUrl(untouched)).toThrow(/demo mode is off/);
+
+    expect(() => assertDemoRuntimeConfig({ JOBFILL_DEMO: '1' })).toThrow(/DEMO_DATABASE_URL/);
+    expect(() => assertDemoRuntimeConfig({ JOBFILL_DEMO: '1', DEMO_DATABASE_URL: '[SENSITIVE]' })).toThrow(/valid URL/);
+    expect(() => assertDemoRuntimeConfig({
+      JOBFILL_DEMO: '1',
+      DEMO_DATABASE_URL: 'postgres://user:pass@ep-demo-pooler.eu-central-1.aws.neon.tech/neondb',
+    })).toThrow(/-pooler|PgBouncer/);
+    expect(demoDatabaseUrl({
+      JOBFILL_DEMO: '1',
+      DEMO_DATABASE_URL: 'postgres://user:pass@ep-demo-pooler.eu-central-1.aws.neon.tech/neondb',
+      DEMO_DATABASE_URL_UNPOOLED: 'postgres://user:pass@ep-demo.eu-central-1.aws.neon.tech/neondb',
+    })).toBe('postgres://user:pass@ep-demo.eu-central-1.aws.neon.tech/neondb');
+    expect(demoDatabaseUrl({
+      JOBFILL_DEMO: '1',
+      DEMO_DATABASE_URL: 'postgres://user:pass@ep-demo.eu-central-1.aws.neon.tech/neondb',
+    })).toBe('postgres://user:pass@ep-demo.eu-central-1.aws.neon.tech/neondb');
+  });
+
+  it('checks only the environment at server start, so a function without migration files or a database still starts', async () => {
+    vi.stubEnv('JOBFILL_DEMO', '1');
+    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+    vi.stubEnv('JOBFILL_DRIZZLE_DIR', '/nowhere');
+    vi.stubEnv('DEMO_DATABASE_URL_UNPOOLED', 'postgres://user:pass@127.0.0.1:1/demo');
+    const { register } = await import('@/instrumentation');
+    await expect(register()).resolves.toBeUndefined();
+    vi.stubEnv('DEMO_DATABASE_URL_UNPOOLED', '');
+    vi.stubEnv('DEMO_DATABASE_URL', '');
+    await expect(register()).rejects.toThrow(/DEMO_DATABASE_URL/);
+  });
+
+  it('disallows every crawler in robots.txt only in demo mode', async () => {
+    vi.stubEnv('JOBFILL_DEMO', '1');
+    const demo = await import('@/app/robots');
+    expect(demo.default()).toEqual({ rules: { userAgent: '*', disallow: '/' } });
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    const real = await import('@/app/robots');
+    expect(real.default().rules).toEqual(expect.objectContaining({ userAgent: '*', allow: '/' }));
   });
 
   it('refuses to import the database module when both demo mode and a real database are configured', async () => {
@@ -164,49 +225,253 @@ describe('the demo seed', () => {
   }, 30_000);
 });
 
-describe('per-visitor demo databases', () => {
-  it('runs the app’s drizzle queries, subqueries and transactions through the lazy demo database', async () => {
-    const id = newDemoVisitorId();
-    const db = createDemoDb(() => getDemoClient(id));
-    const now = new Date('2026-12-17T10:30:00Z');
-    expect((await getJob(db, 'demo-applied-today'))!.job.status).toBe('applied');
-    const { setStatus } = await import('@/lib/jobs');
-    await setStatus(db, 'demo-applied-today', 'interviewing');
-    expect((await getJob(db, 'demo-applied-today'))!.job.status).toBe('interviewing');
-    expect((await analytics(db, defaultRange(now))).sent).toBeGreaterThan(0);
+const T0 = 1_800_000_000_000;
+
+function seedOneSetting(accent: 'teal' | 'yellow' | 'rose' = 'teal') {
+  return async (db: Db, now: Date) => {
+    await db.insert(appSettings).values({ id: 'app', accent, accentUpdatedAt: now }).onConflictDoUpdate({
+      target: appSettings.id,
+      set: { accent, accentUpdatedAt: now },
+    });
+  };
+}
+
+async function schemaNames(memory: Awaited<ReturnType<typeof demoTestMemory>>['memory']) {
+  const result = await memory.query<{ nspname: string }>(
+    "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'demo_v_%' ORDER BY nspname",
+  );
+  return result.rows.map((row) => row.nspname);
+}
+
+async function registryRows(memory: Awaited<ReturnType<typeof demoTestMemory>>['memory']) {
+  const result = await memory.query<{ schema: string; version: string; hits: number }>(
+    'SELECT "schema", version, hits FROM demo_meta.visitors ORDER BY "schema"',
+  );
+  return result.rows;
+}
+
+function testMigrations() {
+  return loadDemoMigrations();
+}
+
+describe('the per-visitor demo Postgres store', () => {
+  it('rewrites the migrations to one schema with no public reference and builds the same schema', async () => {
+    const migrations = testMigrations();
+    const schemaName = demoVisitorSchemaName('visitor-schema-check');
+    expect(schemaName).toMatch(/^demo_v_[0-9a-f]{32}$/);
+    expect(isDemoSchemaName(schemaName)).toBe(true);
+    expect(isDemoSchemaName('public')).toBe(false);
+    expect(isDemoSchemaName('demo_v_0123')).toBe(false);
+    expect(isDemoSchemaName('demo_v_' + 'g'.repeat(32))).toBe(false);
+
+    const rewritten = renderDemoSchemaSql(migrations, schemaName);
+    expect(rewritten).not.toMatch(/public/i);
+    expect(rewritten).toContain(`"${schemaName}"."jobs"`);
+    expect(() => renderDemoSchemaSql(migrations, 'public')).toThrow(/demo_v_/);
+    expect(() => renderDemoSchemaSql(migrations, 'demo_v_"injection')).toThrow(/demo_v_/);
+
+    const visitor = await demoTestMemory();
+    const baseline = freshDb();
+    try {
+      const store = new DemoStore({ migrations, seed: async () => {}, maxVisitors: 10 });
+      await store.ensureVisitor(visitor.db, 'visitor-schema-check', T0);
+      const got = await schemaSnapshot(visitor.memory, schemaName);
+      const normal = await schemaSnapshot(baseline.memory, 'public');
+      expect(got).toEqual(normal);
+      expect(got.tables).toContain('jobs');
+      expect(got.triggers.map((trigger) => trigger.name)).toContain('jobfill_revise_job');
+      expect(got.constraints.some((constraint) => constraint.name === 'jobs_no_response_applied')).toBe(true);
+    } finally {
+      await visitor.memory.close();
+      await baseline.memory.close();
+    }
   }, 30_000);
 
-  it('keeps one visitor’s writes away from another, and evicts by LRU and idle time', async () => {
-    const first = newDemoVisitorId();
-    const second = newDemoVisitorId();
-    const third = newDemoVisitorId();
-    const t0 = 1_800_000_000_000;
-    vi.stubEnv('JOBFILL_DEMO_VISITORS', '2');
+  it('keeps visitors apart, hashes the visitor id, and counts requests after the cache expires', async () => {
+    const migrations = testMigrations();
+    const { memory, db } = await demoTestMemory();
+    try {
+      const store = new DemoStore({ migrations, seed: seedOneSetting('teal'), maxVisitors: 10 });
+      const idA = 'visitor-alpha-0123456789';
+      const idB = 'visitor-beta-0123456789';
+      const a = await store.ensureVisitor(db, idA, T0);
+      const b = await store.ensureVisitor(db, idB, T0);
+      expect(a.schema).not.toBe(b.schema);
+      expect(a.schema).toMatch(/^demo_v_[0-9a-f]{32}$/);
+      expect(a.schema).not.toContain(idA);
+      expect(a.created).toBe(true);
+      expect(b.created).toBe(true);
 
-    const a = await getDemoDb(first, t0);
-    await dbWrite(a);
-    expect((await getJob(a, 'demo-applied-today'))!.job.status).toBe('interviewing');
-    expect((await getJob(await getDemoDb(second, t0 + 10), 'demo-applied-today'))!.job.status).toBe('applied');
-    expect(demoStoreStats().visitors).toBe(2);
+      await memory.query(`UPDATE "${a.schema}".app_settings SET accent = 'yellow' WHERE id = 'app'`);
+      const valueA = await memory.query<{ accent: string }>(`SELECT accent FROM "${a.schema}".app_settings WHERE id = 'app'`);
+      const valueB = await memory.query<{ accent: string }>(`SELECT accent FROM "${b.schema}".app_settings WHERE id = 'app'`);
+      expect(valueA.rows[0]!.accent).toBe('yellow');
+      expect(valueB.rows[0]!.accent).toBe('teal');
 
-    // A third visitor pushes out the least recently used one (first).
-    await getDemoDb(third, t0 + 20);
-    expect(demoStoreStats().visitors).toBe(2);
-    expect((await getJob(await getDemoDb(first, t0 + 30), 'demo-applied-today'))!.job.status).toBe('applied');
+      const rows = await registryRows(memory);
+      expect(rows.map((row) => row.schema).sort()).toEqual([a.schema, b.schema].sort());
+      expect(rows.every((row) => row.hits === 1)).toBe(true);
 
-    // Idle for more than 30 minutes drops that visitor's database, so the next visit starts fresh again.
-    const b = await getDemoDb(second, t0 + 40);
-    await dbWrite(b);
-    expect((await getJob(b, 'demo-applied-today'))!.job.status).toBe('interviewing');
-    const later = await getDemoDb(first, t0 + 40 + 31 * 60_000);
-    expect((await getJob(later, 'demo-applied-today'))!.job.status).toBe('applied');
+      const again = await store.ensureVisitor(db, idA, T0 + 1_000);
+      expect(again).toEqual({ schema: a.schema, created: false });
+      expect((await registryRows(memory)).find((row) => row.schema === a.schema)!.hits).toBe(2);
+    } finally {
+      await memory.close();
+    }
+  }, 30_000);
+
+  it('recreates a schema when the migration or seed version changes, and when a cached schema disappeared', async () => {
+    const migrations = testMigrations();
+    const { memory, db } = await demoTestMemory();
+    try {
+      const first = new DemoStore({ migrations, seed: seedOneSetting('teal'), maxVisitors: 10 });
+      const id = 'visitor-version-0123456789';
+      const before = await first.ensureVisitor(db, id, T0);
+      await memory.query(`UPDATE "${before.schema}".app_settings SET accent = 'yellow' WHERE id = 'app'`);
+
+      const next = new DemoStore({
+        migrations: { ...migrations, version: 'different-version' },
+        seed: seedOneSetting('rose'),
+        maxVisitors: 10,
+      });
+      const changed = await next.ensureVisitor(db, id, T0 + 1_000);
+      expect(changed).toEqual({ schema: before.schema, created: true });
+      const accent = await memory.query<{ accent: string }>(`SELECT accent FROM "${before.schema}".app_settings WHERE id = 'app'`);
+      expect(accent.rows[0]!.accent).toBe('rose');
+      const row = (await registryRows(memory))[0]!;
+      expect(row.version).toBe('different-version');
+      expect(row.hits).toBe(1);
+
+      await memory.exec(`DROP SCHEMA "${before.schema}" CASCADE`);
+      const missing = await next.ensureVisitor(db, id, T0 + 2_000);
+      expect(missing).toEqual({ schema: before.schema, created: true });
+      const restored = await memory.query<{ accent: string }>(`SELECT accent FROM "${before.schema}".app_settings WHERE id = 'app'`);
+      expect(restored.rows[0]!.accent).toBe('rose');
+    } finally {
+      await memory.close();
+    }
+  }, 30_000);
+
+  it('drops idle schemas in a cleanup bounded to five, and only names in the registry that match the pattern', async () => {
+    const migrations = testMigrations();
+    const { memory, db } = await demoTestMemory();
+    try {
+      const store = new DemoStore({ migrations, seed: async () => {}, maxVisitors: 100 });
+      const schemas: string[] = [];
+      for (let index = 0; index < 7; index += 1) {
+        const created = await store.ensureVisitor(db, `visitor-cleanup-${index}`, T0 + index * 1_000);
+        schemas.push(created.schema);
+      }
+      const now = T0 + DEMO_IDLE_MS + 60_000;
+      const dropped = await store.cleanupIdle(db, now);
+      expect(dropped).toBe(5);
+      const left = await schemaNames(memory);
+      expect(left).toEqual(schemas.slice(5).sort());
+      expect((await registryRows(memory)).map((row) => row.schema)).toEqual(schemas.slice(5).sort());
+
+      // A matching schema that is not in the registry is left alone, and a registry row with an invalid name is never dropped.
+      const orphan = demoVisitorSchemaName('visitor-orphan-0123456789');
+      await memory.exec(`CREATE SCHEMA "${orphan}"`);
+      const victim = 'not_a_demo_schema';
+      await memory.exec(`CREATE SCHEMA ${victim}`);
+      await memory.query(
+        `INSERT INTO demo_meta.visitors ("schema", version, created_at, last_used_at, hits)
+         VALUES ($1, 'v', $2, $3, 1)`,
+        [victim, new Date(T0).toISOString(), new Date(T0).toISOString()],
+      );
+      const second = await store.cleanupIdle(db, now + DEMO_IDLE_MS);
+      expect(second).toBe(2);
+      const remaining = await schemaNames(memory);
+      expect(remaining).toContain(orphan);
+      const victimExists = await memory.query<{ name: string | null }>(
+        "SELECT to_regnamespace('not_a_demo_schema')::text AS name",
+      );
+      expect(victimExists.rows[0]!.name).toBe('not_a_demo_schema');
+      const registry = await registryRows(memory);
+      expect(registry.map((row) => row.schema)).toContain(victim);
+      expect(registry.map((row) => row.schema)).not.toContain(orphan);
+    } finally {
+      await memory.close();
+    }
+  }, 30_000);
+
+  it('evicts crawlers first, then the oldest idle visitor, and fails clearly when nothing is evictable', async () => {
+    const migrations = testMigrations();
+    const { memory, db } = await demoTestMemory();
+    try {
+      const store = new DemoStore({ migrations, seed: async () => {}, maxVisitors: 2 });
+      const oldActive = 'visitor-old-active-0123456789';
+      const crawler = 'visitor-crawler-0123456789';
+      const fresh = 'visitor-fresh-0123456789';
+      const later = 'visitor-later-0123456789';
+      const minute = 60_000;
+
+      const active = await store.ensureVisitor(db, oldActive, T0);
+      await store.ensureVisitor(db, oldActive, T0 + 15 * minute); // hits = 2
+      const crawlerSchema = await store.ensureVisitor(db, crawler, T0 + 23 * minute);
+      // At T0 + 30 min: oldActive has been idle 15 min (>10), crawler has hits=1 and has been idle 7 min (>6).
+      const freshSchema = await store.ensureVisitor(db, fresh, T0 + 30 * minute);
+      expect(freshSchema.created).toBe(true);
+      expect(await schemaNames(memory)).not.toContain(crawlerSchema.schema);
+      expect(await schemaNames(memory)).toContain(active.schema);
+      expect(await schemaNames(memory)).toContain(freshSchema.schema);
+
+      await store.ensureVisitor(db, fresh, T0 + 30 * minute + 1_000); // hits = 2, idle starts at 30 min
+      await store.ensureVisitor(db, later, T0 + 46 * minute);
+      // Both oldActive and fresh are idle over 10 min; oldActive is the older one.
+      expect(await schemaNames(memory)).not.toContain(active.schema);
+      expect(await schemaNames(memory)).toContain(freshSchema.schema);
+      expect(await schemaNames(memory)).toContain(demoVisitorSchemaName(later));
+      expect((await registryRows(memory)).length).toBe(2);
+    } finally {
+      await memory.close();
+    }
+
+    const tight = await demoTestMemory();
+    try {
+      const store = new DemoStore({ migrations, seed: async () => {}, maxVisitors: 1 });
+      const first = await store.ensureVisitor(tight.db, 'visitor-one-0123456789', T0);
+      await expect(store.ensureVisitor(tight.db, 'visitor-two-0123456789', T0 + 1_000))
+        .rejects.toThrow(/limit of 1 visitors/);
+      expect(await schemaNames(tight.memory)).toEqual([first.schema]);
+      expect((await registryRows(tight.memory)).map((row) => row.schema)).toEqual([first.schema]);
+    } finally {
+      await tight.memory.close();
+    }
+  }, 30_000);
+
+  it('leaves nothing behind when creation fails, and refuses a real install with public.jobs', async () => {
+    const migrations = testMigrations();
+    const broken = await demoTestMemory();
+    try {
+      const store = new DemoStore({
+        migrations: { version: 'broken', statements: ['CREATE TABLE "ok" ("id" text);', 'CREATE TABLE broken ('] },
+        seed: async () => {},
+        maxVisitors: 10,
+      });
+      await expect(store.ensureVisitor(broken.db, 'visitor-failed-0123456789', T0)).rejects.toThrow();
+      expect(await schemaNames(broken.memory)).toEqual([]);
+      expect(await registryRows(broken.memory)).toEqual([]);
+    } finally {
+      await broken.memory.close();
+    }
+
+    const real = await demoTestMemory();
+    try {
+      await real.memory.exec('CREATE TABLE public.jobs (id text)');
+      await expect(assertDemoDatabaseSafe(real.db)).rejects.toThrow(/public\.jobs/);
+    } finally {
+      await real.memory.close();
+    }
+    const empty = await demoTestMemory();
+    try {
+      await expect(assertDemoDatabaseSafe(empty.db)).resolves.toBeUndefined();
+    } finally {
+      await empty.memory.close();
+    }
+    expect(migrations.version).toMatch(/^[0-9a-f]{64}$/);
   }, 30_000);
 });
-
-async function dbWrite(db: Awaited<ReturnType<typeof getDemoDb>>) {
-  const { setStatus } = await import('@/lib/jobs');
-  await setStatus(db, 'demo-applied-today', 'interviewing');
-}
 
 function routeFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
