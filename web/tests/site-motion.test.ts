@@ -147,6 +147,7 @@ describe('the site motion rules', () => {
     const imports = [...hero.matchAll(/from ['"]([^'"]+)['"]/g)].map((match) => match[1]);
     expect(imports.sort()).toEqual([
       './hero-fixtures',
+      '@/components/demo-link-guard',
       '@/components/notice',
       '@/components/reply-list',
       '@/components/today-schedule',

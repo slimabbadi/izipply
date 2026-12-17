@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { DemoLinkGuard } from '@/components/demo-link-guard';
 import { NoticeProvider, useNotice } from '@/components/notice';
 import { ReplyList, type ReplyListActions } from '@/components/reply-list';
 import { TodaySchedule } from '@/components/today-schedule';
@@ -26,6 +27,7 @@ export function HeroHome({ locale }: { locale: WaitlistLocale }) {
 
 function HeroHomeBody({ locale }: { locale: WaitlistLocale }) {
   const fixtures = HERO_FIXTURES[locale];
+  const home = useRef<HTMLDivElement>(null);
   const [emails, setEmails] = useState<Emails>(fixtures.emails);
   const show = useNotice();
   const jobById = new Map(fixtures.jobs.map((job) => [job.id, job]));
@@ -74,7 +76,7 @@ function HeroHomeBody({ locale }: { locale: WaitlistLocale }) {
   };
 
   return (
-    <div className="lp-real-home">
+    <div className="lp-real-home" ref={home}>
       <div className="topbar page-head">
         <div>
           <p className="crumb">Home</p>
@@ -91,6 +93,7 @@ function HeroHomeBody({ locale }: { locale: WaitlistLocale }) {
         />
         <TodaySchedule today="2026-01-05" rows={fixtures.schedule} />
       </div>
+      <DemoLinkGuard scope={home} />
     </div>
   );
 }

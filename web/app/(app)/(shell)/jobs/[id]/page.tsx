@@ -213,29 +213,33 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
             </JobFold>
           </div>
 
-          <div className={styles.column}>
-            <JobCompany key={`company-${job.id}`} jobId={job.id} companyMeta={meta} />
-            <JobRequirements key={`lists-${job.id}`} jobId={job.id} requirements={job.requirements} tasks={job.tasks} posting={posting} />
-            <JobAtsFit key={`fit-${job.id}`} title={job.title} requirements={job.requirements} tasks={job.tasks} posting={posting} />
-            <JobReferencePanel
-              key={job.id}
-              jobId={job.id}
-              initialValue={reference}
-              syncedPostingText={job.postingText}
-              save={saveJobReferenceAction}
-            />
-            <InterviewPrep
-              jobId={job.id}
-              company={job.company}
-              role={job.title}
-              link={job.url}
-              location={job.location}
-              posting={posting}
-              interviews={interviews}
-              notes={notes}
-              templates={templates}
-              timeZone={timeZone}
-            />
+          <div className={styles.side}>
+            <div className={styles.column}>
+              <JobCompany key={`company-${job.id}`} jobId={job.id} companyMeta={meta} />
+              <JobRequirements key={`lists-${job.id}`} jobId={job.id} requirements={job.requirements} tasks={job.tasks} posting={posting} />
+              <JobAtsFit key={`fit-${job.id}`} title={job.title} requirements={job.requirements} tasks={job.tasks} posting={posting} />
+            </div>
+            <div className={styles.column}>
+              <JobReferencePanel
+                key={job.id}
+                jobId={job.id}
+                initialValue={reference}
+                syncedPostingText={job.postingText}
+                save={saveJobReferenceAction}
+              />
+              <InterviewPrep
+                jobId={job.id}
+                company={job.company}
+                role={job.title}
+                link={job.url}
+                location={job.location}
+                posting={posting}
+                interviews={interviews}
+                notes={notes}
+                templates={templates}
+                timeZone={timeZone}
+              />
+            </div>
           </div>
         </div>
       </div>

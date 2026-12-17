@@ -54,6 +54,7 @@
   --lp-pad: 20px;
   --lp-max: 1180px;
   --lp-section: 88px;
+  --site-header-h: 61px;
 
   min-height: 100dvh;
   display: flex;
@@ -119,11 +120,11 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 
 /* ---------- Hero ---------- */
 .lp-hero {
-  position: relative; overflow: hidden; padding-top: 56px;
+  position: relative; overflow: hidden; padding-block: 56px 48px;
   background: url('/site/hero-backdrop.webp') 70% 100% / cover no-repeat, var(--iz-bg);
 }
 .lp-hero::after { content: ''; position: absolute; inset: auto 0 0; height: 160px; background: linear-gradient(to bottom, transparent, var(--iz-bg)); pointer-events: none; }
-.lp-hero-grid { display: grid; gap: 32px; align-items: center; }
+.lp-hero-grid { position: relative; z-index: 1; display: grid; gap: 32px; align-items: center; }
 .lp-hero-text { display: grid; gap: 22px; justify-items: start; }
 .lp-hero h1 { font-size: clamp(38px, 10vw, 72px); line-height: 1.02; letter-spacing: -0.042em; font-weight: 620; text-wrap: balance; hyphens: manual; }
 .lp-line { display: block; }
@@ -136,7 +137,16 @@ html:has(body > .site) { scroll-padding-top: 76px; }
   /* The sheets are near-black; lift them off the graphite ground and give the stack a faint teal rim. */
   filter: brightness(1.55) contrast(1.12) drop-shadow(0 18px 42px color-mix(in srgb, var(--iz-accent) 22%, transparent));
 }
-.lp-hero-shot { position: relative; z-index: 1; margin-top: 44px; }
+
+/* ---------- Demo preview ---------- */
+.lp-demo-head { display: grid; gap: 16px; justify-items: start; margin-bottom: 32px; }
+.lp-demo-head .lp-h2 { max-width: 24ch; }
+.lp-media-stage {
+  position: relative; display: grid; padding: 12px;
+  border: 1px solid var(--iz-line); border-radius: var(--iz-radius);
+  background: var(--iz-bg-sidebar);
+}
+.lp-demo-cta { display: flex; flex-wrap: wrap; margin-top: 24px; }
 
 /* ---------- Product pictures ---------- */
 .lp-shot { margin: 0; min-width: 0; }
@@ -495,7 +505,8 @@ html:has(body > .site) { scroll-padding-top: 76px; }
 @media (min-width: 720px) {
   .site { --lp-pad: 32px; --lp-section: 112px; }
   .lp-wide-only { display: inline-flex !important; }
-  .lp-hero { padding-top: 88px; }
+  .lp-hero { padding-block: 72px; }
+  .lp-media-stage { padding: 20px; }
   .lp-form { grid-template-columns: minmax(0, 1fr) 300px; }
   .lp-panel { border-top: 0; border-left: 1px solid var(--iz-line); }
   .lp-form-grid { grid-template-columns: 1fr 1fr; }
@@ -504,10 +515,14 @@ html:has(body > .site) { scroll-padding-top: 76px; }
   .lp-sync-title { grid-column: 1 / -1; }
 }
 @media (min-width: 960px) {
+  .site .lp-hero {
+    display: grid; align-content: center;
+    min-height: calc(100svh - var(--site-header-h, 64px));
+    padding-block: 56px;
+  }
   .lp-hero-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 24px; }
   .lp-hero h1 { font-size: clamp(50px, 4.6vw, 68px); }
   .lp-hero-art { display: block; translate: 0 8px; }
-  .lp-hero-shot { margin-top: 8px; }
   .lp-split { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr); gap: 72px; }
   .lp-split.lp-media-split { gap: 56px; }
   .lp-split--rev { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr); }
