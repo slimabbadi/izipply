@@ -144,10 +144,22 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               <img src={BLANK} width={720} height={540} alt="" fetchPriority="high" decoding="async" />
             </picture>
           </div>
-          <div className="lp-wrap lp-hero-shot">
-            <Shot interactive label={copy.hero.figure} caption={copy.exampleData} className="lp-shot--hero">
-              <HeroHome locale={locale} />
-            </Shot>
+        </section>
+
+        <section id="demo-preview" className="lp-section lp-demo-section" aria-labelledby="demo-preview-title">
+          <div className="lp-wrap">
+            <div className="lp-demo-head">
+              <Heading id="demo-preview-title" head={copy.demo.head} />
+              <p className="lp-body">{copy.demo.text}</p>
+            </div>
+            <div className="lp-media-stage">
+              <Shot interactive label={copy.demo.figure} caption={copy.exampleData} className="lp-shot--hero">
+                <HeroHome locale={locale} />
+              </Shot>
+            </div>
+            <p className="lp-demo-cta">
+              <a className="lp-ghost" href={DEMO_URL}>{copy.demo.cta}</a>
+            </p>
           </div>
         </section>
 
