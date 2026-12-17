@@ -1,6 +1,8 @@
 import { syncAccentMutation, syncCursor, syncMutation } from '@shared/sync-protocol';
 import { writeAccent } from '@/lib/accent-store';
 import { viewer } from '@/lib/auth';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoBlockedResponse } from '@/lib/demo/routes';
 import { db } from '@/lib/db';
 import { canSync } from '@/lib/device-tokens';
 import { CHANNEL, notify } from '@/lib/live';
@@ -13,6 +15,7 @@ const signedIn = async () => (await viewer()) === 'owner';
 const allowed = (request: Request) => canSync(db, request.headers.get('authorization'), signedIn);
 
 export async function GET(request: Request) {
+  if (isDemoMode()) return demoBlockedResponse();
   if (!(await allowed(request))) return json({ error: 'Sign in or provide a valid device token.' }, 401);
   const raw = new URL(request.url).searchParams.get('cursor') ?? '0';
   const cursor = syncCursor.safeParse(/^\d+$/.test(raw) ? Number(raw) : NaN);
@@ -21,6 +24,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (isDemoMode()) return demoBlockedResponse();
   if (!(await allowed(request))) return json({ error: 'Sign in or provide a valid device token.' }, 401);
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     return json({ error: 'Send the job change as application/json.' }, 415);

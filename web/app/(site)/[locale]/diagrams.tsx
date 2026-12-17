@@ -2,7 +2,8 @@ import type { WaitlistLocale } from '@/lib/waitlist';
 import { COPY, type DiagramStatus, type DiagramStep } from './copy';
 
 /**
- * The three how-it-works diagrams. Server components with no client JavaScript: the cards are an
+ * The high-level home diagram and the three detailed how-it-works diagrams. Server components with
+ * no client JavaScript: the cards are an
  * ordered list, the arrows are decorative SVG paths, and the titles, subtitles and figcaptions come
  * from copy.ts in both languages. `theme` selects the light look of the reference or the site's
  * dark look; the public site always renders dark, while the README renders are generated in both.
@@ -92,15 +93,17 @@ function Shell({
   subtitle,
   caption,
   arrows,
+  viewBox = '0 0 1000 536',
   children,
 }: {
   locale: WaitlistLocale;
   theme: DiagramTheme;
-  kind: 'fill' | 'replies' | 'data';
+  kind: 'fill' | 'replies' | 'data' | 'overview';
   title: string;
   subtitle: string;
   caption: string;
   arrows: React.ReactNode;
+  viewBox?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -110,13 +113,54 @@ function Shell({
         <p className="lp-dgm-sub">{subtitle}</p>
       </div>
       <div className="lp-dgm-stage">
-        <svg className="lp-dgm-arrows" viewBox="0 0 1000 536" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <svg className="lp-dgm-arrows" viewBox={viewBox} preserveAspectRatio="none" aria-hidden="true" focusable="false">
           {arrows}
         </svg>
         {children}
       </div>
       <figcaption className="lp-sr">{caption}</figcaption>
     </figure>
+  );
+}
+
+/** The home page's one high-level diagram: extension, your board, replies from Gmail, in one row. */
+export function OverviewDiagram({ locale, theme = 'dark' }: { locale: WaitlistLocale; theme?: DiagramTheme }) {
+  const c = COPY[locale].overview;
+  const [extension, board, replies] = c.steps as [DiagramStep, DiagramStep, DiagramStep];
+  return (
+    <Shell
+      locale={locale}
+      theme={theme}
+      kind="overview"
+      title={c.title}
+      subtitle={c.subtitle}
+      caption={c.caption}
+      viewBox="0 0 1000 240"
+      arrows={
+        <>
+          <path className="lp-dgm-arrow" d="M 304 116 C 326 116 330 116 344 116" />
+          <path className="lp-dgm-arrowhead" d="M 338 111 L 348 116 L 338 121" />
+          <path className="lp-dgm-arrow" d="M 650 116 C 672 116 676 116 690 116" />
+          <path className="lp-dgm-arrowhead" d="M 684 111 L 694 116 L 684 121" />
+        </>
+      }
+    >
+      <ol className="lp-dgm-steps">
+        <li className="lp-dgm-step" data-step="1">
+          <Card step={extension} icon={ICON.extension} />
+          <DownArrow />
+        </li>
+        <li className="lp-dgm-step" data-step="2">
+          <Card step={board} icon={ICON.board} tone="accent" />
+          <DownArrow />
+        </li>
+        <li className="lp-dgm-step" data-step="3">
+          <Card step={replies} icon={ICON.mail} />
+          <DownArrow />
+        </li>
+      </ol>
+      <Loop label={c.loop} back={c.loopBack} />
+    </Shell>
   );
 }
 
@@ -272,6 +316,33 @@ export function RepliesDiagram({ locale, theme = 'dark' }: { locale: WaitlistLoc
       </aside>
       <Loop label={c.loop} back={c.loopBack} />
     </Shell>
+  );
+}
+
+/** The home page's compact privacy summary in the diagram style: local details and synced job data. */
+export function PrivacySummary({ locale, theme = 'dark' }: { locale: WaitlistLocale; theme?: DiagramTheme }) {
+  const local = COPY[locale].diagrams.data;
+  const sync = COPY[locale].privacy.table;
+  return (
+    <figure className="lp-dgm lp-dgm--privacy" data-diagram="privacy" data-theme={theme} lang={locale}>
+      <div className="lp-privacy-grid">
+        <div className="lp-dgm-card">
+          <Tile icon={ICON.lock} tone="accent" />
+          <p className="lp-dgm-name">{local.localTitle}</p>
+          <ul className="lp-dgm-local-items">
+            {local.localItems.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+        <div className="lp-dgm-card">
+          <Tile icon={ICON.server} />
+          <p className="lp-dgm-name">{sync.synced}</p>
+          <ul className="lp-dgm-local-items">
+            {sync.syncedItems.slice(0, 3).map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      </div>
+      <figcaption className="lp-sr">{COPY[locale].homeCopy.privacyFigure}</figcaption>
+    </figure>
   );
 }
 

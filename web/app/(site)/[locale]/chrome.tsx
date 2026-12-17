@@ -36,7 +36,7 @@ export function GithubIcon() {
 
 /**
  * The header on every public page. `otherHref` is this page in the other language; `sections`
- * shows the in-page links, which only the landing page has.
+ * points Self-host at the landing page's in-page anchor, which only the landing page has.
  */
 export function SiteHeader({ locale, otherHref, sections }: { locale: WaitlistLocale; otherHref: string; sections?: boolean }) {
   const copy = COPY[locale];
@@ -48,12 +48,8 @@ export function SiteHeader({ locale, otherHref, sections }: { locale: WaitlistLo
           <Wordmark />
         </Link>
         <nav className="lp-nav" aria-label={copy.nav.label}>
-          {sections && (
-            <>
-              <a className="lp-nav-link lp-wide-only" href="#how">{copy.nav.how}</a>
-              <a className="lp-nav-link lp-wide-only" href="#self-host">{copy.nav.selfHost}</a>
-            </>
-          )}
+          <Link className="lp-nav-link lp-wide-only" href={`/${locale}/how-it-works`}>{copy.nav.how}</Link>
+          <a className="lp-nav-link lp-wide-only" href={sections ? '#self-host' : `/${locale}#self-host`}>{copy.nav.selfHost}</a>
           <Link href={`/${locale}/demo`} className="lp-nav-link">{copy.nav.demo}</Link>
           <Link
             href={otherHref}
@@ -80,6 +76,7 @@ export function SiteFooter({ locale, otherHref }: { locale: WaitlistLocale; othe
           <Wordmark />
         </Link>
         <ul className="lp-footer-links">
+          <li><Link href={`/${locale}/how-it-works`}>{copy.nav.how}</Link></li>
           <li><a href={REPO_URL}>{copy.footer.source}</a></li>
           <li><a href={`${REPO_URL}/blob/master/LICENSE`}>{copy.footer.licence}</a></li>
           <li><Link href={legalPath(locale, 'imprint')}>{copy.footer.imprint}</Link></li>

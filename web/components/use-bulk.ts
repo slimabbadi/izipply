@@ -34,14 +34,19 @@ export function useBulkTask() {
 }
 
 /** Sets emails aside from one list, and puts them back on Undo. */
-export function useIgnore(from: Waiting, name: (n: number) => string, onDone: () => void) {
+export function useIgnore(from: Waiting, name: (n: number) => string, onDone: () => void, actions?: {
+  ignoreEmails?: (emailIds: string[], from: Waiting) => Promise<{ ignored: string[] }>;
+  restoreIgnored?: (emailIds: string[], to: Waiting) => Promise<{ restored: number }>;
+}) {
   const { busy, run, show } = useBulkTask();
+  const ignoreEmails = actions?.ignoreEmails ?? bulkIgnoreEmailsAction;
+  const restoreIgnored = actions?.restoreIgnored ?? bulkRestoreIgnoredAction;
   const restore = (ids: string[]) => run(async () => {
-    await bulkRestoreIgnoredAction(ids, from);
+    await restoreIgnored(ids, from);
     show('Brought them back.');
   });
   const ignore = (ids: string[], count: number) => run(async () => {
-    const { ignored } = await bulkIgnoreEmailsAction(ids, from);
+    const { ignored } = await ignoreEmails(ids, from);
     onDone();
     show(`${name(count)} ignored.`, ignored.length ? () => restore(ignored) : undefined);
   });

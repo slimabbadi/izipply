@@ -122,6 +122,44 @@ port answers after an update.
   `tailscale serve --bg 3400` and use the resulting HTTPS hostname for auth, redirects and
   extension sync. Access requires a device on your tailnet. [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
+## Demo deployment (demo.izipply.com)
+
+The public demo at https://demo.izipply.com runs the real web app against example data. It is a
+separate Vercel project, not the self-hosted server above, and needs no PostgreSQL, worker, Google
+credentials, Gmail or model keys.
+
+1. Import the repository into Vercel as a Next.js project and set **Root Directory** to `web`.
+2. Add `JOBFILL_DEMO=1` to the project’s environment variables. Do **not** set `DATABASE_URL`, and
+   keep `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, Gmail/Pub/Sub and model keys out
+   of this project. Optional settings: `TIME_ZONE` (defaults to `Europe/Berlin`),
+   `JOBFILL_DEMO_VISITORS` (most in-memory visitor databases one instance keeps, default 8) and
+   `JOBFILL_DEMO_SECRET` (cookie signing key; the demo uses a fixed default when unset).
+3. Deploy with the normal Next.js build. The project must run on the Node.js runtime, since PGlite
+   needs Node rather than Edge.
+4. Never set `JOBFILL_DEMO=1` on the self-hosted production server. Demo mode throws at startup
+   when combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, or when `JOBFILL_DEMO` is a value
+   other than `1` or `0`.
+
+What demo mode does:
+
+- Each visitor gets a signed cookie id and their own in-memory PGlite database, migrated with the
+  normal Drizzle migrations in `web/drizzle` and seeded with fictional example data whose dates are
+  relative to the visit. One process keeps at most `JOBFILL_DEMO_VISITORS` databases (LRU) and
+  evicts a database after 30 minutes idle. On a cold start the migrations run once per instance
+  into an in-memory template, which each visitor clones and seeds. Because the database lives in
+  one serverless instance, a visitor’s changes last on that instance and reset after a cold start
+  or a move to another instance; the banner says so.
+- The owner is a fixed demo account and `/sign-in` redirects into the app.
+- Normal pages and writes work, including Export. Everything that reaches outside is off and its
+  API route answers 404: Gmail connect, callback and polling, sync, pairing, notifications, MCP,
+  the calendar feed, backup/spreadsheet import, connecting a browser, model sorting and monitoring.
+  `/api/events` answers 204 so live refresh stops without opening a stream. Home and Settings say
+  these integrations are not available in the demo where the owner would use them. A thin banner on
+  every page says “Demo with example data. Changes reset.” and links back to https://izipply.com.
+- Run it locally without a database: `JOBFILL_DEMO=1 pnpm --filter jobfill-web dev`, or from `web/`
+  run `JOBFILL_DEMO=1 pnpm dev`, with `DATABASE_URL` unset in the environment and no `.env.local`.
+  No worker or migration command runs alongside the demo.
+
 ## Release and update
 
 Develop and test on your own computer. To release, tag a commit that passed CI and push the tag:

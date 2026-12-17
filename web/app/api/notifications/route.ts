@@ -1,5 +1,7 @@
 import { notificationFeed } from '@shared/notifications-protocol';
 import { viewer } from '@/lib/auth';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoBlockedResponse } from '@/lib/demo/routes';
 import { db } from '@/lib/db';
 import { canSync } from '@/lib/device-tokens';
 import { waitingNotifications } from '@/lib/notifications';
@@ -9,6 +11,7 @@ const json = (body: unknown, status = 200) =>
 const signedIn = async () => (await viewer()) === 'owner';
 
 export async function GET(request: Request) {
+  if (isDemoMode()) return demoBlockedResponse();
   if (!(await canSync(db, request.headers.get('authorization'), signedIn))) {
     return json({ error: 'Sign in or provide a valid device token.' }, 401);
   }
