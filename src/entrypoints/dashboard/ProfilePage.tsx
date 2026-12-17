@@ -14,8 +14,11 @@ import { extractResumeText } from '@/lib/resume-text';
 import { Icon } from '@/ui/icons';
 import type { StoreData } from '@/ui/useStore';
 import { WorkHistoryPanels } from './WorkHistory';
+import { SectionGroup } from './SectionGroup';
 
 const GROUPS = [...new Set(PROFILE_FIELDS.map((f) => f.group))];
+const WORK_GROUPS = ['Experience', 'Education'];
+const BASICS_GROUPS = GROUPS.filter((group) => !WORK_GROUPS.includes(group));
 const MAX_FILE = 8 * 1024 * 1024;
 
 function readAsDataUrl(file: File): Promise<string> {
@@ -176,6 +179,45 @@ export function ProfilePage({ data }: { data: StoreData }) {
     if (next) await resumeText.read(next, previous);
   }
 
+  function fieldGroup(group: string) {
+    return (
+      <section className="panel" key={group}>
+        <h3>{group}</h3>
+        {group === 'Voluntary self-identification' && (
+          <p className="muted small">
+            US employers ask these for equal-opportunity reporting. Answering is optional; leave them blank to answer
+            case by case.
+          </p>
+        )}
+        <div className="grid" inert={!fresh}>
+          {PROFILE_FIELDS.filter((f) => f.group === group).map((f) => (
+            <label className="field" key={f.key}>
+              <span>{f.label}</span>
+              {f.options ? (
+                <select value={profile[f.key] ?? ''} onChange={(e) => update(f.key, e.target.value)}>
+                  <option value="">Leave blank</option>
+                  {f.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type={f.kind ?? 'text'}
+                  value={profile[f.key] ?? ''}
+                  onChange={(e) => update(f.key, e.target.value)}
+                  autoComplete="off"
+                />
+              )}
+              {f.hint && <small>{f.hint}</small>}
+            </label>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <>
       <header className="page-head">
@@ -190,96 +232,69 @@ export function ProfilePage({ data }: { data: StoreData }) {
         </p>
       </header>
 
-      <section className="panel completeness" aria-labelledby="completeness-h">
-        <h2 id="completeness-h">Profile completeness</h2>
-        <p className="muted">
-          {completeness.filled} of {completeness.total} fields filled. Salutation (which encodes gender), age, gender,
-          nationality, disability, photo and the other voluntary self-identification questions are never counted or
-          asked for here: leave them blank and answer them case by case. Fields that are often blank by design
-          (academic title, preferred name, XING) are left out of the gap list too.
-        </p>
-        {completeness.missing.length ? (
-          <>
-            <p className="small">Still missing ({completeness.missing.length}):</p>
-            <ul className="gaps small">
-              {completeness.missing.map((field) => (
-                <li key={field.key}>{field.label}</li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="small">Every field izipply counts is filled.</p>
-        )}
-      </section>
-
-      <section className="panel">
-        <h2>Documents</h2>
-        <p className="muted small">Attached to the matching upload field of each form you fill.</p>
-        <DocumentSlot label="Resume (Lebenslauf)" file={data.resume} onSave={saveResumeAndRead} />
-        <DocumentSlot label="Cover letter (Anschreiben)" file={data.coverLetter} onSave={saveCoverLetter} />
-      </section>
-
-      <VariantSection variants={data.variants ?? []} resume={data.resume} />
-
-      <section className="panel">
-        <h2 id="resume-text-h">Resume text</h2>
-        <p className="muted small" id="resume-text-help">
-          izipply compares this with a job’s requirements to show your resume fit and what your resume doesn’t mention. It stays in this
-          browser and is never synced or sent anywhere; backups you export include it.
-        </p>
-        <textarea rows={12} value={resumeText.text} disabled={!resumeText.ready}
-          aria-labelledby="resume-text-h" aria-describedby="resume-text-help"
-          placeholder="Paste your resume as plain text, or add the file above."
-          onChange={(e) => resumeText.type(e.target.value)} />
-        <div className="resume">
-          <p className="small muted" role="status">{resumeText.note}</p>
-          {data.resume && (
-            <button className="btn" type="button"
-              onClick={() => launch('reading the resume', () => resumeText.read(data.resume!, null, true))}>
-              {resumeText.text.trim() ? 'Replace with' : 'Read'} text from {data.resume.name}
-            </button>
+      <SectionGroup title="Basics" description="Contact and eligibility.">
+        <section className="panel completeness" aria-labelledby="completeness-h">
+          <h3 id="completeness-h">Profile completeness</h3>
+          <p className="muted">
+            {completeness.filled} of {completeness.total} fields filled. Salutation (which encodes gender), age, gender,
+            nationality, disability, photo and the other voluntary self-identification questions are never counted or
+            asked for here: leave them blank and answer them case by case. Fields that are often blank by design
+            (academic title, preferred name, XING) are left out of the gap list too.
+          </p>
+          {completeness.missing.length ? (
+            <>
+              <p className="small">Still missing ({completeness.missing.length}):</p>
+              <ul className="gaps small">
+                {completeness.missing.map((field) => (
+                  <li key={field.key}>{field.label}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="small">Every field izipply counts is filled.</p>
           )}
+        </section>
+        <div className="section-grid">
+          {BASICS_GROUPS.map(fieldGroup)}
         </div>
-      </section>
+      </SectionGroup>
 
-      {GROUPS.map((group) => (
-        <section className="panel" key={group}>
-          <h2>{group}</h2>
-          {group === 'Voluntary self-identification' && (
-            <p className="muted small">
-              US employers ask these for equal-opportunity reporting. Answering is optional; leave them blank to answer
-              case by case.
-            </p>
-          )}
-          <div className="grid" inert={!fresh}>
-            {PROFILE_FIELDS.filter((f) => f.group === group).map((f) => (
-              <label className="field" key={f.key}>
-                <span>{f.label}</span>
-                {f.options ? (
-                  <select value={profile[f.key] ?? ''} onChange={(e) => update(f.key, e.target.value)}>
-                    <option value="">Leave blank</option>
-                    {f.options.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type={f.kind ?? 'text'}
-                    value={profile[f.key] ?? ''}
-                    onChange={(e) => update(f.key, e.target.value)}
-                    autoComplete="off"
-                  />
-                )}
-                {f.hint && <small>{f.hint}</small>}
-              </label>
-            ))}
+      <SectionGroup title="Résumé & variants" description="Documents and variants." grid>
+        <section className="panel">
+          <h3>Documents</h3>
+          <p className="muted small">Attached to the matching upload field of each form you fill.</p>
+          <DocumentSlot label="Resume (Lebenslauf)" file={data.resume} onSave={saveResumeAndRead} />
+          <DocumentSlot label="Cover letter (Anschreiben)" file={data.coverLetter} onSave={saveCoverLetter} />
+        </section>
+
+        <VariantSection variants={data.variants ?? []} resume={data.resume} />
+
+        <section className="panel" aria-labelledby="resume-text-h">
+          <h3 id="resume-text-h">Resume text</h3>
+          <p className="muted small" id="resume-text-help">
+            izipply compares this with a job’s requirements to show your resume fit and what your resume doesn’t mention. It stays in this
+            browser and is never synced or sent anywhere; backups you export include it.
+          </p>
+          <textarea rows={12} value={resumeText.text} disabled={!resumeText.ready}
+            aria-labelledby="resume-text-h" aria-describedby="resume-text-help"
+            placeholder="Paste your resume as plain text, or add the file above."
+            onChange={(e) => resumeText.type(e.target.value)} />
+          <div className="resume">
+            <p className="small muted" role="status">{resumeText.note}</p>
+            {data.resume && (
+              <button className="btn" type="button"
+                onClick={() => launch('reading the resume', () => resumeText.read(data.resume!, null, true))}>
+                {resumeText.text.trim() ? 'Replace with' : 'Read'} text from {data.resume.name}
+              </button>
+            )}
           </div>
         </section>
-      ))}
+      </SectionGroup>
 
-      <WorkHistoryPanels profile={profile} experience={data.experience} education={data.education} />
+      <SectionGroup title="Work & education" description="Role and history." grid>
+        {WORK_GROUPS.map(fieldGroup)}
+        <WorkHistoryPanels profile={profile} experience={data.experience} education={data.education} />
+      </SectionGroup>
     </>
   );
 }
@@ -430,7 +445,7 @@ function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resum
 
   return (
     <section className="panel" aria-labelledby="variants-h">
-      <h2 id="variants-h">Résumé variants</h2>
+      <h3 id="variants-h">Résumé variants</h3>
       <p className="muted small">
         Different versions of your résumé for different kinds of application. They stay in this browser and in your
         local backups, and are never synced.

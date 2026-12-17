@@ -59,6 +59,11 @@ const mail = async (rows: Mail[] | string[], remove = false) => run(
   { cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL } },
 );
 
+const home = (args: string[]) => run(
+  'pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-home.ts', ...args],
+  { cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL } },
+);
+
 async function shot(target: Locator, testInfo: TestInfo, name: string) {
   const dir = process.env.JOB_BASICS_SCREENSHOTS;
   const path = dir ? join(dir, `${name}.png`) : testInfo.outputPath(`${name}.png`);
@@ -167,6 +172,7 @@ test('every update entry shows the applied job’s base facts, and invents none 
     },
   ];
 
+  await home(['suggestions']);
   try {
     await push(job(linked, 'Nordwind Robotics GmbH', 'Senior Backend Engineer', 'applied', appliedAt, now));
     await push(job(saved, 'Tidewater Analytics', 'Analyst', 'saved', undefined, now));
@@ -308,5 +314,6 @@ test('every update entry shows the applied job’s base facts, and invents none 
     for (const id of [linked, saved, longId, mobileId]) {
       await push({ kind: 'delete', id, updatedAt }).catch((error) => console.error(`Could not delete ${id}:`, error));
     }
+    await home(['--reset']).catch((error) => console.error('Could not reset the Home layout:', error));
   }
 });

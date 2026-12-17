@@ -77,6 +77,7 @@ import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
 import { Applications, DrawerLoading } from '../src/entrypoints/dashboard/Applications';
 import { AnswersPage } from '../src/entrypoints/dashboard/AnswersPage';
 import { SettingsPage } from '../src/entrypoints/dashboard/SettingsPage';
+import { ToolsPage } from '../src/entrypoints/dashboard/ToolsPage';
 import { STAGES } from '../src/lib/stages';
 import { NAV_GROUP_DAILY, NAV_GROUP_TOOLS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
@@ -793,7 +794,7 @@ describe('extension board', () => {
     await settle(() => expect(container.querySelector('.board')).not.toBeNull());
     const columns = [...container.querySelectorAll('.board > section')];
     expect(columns.map((c) => c.getAttribute('aria-label'))).toEqual(STAGES.map((stage) => stage.label));
-    expect(columns.map((c) => c.querySelector('h2')?.textContent)).toEqual(STAGES.map((stage) => `${stage.label}${stage.statuses.length === 2 ? 2 : 1}`));
+    expect(columns.map((c) => c.querySelector('h3')?.textContent)).toEqual(STAGES.map((stage) => `${stage.label}${stage.statuses.length === 2 ? 2 : 1}`));
     expect(names(column('To send'))).toEqual(expect.arrayContaining(['Co a', 'Co b']));
     expect(column('To send').textContent).toContain('Filled, not sent');
     expect(column('Applied').textContent).not.toContain('Filled, not sent');
@@ -1004,9 +1005,112 @@ describe('dashboard sidebar', () => {
       location.hash = '#settings';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    await settle(() => expect(container.querySelector('h2')?.textContent).toBe('Appearance'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Settings'));
     expect(container.querySelector('.notice')).toBeNull();
     location.hash = '';
+  });
+});
+
+describe('extension dashboard section groups', () => {
+  function groups() {
+    return [...container.querySelectorAll('section.section-group')].map((group) => ({
+      heading: group.querySelector(':scope > h2, .compact-head h2')?.textContent,
+      description: group.querySelector(':scope > h2 + p, .compact-head p')?.textContent ?? '',
+      cards: [...group.querySelectorAll('h3')].map((heading) => heading.textContent),
+    }));
+  }
+
+  it('groups settings into titled sections with descriptions and card headings', async () => {
+    await render(createElement(Settings));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Settings'));
+    const settingsGroups = groups();
+    expect(settingsGroups).toEqual([
+      {
+        heading: 'Sync & server',
+        description: expect.stringMatching(/\S/),
+        cards: ['Sync with your izipply server'],
+      },
+      {
+        heading: 'Backup & data',
+        description: expect.stringMatching(/\S/),
+        cards: ['Backup', 'Documents'],
+      },
+      {
+        heading: 'Notifications & preferences',
+        description: expect.stringMatching(/\S/),
+        cards: ['Appearance', 'Notifications', 'Filling forms'],
+      },
+    ]);
+    for (const group of container.querySelectorAll('section.section-group')) {
+      expect(group.getAttribute('aria-label')).toBe(group.querySelector('h2')?.textContent);
+    }
+  });
+
+  it('groups profile basics, résumé and work history into titled sections', async () => {
+    await openProfile();
+    const profileGroups = groups();
+    expect(profileGroups.map((group) => group.heading)).toEqual(['Basics', 'Résumé & variants', 'Work & education']);
+    expect(profileGroups.every((group) => group.description.trim().length > 0)).toBe(true);
+    expect(profileGroups[0]!.cards).toEqual([
+      'Profile completeness', 'About you', 'Contact', 'Links', 'Languages', 'Work eligibility',
+      'Voluntary self-identification',
+    ]);
+    expect(profileGroups[1]!.cards).toEqual(['Documents', 'Résumé variants', 'Resume text']);
+    expect(profileGroups[2]!.cards).toEqual(['Experience', 'Education', 'Work experience', 'Education history']);
+  });
+
+  it('groups tools into a browser tools section with tool cards', async () => {
+    await render(createElement(ToolsPage));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Tools'));
+    const [toolsGroup] = groups();
+    expect(toolsGroup).toMatchObject({
+      heading: 'Browser tools',
+      description: expect.stringMatching(/\S/),
+    });
+    expect(toolsGroup!.cards).toEqual(['LinkedIn job highlighter']);
+    await settle(() => expect(
+      container.querySelector<HTMLInputElement>('input[aria-labelledby="linkedin-highlighter-name"]')?.checked,
+    ).toBe(true));
+  });
+
+  it('groups saved answers under an answer library section', async () => {
+    await render(createElement(AnswersPage, { answers: [] }));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Saved answers'));
+    const [answersGroup] = groups();
+    expect(answersGroup).toMatchObject({
+      heading: 'Answer library',
+      description: expect.stringMatching(/save/i),
+    });
+    expect(container.querySelector('.section-group .empty h3')?.textContent).toBe('No saved answers yet');
+  });
+
+  it('groups applications into outcomes and a board/list section, with grouped compact jobs', async () => {
+    h.storage.set('applications', [app]);
+    await render(createElement(Dashboard, {}));
+    await settle(() => expect(container.querySelector('.board')).not.toBeNull());
+    expect(groups().map(({ heading, description }) => ({ heading, description }))).toEqual([
+      { heading: 'Résumé outcomes', description: expect.stringMatching(/\S/) },
+      { heading: 'Board & list', description: expect.stringMatching(/\S/) },
+    ]);
+    expect(container.querySelector('.board .column h3.column-head')).not.toBeNull();
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    await render(createElement(Dashboard, { sync: sync() }));
+    await settle(() => expect(container.querySelector('.compact-jobs')).not.toBeNull());
+    expect(container.querySelector('.compact-jobs .compact-head h2')?.textContent).toBe('Your jobs live in izipply');
+    expect(container.querySelector('.compact-jobs .compact-head p')?.textContent).toMatch(/\S/);
+  });
+
+  it('lays section cards out in one column on narrow windows and two on wide ones without overflow', () => {
+    const css = readFileSync(join(process.cwd(), 'src/entrypoints/dashboard/dashboard.css'), 'utf8');
+    const grid = /\.section-grid\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(grid).toContain('grid-template-columns: minmax(0, 1fr)');
+    const wide = /@media \(min-width: 1024px\)\s*\{\s*\.section-grid\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(wide).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
+    expect(css).toMatch(/\.section-grid\s*>\s*\*\s*\{[^}]*min-width:\s*0/);
+    expect(css).toMatch(/\.section-group\s*>\s*h2\s*\+\s*p\s*\{[^}]*max-width:\s*70ch/);
   });
 });
 
@@ -1089,7 +1193,7 @@ describe('extension desktop notifications switch', () => {
     h.permission = false;
     h.requestPermission.mockResolvedValue(false);
     await render(createElement(Settings));
-    await settle(() => expect(container.querySelector('h2')?.textContent).toBe('Appearance'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Settings'));
     const switchInput = [...container.querySelectorAll('label')]
       .find((label) => label.textContent?.includes('Desktop notifications'))!.querySelector('input')!;
     expect(switchInput.checked).toBe(false);
@@ -1102,7 +1206,7 @@ describe('extension desktop notifications switch', () => {
   it('reads off after the permission is removed, and baselines when turned on', async () => {
     h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false, desktopNotifications: true });
     await render(createElement(Settings));
-    await settle(() => expect(container.querySelector('h2')?.textContent).toBe('Appearance'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Settings'));
     const switchInput = [...container.querySelectorAll('label')]
       .find((label) => label.textContent?.includes('Desktop notifications'))!.querySelector('input')!;
     expect(switchInput.checked).toBe(true);

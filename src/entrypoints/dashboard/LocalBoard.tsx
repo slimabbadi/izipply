@@ -129,7 +129,7 @@ export function LocalBoard({ data, onOpen, onStatusChanged, onNotice, onFailure 
 
       {applications.length === 0 ? (
         <div className="empty">
-          <h2>No jobs yet</h2>
+          <h3>No jobs yet</h3>
           <p className="muted">
             {!Object.values(data.profile).some((value) => value.trim()) && (
               <><a href="#profile">Set up your profile</a> to fill forms faster. </>
@@ -229,11 +229,11 @@ function Board({ apps, onOpen, onMove, query, filtered, withdrawnOpen, onWithdra
                 if (job && !stage.statuses.includes(job.status)) onMove(job.id, stage.drop);
               }}
             >
-              <h2 className="column-head">
+              <h3 className="column-head">
                 <span className="dot" style={{ background: statusColor(stage.drop) }} />
                 {stage.label}
                 <span className="count">{column.length}</span>
-              </h2>
+              </h3>
               {column.length === 0 ? (
                 <p className="column-empty">
                   {filtered ? 'No matches in this stage.' : stage.drop === 'rejected' ? 'Rejected jobs.' : stage.empty}

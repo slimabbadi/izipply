@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { testDatabase } from './fixtures/database';
 import { sortingSettings } from '@/lib/judge';
 import { homeLayout } from '@/lib/home';
-import { HOME_WIDGET_IDS } from '@/lib/home-layout';
+import { DEFAULT_HOME_WIDGETS, HOME_WIDGET_IDS, defaultHomeLayout } from '@/lib/home-layout';
 import { emptyWordRules } from '@/lib/word-rules';
 
 // The boundaries are mocked (who is signed in, Next's cache); the database and the action are real.
@@ -85,9 +85,9 @@ describe('saving the Home layout', () => {
     const saved = await homeLayout(db);
     expect(saved.widgets[0]).toEqual({ id: 'events', on: false });
     expect(saved.widgets[1]).toEqual({ id: 'replies', on: true });
-    expect(saved.widgets.slice(2).map((widget) => widget.id))
-      .toEqual(HOME_WIDGET_IDS.filter((id) => id !== 'events' && id !== 'replies'));
-    expect(saved.widgets.slice(2).every((widget) => widget.on)).toBe(true);
+    const missing = HOME_WIDGET_IDS.filter((id) => id !== 'events' && id !== 'replies');
+    expect(saved.widgets.slice(2).map((widget) => widget.id)).toEqual(missing);
+    expect(saved.widgets.slice(2).map((widget) => widget.on)).toEqual(missing.map((id) => DEFAULT_HOME_WIDGETS[id]));
     expect(revalidatePath).toHaveBeenCalledWith('/', 'layout');
   });
 
@@ -115,7 +115,7 @@ describe('saving the Home layout', () => {
     const reset = await resetHomeLayoutAction();
     expect(reset).toMatchObject({ ok: true, layout: { range: 3 } });
     const restored = await homeLayout(db);
-    expect(restored.widgets).toEqual(HOME_WIDGET_IDS.map((id) => ({ id, on: true })));
+    expect(restored.widgets).toEqual(defaultHomeLayout().widgets);
     expect(revalidatePath).toHaveBeenCalledWith('/', 'layout');
   });
 });

@@ -286,7 +286,7 @@ function ExperienceSection({ entries, profile, onSave, onRemove }: ExperiencePro
 
   return (
     <section className="panel" aria-labelledby="work-history-h">
-      <h2 id="work-history-h">Work experience</h2>
+      <h3 id="work-history-h">Work experience</h3>
       <p className="muted small">
         The jobs you list on application forms, newest first. It stays in this browser and in your local backups, and is
         never synced.
@@ -478,7 +478,7 @@ function EducationSection({ entries, profile, onSave, onRemove }: EducationProps
 
   return (
     <section className="panel" aria-labelledby="education-history-h">
-      <h2 id="education-history-h">Education history</h2>
+      <h3 id="education-history-h">Education history</h3>
       <p className="muted small">
         The degrees and schools you list on application forms, newest first. It stays in this browser and in your local
         backups, and is never synced.

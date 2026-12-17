@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomeCustomize } from '@/components/home-customize';
 import { HomeEvents } from '@/components/home-events';
 import { HomeRange } from '@/components/home-range';
-import type { HomeEventGroup, HomeLayout } from '@/lib/home-layout';
+import { DEFAULT_HOME_WIDGETS, HOME_WIDGET_IDS, defaultHomeLayout } from '@/lib/home-layout';
+import type { HomeEventGroup, HomeLayout, HomeWidgetId } from '@/lib/home-layout';
 import { click, mount, settle, submit } from './fixtures/dom';
 
 const saveRange = vi.hoisted(() => vi.fn());
@@ -165,6 +166,33 @@ describe('the Customize Home dialog', () => {
     expect(container.querySelector('[role=status][aria-live=polite]')?.textContent)
       .toBe('Waiting to hear moved to position 1 of 3');
     expect(document.activeElement).toBe(handle);
+    await unmount();
+  });
+
+  it('offers all 12 widgets with their default switches, and saves toggling and reordering a default-off widget', async () => {
+    const { container, unmount } = await mount(createElement(HomeCustomize, { layout: defaultHomeLayout() }));
+    const customize = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Customize')!;
+    await click(customize);
+    const rows = [...container.querySelectorAll<HTMLLIElement>('li[data-widget]')];
+    expect(rows.map((row) => row.dataset.widget)).toEqual([...HOME_WIDGET_IDS]);
+    for (const row of rows) {
+      const id = row.dataset.widget as HomeWidgetId;
+      expect(row.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked, id).toBe(DEFAULT_HOME_WIDGETS[id]);
+    }
+
+    const trashCheckbox = container.querySelector<HTMLInputElement>('li[data-widget="trash"] input[type=checkbox]')!;
+    await click(trashCheckbox);
+    expect(trashCheckbox.checked).toBe(true);
+    const handle = container.querySelector<HTMLButtonElement>('button[aria-label="Reorder Trash and ignored mail"]')!;
+    await act(async () => { handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })); });
+    expect(widgetsInOrder(container).slice(-2)).toEqual(['trash', 'gmail']);
+
+    await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save layout')!);
+    await settle();
+    expect(saveLayout).toHaveBeenCalledOnce();
+    const saved = saveLayout.mock.calls[0]![0] as HomeLayout;
+    expect(saved.widgets.find((widget) => widget.id === 'trash')).toEqual({ id: 'trash', on: true });
+    expect(saved.widgets.slice(-2).map((widget) => widget.id)).toEqual(['trash', 'gmail']);
     await unmount();
   });
 });

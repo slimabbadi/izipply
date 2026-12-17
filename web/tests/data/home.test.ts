@@ -5,35 +5,58 @@ import * as schema from '@/lib/db/schema';
 import { dayMoment } from '@/lib/dates';
 import { addJob, deleteJob } from '@/lib/jobs';
 import { applicationStreak, homeLayout, recentEvents, resetHomeLayout, saveHomeLayout } from '@/lib/home';
-import { HOME_WIDGET_IDS, groupHomeEvents, homeWidgetSpans, mergeHomeLayout, parseHomeLayout } from '@/lib/home-layout';
+import { DEFAULT_HOME_WIDGETS, HOME_WIDGET_IDS, defaultHomeLayout, groupHomeEvents, homeWidgetSpans, mergeHomeLayout, parseHomeLayout } from '@/lib/home-layout';
 import { blank, dataSuite } from '../fixtures/data';
 
 const { queries, db } = dataSuite();
 
 describe('home layout and recent events', () => {
-  it('drops unknown widgets, keeps the saved order, and adds missing defaults at the end on', () => {
+  it('defaults to the curated order with only the core widgets on', () => {
+    expect(defaultHomeLayout()).toEqual({
+      widgets: [
+        { id: 'replies', on: true },
+        { id: 'schedule', on: true },
+        { id: 'waiting', on: true },
+        { id: 'found', on: true },
+        { id: 'board', on: true },
+        { id: 'analytics', on: true },
+        { id: 'events', on: false },
+        { id: 'suggestions', on: false },
+        { id: 'calendar', on: false },
+        { id: 'efforts', on: false },
+        { id: 'gmail', on: false },
+        { id: 'trash', on: false },
+      ],
+      range: 3,
+    });
+  });
+
+  it('drops unknown widgets, keeps saved order and explicit switches, and adds missing widgets with their defaults', () => {
     const parsed = parseHomeLayout({
       widgets: [
         { id: 'events', on: false },
         { id: 'made-up', on: true },
         { id: 'replies', on: false },
+        { id: 'suggestions', on: true },
         { id: 'events', on: true },
       ],
       range: 7,
     });
     expect(parsed.range).toBe(7);
-    expect(parsed.widgets.slice(0, 2)).toEqual([
+    expect(parsed.widgets.slice(0, 3)).toEqual([
       { id: 'events', on: false },
       { id: 'replies', on: false },
+      { id: 'suggestions', on: true },
     ]);
-    expect(parsed.widgets.slice(2).map((widget) => widget.id))
-      .toEqual(HOME_WIDGET_IDS.filter((id) => id !== 'events' && id !== 'replies'));
-    expect(parsed.widgets.slice(2).every((widget) => widget.on)).toBe(true);
+    const missing = HOME_WIDGET_IDS.filter((id) => id !== 'events' && id !== 'replies' && id !== 'suggestions');
+    expect(parsed.widgets.slice(3).map((widget) => widget.id)).toEqual(missing);
+    expect(parsed.widgets.slice(3).map((widget) => widget.on))
+      .toEqual(missing.map((id) => DEFAULT_HOME_WIDGETS[id]));
     expect(mergeHomeLayout(parsed)).toEqual(parsed);
   });
 
   it('falls back to the default order, range and switches for empty or damaged values', () => {
-    const defaults = { widgets: HOME_WIDGET_IDS.map((id) => ({ id, on: true })), range: 3 };
+    const defaults = defaultHomeLayout();
     expect(parseHomeLayout(null)).toEqual(defaults);
     expect(parseHomeLayout({ widgets: 'nope', range: 2 })).toEqual(defaults);
     expect(parseHomeLayout({ widgets: [], range: 7 })).toEqual({ ...defaults, range: 7 });
@@ -355,6 +378,7 @@ describe('home layout and recent events', () => {
     expect((await homeLayout(db)).widgets[0]).toEqual({ id: 'events', on: false });
     expect(await saveHomeLayout(db, null)).toMatchObject({ ok: false });
     expect(await resetHomeLayout(db)).toMatchObject({ ok: true, layout: { range: 3 } });
-    expect((await homeLayout(db)).widgets.every((widget) => widget.on)).toBe(true);
+    expect((await homeLayout(db)).widgets).toEqual(defaultHomeLayout().widgets);
+    expect((await homeLayout(db)).widgets.every((widget) => widget.on === DEFAULT_HOME_WIDGETS[widget.id])).toBe(true);
   });
 });

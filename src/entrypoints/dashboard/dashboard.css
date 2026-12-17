@@ -986,8 +986,53 @@ body:has(.bulk-bar) .toast-area {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 14px 16px;
+}
+
+/* A logical group of dashboard panels: a titled section with its description above a responsive card grid. */
+.section-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.section-group > h2 + p {
+  max-width: 70ch;
+  margin-top: -8px;
+}
+
+.section-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.section-grid > h2,
+.section-grid > h2 + p {
+  grid-column: 1 / -1;
+}
+
+.section-grid > * {
+  min-width: 0;
+  max-width: none;
+}
+
+.section-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.section-group > .panel {
+  max-width: none;
+}
+
+@media (min-width: 1024px) {
+  .section-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .resume {
@@ -1097,6 +1142,7 @@ kbd {
 
 .answer-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 10px;

@@ -6,6 +6,7 @@ import { shortDate } from '@/lib/dates';
 import { filterItems, sortItems } from '@/lib/list-view';
 import { ListControls, listOptions } from '@/ui/ListControls';
 import { useListView } from './useListView';
+import { SectionGroup } from './SectionGroup';
 
 export function AnswersPage({ answers }: { answers: SavedAnswer[] }) {
   const { view, update, failed } = useListView('answers');
@@ -39,69 +40,71 @@ export function AnswersPage({ answers }: { answers: SavedAnswer[] }) {
         </div>
       </header>
 
-      <ListControls label="Search saved answers" placeholder="Search questions and answers" view={view} update={update}
-        count={shown.length} total={answers.length} noun="answers" dates={['activity']}
-        companies={listOptions(rows.map((answer) => answer.learnedFrom))}
-        sorts={['activity-oldest', 'title', 'company']} defaultSort="Recently updated">
-        <button className="btn primary" type="button" onClick={() => setAdding(true)}>
-          Add answer
-        </button>
-      </ListControls>
-      {failed && <p className="problem" role="status">Couldn’t save your list settings in this browser.</p>}
-      {problem && <p className="problem" role="status">{problem}</p>}
+      <SectionGroup title="Answer library" description="Saves when you leave a field.">
+        <ListControls label="Search saved answers" placeholder="Search questions and answers" view={view} update={update}
+          count={shown.length} total={answers.length} noun="answers" dates={['activity']}
+          companies={listOptions(rows.map((answer) => answer.learnedFrom))}
+          sorts={['activity-oldest', 'title', 'company']} defaultSort="Recently updated">
+          <button className="btn primary" type="button" onClick={() => setAdding(true)}>
+            Add answer
+          </button>
+        </ListControls>
+        {failed && <p className="problem" role="status">Couldn’t save your list settings in this browser.</p>}
+        {problem && <p className="problem" role="status">{problem}</p>}
 
-      {adding && (
-        <AnswerEditor
-          onCancel={() => setAdding(false)}
-          onSave={async (question, answer) => {
-            await editAnswer({ kind: 'set', id: id(), question, answer });
-            setAdding(false);
-          }}
-        />
-      )}
+        {adding && (
+          <AnswerEditor
+            onCancel={() => setAdding(false)}
+            onSave={async (question, answer) => {
+              await editAnswer({ kind: 'set', id: id(), question, answer });
+              setAdding(false);
+            }}
+          />
+        )}
 
-      {answers.length === 0 && !adding ? (
-        <div className="empty">
-          <h2>No saved answers yet</h2>
-          <p className="muted">
-            They appear here after you submit your first application. You can also add questions you know you’ll see
-            again.
-          </p>
-        </div>
-      ) : (
-        <ul className="answers">
-          {shown.map((a) => (
-            <li key={a.id} className="answer">
-              <label className="field">
-                <span className="sr-only">Question</span>
-                <input
-                  type="text"
-                  className="answer-q"
-                  defaultValue={a.question}
-                  onBlur={(e) => e.target.value !== a.question && attempt('save this answer', () => edit(a.id, { question: e.target.value }))}
-                />
-              </label>
-              <label className="field">
-                <span className="sr-only">Answer</span>
-                <textarea
-                  rows={Math.min(8, Math.max(2, Math.ceil(a.answer.length / 90)))}
-                  defaultValue={a.answer}
-                  onBlur={(e) => e.target.value !== a.answer && attempt('save this answer', () => edit(a.id, { answer: e.target.value }))}
-                />
-              </label>
-              <div className="answer-foot small muted">
-                <span>
-                  {a.learnedFrom ? `Learned from ${a.learnedFrom}, ` : ''}
-                  <span className="nowrap">updated {shortDate(a.updatedAt)}</span>
-                </span>
-                <button className="btn quiet danger" type="button" onClick={() => attempt('delete this answer', () => remove(a.id))}>
-                  Delete
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+        {answers.length === 0 && !adding ? (
+          <div className="empty">
+            <h3>No saved answers yet</h3>
+            <p className="muted">
+              They appear here after you submit your first application. You can also add questions you know you’ll see
+              again.
+            </p>
+          </div>
+        ) : (
+          <ul className="answers">
+            {shown.map((a) => (
+              <li key={a.id} className="answer">
+                <label className="field">
+                  <span className="sr-only">Question</span>
+                  <input
+                    type="text"
+                    className="answer-q"
+                    defaultValue={a.question}
+                    onBlur={(e) => e.target.value !== a.question && attempt('save this answer', () => edit(a.id, { question: e.target.value }))}
+                  />
+                </label>
+                <label className="field">
+                  <span className="sr-only">Answer</span>
+                  <textarea
+                    rows={Math.min(8, Math.max(2, Math.ceil(a.answer.length / 90)))}
+                    defaultValue={a.answer}
+                    onBlur={(e) => e.target.value !== a.answer && attempt('save this answer', () => edit(a.id, { answer: e.target.value }))}
+                  />
+                </label>
+                <div className="answer-foot small muted">
+                  <span>
+                    {a.learnedFrom ? `Learned from ${a.learnedFrom}, ` : ''}
+                    <span className="nowrap">updated {shortDate(a.updatedAt)}</span>
+                  </span>
+                  <button className="btn quiet danger" type="button" onClick={() => attempt('delete this answer', () => remove(a.id))}>
+                    Delete
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionGroup>
     </>
   );
 }
