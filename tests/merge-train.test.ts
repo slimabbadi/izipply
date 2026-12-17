@@ -162,6 +162,30 @@ describe('merge-train', () => {
     expect(calls.some((args) => args[2] === '102')).toBe(false);
   });
 
+  it('stops the train on a failing Secret history check and leaves later PRs untouched', async () => {
+    const link = 'https://github.com/o/r/actions/runs/9/job/99';
+    const { runner, calls } = fakeGh({
+      101: {
+        checks: [
+          ...passingChecks().filter((check) => check.name !== 'Secret history'),
+          failingCheck('Secret history', link),
+        ],
+      },
+      102: {},
+    });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101, 102], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(REQUIRED_CHECKS).toContain('Secret history');
+    expect(code).not.toBe(0);
+    expect(logs).toContain(`#101: required check failed: Secret history — ${link}`);
+    expect(calls.some((args) => args[1] === 'merge')).toBe(false);
+    expect(calls.some((args) => args[2] === '102')).toBe(false);
+  });
+
   it('updates a stale branch before polling and then merges it', async () => {
     let polls = 0;
     const { runner, calls } = fakeGh({
