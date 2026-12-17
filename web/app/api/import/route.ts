@@ -1,5 +1,7 @@
 import { revalidatePath } from 'next/cache';
 import { viewer } from '@/lib/auth';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoBlockedResponse } from '@/lib/demo/routes';
 import { db } from '@/lib/db';
 import { importBackupData } from '@/lib/import-backup';
 import {
@@ -69,6 +71,7 @@ async function readBody(request: Request): Promise<string> {
  * and commits jobs and calendar entries in one transaction.
  */
 export async function POST(request: Request) {
+  if (isDemoMode()) return demoBlockedResponse();
   if (isLandingOnly()) return new Response(null, { status: 404 });
   if ((await viewer()) !== 'owner') return fail(401, 'Sign in to import a backup.');
   if (!sameOrigin(request)) return fail(403, 'This request isn’t allowed.');
