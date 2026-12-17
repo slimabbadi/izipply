@@ -66,9 +66,10 @@ export const lintConfig = tseslint.config(
   },
   {
     // `${day}T12:00:00Z` is UTC noon, not the owner's noon. Stored moments come from `dayMoment` (web/lib/dates.ts);
-    // UTC day arithmetic and formatting from src/lib/calendar-day.ts.
-    files: [WEB],
-    ignores: ['web/lib/dates.ts'],
+    // UTC day arithmetic and formatting from src/lib/calendar-day.ts, and the extension's stored moments from its
+    // `dayInstant`. The extension was outside this rule, and its own noon string dated today's jobs in the future.
+    files: APP,
+    ignores: ['web/lib/dates.ts', 'src/lib/calendar-day.ts'],
     rules: { 'jobfill/no-day-timestamp-string': 'error' },
   },
   {

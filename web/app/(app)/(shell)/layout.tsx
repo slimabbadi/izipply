@@ -7,6 +7,7 @@ import { NoticeProvider } from '@/components/notice';
 import { signOutAction } from '@/lib/actions';
 import { account, requireOwner } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { isDemoMode } from '@/lib/demo/mode';
 import { pendingEmailCount } from '@/lib/emails';
 import { browserSync } from '@/lib/extension-connection';
 import { pendingProposalCount } from '@/lib/mcp/proposals';
@@ -36,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </main>
         </BrowserConnected>
       </NoticeProvider>
-      <LiveRefresh />
+      {!isDemoMode() && <LiveRefresh />}
     </div>
   );
 }

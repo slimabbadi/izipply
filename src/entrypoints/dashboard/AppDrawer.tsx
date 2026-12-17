@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import type { Application, CompanyMeta, ResumeVariant, Status, VariantLink } from '@/lib/types';
 import { STATUS_LABEL, STATUSES, compareStatusEvents } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
+import { dayInstant } from '@/lib/calendar-day';
 import { extractJob, urlKey } from '@/lib/job';
 import { lastActivityAt, safePostingUrl } from '@/lib/list-view';
 import {
@@ -53,13 +54,8 @@ const toDateInput = (t?: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Noon local time, so the date doesn't slip a day across time zones; today's noon never lands in the future. */
-const fromDateInput = (s: string) => {
-  if (!s) return undefined;
-  const at = new Date(`${s}T12:00:00`).getTime();
-  const now = Date.now();
-  return s === toDateInput(now) && at > now ? now : at;
-};
+/** Noon local time, so the date doesn't slip a day across time zones. */
+const fromDateInput = (s: string) => (s ? dayInstant(s) : undefined);
 
 function draftOf(app: Application | null): Draft {
   return {

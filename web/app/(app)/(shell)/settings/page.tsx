@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CONNECTION_CONNECT } from '@shared/vocab';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { CalendarSubscription } from '@/components/calendar-subscription';
 import { ConnectBrowser } from '@/components/connect-browser';
@@ -20,6 +21,7 @@ import { requireOwner } from '@/lib/auth';
 import { readCalendarFeed } from '@/lib/calendar-feed';
 import { agoInline, clockTime, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { isDemoMode } from '@/lib/demo/mode';
 import { listDeviceTokens } from '@/lib/device-tokens';
 import { ignoredApplications } from '@/lib/emails';
 import { browserSync } from '@/lib/extension-connection';
@@ -63,6 +65,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const live = !!account?.watchExpiresAt && account.watchExpiresAt > new Date();
   // What the worker recorded, in the same words Today uses.
   const gmailState = gmailHealth(account);
+  const demo = isDemoMode();
   return (
     <>
       <div className="topbar page-head narrow">
@@ -86,13 +89,22 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               content: (
                 <>
                   <section className="setting" aria-labelledby="connect-h">
-                    <ConnectBrowser />
+                    {demo ? (
+                      <div className="setting-body">
+                        <h2 id="connect-h">{CONNECTION_CONNECT}</h2>
+                        <p>Connecting a browser isn’t available in the demo. Changes stay in this visitor’s demo session and reset.</p>
+                      </div>
+                    ) : (
+                      <ConnectBrowser />
+                    )}
                   </section>
                   <section className="setting" aria-labelledby="gmail-h">
                     <div className="setting-body">
                       <h2 id="gmail-h">Gmail</h2>
-                      {returned && <p role="status">{returned}</p>}
-                      {account ? (
+                      {!demo && returned && <p role="status">{returned}</p>}
+                      {demo ? (
+                        <p>Gmail isn’t connected in the demo. The replies and emails shown in the demo are example data; no mailbox is read and no mail is sent.</p>
+                      ) : account ? (
                         <>
                           <p className={`status ${GMAIL_HEALTH_DOT[gmailState.state]}`}>{gmailHeadline(gmailState)}</p>
                           <p>
@@ -132,48 +144,63 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                         </p>
                       )}
                     </div>
-                    <div className="setting-foot">
-                      {account ? (
-                        <>
-                          {gmailState.state === 'reauth' && <a className="btn primary" href="/api/gmail/connect">Reconnect Gmail</a>}
-                          <form action={disconnectGmailAction}><button type="submit" className="btn danger">Disconnect</button></form>
-                          <form action={syncGmailAction}><button type="submit" className="btn">Check now</button></form>
-                        </>
-                      ) : (
-                        <a className="btn primary" href="/api/gmail/connect">Connect Gmail</a>
-                      )}
-                    </div>
+                    {!demo && (
+                      <div className="setting-foot">
+                        {account ? (
+                          <>
+                            {gmailState.state === 'reauth' && <a className="btn primary" href="/api/gmail/connect">Reconnect Gmail</a>}
+                            <form action={disconnectGmailAction}><button type="submit" className="btn danger">Disconnect</button></form>
+                            <form action={syncGmailAction}><button type="submit" className="btn">Check now</button></form>
+                          </>
+                        ) : (
+                          <a className="btn primary" href="/api/gmail/connect">Connect Gmail</a>
+                        )}
+                      </div>
+                    )}
                   </section>
                   <section className="setting" aria-labelledby="devices-h">
                     <div className="setting-body">
                       <h2 id="devices-h">Device tokens</h2>
-                      <p>
-                        Connecting a browser above makes its token for you. Create one by hand for an MCP client, or for an
-                        extension that can’t use a code. A token works only for the type you choose. To use one in the
-                        extension, paste it and this site’s URL into the extension’s settings.
-                      </p>
-                      {devices.map((device) => (
-                        <div className="row device" key={device.id}>
-                          <div>
-                            <strong>{device.name}</strong> <span className="hint">{device.scope === 'mcp' ? 'MCP client' : 'Browser extension'}</span>
-                            <p className="hint">
-                              Created {shortDate(device.createdAt)}. {device.lastUsedAt ? `Last used ${shortDate(device.lastUsedAt)}.` : 'Never used.'}
-                            </p>
-                          </div>
-                          <form action={revokeDeviceTokenAction}>
-                            <input type="hidden" name="id" value={device.id} />
-                            <button type="submit" className="btn danger" aria-label={`Revoke token for ${device.name}`}>Revoke</button>
-                          </form>
-                        </div>
-                      ))}
+                      {demo ? (
+                        <p>Device tokens aren’t available in the demo. Sync and MCP clients are switched off.</p>
+                      ) : (
+                        <>
+                          <p>
+                            Connecting a browser above makes its token for you. Create one by hand for an MCP client, or for an
+                            extension that can’t use a code. A token works only for the type you choose. To use one in the
+                            extension, paste it and this site’s URL into the extension’s settings.
+                          </p>
+                          {devices.map((device) => (
+                            <div className="row device" key={device.id}>
+                              <div>
+                                <strong>{device.name}</strong> <span className="hint">{device.scope === 'mcp' ? 'MCP client' : 'Browser extension'}</span>
+                                <p className="hint">
+                                  Created {shortDate(device.createdAt)}. {device.lastUsedAt ? `Last used ${shortDate(device.lastUsedAt)}.` : 'Never used.'}
+                                </p>
+                              </div>
+                              <form action={revokeDeviceTokenAction}>
+                                <input type="hidden" name="id" value={device.id} />
+                                <button type="submit" className="btn danger" aria-label={`Revoke token for ${device.name}`}>Revoke</button>
+                              </form>
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </div>
-                    <CreateDeviceToken />
+                    {!demo && <CreateDeviceToken />}
                   </section>
                   <section className="setting" aria-labelledby="calendar-h">
-                    <CalendarSubscription initial={feed && {
-                      createdAt: shortDate(feed.createdAt),
-                      lastFetchedAt: feed.lastFetchedAt ? shortDate(feed.lastFetchedAt) : null,
-                    }} />
+                    {demo ? (
+                      <div className="setting-body">
+                        <h2 id="calendar-h">Calendar subscription</h2>
+                        <p>The calendar subscription link isn’t available in the demo.</p>
+                      </div>
+                    ) : (
+                      <CalendarSubscription initial={feed && {
+                        createdAt: shortDate(feed.createdAt),
+                        lastFetchedAt: feed.lastFetchedAt ? shortDate(feed.lastFetchedAt) : null,
+                      }} />
+                    )}
                   </section>
                 </>
               ),
@@ -219,30 +246,42 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                   <section className="setting" aria-labelledby="import-h">
                     <div className="setting-body">
                       <h2 id="import-h">Import jobs</h2>
-                      <p>
-                        In the extension, open Settings, then Export backup. Choose that file here, or a JSON file from
-                        Export your jobs. Only your job list, follow-up templates and calendar entries are uploaded. Your
-                        profile and resume stay on your device.
-                      </p>
+                      {demo ? (
+                        <p>Importing a backup isn’t available in the demo.</p>
+                      ) : (
+                        <p>
+                          In the extension, open Settings, then Export backup. Choose that file here, or a JSON file from
+                          Export your jobs. Only your job list, follow-up templates and calendar entries are uploaded. Your
+                          profile and resume stay on your device.
+                        </p>
+                      )}
                     </div>
-                    <div className="setting-foot">
-                      <ImportBackup />
-                    </div>
+                    {!demo && (
+                      <div className="setting-foot">
+                        <ImportBackup />
+                      </div>
+                    )}
                   </section>
                   <section className="setting" aria-labelledby="csv-h">
                     <div className="setting-body">
                       <h2 id="csv-h">Import from a spreadsheet</h2>
-                      <p>
-                        Bring a list of applications from a CSV file. Match its columns, check the dry run, then
-                        import. Rows land as saved jobs unless you keep the file’s status; jobs already on your
-                        board are left untouched. Nothing is written until you press Import, and the file is
-                        checked again first.
-                      </p>
-                      <p className="hint">
-                        Dates use YYYY-MM-DD. Tags go in one cell, separated by commas. A malformed row is
-                        reported with its line number and the rest of the file still imports in one go.
-                      </p>
-                      <CsvImport />
+                      {demo ? (
+                        <p>Importing a spreadsheet isn’t available in the demo.</p>
+                      ) : (
+                        <>
+                          <p>
+                            Bring a list of applications from a CSV file. Match its columns, check the dry run, then
+                            import. Rows land as saved jobs unless you keep the file’s status; jobs already on your
+                            board are left untouched. Nothing is written until you press Import, and the file is
+                            checked again first.
+                          </p>
+                          <p className="hint">
+                            Dates use YYYY-MM-DD. Tags go in one cell, separated by commas. A malformed row is
+                            reported with its line number and the rest of the file still imports in one go.
+                          </p>
+                          <CsvImport />
+                        </>
+                      )}
                     </div>
                   </section>
                   <section className="setting" aria-labelledby="trash-h">
@@ -291,7 +330,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <>
                   <SystemHealthCard health={health} />
                   <section className="setting" aria-labelledby="notifications-h">
-                    <DesktopNotifications />
+                    {demo ? (
+                      <div className="setting-body">
+                        <h2 id="notifications-h">Notifications</h2>
+                        <p>Desktop notifications aren’t available in the demo.</p>
+                      </div>
+                    ) : (
+                      <DesktopNotifications />
+                    )}
                   </section>
                   <InstallPhone />
                   <section className="setting" aria-labelledby="account-h">

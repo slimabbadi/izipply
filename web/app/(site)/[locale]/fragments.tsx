@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react';
 import type { WaitlistLocale } from '@/lib/waitlist';
-import { DEMO, type Status } from './demo';
-import { DemoApp } from './demo-app';
-import { AnalyticsView, Chip, ICON, Icon } from './demo-parts';
-
-export { Chip };
+import { DEMO } from './demo';
+import { AnalyticsView } from './demo-parts';
 
 /**
  * Product pictures built from the design kit's components (PR #49) with made-up data. They are
@@ -21,44 +18,6 @@ export function Shot({ label, caption, className = '', interactive = false, chil
         {caption}
       </figcaption>
     </figure>
-  );
-}
-
-/** The web app's Home screen in the hero: a small interactive demo, cut off by the fold. */
-export function TodayFrame({ locale }: { locale: WaitlistLocale }) {
-  return <DemoApp key={locale} locale={locale} variant="hero" />;
-}
-
-/** "Replies to check" on Today: also the phone crop of the hero. */
-export function ReplyCard({ locale }: { locale: WaitlistLocale }) {
-  const demo = DEMO[locale];
-  const t = demo.today;
-  return (
-    <section className="iz-card lp-card lp-replies">
-      <p className="iz-card-title">
-        {t.replies} <span className="iz-count iz-count--attention">{t.replyRows.length}</span>
-      </p>
-      <ul className="lp-reply-list">
-        {t.replyRows.map((row) => (
-          <li key={row.company}>
-            <span className="lp-reply-icon"><Icon d={ICON.mail} /></span>
-            <span className="lp-row-main">
-              <b>{row.company}</b>
-              <span>{row.subject}</span>
-            </span>
-            <span className="lp-reply-decide">
-              <span className="lp-suggest">
-                {t.suggested} <Chip status={row.status}>{demo.status[row.status as Exclude<Status, 'attention'>]}</Chip>
-              </span>
-              <span className="lp-reply-actions">
-                <span className="iz-btn iz-btn--sm iz-btn--primary">{t.accept}</span>
-                <span className="iz-btn iz-btn--sm iz-btn--quiet">{t.ignore}</span>
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
