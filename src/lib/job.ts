@@ -8,83 +8,81 @@ export { parsePostingSections } from './posting-sections';
 interface Ats {
   name: string;
   host: RegExp;
-  /**
-   * Hostnames of scripts, styles or frames the ATS serves, for career pages on the
-   * company's own domain (jobs.example.de running Recruitee, say).
-   */
   assets?: RegExp;
-  /** Company slug from the URL, when the ATS puts it there */
   company?: (url: URL) => string;
 }
+
+type AtsRow = [name: string, host: RegExp, assets?: RegExp | 0, company?: (url: URL) => string];
 
 const firstSegment = (url: URL) => url.pathname.split('/').filter(Boolean)[0] ?? '';
 const subdomain = (url: URL) => url.hostname.split('.')[0] ?? '';
 
-const ATS: Ats[] = [
-  {
-    name: 'Greenhouse',
-    host: /(^|\.)greenhouse\.io$/,
-    assets: /greenhouse\.io$/,
-    company: (u) => u.searchParams.get('for') ?? (firstSegment(u) === 'embed' ? '' : firstSegment(u)),
-  },
-  { name: 'Lever', host: /(^|\.)lever\.co$/, assets: /lever\.co$/, company: firstSegment },
-  { name: 'Ashby', host: /(^|\.)ashbyhq\.com$/, assets: /ashbyhq\.com$/, company: firstSegment },
-  { name: 'Workday', host: /myworkdayjobs\.com$|myworkdaysite\.com$/, company: subdomain },
-  { name: 'Workable', host: /(^|\.)workable\.com$/, assets: /workable\.com$/, company: firstSegment },
-  { name: 'SmartRecruiters', host: /smartrecruiters\.com$/, assets: /smartrecruiters\.com$/, company: firstSegment },
-  { name: 'iCIMS', host: /icims\.com$/, company: (u) => subdomain(u).replace(/^careers-/, '') },
-  { name: 'Jobvite', host: /jobvite\.com$/, company: firstSegment },
-  { name: 'BambooHR', host: /bamboohr\.com$/, company: subdomain },
-  { name: 'Taleo', host: /taleo\.net$/ },
-  { name: 'Oracle', host: /oraclecloud\.com$/ },
-  { name: 'LinkedIn', host: /(^|\.)linkedin\.com$/ },
-  { name: 'Eightfold', host: /eightfold\.ai$/, company: subdomain },
+const toAts = (row: AtsRow): Ats => ({
+  name: row[0],
+  host: row[1],
+  ...(row[2] ? { assets: row[2] } : {}),
+  ...(row[3] ? { company: row[3] } : {}),
+});
+
+const ATS: AtsRow[] = [
+  ['Greenhouse', /(^|\.)greenhouse\.io$/, /greenhouse\.io$/, (u) => u.searchParams.get('for') ?? (firstSegment(u) === 'embed' ? '' : firstSegment(u))],
+  ['Lever', /(^|\.)lever\.co$/, /lever\.co$/, firstSegment],
+  ['Ashby', /(^|\.)ashbyhq\.com$/, /ashbyhq\.com$/, firstSegment],
+  ['Workday', /myworkdayjobs\.com$|myworkdaysite\.com$/, 0, subdomain],
+  ['Workable', /(^|\.)workable\.com$/, /workable\.com$/, firstSegment],
+  ['SmartRecruiters', /smartrecruiters\.com$/, /smartrecruiters\.com$/, firstSegment],
+  ['iCIMS', /icims\.com$/, 0, (u) => subdomain(u).replace(/^careers-/, '')],
+  ['Jobvite', /jobvite\.com$/, 0, firstSegment],
+  ['BambooHR', /bamboohr\.com$/, 0, subdomain],
+  ['Taleo', /taleo\.net$/],
+  ['Oracle', /oraclecloud\.com$/],
+  ['LinkedIn', /(^|\.)linkedin\.com$/],
+  ['Eightfold', /eightfold\.ai$/, 0, subdomain],
   // Common in Germany and the DACH region
-  { name: 'Personio', host: /jobs\.personio\.(de|com)$/, assets: /personio\.(de|com)$/, company: subdomain },
-  { name: 'softgarden', host: /softgarden\.(io|de)$/, assets: /softgarden\.(io|de)$/, company: subdomain },
-  { name: 'JOIN', host: /(^|\.)join\.com$/, assets: /(^|\.)join\.com$/, company: (u) => u.pathname.split('/').filter(Boolean)[1] ?? '' },
-  { name: 'Recruitee', host: /recruitee\.com$/, assets: /recruitee(cdn)?\.com$/, company: subdomain },
-  { name: 'Teamtailor', host: /teamtailor\.com$/, assets: /teamtailor(-cdn)?\.com$/, company: subdomain },
-  { name: 'onlyfy', host: /onlyfy\.(jobs|com)$|prescreenapp\.io$/, assets: /onlyfy|prescreen/, company: subdomain },
-  { name: 'd.vinci', host: /dvinci(-hr)?\.(com|de)$|dvinci-easy\.com$/, assets: /dvinci/ },
-  { name: 'rexx', host: /rexx-systems\.com$|rexx-recruitment\./, assets: /rexx/ },
-  { name: 'SuccessFactors', host: /successfactors\.(com|eu)$|jobs\.sap\.com$|sapsf\.(com|eu)$/, assets: /successfactors|sapsf/ },
-  { name: 'BITE', host: /b-ite\.(com|de|net)$/, assets: /b-ite\./ },
-  { name: 'concludis', host: /concludis\.de$/, assets: /concludis/ },
-  { name: 'Haufe Umantis', host: /umantis\.com$/, assets: /umantis/ },
-  { name: 'HR4YOU', host: /hr4you\.org$/, assets: /hr4you/ },
-  { name: 'Coveto', host: /coveto\.de$/, assets: /coveto/ },
-  { name: 'Talention', host: /talention\.(com|de)$/, assets: /talention/ },
-  { name: 'Kenjo', host: /kenjo\.io$/, assets: /kenjo/ },
-  { name: 'MHM eRecruiting', host: /mhm-hr\.(com|de)$|mhm-erecruiting/, assets: /mhm-hr|mhm-erecruiting/ },
-  { name: 'Breezy', host: /breezy\.hr$/, assets: /breezy\.hr$/, company: subdomain },
-  { name: 'StepStone', host: /(^|\.)stepstone\.(de|at|com)$/ },
-  { name: 'XING', host: /(^|\.)xing\.com$/ },
-  { name: 'Indeed', host: /(^|\.)indeed\.(com|de)$/ },
-  { name: 'Workwise', host: /(^|\.)workwise\.io$/ },
-  { name: 'Arbeitsagentur', host: /arbeitsagentur\.de$/ },
+  ['Personio', /jobs\.personio\.(de|com)$/, /personio\.(de|com)$/, subdomain],
+  ['softgarden', /softgarden\.(io|de)$/, /softgarden\.(io|de)$/, subdomain],
+  ['JOIN', /(^|\.)join\.com$/, /(^|\.)join\.com$/, (u) => u.pathname.split('/').filter(Boolean)[1] ?? ''],
+  ['Recruitee', /recruitee\.com$/, /recruitee(cdn)?\.com$/, subdomain],
+  ['Teamtailor', /teamtailor\.com$/, /teamtailor(-cdn)?\.com$/, subdomain],
+  ['onlyfy', /onlyfy\.(jobs|com)$|prescreenapp\.io$/, /onlyfy|prescreen/, subdomain],
+  ['d.vinci', /dvinci(-hr)?\.(com|de)$|dvinci-easy\.com$/, /dvinci/],
+  ['rexx', /rexx-systems\.com$|rexx-recruitment\./, /rexx/],
+  ['SuccessFactors', /successfactors\.(com|eu)$|jobs\.sap\.com$|sapsf\.(com|eu)$/, /successfactors|sapsf/],
+  ['BITE', /b-ite\.(com|de|net)$/, /b-ite\./],
+  ['concludis', /concludis\.de$/, /concludis/],
+  ['Haufe Umantis', /umantis\.com$/, /umantis/],
+  ['HR4YOU', /hr4you\.org$/, /hr4you/],
+  ['Coveto', /coveto\.de$/, /coveto/],
+  ['Talention', /talention\.(com|de)$/, /talention/],
+  ['Kenjo', /kenjo\.io$/, /kenjo/],
+  ['MHM eRecruiting', /mhm-hr\.(com|de)$|mhm-erecruiting/, /mhm-hr|mhm-erecruiting/],
+  ['Breezy', /breezy\.hr$/, /breezy\.hr$/, subdomain],
+  ['StepStone', /(^|\.)stepstone\.(de|at|com)$/],
+  ['XING', /(^|\.)xing\.com$/],
+  ['Indeed', /(^|\.)indeed\.(com|de)$/],
+  ['Workwise', /(^|\.)workwise\.io$/],
+  ['Arbeitsagentur', /arbeitsagentur\.de$/],
 ];
 
 /** Each ATS or job board as a source name and its host pattern, for grouping stored sources in SQL. */
-export const ATS_HOSTS = ATS.map(({ name, host }) => ({ name, pattern: host.source }));
+export const ATS_HOSTS = ATS.map(([name, host]) => ({ name, pattern: host.source }));
 
 /** The ATS behind a page: by its address, or by what the page loads from where. */
 export function detectAts(url: URL, doc?: Document): { ats: Ats; byHost: boolean } | undefined {
-  const byHost = ATS.find((a) => a.host.test(url.hostname));
-  if (byHost) return { ats: byHost, byHost: true };
+  const byHost = ATS.find((a) => a[1].test(url.hostname));
+  if (byHost) return { ats: toAts(byHost), byHost: true };
   if (!doc) return undefined;
   const hosts = new Set<string>();
   for (const el of Array.from(doc.querySelectorAll('script[src], link[href], iframe[src], form[action]'))) {
     const raw = el.getAttribute('src') ?? el.getAttribute('href') ?? el.getAttribute('action') ?? '';
-    try {
-      hosts.add(new URL(raw, url).hostname);
-    } catch {
-      // Ignore unparseable URLs.
-    }
+    try { hosts.add(new URL(raw, url).hostname); } catch { /* Ignore unparseable URLs. */ }
   }
   hosts.delete(url.hostname);
-  const byAsset = ATS.find((a) => a.assets && [...hosts].some((h) => a.assets!.test(h)));
-  return byAsset ? { ats: byAsset, byHost: false } : undefined;
+  const byAsset = ATS.find((a) => {
+    const assets = a[2];
+    return !!assets && [...hosts].some((h) => assets.test(h));
+  });
+  return byAsset ? { ats: toAts(byAsset), byHost: false } : undefined;
 }
 
 /** Path suffixes for the apply or confirmation step of a posting, not a different posting. */
@@ -129,15 +127,12 @@ function str(v: unknown): string {
 }
 
 function jsonLdLocation(job: Json): string {
-  const locs = Array.isArray(job.jobLocation) ? job.jobLocation : [job.jobLocation];
-  const first = locs[0] as Json | undefined;
-  const address = first?.address as Json | string | undefined;
+  const address = (list(job.jobLocation)[0] as Json | undefined)?.address as Json | string | undefined;
   if (typeof address === 'string') return cleanLabel(address);
   const parts = [address?.addressLocality, address?.addressRegion, address?.addressCountry].map(str).filter(Boolean);
   if (parts.length) return parts.join(', ');
   if (job.jobLocationType === 'TELECOMMUTE') return 'Remote';
-  const required = (Array.isArray(job.applicantLocationRequirements) ? job.applicantLocationRequirements : [job.applicantLocationRequirements])[0] as Json | undefined;
-  return str(required?.name);
+  return str((list(job.applicantLocationRequirements)[0] as Json | undefined)?.name);
 }
 
 /** The page's first JSON-LD JobPosting. */
@@ -164,8 +159,8 @@ function fromJsonLd(job: Json | undefined): Partial<JobInfo> {
 }
 
 /** Never posting text: scripts, controls, form labels and site chrome. */
-const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'nav', 'footer', 'button', 'input', 'select', 'textarea', 'label', 'fieldset']);
-const BLOCKS = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'header', 'main', 'ol', 'p', 'section', 'table', 'td', 'th', 'tr', 'ul']);
+const SKIPPED = new Set('script style noscript template svg iframe nav footer button input select textarea label fieldset'.split(' '));
+const BLOCKS = new Set('address article aside blockquote br dd div dl dt header main ol p section table td th tr ul'.split(' '));
 
 /** The element's text with one line per block, "- " before list items and "# " before headings. */
 function htmlToText(root: Element, posting?: boolean): string {
@@ -274,7 +269,10 @@ const SOCIAL = /(^|\.)(linkedin|facebook|twitter|x|instagram|youtube|xing|kununu
 const COMPANY_LINK = /^(company website|visit (our |the )?website|unternehmenswebsite|zur (unternehmens)?website|zur homepage)$/i;
 
 function companyWebsite(doc: Document, org: Json, pageUrl: URL): string {
-  const parse = (v: unknown) => (typeof v === 'string' && /^https?:\/\//i.test(v.trim()) && URL.canParse(v.trim()) ? new URL(v.trim()) : undefined);
+  const parse = (v: unknown) => {
+    const s = typeof v === 'string' ? v.trim() : '';
+    return /^https?:\/\//i.test(s) && URL.canParse(s) ? new URL(s) : undefined;
+  };
   const stated = [...list(org.sameAs), ...list(org.url)].map(parse).find((u) => u && !SOCIAL.test(u.hostname));
   if (stated) return stated.href;
   for (const link of Array.from(doc.querySelectorAll('a[href]'))) {

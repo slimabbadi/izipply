@@ -423,10 +423,15 @@ function fire(el: Element, type: string) {
   el.dispatchEvent(event);
 }
 
+const valueSetter = (el: HTMLInputElement | HTMLTextAreaElement) =>
+  Object.getOwnPropertyDescriptor(
+    el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,
+    'value',
+  )?.set;
+
 /** Set a value through the native setter so React/Vue-controlled inputs register it. */
 export function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  const setter = valueSetter(el);
   focusEvents(el, 'focus');
   if (setter) setter.call(el, value);
   else el.value = value;
@@ -458,20 +463,17 @@ function keyCode(ch: string): string {
 export function focusEvents(el: HTMLElement, kind: 'focus' | 'blur') {
   // In a background tab focus()/blur() change nothing and fire no events, so send them.
   const doc = el.ownerDocument;
-  if (kind === 'focus') {
+  const focus = kind === 'focus';
+  const active = doc.activeElement === el;
+  if (focus) {
     el.focus();
-    if (doc.activeElement !== el) {
-      el.dispatchEvent(new FocusEvent('focus'));
-      el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    }
+    if (doc.activeElement === el) return;
   } else {
-    const wasActive = doc.activeElement === el;
     el.blur();
-    if (!wasActive) {
-      el.dispatchEvent(new FocusEvent('blur'));
-      el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-    }
+    if (active) return;
   }
+  el.dispatchEvent(new FocusEvent(focus ? 'focus' : 'blur'));
+  el.dispatchEvent(new FocusEvent(focus ? 'focusin' : 'focusout', { bubbles: true }));
 }
 
 /**
@@ -481,8 +483,7 @@ export function focusEvents(el: HTMLElement, kind: 'focus' | 'blur') {
  * the value. Falls back to setting it outright if the page swallowed every keystroke.
  */
 export function typeText(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  const setter = valueSetter(el);
   const set = (v: string) => (setter ? setter.call(el, v) : (el.value = v));
 
   focusEvents(el, 'focus');
@@ -519,8 +520,8 @@ export function typeText(el: HTMLInputElement | HTMLTextAreaElement, value: stri
 }
 
 export function currentValue(t: Target): string {
-  const el = t.el;
-  switch (t.kind) {
+  const { kind, el, group } = t;
+  switch (kind) {
     case 'text': {
       const v = (el as HTMLInputElement).value.trim();
       // Phone widgets pre-fill the dialling code ("+49"); that isn't an answer yet.
@@ -533,7 +534,7 @@ export function currentValue(t: Target): string {
     }
     case 'radio':
     case 'checkgroup':
-      return t.group
+      return group
         .filter((r) => r.checked)
         .map(optionText)
         .join(', ');
@@ -564,45 +565,45 @@ function comboboxValue(el: HTMLElement): string {
 
 /** A value control the fill wrote, with the values before and after. */
 export interface UndoTextWrite {
-  kind: 'value';
-  el: HTMLInputElement | HTMLTextAreaElement;
-  label: string;
-  before: string;
-  after: string;
+  k: 'value';
+  e: HTMLInputElement | HTMLTextAreaElement;
+  l: string;
+  b: string;
+  a: string;
 }
 
 export interface UndoSelectWrite {
-  kind: 'select';
-  el: HTMLSelectElement;
-  label: string;
+  k: 'select';
+  e: HTMLSelectElement;
+  l: string;
   /** Selected option values, in order */
-  before: string[];
-  after: string[];
+  b: string[];
+  a: string[];
 }
 
 export interface UndoCheckableWrite {
-  kind: 'checkable';
-  el: HTMLElement;
-  label: string;
+  k: 'checkable';
+  e: HTMLElement;
+  l: string;
   /** All radios or checkboxes in the logical control, in DOM order */
-  members: HTMLInputElement[];
-  before: boolean[];
-  after: boolean[];
+  m: HTMLInputElement[];
+  b: boolean[];
+  a: boolean[];
 }
 
 export interface UndoFileWrite {
-  kind: 'file';
-  el: HTMLInputElement;
-  label: string;
-  before: File[];
-  after: string;
+  k: 'file';
+  e: HTMLInputElement;
+  l: string;
+  b: File[];
+  a: string;
 }
 
 export interface UndoDatePartsWrite {
-  kind: 'dateParts';
-  el: HTMLElement;
-  label: string;
-  parts: { el: HTMLInputElement | HTMLSelectElement; before: string; after: string }[];
+  k: 'dateParts';
+  e: HTMLElement;
+  l: string;
+  p: { e: HTMLInputElement | HTMLSelectElement; b: string; a: string }[];
 }
 
 export type UndoWrite = UndoTextWrite | UndoSelectWrite | UndoCheckableWrite | UndoFileWrite | UndoDatePartsWrite;
@@ -672,67 +673,62 @@ function setNativeFiles(el: HTMLInputElement, files: readonly File[]): boolean {
   return true;
 }
 
-function restoreValue(write: UndoTextWrite): boolean {
-  const { el } = write;
-  if (!el.isConnected || el.value !== write.after) return false;
-  setNativeValue(el, write.before);
-  return el.value === write.before;
+function restoreValue({ e, a, b }: UndoTextWrite): boolean {
+  if (!e.isConnected || e.value !== a) return false;
+  setNativeValue(e, b);
+  return e.value === b;
 }
 
-function restoreSelect(write: UndoSelectWrite): boolean {
-  const { el } = write;
-  if (!el.isConnected || !sameStrings(selectedValues(el), write.after)) return false;
-  const options = Array.from(el.options);
-  if (write.before.some((value) => !options.some((option) => option.value === value))) return false;
-  setNativeSelect(el, write.before);
-  return sameStrings(selectedValues(el), write.before);
+function restoreSelect({ e, a, b }: UndoSelectWrite): boolean {
+  if (!e.isConnected || !sameStrings(selectedValues(e), a)) return false;
+  const options = Array.from(e.options);
+  if (b.some((value) => !options.some((option) => option.value === value))) return false;
+  setNativeSelect(e, b);
+  return sameStrings(selectedValues(e), b);
 }
 
-function restoreCheckable(write: UndoCheckableWrite): boolean {
-  if (!write.members.every((member) => member.isConnected)) return false;
-  const current = write.members.map((member) => member.checked);
-  if (!sameBooleans(current, write.after)) return false;
-  for (let i = 0; i < write.members.length; i++) {
-    const member = write.members[i]!;
-    if (member.checked !== write.before[i] && !setNativeChecked(member, write.before[i]!)) return false;
+function restoreCheckable({ m, b, a }: UndoCheckableWrite): boolean {
+  if (!m.every((member) => member.isConnected)) return false;
+  const current = m.map((member) => member.checked);
+  if (!sameBooleans(current, a)) return false;
+  for (let i = 0; i < m.length; i++) {
+    if (m[i]!.checked !== b[i] && !setNativeChecked(m[i]!, b[i]!)) return false;
   }
-  for (let i = 0; i < write.members.length; i++) {
-    const member = write.members[i]!;
-    if (member.checked !== current[i]) {
-      fire(member, 'input');
-      fire(member, 'change');
+  for (let i = 0; i < m.length; i++) {
+    if (m[i]!.checked !== current[i]) {
+      fire(m[i]!, 'input');
+      fire(m[i]!, 'change');
     }
   }
-  return sameBooleans(write.members.map((member) => member.checked), write.before);
+  return sameBooleans(m.map((member) => member.checked), b);
 }
 
-function restoreFile(write: UndoFileWrite): boolean {
-  const { el } = write;
-  if (!el.isConnected || fileKey(Array.from(el.files ?? [])) !== write.after) return false;
-  return setNativeFiles(el, write.before) && fileKey(Array.from(el.files ?? [])) === fileKey(write.before);
+function restoreFile({ e, a, b }: UndoFileWrite): boolean {
+  if (!e.isConnected || fileKey(Array.from(e.files ?? [])) !== a) return false;
+  return setNativeFiles(e, b) && fileKey(Array.from(e.files ?? [])) === fileKey(b);
 }
 
-function restoreDateParts(write: UndoDatePartsWrite): boolean {
-  if (!write.parts.every((part) => part.el.isConnected && part.el.value === part.after)) return false;
-  for (const part of write.parts) {
-    if (part.el instanceof HTMLSelectElement) setSelectValue(part.el, part.before);
-    else setNativeValue(part.el, part.before);
+function restoreDateParts({ p }: UndoDatePartsWrite): boolean {
+  if (!p.every((part) => part.e.isConnected && part.e.value === part.a)) return false;
+  for (const part of p) {
+    if (part.e instanceof HTMLSelectElement) setSelectValue(part.e, part.b);
+    else setNativeValue(part.e, part.b);
   }
-  return write.parts.every((part) => part.el.value === part.before);
+  return p.every((part) => part.e.value === part.b);
 }
 
 function writeChanged(write: UndoWrite): boolean {
-  switch (write.kind) {
-    case 'value': return write.before !== write.after;
-    case 'select': return !sameStrings(write.before, write.after);
-    case 'checkable': return !sameBooleans(write.before, write.after);
-    case 'file': return fileKey(write.before) !== write.after;
-    case 'dateParts': return write.parts.some((part) => part.before !== part.after);
+  switch (write.k) {
+    case 'value': return write.b !== write.a;
+    case 'select': return !sameStrings(write.b, write.a);
+    case 'checkable': return !sameBooleans(write.b, write.a);
+    case 'file': return fileKey(write.b) !== write.a;
+    case 'dateParts': return write.p.some((part) => part.b !== part.a);
   }
 }
 
 function restoreWrite(write: UndoWrite): boolean {
-  switch (write.kind) {
+  switch (write.k) {
     case 'value': return restoreValue(write);
     case 'select': return restoreSelect(write);
     case 'checkable': return restoreCheckable(write);
@@ -751,18 +747,18 @@ export function restoreUndo(undo: FillUndo): RestoreUndoResult {
   const outcomes = undo.writes.map(() => false);
   for (let i = 0; i < undo.writes.length; i++) {
     const write = undo.writes[i]!;
-    if (write.kind !== 'checkable') outcomes[i] = restoreWrite(write);
+    if (write.k !== 'checkable') outcomes[i] = restoreWrite(write);
   }
   // Checkables last, so a framework re-render from text or select events cannot put them back.
   for (let i = 0; i < undo.writes.length; i++) {
     const write = undo.writes[i]!;
-    if (write.kind === 'checkable') outcomes[i] = restoreWrite(write);
+    if (write.k === 'checkable') outcomes[i] = restoreWrite(write);
   }
   let restored = 0;
   const skipped: string[] = [];
   for (let i = 0; i < undo.writes.length; i++) {
     if (outcomes[i]) restored++;
-    else skipped.push(undo.writes[i]!.label);
+    else skipped.push(undo.writes[i]!.l);
   }
   return { restored, skipped, notUndone: [...undo.notUndone] };
 }
@@ -857,8 +853,7 @@ export function clickChoice(el: HTMLElement) {
 }
 
 export function setTypedValue(el: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  setter?.call(el, value);
+  valueSetter(el)?.call(el, value);
   fire(el, 'input');
 }
 
@@ -898,8 +893,8 @@ export function documentFor(t: Target, all: Target[]): 'resume' | 'coverLetter' 
 }
 
 function fillSync(t: Target, r: Resolved, overwrite: boolean, flow: Flow | null, country: string): boolean {
-  const el = t.el;
-  switch (t.kind) {
+  const { kind, el, group } = t;
+  switch (kind) {
     case 'text': {
       const input = el as HTMLInputElement;
       if (input.type === 'number' && !/^-?\d+(\.\d+)?$/.test(r.value)) {
@@ -926,9 +921,9 @@ function fillSync(t: Target, r: Resolved, overwrite: boolean, flow: Flow | null,
     }
     case 'radio':
     case 'checkgroup': {
-      const index = chooseOption(t.group.map(optionText), r.value, r.matcher);
+      const index = chooseOption(group.map(optionText), r.value, r.matcher);
       if (index < 0) return false;
-      const choice = t.group[index]!;
+      const choice = group[index]!;
       if (!choice.checked) choice.click();
       return true;
     }
@@ -937,16 +932,16 @@ function fillSync(t: Target, r: Resolved, overwrite: boolean, flow: Flow | null,
   }
 }
 
-function labelOf(t: Target): string {
-  return cleanLabel(t.question) || (t.kind === 'file' ? 'File upload' : 'Unlabelled field');
+function labelOf({ question, kind }: Target): string {
+  return cleanLabel(question) || (kind === 'file' ? 'File upload' : 'Unlabelled field');
 }
 
 /** Plain-language reason a field was left empty, never an error code. */
-function failReason(t: Target): string {
-  if (t.kind === 'file') return 'The browser wouldn’t attach the file.';
-  if (t.kind === 'select' || t.kind === 'combobox' || t.kind === 'prompt') return 'No matching option on the page.';
-  if (t.kind === 'radio' || t.kind === 'checkgroup') return 'No matching choice on the page.';
-  if (t.kind === 'dateParts') return 'The page’s date fields didn’t take the date.';
+function failReason({ kind }: Target): string {
+  if (kind === 'file') return 'The browser wouldn’t attach the file.';
+  if (kind === 'select' || kind === 'combobox' || kind === 'prompt') return 'No matching option on the page.';
+  if (kind === 'radio' || kind === 'checkgroup') return 'No matching choice on the page.';
+  if (kind === 'dateParts') return 'The page’s date fields didn’t take the date.';
   return 'The page didn’t accept the value.';
 }
 
@@ -978,13 +973,18 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
   const writes = new Map<string, UndoWrite>();
   const writeIds = new WeakMap<Element, number>();
   let nextWriteId = 0;
-  const writeKey = (kind: UndoWrite['kind'], el: Element) => {
+  const writeKey = (kind: UndoWrite['k'], el: Element) => {
     let id = writeIds.get(el);
     if (id === undefined) {
       id = nextWriteId++;
       writeIds.set(el, id);
     }
     return `${kind}:${id}`;
+  };
+  const remember = (key: string, write: UndoWrite, after: unknown) => {
+    const earlier = writes.get(key);
+    if (earlier) (earlier as UndoWrite & { a: unknown }).a = after;
+    else writes.set(key, write);
   };
   const notUndone = new Set<string>();
 
@@ -1022,77 +1022,66 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
    * element identity, so Undo never touches fields the fill did not write.
    */
   function beforeWrite(t: Target): (ok: boolean) => void {
+    const { kind, el, group } = t;
     const label = labelOf(t);
-    if (t.kind === 'text') {
-      const el = t.el as HTMLInputElement | HTMLTextAreaElement;
-      const before = el.value;
+    if (kind === 'text') {
+      const input = el as HTMLInputElement | HTMLTextAreaElement;
+      const before = input.value;
       return () => {
-        const after = el.value;
+        const after = input.value;
         // A rejected write can still have changed the box, so the value decides, not `ok`. A write that
         // changed nothing must not claim a value someone else put there since the last one.
         if (after === before) return;
-        const key = writeKey('value', el);
-        const earlier = writes.get(key) as UndoTextWrite | undefined;
-        if (earlier) earlier.after = after;
-        else writes.set(key, { kind: 'value', el, label, before, after });
+        remember(writeKey('value', input), { k: 'value', e: input, l: label, b: before, a: after }, after);
       };
     }
-    if (t.kind === 'select') {
-      const el = t.el as HTMLSelectElement;
-      const before = selectedValues(el);
+    if (kind === 'select') {
+      const select = el as HTMLSelectElement;
+      const before = selectedValues(select);
       return () => {
-        const after = selectedValues(el);
+        const after = selectedValues(select);
         if (sameStrings(after, before)) return;
-        const key = writeKey('select', el);
-        const earlier = writes.get(key) as UndoSelectWrite | undefined;
-        if (earlier) earlier.after = after;
-        else writes.set(key, { kind: 'select', el, label, before, after });
+        remember(writeKey('select', select), { k: 'select', e: select, l: label, b: before, a: after }, after);
       };
     }
-    if (t.kind === 'radio' || t.kind === 'checkgroup') {
-      const members = [...t.group];
+    if (kind === 'radio' || kind === 'checkgroup') {
+      const members = [...group];
       const before = members.map((member) => member.checked);
       return () => {
         const after = members.map((member) => member.checked);
         if (sameBooleans(after, before)) return;
-        const key = writeKey('checkable', t.el);
-        const earlier = writes.get(key) as UndoCheckableWrite | undefined;
-        if (earlier) earlier.after = after;
-        else writes.set(key, { kind: 'checkable', el: t.el, label, members, before, after });
+        remember(writeKey('checkable', el), { k: 'checkable', e: el, l: label, m: members, b: before, a: after }, after);
       };
     }
-    if (t.kind === 'file') {
-      const el = t.el as HTMLInputElement;
-      const before = Array.from(el.files ?? []);
+    if (kind === 'file') {
+      const input = el as HTMLInputElement;
+      const before = Array.from(input.files ?? []);
       const beforeKey = fileKey(before);
       return () => {
-        const after = fileKey(Array.from(el.files ?? []));
+        const after = fileKey(Array.from(input.files ?? []));
         if (after === beforeKey) return;
-        const key = writeKey('file', el);
-        const earlier = writes.get(key) as UndoFileWrite | undefined;
-        if (earlier) earlier.after = after;
-        else writes.set(key, { kind: 'file', el, label, before, after });
+        remember(writeKey('file', input), { k: 'file', e: input, l: label, b: before, a: after }, after);
       };
     }
-    if (t.kind === 'dateParts') {
-      const parts = Array.from(t.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
-        .map((el) => ({ el, before: el.value }));
+    if (kind === 'dateParts') {
+      const parts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
+        .map((input) => ({ e: input, b: input.value }));
       return () => {
         const changed = parts
-          .map((part) => ({ el: part.el, before: part.before, after: part.el.value }))
-          .filter((part) => part.after !== part.before);
+          .map((part) => ({ e: part.e, b: part.b, a: part.e.value }))
+          .filter((part) => part.a !== part.b);
         if (!changed.length) return;
-        const key = writeKey('dateParts', t.el);
+        const key = writeKey('dateParts', el);
         const earlier = writes.get(key) as UndoDatePartsWrite | undefined;
         if (earlier) {
           for (const part of changed) {
-            const prior = earlier.parts.find((item) => item.el === part.el);
-            if (prior) prior.after = part.after;
-            else earlier.parts.push(part);
+            const prior = earlier.p.find((item) => item.e === part.e);
+            if (prior) prior.a = part.a;
+            else earlier.p.push(part);
           }
-          earlier.parts = earlier.parts.filter((part) => part.after !== part.before);
+          earlier.p = earlier.p.filter((part) => part.a !== part.b);
         } else {
-          writes.set(key, { kind: 'dateParts', el: t.el, label, parts: changed });
+          writes.set(key, { k: 'dateParts', e: el, l: label, p: changed });
         }
       };
     }

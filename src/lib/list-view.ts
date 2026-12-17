@@ -113,6 +113,14 @@ function dateBounds(range: DateRange, dayOf: (value: number) => string, now: num
   }
 }
 
+const FLAG_TEST: Record<Flag, (row: ListItem) => boolean> = {
+  replies: (row) => !row.hasReplies,
+  disputed: (row) => !row.disputed,
+  unsure: (row) => !row.unsure,
+  unnamed: (row) => !!row.company?.trim(),
+  favourite: (row) => !row.favourite,
+};
+
 const dateKeys = { applied: 'appliedAt', activity: 'updatedAt', received: 'receivedAt' } as const;
 
 export function filterItems<T extends ListItem>(
@@ -131,11 +139,7 @@ export function filterItems<T extends ListItem>(
     if (source && norm(sourceLabel(row.source ?? '')) !== norm(source)) return false;
     if (company && norm(row.company ?? '') !== norm(company)) return false;
     if (tag && !(row.tags ?? []).some((value) => norm(value) === norm(tag))) return false;
-    if (flags.includes('replies') && !row.hasReplies) return false;
-    if (flags.includes('disputed') && !row.disputed) return false;
-    if (flags.includes('unsure') && !row.unsure) return false;
-    if (flags.includes('unnamed') && row.company?.trim()) return false;
-    if (flags.includes('favourite') && !row.favourite) return false;
+    if (flags.some((flag) => FLAG_TEST[flag](row))) return false;
     if (bounds && dayOf) {
       const value = row[key];
       if (value == null) return false;

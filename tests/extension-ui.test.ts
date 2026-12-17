@@ -27,7 +27,7 @@ vi.mock('wxt/browser', () => ({
   browser: {
     storage: {
       local: {
-        get: async (key: string) => ({ [key]: structuredClone(h.storage.get(key)) }),
+        get: async (key: string | string[]) => Object.fromEntries((Array.isArray(key) ? key : [key]).map((k) => [k, structuredClone(h.storage.get(k))])),
         set: async (items: Record<string, unknown>) => {
           const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
           for (const [key, value] of Object.entries(items)) {
