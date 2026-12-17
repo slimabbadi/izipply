@@ -103,8 +103,18 @@
 }
 .counts a:focus-visible { outline-offset: -2px; }
 
+.narrowFull { grid-column: 1 / -1; }
+
 @media (max-width: 1000px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Wide screens: six tracks let widgets sit at a third (span 2), a half (span 3) or the full row. */
+@media (min-width: 1440px) {
+  .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .narrowFull { grid-column: auto; }
+  .third { grid-column: span 2; }
+  .half { grid-column: span 3; }
 }
 
 @media (pointer: coarse) {
