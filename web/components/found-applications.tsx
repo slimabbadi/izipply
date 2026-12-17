@@ -1,5 +1,6 @@
 'use client';
 
+import { kindStatus } from '@shared/email-status';
 import { launch } from '@shared/tasks';
 import { useId, useState } from 'react';
 import type { Status } from '@shared/types';
@@ -16,14 +17,6 @@ import { MAIL_SORTS, MAIL_STATUSES, filterItems, sortItems } from '@shared/list-
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
 import { useListView } from '@/components/use-list-view';
 import { useSelection } from '@shared-ui/useSelection';
-
-/** The dot colour a reading gets. An email with no clear meaning stays neutral. */
-const KIND_STATUS: Partial<Record<FoundEmail['kind'], Status>> = {
-  received: 'applied',
-  interview: 'interviewing',
-  offer: 'offer',
-  rejected: 'rejected',
-};
 
 export interface FoundItem {
   key: string;
@@ -116,7 +109,7 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
                 return (
                   <li key={email.id} className="evidence-item" data-deciding={setsStatus || undefined}>
                     <header>
-                      <span className={`status s-${KIND_STATUS[email.kind] ?? 'saved'}`}>{READS_AS[email.kind]}</span>
+                      <span className={`status s-${kindStatus(email.kind)}`}>{READS_AS[email.kind]}</span>
                       {setsStatus && <span className="evidence-mark">Sets status: {STATUS_LABEL[status].toLowerCase()}</span>}
                       <time dateTime={email.iso}>{email.when}</time>
                     </header>

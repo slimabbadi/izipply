@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
-import { NOTIFICATION_COMPANY_MAX, NOTIFICATION_LIMIT } from '../src/lib/notifications';
+import { EMAIL_KINDS, kindStatus, suggestedStatus } from '../src/lib/email-status';
+import {
+  NOTIFICATION_COMPANY_MAX, NOTIFICATION_KIND_LABEL, NOTIFICATION_KIND_STATUS, NOTIFICATION_KINDS, NOTIFICATION_LIMIT,
+} from '../src/lib/notifications';
 import { notificationFeed } from '../src/lib/notifications-protocol';
 import { NOTIFIED_KEY, SEEN_KEY, WAITING_KEY, markAllSeen, remember } from '../src/lib/notifications-state';
 
@@ -278,6 +281,28 @@ it('does not write the seen list back and reads it fresh for the badge after a p
 
   expect(h.storage.get(SEEN_KEY)).toEqual(['e1']);
   expect(h.setBadge).toHaveBeenLastCalledWith({ text: '' });
+});
+
+it('maps every email kind to its suggestion and notification colour, with unsorted suggesting none', () => {
+  const expected = [
+    ['received', 'applied', 'applied', 'Application received'],
+    ['interview', 'interviewing', 'interviewing', 'Interview invitation'],
+    ['offer', 'offer', 'offer', 'Job offer'],
+    ['rejected', 'rejected', 'rejected', 'Rejection'],
+    ['unsorted', null, 'saved', 'New email'],
+  ] as const;
+  expect(EMAIL_KINDS).toEqual(expected.map(([kind]) => kind));
+  expect(NOTIFICATION_KINDS).toEqual(EMAIL_KINDS);
+  for (const [kind, suggestion, colour, label] of expected) {
+    expect(suggestedStatus(kind), kind).toBe(suggestion);
+    expect(kindStatus(kind), kind).toBe(colour);
+    expect(NOTIFICATION_KIND_STATUS[kind], kind).toBe(colour);
+    expect(NOTIFICATION_KIND_LABEL[kind], kind).toBe(label);
+  }
+  for (const raw of [null, undefined, '', 'mystery']) {
+    expect(suggestedStatus(raw)).toBeNull();
+    expect(kindStatus(raw)).toBe('saved');
+  }
 });
 
 it('validates the feed schema with the same limits and strips unknown keys', () => {

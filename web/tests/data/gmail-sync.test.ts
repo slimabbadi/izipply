@@ -11,7 +11,7 @@ import type { Judge } from '@/lib/judge';
 import { byWords } from '@/lib/judge';
 import { emptyWordRules } from '@/lib/word-rules';
 import { dayMoment } from '@/lib/dates';
-import { addJob, deleteJob, getJob, listJobs } from '@/lib/jobs';
+import { addJob, deleteJob, getJob, listJobs, setStatus } from '@/lib/jobs';
 import { blank, dataSuite, rejection } from '../fixtures/data';
 
 const { queries, db, add } = dataSuite();
@@ -628,6 +628,36 @@ describe('syncing Gmail', () => {
     gmail.arrive('m1', receipt);
     await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
     expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ id: 'm1', state: 'accepted' })]);
+  });
+
+  it('quietly files mail the job’s status already covers, without advancing the job', async () => {
+    const applied = await add('Acme');
+    const before = (await getJob(db, applied))!;
+    expect(await fileEmail(db, { ...rejection, id: 'covered-receipt', text: receipt })).toBe('linked');
+    expect(await db.select().from(schema.emails).where(eq(schema.emails.id, 'covered-receipt'))).toMatchObject([{ state: 'accepted' }]);
+    expect((await getJob(db, applied))!.job.status).toBe('applied');
+    expect((await getJob(db, applied))!.events).toEqual(before.events);
+
+    const closed = (await addJob(db, { ...blank, company: 'Beta', title: 'Developer', appliedAt: new Date('2026-11-01') }, 'applied')).id;
+    await setStatus(db, closed, 'rejected', new Date('2026-12-02'));
+    const rejectedAt = new Date('2026-12-03T09:00:00Z');
+    expect(await fileEmail(db, {
+      ...rejection, id: 'covered-rejection', from: 'HR <jobs@beta.de>', subject: 'Beta Bewerbung', receivedAt: rejectedAt,
+    })).toBe('linked');
+    const after = (await getJob(db, closed))!;
+    expect(after.job.status).toBe('rejected');
+    expect(after.events.at(-1)).toMatchObject({ status: 'rejected', at: rejectedAt });
+  });
+
+  it('keeps a reply whose reading word matching disputes for the owner, without changing the job', async () => {
+    const id = await add('Acme');
+    const judge: Judge = async () => ({ kind: 'received', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' });
+    expect(await fileEmail(db, rejection, judge)).toBe('needs_review');
+    const [email] = await pendingEmails(db);
+    expect(email).toMatchObject({ id: 'm1', kind: 'received', wordsKind: 'rejected' });
+    expect(contradicts(email)).toBe(true);
+    expect((await getJob(db, id))!.job.status).toBe('applied');
+    expect((await getJob(db, id))!.events).toHaveLength(1);
   });
 
   it.each(['disconnected', 'switched'] as const)('stops at the search when Gmail is %s during it', async (change) => {
