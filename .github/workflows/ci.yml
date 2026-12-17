@@ -162,6 +162,12 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
+      # Pull the database image while Node, pnpm and the browser cache set up, so global setup does
+      # not spend 10-20s pulling it after the test step starts.
+      - name: Pull Postgres image in the background
+        run: |
+          nohup docker pull mirror.gcr.io/library/postgres:17-alpine > "$RUNNER_TEMP/postgres-pull.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/postgres-pull.pid"
       - uses: pnpm/action-setup@v6
         with:
           version: 11.11.0
@@ -185,6 +191,12 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
       - run: pnpm build
+      - name: Wait for the Postgres image
+        run: |
+          if [ -f "$RUNNER_TEMP/postgres-pull.pid" ]; then
+            while kill -0 "$(cat "$RUNNER_TEMP/postgres-pull.pid")" 2>/dev/null; do sleep 1; done
+            cat "$RUNNER_TEMP/postgres-pull.log"
+          fi
       - name: Extension and web app end to end
         env:
           JOBFILL_E2E_SKIP_BUILD: "1"
