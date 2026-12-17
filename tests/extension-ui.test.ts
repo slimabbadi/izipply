@@ -1098,8 +1098,8 @@ describe('extension dashboard section groups', () => {
     container.remove();
     await render(createElement(Dashboard, { sync: sync() }));
     await settle(() => expect(container.querySelector('.compact-jobs')).not.toBeNull());
-    expect(container.querySelector('.compact-jobs.section-group .compact-head h2')?.textContent).toBe('Your jobs live in izipply');
-    expect(container.querySelector('.compact-jobs.section-group .compact-head p')?.textContent).toMatch(/\S/);
+    expect(container.querySelector('.compact-jobs .compact-head h2')?.textContent).toBe('Your jobs live in izipply');
+    expect(container.querySelector('.compact-jobs .compact-head p')?.textContent).toMatch(/\S/);
   });
 
   it('lays section cards out in one column on narrow windows and two on wide ones without overflow', () => {

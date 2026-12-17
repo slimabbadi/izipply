@@ -27,7 +27,7 @@ function CompactJobs({ apps, sync, onOpen, onAdd }: {
 }) {
   const board = serverLink(sync, '/board');
   return (
-    <section className="section-group compact-jobs" aria-labelledby="compact-jobs-h">
+    <section className="compact-jobs" aria-labelledby="compact-jobs-h">
       <div className="compact-head">
         <div>
           <h2 id="compact-jobs-h">Your jobs live in izipply</h2>
