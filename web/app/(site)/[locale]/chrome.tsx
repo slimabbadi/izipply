@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Lockup } from '@shared-ui/brand';
-import { REPO_URL } from '@/lib/site';
+import { DEMO_URL, REPO_URL } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { COPY } from './copy';
 import { legalPath } from './legal-paths';
@@ -50,7 +50,7 @@ export function SiteHeader({ locale, otherHref, sections }: { locale: WaitlistLo
         <nav className="lp-nav" aria-label={copy.nav.label}>
           <Link className="lp-nav-link lp-wide-only" href={`/${locale}/how-it-works`}>{copy.nav.how}</Link>
           <a className="lp-nav-link lp-wide-only" href={sections ? '#self-host' : `/${locale}#self-host`}>{copy.nav.selfHost}</a>
-          <Link href={`/${locale}/demo`} className="lp-nav-link">{copy.nav.demo}</Link>
+          <a className="lp-nav-link" href={DEMO_URL}>{copy.nav.demo}</a>
           <Link
             href={otherHref}
             className="lp-nav-link lp-lang"

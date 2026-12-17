@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import type { WaitlistLocale } from '@/lib/waitlist';
-import { DEMO } from './demo';
-import { AnalyticsView } from './demo-parts';
+import { PICTURE_DATA } from './picture-data';
+import { AnalyticsView } from './picture-parts';
 
 /**
  * Product pictures built from the design kit's components (PR #49) with made-up data. They are
  * pictures, not controls: the frame is hidden from assistive technology and the figure's caption
- * says what it shows, so nothing in them can be focused or pressed. The interactive demo passes
- * `interactive` so its real buttons stay reachable.
+ * says what it shows, so nothing in them can be focused or pressed. The landing hero passes
+ * `interactive` so its real Home widgets stay reachable.
  */
 export function Shot({ label, caption, className = '', interactive = false, children }: { label: string; caption?: string; className?: string; interactive?: boolean; children: ReactNode }) {
   return (
@@ -23,7 +23,7 @@ export function Shot({ label, caption, className = '', interactive = false, chil
 
 /** A German application form after a fill, beside the extension panel's Last fill list. */
 export function FormFragment({ locale }: { locale: WaitlistLocale }) {
-  const form = DEMO[locale].form;
+  const form = PICTURE_DATA[locale].form;
   return (
     <div className="lp-form">
       <div className="lp-form-page">
@@ -70,10 +70,10 @@ export function FormFragment({ locale }: { locale: WaitlistLocale }) {
 }
 
 export function BoardFragment({ locale }: { locale: WaitlistLocale }) {
-  const demo = DEMO[locale];
+  const picture = PICTURE_DATA[locale];
   return (
     <div className="lp-board">
-      {demo.board.columns.map((column) => (
+      {picture.board.columns.map((column) => (
         <div key={column.name} className="lp-column">
           <p className="lp-column-head">
             <span className="iz-dot" data-s={column.status} />
@@ -98,22 +98,22 @@ export function AnalyticsFragment({ locale }: { locale: WaitlistLocale }) {
 }
 
 export function AgentFragment({ locale }: { locale: WaitlistLocale }) {
-  const demo = DEMO[locale];
+  const picture = PICTURE_DATA[locale];
   return (
     <section className="iz-card lp-card lp-agents">
       <p className="iz-card-title">
-        {demo.agents.title} <span className="iz-count iz-count--attention">{demo.agents.rows.length}</span>
+        {picture.agents.title} <span className="iz-count iz-count--attention">{picture.agents.rows.length}</span>
       </p>
       <ul className="lp-reply-list">
-        {demo.agents.rows.map((row) => (
+        {picture.agents.rows.map((row) => (
           <li key={row.detail}>
             <span className="lp-row-main">
               <b>{row.action}</b>
               <span>{row.detail}</span>
             </span>
             <span className="lp-reply-actions">
-              <span className="iz-btn iz-btn--sm iz-btn--primary">{demo.today.accept}</span>
-              <span className="iz-btn iz-btn--sm iz-btn--quiet">{demo.today.dismiss}</span>
+              <span className="iz-btn iz-btn--sm iz-btn--primary">{picture.today.accept}</span>
+              <span className="iz-btn iz-btn--sm iz-btn--quiet">{picture.today.dismiss}</span>
             </span>
           </li>
         ))}
