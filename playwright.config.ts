@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// One shared server and database per run, one browser profile per test. Tests run one at a time.
+// One shared server and database per shard, one browser profile per test. Tests run one at a time.
 export default defineConfig({
   testDir: 'e2e',
   // Screenshot baselines come from Ubuntu 24.04 / CI's Chromium. Outside CI, only `pnpm e2e:visual` (Docker) runs them.
@@ -8,7 +8,9 @@ export default defineConfig({
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? 'e2e/output/results',
   globalSetup: './e2e/global-setup.ts',
   workers: 1,
-  fullyParallel: false,
+  // Shards may split tests within a file (bulk.spec.ts carries the bulk of the run), while workers stay at 1
+  // because the tests in a shard share one server and database.
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   timeout: 60_000,

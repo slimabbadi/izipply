@@ -150,8 +150,8 @@ jobs:
 
   e2e:
     # The real extension in a real browser against the real web app, so a change to the sync
-    # protocol can't pass on either side alone. Sharded across 3 runners for wall-time speed.
-    name: E2E (${{ matrix.shard }}/3)
+    # protocol can't pass on either side alone. Sharded across 5 runners for wall-time speed.
+    name: E2E (${{ matrix.shard }}/5)
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -188,7 +188,7 @@ jobs:
       - name: Extension and web app end to end
         env:
           JOBFILL_E2E_SKIP_BUILD: "1"
-        run: pnpm exec playwright test --shard=${{ matrix.shard }}/3
+        run: pnpm exec playwright test --shard=${{ matrix.shard }}/5
       - name: Upload traces and screenshots
         if: failure()
         uses: actions/upload-artifact@v7
