@@ -32,6 +32,25 @@ interface Props {
   children?: ReactNode;
 }
 
+function OptionFilter({ label, all, value, options, onChange }: {
+  label: string;
+  all: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{all}</option>
+        {value && !options.includes(value) && <option>{value}</option>}
+        {options.map((option) => <option key={option}>{option}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export function ListControls({
   label, placeholder, view, update, count, total, noun, sorts, defaultSort = 'Default order',
   dates, statuses, sources, companies, tags, flags, children, busy = false,
@@ -118,30 +137,12 @@ export function ListControls({
             ))}</div>
           </fieldset>}
           <div className="list-fields">
-            {sources && <label className="field">
-              <span>Source</span>
-              <select value={view.source} onChange={(e) => update({ source: e.target.value })}>
-                <option value="">All sources</option>
-                {view.source && !sources.includes(view.source) && <option>{view.source}</option>}
-                {sources.map((source) => <option key={source}>{source}</option>)}
-              </select>
-            </label>}
-            {companies && <label className="field">
-              <span>Company</span>
-              <select value={view.company} onChange={(e) => update({ company: e.target.value })}>
-                <option value="">All companies</option>
-                {view.company && !companies.includes(view.company) && <option>{view.company}</option>}
-                {companies.map((company) => <option key={company}>{company}</option>)}
-              </select>
-            </label>}
-            {tags && <label className="field">
-              <span>Tag</span>
-              <select value={view.tag} onChange={(e) => update({ tag: e.target.value })}>
-                <option value="">All tags</option>
-                {view.tag && !tags.includes(view.tag) && <option>{view.tag}</option>}
-                {tags.map((tag) => <option key={tag}>{tag}</option>)}
-              </select>
-            </label>}
+            {sources && <OptionFilter label="Source" all="All sources" value={view.source} options={sources}
+              onChange={(source) => update({ source })} />}
+            {companies && <OptionFilter label="Company" all="All companies" value={view.company} options={companies}
+              onChange={(company) => update({ company })} />}
+            {tags && <OptionFilter label="Tag" all="All tags" value={view.tag} options={tags}
+              onChange={(tag) => update({ tag })} />}
             {dates.length > 1 && <label className="field">
               <span>Date field</span>
               <select value={dateField} onChange={(e) => update({ dateField: dates.find((key) => key === e.target.value) ?? '' })}>

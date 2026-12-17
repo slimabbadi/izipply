@@ -54,6 +54,7 @@ const DEFAULTS: Shape = {
   applications: [],
   settings: DEFAULT_SETTINGS,
 };
+const SHAPE_KEYS = Object.keys(DEFAULTS) as (keyof Shape)[];
 
 /** Restored or older data can hold numbers or nulls; everything that reads a profile expects text. */
 function cleanProfile(value: unknown): Profile {
@@ -188,24 +189,8 @@ export function onAccentChange(fn: (accent: Accent) => void): () => void {
 }
 
 export async function getAll(): Promise<Shape> {
-  const [
-    profile, experience, education, resume, coverLetter, variants, variantLinks, resumeText, answers, applications, settings,
-  ] = await Promise.all([
-    getProfile(),
-    get('experience'),
-    get('education'),
-    getResume(),
-    getCoverLetter(),
-    getVariants(),
-    getVariantLinks(),
-    getResumeText(),
-    getAnswers(),
-    getApplications(),
-    getSettings(),
-  ]);
-  return {
-    profile, experience, education, resume, coverLetter, variants, variantLinks, resumeText, answers, applications, settings,
-  };
+  const stored = await browser.storage.local.get(SHAPE_KEYS);
+  return Object.fromEntries(SHAPE_KEYS.map((key) => [key, withDefault(key, stored[key])])) as unknown as Shape;
 }
 
 /**
@@ -214,7 +199,7 @@ export async function getAll(): Promise<Shape> {
  * keys come from an earlier read of the list, so a list that changed in between is read again.
  */
 export async function readSnapshot(): Promise<{ data: Shape; files: Map<string, Resume> }> {
-  const keys = Object.keys(DEFAULTS) as (keyof Shape)[];
+  const keys = SHAPE_KEYS;
   for (let attempt = 0; attempt < 5; attempt++) {
     const wanted = new Set(liveVariants(await getVariants()).map((variant) => variant.id));
     const stored = await browser.storage.local.get([...keys, ...[...wanted].map(variantFileKey)]);
@@ -326,7 +311,7 @@ export async function replaceAll(data: Backup): Promise<RestoreCounts> {
 /** Re-run `fn` whenever any stored key changes (from this page, the popup, or a tab). */
 export function onChange(fn: () => void): () => void {
   const listener = (changes: Record<string, unknown>, area: string) => {
-    if (area === 'local' && Object.keys(DEFAULTS).some((key) => key in changes)) fn();
+    if (area === 'local' && SHAPE_KEYS.some((key) => key in changes)) fn();
   };
   browser.storage.onChanged.addListener(listener);
   return () => browser.storage.onChanged.removeListener(listener);
