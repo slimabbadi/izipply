@@ -26,6 +26,19 @@ update's restart doesn't page you. Cloudflare's own Health Checks do the same on
 With Tailscale-only access an outside monitor can't reach the address. Rely on the two heartbeats
 instead.
 
+## Public website and demo
+
+`.github/workflows/site-watch.yml` runs every 4 hours and by hand. It runs
+`scripts/site-watch.mjs`, which checks the public pages, `/board` (must stay `404`), the `/en/demo`
+redirect and the demo page's `Applied` status group. Each request has a 20 second timeout. When a
+URL fails, the script waits 2 minutes and checks only the failed URLs again, so a blip or a deploy
+in progress opens nothing.
+
+A second failure opens or updates the issue "A live site is failing" with the failing URLs; a
+healthy run comments on and closes it. The repository is public, so the issue lists only URLs and
+expected results, never response bodies, cookies or headers. GitHub disables scheduled workflows in
+public repositories after 60 days without repository activity.
+
 ## Heartbeats (dead-man's switch)
 
 A heartbeat alerts when a job **stops** reporting, which also catches a dead cron or a powered-off

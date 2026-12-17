@@ -1,0 +1,81 @@
+name: Site watch
+
+# Checks the public website and the demo every 4 hours and opens an issue when either stays broken.
+# Each demo check wakes its Neon database and creates one visitor schema, so keep this infrequent.
+on:
+  schedule:
+    - cron: '23 */4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Check live sites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check live sites
+        id: check
+        run: |
+          status=0
+          node scripts/site-watch.mjs --markdown "$RUNNER_TEMP/site-failures.md" || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Build the issue body
+        if: steps.check.outputs.status != '0'
+        run: |
+          failures="$RUNNER_TEMP/site-failures.md"
+          if [ ! -s "$failures" ]; then
+            echo 'These live checks still failed on the second try but no failure details were written.' > "$failures"
+          fi
+          {
+            echo "The live site check failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo ""
+            cat "$failures"
+          } > "$RUNNER_TEMP/issue.md"
+      - name: Open or update the site failure issue
+        if: steps.check.outputs.status != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="$RUNNER_TEMP/issue.md"
+          existing=$(gh issue list --state all --limit 100 --search 'in:title "A live site is failing"' \
+            --json number,title \
+            --jq '.[] | select(.title == "A live site is failing") | .number')
+          number=${existing%%$'\n'*}
+          if [ -n "$number" ]; then
+            state=$(gh issue view "$number" --json state --jq .state)
+            gh issue edit "$number" --body-file "$body"
+            if [ "$state" = "CLOSED" ]; then gh issue reopen "$number"; fi
+          else
+            gh issue create --title 'A live site is failing' --body-file "$body"
+          fi
+      - name: Comment on and close the recovered issue
+        if: steps.check.outputs.status == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh issue list --state all --limit 100 --search 'in:title "A live site is failing"' \
+            --json number,title \
+            --jq '.[] | select(.title == "A live site is failing") | .number')
+          number=${existing%%$'\n'*}
+          if [ -n "$number" ]; then
+            state=$(gh issue view "$number" --json state --jq .state)
+            if [ "$state" = "OPEN" ]; then
+              gh issue comment "$number" --body "The live site check is healthy again: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+              gh issue close "$number"
+            fi
+          fi
+      - name: Fail when a site is failing
+        if: steps.check.outputs.status != '0'
+        run: exit 1
