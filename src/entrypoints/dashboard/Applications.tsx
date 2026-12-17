@@ -210,7 +210,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
       </header>
 
       {applications.length > 0 && (
-        <SectionGroup title="Résumé outcomes" description="Replies by résumé variant.">
+        <SectionGroup title="Résumé outcomes" description="By résumé variant.">
           <VariantStats applications={applications} variants={data.variants ?? []} links={data.variantLinks ?? {}} />
         </SectionGroup>
       )}
@@ -218,7 +218,7 @@ export function Applications({ data, sync }: { data: StoreData; sync?: SyncStatu
       {compact && sync ? (
         <CompactJobs apps={compactApps} sync={sync} onOpen={setOpenId} onAdd={() => setOpenId('new')} />
       ) : (
-        <SectionGroup title="Board & list" description="Drag stages, or search in List.">
+        <SectionGroup title="Board & list" description="Drag stages or search.">
           {unreachable && (
             <p className="hint" role="status">
               Couldn’t reach your server, so this is the copy saved in this browser.

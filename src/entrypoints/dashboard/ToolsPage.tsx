@@ -54,7 +54,7 @@ export function ToolsPage() {
   return (
     <>
       <header className="page-head"><h1>Tools</h1></header>
-      <SectionGroup title="Browser tools" description="On or off, kept in this browser." grid>
+      <SectionGroup title="Browser tools" description="Kept in this browser." grid>
         {Object.values(TOOLS).map((tool) => <ToolSetting key={tool.id} tool={tool} />)}
       </SectionGroup>
     </>

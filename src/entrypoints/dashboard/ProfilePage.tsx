@@ -180,10 +180,9 @@ export function ProfilePage({ data }: { data: StoreData }) {
   }
 
   function fieldGroup(group: string) {
-    const headingId = `profile-${group.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-h`;
     return (
-      <section className="panel" key={group} aria-labelledby={headingId}>
-        <h3 id={headingId}>{group}</h3>
+      <section className="panel" key={group}>
+        <h3>{group}</h3>
         {group === 'Voluntary self-identification' && (
           <p className="muted small">
             US employers ask these for equal-opportunity reporting. Answering is optional; leave them blank to answer
@@ -233,7 +232,7 @@ export function ProfilePage({ data }: { data: StoreData }) {
         </p>
       </header>
 
-      <SectionGroup title="Basics" description="Contact, links and eligibility.">
+      <SectionGroup title="Basics" description="Contact and eligibility.">
         <section className="panel completeness" aria-labelledby="completeness-h">
           <h3 id="completeness-h">Profile completeness</h3>
           <p className="muted">
@@ -260,9 +259,9 @@ export function ProfilePage({ data }: { data: StoreData }) {
         </div>
       </SectionGroup>
 
-      <SectionGroup title="Résumé & variants" description="Documents, variants and resume text." grid>
-        <section className="panel" aria-labelledby="documents-h">
-          <h3 id="documents-h">Documents</h3>
+      <SectionGroup title="Résumé & variants" description="Documents and variants." grid>
+        <section className="panel">
+          <h3>Documents</h3>
           <p className="muted small">Attached to the matching upload field of each form you fill.</p>
           <DocumentSlot label="Resume (Lebenslauf)" file={data.resume} onSave={saveResumeAndRead} />
           <DocumentSlot label="Cover letter (Anschreiben)" file={data.coverLetter} onSave={saveCoverLetter} />
@@ -292,7 +291,7 @@ export function ProfilePage({ data }: { data: StoreData }) {
         </section>
       </SectionGroup>
 
-      <SectionGroup title="Work & education" description="Role, degree and history." grid>
+      <SectionGroup title="Work & education" description="Role and history." grid>
         {WORK_GROUPS.map(fieldGroup)}
         <WorkHistoryPanels profile={profile} experience={data.experience} education={data.education} />
       </SectionGroup>

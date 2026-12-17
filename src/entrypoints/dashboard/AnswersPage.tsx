@@ -40,7 +40,7 @@ export function AnswersPage({ answers }: { answers: SavedAnswer[] }) {
         </div>
       </header>
 
-      <SectionGroup title="Answer library" description="Changes save when you leave a field.">
+      <SectionGroup title="Answer library" description="Saves when you leave a field.">
         <ListControls label="Search saved answers" placeholder="Search questions and answers" view={view} update={update}
           count={shown.length} total={answers.length} noun="answers" dates={['activity']}
           companies={listOptions(rows.map((answer) => answer.learnedFrom))}

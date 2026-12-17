@@ -1003,12 +1003,16 @@ body:has(.bulk-bar) .toast-area {
   min-width: 0;
 }
 
+.section-grid > h2,
+.section-grid > h2 + p {
+  grid-column: 1 / -1;
+}
+
 .section-grid > * {
   min-width: 0;
   max-width: none;
 }
 
-.section-grid > :only-child,
 .section-grid > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }

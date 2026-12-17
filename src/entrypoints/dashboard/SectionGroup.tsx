@@ -8,10 +8,10 @@ export function SectionGroup({ title, description, grid = false, children }: {
   children: ReactNode;
 }) {
   return (
-    <section className="section-group" aria-label={title}>
+    <section className={grid ? 'section-group section-grid' : 'section-group'} aria-label={title}>
       <h2>{title}</h2>
       <p className="muted small">{description}</p>
-      {grid ? <div className="section-grid">{children}</div> : children}
+      {children}
     </section>
   );
 }

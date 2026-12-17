@@ -22,6 +22,19 @@ interface PermissionsApi {
 
 const notificationPermissions = () => (browser as unknown as { permissions?: PermissionsApi }).permissions;
 
+function checkSetting(checked: boolean, onChange: (on: boolean) => void, title: string, hint: string) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {title}
+        <br />
+        <span className="muted small">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
 export function SettingsPage({ data }: { data: StoreData }) {
   const { settings } = data;
   const backup = useBackupExport();
@@ -159,13 +172,13 @@ export function SettingsPage({ data }: { data: StoreData }) {
         </div>
       </header>
 
-      <SectionGroup title="Sync & server" description="Connect to your own server." grid>
+      <SectionGroup title="Sync & server" description="Your own server." grid>
         <SyncSettings />
       </SectionGroup>
 
-      <SectionGroup title="Backup & data" description="Export or restore data." grid>
-        <section className="panel" aria-labelledby="backup-h">
-          <h3 id="backup-h">Backup</h3>
+      <SectionGroup title="Backup & data" description="Backups and documents." grid>
+        <section className="panel">
+          <h3>Backup</h3>
           <p className="muted">
             Uninstalling the extension or clearing browser data deletes your local data. Keep a backup file somewhere safe.
           </p>
@@ -200,18 +213,16 @@ export function SettingsPage({ data }: { data: StoreData }) {
               {message}
             </p>
           )}
-          <label className="check">
-            <input type="checkbox" checked={settings.autoBackup} onChange={(e) => set(setMessage, { autoBackup: e.target.checked })} />
-            <span>
-              Save a backup every week automatically
-              <br />
-              <span className="muted small">Goes to your Downloads folder, under jobfill-backups.</span>
-            </span>
-          </label>
+          {checkSetting(
+            settings.autoBackup,
+            (on) => set(setMessage, { autoBackup: on }),
+            'Save a backup every week automatically',
+            'Goes to your Downloads folder, under jobfill-backups.',
+          )}
         </section>
 
-        <section className="panel" aria-labelledby="settings-documents-h">
-          <h3 id="settings-documents-h">Documents</h3>
+        <section className="panel">
+          <h3>Documents</h3>
           <p className="muted">The files saved with your profile. They stay in this browser; downloading copies them to your Downloads folder.</p>
           {documents.length === 0 ? (
             <p className="hint">
@@ -245,67 +256,45 @@ export function SettingsPage({ data }: { data: StoreData }) {
         </section>
       </SectionGroup>
 
-      <SectionGroup title="Notifications & preferences" description="Look, alerts and form filling." grid>
-        <section className="panel" aria-labelledby="appearance-h">
-          <h3 id="appearance-h">Appearance</h3>
+      <SectionGroup title="Notifications & preferences" description="Look, alerts, filling." grid>
+        <section className="panel">
+          <h3>Appearance</h3>
           <p className="muted">Buttons, links and selections take this colour. It follows your web app while sync is on, and stays in this browser when it’s off.</p>
           <AccentPicker save={saveAccent} />
         </section>
 
-        <section className="panel" aria-labelledby="notifications-h">
-          <h3 id="notifications-h">Notifications</h3>
+        <section className="panel">
+          <h3>Notifications</h3>
           <p className="muted">When sync is on, izipply checks your server for new job mail while this browser is open.</p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={notificationsAllowed && settings.desktopNotifications}
-              onChange={(e) => toggleDesktopNotifications(e.target.checked)}
-            />
-            <span>
-              Desktop notifications
-              <br />
-              <span className="muted small">
-                Off by default. Asks your browser for permission when you turn it on, then shows a notification for a
-                reply to check or an application found in email. The New section in the popup always lists waiting mail.
-              </span>
-            </span>
-          </label>
+          {checkSetting(
+            notificationsAllowed && settings.desktopNotifications,
+            toggleDesktopNotifications,
+            'Desktop notifications',
+            'Off by default. Asks your browser for permission when you turn it on, then shows a notification for a reply to check or an application found in email. The New section in the popup always lists waiting mail.',
+          )}
           {notificationsMessage && <p className="form-message" role="alert">{notificationsMessage}</p>}
         </section>
 
-        <section className="panel" aria-labelledby="forms-h">
-          <h3 id="forms-h">Filling forms</h3>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={settings.overwriteFilled}
-              onChange={(e) => set(setFormsMessage, { overwriteFilled: e.target.checked })}
-            />
-            <span>
-              Replace answers already in a form
-              <br />
-              <span className="muted small">Off by default, so whatever a site pre-filled from your account stays.</span>
-            </span>
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={settings.learnAnswers} onChange={(e) => set(setFormsMessage, { learnAnswers: e.target.checked })} />
-            <span>
-              Save new answers when I submit an application
-              <br />
-              <span className="muted small">Passwords and ID numbers are never saved.</span>
-            </span>
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={settings.savePostingText} onChange={(e) => set(setFormsMessage, { savePostingText: e.target.checked })} />
-            <span>
-              Save the posting text
-              <br />
-              <span className="muted small">
-                Keeps the visible posting description when you record a job, so it stays if the posting comes down. Text you
-                pasted or changed is never overwritten.
-              </span>
-            </span>
-          </label>
+        <section className="panel">
+          <h3>Filling forms</h3>
+          {checkSetting(
+            settings.overwriteFilled,
+            (on) => set(setFormsMessage, { overwriteFilled: on }),
+            'Replace answers already in a form',
+            'Off by default, so whatever a site pre-filled from your account stays.',
+          )}
+          {checkSetting(
+            settings.learnAnswers,
+            (on) => set(setFormsMessage, { learnAnswers: on }),
+            'Save new answers when I submit an application',
+            'Passwords and ID numbers are never saved.',
+          )}
+          {checkSetting(
+            settings.savePostingText,
+            (on) => set(setFormsMessage, { savePostingText: on }),
+            'Save the posting text',
+            'Keeps the visible posting description when you record a job, so it stays if the posting comes down. Text you pasted or changed is never overwritten.',
+          )}
           <div className="row narrow">
             <label className="field">
               <span>Daily goal</span>
@@ -318,33 +307,18 @@ export function SettingsPage({ data }: { data: StoreData }) {
               />
             </label>
           </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={settings.dailyGoalPrompt}
-              onChange={(e) => set(setFormsMessage, { dailyGoalPrompt: e.target.checked })}
-            />
-            <span>
-              Show today’s goal once a day
-              <br />
-              <span className="muted small">Appears in the toolbar popup once per local day. Turn it off here any time.</span>
-            </span>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={settings.reportUnsupportedForms}
-              onChange={(e) => set(setFormsMessage, { reportUnsupportedForms: e.target.checked })}
-            />
-            <span>
-              Preview reports for forms izipply can’t fill
-              <br />
-              <span className="muted small">
-                Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
-                never what you type. Sending isn’t available yet.
-              </span>
-            </span>
-          </label>
+          {checkSetting(
+            settings.dailyGoalPrompt,
+            (on) => set(setFormsMessage, { dailyGoalPrompt: on }),
+            'Show today’s goal once a day',
+            'Appears in the toolbar popup once per local day. Turn it off here any time.',
+          )}
+          {checkSetting(
+            settings.reportUnsupportedForms,
+            (on) => set(setFormsMessage, { reportUnsupportedForms: on }),
+            'Preview reports for forms izipply can’t fill',
+            'Off by default. The side panel shows the site’s domain, page language and field count a report would hold, never what you type. Sending isn’t available yet.',
+          )}
           <p className="small">
             Keyboard shortcuts: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> fills a form, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>{' '}
             opens this dashboard, and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> switch sections.{' '}
