@@ -1,6 +1,6 @@
 // Merges ready pull requests one at a time under the master ruleset, which requires an up-to-date branch plus the
-// "CI result" check and the three PR-guard checks. There is no merge queue, so each PR is updated, waited on and
-// merged before the next one starts. Usage: node scripts/merge-train.mjs [--dry-run] <PR> [<PR> ...]
+// "CI result" check, the three PR-guard checks and "Secret history". There is no merge queue, so each PR is updated,
+// waited on and merged before the next one starts. Usage: node scripts/merge-train.mjs [--dry-run] <PR> [<PR> ...]
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -12,6 +12,7 @@ export const REQUIRED_CHECKS = [
   'Sync boundary, migrations and guard changes',
   'Read the issues the description names',
   'Closing keywords match the criteria',
+  'Secret history',
 ];
 export const POLL_INTERVAL_MS = 20_000;
 export const TIMEOUT_MS = 30 * 60_000;
