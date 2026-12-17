@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -540,16 +541,12 @@ it.each(['en', 'de'] as const)('renders the one-row overview diagram on the home
   expect(landing).toContain(`href="/${locale}/how-it-works"`);
 });
 
-const wordCount = (html: string) => html
-  .replace(/<script[\s\S]*?<\/script>/g, ' ')
-  .replace(/<[^>]+>/g, ' ')
-  .replace(/&#x27;|&#39;/g, "'")
-  .replace(/&amp;/g, '&')
-  .replace(/&nbsp;/g, ' ')
-  .replace(/\s+/g, ' ')
-  .trim()
-  .split(' ')
-  .filter(Boolean).length;
+/** Visible words in rendered markup, read through a real HTML parser so scripts and entities are handled as a browser would. */
+function wordCount(html: string): number {
+  const { document } = new JSDOM(html).window;
+  for (const script of document.querySelectorAll('script, style')) script.remove();
+  return (document.body.textContent ?? '').split(/\s+/).filter(Boolean).length;
+}
 
 it.each([
   ['en', 1876],
