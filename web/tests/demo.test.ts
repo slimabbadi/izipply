@@ -130,6 +130,7 @@ describe('demo boot', () => {
     const inDemo = renderToStaticMarkup(createElement(RootDocument, { lang: 'en', children: 'page' }));
     expect(inDemo).toContain('Demo with example data. Changes reset.');
     expect(inDemo).toContain('href="https://izipply.com"');
+    expect(inDemo).toContain('data-allow-external');
     vi.unstubAllEnvs();
     const real = renderToStaticMarkup(createElement(RootDocument, { lang: 'en', children: 'page' }));
     expect(real).not.toContain('Demo with example data. Changes reset.');

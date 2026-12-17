@@ -494,6 +494,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `CsvImport` | [web/components/csv-import.tsx](web/components/csv-import.tsx) | Importing a spreadsheet in Settings: column mapping, dry run and confirmed write. |
 | `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `DemoLinkGuard` | [web/components/demo-link-guard.tsx](web/components/demo-link-guard.tsx) | Keeping demo and landing mini-demo visitors in place: prevents external http(s) links and shows a small redirect pill with the domain. |
 | `DesktopNotifications` | [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `EffortsReport` | [web/components/efforts-report.tsx](web/components/efforts-report.tsx) | Proof of efforts: month or date-range report, own entry add/edit/delete dialogs, A4 print sheet and CSV download. |
 | `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
