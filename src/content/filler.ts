@@ -382,34 +382,24 @@ function createUi() {
   host.setAttribute('data-jobfill-ui', '');
   host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; right: 20px; bottom: 96px;';
   const root = host.attachShadow({ mode: 'closed' });
-  root.innerHTML = `
-    <style>
-${ACCENT_CSS}
-.stack, button { font: 13px/1.5 'Geist Variable', ui-sans-serif, system-ui, sans-serif; color: #ececef; }
-.stack { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
-.undo { background: #22232a; color: #ececef; border: 1px solid rgb(255 255 255 / 0.13); border-radius: 999px;
-  padding: 7px 12px; font-weight: 500; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
-.undo:hover { background: #2a2b33; }
-.undo:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.toast { max-width: 340px; background: #22232a; color: #ececef; border: 1px solid rgb(255 255 255 / 0.13);
-  border-radius: 8px; padding: 12px 14px; box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35); }
-.act { color: var(--accent-text); font-weight: 500; padding: 0; }
-.act:hover { text-decoration: underline; }
-.act:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
-.acts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
-.acts .act { margin-top: 0; }
-.toast.stays { max-height: 50vh; overflow-y: auto; }
-.banner { max-width: 340px; background: rgb(245 181 68 / 0.12); border: 1px solid rgb(245 181 68 / 0.35);
-  border-radius: 8px; padding: 10px 14px; }
-@media (prefers-reduced-motion: no-preference) { .toast { animation: rise 220ms cubic-bezier(0.16, 1, 0.3, 1); } }
-@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
-    </style>
-    <div class="stack">
-      <div class="kept"></div>
-      <div class="msgs"></div>
-      <button class="undo" type="button" hidden>Undo fill</button>
-    </div>`;
+  root.innerHTML = `<style>${ACCENT_CSS}
+.stack,button{font:13px/1.5 'Geist Variable',ui-sans-serif,system-ui,sans-serif;color:#ececef}
+.stack{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.undo{background:#22232a;color:#ececef;border:1px solid rgb(255 255 255 / 0.13);border-radius:999px;padding:7px 12px;font-weight:500;box-shadow:0 12px 32px -8px rgb(0 0 0 / 0.6),0 2px 6px rgb(0 0 0 / 0.35)}
+.undo:hover{background:#2a2b33}
+.undo:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.toast{max-width:340px;background:#22232a;color:#ececef;border:1px solid rgb(255 255 255 / 0.13);border-radius:8px;padding:12px 14px;box-shadow:0 12px 32px -8px rgb(0 0 0 / 0.6),0 2px 6px rgb(0 0 0 / 0.35)}
+.act{color:var(--accent-text);font-weight:500;padding:0}
+.act:hover{text-decoration:underline}
+.act:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:4px}
+.acts{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px}
+.acts .act{margin-top:0}
+.toast.stays{max-height:50vh;overflow-y:auto}
+.banner{max-width:340px;background:rgb(245 181 68 / 0.12);border:1px solid rgb(245 181 68 / 0.35);border-radius:8px;padding:10px 14px}
+@media (prefers-reduced-motion: no-preference){.toast{animation:rise 220ms cubic-bezier(0.16, 1, 0.3, 1)}}
+@keyframes rise{from{transform:translateY(8px);opacity:0}}
+</style><div class="stack"><div class="kept"></div><div class="msgs"></div><button class="undo" type="button" hidden>Undo fill</button></div>`;
   const msgs = root.querySelector('.msgs')!;
   // Messages that wait for the owner live apart, so a later toast can't replace them.
   const kept = root.querySelector('.kept')!;

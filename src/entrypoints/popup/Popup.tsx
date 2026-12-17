@@ -62,12 +62,7 @@ const LINKEDIN_SEARCH_PATH = /^\/jobs(?:\/?$|\/(?:search|search-results|collecti
  * posting. An application form is its own page context. Unknown pages are none.
  */
 function pageContext(page: PageInfo, form: FormInfo | null) {
-  let url: URL | undefined;
-  try {
-    url = new URL(page.job.url);
-  } catch {
-    // A page without a parseable URL has no site detection; the content script's job data still applies.
-  }
+  const url = URL.parse(page.job.url) ?? undefined;
   const linkedIn = !!url && isLinkedInJobsPage(url);
   const linkedInHost = !!url && (url.hostname === LINKEDIN_HOST || url.hostname.endsWith(`.${LINKEDIN_HOST}`));
   const searchList = !!url && linkedIn && LINKEDIN_SEARCH_PATH.test(url.pathname);
@@ -141,14 +136,8 @@ export function Popup() {
 
   const loadPage = () =>
     sendTop<PageInfo>({ type: 'page-info' })
-      .then((info) => {
-        setPage(info ?? null);
-        setLoading(false);
-      })
-      .catch(() => {
-        setUnreachable(true);
-        setLoading(false);
-      });
+      .then((info) => setPage(info ?? null), () => setUnreachable(true))
+      .finally(() => setLoading(false));
 
   // The form may sit in an embedded frame, so this goes to all of them. Without an answer the row is left out.
   const loadForm = () =>

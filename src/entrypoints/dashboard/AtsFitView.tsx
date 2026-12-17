@@ -1,5 +1,5 @@
 /** The drawer's resume fit: keyword matching against the job's requirements, tasks and posting text. */
-import { scoreAtsFit } from '@/lib/ats-fit';
+import { BANDS, scoreAtsFit } from '@/lib/ats-fit';
 import type { AtsRequirementMatch } from '@/lib/ats-fit';
 
 function Matches({ title, matches }: { title: string; matches: AtsRequirementMatch[] }) {
@@ -35,7 +35,6 @@ function Keywords({ title, words }: { title: string; words: string[] }) {
   );
 }
 
-const BAND = { strong: 'Strong fit', good: 'Good fit', partial: 'Partial fit', low: 'Low fit' } as const;
 
 export function AtsFitView({ resumeText, title, postingText, requirements, tasks, onAddRequirements }: {
   resumeText: string;
@@ -69,7 +68,7 @@ export function AtsFitView({ resumeText, title, postingText, requirements, tasks
         <p className="fit-score">
           <strong>{fit.score}</strong>
           <span>out of 100</span>
-          <em>{BAND[fit.band]}</em>
+          <em>{BANDS[fit.band]}</em>
         </p>
         <p className="muted small">{fit.summary}</p>
         <p className="hint">A keyword match made in this browser. It can’t judge experience worded differently.</p>
