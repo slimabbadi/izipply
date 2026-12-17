@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import type { Application, CompanyMeta, ResumeVariant, Status, VariantLink } from '@/lib/types';
 import { STATUS_LABEL, STATUSES, compareStatusEvents } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
+import { dayInstant } from '@/lib/calendar-day';
 import { extractJob, urlKey } from '@/lib/job';
 import { lastActivityAt, safePostingUrl } from '@/lib/list-view';
 import {
@@ -54,7 +55,7 @@ const toDateInput = (t?: number) => {
 };
 
 /** Noon local time, so the date doesn't slip a day across time zones. */
-const fromDateInput = (s: string) => (s ? new Date(`${s}T12:00:00`).getTime() : undefined);
+const fromDateInput = (s: string) => (s ? dayInstant(s) : undefined);
 
 function draftOf(app: Application | null): Draft {
   return {
