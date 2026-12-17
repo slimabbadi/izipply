@@ -5,9 +5,11 @@ import { Fragment } from 'react';
 import { absoluteSiteUrl, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { GithubCta, SiteFooter, SiteHeader } from './chrome';
-import { COPY, isLocale, TESTED_SYSTEMS, type Head, type Point } from './copy';
-import { DataDiagram, FillDiagram, RepliesDiagram } from './diagrams';
-import { AgentFragment, AnalyticsFragment, BoardFragment, FormFragment, ReplyCard, Shot, TodayFrame } from './fragments';
+import { COPY, isLocale, type Head } from './copy';
+import { OverviewDiagram } from './diagrams';
+import { Shot } from './fragments';
+import { HeroHome } from './hero-home';
+import { AutofillLoop, BoardMoveLoop } from './loops';
 import { ReplyLoop } from './reply-loop';
 import { WaitlistForm } from './waitlist-form';
 
@@ -80,18 +82,6 @@ function Heading({ id, head, level = 2 }: { id: string; head: Head; level?: 2 | 
   );
 }
 
-function Points({ points }: { points: Point[] }) {
-  return (
-    <ul className="lp-points">
-      {points.map((point) => (
-        <li key={point.name}>
-          <b>{point.name}</b> {point.text}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** A section's mark: one of the four glass tiles. Decorative, so it has no text alternative. */
 function Tile({ name }: { name: 'autofill' | 'board' | 'inbox' | 'agent' }) {
   return <img className="lp-tile" src={`/site/tile-${name}.webp`} width={88} height={88} alt="" loading="lazy" decoding="async" />;
@@ -105,7 +95,7 @@ function WithCode({ text }: { text: string }) {
 const HERO_SRCSET = '/site/hero-object-720.webp 720w, /site/hero-object-1440.webp 1440w';
 const HERO_SIZES = '(min-width: 1200px) 520px, 42vw';
 const HERO_MEDIA = '(min-width: 960px)';
-/** A transparent pixel: phones get the reply card instead of the hero picture and download nothing for it. */
+/** A transparent pixel: phones get the Home components instead of the hero picture and download nothing for it. */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export default async function Landing({ params }: PageProps<'/[locale]'>) {
@@ -145,7 +135,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               <div className="lp-actions">
                 <GithubCta locale={locale} />
                 <Link className="lp-ghost" href={`/${locale}/demo`}>{copy.hero.demo}</Link>
-                <a className="lp-ghost" href="#how">{copy.hero.secondary}</a>
+                <Link className="lp-ghost" href={`/${locale}/how-it-works`}>{copy.hero.secondary}</Link>
               </div>
               <p className="lp-note">{copy.hero.note}</p>
             </div>
@@ -155,67 +145,53 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
             </picture>
           </div>
           <div className="lp-wrap lp-hero-shot">
-            <Shot interactive label={copy.hero.figure} caption={copy.exampleData} className="lp-shot--today">
-              <TodayFrame locale={locale} />
-            </Shot>
-            <Shot label={copy.hero.phoneFigure} caption={copy.exampleData} className="lp-shot--phone">
-              <ReplyCard locale={locale} />
+            <Shot interactive label={copy.hero.figure} caption={copy.exampleData} className="lp-shot--hero">
+              <HeroHome locale={locale} />
             </Shot>
           </div>
         </section>
 
         <section id="how" className="lp-section" aria-labelledby="how-title">
-          <div className="lp-wrap lp-split">
-            <div className="lp-copy">
-              <Tile name="inbox" />
-              <Heading id="how-title" head={copy.loop.head} />
-              <p className="lp-body">{copy.loop.text}</p>
-              <Points points={copy.loop.points} />
+          <div className="lp-wrap">
+            <div className="lp-split">
+              <div className="lp-copy">
+                <Tile name="inbox" />
+                <Heading id="how-title" head={copy.loop.head} />
+                <p className="lp-body">{copy.homeCopy.howText}</p>
+              </div>
+              <ReplyLoop locale={locale} />
             </div>
-            <ReplyLoop locale={locale} />
-          </div>
-          <div className="lp-wrap lp-dgm-stack">
-            <FillDiagram locale={locale} />
-            <RepliesDiagram locale={locale} />
+            <div className="lp-dgm-stack">
+              <OverviewDiagram locale={locale} />
+            </div>
+            <p className="lp-more">
+              <Link href={`/${locale}/how-it-works`}>{copy.homeCopy.howLink}</Link>
+            </p>
           </div>
         </section>
 
         <section id="forms" className="lp-section" aria-labelledby="forms-title">
           <div className="lp-wrap">
-            <div className="lp-copy lp-copy--wide">
-              <Tile name="autofill" />
-              <Heading id="forms-title" head={copy.forms.head} />
-              <p className="lp-body">{copy.forms.text}</p>
-              <p className="lp-never">{copy.forms.never}</p>
-            </div>
-            <Shot label={copy.forms.figure} caption={copy.exampleData} className="lp-shot--form">
-              <FormFragment locale={locale} />
-            </Shot>
-            <div className="lp-tested">
-              <p>{copy.forms.tested}</p>
-              <ul>{TESTED_SYSTEMS.map((name) => <li key={name}>{name}</li>)}</ul>
-              <p>
-                {copy.forms.testedNote} <a href={`${REPO_URL}/issues/new`}>{copy.forms.report}</a>
-              </p>
+            <div className="lp-split lp-media-split">
+              <div className="lp-copy">
+                <Tile name="autofill" />
+                <Heading id="forms-title" head={copy.forms.head} />
+                <p className="lp-body">{copy.homeCopy.formsText}</p>
+              </div>
+              <AutofillLoop locale={locale} />
             </div>
           </div>
         </section>
 
         <section id="board" className="lp-section" aria-labelledby="board-title">
           <div className="lp-wrap">
-            <div className="lp-copy lp-copy--wide">
-              <Tile name="board" />
-              <Heading id="board-title" head={copy.board.head} />
-              <p className="lp-body">{copy.board.text}</p>
-            </div>
-            <Shot label={copy.board.boardFigure} caption={copy.exampleData} className="lp-shot--board">
-              <BoardFragment locale={locale} />
-            </Shot>
-            <div className="lp-split lp-split--rev">
-              <Points points={copy.board.points} />
-              <Shot label={copy.board.analyticsFigure} caption={copy.exampleData} className="lp-shot--analytics">
-                <AnalyticsFragment locale={locale} />
-              </Shot>
+            <div className="lp-split lp-media-split">
+              <div className="lp-copy">
+                <Tile name="board" />
+                <Heading id="board-title" head={copy.board.head} />
+                <p className="lp-body">{copy.homeCopy.boardText}</p>
+              </div>
+              <BoardMoveLoop locale={locale} />
             </div>
           </div>
         </section>
@@ -224,33 +200,16 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
           <div className="lp-wrap">
             <div className="lp-copy lp-copy--wide">
               <Heading id="privacy-title" head={copy.privacy.head} />
-              <p className="lp-body">{copy.privacy.text}</p>
+              <p className="lp-body">{copy.homeCopy.privacyText}</p>
+              <p className="lp-more"><a href={repoFile('PRIVACY.md')}>{copy.privacy.source}</a></p>
             </div>
-            <DataDiagram locale={locale} />
-            <div className="lp-sync">
-              <h3 className="lp-sync-title">{copy.privacy.table.caption}</h3>
-              {[
-                { title: copy.privacy.table.synced, items: copy.privacy.table.syncedItems },
-                { title: copy.privacy.table.webOnly, items: copy.privacy.table.webOnlyItems },
-                { title: copy.privacy.table.local, items: copy.privacy.table.localItems },
-              ].map(({ title, items }) => (
-                <div key={title} className="lp-sync-col">
-                  <p className="lp-sync-head">{title}</p>
-                  <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
-                </div>
-              ))}
-            </div>
-            <p className="lp-more"><a href={repoFile('PRIVACY.md')}>{copy.privacy.source}</a></p>
 
-            <div className="lp-split lp-agents-block">
+            <div className="lp-agents-block">
               <div className="lp-copy">
                 <Tile name="agent" />
                 <Heading id="agents-title" head={copy.agents.head} level={3} />
-                <p className="lp-body">{copy.agents.text}</p>
+                <p className="lp-body">{copy.homeCopy.agentsText}</p>
               </div>
-              <Shot label={copy.agents.figure} caption={copy.exampleData} className="lp-shot--agents">
-                <AgentFragment locale={locale} />
-              </Shot>
             </div>
           </div>
         </section>
@@ -259,7 +218,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
           <div className="lp-wrap lp-split">
             <div className="lp-copy">
               <Heading id="self-host-title" head={copy.selfHost.head} />
-              <p className="lp-body">{copy.selfHost.text}</p>
+              <p className="lp-body">{copy.homeCopy.selfHostText}</p>
               <p className="lp-links">
                 <a href={repoFile('web/DEPLOY.md')}>{copy.selfHost.guide}</a>
                 <a href={REPO_URL}>{copy.selfHost.source}</a>

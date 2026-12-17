@@ -114,6 +114,8 @@ test('the public site is localized and indexable in both languages', async ({ pa
   expect(urls).toContain(`${server}/de`);
   expect(urls).toContain(`${server}/en/demo`);
   expect(urls).toContain(`${server}/de/demo`);
+  expect(urls).toContain(`${server}/en/how-it-works`);
+  expect(urls).toContain(`${server}/de/how-it-works`);
   expect(urls).toContain('hreflang="de"');
 });
 
@@ -188,17 +190,20 @@ test('the landing page shows every section and reaches the repository and both l
     for (const id of ['how', 'forms', 'board', 'privacy', 'self-host']) {
       await expect(page.locator(`section#${id} > .lp-wrap h2#${id}-title`), `${locale} #${id}`).toBeVisible();
     }
-    // The brand is the Nest lockup in the header, the footer and the product picture's sidebar.
+    // The brand is the Nest lockup in the header and the footer.
     for (const brand of ['.lp-header .lp-brand', '.lp-footer .lp-brand']) {
       await expect(page.locator(`${brand} svg.lp-lockup`)).toBeVisible();
       await expect(page.locator(`${brand} .brand-lockup-mark`)).toHaveCount(1);
     }
-    await expect(page.locator('.lp-today-lockup .brand-lockup-mark')).toHaveCount(1);
+    // The hero is the real Home widgets from web/components.
+    await expect(page.locator('.lp-real-home .reply').first()).toBeVisible();
+    await expect(page.locator('.lp-real-home #replies')).toBeVisible();
     // The main action, in the header, the hero and the close.
     await expect(page.locator('a.lp-cta[href="https://github.com/slimabbadi/jobfill"]')).toHaveCount(3);
-    // The in-page link lands on the first section.
-    await page.locator('.lp-hero a[href="#how"]').click();
-    await expect(page).toHaveURL(/#how$/);
+    // How it works is linked from the header, hero and footer.
+    await expect(page.locator(`.lp-header a[href="/${locale}/how-it-works"]`)).toBeVisible();
+    await expect(page.locator(`.lp-hero a[href="/${locale}/how-it-works"]`)).toBeVisible();
+    await expect(page.locator(`.lp-footer a[href="/${locale}/how-it-works"]`)).toBeVisible();
 
     const footer = page.locator('footer');
     for (const path of LEGAL[locale]) {
@@ -231,7 +236,7 @@ test('the public pages set no cookies and load nothing from another server', asy
     const url = req.url();
     if (!url.startsWith('data:') && new URL(url).origin !== origin) elsewhere.push(url);
   });
-  for (const path of ['/en', '/de', '/en/demo', '/de/demo', ...LEGAL.en, ...LEGAL.de]) {
+  for (const path of ['/en', '/de', '/en/how-it-works', '/de/how-it-works', '/en/demo', '/de/demo', ...LEGAL.en, ...LEGAL.de]) {
     await page.goto(`${server}${path}`);
     await page.waitForLoadState('networkidle');
     // Scroll through, so anything loaded lazily is loaded too.
@@ -247,7 +252,21 @@ test('the public pages set no cookies and load nothing from another server', asy
   expect(await context.cookies()).toEqual([]);
 });
 
-test('the reply loop plays once in view and ends with the job moved', async ({ page }) => {
+test('the how-it-works page shows the three detailed diagrams in both languages', async ({ page }) => {
+  for (const locale of ['en', 'de'] as const) {
+    const response = await page.goto(`${server}/${locale}/how-it-works`);
+    expect(response?.status(), locale).toBe(200);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    expect(await page.locator('h1').count()).toBe(1);
+    for (const id of ['fill', 'replies', 'data']) {
+      await expect(page.locator(`[data-diagram="${id}"]`), `${locale} ${id}`).toBeVisible();
+    }
+    await expect(page.locator(`.lp-header a[href="/${locale}/how-it-works"]`)).toBeVisible();
+    await expect(page.locator(`.lp-footer a[href="/${locale}/how-it-works"]`)).toBeVisible();
+  }
+});
+
+test('the reply loop pauses on the finished frame and loops again', async ({ page }) => {
   await page.goto(`${server}/en`);
   const loop = page.locator('figure.lp-loop');
   // Hydrated and waiting below the fold: the reply has not arrived yet.
@@ -256,23 +275,44 @@ test('the reply loop plays once in view and ends with the job moved', async ({ p
   await expect(loop).toHaveAttribute('data-step', '4');
   await expect(loop.locator('.lp-loop-to-slot .lp-job')).toBeVisible();
   await expect(loop.locator('.lp-loop-done')).toBeVisible();
-  // It can be watched again.
+  // After the pause it starts its cycle again.
+  await expect(loop).not.toHaveAttribute('data-step', '4');
+  await expect(loop).toHaveAttribute('data-step', '4');
+  // It can also be restarted at once.
   await loop.getByRole('button', { name: 'Play again' }).click();
   await expect(loop).not.toHaveAttribute('data-step', '4');
   await expect(loop).toHaveAttribute('data-step', '4');
 });
 
-test('reduced motion shows the final frame of the reply loop and nothing to replay', async ({ browser }) => {
+test('the two small product loops run and stop under reduced motion', async ({ page, browser }) => {
+  await page.goto(`${server}/en`);
+  await page.locator('[data-loop="autofill"]').scrollIntoViewIfNeeded();
+  for (const loop of ['autofill', 'board']) {
+    const animations = await page.locator(`[data-loop="${loop}"]`).evaluate((element) =>
+      element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running').length);
+    expect(animations, loop).toBeGreaterThan(0);
+  }
+
   const context = await browser.newContext({ reducedMotion: 'reduce' });
-  const page = await context.newPage();
+  const reduced = await context.newPage();
   try {
-    await page.goto(`${server}/de`);
-    const loop = page.locator('figure.lp-loop');
+    await reduced.goto(`${server}/de`);
+    const loop = reduced.locator('figure.lp-loop');
     await expect(loop).toHaveAttribute('data-step', '4');
     await loop.scrollIntoViewIfNeeded();
     await expect(loop.locator('.lp-loop-to-slot .lp-job')).toBeVisible();
     await expect(loop.locator('.lp-loop-done')).toBeVisible();
     await expect(loop.getByRole('button')).toHaveCount(0);
+    // Every animation on the public pages is stopped: the CSS turns them off under reduced motion.
+    for (const path of ['/de', '/de/how-it-works']) {
+      await reduced.goto(`${server}${path}`);
+      expect(await reduced.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length), path).toBe(0);
+    }
+    await reduced.goto(`${server}/de`);
+    await expect(reduced.locator('[data-loop="autofill"] .lp-mini-value')).toHaveCSS('animation-name', 'none');
+    // The static final frames are shown instead: the source chip and the card in the destination column.
+    await expect(reduced.locator('[data-loop="autofill"] .lp-mini-source')).toBeVisible();
+    await expect(reduced.locator('[data-loop="board"] .lp-mini-card')).toBeVisible();
   } finally {
     await context.close();
   }
@@ -282,15 +322,16 @@ test('the public pages fit a 390px phone without sideways scrolling', async ({ b
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   try {
-    for (const path of ['/en', '/de', '/en/demo', '/de/demo', ...LEGAL.de]) {
+    for (const path of ['/en', '/de', '/en/how-it-works', '/de/how-it-works', '/en/demo', '/de/demo', ...LEGAL.de]) {
       await page.goto(`${server}${path}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, path).toBe(0);
     }
-    // Phones get the reply card, not a shrunken desktop screen, and no hero picture download.
+    // Phones get the real Home components too, and no hero picture download.
     await page.goto(`${server}/en`);
-    await expect(page.locator('.lp-shot--phone')).toBeVisible();
-    await expect(page.locator('.lp-shot--today')).toBeHidden();
+    await expect(page.locator('.lp-shot--hero')).toBeVisible();
+    await expect(page.locator('.lp-real-home .reply').first()).toBeVisible();
+    await expect(page.locator('.lp-hero-art')).toBeHidden();
   } finally {
     await context.close();
   }

@@ -4,10 +4,10 @@ import { NextRequest } from 'next/server';
 import { metadata as appMetadata, viewport as appViewport } from '@/app/(app)/layout';
 import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
-import { COPY } from '@/app/(site)/[locale]/copy';
+import { COPY, TESTED_SYSTEMS } from '@/app/(site)/[locale]/copy';
 import { DataDiagram, FillDiagram, RepliesDiagram } from '@/app/(site)/[locale]/diagrams';
-import { DEMO } from '@/app/(site)/[locale]/demo';
 import DemoPage, { generateMetadata as demoMetadata } from '@/app/(site)/[locale]/demo/page';
+import HowItWorksPage, { generateMetadata as howMetadata } from '@/app/(site)/[locale]/how-it-works/page';
 import SiteLayout, { generateMetadata as siteMetadata } from '@/app/(site)/[locale]/layout';
 import Landing, { generateMetadata as landingMetadata } from '@/app/(site)/[locale]/page';
 import { metadata as notFoundMetadata } from '@/app/global-not-found';
@@ -29,6 +29,17 @@ const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
 vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
 vi.mock('@/lib/auth', () => ({ viewer, requireOwner }));
 vi.mock('next/headers', () => ({ headers: getHeaders }));
+// The hero renders the real Home widgets from web/components; outside Next's app router their list
+// hook needs the router's search params and pathname.
+vi.mock('next/navigation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next/navigation')>();
+  return {
+    ...actual,
+    useSearchParams: () => new URLSearchParams(),
+    usePathname: () => '/en',
+    useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  };
+});
 
 const { memory, db } = freshDb();
 afterAll(() => memory.close());
@@ -181,13 +192,22 @@ it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird aut
     expect(html).toContain('href="https://github.com/slimabbadi/jobfill"');
     expect(html).toContain(locale === 'en' ? 'href="/en/imprint"' : 'href="/de/impressum"');
     expect(html).toContain(locale === 'en' ? 'href="/en/privacy"' : 'href="/de/datenschutz"');
-    // The demo is linked from the header nav and from the hero, and the hero picture is interactive.
+    // How it works is in the header nav and the footer.
+    expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?href="/${locale}/how-it-works"[^>]*>${COPY[locale as 'en' | 'de'].nav.how}</a>`));
+    expect(html).toContain(`<footer class="lp-footer"`);
+    expect(html).toMatch(new RegExp(`<footer[\\s\\S]*?href="/${locale}/how-it-works"`));
+    // The demo is linked from the header nav and from the hero.
     expect(html).toContain(`<nav class="lp-nav" aria-label="${COPY[locale as 'en' | 'de'].nav.label}"`);
     expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?href="/${locale}/demo"[^>]*>${COPY[locale as 'en' | 'de'].nav.demo}</a>`));
     expect(html).toMatch(new RegExp(`<div class="lp-actions">[\\s\\S]*?href="/${locale}/demo"[^>]*>${COPY[locale as 'en' | 'de'].hero.demo}</a>`));
-    expect(html).toContain('<button type="button" class="lp-today-nav-btn" aria-current="page"');
-    expect(html).toContain(`>${DEMO[locale as 'en' | 'de'].today.accept}</button>`);
-    expect(html).toContain(`>${DEMO[locale as 'en' | 'de'].app.reset}</button>`);
+    // The hero is the real Home widgets from web/components, not the site's demo imitation.
+    expect(html).toContain('class="lp-real-home"');
+    expect(html).toContain('id="replies"');
+    expect(html).toContain('class="reply"');
+    expect(html).toContain('id="schedule"');
+    expect(html).toContain('Replies to check');
+    expect(html).toContain('Schedule');
+    expect(html).not.toContain('lp-today-nav-btn');
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
     const jsonLd = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)?.[1];
     expect(jsonLd).toBeDefined();
@@ -231,6 +251,12 @@ it('serves the landing site without the job app or waitlist in landing-only mode
     expect(redirect.headers.get('location')).toBe('https://izipply.com/en?source=example');
     expect(proxy(request('/de')).headers.get('x-middleware-next')).toBe('1');
     expect(proxy(request('/de/datenschutz')).headers.get('x-middleware-next')).toBe('1');
+    expect(proxy(request('/en/how-it-works')).headers.get('x-middleware-next')).toBe('1');
+    expect(proxy(request('/de/how-it-works')).headers.get('x-middleware-next')).toBe('1');
+    expect(proxy(request('/en/og')).headers.get('x-middleware-next')).toBe('1');
+    // The private app's routes and any one-segment address stay hidden in landing-only mode.
+    expect(proxy(request('/en/app')).status).toBe(404);
+    expect(proxy(request('/de/app')).status).toBe(404);
     expect(proxy(request('/api/sync')).status).toBe(404);
     expect(proxy(request('/settings')).status).toBe(404);
     expect(proxy(request('/manifest.webmanifest')).status).toBe(404);
@@ -372,14 +398,17 @@ it('points robots at the public pages and away from the app, and lists the sitem
   }
 });
 
-it('lists both locales and the demo with their language alternates in the sitemap', () => {
+it('lists both locales, How it works and the demo with their language alternates in the sitemap', () => {
   vi.stubEnv('SITE_URL', 'https://izipply.example');
   try {
     const languages = { de: 'https://izipply.example/de', en: 'https://izipply.example/en', 'x-default': 'https://izipply.example/en' };
+    const howLanguages = { de: 'https://izipply.example/de/how-it-works', en: 'https://izipply.example/en/how-it-works', 'x-default': 'https://izipply.example/en/how-it-works' };
     const demoLanguages = { de: 'https://izipply.example/de/demo', en: 'https://izipply.example/en/demo', 'x-default': 'https://izipply.example/en/demo' };
     expect(sitemap()).toEqual([
       { url: 'https://izipply.example/en', changeFrequency: 'monthly', priority: 1, alternates: { languages } },
       { url: 'https://izipply.example/de', changeFrequency: 'monthly', priority: 1, alternates: { languages } },
+      { url: 'https://izipply.example/en/how-it-works', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: howLanguages } },
+      { url: 'https://izipply.example/de/how-it-works', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: howLanguages } },
       { url: 'https://izipply.example/en/demo', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: demoLanguages } },
       { url: 'https://izipply.example/de/demo', changeFrequency: 'monthly', priority: 0.7, alternates: { languages: demoLanguages } },
     ]);
@@ -430,4 +459,131 @@ it.each(['en', 'de'] as const)('renders the three how-it-works diagrams as figur
 it('renders the light diagram variant for the fixture theme switch', () => {
   const html = renderToStaticMarkup(FillDiagram({ locale: 'en', theme: 'light' }));
   expect(html).toContain('data-theme="light"');
+});
+
+it.each(['en', 'de'])('serves /%s/how-it-works with the three detailed diagrams and their explanations', async (locale) => {
+  const params = Promise.resolve({ locale });
+  const html = renderToStaticMarkup(
+    await SiteLayout({ params, children: await HowItWorksPage({ params } as Parameters<typeof HowItWorksPage>[0]) } as Parameters<typeof SiteLayout>[0]),
+  );
+  const copy = COPY[locale as 'en' | 'de'];
+  const other = locale === 'en' ? 'de' : 'en';
+  expect(html).toContain(`lang="${locale}"`);
+  expect(html).toContain(`<h1>${copy.howPage.heading}</h1>`);
+  expect(html).toContain(copy.howPage.intro);
+  expect(html).toContain(`href="/${locale}"`);
+  expect(html).toContain(copy.howPage.back);
+  // The nav and footer link to this page, including in the other language.
+  expect(html).toContain(`href="/${locale}/how-it-works"`);
+  expect(html).toContain(`href="/${other}/how-it-works"`);
+  // The three detailed diagrams live here, not the one-row overview.
+  for (const id of ['fill', 'replies', 'data']) {
+    expect(html).toContain(`data-diagram="${id}"`);
+  }
+  expect(html).not.toContain('data-diagram="overview"');
+  // Their explanations travel with them.
+  expect(html).toContain(copy.forms.text);
+  expect(html).toContain(copy.loop.text);
+  expect(html).toContain(copy.privacy.text);
+  expect(html).toContain(copy.privacy.table.caption);
+  expect(html).toContain(copy.agents.text);
+  for (const system of TESTED_SYSTEMS) expect(html).toContain(system);
+});
+
+it.each([
+  ['en', 'https://izipply.example/en/how-it-works', 'en_US'],
+  ['de', 'https://izipply.example/de/how-it-works', 'de_DE'],
+])('gives /%s/how-it-works its own canonical, hreflang, Open Graph and Twitter metadata', async (locale, canonical, openGraphLocale) => {
+  vi.stubEnv('SITE_URL', 'https://izipply.example');
+  try {
+    const page = await howMetadata({ params: Promise.resolve({ locale }) } as Parameters<typeof howMetadata>[0]);
+    const copy = COPY[locale as 'en' | 'de'];
+    expect(page.robots).toEqual({ index: true, follow: true });
+    expect(page.title).toEqual({ absolute: copy.howPage.meta.title });
+    expect(page.description).toBe(copy.howPage.meta.description);
+    expect(page.alternates).toEqual({
+      canonical,
+      languages: {
+        de: 'https://izipply.example/de/how-it-works',
+        en: 'https://izipply.example/en/how-it-works',
+        'x-default': 'https://izipply.example/en/how-it-works',
+      },
+    });
+    expect(page.openGraph).toMatchObject({
+      type: 'website',
+      siteName: 'izipply',
+      title: copy.howPage.meta.title,
+      description: copy.howPage.meta.description,
+      url: canonical,
+      locale: openGraphLocale,
+      alternateLocale: locale === 'en' ? 'de_DE' : 'en_US',
+    });
+    expect(page.twitter).toMatchObject({ card: 'summary_large_image', title: copy.howPage.meta.title });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it.each(['en', 'de'] as const)('renders the one-row overview diagram on the home page and leaves the three detailed diagrams on How it works', async (locale) => {
+  const params = Promise.resolve({ locale });
+  const landing = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
+  const copy = COPY[locale].overview;
+  expect(landing).toContain('class="lp-dgm lp-dgm--overview"');
+  expect(landing).toContain('data-diagram="overview"');
+  for (const id of ['fill', 'replies', 'data']) expect(landing).not.toContain(`data-diagram="${id}"`);
+  expect(landing).toContain(copy.caption);
+  const list = /<ol class="lp-dgm-steps">([\s\S]*?)<\/ol>/.exec(landing)?.[1];
+  const positions = copy.steps.map((step) => list!.indexOf(`<p class="lp-dgm-name">${step.name}`));
+  expect(positions.every((position) => position > -1)).toBe(true);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  // The home page links to the detailed page.
+  expect(landing).toContain(`href="/${locale}/how-it-works"`);
+});
+
+const wordCount = (html: string) => html
+  .replace(/<script[\s\S]*?<\/script>/g, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&#x27;|&#39;/g, "'")
+  .replace(/&amp;/g, '&')
+  .replace(/&nbsp;/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .split(' ')
+  .filter(Boolean).length;
+
+it.each([
+  ['en', 1876],
+  ['de', 1802],
+])('cuts the /%s home page body copy by at least half', async (locale, before) => {
+  const params = Promise.resolve({ locale });
+  const html = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
+  const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? '';
+  const after = wordCount(main);
+  expect(after * 2).toBeLessThanOrEqual(before);
+  // The two new looping animations are on the home page.
+  expect(main).toContain('data-loop="autofill"');
+  expect(main).toContain('data-loop="board"');
+});
+
+it.each(['en', 'de'])('keeps width and height on every image on the public pages', async (locale) => {
+  const params = Promise.resolve({ locale });
+  const pages = [
+    renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0])),
+    renderToStaticMarkup(await HowItWorksPage({ params } as Parameters<typeof HowItWorksPage>[0])),
+  ];
+  for (const html of pages) {
+    for (const [tag] of html.matchAll(/<img\b[^>]*>/g)) {
+      expect(tag).toMatch(/\bwidth="\d+"/);
+      expect(tag).toMatch(/\bheight="\d+"/);
+    }
+  }
+});
+
+it('calls the app landing screen Home, not Today, in both languages', () => {
+  expect(COPY.en.board.points[0]?.name).toBe('Home.');
+  expect(COPY.de.board.points[0]?.name).toBe('Start.');
+  expect(COPY.en.agents.text).toContain('waits on Home');
+  expect(COPY.en.agents.text).not.toContain('Today');
+  expect(COPY.de.agents.text).toContain('„Start“');
+  expect(COPY.de.agents.text).not.toContain('Heute');
 });

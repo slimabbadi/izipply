@@ -6,13 +6,17 @@ import { COPY } from './copy';
 import { DEMO } from './demo';
 
 /**
- * The page's one animation: a reply arrives, izipply suggests a status, Accept is pressed and only
- * then does the job move. Step 4 is the finished picture. It is what the server renders, what
- * reduced motion keeps and where every run ends; steps 0–3 exist only while it plays.
+ * The page's signature animation: a reply arrives, izipply suggests a status, Accept is pressed and
+ * only then does the job move. Step 4 is the finished picture: it is what the server renders, what
+ * reduced motion keeps, and where each cycle pauses before starting again. Steps 0–3 exist only
+ * while it plays.
  */
 export const FINAL_STEP = 4;
 /** When each step starts, in ms after the run begins. */
 const TIMELINE = [0, 350, 1350, 2700, 3050] as const;
+/** How long the finished picture rests between cycles. */
+export const CYCLE_PAUSE = 2400;
+const CYCLE = TIMELINE[FINAL_STEP] + CYCLE_PAUSE;
 
 export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
   const copy = COPY[locale].loop;
@@ -21,6 +25,7 @@ export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
   const [canPlay, setCanPlay] = useState(false);
   const root = useRef<HTMLElement>(null);
   const timers = useRef<number[]>([]);
+  const playRef = useRef<() => void>(() => undefined);
 
   const stop = useCallback(() => {
     timers.current.forEach((timer) => window.clearTimeout(timer));
@@ -33,20 +38,29 @@ export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
     TIMELINE.forEach((at, index) => {
       if (index > 0) timers.current.push(window.setTimeout(() => setStep(index), at));
     });
+    // Loop after a pause on the finished picture. `stop` clears the pending timer on unmount,
+    // when the loop leaves the viewport, or when reduced motion turns on mid-run.
+    timers.current.push(window.setTimeout(() => playRef.current(), CYCLE));
   }, [stop]);
+
+  useEffect(() => {
+    playRef.current = play;
+  }, [play]);
 
   useEffect(() => {
     const element = root.current;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!element || reduce.matches || typeof IntersectionObserver === 'undefined') return stop;
     setCanPlay(true);
-    // Hold the first frame until the picture is in view, then play it once.
+    // Hold the first frame until the picture is in view, then loop it while it is seen.
     setStep(0);
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          observer.disconnect();
           play();
+        } else {
+          stop();
+          setStep(0);
         }
       },
       { threshold: 0.6 },
@@ -139,7 +153,7 @@ export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
         <span className="lp-sr">{copy.figure} </span>
         {COPY[locale].exampleData}
         {canPlay && (
-          <button type="button" className="lp-replay" onClick={play} disabled={!moved}>
+          <button type="button" className="lp-replay" onClick={play} disabled={step !== 0 && !moved}>
             {copy.replay}
           </button>
         )}
