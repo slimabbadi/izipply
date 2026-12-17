@@ -9,11 +9,14 @@ import { seedMutation } from './seed';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
+const webRoot = `${root}web/`;
+const webBin = (name: string) => `${webRoot}node_modules/.bin/${name}`;
 const logs = `${root}e2e/output/logs`;
+const maxBuffer = 10 * 1024 * 1024;
 
 const docker = (...args: string[]) => run('docker', args);
 const pnpm = (args: string[], env: NodeJS.ProcessEnv = {}) =>
-  run('pnpm', args, { cwd: root, env: { ...process.env, ...env }, maxBuffer: 10 * 1024 * 1024 });
+  run('pnpm', args, { cwd: root, env: { ...process.env, ...env }, maxBuffer });
 
 async function until(what: string, timeoutMs: number, ready: () => Promise<boolean>, failure?: () => string | undefined) {
   const deadline = Date.now() + timeoutMs;
@@ -22,7 +25,7 @@ async function until(what: string, timeoutMs: number, ready: () => Promise<boole
     if (failed) throw new Error(failed);
     if (await ready().catch(() => false)) return;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}.`);
-    await sleep(500);
+    await sleep(200);
   }
 }
 
@@ -39,7 +42,7 @@ export default async function globalSetup() {
 
   const stop = async (child: ChildProcess | undefined) => {
     if (!child?.pid || child.exitCode !== null) return;
-    // The server is a process group (pnpm, next, its workers); signal all of it.
+    // The server is a process group (next, its workers); signal all of it.
     try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
     await Promise.race([new Promise((done) => child.once('exit', done)), sleep(5000)]);
     try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
@@ -57,17 +60,6 @@ export default async function globalSetup() {
     }
 
     const dbPort = await freePort();
-    await docker(
-      'run', '--detach', '--rm', '--name', container, '--label', 'jobfill-e2e=1',
-      '--env', 'POSTGRES_USER=jobfill', '--env', 'POSTGRES_PASSWORD=jobfill', '--env', 'POSTGRES_DB=jobfill',
-      '--publish', `127.0.0.1:${dbPort}:5432`,
-      'mirror.gcr.io/library/postgres:17-alpine', '-c', 'fsync=off',
-    );
-    await until('Postgres', 60_000, async () => {
-      await docker('exec', container, 'pg_isready', '--host', '127.0.0.1', '--username', 'jobfill');
-      return true;
-    });
-
     const port = await freePort();
     const server = `http://127.0.0.1:${port}`;
     const env = {
@@ -85,10 +77,20 @@ export default async function globalSetup() {
       NODE_ENV: 'development',
     };
 
-    await pnpm(['--dir', 'web', 'exec', 'drizzle-kit', 'migrate'], env);
+    // Start Postgres and the dev server together: Next compiles while the container comes up and migrates.
+    await docker(
+      'run', '--detach', '--rm', '--name', container, '--label', 'jobfill-e2e=1',
+      '--env', 'POSTGRES_USER=jobfill', '--env', 'POSTGRES_PASSWORD=jobfill', '--env', 'POSTGRES_DB=jobfill',
+      '--publish', `127.0.0.1:${dbPort}:5432`,
+      'mirror.gcr.io/library/postgres:17-alpine', '-c', 'fsync=off',
+    );
+    const postgresReady = until('Postgres', 60_000, async () => {
+      await docker('exec', container, 'pg_isready', '--host', '127.0.0.1', '--username', 'jobfill');
+      return true;
+    });
 
-    web = spawn('pnpm', ['--dir', 'web', 'exec', 'next', 'dev', '-H', '127.0.0.1', '-p', String(port)], {
-      cwd: root, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    web = spawn(webBin('next'), ['dev', '-H', '127.0.0.1', '-p', String(port)], {
+      cwd: webRoot, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
     const log = createWriteStream(`${logs}/web.log`);
     web.stdout?.pipe(log);
@@ -96,26 +98,30 @@ export default async function globalSetup() {
     let exited = false;
     web.once('exit', () => { exited = true; });
 
-    // Create the device token in parallel with Next dev startup; it only needs Postgres.
-    const [, { stdout }] = await Promise.all([
-      until(
-        'the web app', 120_000,
-        async () => (await fetch(`${server}/api/health`)).status === 204,
-        () => (exited ? `The web app exited early (a \`next dev\` already running in web/ causes this):\n${readFileSync(`${logs}/web.log`, 'utf8').slice(-1500)}` : undefined),
-      ),
-      pnpm(['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-token.ts'], env),
-    ]);
+    const migrated = postgresReady.then(() =>
+      run(webBin('drizzle-kit'), ['migrate'], { cwd: webRoot, env: { ...process.env, ...env }, maxBuffer }));
+
+    const serverReady = until(
+      'the web app', 120_000,
+      async () => (await fetch(`${server}/api/health`)).status === 204,
+      () => (exited ? `The web app exited early (a \`next dev\` already running in web/ causes this):\n${readFileSync(`${logs}/web.log`, 'utf8').slice(-1500)}` : undefined),
+    );
+
+    // Create the device token in parallel with startup and migration; it only needs Postgres.
+    const tokenPromise = migrated.then(() =>
+      run(webBin('tsx'), ['scripts/e2e-token.ts'], { cwd: webRoot, env: { ...process.env, ...env }, maxBuffer }));
+    const [, { stdout }] = await Promise.all([serverReady, tokenPromise]);
     const token = stdout.trim();
 
-    // Seed through the sync API, as a device would. The first request also compiles the route.
-    const seeded = await fetch(`${server}/api/sync`, {
+    // Seed through the sync API, as a device would, while compiling the board page for the first test.
+    const seededPromise = fetch(`${server}/api/sync`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(seedMutation()),
     });
+    const boardPromise = fetch(`${server}/board`);
+    const [seeded] = await Promise.all([seededPromise, boardPromise]);
     if (!seeded.ok) throw new Error(`Seeding the job failed: ${seeded.status} ${await seeded.text()}`);
-    // Compile the board page now so the first test to open it doesn't wait for it.
-    await fetch(`${server}/board`);
 
     process.env.E2E_SERVER = server;
     process.env.E2E_TOKEN = token;
