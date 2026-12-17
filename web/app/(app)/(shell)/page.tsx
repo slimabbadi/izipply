@@ -25,7 +25,7 @@ import { db } from '@/lib/db';
 import { effortRows } from '@/lib/efforts';
 import { contradicts, foundApplications, ignoredApplications, pendingEmails } from '@/lib/emails';
 import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
-import { groupHomeEvents } from '@/lib/home-layout';
+import { groupHomeEvents, homeWidgetSpans } from '@/lib/home-layout';
 import type { HomeWidgetId } from '@/lib/home-layout';
 import { applicationStreak, homeLayout, recentEvents } from '@/lib/home';
 import { invitationViewsForMessages } from '@/lib/invitations';
@@ -41,9 +41,6 @@ import { TodaySchedule } from '@/components/today-schedule';
 import styles from './home.module.css';
 
 export const metadata: Metadata = { title: 'Home' };
-
-/** Which widgets take the whole row on a wide screen. */
-const WIDE_WIDGETS: ReadonlySet<HomeWidgetId> = new Set(['waiting', 'replies', 'suggestions', 'found', 'events']);
 
 export default async function Home() {
   await requireOwner();
@@ -429,6 +426,18 @@ export default async function Home() {
     return null;
   };
 
+  const rendered = layout.widgets.flatMap((setting) => {
+    if (!setting.on) return [];
+    const content = widget(setting.id);
+    return content ? [{ id: setting.id, content }] : [];
+  });
+  const spans = homeWidgetSpans(rendered.map(({ id }) => id));
+  const spanClass = { wide: styles.wide, third: styles.third, half: styles.half } as const;
+  const widgetClass = (id: HomeWidgetId) => {
+    const placement = spans.get(id) ?? { span: 'wide' as const, narrowFull: false };
+    return `${spanClass[placement.span]}${placement.narrowFull ? ` ${styles.narrowFull}` : ''}`;
+  };
+
   return (
     <>
       <div className="topbar page-head">
@@ -492,20 +501,15 @@ export default async function Home() {
         )}
 
         <div className={styles.grid}>
-          {layout.widgets.map((setting) => {
-            if (!setting.on) return null;
-            const content = widget(setting.id);
-            if (!content) return null;
-            return (
-              <div
-                key={setting.id}
-                className={WIDE_WIDGETS.has(setting.id) ? styles.wide : undefined}
-                data-widget={setting.id}
-              >
-                {content}
-              </div>
-            );
-          })}
+          {rendered.map(({ id, content }) => (
+            <div
+              key={id}
+              className={widgetClass(id)}
+              data-widget={id}
+            >
+              {content}
+            </div>
+          ))}
         </div>
       </div>
       <PageHydration />
