@@ -39,7 +39,11 @@ interface JobSeed {
   url?: string;
 }
 
-export async function seedDemoDb(db: Db, now = new Date()): Promise<void> {
+/** Bump this when the seed's rows or shape change, so existing demo schemas are recreated. */
+export const DEMO_SEED_VERSION = '1';
+
+/** Writes the demo rows with `db` as given, without starting its own transaction. */
+async function seedDemoRows(db: Db, now: Date): Promise<void> {
   const onDay = (daysAgo: number, hour = 12): Date => {
     if (daysAgo === 0) return new Date(now.getTime());
     const day = dayPlus(dayOf(now), -daysAgo);
@@ -654,7 +658,7 @@ export async function seedDemoDb(db: Db, now = new Date()): Promise<void> {
     },
   ];
 
-  await db.transaction(async (tx) => {
+  const writeRows = async (tx: Db) => {
     await tx.insert(appSettings).values({
       id: 'app',
       judge: 'words',
@@ -708,5 +712,14 @@ export async function seedDemoDb(db: Db, now = new Date()): Promise<void> {
     await tx.insert(jobReferences).values(referenceRows.map((row) => ({ ...row, contacts: row.contacts })));
     await tx.insert(jobPrepNotes).values(prepRows);
     await tx.insert(mcpProposals).values(proposalRows);
-  });
+  };
+  await writeRows(db);
+}
+
+export async function seedDemoDb(db: Db, now = new Date(), options: { transaction?: boolean } = {}): Promise<void> {
+  if (options.transaction === false) {
+    await seedDemoRows(db, now);
+    return;
+  }
+  await db.transaction(async (tx) => seedDemoRows(tx as unknown as Db, now));
 }
