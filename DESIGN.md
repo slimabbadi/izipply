@@ -304,7 +304,7 @@ Input ground, strong hairline, 8px radius, 36px high (34px in the extension). La
 A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
 ### One-time code
-Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A status chip under them holds a dot and a label: quiet while waiting, green once the browser connected, orange when the code ended and the owner has to make a new one. The extension's welcome page is a single 560px column of two settings panels, Use locally and Connect your server; the primary button is Use locally until the server form is open, then Connect.
+Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A Copy code button confirms copying with a check. A loading row with a spinner tracks creating the code and waiting for the browser; a success row with a checkmark badge names the connected device and the next step. An ended code shows an orange status chip because the owner has to make a new one. The extension's welcome page and Settings use the same loading and success rows while pairing. The extension's welcome page is a single 560px column of two settings panels, Use locally and Connect your server; the primary button is Use locally until the server form is open, then Connect.
 
 ### Segmented control
 Two to four buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List, the calendar's Month / Week / List, Analytics' Bars / Line / Area / Table or Bar / Donut), not what is shown.
@@ -424,6 +424,12 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on Today, board cards and list rows. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
 | Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Pairing state | `.pair-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-progress-note` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-progress-title` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-success` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-success-note` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-success-title` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Panel | `.panel` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Panel | `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Panel | `.panel-title` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
@@ -450,6 +456,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Skeleton | `.skeleton` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
 | Skeleton | `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
+| Pairing state | `.spinner` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Job metadata | `.stage-span-count` | [web/app/globals.css](web/app/globals.css) | The change count beside a stage average on the job timeline. |
 | Navigation | `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Job metadata | `.stage-time` | [web/app/globals.css](web/app/globals.css) | Time spent in a stage on the job timeline. |
@@ -459,6 +466,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Stat strip | `.stats` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Status chip | `.status` | [src/ui/status-chip.css](src/ui/status-chip.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
 | Status select | `.status-select` | [src/ui/status-select.css](src/ui/status-select.css) | Changing a status in place, on a card or row. |
+| Pairing state | `.success-badge` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Sync pill | `.sync-pill` | [src/ui/sync-pill.css](src/ui/sync-pill.css) | The extension's connection state pill. Set `data-state`; off is hollow. |
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Toast | `.toast` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
@@ -573,7 +581,7 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 
 - 120ms background, border and shadow transitions on controls; 160ms on the fold chevron and card lift; 240ms on a wait track's width.
 - Entrances only answer an action: the toast rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), as do the in-page panel and dialog.
-- Two things move unasked: the What's new dot pings twice when something arrived, and the landing page plays its reply-to-board loop, which has a replay button.
+- Two things move unasked: the What's new dot pings twice when something arrived, and the landing page plays its reply-to-board loop, which has a replay button. Pairing spinners turn while a code is made, waiting or connecting, and the connected checkmark badge pops in.
 - `prefers-reduced-motion` turns transitions and animations off.
 
 ## Do's and don'ts
