@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { requireOwner } from '@/lib/auth';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoBlockedResponse } from '@/lib/demo/routes';
 import { db } from '@/lib/db';
 import { STATE_COOKIE, exchangeCode, mailboxAddress, revoke, saveAccount } from '@/lib/gmail-account';
 import { CHANNEL, notify } from '@/lib/live';
@@ -10,6 +12,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 
 /** Google sends the owner back here after the consent page. */
 export async function GET(request: Request) {
+  if (isDemoMode()) return demoBlockedResponse();
   await requireOwner();
   const params = new URL(request.url).searchParams;
   const jar = await cookies();

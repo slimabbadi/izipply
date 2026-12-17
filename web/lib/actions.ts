@@ -9,6 +9,7 @@ import { STATUSES } from '@shared/types';
 import type { PostingDetails } from '@shared/types';
 import { tagList } from '@shared/text';
 import { getAuth, requireOwner } from './auth';
+import { isDemoMode } from './demo/mode';
 import { addActivity, completeActivity, deleteActivity, reopenActivity, updateActivity, readActivity } from './activities';
 import { addCalendarEntry, deleteCalendarEntry, readCalendarEntry, updateCalendarEntry } from './calendar';
 import { csvImportInput, importCsv, previewCsvImport, type CsvImportResult, type CsvPreview } from './csv-import';
@@ -454,6 +455,7 @@ const mapped = (input: ReturnType<typeof csvImportInput.parse>) =>
 /** The dry run for a spreadsheet: validates and finds duplicates without writing anything. */
 export async function previewCsvImportAction(input: unknown): Promise<CsvPreviewResult> {
   await requireOwner();
+  if (isDemoMode()) return { ok: false, message: 'Importing isn’t available in the demo.' };
   const parsed = csvImportInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: 'That file is too large or not a spreadsheet.' };
   if (!mapped(parsed.data)) return { ok: false, message: 'Map a Company or Role column before importing.' };
@@ -468,6 +470,7 @@ export async function previewCsvImportAction(input: unknown): Promise<CsvPreview
 /** Writes a validated spreadsheet in one transaction, after the owner has seen the dry run. */
 export async function importCsvAction(input: unknown): Promise<CsvImportResultMessage> {
   await requireOwner();
+  if (isDemoMode()) return { ok: false, message: 'Importing isn’t available in the demo.' };
   const parsed = csvImportInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: 'That file is too large or not a spreadsheet.' };
   if (!mapped(parsed.data)) return { ok: false, message: 'Map a Company or Role column before importing.' };
@@ -488,6 +491,7 @@ export async function createDeviceTokenAction(
   form: FormData,
 ) {
   await requireOwner();
+  if (isDemoMode()) return { message: 'Device tokens aren’t available in the demo.' };
   const name = z.string().trim().min(1).max(80).safeParse(form.get('name'));
   if (!name.success) return { message: 'Enter a device name of up to 80 characters.' };
   const scope = z.enum(['sync', 'mcp']).safeParse(form.get('scope'));
@@ -512,6 +516,7 @@ export type PairingResult =
 /** Makes a one-time code for the extension. A code made earlier and not used stops working. */
 export async function createPairingCodeAction(_: PairingResult, form: FormData): Promise<PairingResult> {
   await requireOwner();
+  if (isDemoMode()) return { message: 'Connecting a browser isn’t available in the demo.' };
   const name = z.string().trim().min(1).max(DEVICE_NAME_MAX).safeParse(form.get('name'));
   if (!name.success) return { message: `Enter a device name of up to ${DEVICE_NAME_MAX} characters.` };
   const { id, code, expiresAt } = await createPairingCode(db, name.data);
@@ -523,6 +528,7 @@ export type PairingView = { state: 'waiting' | 'expired' | 'locked' } | { state:
 /** Whether the browser has used the code yet. Polled while the code is on screen. */
 export async function pairingStatusAction(id: string): Promise<PairingView> {
   await requireOwner();
+  if (isDemoMode()) return { state: 'expired' };
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) return { state: 'expired' };
   const status = await pairingStatus(db, parsed.data);
@@ -531,6 +537,7 @@ export async function pairingStatusAction(id: string): Promise<PairingView> {
 
 export async function revokeDeviceTokenAction(form: FormData): Promise<void> {
   await requireOwner();
+  if (isDemoMode()) return;
   await revokeDeviceToken(db, z.uuid().parse(form.get('id')));
   revalidatePath('/settings');
 }
@@ -540,6 +547,7 @@ export type CalendarFeedActionResult = { url: string; createdAt: string } | { me
 /** Makes a new private calendar link, replacing any earlier one; the raw token is returned only here. */
 export async function createCalendarFeedAction(): Promise<CalendarFeedActionResult> {
   await requireOwner();
+  if (isDemoMode()) return { message: 'The calendar subscription isn’t available in the demo.' };
   const base = calendarFeedBaseUrl();
   if (!base) return { message: 'Set BETTER_AUTH_URL to this server’s public address, then create the link.' };
   const now = new Date();
@@ -551,6 +559,7 @@ export async function createCalendarFeedAction(): Promise<CalendarFeedActionResu
 /** Turns the calendar subscription off; the old link stops working right away. */
 export async function turnOffCalendarFeedAction(): Promise<boolean> {
   await requireOwner();
+  if (isDemoMode()) return false;
   await removeCalendarFeed(db);
   revalidatePath('/settings');
   return true;
@@ -559,6 +568,7 @@ export async function turnOffCalendarFeedAction(): Promise<boolean> {
 /** The worker checks and the page refreshes when it's done. */
 export async function syncGmailAction(): Promise<void> {
   await requireOwner();
+  if (isDemoMode()) return;
   await notify(db, CHANNEL.sync);
 }
 
@@ -661,6 +671,7 @@ export async function setHomeRangeFormAction(
 
 export async function disconnectGmailAction(): Promise<void> {
   await requireOwner();
+  if (isDemoMode()) return;
   const account = await getAccount(db);
   if (account) {
     await gmailClient(unseal(account.refreshToken))
@@ -674,11 +685,13 @@ export async function disconnectGmailAction(): Promise<void> {
 }
 
 export async function signInAction(): Promise<void> {
+  if (isDemoMode()) redirect('/');
   const { url } = await getAuth().api.signInSocial({ body: { provider: 'google', callbackURL: '/' } });
   if (url) redirect(url);
 }
 
 export async function signOutAction(): Promise<void> {
+  if (isDemoMode()) redirect('/');
   await getAuth().api.signOut({ headers: await headers() });
   redirect('/sign-in');
 }
