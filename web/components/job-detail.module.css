@@ -5,7 +5,7 @@
 .status { display: grid; gap: 8px; margin-top: 12px; }
 
 .workspace { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
-.column { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.column, .side { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .history :global(.job-basics) { flex-wrap: wrap; }
 .history :global(.job-basics-name) { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
 .history :global(.job-basics-applied) { flex-shrink: 1; white-space: normal; }
@@ -79,6 +79,11 @@
 .foldToggle[aria-expanded='true'] :global(.icon) { transform: rotate(90deg); }
 .foldBody { display: grid; gap: 16px; }
 .foldBody[hidden] { display: none; }
+
+@media (min-width: 1440px) {
+  .workspace { grid-template-columns: clamp(360px, 28%, 420px) minmax(0, 1fr); }
+  .side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+}
 
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }

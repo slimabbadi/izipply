@@ -259,7 +259,7 @@ One neutral family does the work; weight and the three text colours carry hierar
 
 An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the extension dashboard) beside a fluid canvas.
 
-Index pages (Today, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. The extension dashboard's main column is 1280px max.
+Index pages (Today, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max.
 
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
@@ -267,7 +267,7 @@ Today shows the headline and the stat strip, then what arrived in the mail, the 
 
 **Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
 
-**Responsive.** At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control and forms one column. The stat strip and Calendar switch to their compact layouts when their own column is narrower than 760px, so the sidebar counts: stats become a 2×2 grid and month/week show dots and stacked days. In standalone phone mode (`viewport-fit=cover`), the brand bar, sticky topbar, dialogs, toasts and bulk bar also respect the top, bottom and side safe-area insets. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
+**Responsive.** From 1440px wide Today's widgets sit in three columns: hero widgets span the row, and small widgets pair into halves when a run would otherwise leave one behind. Analytics puts its three panels side by side, Job detail splits its right-hand panels into two columns, Calendar's list view uses two columns, and at 1800px the board gains wider gutters. At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control and forms one column. The stat strip and Calendar switch to their compact layouts when their own column is narrower than 760px, so the sidebar counts: stats become a 2×2 grid and month/week show dots and stacked days. In standalone phone mode (`viewport-fit=cover`), the brand bar, sticky topbar, dialogs, toasts and bulk bar also respect the top, bottom and side safe-area insets. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
 
 ## Elevation and depth
 
@@ -304,7 +304,7 @@ Input ground, strong hairline, 8px radius, 36px high (34px in the extension). La
 A radio group of chips, each with a swatch of its own theme. The checked chip has an accent border and tint and a tick in the swatch, so the choice does not rest on colour.
 
 ### One-time code
-Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A status chip under them holds a dot and a label: quiet while waiting, green once the browser connected, orange when the code ended and the owner has to make a new one. The extension's welcome page is a centred column of two choice cards, Use locally and Connect your server, each listing what it keeps local; the primary button is Use locally until the server form is open, then Connect. After the first choice a dismissible Get started checklist above the dashboard pages follows the stored profile, résumé and first job, and stays closed in this browser once dismissed.
+Settings → Connect a browser shows the server address and the code in two inset blocks (input ground, strong hairline), the code in Geist 500 at 28px, tracked 0.14em with tabular numerals, because it is the one thing to read and type. A Copy code button confirms copying with a check. A status chip under them holds a dot and a label: quiet while waiting, green once the browser connected, orange when the code ended and the owner has to make a new one. A loading row with a spinner tracks creating the code and waiting for the browser; a success row with a checkmark badge names the connected device and the next step. The extension's welcome page and Settings use the same loading and success rows while pairing. The extension's welcome page is a centred column of two choice cards, Use locally and Connect your server, each listing what it keeps local; the primary button is Use locally until the server form is open, then Connect. After the first choice a dismissible Get started checklist above the dashboard pages follows the stored profile, résumé and first job, and stays closed in this browser once dismissed.
 
 ### Segmented control
 Two to four buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List, the calendar's Month / Week / List, Analytics' Bars / Line / Area / Table or Bar / Donut), not what is shown.
@@ -431,6 +431,12 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on Today, board cards and list rows. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
 | Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Pairing state | `.pair-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-progress-note` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-progress-title` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-success` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-success-note` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
+| Pairing state | `.pair-success-title` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Panel | `.panel` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Panel | `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Panel | `.panel-title` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
@@ -457,6 +463,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Skeleton | `.skeleton` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
 | Skeleton | `.skeleton-row` | [web/app/globals.css](web/app/globals.css) | Loading placeholders in `loading.tsx`. |
+| Pairing state | `.spinner` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Job metadata | `.stage-span-count` | [web/app/globals.css](web/app/globals.css) | The change count beside a stage average on the job timeline. |
 | Navigation | `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Job metadata | `.stage-time` | [web/app/globals.css](web/app/globals.css) | Time spent in a stage on the job timeline. |
@@ -469,6 +476,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Stat strip | `.stats` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
 | Status chip | `.status` | [src/ui/status-chip.css](src/ui/status-chip.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
 | Status select | `.status-select` | [src/ui/status-select.css](src/ui/status-select.css) | Changing a status in place, on a card or row. |
+| Pairing state | `.success-badge` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Sync pill | `.sync-pill` | [src/ui/sync-pill.css](src/ui/sync-pill.css) | The extension's connection state pill. Set `data-state`; off is hollow. |
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Toast | `.toast` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
@@ -506,6 +514,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `CsvImport` | [web/components/csv-import.tsx](web/components/csv-import.tsx) | Importing a spreadsheet in Settings: column mapping, dry run and confirmed write. |
 | `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `DemoLinkGuard` | [web/components/demo-link-guard.tsx](web/components/demo-link-guard.tsx) | Keeping demo and landing mini-demo visitors in place: prevents external http(s) links and shows a small redirect pill with the domain. |
 | `DesktopNotifications` | [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `EffortsReport` | [web/components/efforts-report.tsx](web/components/efforts-report.tsx) | Proof of efforts: month or date-range report, own entry add/edit/delete dialogs, A4 print sheet and CSV download. |
 | `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
@@ -586,7 +595,7 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 
 - 120ms background, border and shadow transitions on controls; 160ms on the fold chevron and card lift; 240ms on a wait track's width.
 - Entrances only answer an action: the toast rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), as do the in-page panel and dialog.
-- Two things move unasked: the What's new dot pings twice when something arrived, and the landing page plays its reply-to-board loop, which has a replay button.
+- Two things move unasked: the What's new dot pings twice when something arrived, and the landing page plays its reply-to-board loop, which has a replay button. Pairing spinners turn while a code is made, waiting or connecting, and the connected checkmark badge pops in.
 - `prefers-reduced-motion` turns transitions and animations off.
 
 ## Do's and don'ts
