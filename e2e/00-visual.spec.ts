@@ -142,6 +142,18 @@ async function settle(page: Page) {
       setText('.job-basics-meta', fixed.jobBasics);
       setText('.ext-conn-state', fixed.connection);
       setText('.device p.hint', fixed.device);
+      // Proof of efforts counts the seeded jobs sent this calendar month, so its figures change as the month moves on.
+      // The global seed job is sent now, so the widget always shows figures, never its empty state.
+      for (const [index, [figure, unit]] of ([['4', 'entries'], ['4 applications', '0 own records']] as const).entries()) {
+        const dd = document.querySelectorAll('section[aria-labelledby="efforts-h"] dd')[index];
+        if (!dd) continue;
+        // JSX splits "{n} applications" into several text nodes: the first carries the figure, the rest are emptied.
+        const [first, ...rest] = [...dd.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+        if (first && first.nodeValue !== figure) first.nodeValue = figure;
+        for (const extra of rest) if (extra.nodeValue !== '') extra.nodeValue = '';
+        const span = dd.querySelector('span');
+        if (span && span.textContent !== unit) span.textContent = unit;
+      }
       for (const [index, value] of ['1.0.0', '1h 0m', '1 ms', '1.0 MB', '7', '0', '0'].entries()) {
         const figure = document.querySelectorAll('section[aria-labelledby="health-h"] dd')[index];
         if (figure && figure.textContent !== value) figure.textContent = value;
