@@ -35,14 +35,16 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   answering, the web board owns the list: Jobs shows a short list of company, role, stage and applied
   date with an "Open in izipply" link for each job. Offline, unreachable or with sync off, the full
   board stays. Both halves use the same names, defined once in `src/lib/vocab.ts`.
-- Web app: Home (the landing page: a customizable grid of widgets saved on the server, with the former Today sections as widgets on by default — replies to check, the schedule — follow-ups, application deadlines and
+- Web app: Home (the landing page: a customizable grid of widgets saved on the server, with the highest-impact widgets on by default — replies to check, the schedule — follow-ups, application deadlines and
   interviews that are overdue, due today or in the next seven days — waiting to hear with a 14-day
-  follow-up threshold, in conversation, not sent yet, Gmail health, Found in your email: past applications
-  discovered in the last 12 months of mail, added to the board when the owner confirms, and Agent suggestions:
-  changes a remote MCP client asked for, each accepted or dismissed by the owner, one or several at once —
-  plus analytics highlights, upcoming calendar entries for the next 7 days, Proof of efforts progress for the current month,
-  board counts per status, Trash and ignored mail only when non-zero, and recent events for the last 1, 3 or 7 days grouped by day;
-  each widget can be turned off and reordered with Move up and Move down, reset to default, and links to its full tab), Jobs board
+  follow-up threshold, in conversation, not sent yet, Found in your email: past applications
+  discovered in the last 12 months of mail, added to the board when the owner confirms, board counts
+  per status, and analytics highlights; off by default but available in Customize are Gmail health,
+  Agent suggestions: changes a remote MCP client asked for, each accepted or dismissed by the owner,
+  one or several at once, upcoming calendar entries for the next 7 days, Proof of efforts progress for
+  the current month, Trash and ignored mail only when non-zero, and recent events for the last 1, 3 or 7 days
+  grouped by day; each widget can be turned off and reordered with Move up and Move down, reset to default,
+  and links to its full tab), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
   deadline and interview, Suggested interview invitations from mail, and your own entries, in month, week or list view
