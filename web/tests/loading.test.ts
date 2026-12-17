@@ -97,7 +97,9 @@ describe('route loading skeletons', () => {
   it('Job detail mirrors the job head and two-column workspace', () => {
     const host = render(JobLoading);
     expect(host.querySelector('.topbar .crumbs')).not.toBeNull();
-    expect(host.querySelector('.job-head')).not.toBeNull();
+    expect(host.querySelector('.loading-content > header.skeleton-stack')).not.toBeNull();
+    // Never reuse .job-head on the aria-hidden skeleton: streaming SSR can briefly keep both in the DOM.
+    expect(host.querySelector('.job-head')).toBeNull();
     expect(host.querySelectorAll(`.${jobStyles.workspace} > .${jobStyles.column}`)).toHaveLength(2);
   });
 });

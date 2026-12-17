@@ -15,7 +15,7 @@ export default function JobLoading() {
       </div>
       <div className="content loading-content" aria-busy="true">
         <p role="status" className="sr-only">Loading…</p>
-        <header className="job-head" aria-hidden="true">
+        <header className="skeleton-stack" aria-hidden="true">
           <Skeleton width={320} height={24} />
           <Skeleton width={220} height={14} style={{ marginTop: 8 }} />
           <Skeleton width={180} height={13} style={{ marginTop: 12 }} />
