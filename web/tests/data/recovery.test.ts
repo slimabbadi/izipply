@@ -193,6 +193,47 @@ describe('recovery and duplicates', () => {
     expect((await getJob(db, 'undo-job'))!.events.map((event) => event.status)).toEqual(['applied']);
   });
 
+  it('applies a winning undo with new notes while dropping the removed event from its own history', async () => {
+    const appliedAt = Date.parse('2026-12-01T09:00:00Z');
+    const changedAt = Date.parse('2026-12-05T09:00:00Z');
+    const started: Application = {
+      ...posting, id: 'undo-notes-job', status: 'applied', appliedAt, createdAt: appliedAt, updatedAt: appliedAt,
+      history: [{ status: 'applied', at: appliedAt }],
+    };
+    await mutateJob(db, { kind: 'upsert', job: started });
+    const interviewing: Application = {
+      ...started, status: 'interviewing', updatedAt: changedAt,
+      history: [...started.history, { status: 'interviewing', at: changedAt }],
+    };
+    await mutateJob(db, { kind: 'upsert', job: interviewing });
+    const cursor = (await pullChanges(db, 0)).cursor;
+    const undo: Application = {
+      ...started, notes: 'New note after undo', updatedAt: changedAt + 1,
+      history: interviewing.history,
+      undid: { status: 'interviewing', at: changedAt },
+    };
+
+    const returned = await mutateJob(db, { kind: 'upsert', job: undo });
+    const expected = [{ status: 'applied', at: appliedAt }];
+    expect(returned).toMatchObject({
+      kind: 'upsert',
+      job: { id: 'undo-notes-job', status: 'applied', notes: 'New note after undo', history: expected },
+    });
+    const current = (await getJob(db, 'undo-notes-job'))!;
+    expect(current.job).toMatchObject({ status: 'applied', notes: 'New note after undo' });
+    expect(current.events.map(({ status, at }) => ({ status, at: at.getTime() }))).toEqual(expected);
+    const [pulled] = (await pullChanges(db, cursor)).changes;
+    expect(pulled).toMatchObject({
+      kind: 'upsert',
+      job: { id: 'undo-notes-job', status: 'applied', notes: 'New note after undo', history: expected },
+    });
+
+    await mutateJob(db, { kind: 'upsert', job: undo });
+    const replayed = (await getJob(db, 'undo-notes-job'))!;
+    expect(replayed.job).toMatchObject({ status: 'applied', notes: 'New note after undo' });
+    expect(replayed.events.map(({ status, at }) => ({ status, at: at.getTime() }))).toEqual(expected);
+  });
+
   it('ignores a marker that is not the newest event, and one on a losing push', async () => {
     const at = (day: number) => new Date(Date.UTC(2026, 11, day, 9)).getTime();
     const history = [

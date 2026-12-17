@@ -3,13 +3,13 @@ import { eq } from 'drizzle-orm';
 import * as schema from '@/lib/db/schema';
 import { acceptEmail, fileEmail } from '@/lib/emails';
 import { dayMoment } from '@/lib/dates';
-import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, jobInput, listJobs, retimeResponseEvent, setStatus, updateJob } from '@/lib/jobs';
+import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, jobInput, listJobs, retimeResponseEvent, setStatus, undoStatusChange, updateJob } from '@/lib/jobs';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import { syncMutation } from '@shared/sync-protocol';
 import type { Application } from '@shared/types';
 import { blank, dataSuite, rejection } from '../fixtures/data';
 
-const { db, add } = dataSuite();
+const { queries, db, add } = dataSuite();
 
 describe('job sync', () => {
   const posting: Application = {
@@ -171,6 +171,85 @@ describe('job sync', () => {
     const { job, events } = (await getJob(db, id))!;
     expect(job.appliedAt).toEqual(corrected);
     expect(events).toEqual([expect.objectContaining({ status: 'applied', at: corrected })]);
+  });
+
+  it('keeps a corrected date sent when one push carries the old applied moment and a distinct event', async () => {
+    const appliedAt = Date.parse('2026-12-01T09:00:00Z');
+    const correctedAt = Date.parse('2026-09-05T09:00:00Z');
+    const interviewAt = Date.parse('2026-12-04T09:00:00Z');
+    const id = 'in-push-correction';
+    await upsert({
+      ...posting, id, status: 'applied', appliedAt, createdAt: appliedAt, updatedAt: appliedAt,
+      history: [{ status: 'applied', at: appliedAt }],
+    });
+    const correction: Application = {
+      ...posting, id, status: 'interviewing', appliedAt: correctedAt, createdAt: appliedAt,
+      updatedAt: appliedAt + 60_000,
+      history: [{ status: 'applied', at: appliedAt }, { status: 'interviewing', at: interviewAt }],
+    };
+    const expected = [
+      { status: 'applied', at: correctedAt },
+      { status: 'interviewing', at: interviewAt },
+    ];
+    const eventsOf = async () => (await getJob(db, id))!.events.map(({ status, at }) => ({ status, at: at.getTime() }));
+
+    await upsert(correction);
+    expect((await getJob(db, id))!.job).toMatchObject({ status: 'interviewing', appliedAt: new Date(correctedAt) });
+    expect(await eventsOf()).toEqual(expected);
+
+    // Replaying the same correction leaves the corrected date and valid event in place.
+    await upsert(correction);
+    expect((await getJob(db, id))!.job).toMatchObject({ status: 'interviewing', appliedAt: new Date(correctedAt) });
+    expect(await eventsOf()).toEqual(expected);
+  });
+
+  it('reads superseded rows once for an existing job and never for a new one', async () => {
+    queries.length = 0;
+    await upsert({ ...posting, id: 'fresh-query-job' });
+    expect(queries.filter((query) => /superseded_status_events/.test(query))).toEqual([]);
+
+    const corrected = Date.parse('2026-09-05T09:00:00Z');
+    await upsert({
+      ...posting, id: 'fresh-query-job', appliedAt: corrected, updatedAt: posting.updatedAt + 60_000,
+      history: [{ status: 'applied', at: corrected }],
+    });
+    const superseded = queries.filter((query) => /superseded_status_events/.test(query));
+    expect(superseded).toHaveLength(2);
+    expect(superseded[0]).toMatch(/^select "status", "at", "reason" from "superseded_status_events"/);
+    expect(superseded[1]).toMatch(/^insert into "superseded_status_events"/);
+  });
+
+  it('keeps superseded events out of a late status-only push and still merges a distinct one', async () => {
+    const appliedAt = Date.parse('2026-12-01T09:00:00Z');
+    const changedAt = Date.parse('2026-12-05T09:00:00Z');
+    const id = 'late-status-only';
+    await upsert({
+      ...posting, id, status: 'applied', appliedAt, createdAt: appliedAt, updatedAt: appliedAt,
+      history: [{ status: 'applied', at: appliedAt }],
+    });
+    await upsert({
+      ...posting, id, status: 'interviewing', appliedAt, createdAt: appliedAt, updatedAt: changedAt,
+      history: [{ status: 'applied', at: appliedAt }, { status: 'interviewing', at: changedAt }],
+    });
+    expect(await undoStatusChange(db, id, 'interviewing')).toBe('applied');
+
+    const lateUndone = await mutateJob(db, { kind: 'status', id, status: 'interviewing', updatedAt: changedAt });
+    expect(lateUndone).toMatchObject({
+      kind: 'upsert',
+      job: { status: 'applied', history: [{ status: 'applied', at: appliedAt }] },
+    });
+    expect((await getJob(db, id))!.events.map(({ status, at }) => ({ status, at: at.getTime() }))).toEqual([
+      { status: 'applied', at: appliedAt },
+    ]);
+
+    const offerAt = Date.parse('2026-12-06T09:00:00Z');
+    await mutateJob(db, { kind: 'status', id, status: 'offer', updatedAt: offerAt });
+    const merged = (await getJob(db, id))!;
+    expect(merged.job.status).toBe('applied');
+    expect(merged.events.map(({ status, at }) => ({ status, at: at.getTime() }))).toEqual([
+      { status: 'applied', at: appliedAt },
+      { status: 'offer', at: offerAt },
+    ]);
   });
 
   it('forgets every reply timestamp it moved away from across repeated corrections', async () => {
