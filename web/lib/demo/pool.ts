@@ -5,8 +5,15 @@ import {
   type DemoDatabase,
 } from './store';
 
-const DEMO_POOL_MAX = 5;
-const DEMO_POOL_IDLE_MS = 10_000;
+const DEMO_POOL_MAX = 3;
+const DEMO_POOL_IDLE_MS = 5_000;
+/**
+ * Postgres closes idle sessions itself. Vercel freezes an instance between requests, so the pool's own
+ * idle timer does not run there, and leftover sessions filled the demo database's memory.
+ */
+const SESSION_SETUP = "SET idle_session_timeout = '10s'; SET idle_in_transaction_session_timeout = '30s'";
+/** Waits before another try when the database refuses new sessions. */
+const CONNECT_BACKOFF_MS = [200, 500, 1_200];
 const POOL_STATE_KEY = 'jobfillDemoPool';
 
 export interface DemoPoolOptions extends PoolConfig {
@@ -26,7 +33,7 @@ export function isConnectionError(error: unknown): boolean {
   if (typeof code === 'string') {
     if (code.startsWith('08')) return true;
     if ([
-      '57P01', '57P02', '57P03', 'ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT',
+      '57P01', '57P02', '57P03', '57P05', 'ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT',
       'ENETUNREACH', 'EHOSTUNREACH', 'ECONNABORTED',
     ].includes(code)) return true;
   }
@@ -34,11 +41,18 @@ export function isConnectionError(error: unknown): boolean {
   return /Connection terminated|connection error|Client has encountered a connection error|server closed the connection|terminating connection/i.test(message);
 }
 
+/** The database is starting, or has no room for another session right now. No query has run yet. */
+export function isBusyDatabaseError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if ((error as { code?: unknown }).code === '53300') return true;
+  return error instanceof Error && /Couldn't connect to compute node/i.test(error.message);
+}
+
 /**
  * One pg.Pool for demo visitors. It extends pg.Pool so drizzle's node-postgres driver treats it as
  * a pool and gives each transaction a single checked-out connection (instanceof Pool). On every
  * checkout it resolves the visitor, ensures the visitor's schema, runs SET search_path to only
- * that schema, and handles one retry on a dead idle socket.
+ * that schema, and replaces sessions that died while idle.
  */
 export class DemoPool extends Pool {
   private readonly resolveVisitor: () => Promise<string>;
@@ -76,9 +90,32 @@ export class DemoPool extends Pool {
     });
   }
 
-  /** Creates a raw connection without the visitor search_path, for registry and schema work. */
-  private rawConnect(): Promise<PoolClient> {
-    return super.connect();
+  /**
+   * Checks out a live connection and runs `setup` on it. A pooled session may have died while the instance was
+   * frozen; each failed one is discarded, so after `max` of them the next is new.
+   */
+  private async rawConnect(setup = SESSION_SETUP): Promise<PoolClient> {
+    let dead = 0;
+    let busy = 0;
+    for (;;) {
+      let client: PoolClient | undefined;
+      try {
+        client = await super.connect();
+        await client.query(setup);
+        return client;
+      } catch (error) {
+        if (client) this.destroyClient(client, error);
+        if (isBusyDatabaseError(error) && busy < CONNECT_BACKOFF_MS.length) {
+          const wait = CONNECT_BACKOFF_MS[busy]!;
+          busy += 1;
+          await new Promise((resolve) => setTimeout(resolve, wait));
+        } else if (isConnectionError(error) && dead < (this.options.max ?? DEMO_POOL_MAX)) {
+          dead += 1;
+        } else {
+          throw error;
+        }
+      }
+    }
   }
 
   /** Validates the demo environment, refuses a real install, and loads the migration files once. */
@@ -135,15 +172,13 @@ export class DemoPool extends Pool {
     if (!visitorId) throw new Error('A demo visitor id is required.');
     let now = this.now();
     let state = await this.schemaFor(visitorId, now);
-    let connectionRetries = 0;
     let schemaRetries = 0;
     for (;;) {
-      const client = await this.rawConnect();
+      const schemaName = state.schema;
+      if (!isDemoSchemaName(schemaName)) throw new Error('The demo schema name is invalid.');
+      const client = await this.rawConnect(`${SESSION_SETUP}; SET search_path TO "${schemaName}"`);
       let missing = false;
       try {
-        const schemaName = state.schema;
-        if (!isDemoSchemaName(schemaName)) throw new Error('The demo schema name is invalid.');
-        await client.query(`SET search_path TO "${schemaName}"`);
         if (state.verify) {
           const result = await client.query<{ schema: string | null }>('SELECT current_schema() AS schema');
           if (result.rows[0]?.schema !== schemaName) missing = true;
@@ -151,10 +186,6 @@ export class DemoPool extends Pool {
         if (!missing) return client;
       } catch (error) {
         this.destroyClient(client, error);
-        if (isConnectionError(error) && connectionRetries === 0) {
-          connectionRetries += 1;
-          continue;
-        }
         throw error;
       }
 

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { createElement } from 'react';
@@ -12,6 +13,7 @@ import { effortRows } from '@/lib/efforts';
 import { calendarItems } from '@/lib/calendar';
 import { readAccent } from '@/lib/accent-store';
 import { getJob, listJobCards } from '@/lib/jobs';
+import { DemoPool, type DemoPoolOptions } from '@/lib/demo/pool';
 import {
   DEFAULT_MAX_VISITORS, DEMO_IDLE_MS, DemoStore, assertDemoDatabaseSafe, demoMaxVisitors,
   demoVisitorSchemaName, isDemoSchemaName, loadDemoMigrations, renderDemoSchemaSql,
@@ -253,6 +255,89 @@ async function registryRows(memory: Awaited<ReturnType<typeof demoTestMemory>>['
 function testMigrations() {
   return loadDemoMigrations();
 }
+
+describe('the demo connection pool', () => {
+  type Reply = { rows: unknown[] };
+  /** A pg client whose sessions answer, or fail the way a closed or refused session does. */
+  function fakeClients(options: { refuse?: number } = {}) {
+    const state = { opened: 0, refused: 0, log: [] as string[], live: new Set<EventEmitter>() };
+    class FakeClient extends EventEmitter {
+      dead = false;
+      // pg-pool keeps a released client only while these say it is usable.
+      _queryable = true;
+      _ending = false;
+      connect(callback: (error?: Error) => void) {
+        if (state.refused < (options.refuse ?? 0)) {
+          state.refused += 1;
+          setImmediate(callback, Object.assign(new Error("Couldn't connect to compute node"), { code: 'XX000' }));
+          return;
+        }
+        state.opened += 1;
+        state.live.add(this);
+        setImmediate(callback);
+      }
+      async query(text: string): Promise<Reply> {
+        if (this.dead) throw new Error('Connection terminated unexpectedly');
+        state.log.push(text);
+        if (text.includes('current_schema()')) return { rows: [{ schema: demoVisitorSchemaName('visitor-pool-0123456789') }] };
+        return { rows: [] };
+      }
+      end(callback?: () => void) { state.live.delete(this); callback?.(); return Promise.resolve(); }
+      ref() {}
+      unref() {}
+    }
+    const killAll = () => { for (const client of state.live) (client as FakeClient).dead = true; };
+    return { state, killAll, Client: FakeClient as unknown as NonNullable<DemoPoolOptions['Client']> };
+  }
+  function poolWith(Client: NonNullable<DemoPoolOptions['Client']>) {
+    vi.stubEnv('JOBFILL_DEMO', '1');
+    vi.stubEnv('DEMO_DATABASE_URL_UNPOOLED', 'postgres://user:pass@127.0.0.1:1/demo');
+    const store = {
+      version: 'v',
+      ensureVisitor: async (_db: unknown, id: string) => ({ schema: demoVisitorSchemaName(id), created: false }),
+    } as unknown as DemoStore;
+    return new DemoPool({ Client, store, resolveVisitor: async () => 'visitor-pool-0123456789' });
+  }
+
+  it('makes Postgres close idle sessions, since a frozen instance never runs the pool’s own timer', async () => {
+    const { Client, state } = fakeClients();
+    const pool = poolWith(Client);
+    (await pool.connect()).release();
+    const setups = state.log.filter((text) => text.startsWith('SET'));
+    expect(setups.length).toBeGreaterThan(0);
+    expect(setups.every((text) => text.includes("idle_session_timeout = '10s'"))).toBe(true);
+    expect(setups.at(-1)).toContain(`SET search_path TO "${demoVisitorSchemaName('visitor-pool-0123456789')}"`);
+    await pool.end();
+  });
+
+  it('opens a new session when every pooled one was closed while the instance was frozen', async () => {
+    const { Client, state, killAll } = fakeClients();
+    const pool = poolWith(Client);
+    const held = await Promise.all([pool.connect(), pool.connect(), pool.connect()]);
+    for (const client of held) client.release();
+    const before = state.opened;
+    expect(before).toBe(3);
+    killAll();
+    const client = await pool.connect();
+    expect(state.opened).toBe(before + 1);
+    client.release();
+    await pool.end();
+  });
+
+  it('waits and tries again while the database refuses sessions, then gives up', async () => {
+    const brief = fakeClients({ refuse: 2 });
+    const pool = poolWith(brief.Client);
+    (await pool.connect()).release();
+    expect(brief.state.refused).toBe(2);
+    await pool.end();
+
+    const down = fakeClients({ refuse: 100 });
+    const failing = poolWith(down.Client);
+    await expect(failing.connect()).rejects.toThrow(/compute node/);
+    expect(down.state.refused).toBe(4);
+    await failing.end();
+  });
+});
 
 describe('the per-visitor demo Postgres store', () => {
   it('rewrites the migrations to one schema with no public reference and builds the same schema', async () => {
