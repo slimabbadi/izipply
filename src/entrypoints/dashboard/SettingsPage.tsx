@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { launch } from '@/lib/tasks';
 import { browser } from 'wxt/browser';
 import type { Resume, Settings } from '@/lib/types';
@@ -22,14 +23,19 @@ interface PermissionsApi {
 
 const notificationPermissions = () => (browser as unknown as { permissions?: PermissionsApi }).permissions;
 
-function checkSetting(checked: boolean, onChange: (on: boolean) => void, title: string, hint: string) {
+function Check({ checked, onChange, title, children }: {
+  checked: boolean;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <label className="check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={checked} onChange={onChange} />
       <span>
         {title}
         <br />
-        <span className="muted small">{hint}</span>
+        <span className="muted small">{children}</span>
       </span>
     </label>
   );
@@ -213,12 +219,10 @@ export function SettingsPage({ data }: { data: StoreData }) {
               {message}
             </p>
           )}
-          {checkSetting(
-            settings.autoBackup,
-            (on) => set(setMessage, { autoBackup: on }),
-            'Save a backup every week automatically',
-            'Goes to your Downloads folder, under jobfill-backups.',
-          )}
+          <Check checked={settings.autoBackup} title="Save a backup every week automatically"
+            onChange={(e) => set(setMessage, { autoBackup: e.target.checked })}>
+            Goes to your Downloads folder, under jobfill-backups.
+          </Check>
         </section>
 
         <section className="panel">
@@ -266,35 +270,29 @@ export function SettingsPage({ data }: { data: StoreData }) {
         <section className="panel">
           <h3>Notifications</h3>
           <p className="muted">When sync is on, izipply checks your server for new job mail while this browser is open.</p>
-          {checkSetting(
-            notificationsAllowed && settings.desktopNotifications,
-            toggleDesktopNotifications,
-            'Desktop notifications',
-            'Off by default. Asks your browser for permission when you turn it on, then shows a notification for a reply to check or an application found in email. The New section in the popup always lists waiting mail.',
-          )}
+          <Check checked={notificationsAllowed && settings.desktopNotifications} title="Desktop notifications"
+            onChange={(e) => toggleDesktopNotifications(e.target.checked)}>
+            Off by default. Asks your browser for permission when you turn it on, then shows a notification for a
+            reply to check or an application found in email. The New section in the popup always lists waiting mail.
+          </Check>
           {notificationsMessage && <p className="form-message" role="alert">{notificationsMessage}</p>}
         </section>
 
         <section className="panel">
           <h3>Filling forms</h3>
-          {checkSetting(
-            settings.overwriteFilled,
-            (on) => set(setFormsMessage, { overwriteFilled: on }),
-            'Replace answers already in a form',
-            'Off by default, so whatever a site pre-filled from your account stays.',
-          )}
-          {checkSetting(
-            settings.learnAnswers,
-            (on) => set(setFormsMessage, { learnAnswers: on }),
-            'Save new answers when I submit an application',
-            'Passwords and ID numbers are never saved.',
-          )}
-          {checkSetting(
-            settings.savePostingText,
-            (on) => set(setFormsMessage, { savePostingText: on }),
-            'Save the posting text',
-            'Keeps the visible posting description when you record a job, so it stays if the posting comes down. Text you pasted or changed is never overwritten.',
-          )}
+          <Check checked={settings.overwriteFilled} title="Replace answers already in a form"
+            onChange={(e) => set(setFormsMessage, { overwriteFilled: e.target.checked })}>
+            Off by default, so whatever a site pre-filled from your account stays.
+          </Check>
+          <Check checked={settings.learnAnswers} title="Save new answers when I submit an application"
+            onChange={(e) => set(setFormsMessage, { learnAnswers: e.target.checked })}>
+            Passwords and ID numbers are never saved.
+          </Check>
+          <Check checked={settings.savePostingText} title="Save the posting text"
+            onChange={(e) => set(setFormsMessage, { savePostingText: e.target.checked })}>
+            Keeps the visible posting description when you record a job, so it stays if the posting comes down. Text you
+            pasted or changed is never overwritten.
+          </Check>
           <div className="row narrow">
             <label className="field">
               <span>Daily goal</span>
@@ -307,18 +305,15 @@ export function SettingsPage({ data }: { data: StoreData }) {
               />
             </label>
           </div>
-          {checkSetting(
-            settings.dailyGoalPrompt,
-            (on) => set(setFormsMessage, { dailyGoalPrompt: on }),
-            'Show today’s goal once a day',
-            'Appears in the toolbar popup once per local day. Turn it off here any time.',
-          )}
-          {checkSetting(
-            settings.reportUnsupportedForms,
-            (on) => set(setFormsMessage, { reportUnsupportedForms: on }),
-            'Preview reports for forms izipply can’t fill',
-            'Off by default. The side panel shows the site’s domain, page language and field count a report would hold, never what you type. Sending isn’t available yet.',
-          )}
+          <Check checked={settings.dailyGoalPrompt} title="Show today’s goal once a day"
+            onChange={(e) => set(setFormsMessage, { dailyGoalPrompt: e.target.checked })}>
+            Appears in the toolbar popup once per local day. Turn it off here any time.
+          </Check>
+          <Check checked={settings.reportUnsupportedForms} title="Preview reports for forms izipply can’t fill"
+            onChange={(e) => set(setFormsMessage, { reportUnsupportedForms: e.target.checked })}>
+            Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
+            never what you type. Sending isn’t available yet.
+          </Check>
           <p className="small">
             Keyboard shortcuts: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> fills a form, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>{' '}
             opens this dashboard, and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> switch sections.{' '}

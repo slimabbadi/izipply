@@ -1,0 +1,9 @@
+/* Loading placeholders shared by the web app's route loading states and the extension dashboard. */
+.skeleton { display: block; height: 14px; border-radius: var(--radius-xxs); background: var(--bg-active); }
+.skeleton-row { display: grid; gap: 8px; padding: var(--space-lg) 16px; }
+.skeleton-stack { display: grid; gap: 8px; align-content: start; }
+.skeleton-card { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: skeleton-pulse 1.4s ease-in-out infinite; }
+  @keyframes skeleton-pulse { 50% { opacity: 0.45; } }
+}

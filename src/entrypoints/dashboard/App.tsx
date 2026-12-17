@@ -3,6 +3,7 @@ import { sendToExtension } from '@/lib/messaging';
 import { Lockup } from '@/ui/brand';
 import { Icon } from '@/ui/icons';
 import { LazyBoundary } from '@/ui/LazyBoundary';
+import { Skeleton } from '@/ui/Skeleton';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
@@ -44,7 +45,7 @@ function pageFromHash(): PageId {
   return PAGES.some((p) => p.id === id) ? (id as PageId) : 'applications';
 }
 
-function PageLoading({ title }: { title: string }) {
+export function PageLoading({ title }: { title: string }) {
   return (
     <>
       <header className="page-head">
@@ -52,9 +53,35 @@ function PageLoading({ title }: { title: string }) {
           <h1>{title}</h1>
         </div>
       </header>
-      <section className="panel" aria-busy="true">
-        <p className="muted small" role="status">Loading…</p>
-      </section>
+      <div className="page-loading" aria-busy="true">
+        <p className="sr-only" role="status">Loading…</p>
+        <section className="panel" aria-hidden="true">
+          <Skeleton width={172} height={17} />
+          <div className="skeleton-stack">
+            <Skeleton width="82%" />
+            <Skeleton width="58%" />
+          </div>
+          <Skeleton width={132} height={36} />
+        </section>
+        <div className="grid" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <section key={i} className="panel">
+              <Skeleton width={i === 1 ? 140 : 118} height={15} />
+              <div className="skeleton-stack">
+                <Skeleton width="76%" height={12} />
+                <Skeleton width="54%" height={12} />
+              </div>
+            </section>
+          ))}
+        </div>
+        <section className="panel" aria-hidden="true">
+          <Skeleton width={148} height={15} />
+          <div className="skeleton-stack">
+            <Skeleton width="88%" height={12} />
+            <Skeleton width="64%" height={12} />
+          </div>
+        </section>
+      </div>
     </>
   );
 }

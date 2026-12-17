@@ -7,7 +7,8 @@ import type { LinkedInHighlightReport } from '@/content/linkedin-highlights';
 import { createLinkedInMatcher, isLinkedInJobsPage, LINKEDIN_HOST } from '@/lib/linkedin-match';
 import { LINKEDIN_MISMATCH_ATTRIBUTE } from '@/lib/linkedin-health';
 import { getApplications } from '@/lib/applications-store';
-import { getSyncStatus, serverJobLink } from '@/lib/sync-status';
+import { serverOrigin } from '@/lib/sync-status';
+import type { SyncState } from '@/lib/sync-status';
 import type { TrackedJob } from '@/lib/linkedin-match';
 import { TOOLS, watchToolEnabled } from '@/lib/tools';
 import '@/content/linkedin-highlights.css';
@@ -176,11 +177,18 @@ function startHighlighting(state: PageState) {
 
   function reloadJobs() {
     const request = ++revision;
-    void Promise.all([getApplications(), getSyncStatus()]).then(([jobs, sync]) => {
+    void Promise.all([
+      getApplications(),
+      browser.storage.local.get('syncState').then((stored) => stored.syncState as SyncState | undefined),
+    ]).then(([jobs, state]) => {
       if (revision !== request) return;
       match = createLinkedInMatcher(jobs);
       // With sync on, each badge links to the job's page in the web app, where its emails are.
-      jobLink = (job) => serverJobLink(sync, job.id);
+      const pending = new Set(state?.queue.map((change) => change.kind === 'upsert' ? change.job.id : change.id));
+      const origin = state?.token ? serverOrigin(state?.url ?? '') : undefined;
+      jobLink = (job) => origin && !pending.has(job.id)
+        ? new URL(`/jobs/${encodeURIComponent(job.id)}`, origin).href
+        : undefined;
       scheduleScan();
     }, () => {
       if (revision !== request) return;

@@ -299,6 +299,28 @@ export function ProfilePage({ data }: { data: StoreData }) {
   );
 }
 
+function VariantFields({ name, note, nameLabel, noteLabel, setName, setNote }: {
+  name: string;
+  note: string;
+  nameLabel: string;
+  noteLabel: string;
+  setName: (value: string) => void;
+  setNote: (value: string) => void;
+}) {
+  return (
+    <>
+      <label className="field">
+        <span>Name</span>
+        <input type="text" maxLength={60} aria-label={nameLabel} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Note (optional)</span>
+        <textarea rows={2} maxLength={500} aria-label={noteLabel} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+    </>
+  );
+}
+
 function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resume: Resume | null }) {
   const live = liveVariants(variants);
   const usage = variantUsage(variants);
@@ -438,26 +460,10 @@ function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resum
             <li key={variant.id} className="answer">
               {editing?.id === variant.id ? (
                 <form onSubmit={saveEdit}>
-                  <label className="field">
-                    <span>Name</span>
-                    <input
-                      type="text"
-                      maxLength={60}
-                      aria-label={`Name for ${variant.name}`}
-                      value={editing.name}
-                      onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Note (optional)</span>
-                    <textarea
-                      rows={2}
-                      maxLength={500}
-                      aria-label={`Note for ${variant.name}`}
-                      value={editing.note}
-                      onChange={(e) => setEditing({ ...editing, note: e.target.value })}
-                    />
-                  </label>
+                  <VariantFields name={editing.name} note={editing.note}
+                    nameLabel={`Name for ${variant.name}`} noteLabel={`Note for ${variant.name}`}
+                    setName={(value) => setEditing({ ...editing, name: value })}
+                    setNote={(value) => setEditing({ ...editing, note: value })} />
                   <div className="answer-foot">
                     <button className="btn primary" type="submit" disabled={busy}>Save variant</button>
                     <button className="btn quiet" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
@@ -504,14 +510,8 @@ function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resum
       )}
       {adding && (
         <form className="answer adding" onSubmit={saveNew}>
-          <label className="field">
-            <span>Name</span>
-            <input type="text" maxLength={60} aria-label="Variant name" value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Note (optional)</span>
-            <textarea rows={2} maxLength={500} aria-label="Variant note" value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
+          <VariantFields name={name} note={note} nameLabel="Variant name" noteLabel="Variant note"
+            setName={setName} setNote={setNote} />
           <div className="resume">
             <p>
               <span className="doc-label">Résumé file</span>

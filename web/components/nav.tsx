@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
@@ -11,6 +12,12 @@ import {
 
 export function Nav({ waiting, children }: { waiting: number; children?: React.ReactNode }) {
   const path = usePathname();
+  // The clicked link stays marked until the new pathname arrives; clicks are never blocked or deferred.
+  const [pending, setPending] = useState<string | null>(null);
+  useEffect(() => setPending(null), [path]);
+  const begin = (href: string) => {
+    if (href !== path) setPending(href);
+  };
   const groups = [
     {
       label: NAV_GROUP_DAILY,
@@ -26,7 +33,8 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
   ] as const;
   return (
     <header className="sidebar">
-      <Link href="/" className="wordmark" aria-label="izipply">
+      <span className="nav-progress" data-pending={pending !== null || undefined} aria-hidden="true" />
+      <Link href="/" className="wordmark" aria-label="izipply" data-pending={pending === '/' || undefined} onNavigate={() => begin('/')}>
         <Lockup />
       </Link>
       <nav aria-label="Main">
@@ -34,7 +42,13 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
           <div key={group.label} className="nav-group" role="group" aria-label={group.label}>
             <p className="nav-label" aria-hidden="true">{group.label}</p>
             {group.links.map((l) => (
-              <Link key={l.href} href={l.href} aria-current={l.on ? 'page' : undefined}>
+              <Link
+                key={l.href}
+                href={l.href}
+                aria-current={l.on ? 'page' : undefined}
+                data-pending={pending === l.href || undefined}
+                onNavigate={() => begin(l.href)}
+              >
                 <Icon name={l.icon} />
                 <span>{l.label}</span>
                 {'count' in l && l.count ? <span className="badge" aria-label={`${l.count} to check`}>{l.count}</span> : null}
@@ -44,7 +58,13 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
         ))}
       </nav>
       <div className="sidebar-bottom">
-        <Link href="/trash" className="sidebar-trash" aria-current={path === '/trash' ? 'page' : undefined}>
+        <Link
+          href="/trash"
+          className="sidebar-trash"
+          aria-current={path === '/trash' ? 'page' : undefined}
+          data-pending={pending === '/trash' || undefined}
+          onNavigate={() => begin('/trash')}
+        >
           <Icon name="trash" />
           <span>{NAV_TRASH}</span>
         </Link>

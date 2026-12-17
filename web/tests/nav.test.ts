@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Nav } from '@/components/nav';
+import { click, mount } from './fixtures/dom';
+
+const nextMock = vi.hoisted(() => ({ path: '/' }));
+
+vi.mock('next/navigation', () => ({ usePathname: () => nextMock.path }));
+vi.mock('next/link', () => ({
+  default: ({ href, onNavigate, children, ...rest }: {
+    href: string;
+    onNavigate?: (event: { preventDefault: () => void }) => void;
+    children: React.ReactNode;
+  } & Record<string, unknown>) => createElement('a', {
+    ...rest,
+    href,
+    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        event.preventDefault();
+        return;
+      }
+      onNavigate?.({ preventDefault: () => event.preventDefault() });
+      event.preventDefault();
+    },
+  }, children),
+}));
+
+const views: Awaited<ReturnType<typeof mount>>[] = [];
+
+async function open() {
+  const view = await mount(createElement(Nav, { waiting: 2 }));
+  views.push(view);
+  return view;
+}
+
+const link = (container: ParentNode, href: string) => container.querySelector<HTMLAnchorElement>(`.sidebar a[href="${href}"]`)!;
+const navLink = (container: ParentNode, href: string) => container.querySelector<HTMLAnchorElement>(`.sidebar nav a[href="${href}"]`)!;
+const pendingLinks = (container: ParentNode) => [...container.querySelectorAll('.sidebar a[data-pending]')].map((a) => a.getAttribute('href'));
+const progress = (container: ParentNode) => container.querySelector('.nav-progress')!;
+
+beforeEach(() => {
+  nextMock.path = '/';
+});
+
+afterEach(async () => {
+  for (const view of views) await view.unmount();
+  views.length = 0;
+  document.body.innerHTML = '';
+});
+
+describe('navigation pending feedback', () => {
+  it('marks the clicked link and shows the top bar immediately, then clears when the path arrives', async () => {
+    const { container, rerender } = await open();
+    expect(pendingLinks(container)).toEqual([]);
+    expect(progress(container).hasAttribute('data-pending')).toBe(false);
+
+    await click(navLink(container, '/board'));
+    expect(pendingLinks(container)).toEqual(['/board']);
+    expect(progress(container).hasAttribute('data-pending')).toBe(true);
+    expect(navLink(container, '/').getAttribute('aria-current')).toBe('page');
+
+    nextMock.path = '/board';
+    await rerender(createElement(Nav, { waiting: 2 }));
+    expect(pendingLinks(container)).toEqual([]);
+    expect(progress(container).hasAttribute('data-pending')).toBe(false);
+    expect(navLink(container, '/board').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps other links clickable while a transition is pending and moves the indicator to the newest click', async () => {
+    const { container } = await open();
+    await click(navLink(container, '/board'));
+    expect(pendingLinks(container)).toEqual(['/board']);
+
+    const analytics = navLink(container, '/analytics');
+    expect(analytics.getAttribute('aria-disabled')).toBeNull();
+    await click(analytics);
+    expect(pendingLinks(container)).toEqual(['/analytics']);
+  });
+
+  it('does not mark modified clicks or a click on the current route', async () => {
+    const { container } = await open();
+    await click(navLink(container, '/analytics'), { ctrlKey: true });
+    expect(pendingLinks(container)).toEqual([]);
+
+    await click(navLink(container, '/'));
+    expect(pendingLinks(container)).toEqual([]);
+    expect(progress(container).hasAttribute('data-pending')).toBe(false);
+  });
+
+  it('marks the Trash link like the main navigation links', async () => {
+    const { container } = await open();
+    await click(link(container, '/trash'));
+    expect(pendingLinks(container)).toEqual(['/trash']);
+    expect(link(container, '/trash').classList.contains('sidebar-trash')).toBe(true);
+  });
+});

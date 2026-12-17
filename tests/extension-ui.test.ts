@@ -27,7 +27,7 @@ vi.mock('wxt/browser', () => ({
   browser: {
     storage: {
       local: {
-        get: async (key: string) => ({ [key]: structuredClone(h.storage.get(key)) }),
+        get: async (key: string | string[]) => Object.fromEntries((Array.isArray(key) ? key : [key]).map((k) => [k, structuredClone(h.storage.get(k))])),
         set: async (items: Record<string, unknown>) => {
           const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
           for (const [key, value] of Object.entries(items)) {
@@ -82,7 +82,7 @@ import { STAGES } from '../src/lib/stages';
 import { NAV_GROUP_DAILY, NAV_GROUP_TOOLS, OPEN_BOARD_IN_IZIPPLY, OPEN_IN_IZIPPLY } from '../src/lib/vocab';
 import type { SyncStatus } from '../src/lib/sync-status';
 import { ProfilePage } from '../src/entrypoints/dashboard/ProfilePage';
-import { App } from '../src/entrypoints/dashboard/App';
+import { App, PageLoading } from '../src/entrypoints/dashboard/App';
 
 h.background['edit-application'] = (message) => replyToApplicationEdit(message.edit as ApplicationEdit);
 h.background['edit-answer'] = (message) => editLocalAnswer(message.edit as AnswerEdit);
@@ -1110,6 +1110,21 @@ describe('extension dashboard section groups', () => {
     expect(wide).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(css).toMatch(/\.section-grid\s*>\s*\*\s*\{[^}]*min-width:\s*0/);
     expect(css).toMatch(/\.section-group\s*>\s*h2\s*\+\s*p\s*\{[^}]*max-width:\s*70ch/);
+  });
+});
+
+describe('extension page loading skeleton', () => {
+  it('renders a clean dashboard-shaped skeleton with an accessible status', async () => {
+    await render(createElement(PageLoading, { title: 'Settings' }));
+    expect(container.querySelector('h1')?.textContent).toBe('Settings');
+    const busy = container.querySelector('.page-loading[aria-busy="true"]');
+    expect(busy).not.toBeNull();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('Loading…');
+    const skeletons = [...container.querySelectorAll('.skeleton')];
+    expect(skeletons.length).toBeGreaterThan(5);
+    expect(skeletons.every((skeleton) => skeleton.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(container.querySelectorAll('.page-loading .panel').length).toBe(5);
+    expect(container.querySelectorAll('.page-loading .grid .panel')).toHaveLength(3);
   });
 });
 

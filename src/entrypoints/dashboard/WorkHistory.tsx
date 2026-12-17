@@ -358,6 +358,26 @@ function ExperienceSection({ entries, profile, onSave, onRemove }: ExperiencePro
   );
 }
 
+function TextField({ label, value, onChange, type = 'text', autoFocus, maxLength, placeholder, hint }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  autoFocus?: boolean;
+  maxLength?: number;
+  placeholder?: string;
+  hint?: string;
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input type={type} autoFocus={autoFocus} maxLength={maxLength} placeholder={placeholder} value={value}
+        onChange={(e) => onChange(e.target.value)} />
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
 function ExperienceForm({
   draft,
   setDraft,
@@ -374,27 +394,12 @@ function ExperienceForm({
   return (
     <form className="answer adding" onSubmit={onSubmit}>
       <div className="grid">
-        <label className="field">
-          <span>Job title</span>
-          <input type="text" autoFocus maxLength={120} value={draft.title} onChange={(e) => setDraft({ title: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Company</span>
-          <input type="text" maxLength={120} value={draft.company} onChange={(e) => setDraft({ company: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Location</span>
-          <input type="text" maxLength={120} value={draft.location} onChange={(e) => setDraft({ location: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Start month</span>
-          <input type="month" value={draft.startMonth} onChange={(e) => setDraft({ startMonth: e.target.value })} />
-        </label>
+        <TextField label="Job title" autoFocus maxLength={120} value={draft.title} onChange={(title) => setDraft({ title })} />
+        <TextField label="Company" maxLength={120} value={draft.company} onChange={(company) => setDraft({ company })} />
+        <TextField label="Location" maxLength={120} value={draft.location} onChange={(location) => setDraft({ location })} />
+        <TextField label="Start month" type="month" value={draft.startMonth} onChange={(startMonth) => setDraft({ startMonth })} />
         {!draft.current && (
-          <label className="field">
-            <span>End month</span>
-            <input type="month" value={draft.endMonth} onChange={(e) => setDraft({ endMonth: e.target.value })} />
-          </label>
+          <TextField label="End month" type="month" value={draft.endMonth} onChange={(endMonth) => setDraft({ endMonth })} />
         )}
         <label className="check">
           <input
@@ -562,35 +567,14 @@ function EducationForm({
   return (
     <form className="answer adding" onSubmit={onSubmit}>
       <div className="grid">
-        <label className="field">
-          <span>School</span>
-          <input type="text" autoFocus maxLength={160} value={draft.school} onChange={(e) => setDraft({ school: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Degree</span>
-          <input type="text" maxLength={120} value={draft.degree} onChange={(e) => setDraft({ degree: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Field of study</span>
-          <input type="text" maxLength={120} value={draft.field} onChange={(e) => setDraft({ field: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Start month</span>
-          <input type="month" value={draft.startMonth} onChange={(e) => setDraft({ startMonth: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>End month</span>
-          <input type="month" value={draft.endMonth} onChange={(e) => setDraft({ endMonth: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Years (optional)</span>
-          <input type="text" maxLength={40} placeholder="e.g. 2015 – 2019" value={draft.years} onChange={(e) => setDraft({ years: e.target.value })} />
-          <small>Only if you’d rather give years than months.</small>
-        </label>
-        <label className="field">
-          <span>Grade</span>
-          <input type="text" maxLength={60} value={draft.grade} onChange={(e) => setDraft({ grade: e.target.value })} />
-        </label>
+        <TextField label="School" autoFocus maxLength={160} value={draft.school} onChange={(school) => setDraft({ school })} />
+        <TextField label="Degree" maxLength={120} value={draft.degree} onChange={(degree) => setDraft({ degree })} />
+        <TextField label="Field of study" maxLength={120} value={draft.field} onChange={(field) => setDraft({ field })} />
+        <TextField label="Start month" type="month" value={draft.startMonth} onChange={(startMonth) => setDraft({ startMonth })} />
+        <TextField label="End month" type="month" value={draft.endMonth} onChange={(endMonth) => setDraft({ endMonth })} />
+        <TextField label="Years (optional)" maxLength={40} placeholder="e.g. 2015 – 2019" value={draft.years}
+          onChange={(years) => setDraft({ years })} hint="Only if you’d rather give years than months." />
+        <TextField label="Grade" maxLength={60} value={draft.grade} onChange={(grade) => setDraft({ grade })} />
       </div>
       <div className="actions">
         <button className="btn primary" type="submit" disabled={busy}>Save education</button>
