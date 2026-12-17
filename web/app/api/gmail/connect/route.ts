@@ -2,10 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { requireOwner } from '@/lib/auth';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoBlockedResponse } from '@/lib/demo/routes';
 import { STATE_COOKIE, consentUrl } from '@/lib/gmail-account';
 
 /** Sends the owner to Google's consent page for read-only Gmail access. */
 export async function GET() {
+  if (isDemoMode()) return demoBlockedResponse();
   await requireOwner();
   const state = randomBytes(24).toString('base64url');
   (await cookies()).set(STATE_COOKIE, state, {

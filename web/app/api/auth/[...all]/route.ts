@@ -1,6 +1,9 @@
 import { getAuth } from '@/lib/auth';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoBlockedResponse } from '@/lib/demo/routes';
 
-export function GET(request: Request) {
+export async function GET(request: Request) {
+  if (isDemoMode()) return demoBlockedResponse();
   return getAuth().handler(request);
 }
 

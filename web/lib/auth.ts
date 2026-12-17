@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import type { AccountDetails } from './account';
+import { DEMO_OWNER, isDemoMode } from './demo/mode';
 
 const WEEK = 7 * 24 * 60 * 60;
 
@@ -30,12 +31,18 @@ const skipSignIn = () => process.env.NODE_ENV === 'development' && process.env.D
 
 /** Decoded once per request: viewer, requireOwner and the sidebar account row read the same session. */
 const readSession = cache(async () => {
-  if (skipSignIn()) return null;
+  if (isDemoMode() || skipSignIn()) return null;
   const requestHeaders = await headers();
   return getAuth().api.getSession({ headers: requestHeaders });
 });
 
 export async function viewer(): Promise<Viewer> {
+  // The demo has no sign-in: every visitor is the fixed demo owner, and /sign-in redirects into the app.
+  if (isDemoMode()) {
+    // Reading request headers keeps every demo page request-time rendered, like a session-backed page.
+    await headers();
+    return 'owner';
+  }
   if (skipSignIn()) return 'owner';
   const session = await readSession();
   if (!session) return 'nobody';
@@ -52,6 +59,7 @@ export async function requireOwner(): Promise<void> {
 /** The signed-in owner's display details for the sidebar, or null when there is no session to name. */
 export const account = cache(async (): Promise<AccountDetails | null> => {
   if ((await viewer()) !== 'owner') return null;
+  if (isDemoMode()) return { ...DEMO_OWNER };
   const session = await readSession();
   if (!session) return null;
   const { name, email, image } = session.user;

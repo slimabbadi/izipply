@@ -1,5 +1,7 @@
 import { Client } from 'pg';
 import { requireOwner } from '@/lib/auth';
+import { isDemoMode } from '@/lib/demo/mode';
+import { demoEventsOffResponse } from '@/lib/demo/routes';
 import { CHANNEL } from '@/lib/live';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +40,7 @@ function listen(): Promise<void> {
 
 /** Tells open pages when the worker changed something, so they refresh. */
 export async function GET(request: Request) {
+  if (isDemoMode()) return demoEventsOffResponse();
   await requireOwner();
   await listen();
   const encoder = new TextEncoder();
