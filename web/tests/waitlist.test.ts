@@ -1,4 +1,3 @@
-import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -541,12 +540,35 @@ it.each(['en', 'de'] as const)('renders the one-row overview diagram on the home
   expect(landing).toContain(`href="/${locale}/how-it-works"`);
 });
 
-/** Visible words in rendered markup, read through a real HTML parser so scripts and entities are handled as a browser would. */
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&nbsp;': ' ', '&#x27;': "'", '&#39;': "'", '&quot;': '"', '&lt;': '<', '&gt;': '>' };
+
+/**
+ * Visible words in markup React rendered: one pass that skips tags and script or style blocks in any case, then
+ * decodes entities in a single replace, so a decoded '&' is never decoded again.
+ */
 function wordCount(html: string): number {
-  const { document } = new JSDOM(html).window;
-  for (const script of document.querySelectorAll('script, style')) script.remove();
-  return (document.body.textContent ?? '').split(/\s+/).filter(Boolean).length;
+  const lower = html.toLowerCase();
+  let text = '';
+  for (let i = 0; i < html.length;) {
+    const block = ['script', 'style'].find((tag) => lower.startsWith(`<${tag}`, i));
+    if (block) {
+      const end = lower.indexOf(`</${block}`, i);
+      i = end < 0 ? html.length : lower.indexOf('>', end) + 1 || html.length;
+    } else if (html[i] === '<') {
+      i = html.indexOf('>', i) + 1 || html.length;
+    } else {
+      text += html[i++];
+      continue;
+    }
+    text += ' ';
+  }
+  return text.replace(/&(?:amp|nbsp|#x27|#39|quot|lt|gt);/g, (entity) => ENTITIES[entity] ?? entity)
+    .split(/\s+/).filter(Boolean).length;
 }
+
+it('counts words the way a reader sees them', () => {
+  expect(wordCount('<p>One &amp;amp; two</p><SCRIPT type="x">not counted</SCRIPT><style>a{}</style> three')).toBe(4);
+});
 
 it.each([
   ['en', 1876],
