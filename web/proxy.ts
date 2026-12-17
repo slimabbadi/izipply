@@ -3,11 +3,12 @@ import { isDemoMode } from '@/lib/demo/mode';
 import {
   DEMO_VISITOR_COOKIE, DEMO_VISITOR_COOKIE_MAX_AGE, DEMO_VISITOR_HEADER, signedDemoVisitorCookie, verifyDemoVisitorCookie,
 } from '@/lib/demo/visitor-cookie';
-import { isLandingOnly } from '@/lib/site';
+import { DEMO_URL, isLandingOnly } from '@/lib/site';
 
 // Only the public site's own pages are reachable in landing-only mode: /en/how-it-works stays,
 // /en/app and any other one-segment address is a 404.
-const publicPath = /^\/(?:en(?:\/(?:demo|how-it-works|og|imprint|privacy))?|de(?:\/(?:demo|how-it-works|og|impressum|datenschutz))?)\/?$/;
+const publicPath = /^\/(?:en(?:\/(?:how-it-works|og|imprint|privacy))?|de(?:\/(?:how-it-works|og|impressum|datenschutz))?)\/?$/;
+const demoPath = /^\/(?:en|de)\/demo\/?$/;
 const publicAssets = /^\/(?:_next\/static\/|site\/|icons\/|robots\.txt$|sitemap\.xml$|icon\.(?:png|svg)$|apple-icon\.png$)/;
 // The app icons are public brand files, never private data. The manifest is app-only: it is not in
 // this list, so landing-only mode answers it with 404.
@@ -43,6 +44,7 @@ export function proxy(request: NextRequest) {
     landing.pathname = '/en';
     return NextResponse.redirect(landing, 308);
   }
+  if (demoPath.test(pathname)) return NextResponse.redirect(DEMO_URL, 308);
   if (publicPath.test(pathname) || publicAssets.test(pathname)) return NextResponse.next();
   return new NextResponse(null, { status: 404 });
 }

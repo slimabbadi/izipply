@@ -1,5 +1,7 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
+import { isDemoMode } from './lib/demo/mode';
+import { DEMO_URL } from './lib/site';
 
 const config: NextConfig = {
   // The job types in ../src/lib are shared with the extension.
@@ -7,6 +9,14 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '..'),
   output: process.env.JOBFILL_STANDALONE === '1' ? 'standalone' : undefined,
   poweredByHeader: false,
+  // The old hand-made demo pages now live at DEMO_URL; demo mode itself never redirects them.
+  async redirects() {
+    if (isDemoMode()) return [];
+    return [
+      { source: '/en/demo', destination: DEMO_URL, permanent: true },
+      { source: '/de/demo', destination: DEMO_URL, permanent: true },
+    ];
+  },
   // It covers the phone navigation.
   devIndicators: false,
   // E2E runs a second dev server with SITE_URL unset; a separate build directory keeps the two apart.

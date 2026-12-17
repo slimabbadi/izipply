@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WaitlistLocale } from '@/lib/waitlist';
 import { COPY } from './copy';
-import { DEMO } from './demo';
+import { PICTURE_DATA } from './picture-data';
 
 /**
  * The page's signature animation: a reply arrives, izipply suggests a status, Accept is pressed and
@@ -20,7 +20,7 @@ const CYCLE = TIMELINE[FINAL_STEP] + CYCLE_PAUSE;
 
 export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
   const copy = COPY[locale].loop;
-  const demo = DEMO[locale];
+  const picture = PICTURE_DATA[locale];
   const [step, setStep] = useState(FINAL_STEP);
   const [canPlay, setCanPlay] = useState(false);
   const root = useRef<HTMLElement>(null);
@@ -89,24 +89,24 @@ export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
         <div className="iz-card lp-loop-mail">
           <p className="lp-loop-from">
             <span className="lp-reply-icon"><MailIcon /></span>
-            <b>{demo.loop.from}</b>
-            <span className="lp-row-when">{demo.loop.time}</span>
+            <b>{picture.loop.from}</b>
+            <span className="lp-row-when">{picture.loop.time}</span>
           </p>
-          <p className="lp-loop-subject">{demo.loop.subject}</p>
-          <p className="lp-loop-quote">{demo.loop.quote}</p>
+          <p className="lp-loop-subject">{picture.loop.subject}</p>
+          <p className="lp-loop-quote">{picture.loop.quote}</p>
           <div className="lp-loop-decide">
             <span className="lp-loop-choice">
               <span className="lp-suggest">
-                {demo.today.suggested} <span className="iz-chip" data-s="interviewing">{demo.status.interviewing}</span>
+                {picture.today.suggested} <span className="iz-chip" data-s="interviewing">{picture.status.interviewing}</span>
               </span>
               <span className="lp-reply-actions">
-                <span className={`iz-btn iz-btn--sm iz-btn--primary ${step === 3 ? 'is-pressed' : ''}`}>{demo.today.accept}</span>
-                <span className="iz-btn iz-btn--sm iz-btn--quiet">{demo.today.ignore}</span>
+                <span className={`iz-btn iz-btn--sm iz-btn--primary ${step === 3 ? 'is-pressed' : ''}`}>{picture.today.accept}</span>
+                <span className="iz-btn iz-btn--sm iz-btn--quiet">{picture.today.ignore}</span>
               </span>
             </span>
             <span className="lp-loop-done">
               <CheckIcon />
-              {demo.loop.accepted}
+              {picture.loop.accepted}
             </span>
           </div>
         </div>
@@ -114,18 +114,18 @@ export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
           <div className="lp-column">
             <p className="lp-column-head">
               <span className="iz-dot" data-s="applied" />
-              {demo.status.applied}
-              <span className="iz-count">{demo.loop.other.length + (moved ? 0 : 1)}</span>
+              {picture.status.applied}
+              <span className="iz-count">{picture.loop.other.length + (moved ? 0 : 1)}</span>
             </p>
             <div className="lp-loop-slot lp-loop-from-slot">
               <div className="lp-loop-clip">
                 <div className="lp-job lp-job--moving">
-                  <b>{demo.loop.role}</b>
-                  <span>{demo.loop.company}</span>
+                  <b>{picture.loop.role}</b>
+                  <span>{picture.loop.company}</span>
                 </div>
               </div>
             </div>
-            {demo.loop.other.map((card) => (
+            {picture.loop.other.map((card) => (
               <div key={card.company} className="lp-job">
                 <b>{card.role}</b>
                 <span>{card.company}</span>
@@ -135,14 +135,14 @@ export function ReplyLoop({ locale }: { locale: WaitlistLocale }) {
           <div className="lp-column">
             <p className="lp-column-head">
               <span className="iz-dot" data-s="interviewing" />
-              {demo.status.interviewing}
+              {picture.status.interviewing}
               <span className="iz-count">{moved ? 1 : 0}</span>
             </p>
             <div className="lp-loop-slot lp-loop-to-slot">
               <div className="lp-loop-clip">
                 <div className="lp-job lp-job--moving">
-                  <b>{demo.loop.role}</b>
-                  <span>{demo.loop.company}</span>
+                  <b>{picture.loop.role}</b>
+                  <span>{picture.loop.company}</span>
                 </div>
               </div>
             </div>

@@ -18,13 +18,6 @@ export interface Copy {
   nav: { label: string; how: string; selfHost: string; demo: string; github: string };
   cta: string;
   hero: { title: string; lede: string; secondary: string; demo: string; note: string; figure: string };
-  demoPage: {
-    meta: { title: string; description: string };
-    heading: string;
-    intro: string;
-    back: string;
-    figure: string;
-  };
   howPage: {
     meta: { title: string; description: string };
     heading: string;
@@ -167,16 +160,6 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       demo: 'Try the demo',
       note: 'Free and open source. For now you build the extension yourself and load it unpacked in Chrome, Edge or Brave.',
       figure: 'The Home screen: two replies to check and the schedule.',
-    },
-    demoPage: {
-      meta: {
-        title: 'izipply demo: try the app with example data',
-        description: 'Try the izipply web app with made-up jobs and replies. Nothing is saved and nothing is sent anywhere.',
-      },
-      heading: 'Try the demo.',
-      intro: 'This is the izipply web app with made-up jobs and replies. Nothing you do here is saved or sent anywhere.',
-      back: 'Back to the overview',
-      figure: 'The demo web app: switch between Home, Jobs, Analytics and Settings, accept or ignore replies, add a job and reset the demo.',
     },
     howPage: {
       meta: {
@@ -422,16 +405,6 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       demo: 'Demo ausprobieren',
       note: 'Kostenlos und Open Source. Die Erweiterung baust du vorerst selbst und lädst sie entpackt in Chrome, Edge oder Brave.',
       figure: 'Die Ansicht „Start“: zwei Antworten zum Prüfen und Termine.',
-    },
-    demoPage: {
-      meta: {
-        title: 'izipply Demo: die App mit Beispieldaten ausprobieren',
-        description: 'Probier die izipply Web-App mit erfundenen Jobs und Antworten aus. Nichts wird gespeichert und nichts gesendet.',
-      },
-      heading: 'Probier die Demo.',
-      intro: 'Das ist die izipply Web-App mit erfundenen Jobs und Antworten. Was du hier machst, wird nicht gespeichert und nicht gesendet.',
-      back: 'Zurück zur Übersicht',
-      figure: 'Die Demo der Web-App: zwischen Start, Jobs, Auswertung und Einstellungen wechseln, Antworten übernehmen oder ignorieren, einen Job hinzufügen und die Demo zurücksetzen.',
     },
     howPage: {
       meta: {
