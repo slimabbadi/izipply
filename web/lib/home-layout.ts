@@ -35,6 +35,47 @@ export const DEFAULT_HOME_WIDGETS: Record<HomeWidgetId, boolean> = {
   trash: false,
 };
 
+/** Which widgets take the whole row on a wide screen. */
+const HOME_FULL_WIDGETS: ReadonlySet<HomeWidgetId> = new Set(['waiting', 'replies', 'suggestions', 'found', 'events']);
+export type HomeWidgetSpan = 'wide' | 'third' | 'half';
+export interface HomeWidgetPlacement {
+  span: HomeWidgetSpan;
+  /** In the two-column layout, a run of an odd number of small widgets ends on a full row. */
+  narrowFull: boolean;
+}
+
+/**
+ * Column spans for the wide (three-column) Home grid, plus the narrow-row flag. Full widgets span
+ * the row; consecutive small widgets fill rows of three where they can, and pair into halves when
+ * a run would leave one behind. In the two-column layout small widgets share rows evenly, and an
+ * odd last one takes the full row instead of leaving an orphan gap.
+ */
+export function homeWidgetSpans(ids: readonly HomeWidgetId[]): Map<HomeWidgetId, HomeWidgetPlacement> {
+  const spans = new Map<HomeWidgetId, HomeWidgetPlacement>();
+  let run: HomeWidgetId[] = [];
+  const flush = () => {
+    const count = run.length;
+    if (count === 1) spans.set(run[0]!, { span: 'wide', narrowFull: false });
+    else if (count > 1) {
+      const thirds = count % 3 === 0 ? count : count % 3 === 2 ? count - 2 : count - 4;
+      const odd = count % 2 === 1;
+      run.forEach((id, index) => spans.set(id, {
+        span: index < thirds ? 'third' : 'half',
+        narrowFull: odd && index === count - 1,
+      }));
+    }
+    run = [];
+  };
+  for (const id of ids) {
+    if (HOME_FULL_WIDGETS.has(id)) {
+      flush();
+      spans.set(id, { span: 'wide', narrowFull: false });
+    } else run.push(id);
+  }
+  flush();
+  return spans;
+}
+
 /** How many days of recent events Home lists. */
 export const HOME_RANGES = [1, 3, 7] as const;
 export type HomeRange = (typeof HOME_RANGES)[number];
