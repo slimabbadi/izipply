@@ -5,7 +5,7 @@ import * as schema from '@/lib/db/schema';
 import { dayMoment } from '@/lib/dates';
 import { addJob, deleteJob } from '@/lib/jobs';
 import { applicationStreak, homeLayout, recentEvents, resetHomeLayout, saveHomeLayout } from '@/lib/home';
-import { HOME_WIDGET_IDS, groupHomeEvents, mergeHomeLayout, parseHomeLayout } from '@/lib/home-layout';
+import { HOME_WIDGET_IDS, groupHomeEvents, homeWidgetSpans, mergeHomeLayout, parseHomeLayout } from '@/lib/home-layout';
 import { blank, dataSuite } from '../fixtures/data';
 
 const { queries, db } = dataSuite();
@@ -37,6 +37,50 @@ describe('home layout and recent events', () => {
     expect(parseHomeLayout(null)).toEqual(defaults);
     expect(parseHomeLayout({ widgets: 'nope', range: 2 })).toEqual(defaults);
     expect(parseHomeLayout({ widgets: [], range: 7 })).toEqual({ ...defaults, range: 7 });
+  });
+
+  it('balances small Home widgets on the wide grid without leaving an orphan gap', () => {
+    const spans = (ids: Parameters<typeof homeWidgetSpans>[0]) => [...homeWidgetSpans(ids)].map(([id, placement]) => [id, placement.span]);
+    const fullRows = (ids: Parameters<typeof homeWidgetSpans>[0]) =>
+      [...homeWidgetSpans(ids)].filter(([, placement]) => placement.narrowFull).map(([id]) => id);
+    expect(spans(['waiting', 'schedule', 'gmail', 'analytics', 'calendar', 'efforts', 'board', 'events'])).toEqual([
+      ['waiting', 'wide'],
+      ['schedule', 'third'],
+      ['gmail', 'third'],
+      ['analytics', 'third'],
+      ['calendar', 'third'],
+      ['efforts', 'third'],
+      ['board', 'third'],
+      ['events', 'wide'],
+    ]);
+    expect(fullRows(['waiting', 'schedule', 'gmail', 'analytics', 'calendar', 'efforts', 'board', 'events'])).toEqual([]);
+    // With Trash shown as a seventh small widget, the last four pair into two rows of halves.
+    expect(spans(['schedule', 'gmail', 'analytics', 'calendar', 'efforts', 'board', 'trash'])).toEqual([
+      ['schedule', 'third'],
+      ['gmail', 'third'],
+      ['analytics', 'third'],
+      ['calendar', 'half'],
+      ['efforts', 'half'],
+      ['board', 'half'],
+      ['trash', 'half'],
+    ]);
+    expect(fullRows(['schedule', 'gmail', 'analytics', 'calendar', 'efforts', 'board', 'trash'])).toEqual(['trash']);
+    expect(spans(['schedule', 'gmail', 'analytics', 'calendar', 'efforts'])).toEqual([
+      ['schedule', 'third'],
+      ['gmail', 'third'],
+      ['analytics', 'third'],
+      ['calendar', 'half'],
+      ['efforts', 'half'],
+    ]);
+    expect(spans(['schedule', 'gmail', 'analytics', 'calendar'])).toEqual([
+      ['schedule', 'half'],
+      ['gmail', 'half'],
+      ['analytics', 'half'],
+      ['calendar', 'half'],
+    ]);
+    expect(spans(['schedule', 'gmail'])).toEqual([['schedule', 'half'], ['gmail', 'half']]);
+    expect(spans(['schedule'])).toEqual([['schedule', 'wide']]);
+    expect(spans([])).toEqual([]);
   });
 
   it('reads recent events in one narrow query', async () => {

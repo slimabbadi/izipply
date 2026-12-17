@@ -1,5 +1,5 @@
 /* Tokens live in src/ui/tokens.css, shared with the extension. */
-:root { --sidebar-w: 248px; }
+:root { --sidebar-w: 248px; --content-max: 1104px; }
 *, *::before, *::after { box-sizing: border-box; }
 /* Keeps focus and anchor jumps clear of the sticky top bar (52px) and the room below it. */
 html { scroll-padding-block: calc(64px + env(safe-area-inset-top)) 24px; }
@@ -72,9 +72,9 @@ a:hover { text-decoration-color: currentColor; }
 .app-footer { margin-top: auto; padding: 12px calc(32px + env(safe-area-inset-right)) 12px calc(32px + env(safe-area-inset-left)); border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
 /* A streamed page replaces the loading skeleton above the footer; keep the footer below the first screen meanwhile. */
 .loading-content { min-height: 100dvh; }
-.app-footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 1040px; margin-inline: auto; }
+.app-footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: var(--content-max); margin-inline: auto; }
 .app-footer .version { font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
-.topbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; max-width: 1104px; margin-inline: auto; min-height: 56px; padding: calc(8px + env(safe-area-inset-top)) calc(32px + env(safe-area-inset-right)) 8px calc(32px + env(safe-area-inset-left)); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); border-bottom: 1px solid var(--line); }
+.topbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; max-width: var(--content-max); margin-inline: auto; min-height: 56px; padding: calc(8px + env(safe-area-inset-top)) calc(32px + env(safe-area-inset-right)) 8px calc(32px + env(safe-area-inset-left)); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: saturate(140%) blur(10px); border-bottom: 1px solid var(--line); }
 .topbar.wide { max-width: none; }
 .topbar.narrow { max-width: 720px; }
 .crumb { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; letter-spacing: 0; }
@@ -88,10 +88,18 @@ a:hover { text-decoration-color: currentColor; }
 .page-head .crumb { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
 .page-meta { margin-top: var(--space-sm); color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
 
-.content { width: 100%; max-width: 1104px; margin: 0 auto; padding: 32px calc(32px + env(safe-area-inset-right)) 96px calc(32px + env(safe-area-inset-left)); display: grid; gap: 32px; align-content: start; }
+.content { width: 100%; max-width: var(--content-max); margin: 0 auto; padding: 32px calc(32px + env(safe-area-inset-right)) 96px calc(32px + env(safe-area-inset-left)); display: grid; gap: 32px; align-content: start; }
 .page-head + .content { padding-top: 24px; }
 .content.wide { max-width: none; }
-.page-head { width: 100%; max-width: 1104px; margin-inline: auto; }
+.page-head { width: 100%; max-width: var(--content-max); margin-inline: auto; }
+
+/* Wide desktop and ultrawide: let the canvas breathe, while prose keeps its 70ch measure. */
+@media (min-width: 1440px) {
+  :root { --content-max: 1280px; }
+}
+@media (min-width: 1800px) {
+  :root { --content-max: 1480px; }
+}
 .page-head.wide { max-width: none; }
 .page-head.narrow { max-width: 720px; }
 .content.narrow { max-width: 720px; gap: 16px; }
@@ -453,6 +461,12 @@ option { background: var(--bg-raised); color: var(--text); }
   .app-footer { padding: 12px calc(16px + env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
   .job-form { grid-template-columns: minmax(0, 1fr); }
 }
+@media (min-width: 1800px) {
+  .board { gap: 16px; }
+  .board > section { padding: 10px; }
+  .closed ul { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+}
+
 /* Today's waiting rows stack by the list's own width, not the viewport: the sidebar narrows the canvas at 768px. */
 @container (max-width: 600px) {
   .wait { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px !important; }
