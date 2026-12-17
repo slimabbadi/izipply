@@ -4,7 +4,7 @@ import { expect, test } from './test';
 import { pullAllChanges } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
 import { seedJob, seedMutation } from './seed';
-import { forget, push, server } from './sync';
+import { forget, push, seedJob as seedSyncJob, server } from './sync';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
@@ -364,6 +364,46 @@ test('Today’s status chips and a long job’s breadcrumb keep their text on on
     expect(await textLines(crumb)).toBe(1);
   } finally {
     await forget(ids);
+  }
+});
+
+test('a long unbroken job word stays inside its board card at 1280 and 390', async ({ page }) => {
+  const word = 'W'.repeat(40);
+  const id = `long-card-${crypto.randomUUID()}`;
+  await seedSyncJob(id, word, {
+    title: 'E'.repeat(40), location: 'F'.repeat(40), urlKey: `jobs.example.com/${id}`,
+  });
+  try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${server()}/board?q=${encodeURIComponent(word)}`);
+      const card = page.locator('.card', { hasText: word });
+      await expect(card).toBeVisible();
+      const outside = await card.evaluate((el) => {
+        const inner = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).borderRightWidth);
+        const bad: { text: string; right: number }[] = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let node: Node | null;
+        while ((node = walker.nextNode())) {
+          if (!node.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) {
+            if (rect.width > 0 && rect.height > 0 && rect.right > inner + 0.5) {
+              bad.push({ text: node.textContent.trim().slice(0, 20), right: rect.right });
+            }
+          }
+        }
+        return bad;
+      });
+      expect(outside, `text past the card inner right edge at ${width}px`).toEqual([]);
+      const overflow = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth, width: window.innerWidth,
+      }));
+      expect(overflow.scroll, `page horizontal scroll at ${width}px`).toBeLessThanOrEqual(overflow.width);
+    }
+  } finally {
+    await forget([id]);
   }
 });
 

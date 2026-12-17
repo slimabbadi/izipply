@@ -1,5 +1,4 @@
 import '@fontsource-variable/geist-mono';
-// @ts-expect-error -- Next resolves the font asset URL at build time.
 import geistFont from '../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
 import '@shared-ui/tokens.css';
 import { ACCENT_BOOT_SCRIPT, DEFAULT_ACCENT } from '@shared/accent';
