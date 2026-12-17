@@ -1,3 +1,5 @@
+import { EMAIL_KINDS, kindStatus } from './email-status';
+import type { EmailKind } from './email-status';
 import type { Status } from './types';
 
 /**
@@ -8,8 +10,8 @@ export const NOTIFICATION_TYPES = ['reply', 'found'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** The email meanings shown to the owner, in the same words as the review card. */
-export const NOTIFICATION_KINDS = ['received', 'interview', 'offer', 'rejected', 'unsorted'] as const;
-export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+export const NOTIFICATION_KINDS = EMAIL_KINDS;
+export type NotificationKind = EmailKind;
 
 export interface NotificationEvent {
   /** A one-way hash of the waiting email, never the Gmail id. */
@@ -42,14 +44,10 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   unsorted: 'New email',
 };
 
-/** The status colour a kind is shown in, as the review card maps it. */
-export const NOTIFICATION_KIND_STATUS: Record<NotificationKind, Status> = {
-  received: 'applied',
-  interview: 'interviewing',
-  offer: 'offer',
-  rejected: 'rejected',
-  unsorted: 'saved',
-};
+/** The status colour a kind is shown in, derived from the shared suggestion and neutral fallback. */
+export const NOTIFICATION_KIND_STATUS: Record<NotificationKind, Status> = Object.fromEntries(
+  EMAIL_KINDS.map((kind) => [kind, kindStatus(kind)]),
+) as Record<NotificationKind, Status>;
 
 /** "Rejection from Acme" style heading for one event. */
 export function notificationHeading(event: Pick<NotificationEvent, 'kind' | 'company'>): string {

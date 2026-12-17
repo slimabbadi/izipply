@@ -190,7 +190,8 @@ Issues and pull requests are welcome at <https://github.com/slimabbadi/izipply>.
 [AGENTS.md](AGENTS.md), [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) first, fill in the
 [PR template](.github/pull_request_template.md), and run `pnpm check` before opening a pull request.
 Changes that touch sync must update the "What syncs" section of `PRODUCT.md`; new migrations and
-changes to the guards follow the checks described in `AGENTS.md`.
+changes to the guards follow the checks described in `AGENTS.md`. `pnpm install` enables the
+pre-push hook, which refuses pushes of the checked-out commit that fail the type check or lint.
 
 ## License
 

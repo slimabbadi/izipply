@@ -96,6 +96,8 @@ jobs:
         run: bash deploy/tests/pi-smoke.test.sh
       - name: Check PR preflight script
         run: bash deploy/tests/pr-preflight.test.sh
+      - name: Check pre-push hook
+        run: bash deploy/tests/pre-push.test.sh
       - name: Check Pi query script
         run: bash deploy/tests/pi-query.test.sh
       - name: Check Pi read-only role

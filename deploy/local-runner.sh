@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or update the GitHub Actions self-hosted runner for slimabbadi/jobfill
+# Install or update the GitHub Actions self-hosted runner for slimabbadi/izipply
 # on this Linux x64 machine.
 #
 # What it does, idempotently:
@@ -16,7 +16,7 @@
 #
 # Remove everything:
 #   systemctl --user disable --now actions-runner-jobfill.service
-#   token=$(gh api -X POST repos/slimabbadi/jobfill/actions/runners/remove-token -q .token)
+#   token=$(gh api -X POST repos/slimabbadi/izipply/actions/runners/remove-token -q .token)
 #   ~/.local/share/actions-runner-jobfill/config.sh remove --token "$token"
 #   rm -rf ~/.local/share/actions-runner-jobfill \
 #          ~/.config/systemd/user/actions-runner-jobfill.service
@@ -27,7 +27,7 @@
 
 set -euo pipefail
 
-REPO="${JOBFILL_REPO:-slimabbadi/jobfill}"
+REPO="${JOBFILL_REPO:-slimabbadi/izipply}"
 INSTALL_DIR="${ACTIONS_RUNNER_DIR:-$HOME/.local/share/actions-runner-jobfill}"
 SERVICE="actions-runner-jobfill"
 LABELS="jobfill"

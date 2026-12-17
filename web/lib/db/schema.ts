@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, index, integer, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { ACCENT_IDS } from '@shared/accent';
+import { EMAIL_KINDS } from '@shared/email-status';
+import type { EmailKind } from '@shared/email-status';
 import { ARRANGEMENTS, STATUSES } from '@shared/types';
 import type { CompanyMeta } from '@shared/types';
 import { ACTIVITY_KINDS } from '../activity-kind';
@@ -11,8 +13,8 @@ import type { HomeLayout } from '../home-layout';
 import type { FollowUpTemplates } from '../templates';
 import type { WordRules } from '../word-rules';
 
-export const EMAIL_KINDS = ['received', 'interview', 'offer', 'rejected', 'unsorted'] as const;
-export type EmailKind = (typeof EMAIL_KINDS)[number];
+export { EMAIL_KINDS };
+export type { EmailKind };
 
 /**
  * The email states that belong to a job: filed against it, or waiting there for the owner's
