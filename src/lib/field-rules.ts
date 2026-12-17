@@ -13,62 +13,62 @@ export interface EnumOption {
 const DECLINE =
   /decline|dont wish|do not wish|prefer not|rather not|choose not|not (to )?(answer|disclose|say|specify|self identify|identify)|(do not|dont) want to (answer|disclose|say|identify)|keine angabe|ohne angabe|nicht angeben|moechte ich nicht|keine auskunft/;
 
-const decline: EnumOption = { value: 'decline', label: "I don't wish to answer", de: 'Keine Angabe', match: DECLINE };
+const opt = (value: string, label: string, match: RegExp, de?: string): EnumOption => ({
+  value, label, ...(de ? { de } : {}), match,
+});
+
+const decline = opt('decline', "I don't wish to answer", DECLINE, 'Keine Angabe');
 
 const yesNo: EnumOption[] = [
-  { value: 'yes', label: 'Yes', de: 'Ja', match: /^(yes|y|ja)\b/ },
-  { value: 'no', label: 'No', de: 'Nein', match: /^(no|n|nein)\b/ },
+  opt('yes', 'Yes', /^(yes|y|ja)\b/, 'Ja'),
+  opt('no', 'No', /^(no|n|nein)\b/, 'Nein'),
 ];
 
 /** CEFR levels, plus the German words employers use instead of them. */
 const languageLevel: EnumOption[] = [
-  { value: 'native', label: 'Native', de: 'Muttersprache', match: /muttersprach|native|mother ?tongue|erstsprache/ },
-  { value: 'c2', label: 'C2, business fluent', de: 'C2 (verhandlungssicher)', match: /\bc2\b|verhandlungssicher|business fluent|proficient/ },
-  { value: 'c1', label: 'C1, fluent', de: 'C1 (fließend)', match: /\bc1\b|fliessend|\bfluent\b|sehr gut/ },
-  { value: 'b2', label: 'B2, good', de: 'B2 (gute Kenntnisse)', match: /\bb2\b|^gute?\b|upper intermediate|\bgood\b/ },
-  { value: 'b1', label: 'B1, intermediate', de: 'B1', match: /\bb1\b|(?<!upper )intermediate|mittel/ },
-  { value: 'a2', label: 'A2, basic', de: 'A2 (Grundkenntnisse)', match: /\ba2\b|grundkenntnis|grundlagen|\bbasic\b|elementary/ },
-  { value: 'a1', label: 'A1, beginner', de: 'A1', match: /\ba1\b|anfaenger|beginner/ },
+  opt('native', 'Native', /muttersprach|native|mother ?tongue|erstsprache/, 'Muttersprache'),
+  opt('c2', 'C2, business fluent', /\bc2\b|verhandlungssicher|business fluent|proficient/, 'C2 (verhandlungssicher)'),
+  opt('c1', 'C1, fluent', /\bc1\b|fliessend|\bfluent\b|sehr gut/, 'C1 (fließend)'),
+  opt('b2', 'B2, good', /\bb2\b|^gute?\b|upper intermediate|\bgood\b/, 'B2 (gute Kenntnisse)'),
+  opt('b1', 'B1, intermediate', /\bb1\b|(?<!upper )intermediate|mittel/, 'B1'),
+  opt('a2', 'A2, basic', /\ba2\b|grundkenntnis|grundlagen|\bbasic\b|elementary/, 'A2 (Grundkenntnisse)'),
+  opt('a1', 'A1, beginner', /\ba1\b|anfaenger|beginner/, 'A1'),
 ];
 
 export const ENUMS = {
   yesNo,
   languageLevel,
   salutation: [
-    { value: 'mr', label: 'Mr (Herr)', de: 'Herr', match: /^(mr|herr)\b/ },
-    { value: 'ms', label: 'Ms (Frau)', de: 'Frau', match: /^(ms|mrs|miss|frau)\b/ },
-    { value: 'mx', label: 'Mx (Divers)', de: 'Divers', match: /^(mx|divers)\b|neutral/ },
+    opt('mr', 'Mr (Herr)', /^(mr|herr)\b/, 'Herr'),
+    opt('ms', 'Ms (Frau)', /^(ms|mrs|miss|frau)\b/, 'Frau'),
+    opt('mx', 'Mx (Divers)', /^(mx|divers)\b|neutral/, 'Divers'),
     decline,
   ],
   gender: [
-    { value: 'male', label: 'Male', de: 'Männlich', match: /^(male|man|cis ?male|cisgender (male|man)|maennlich|mann)\b/ },
-    { value: 'female', label: 'Female', de: 'Weiblich', match: /^(female|woman|cis ?female|cisgender (female|woman)|weiblich|frau)\b/ },
-    { value: 'nonbinary', label: 'Non-binary', de: 'Divers', match: /non ?binary|genderqueer|gender non|divers/ },
+    opt('male', 'Male', /^(male|man|cis ?male|cisgender (male|man)|maennlich|mann)\b/, 'Männlich'),
+    opt('female', 'Female', /^(female|woman|cis ?female|cisgender (female|woman)|weiblich|frau)\b/, 'Weiblich'),
+    opt('nonbinary', 'Non-binary', /non ?binary|genderqueer|gender non|divers/, 'Divers'),
     decline,
   ],
   hispanic: [...yesNo, decline],
   race: [
-    { value: 'native', label: 'American Indian or Alaska Native', match: /american indian|alaska/ },
-    { value: 'asian', label: 'Asian', match: /\basian\b/ },
-    { value: 'black', label: 'Black or African American', match: /\bblack\b|african/ },
-    { value: 'pacific', label: 'Native Hawaiian or Other Pacific Islander', match: /hawaiian|pacific/ },
-    { value: 'white', label: 'White', match: /\bwhite\b/ },
-    { value: 'hispanic', label: 'Hispanic or Latino', match: /hispanic|latin/ },
-    { value: 'multi', label: 'Two or more races', match: /two or more|multiracial|multiple/ },
+    opt('native', 'American Indian or Alaska Native', /american indian|alaska/),
+    opt('asian', 'Asian', /\basian\b/),
+    opt('black', 'Black or African American', /\bblack\b|african/),
+    opt('pacific', 'Native Hawaiian or Other Pacific Islander', /hawaiian|pacific/),
+    opt('white', 'White', /\bwhite\b/),
+    opt('hispanic', 'Hispanic or Latino', /hispanic|latin/),
+    opt('multi', 'Two or more races', /two or more|multiracial|multiple/),
     decline,
   ],
   veteran: [
-    { value: 'no', label: 'I am not a protected veteran', match: /\bnot\b.*veteran|^no\b/ },
-    {
-      value: 'yes',
-      label: 'I identify as a protected veteran',
-      match: /^(?!.*\bnot\b).*(i am|identify as|identify).*(veteran|classification)|^yes\b/,
-    },
+    opt('no', 'I am not a protected veteran', /\bnot\b.*veteran|^no\b/),
+    opt('yes', 'I identify as a protected veteran', /^(?!.*\bnot\b).*(i am|identify as|identify).*(veteran|classification)|^yes\b/),
     decline,
   ],
   disability: [
-    { value: 'no', label: "No, I don't have a disability", de: 'Nein', match: /^(no|nein)\b/ },
-    { value: 'yes', label: 'Yes, I have a disability', de: 'Ja', match: /^(yes|ja)\b/ },
+    opt('no', "No, I don't have a disability", /^(no|nein)\b/, 'Nein'),
+    opt('yes', 'Yes, I have a disability', /^(yes|ja)\b/, 'Ja'),
     decline,
   ],
 } satisfies Record<string, EnumOption[]>;
@@ -88,11 +88,7 @@ const FIELD_OPTIONS: Record<string, EnumOption[] | undefined> = {
   disability: ENUMS.disability,
 };
 
-interface Rule {
-  key: string;
-  test: RegExp;
-  not?: RegExp;
-}
+type Rule = [key: string, test: RegExp, not?: RegExp];
 
 /** Questions about someone other than the applicant: a referrer, an emergency contact. */
 const NOT_YOU =
@@ -105,89 +101,50 @@ const NOT_YOU =
  * "Vor- und Nachname" must win over "Nachname".
  */
 const RULES: Rule[] = [
-  { key: 'salutation', test: /\banrede\b|salutation|form of address/ },
-  { key: 'academicTitle', test: /akademische[rn]? (titel|grad)|academic (title|degree)|^titel$|^title (dr|prof)/ },
-  { key: 'gender', test: /\bgender\b|\bsex\b|geschlecht/, not: /orientation|transgender/ },
-  { key: 'hispanic', test: /hispanic|latin(o|a|x)/ },
-  { key: 'race', test: /\brace\b|ethnicity|ethnic/ },
-  { key: 'veteran', test: /veteran/ },
-  { key: 'disability', test: /disabilit|schwerbehinder|behinderung/ },
-  { key: 'pronouns', test: /pronoun|pronomen/ },
-  { key: 'birthDate', test: /date of birth|birth ?date|birthday|geburtsdatum|geburtstag|\bdob\b/ },
-  { key: 'nationality', test: /nationalit|citizenship|staatsangehoerig|staatsbuergerschaft/ },
-  {
-    key: 'germanLevel',
-    test: /deutsch ?(sprach)?(kenntnis|niveau)|sprachkenntnisse deutsch|deutsch sprachkenntnis|german (language )?(level|skills|proficiency|knowledge)|level of german|speak german|^deutsch$|^german$/,
-  },
-  {
-    key: 'englishLevel',
-    test: /englisch ?(sprach)?(kenntnis|niveau)|sprachkenntnisse englisch|englisch sprachkenntnis|english (language )?(level|skills|proficiency|knowledge)|level of english|speak english|^englisch$|^english$/,
-  },
+  ['salutation', /\banrede\b|salutation|form of address/],
+  ['academicTitle', /akademische[rn]? (titel|grad)|academic (title|degree)|^titel$|^title (dr|prof)/],
+  ['gender', /\bgender\b|\bsex\b|geschlecht/, /orientation|transgender/],
+  ['hispanic', /hispanic|latin(o|a|x)/],
+  ['race', /\brace\b|ethnicity|ethnic/],
+  ['veteran', /veteran/],
+  ['disability', /disabilit|schwerbehinder|behinderung/],
+  ['pronouns', /pronoun|pronomen/],
+  ['birthDate', /date of birth|birth ?date|birthday|geburtsdatum|geburtstag|\bdob\b/],
+  ['nationality', /nationalit|citizenship|staatsangehoerig|staatsbuergerschaft/],
+  ['germanLevel', /deutsch ?(sprach)?(kenntnis|niveau)|sprachkenntnisse deutsch|deutsch sprachkenntnis|german (language )?(level|skills|proficiency|knowledge)|level of german|speak german|^deutsch$|^german$/],
+  ['englishLevel', /englisch ?(sprach)?(kenntnis|niveau)|sprachkenntnisse englisch|englisch sprachkenntnis|english (language )?(level|skills|proficiency|knowledge)|level of english|speak english|^englisch$|^english$/],
   // Asked whether you need sponsorship, unless it asks about the right to work *without* it.
-  { key: 'needsSponsorship', test: /sponsor|\bvisa\b|\bvisum\b/, not: /without ([a-z]+ ){0,2}(sponsor|visa)|ohne ([a-z]+ ){0,2}(visum|sponsor)/ },
-  {
-    key: 'workAuthorized',
-    test: /authori[sz]ed to work|work authori[sz]ation|legally (eligible|permitted|able|allowed) to work|eligib(le|ility) to work|right to work|work permit|permitted to work|arbeitserlaubnis|arbeitsgenehmigung|aufenthaltstitel|arbeitsberechtigung|berechtigt.* zu arbeiten/,
-  },
-  { key: 'willingToRelocate', test: /relocat|umzug|umzieh|umzuzieh|umsiedl/ },
-  {
-    key: 'salary',
-    test: /salary|compensation|pay (range|expectation)|desired (pay|rate)|expected (pay|ctc|rate)|rate expectation|\bctc\b|gehalt|verguetung|einkommensvorstellung/,
-  },
+  ['needsSponsorship', /sponsor|\bvisa\b|\bvisum\b/, /without ([a-z]+ ){0,2}(sponsor|visa)|ohne ([a-z]+ ){0,2}(visum|sponsor)/],
+  ['workAuthorized', /authori[sz]ed to work|work authori[sz]ation|legally (eligible|permitted|able|allowed) to work|eligib(le|ility) to work|right to work|work permit|permitted to work|arbeitserlaubnis|arbeitsgenehmigung|aufenthaltstitel|arbeitsberechtigung|berechtigt.* zu arbeiten/],
+  ['willingToRelocate', /relocat|umzug|umzieh|umzuzieh|umsiedl/],
+  ['salary', /salary|compensation|pay (range|expectation)|desired (pay|rate)|expected (pay|ctc|rate)|rate expectation|\bctc\b|gehalt|verguetung|einkommensvorstellung/],
   // startDate before noticePeriod: "Earliest starting date (including notice period)" asks for a date.
-  {
-    key: 'startDate',
-    test: /start date|when (can|could) you start|available to start|earliest (possible )?start|availability to (start|join)|soonest|eintrittstermin|eintrittsdatum|fruehestmoeglich|verfuegbar ab|verfuegbarkeit|starttermin|arbeitsbeginn|\beintritt\b/,
-  },
-  { key: 'noticePeriod', test: /notice period|kuendigungsfrist/ },
-  {
-    key: 'yearsExperience',
-    test: /years (of )?(relevant |professional |work |total |industry )?experience|how many years|jahre (an )?(berufs)?erfahrung|berufserfahrung|jahren erfahrung/,
-  },
-  { key: 'linkedin', test: /linked ?in/ },
-  { key: 'xing', test: /\bxing\b/ },
-  { key: 'github', test: /git ?hub|git ?lab/ },
-  { key: 'portfolio', test: /portfolio|personal (web ?)?site|\bwebsite\b|\bweb site\b|\bblog\b|webseite|homepage|internetseite/ },
-  { key: 'email', test: /\be ?mail\b/, not: NOT_YOU },
-  {
-    key: 'phone',
-    test: /\b(phone|mobile|cell|telephone)\b|telefon|\bmobil|handy|rufnummer/,
-    not: new RegExp(`${NOT_YOU.source}|type|extension|\\bext\\b|country code|device|vorwahl|\\bart\\b`),
-  },
-  { key: 'preferredName', test: /preferred (first )?name|nick ?name|goes by|rufname|bevorzugter (vor)?name|spitzname/ },
-  {
-    key: 'fullName',
-    test: /vor ?(und|&)? ?nachname|vor (und|&) zuname|vorname (und|&) (nach|zu|familien)name|vollstaendiger name|name vorname/,
-    not: NOT_YOU,
-  },
-  { key: 'firstName', test: /\b(first|given) ?name\b|^fname$|^first$|vorname/, not: NOT_YOU },
-  { key: 'lastName', test: /\b(last|family|sur) ?name\b|^lname$|^last$|nachname|familienname|zuname/, not: NOT_YOU },
-  {
-    key: 'fullName',
-    test: /^((your|full|legal|official|complete|candidate|applicant|ihr|dein) )*name$|\bfull (legal |official )?name\b|\blegal name\b/,
-    not: NOT_YOU,
-  },
-  { key: 'gradYear', test: /graduat(ion|ed)? (year|date)|year (of )?graduat|grad year|expected graduation|abschlussjahr|jahr des abschlusses/ },
-  { key: 'major', test: /\bmajor\b|field of study|discipline|concentration|area of study|studiengang|studienfach|fachrichtung/ },
-  { key: 'degree', test: /\bdegree\b|abschluss/, not: /jahr|year|datum/ },
-  { key: 'school', test: /school|university|college|institution|hochschule|universitaet|\buni\b|bildungseinrichtung/ },
-  {
-    key: 'currentCompany',
-    test: /current (company|employer)|current ?\/ ?most recent (company|employer)|(most )?recent (company|employer)|^employer$|^(current )?company( name)?$|(aktuelle[rs]?|derzeitige[rs]?|letzte[rs]?) (arbeitgeber|unternehmen)|^arbeitgeber$/,
-  },
-  {
-    key: 'currentTitle',
-    test: /current (job )?(title|role|position)|current ?\/ ?most recent (job )?(title|role|position)|(most )?recent (job )?(title|position|role)|^(job )?title$|(aktuelle|derzeitige|letzte) (position|stelle|taetigkeit|rolle)|berufsbezeichnung|jobtitel/,
-  },
-  { key: 'address1', test: /\baddress\b|street|strasse|anschrift|adresse|hausnummer/, not: /e ?mail|\bip\b|web|url|line 2|address 2|zusatz/ },
-  { key: 'postalCode', test: /\bzip\b|postal|post ?code|\bplz\b|postleitzahl/ },
-  {
-    key: 'location',
-    test: /\blocation\b|where are you (currently )?(located|based)|current (city|location)|city (and|&) (state|country)|based in|aktueller standort|wo (wohnst|lebst) du|wo (wohnen|leben) sie/,
-  },
-  { key: 'city', test: /\bcity\b|\btown\b|\bort\b|\bstadt\b|wohnort/ },
-  { key: 'state', test: /\b(state|province|region|county)\b|bundesland/ },
-  { key: 'country', test: /\bcountry\b|\bland\b|wohnland/, not: /code|citizenship|vorwahl|staatsangehoerig/ },
+  ['startDate', /start date|when (can|could) you start|available to start|earliest (possible )?start|availability to (start|join)|soonest|eintrittstermin|eintrittsdatum|fruehestmoeglich|verfuegbar ab|verfuegbarkeit|starttermin|arbeitsbeginn|\beintritt\b/],
+  ['noticePeriod', /notice period|kuendigungsfrist/],
+  ['yearsExperience', /years (of )?(relevant |professional |work |total |industry )?experience|how many years|jahre (an )?(berufs)?erfahrung|berufserfahrung|jahren erfahrung/],
+  ['linkedin', /linked ?in/],
+  ['xing', /\bxing\b/],
+  ['github', /git ?hub|git ?lab/],
+  ['portfolio', /portfolio|personal (web ?)?site|\bwebsite\b|\bweb site\b|\bblog\b|webseite|homepage|internetseite/],
+  ['email', /\be ?mail\b/, NOT_YOU],
+  ['phone', /\b(phone|mobile|cell|telephone)\b|telefon|\bmobil|handy|rufnummer/, new RegExp(`${NOT_YOU.source}|type|extension|\\bext\\b|country code|device|vorwahl|\\bart\\b`)],
+  ['preferredName', /preferred (first )?name|nick ?name|goes by|rufname|bevorzugter (vor)?name|spitzname/],
+  ['fullName', /vor ?(und|&)? ?nachname|vor (und|&) zuname|vorname (und|&) (nach|zu|familien)name|vollstaendiger name|name vorname/, NOT_YOU],
+  ['firstName', /\b(first|given) ?name\b|^fname$|^first$|vorname/, NOT_YOU],
+  ['lastName', /\b(last|family|sur) ?name\b|^lname$|^last$|nachname|familienname|zuname/, NOT_YOU],
+  ['fullName', /^((your|full|legal|official|complete|candidate|applicant|ihr|dein) )*name$|\bfull (legal |official )?name\b|\blegal name\b/, NOT_YOU],
+  ['gradYear', /graduat(ion|ed)? (year|date)|year (of )?graduat|grad year|expected graduation|abschlussjahr|jahr des abschlusses/],
+  ['major', /\bmajor\b|field of study|discipline|concentration|area of study|studiengang|studienfach|fachrichtung/],
+  ['degree', /\bdegree\b|abschluss/, /jahr|year|datum/],
+  ['school', /school|university|college|institution|hochschule|universitaet|\buni\b|bildungseinrichtung/],
+  ['currentCompany', /current (company|employer)|current ?\/ ?most recent (company|employer)|(most )?recent (company|employer)|^employer$|^(current )?company( name)?$|(aktuelle[rs]?|derzeitige[rs]?|letzte[rs]?) (arbeitgeber|unternehmen)|^arbeitgeber$/],
+  ['currentTitle', /current (job )?(title|role|position)|current ?\/ ?most recent (job )?(title|role|position)|(most )?recent (job )?(title|position|role)|^(job )?title$|(aktuelle|derzeitige|letzte) (position|stelle|taetigkeit|rolle)|berufsbezeichnung|jobtitel/],
+  ['address1', /\baddress\b|street|strasse|anschrift|adresse|hausnummer/, /e ?mail|\bip\b|web|url|line 2|address 2|zusatz/],
+  ['postalCode', /\bzip\b|postal|post ?code|\bplz\b|postleitzahl/],
+  ['location', /\blocation\b|where are you (currently )?(located|based)|current (city|location)|city (and|&) (state|country)|based in|aktueller standort|wo (wohnst|lebst) du|wo (wohnen|leben) sie/],
+  ['city', /\bcity\b|\btown\b|\bort\b|\bstadt\b|wohnort/],
+  ['state', /\b(state|province|region|county)\b|bundesland/],
+  ['country', /\bcountry\b|\bland\b|wohnland/, /code|citizenship|vorwahl|staatsangehoerig/],
 ];
 
 /** HTML autocomplete tokens are the most reliable signal when a site bothers to set them. */
@@ -225,8 +182,8 @@ export interface FieldSignals {
 
 function byRules(text: string): string | null {
   if (!text) return null;
-  for (const rule of RULES) {
-    if (rule.test.test(text) && !rule.not?.test(text)) return rule.key;
+  for (const [key, test, not] of RULES) {
+    if (test.test(text) && !not?.test(text)) return key;
   }
   return null;
 }

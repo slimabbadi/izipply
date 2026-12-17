@@ -137,16 +137,13 @@ function AnswerEditor({ onSave, onCancel }: { onSave: (q: string, a: string) => 
         <span>Start from a template (optional)</span>
         <select value={starterId} onChange={(e) => chooseStarter(e.target.value)}>
           <option value="">Choose German or English</option>
-          <optgroup label="English">
-            {startersFor('en').map((starter) => (
-              <option key={starter.id} value={starter.id}>{starter.question}</option>
-            ))}
-          </optgroup>
-          <optgroup label="German">
-            {startersFor('de').map((starter) => (
-              <option key={starter.id} value={starter.id}>{starter.question}</option>
-            ))}
-          </optgroup>
+          {([['en', 'English'], ['de', 'German']] as const).map(([lang, label]) => (
+            <optgroup key={lang} label={label}>
+              {startersFor(lang).map((starter) => (
+                <option key={starter.id} value={starter.id}>{starter.question}</option>
+              ))}
+            </optgroup>
+          ))}
         </select>
         <small>Templates are suggestions. Change the wording before you save.</small>
       </label>
