@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { NOTIFICATION_KINDS } from '@shared/notifications';
 import * as schema from '@/lib/db/schema';
 import { dayMoment } from '@/lib/dates';
 import { addJob, deleteJob } from '@/lib/jobs';
@@ -58,6 +60,46 @@ describe('home layout and recent events', () => {
       label: 'Moved to Interviewing', status: 'interviewing', detail: 'Recent Co · Developer',
       href: '/jobs/recent-query', day: '2026-12-16',
     });
+  });
+
+  it('keeps the web email kinds and the shared notification kinds the same list', () => {
+    expect(schema.EMAIL_KINDS).toEqual(NOTIFICATION_KINDS);
+  });
+
+  it('shows each reply kind’s suggested status in recent events and omits it for unsorted or unknown kinds', async () => {
+    const now = new Date('2026-12-17T09:00:00Z');
+    const at = new Date('2026-12-16T10:00:00Z');
+    await db.insert(schema.jobs).values({
+      id: 'reply-kinds', company: 'Reply Co', title: 'Developer', location: '', url: '', urlKey: '', source: '',
+      status: 'applied', notes: '', createdAt: new Date('2026-12-10T08:00:00Z'), updatedAt: new Date('2026-12-10T08:00:00Z'),
+    });
+    const kinds = [
+      ['received', 'Reply filed: Application received', 'applied'],
+      ['interview', 'Reply filed: Interview invitation', 'interviewing'],
+      ['offer', 'Reply filed: Job offer', 'offer'],
+      ['rejected', 'Reply filed: Rejection', 'rejected'],
+      ['unsorted', 'Reply filed: New email', undefined],
+    ] as const;
+    await db.insert(schema.emails).values(kinds.map(([kind]) => ({
+      id: `reply-${kind}`, jobId: 'reply-kinds', from: 'hr@example.de', subject: 'Reply', excerpt: '',
+      receivedAt: at, filedAt: at, kind, phrase: '', state: 'accepted' as const,
+    })));
+    await db.execute(sql`
+      insert into emails (id, "from", subject, excerpt, received_at, filed_at, kind, phrase, state, job_id)
+      values ('reply-mystery', 'hr@example.de', 'Reply', '', '2026-12-16T10:00:00Z', '2026-12-16T10:00:00Z', 'mystery', '', 'accepted', 'reply-kinds')
+    `);
+    queries.length = 0;
+    const events = await recentEvents(db, 3, now);
+    expect(queries).toHaveLength(1);
+    for (const [kind, label, status] of kinds) {
+      const event = events.find((item) => item.key === `reply:reply-${kind}`);
+      expect(event?.label, kind).toBe(label);
+      if (status) expect(event?.status, kind).toBe(status);
+      else expect(event, kind).not.toHaveProperty('status');
+    }
+    const unknown = events.find((item) => item.key === 'reply:reply-mystery');
+    expect(unknown).toMatchObject({ label: 'Reply filed: email' });
+    expect(unknown).not.toHaveProperty('status');
   });
 
   it('orders same-instant status events by lifecycle before id in recent events', async () => {

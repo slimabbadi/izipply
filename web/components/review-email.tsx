@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { kindStatus } from '@shared/email-status';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { Highlight } from '@shared-ui/ListControls';
@@ -67,13 +68,6 @@ interface Props {
 }
 
 
-export const SUGGESTED: Partial<Record<EmailKind, Status>> = {
-  received: 'applied',
-  interview: 'interviewing',
-  offer: 'offer',
-  rejected: 'rejected',
-};
-
 const OUTCOMES: Status[] = ['applied', 'interviewing', 'offer', 'rejected'];
 
 export function ReviewEmail({ email, jobs, pick, query, mailbox, actions }: Props) {
@@ -117,14 +111,14 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox, actions }: Prop
 
   const job = jobs.find((j) => j.id === jobId);
   const changes = job && status && job.status !== status;
-  const suggested = SUGGESTED[email.kind];
+  const tone = kindStatus(email.kind);
 
   return (
     <article className="reply" aria-busy={busy || undefined} data-flagged={email.contradicts ? true : undefined} data-selected={pick.selected || undefined}>
       <header>
         <div className="lead">
           <PickBox checked={pick.selected} label={`Select reply: ${email.subject || 'No subject'}`} onPick={pick.onPick} />
-          <p className={suggested ? `status s-${suggested}` : 'status s-saved'}>
+          <p className={`status s-${tone}`}>
             {READS_AS[email.kind]}
             {email.unsure && email.kind !== 'unsorted' ? ', probably' : ''}
           </p>

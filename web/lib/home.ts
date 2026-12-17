@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { ACTIVITY_LABEL } from './activity-kind';
 import { READS_AS } from './email-kinds';
 import type { ActivityKind } from './activity-kind';
+import { isEmailKind, suggestedStatus } from '@shared/email-status';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL, STATUSES, isSent } from '@shared/types';
 import type { Db } from './db';
@@ -38,14 +39,6 @@ export async function resetHomeLayout(db: Db): Promise<HomeLayoutSaveResult> {
     .onConflictDoUpdate({ target: appSettings.id, set: { homeLayout: null } });
   return { ok: true, layout: defaultHomeLayout() };
 }
-
-/** A reply's status, matching how an accepted mail kind moves a job. */
-const REPLY_STATUS: Record<string, Status | undefined> = {
-  received: 'applied',
-  interview: 'interviewing',
-  offer: 'offer',
-  rejected: 'rejected',
-};
 
 function dayOfIn(at: Date, zone: string): string {
   return zone === timeZone
@@ -184,8 +177,8 @@ export async function recentEvents(
         href = `/jobs/${jobId}`;
         break;
       case 'reply':
-        label = `Reply filed: ${READS_AS[row.value as keyof typeof READS_AS] ?? 'email'}`;
-        status = row.value ? REPLY_STATUS[row.value] : undefined;
+        label = `Reply filed: ${isEmailKind(row.value) ? READS_AS[row.value] : 'email'}`;
+        status = suggestedStatus(row.value) ?? undefined;
         detail = jobName;
         href = `/jobs/${jobId}`;
         break;

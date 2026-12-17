@@ -15,6 +15,10 @@ case "$target" in
   site) domain=izipply.com; build_env=('SITE_LANDING_ONLY="1"') ;;
   *) echo "Usage: $0 <demo|site>" >&2; exit 2 ;;
 esac
+# Run the demo check several times in a row: faults that build up with use (like leaked database
+# connections) can pass one run and fail the next. Five runs create 70 of the 200 visitor schemas,
+# so an immediate rerun of the job still fits.
+demo_check_runs=5
 : "${VERCEL_ORG_ID:?Set VERCEL_ORG_ID}" "${VERCEL_PROJECT_ID:?Set VERCEL_PROJECT_ID}"
 for file in .env.local web/.env.local; do
   if [ -e "$file" ]; then
@@ -54,7 +58,11 @@ check() {
     return 1
   fi
   if [ "$target" = demo ]; then
-    node scripts/demo-smoke.mjs "https://$domain"
+    local run
+    for ((run = 1; run <= demo_check_runs; run++)); do
+      echo "Demo check $run of $demo_check_runs"
+      node scripts/demo-smoke.mjs "https://$domain" || return 1
+    done
     return
   fi
   local path want got
