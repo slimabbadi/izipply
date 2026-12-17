@@ -1,6 +1,6 @@
 /* One setting: body over a faintly lighter footer. Shared by the web app and the extension. */
 .setting { gap: 0; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; }
-.setting-body { display: grid; gap: 8px; padding: 20px; }
+.setting-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 20px; overflow-wrap: anywhere; }
 .setting > form { display: contents; }
 .setting .field { max-width: 340px; }
 .setting h2 { font-size: 15px; }

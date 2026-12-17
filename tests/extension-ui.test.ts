@@ -993,6 +993,20 @@ describe('dashboard sidebar', () => {
     ]);
     expect(container.querySelectorAll('.sidebar .badge')).toHaveLength(0);
   });
+
+  it('shows the backup notice on jobs but not on settings', async () => {
+    h.storage.set('applications', [app]);
+    await render(createElement(App));
+    await settle(() => expect(container.querySelector('.notice')?.textContent).toContain('You haven’t backed up yet.'));
+
+    await act(async () => {
+      location.hash = '#settings';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await settle(() => expect(container.querySelector('h2')?.textContent).toBe('Appearance'));
+    expect(container.querySelector('.notice')).toBeNull();
+    location.hash = '';
+  });
 });
 
 describe('popup notification section', () => {

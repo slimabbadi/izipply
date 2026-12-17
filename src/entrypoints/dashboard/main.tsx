@@ -1,4 +1,3 @@
-import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '@/ui/base.css';
 import '@/ui/btn.css';
