@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const spies = vi.hoisted(() => ({
@@ -162,5 +162,34 @@ describe('reply actions', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(beaconSpy).not.toHaveBeenCalled();
     await bulk.unmount();
+  });
+
+  it('keeps external links inside the mini-demo while site CTAs and internal routes still navigate', async () => {
+    const view = await mount(createElement('div', null,
+      createElement('a', { id: 'github', href: 'https://github.com/slimabbadi/izipply' }, 'GitHub'),
+      createElement('a', { id: 'demo', href: 'https://demo.izipply.com' }, 'Try the demo'),
+      createElement('a', { id: 'how', href: '/en/how-it-works' }, 'How it works'),
+      createElement('a', { id: 'board', href: '/board' }, 'Board'),
+      createElement(HeroHome, { locale: 'en' }),
+    ));
+    const fire = async (element: Element, init: MouseEventInit = {}) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+      await act(async () => { element.dispatchEvent(event); });
+      return event;
+    };
+
+    for (const id of ['github', 'demo', 'how', 'board']) {
+      const event = await fire(view.container.querySelector(`#${id}`)!);
+      expect(event.defaultPrevented, id).toBe(false);
+    }
+    const status = () => view.container.querySelector('[role="status"][aria-atomic="true"]');
+    expect(status()?.textContent).toBe('');
+
+    const gmail = view.container.querySelector<HTMLAnchorElement>('.lp-real-home a[href^="https://mail.google.com"]')!;
+    const event = await fire(gmail, { clientX: 120, clientY: 80 });
+    expect(event.defaultPrevented).toBe(true);
+    expect(status()?.textContent).toContain('mail.google.com');
+    expect(status()?.textContent).toContain('(demo)');
+    await view.unmount();
   });
 });
