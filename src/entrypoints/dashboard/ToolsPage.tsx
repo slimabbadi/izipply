@@ -2,6 +2,7 @@ import { launch } from '@/lib/tasks';
 import { useEffect, useState } from 'react';
 import { setToolEnabled, TOOLS, watchToolEnabled } from '@/lib/tools';
 import type { Tool } from '@/lib/tools';
+import { SectionGroup } from './SectionGroup';
 
 function ToolSetting({ tool }: { tool: Tool }) {
   const [enabled, setEnabled] = useState<boolean>();
@@ -29,6 +30,7 @@ function ToolSetting({ tool }: { tool: Tool }) {
 
   return (
     <section className="panel" aria-labelledby={nameId}>
+      <h3 id={nameId}>{tool.name}</h3>
       <label className="check">
         <input
           type="checkbox"
@@ -41,11 +43,7 @@ function ToolSetting({ tool }: { tool: Tool }) {
             if (pending === undefined) launch('changing a tool setting', () => change(event.target.checked));
           }}
         />
-        <span>
-          <strong id={nameId}>{tool.name}</strong>
-          <br />
-          <span className="muted small" id={descriptionId}>{tool.description}</span>
-        </span>
+        <span className="muted small" id={descriptionId}>{tool.description}</span>
       </label>
       {error && <p className="form-message" role="alert">{error}</p>}
     </section>
@@ -56,7 +54,9 @@ export function ToolsPage() {
   return (
     <>
       <header className="page-head"><h1>Tools</h1></header>
-      {Object.values(TOOLS).map((tool) => <ToolSetting key={tool.id} tool={tool} />)}
+      <SectionGroup title="Browser tools" description="Kept in this browser." grid>
+        {Object.values(TOOLS).map((tool) => <ToolSetting key={tool.id} tool={tool} />)}
+      </SectionGroup>
     </>
   );
 }
