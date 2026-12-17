@@ -142,12 +142,24 @@ self-hosted server above, and needs no worker, Google credentials, Gmail or mode
    works with the DEMO_* variables unset or set to `[SENSITIVE]`; the URL is checked when the server
    starts and on first use. The demo database must be its own empty database: the first query refuses one
    that already has `public.jobs`, which would be a real izipply install.
-4. Run `node scripts/demo-smoke.mjs https://demo.izipply.com` after every demo deploy; do not link
-   to the demo if it fails. With several instances in front of the same database, pass each base URL
+4. Deploy with `deploy/vercel-release.sh demo` (see "Automatic deploys" below). It runs
+   `node scripts/demo-smoke.mjs https://demo.izipply.com` on the live address and puts the previous
+   deployment back if that fails. With several instances in front of the same database, pass each base URL
    to check writes survive across them.
 5. Never set `JOBFILL_DEMO=1` on the self-hosted production server. Demo mode throws at startup when
    combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, when it has no demo database URL, or when
    `JOBFILL_DEMO` is a value other than `1` or `0`.
+
+### Automatic deploys of the demo and izipply.com
+
+Every `v*` tag deploys both, after the images are published, through the `vercel` job in
+`.github/workflows/release.yml`. The job runs `deploy/vercel-release.sh <demo|site>`, which uploads the
+build, switches the domain, checks the live address and switches back if the check fails. A failed
+deploy never blocks the release. Rerun the failed job to try again.
+
+The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN` for one Vercel project
+and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
+(Account Settings, Tokens) with that single project as scope.
 
 What demo mode does:
 

@@ -100,6 +100,8 @@ jobs:
         run: bash deploy/tests/pi-query.test.sh
       - name: Check Pi read-only role
         run: bash deploy/tests/pi-readonly-role.test.sh
+      - name: Test the Vercel release script
+        run: bash deploy/tests/vercel-release.test.sh
       - name: Build extension and check JS budgets
         run: |
           pnpm build
