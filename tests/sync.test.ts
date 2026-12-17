@@ -1430,6 +1430,12 @@ it('restores variant files in the same write and keeps merging jobs when sync ha
   });
   expect(storage.get('variantLinks')).toEqual({ 'restored-job': { variantId, at: 300, source: 'chosen', corrections: [] } });
   expect(storage.get('syncState')).toMatchObject({ url: server, token });
+  // Only jobs enter the sync queue: none of the local variant or link data travels with them.
+  const syncState = storage.get('syncState') as { queue: { kind: string; job?: Record<string, unknown> }[] };
+  expect(syncState.queue.length).toBeGreaterThan(0);
+  expect(syncState.queue.every((item) => item.kind === 'upsert' && item.job !== undefined)).toBe(true);
+  expect(JSON.stringify(syncState)).not.toContain('data:application/pdf');
+  expect(JSON.stringify(syncState)).not.toContain(variantId);
   // One write holds the merged jobs, links, variants, bytes and the queued pushes.
   expect(commits()).toHaveLength(1);
   expect(Object.keys(commits()[0]!)).toEqual(expect.arrayContaining([

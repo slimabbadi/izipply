@@ -136,12 +136,31 @@ const readPending = async (): Promise<string[]> => {
   return Array.isArray(stored) ? stored as string[] : [];
 };
 const stageKey = (restoreId: string, index: number) => `restore:${restoreId}:${index}`;
+/** A restore's snapshot of local variant metadata when it started, beside its staged parts. */
+const restoreBaselineKey = (restoreId: string) => `restore:${restoreId}:base`;
+
+/**
+ * Which pending keys one operation owns. Variant cleanup only reclaims variant bytes; a restore cleanup
+ * only takes the staged keys of the restore that owns them, and startup or a completed restore can take all.
+ */
+type PendingScope =
+  | { kind: 'all' }
+  | { kind: 'variant' }
+  | { kind: 'restore'; restoreId: string }
+  | { kind: 'restores' };
+
+const ownsPending = (scope: PendingScope, key: string): boolean => {
+  if (scope.kind === 'all') return true;
+  if (scope.kind === 'variant') return key.startsWith('variant:');
+  if (scope.kind === 'restore') return key.startsWith(`restore:${scope.restoreId}:`);
+  return key.startsWith('restore:');
+};
 
 /** Inside the write queue only. A key a live variant still uses is never removed. */
-async function removePending(prefix = ''): Promise<void> {
+async function reclaimPending(scope: PendingScope): Promise<void> {
   try {
     const pending = await readPending();
-    const due = pending.filter((key) => key.startsWith(prefix));
+    const due = pending.filter((key) => ownsPending(scope, key));
     if (!due.length) return;
     const used = new Set(liveVariants(await getVariants()).map((variant) => variantFileKey(variant.id)));
     await browser.storage.local.remove(due.filter((key) => !used.has(key)));
@@ -150,6 +169,66 @@ async function removePending(prefix = ''): Promise<void> {
     // Leftover bytes only cost storage, and the list still names them for the next try.
     console.error('izipply couldn’t remove data a restore replaced. It will try again.', error);
   }
+}
+
+const RESTORE_VARIANT_CONFLICT =
+  'A résumé variant changed during the restore, so nothing was changed. Check your résumé variants and try again.';
+
+/** All metadata a variant edit can change, for comparing a restore's start with its commit. */
+const variantState = (variant: ResumeVariant): string => JSON.stringify([
+  variant.id, variant.name, variant.note ?? null, variant.fileName, variant.type, variant.size,
+  variant.createdAt, variant.updatedAt, variant.deletedAt ?? null,
+]);
+
+async function readRestoreBaseline(restoreId: string): Promise<ResumeVariant[] | undefined> {
+  const key = restoreBaselineKey(restoreId);
+  const stored = (await browser.storage.local.get(key))[key];
+  return Array.isArray(stored)
+    && stored.every((item) => !!item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string')
+    ? stored as ResumeVariant[]
+    : undefined;
+}
+
+/**
+ * Keeps a variant the owner edited or deleted while the restore was running. A backup that would bring
+ * back a newly deleted variant, or overwrite a changed one, is refused as a whole instead.
+ */
+function reconcileVariants(
+  before: ResumeVariant[],
+  current: ResumeVariant[],
+  restored: ResumeVariant[],
+): { variants: ResumeVariant[]; preservedLive: Set<string> } | { error: string } {
+  const previous = new Map(before.map((variant) => [variant.id, variant]));
+  const now = new Map(current.map((variant) => [variant.id, variant]));
+  const fromBackup = new Map(restored.map((variant) => [variant.id, variant]));
+  const changed = new Set<string>();
+  for (const variant of current) {
+    const old = previous.get(variant.id);
+    if (!old || variantState(old) !== variantState(variant)) changed.add(variant.id);
+  }
+  for (const variant of before) if (!now.has(variant.id)) changed.add(variant.id);
+
+  const preserved: ResumeVariant[] = [];
+  const preservedLive = new Set<string>();
+  for (const id of changed) {
+    const mine = now.get(id);
+    const theirs = fromBackup.get(id);
+    if (theirs) {
+      if (!mine) return { error: RESTORE_VARIANT_CONFLICT };
+      if (isTombstone(theirs)) {
+        if (!isTombstone(mine)) return { error: RESTORE_VARIANT_CONFLICT };
+        // Both say deleted; keep the owner's newer deletion record.
+        fromBackup.set(id, mine);
+      } else if (isTombstone(mine) || variantState(mine) !== variantState(theirs)) {
+        return { error: RESTORE_VARIANT_CONFLICT };
+      }
+      continue;
+    }
+    if (!mine) continue;
+    if (!isTombstone(mine)) preservedLive.add(id);
+    preserved.push(mine);
+  }
+  return { variants: [...fromBackup.values(), ...preserved], preservedLive };
 }
 
 /**
@@ -209,7 +288,7 @@ export async function editLocalVariant(edit: VariantEdit): Promise<ResumeVariant
         variants: variants.map((variant) => variant.id === existing.id ? deleted : variant),
         [PENDING]: [...await readPending(), variantFileKey(existing.id)],
       });
-      await removePending();
+      await reclaimPending({ kind: 'variant' });
       return deleted;
     }
     return undefined;
@@ -419,10 +498,10 @@ function mergeIntoLocal(
 }
 
 /** At browser start and after an update, when no restore can be in progress. */
-export const cleanUpStorage = () => write(() => removePending());
+export const cleanUpStorage = () => write(() => reclaimPending({ kind: 'all' }));
 
 /** The restore's last step, inside the write queue: everything changes in one `set`, or nothing does. */
-async function commitBackup(backup: Backup, staged: string[]): Promise<RestoreReply> {
+async function commitBackup(backup: Backup, staged: string[], restoreId: string): Promise<RestoreReply> {
   const checked = checkedBackup(backup);
   if ('error' in checked) return { ok: false, error: checked.error };
   const { jobs, variants: restored, files } = checked;
@@ -432,9 +511,18 @@ async function commitBackup(backup: Backup, staged: string[]): Promise<RestoreRe
   const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
   const state = await readState();
   const local = await getVariants();
+  let restoredVariants = restored;
+  let preservedLive = new Set<string>();
+  const baseline = await readRestoreBaseline(restoreId);
+  if (baseline) {
+    const reconciled = reconcileVariants(baseline, local, restored);
+    if ('error' in reconciled) return { ok: false, error: reconciled.error };
+    restoredVariants = reconciled.variants;
+    preservedLive = reconciled.preservedLive;
+  }
   let applications = jobs;
   let variantLinks = checked.links;
-  let variants = restored;
+  let variants = restoredVariants;
   if (state) {
     ({ applications, links: variantLinks } = mergeIntoLocal(
       await getApplications(), await getVariantLinks(), jobs, checked.links,
@@ -442,8 +530,8 @@ async function commitBackup(backup: Backup, staged: string[]): Promise<RestoreRe
     for (const job of jobs) state.queue.push({ kind: 'upsert', job });
     // A link that survives the merge keeps its résumé, even one the backup doesn't know.
     const linked = new Set(Object.values(variantLinks).map((link) => link.variantId));
-    const known = new Set(restored.map((variant) => variant.id));
-    variants = [...restored, ...local.filter((variant) => linked.has(variant.id) && !known.has(variant.id))];
+    const known = new Set(restoredVariants.map((variant) => variant.id));
+    variants = [...restoredVariants, ...local.filter((variant) => linked.has(variant.id) && !known.has(variant.id))];
   }
   const over = variantCapProblem(variants);
   if (over) return { ok: false, error: `That backup is over the limit: ${over} Nothing was changed.` };
@@ -466,10 +554,13 @@ async function commitBackup(backup: Backup, staged: string[]): Promise<RestoreRe
   };
   for (const [id, file] of files) items[variantFileKey(id)] = file;
   // The old metadata names every file there is, so no scan of the whole store is needed.
-  const replaced = local.filter((variant) => !files.has(variant.id)).map((variant) => variantFileKey(variant.id));
-  items[PENDING] = [...await readPending(), ...replaced, ...staged];
+  const replaced = local
+    .filter((variant) => !files.has(variant.id) && !preservedLive.has(variant.id))
+    .map((variant) => variantFileKey(variant.id));
+  items[PENDING] = [...await readPending(), ...replaced, ...staged, restoreBaselineKey(restoreId)];
   await browser.storage.local.set(items);
-  await removePending();
+  // The restore is the last operation in this queue task, so no newer restore is in progress here.
+  await reclaimPending({ kind: 'all' });
   return {
     ok: true,
     counts: {
@@ -511,21 +602,33 @@ export async function handleRestoreMessage(message: RestoreMessage): Promise<Res
   if (message.type === 'restore-part') {
     await write(async () => {
       // A new restore discards whatever an abandoned one left behind.
-      if (message.index === 0) await removePending();
+      if (message.index === 0) await reclaimPending({ kind: 'restores' });
       const key = stageKey(restoreId, message.index);
-      await browser.storage.local.set({ [key]: message.part, [PENDING]: [...await readPending(), key] });
+      const baseKey = restoreBaselineKey(restoreId);
+      const pending = [...await readPending(), key];
+      const items: Record<string, unknown> = { [key]: message.part };
+      if (message.index === 0) {
+        items[baseKey] = await getVariants();
+        pending.push(baseKey);
+      } else if ((await browser.storage.local.get(baseKey))[baseKey] === undefined) {
+        // An older extension can stage parts without a baseline; keep its restore working.
+        items[baseKey] = await getVariants();
+        pending.push(baseKey);
+      }
+      items[PENDING] = pending;
+      await browser.storage.local.set(items);
     });
     return undefined;
   }
   if (message.type === 'restore-abort') {
-    await write(() => removePending(`restore:${restoreId}:`));
+    await write(() => reclaimPending({ kind: 'restore', restoreId }));
     return undefined;
   }
   const reply = await write(async (): Promise<RestoreReply> => {
     const keys = Array.from({ length: message.parts }, (_, index) => stageKey(restoreId, index));
     const backup = await stagedBackup(keys);
     if (!backup) return { ok: false, error: 'The restore was interrupted, so nothing was changed. Try again.' };
-    return commitBackup(backup, keys);
+    return commitBackup(backup, keys, restoreId);
   });
   if (reply.ok) syncSoon();
   return reply;
