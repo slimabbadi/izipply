@@ -1,20 +1,17 @@
-import { and, asc, eq, gt, inArray } from 'drizzle-orm';
+import { asc, eq, gt, inArray } from 'drizzle-orm';
 import type { SyncChange, SyncMutation } from '@shared/sync-protocol';
-import { compareStatusEvents } from '@shared/types';
 import type { Application } from '@shared/types';
 import { sanitizeCompanyMeta, sanitizeItems } from '@shared/job-details';
 import { urlKey } from '@shared/job';
 import type { Db } from './db';
-import { dayOf } from './dates';
 import { appSettings, jobAliases, jobs, statusEvents } from './db/schema';
 import type { Job } from './db/schema';
 import { statusEventOrder } from './status-event-order';
-import { changeStatus, findDuplicate, jobInput, markDeleted, repairLateAppliedEvent, resolveJobId, retimeAppliedEvent, supersede, supersededEvents, writeJobs } from './jobs';
-import type { BlockedEvents } from './jobs';
+import { changeStatus, findDuplicate, jobInput, markDeleted, resolveJobId, writeJobs } from './jobs';
+import { loadJobTimeline, newJobTimeline } from './jobs/timeline';
 import { sanitizePostingText } from './posting-text';
 
 type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
-type KnownEvent = Event & { id: string };
 
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
@@ -65,61 +62,6 @@ export function pullChanges(db: Db, cursor: number) {
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }
 
-/**
- * Adds the events the server does not know yet. A (status, at) the server moved away from is
- * dropped even when a device that has not pulled the correction still sends it, so a correction
- * never reappears as a second event.
- */
-async function mergeHistory(
-  db: Db,
-  id: string,
-  known: Event[],
-  incoming: Application['history'],
-  blocked?: BlockedEvents,
-): Promise<boolean> {
-  const moved = blocked ?? (await supersededEvents(db, id));
-  const seen = new Set(known.map(({ status, at }) => `${status}:${at.getTime()}`));
-  const added: Event[] = [];
-  for (const { status, at } of incoming) {
-    const key = `${status}:${at}`;
-    if (seen.has(key) || moved.keys.has(key)) continue;
-    seen.add(key);
-    added.push({ status, at: new Date(at) });
-  }
-  if (added.length) {
-    await db.insert(statusEvents).values(added.map((event) => ({ id: crypto.randomUUID(), jobId: id, ...event })));
-  }
-  return added.length > 0;
-}
-
-/**
- * Takes back the one event an undo push names, and only when that event is still the newest one on
- * the server and the push is going back to the status before it. Anything else ignores the marker
- * and lets the ordinary last-write-wins merge run, so an older or racing edit cannot delete a
- * change it never saw. The event's moment is remembered so a stale push cannot add it back.
- */
-async function takeBackUndone(
-  db: Db,
-  id: string,
-  incoming: Application,
-  previous: Job,
-  known: KnownEvent[],
-  blocked: BlockedEvents,
-): Promise<boolean> {
-  const marker = incoming.undid;
-  if (!marker || previous.deletedAt || previous.purgedAt) return false;
-  const target = known.find((event) => event.status === marker.status && event.at.getTime() === marker.at);
-  const newest = known.at(-1);
-  const before = known.at(-2);
-  if (!target || newest?.id !== target.id || before?.status !== incoming.status) return false;
-  // An undo newer than this event already spent the latest change; a second undo changes nothing.
-  if (blocked.undoneAt && blocked.undoneAt.getTime() >= target.at.getTime()) return false;
-  await db.delete(statusEvents).where(and(eq(statusEvents.id, target.id), eq(statusEvents.jobId, id)));
-  await supersede(db, id, [{ status: target.status, at: target.at }], 'undone');
-  blocked.keys.add(`${target.status}:${target.at.getTime()}`);
-  return true;
-}
-
 async function upsert(db: Db, id: string, previous: Job | undefined, incoming: Application) {
   const url = jobInput.shape.url.safeParse(incoming.url);
   // Resolve a duplicate before reading `previous`: the posting text and its history belong to the
@@ -165,21 +107,13 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   };
 
   // A tombstone always belongs to a job that exists, so a new job needs no lookup.
-  let blocked: BlockedEvents = previous
-    ? await supersededEvents(db, id)
-    : { keys: new Set(), appliedAt: new Set(), appliedDays: new Set(), undoneAt: null };
+  const timeline = previous ? await loadJobTimeline(db, id) : newJobTimeline(db, id);
   // The owner corrected the date sent on the server. A device edit that carries the old day is
   // not newer for that field: keep the correction while taking the rest of the edit.
-  if (previous && fields.appliedAt
-    && (blocked.appliedAt.has(fields.appliedAt.getTime()) || blocked.appliedDays.has(dayOf(fields.appliedAt)))) {
-    fields.appliedAt = previous.appliedAt;
-  }
+  if (previous) fields.appliedAt = timeline.resolveAppliedDate(previous.appliedAt, fields.appliedAt);
   // A device that has not pulled an undo can still push the status it took back. Its event is
   // in the superseded set, so keep the status the undo put back while the rest of the push lands.
-  const pushedStatus = [...incoming.history]
-    .filter((event) => event.status === incoming.status)
-    .sort((a, b) => compareStatusEvents(b, a))[0];
-  if (previous && pushedStatus && blocked.keys.has(`${incoming.status}:${pushedStatus.at}`)) {
+  if (previous && timeline.isPushedStatusSuperseded(incoming)) {
     fields.status = previous.status;
     fields.appliedAt = previous.appliedAt;
   }
@@ -190,12 +124,11 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   // before merging the incoming history, so the old and new stamps are not kept as two events.
   if (previous && wins && previous.appliedAt && fields.appliedAt
     && previous.appliedAt.getTime() !== fields.appliedAt.getTime()) {
-    await retimeAppliedEvent(db, previous, previous.appliedAt, fields.appliedAt);
-    blocked = await supersededEvents(db, id);
+    await timeline.retimeApplied(previous, previous.appliedAt, fields.appliedAt);
   }
-  const timeline = previous ? await history(db, [id]) : [];
+  const known = previous ? await history(db, [id]) : [];
   // Only a winning push may take an event back: the status it carries is the one being applied.
-  if (previous && wins) await takeBackUndone(db, id, incoming, previous, timeline, blocked);
+  if (previous && wins) await timeline.takeBackUndone(incoming, previous, known);
   const createdAt = new Date(Math.min(incoming.createdAt, previous?.createdAt.getTime() ?? incoming.createdAt));
   if (!previous) {
     [previous] = await db.insert(jobs).values({ id, ...fields, createdAt }).returning();
@@ -212,11 +145,11 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
     const at = incoming.status === 'applied' ? (fields.appliedAt ?? new Date(incoming.updatedAt)) : new Date(incoming.updatedAt);
     events.push({ status: incoming.status, at: at.getTime() });
   }
-  if (await mergeHistory(db, id, timeline, events, blocked) && !wins) {
+  if (await timeline.mergeHistory(known, events) && !wins) {
     await db.update(jobs).set({ updatedAt: previous.updatedAt }).where(eq(jobs.id, id));
   }
   // A recording or import can carry an applied date older than the event it wrote at recording time.
-  const repaired = await repairLateAppliedEvent(db, { id, createdAt, appliedAt: fields.appliedAt });
+  const repaired = await timeline.repairLateApplied({ createdAt, appliedAt: fields.appliedAt });
   if (repaired && existed && !wins) {
     await db.update(jobs).set({ updatedAt: previous.updatedAt }).where(eq(jobs.id, id));
   }
@@ -251,9 +184,12 @@ export function mutateJob(db: Db, mutation: SyncMutation, now = new Date()): Pro
           job = await changeStatus(tx, job, mutation.status, at);
         } else if (newer) {
           [job] = await tx.update(jobs).set({ updatedAt: at }).where(eq(jobs.id, id)).returning();
-        } else if (job.status !== mutation.status &&
-          await mergeHistory(tx, id, await history(tx, [id]), [{ status: mutation.status, at: mutation.updatedAt }])) {
-          await tx.update(jobs).set({ updatedAt: job.updatedAt }).where(eq(jobs.id, id));
+        } else if (job.status !== mutation.status) {
+          const known = await history(tx, [id]);
+          const timeline = await loadJobTimeline(tx, id);
+          if (await timeline.mergeHistory(known, [{ status: mutation.status, at: mutation.updatedAt }])) {
+            await tx.update(jobs).set({ updatedAt: job.updatedAt }).where(eq(jobs.id, id));
+          }
         }
       }
     }

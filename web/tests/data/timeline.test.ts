@@ -11,7 +11,8 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { acceptEmail, fileEmail } from '@/lib/emails';
 import { dayMoment, dayOf } from '@/lib/dates';
-import { addJob, backupJobs, correctImportedAppliedDate, getJob, importJobs, importedAppliedEvent, latestStatusChange, retimeResponseEvent, setStatus, supersededEvents, updateJob } from '@/lib/jobs';
+import { addJob, backupJobs, correctImportedAppliedDate, getJob, importJobs, importedAppliedEvent, latestStatusChange, retimeResponseEvent, setStatus, undoStatusChange, updateJob } from '@/lib/jobs';
+import { loadJobTimeline } from '@/lib/jobs/timeline';
 import { readJob } from '@/lib/mcp/jobs';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import type { Application, Status } from '@shared/types';
@@ -71,6 +72,35 @@ describe('jobs', () => {
       expect.objectContaining({ status: 'applied', at: new Date('2026-12-20') }),
     ]));
     expect(await correctImportedAppliedDate(db, id)).toBe(false);
+  });
+
+  it('keeps the first superseded reason when a later correction names the same moment', async () => {
+    const started = new Date('2026-11-01T10:00:00Z');
+    const first = new Date('2026-12-03T09:00:00Z');
+    const corrected = new Date('2026-10-01T09:00:00Z');
+    const laterSameDay = new Date('2026-12-03T15:00:00Z');
+    const id = (await addJob(db, { ...blank, company: 'Kake' }, 'saved', started)).id;
+    await setStatus(db, id, 'applied', first);
+    expect(await undoStatusChange(db, id, 'applied')).toBe('saved');
+    // Apply again at the undone moment, then move the application date away from it.
+    await setStatus(db, id, 'applied', first);
+    await updateJob(db, id, { ...blank, company: 'Kake', appliedAt: corrected });
+
+    expect(await db.select().from(schema.supersededStatusEvents)).toEqual([
+      expect.objectContaining({ jobId: id, status: 'applied', at: first, reason: 'undone' }),
+    ]);
+    // The earlier undo still blocks that exact moment, not another time on its day.
+    const pushed: Application = {
+      id, company: 'Kake', title: 'Developer', location: '', url: '', urlKey: '', source: '',
+      status: 'applied', notes: '', appliedAt: laterSameDay.getTime(), createdAt: first.getTime(),
+      updatedAt: Date.now() + 60_000, history: [{ status: 'applied', at: laterSameDay.getTime() }],
+    };
+    await mutateJob(db, { kind: 'upsert', job: pushed });
+    const { job, events } = (await getJob(db, id))!;
+    expect(job.appliedAt).toEqual(laterSameDay);
+    expect(events.filter((event) => event.status === 'applied')).toEqual([
+      expect.objectContaining({ status: 'applied', at: laterSameDay }),
+    ]);
   });
 
   it('moves only the leftover applied event when an older application is re-dated', async () => {
@@ -202,7 +232,8 @@ describe('jobs', () => {
     const id = await add('Quiet Co');
     queries.length = 0;
 
-    expect((await supersededEvents(db, id)).keys.size).toBe(0);
+    const timeline = await loadJobTimeline(db, id);
+    expect(timeline.isPushedStatusSuperseded({ status: 'applied', history: [{ status: 'applied', at: 0 }] })).toBe(false);
     expect(queries).toHaveLength(1);
     expect(queries[0]).toMatch(/^select "status", "at", "reason" from "superseded_status_events" where "superseded_status_events"\."job_id" = \$1$/);
   });
