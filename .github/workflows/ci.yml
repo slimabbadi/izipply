@@ -154,8 +154,8 @@ jobs:
 
   e2e:
     # The real extension in a real browser against the real web app, so a change to the sync
-    # protocol can't pass on either side alone. Sharded across 6 runners for wall-time speed.
-    name: E2E (${{ matrix.shard }}/6)
+    # protocol can't pass on either side alone. Sharded across 7 runners for wall-time speed.
+    name: E2E (${{ matrix.shard }}/7)
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
@@ -163,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v7
       # Pull the database image while Node, pnpm and the browser cache set up, so global setup does
@@ -206,8 +206,8 @@ jobs:
           JOBFILL_E2E_SKIP_BUILD: "1"
           # Shards split tests evenly by count, but export and extension tests take longer than most. These
           # weights split the suite into measured-duration-sized shards; update them with the shard count.
-          PWTEST_SHARD_WEIGHTS: "32:35:21:33:10:30"
-        run: pnpm exec playwright test --shard=${{ matrix.shard }}/6
+          PWTEST_SHARD_WEIGHTS: "31:29:18:37:15:9:22"
+        run: pnpm exec playwright test --shard=${{ matrix.shard }}/7
       - name: Upload traces and screenshots
         if: failure()
         uses: actions/upload-artifact@v7
