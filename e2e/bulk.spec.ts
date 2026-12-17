@@ -8,6 +8,10 @@ import { forget, push, seedJob as seedSyncJob, server } from './sync';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
+const tool = (script: string, args: string[]) =>
+  run('pnpm', ['--dir', 'web', 'exec', 'tsx', `scripts/${script}.ts`, ...args], {
+    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+  });
 
 const appDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: process.env.TIME_ZONE || 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -54,6 +58,7 @@ async function textLines(target: Locator) {
 
 test('Today offers next steps after the last open job closes', async ({ page }) => {
   const seed = seedMutation();
+  await tool('e2e-home', ['gmail']);
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${server()}/jobs/${seedJob.id}`);
@@ -70,6 +75,7 @@ test('Today offers next steps after the last open job closes', async ({ page }) 
     await expect(page).toHaveURL(`${server()}/board`);
   } finally {
     await push({ ...seed, job: { ...seed.job, updatedAt: Date.now() } });
+    await tool('e2e-home', ['--reset']);
   }
 });
 
@@ -967,9 +973,10 @@ test('reviews a found application’s emails in place, without adding it', async
 
   await mail([JSON.stringify(found)]);
   const release = Promise.withResolvers<void>();
+  await tool('e2e-home', ['gmail']);
   try {
     await page.goto(server());
-    // Found applications set the headline, and the optional Gmail prompt comes after them.
+    // Found applications set the headline, and the optional Gmail prompt comes after them when turned on.
     await expect(page.getByRole('heading', { name: '2 applications found in your email to review' })).toBeVisible();
     await expect(page.getByText('You’re all caught up')).toHaveCount(0);
     const lastFound = page.locator('form.reply').last();
@@ -1053,6 +1060,7 @@ test('reviews a found application’s emails in place, without adding it', async
   } finally {
     release.resolve();
     await mail(['--delete', JSON.stringify(found.map((row) => row.id))]);
+    await tool('e2e-home', ['--reset']);
   }
 });
 
@@ -1305,10 +1313,6 @@ test('Ctrl+A in the list’s mail rejections picks only those rows, not jobs', a
   }
 });
 
-const tool = (script: string, args: string[]) =>
-  run('pnpm', ['--dir', 'web', 'exec', 'tsx', `scripts/${script}.ts`, ...args], {
-    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-  });
 const viewedPath = (id: string) => `/api/jobs/${id}/viewed`;
 const waitingMail = (id: string, jobId: string, subject: string) => ({ id, jobId, subject, kind: 'interview' });
 
@@ -1316,6 +1320,7 @@ test('Today’s Gmail line tells never connected, stale and needs reconnecting a
   const ids = await seedJobs('gmail-health', ['Healthco']);
   const gmail = (args: string[]) => tool('e2e-gmail', args);
   const panel = () => page.getByRole('region', { name: 'Gmail connection' });
+  await tool('e2e-home', ['gmail']);
   try {
     // Google no longer accepts the token: the last successful read is still named, and the way out is here.
     await gmail([JSON.stringify({
@@ -1349,11 +1354,13 @@ test('Today’s Gmail line tells never connected, stale and needs reconnecting a
   } finally {
     await gmail(['--clear']);
     await forget(ids);
+    await tool('e2e-home', ['--reset']);
   }
 });
 
 test('a refused Gmail connection is on Today even with no jobs left', async ({ page }) => {
   const hidden = (await tool('e2e-jobs', ['--hide'])).stdout.trim();
+  await tool('e2e-home', ['gmail']);
   try {
     await tool('e2e-gmail', [JSON.stringify({ needsReauth: true, problem: 'Google no longer accepts this connection.' })]);
     await page.goto(`${server()}/`);
@@ -1364,6 +1371,7 @@ test('a refused Gmail connection is on Today even with no jobs left', async ({ p
   } finally {
     await tool('e2e-gmail', ['--clear']);
     await tool('e2e-jobs', ['--show', hidden]);
+    await tool('e2e-home', ['--reset']);
   }
 });
 
