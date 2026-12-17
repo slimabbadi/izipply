@@ -51,6 +51,7 @@ a:hover { text-decoration-color: currentColor; }
 .sidebar-trash:focus-visible { outline-offset: -2px; }
 /* Pending route feedback: a quiet bar at the viewport's top and an accent underline on the chosen link. */
 .nav-progress {
+  display: none;
   position: fixed;
   top: env(safe-area-inset-top);
   left: 0;
@@ -59,10 +60,8 @@ a:hover { text-decoration-color: currentColor; }
   height: 2px;
   pointer-events: none;
   background: var(--accent);
-  opacity: 0;
-  transition: opacity 120ms;
 }
-.nav-progress[data-pending] { opacity: 0.85; }
+.nav-progress[data-pending] { display: block; opacity: 0.85; }
 .shell .sidebar nav a[data-pending],
 .shell .sidebar .sidebar-trash[data-pending] { position: relative; color: var(--text); }
 .shell .sidebar nav a[data-pending]::after,
