@@ -40,14 +40,15 @@ test('LinkedIn highlighting follows the Tools preference, navigation, and job sy
 
   await expect(firstCard.locator(badge)).toHaveText(/^Applied/);
   await expect(rejectedCard.locator(badge)).toHaveText(/^Rejected/);
-  await expect(companyCard.locator(badge)).toHaveText('Rejected here before');
+  await expect(companyCard.locator(badge)).toHaveText(/^Other role rejected/);
   await expect(companyCard).not.toHaveCSS('background-image', /linear-gradient/);
   await expect(detail).toHaveText(/^Applied/);
   await expect(firstCard.locator(badge)).toHaveCSS('pointer-events', 'none');
+  await expect(firstCard.locator(badge).locator('time')).toHaveCSS('pointer-events', 'auto');
   await expect(firstCard).toHaveCSS('background-image', /linear-gradient/);
   await expect(firstCard).toHaveCSS('box-shadow', 'rgb(92, 157, 250) 4px 0px 0px 0px inset');
   await expect(rejectedCard).toHaveCSS('box-shadow', 'rgb(242, 114, 127) 4px 0px 0px 0px inset');
-  await expect(companyCard).toHaveCSS('box-shadow', /4px 0px 0px 0px inset/);
+  await expect(companyCard).toHaveCSS('box-shadow', /3px 0px 0px 0px inset/);
   await expect(firstCard.locator(badge)).not.toHaveCSS('color', await jobs.locator('body').evaluate((body) => getComputedStyle(body).color));
 
   await dashboard.getByRole('link', { name: 'Tools', exact: true }).click();
@@ -85,7 +86,7 @@ test('LinkedIn highlighting follows the Tools preference, navigation, and job sy
   await expect(syncedCard.locator(badge)).toHaveCount(0);
 
   await turnOnSync(dashboard, server, token);
-  await expect(syncedCard.locator(badge)).toHaveText('Possibly applied · Open in izipply');
+  await expect(syncedCard.locator(badge)).toHaveText('Possibly applied today · Open in izipply');
   await expect(syncedCard.locator(badge).getByRole('link', { name: 'Open in izipply' }))
     .toHaveAttribute('href', `${new URL(server).origin}/jobs/${seedJob.id}`);
   await jobs.emulateMedia({ colorScheme: 'light' });

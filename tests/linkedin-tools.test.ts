@@ -94,7 +94,8 @@ describe('tool preferences', () => {
 });
 
 function application(id: string, fields: Partial<Application>): Application {
-  const at = new Date(2026, 10, 12).getTime();
+  const now = new Date();
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime();
   return {
     id, company: '', title: '', location: '', url: `${origin}/jobs/view/${id}`, urlKey: '',
     status: 'applied', source: '', notes: '', history: [{ status: 'applied', at }], createdAt: at, updatedAt: at,
@@ -121,7 +122,7 @@ it('decorates current and recycled cards and the header by default, then removes
   await vi.waitFor(() => expect(storage.get).toHaveBeenCalledWith(toolKey));
   await vi.waitFor(() => {
     const labels = Array.from(document.querySelectorAll(badge), (node) => node.textContent);
-    expect(labels).toEqual(['Applied · 12 Nov', 'Rejected', 'Possibly applied', 'Applied · 12 Nov']);
+    expect(labels).toEqual(['Offer · Applied today', 'Rejected', 'Possibly applied today', 'Offer · Applied today']);
   });
   expect(document.querySelectorAll(marker)).toHaveLength(4);
   expect(document.querySelector('[data-job-id="404"]')?.hasAttribute('data-jobfill-linkedin-status')).toBe(false);
@@ -166,7 +167,7 @@ it('marks an imported job by its screen-reader-hidden company line', () => {
   `;
   const imported = application('303', { company: 'Example Studio', title: 'Product Designer', url: '', urlKey: '' });
   createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search-results/`), createLinkedInMatcher([imported]));
-  expect(document.querySelector(badge)?.textContent).toBe('Possibly applied');
+  expect(document.querySelector(badge)?.textContent).toBe('Possibly applied today');
   expect(document.querySelector('[role="button"]')?.getAttribute('data-jobfill-linkedin-status')).toBe('possible-applied');
 });
 
@@ -179,7 +180,7 @@ it('reads a card that only has paragraphs for its title and company', () => {
   `;
   const imported = application('303', { company: 'Example Studio', title: 'Product Designer', url: '', urlKey: '' });
   createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search-results/`), createLinkedInMatcher([imported]));
-  expect(document.querySelector(`[data-view-name="job-card"] ${badge}`)?.textContent).toBe('Possibly applied');
+  expect(document.querySelector(`[data-view-name="job-card"] ${badge}`)?.textContent).toBe('Possibly applied today');
 });
 
 it('follows a card whose text changes without its element or URL changing', async () => {
@@ -206,7 +207,7 @@ it('follows a card whose text changes without its element or URL changing', asyn
   cleanups.push(mountLinkedInHighlighter());
   await setToolEnabled(tool, true);
   const card = document.querySelector('.job-card-container') as HTMLElement;
-  await vi.waitFor(() => expect(card.querySelector(badge)?.textContent).toBe('Possibly applied'));
+  await vi.waitFor(() => expect(card.querySelector(badge)?.textContent).toBe('Possibly applied today'));
 
   // The same card, recycled in place to another company and role: the badge must follow the text.
   const title = card.querySelector('.job-card-list__title')!;
@@ -231,7 +232,7 @@ it('follows a card whose text changes without its element or URL changing', asyn
     </div>
   `;
   document.querySelector('ul')!.append(fresh);
-  await vi.waitFor(() => expect(fresh.querySelector(badge)?.textContent).toBe('Possibly applied'));
+  await vi.waitFor(() => expect(fresh.querySelector(badge)?.textContent).toBe('Possibly applied today'));
 });
 
 it('uses the active URL for detail headers without a posting link', () => {
@@ -276,7 +277,7 @@ it('tags other roles at a company you applied to or were rejected by', () => {
 
   const card = document.querySelector('[data-job-id="303"]');
   expect(card?.getAttribute('data-jobfill-linkedin-status')).toBe('company-rejected');
-  expect(card?.querySelector(badge)?.textContent).toBe('Rejected here before');
+  expect(card?.querySelector(badge)?.textContent).toBe('Other role rejected');
   expect(document.querySelector(`[data-job-id="404"] ${badge}`)).toBeNull();
 });
 
@@ -313,8 +314,8 @@ it('marks cards and the header in the 2026 search-results layout', () => {
   ]);
   createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search-results/?currentJobId=101`), match);
 
-  expect(document.querySelector(`[role="button"][componentkey$="-101"] > .text > ${badge}`)?.textContent).toBe('Applied · 12 Nov');
-  expect(document.querySelector(`[role="button"][componentkey$="-303"] ${badge}`)?.textContent).toBe('Rejected here before');
+  expect(document.querySelector(`[role="button"][componentkey$="-101"] > .text > ${badge}`)?.textContent).toBe('Applied today');
+  expect(document.querySelector(`[role="button"][componentkey$="-303"] ${badge}`)?.textContent).toBe('Other role rejected');
   expect(document.querySelector('.detail')?.getAttribute('data-jobfill-linkedin-status')).toBe('applied');
   expect(document.querySelector('.detail')?.hasAttribute('data-jobfill-linkedin-pad')).toBe(true);
   expect(document.querySelectorAll(badge)).toHaveLength(3);
@@ -334,7 +335,7 @@ it('links the badge to the job in izipply without selecting LinkedIn’s card', 
 
   highlights.render(new URL(`${origin}/jobs/search-results/`), match, (job) => `https://jobs.example.com/jobs/${job.id}`);
   const link = card?.querySelector<HTMLAnchorElement>(`${badge} a`);
-  expect(card?.querySelector(badge)?.textContent).toBe('Applied · 12 Nov · Open in izipply');
+  expect(card?.querySelector(badge)?.textContent).toBe('Applied today · Open in izipply');
   expect(link?.href).toBe('https://jobs.example.com/jobs/101');
   expect(link?.target).toBe('_blank');
   link?.addEventListener('click', (event) => event.preventDefault());
@@ -343,6 +344,299 @@ it('links the badge to the job in izipply without selecting LinkedIn’s card', 
 
   highlights.render(new URL(`${origin}/jobs/search-results/`), match, () => undefined);
   expect(card?.querySelector(`${badge} a`)).toBeNull();
+});
+
+const FIXED_NOW = new Date(2026, 11, 18, 12).getTime();
+const fixedDay = (offset: number, hour = 12) => new Date(2026, 11, 18 + offset, hour).getTime();
+
+function jobCard(id: number, title: string, company: string) {
+  return `
+    <article data-job-id="${id}">
+      <a class="job-card-list__title" href="/jobs/view/${id}">${title}</a>
+      <p class="job-card-container__company-name">${company}</p>
+    </article>
+  `;
+}
+
+function cardEl(id: number) {
+  return document.querySelector(`[data-job-id="${id}"]`);
+}
+
+it('separates this posting’s status from possible and other-role company matches', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(FIXED_NOW);
+  const cases = [
+    { status: 'applied' as const, bucket: 'applied', exact: 'Applied', name: 'Possibly applied', company: 'Applied to another role' },
+    { status: 'offer' as const, bucket: 'offer', exact: 'Offer', name: 'Possible offer', company: 'Offer for another role' },
+    { status: 'rejected' as const, bucket: 'rejected', exact: 'Rejected', name: 'Possibly rejected', company: 'Other role rejected' },
+  ];
+  for (const entry of cases) {
+    document.body.innerHTML = jobCard(101, 'Platform Engineer', 'Example Systems');
+    const exactJob = application('101', {
+      company: 'Example Systems', title: 'Platform Engineer', status: entry.status, history: [],
+    });
+    createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher([exactJob]));
+    expect(cardEl(101)?.getAttribute('data-jobfill-linkedin-status')).toBe(entry.bucket);
+    expect(cardEl(101)?.querySelector(badge)?.textContent).toBe(entry.exact);
+    expect(cardEl(101)?.querySelector(`${badge} time`)).toBeNull();
+
+    document.body.innerHTML = jobCard(303, 'Product Designer', 'Example Studio');
+    const nameJob = application('303', {
+      company: 'Example Studio', title: 'Product Designer', status: entry.status, url: '', urlKey: '', history: [],
+    });
+    createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher([nameJob]));
+    expect(cardEl(303)?.getAttribute('data-jobfill-linkedin-status')).toBe(`possible-${entry.bucket}`);
+    expect(cardEl(303)?.querySelector(badge)?.textContent).toBe(entry.name);
+
+    document.body.innerHTML = jobCard(404, 'Data Engineer', 'Example Labs');
+    const companyJob = application('202', {
+      company: 'Example Labs', title: 'Research Engineer', status: entry.status, history: [],
+    });
+    createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher([companyJob]));
+    expect(cardEl(404)?.getAttribute('data-jobfill-linkedin-status')).toBe(`company-${entry.bucket}`);
+    expect(cardEl(404)?.querySelector(badge)?.textContent).toBe(entry.company);
+  }
+});
+
+it('shows relative applied dates with full dates on hover, for exact, possible and company matches', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(FIXED_NOW);
+  document.body.innerHTML = [
+    jobCard(101, 'Today Role', 'Co One'),
+    jobCard(102, 'One Day Role', 'Co Two'),
+    jobCard(103, 'Five Days Role', 'Co Three'),
+    jobCard(104, 'Interview Role', 'Co Four'),
+    jobCard(105, 'Imported Role', 'Co Five'),
+    jobCard(106, 'Company Role', 'Co Six'),
+    jobCard(107, 'Future Role', 'Co Seven'),
+    jobCard(108, 'Missing Role', 'Co Eight'),
+    jobCard(109, 'Invalid Role', 'Co Nine'),
+    jobCard(110, 'History Role', 'Co Ten'),
+  ].join('');
+  const jobs = [
+    // appliedAt wins over the history entry; the history entry is also a day ago to keep the two apart.
+    application('101', { company: 'Co One', title: 'Today Role', appliedAt: fixedDay(0), history: [{ status: 'applied', at: fixedDay(-5) }] }),
+    application('102', { company: 'Co Two', title: 'One Day Role', appliedAt: fixedDay(-1), history: [{ status: 'applied', at: fixedDay(-1) }] }),
+    application('103', { company: 'Co Three', title: 'Five Days Role', appliedAt: fixedDay(-5), history: [{ status: 'applied', at: fixedDay(-5) }] }),
+    application('104', { company: 'Co Four', title: 'Interview Role', status: 'interviewing', appliedAt: fixedDay(-5), history: [{ status: 'applied', at: fixedDay(-5) }] }),
+    application('105', { company: 'Co Five', title: 'Imported Role', url: '', urlKey: '', appliedAt: fixedDay(-1), history: [{ status: 'applied', at: fixedDay(-1) }] }),
+    application('206', { company: 'Co Six', title: 'Different Role', appliedAt: fixedDay(-5), history: [{ status: 'applied', at: fixedDay(-5) }] }),
+    application('107', { company: 'Co Seven', title: 'Future Role', appliedAt: fixedDay(2), history: [{ status: 'applied', at: fixedDay(2) }] }),
+    application('108', { company: 'Co Eight', title: 'Missing Role', history: [] }),
+    application('109', { company: 'Co Nine', title: 'Invalid Role', appliedAt: Number.NaN, history: [{ status: 'applied', at: Number.NaN }] }),
+    application('110', { company: 'Co Ten', title: 'History Role', history: [{ status: 'applied', at: fixedDay(-9) }, { status: 'applied', at: fixedDay(-5) }] }),
+  ];
+  createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher(jobs));
+
+  expect(cardEl(101)?.getAttribute('data-jobfill-linkedin-status')).toBe('applied');
+  expect(cardEl(101)?.querySelector(badge)?.textContent).toBe('Applied today');
+  const today = cardEl(101)?.querySelector<HTMLTimeElement>(`${badge} time`);
+  expect(today?.textContent).toBe('today');
+  expect(today?.dateTime).toBe('2026-12-18');
+  expect(today?.title).toBe('18 Dec 2026');
+
+  expect(cardEl(102)?.querySelector(badge)?.textContent).toBe('Applied 1 day ago');
+  const oneDay = cardEl(102)?.querySelector<HTMLTimeElement>(`${badge} time`);
+  expect(oneDay?.textContent).toBe('1 day ago');
+  expect(oneDay?.dateTime).toBe('2026-12-17');
+  expect(oneDay?.title).toBe('17 Dec 2026');
+
+  expect(cardEl(103)?.querySelector(badge)?.textContent).toBe('Applied 5 days ago');
+  const fiveDays = cardEl(103)?.querySelector<HTMLTimeElement>(`${badge} time`);
+  expect(fiveDays?.textContent).toBe('5 days ago');
+  expect(fiveDays?.dateTime).toBe('2026-12-13');
+  expect(fiveDays?.title).toBe('13 Dec 2026');
+
+  expect(cardEl(104)?.getAttribute('data-jobfill-linkedin-status')).toBe('applied');
+  expect(cardEl(104)?.querySelector(badge)?.textContent).toBe('Applied 5 days ago');
+
+  expect(cardEl(105)?.getAttribute('data-jobfill-linkedin-status')).toBe('possible-applied');
+  expect(cardEl(105)?.querySelector(badge)?.textContent).toBe('Possibly applied 1 day ago');
+  expect(cardEl(105)?.querySelector<HTMLTimeElement>(`${badge} time`)?.dateTime).toBe('2026-12-17');
+
+  expect(cardEl(106)?.getAttribute('data-jobfill-linkedin-status')).toBe('company-applied');
+  expect(cardEl(106)?.querySelector(badge)?.textContent).toBe('Applied to another role 5 days ago');
+
+  expect(cardEl(107)?.querySelector(badge)?.textContent).toBe('Applied 20 Dec 2026');
+  const future = cardEl(107)?.querySelector<HTMLTimeElement>(`${badge} time`);
+  expect(future?.textContent).toBe('20 Dec 2026');
+  expect(future?.dateTime).toBe('2026-12-20');
+  expect(future?.title).toBe('20 Dec 2026');
+
+  expect(cardEl(108)?.querySelector(badge)?.textContent).toBe('Applied');
+  expect(cardEl(108)?.querySelector(`${badge} time`)).toBeNull();
+  expect(cardEl(109)?.querySelector(badge)?.textContent).toBe('Applied');
+  expect(cardEl(109)?.querySelector(`${badge} time`)).toBeNull();
+
+  expect(cardEl(110)?.querySelector(badge)?.textContent).toBe('Applied 5 days ago');
+  expect(cardEl(110)?.querySelector<HTMLTimeElement>(`${badge} time`)?.dateTime).toBe('2026-12-13');
+});
+
+it('shows rejected and offer dates with their applied dates and wraps all match kinds', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(FIXED_NOW);
+  document.body.innerHTML = [
+    jobCard(201, 'Rejected Role', 'Co A'),
+    jobCard(202, 'Offer Role', 'Co B'),
+    jobCard(203, 'Company Rejected Role', 'Co C'),
+    jobCard(204, 'Company Offer Role', 'Co D'),
+    jobCard(205, 'Possible Rejected Role', 'Co E'),
+    jobCard(206, 'Possible Offer Role', 'Co F'),
+    jobCard(207, 'Rejected Only Role', 'Co G'),
+    jobCard(208, 'Offer Applied Only Role', 'Co H'),
+    jobCard(209, 'Rejected None Role', 'Co I'),
+    jobCard(210, 'Offer None Role', 'Co J'),
+    jobCard(211, 'Rejected Applied Only Role', 'Co K'),
+  ].join('');
+  const jobs = [
+    application('201', {
+      company: 'Co A', title: 'Rejected Role', status: 'rejected', appliedAt: fixedDay(-8),
+      history: [
+        { status: 'applied', at: fixedDay(-8) },
+        { status: 'rejected', at: fixedDay(-5) },
+        { status: 'rejected', at: fixedDay(-2) },
+      ],
+    }),
+    application('202', {
+      company: 'Co B', title: 'Offer Role', status: 'offer', appliedAt: fixedDay(-10),
+      history: [
+        { status: 'applied', at: fixedDay(-10) },
+        { status: 'offer', at: fixedDay(-4) },
+        { status: 'offer', at: fixedDay(-1) },
+      ],
+    }),
+    application('303', {
+      company: 'Co C', title: 'Original Rejected Role', status: 'rejected', appliedAt: fixedDay(-8),
+      history: [{ status: 'applied', at: fixedDay(-8) }, { status: 'rejected', at: fixedDay(-2) }],
+    }),
+    application('304', {
+      company: 'Co D', title: 'Original Offer Role', status: 'offer', appliedAt: fixedDay(-10),
+      history: [{ status: 'applied', at: fixedDay(-10) }, { status: 'offer', at: fixedDay(-1) }],
+    }),
+    application('305', {
+      company: 'Co E', title: 'Possible Rejected Role', status: 'rejected', url: '', urlKey: '', appliedAt: fixedDay(-8),
+      history: [{ status: 'applied', at: fixedDay(-8) }, { status: 'rejected', at: fixedDay(-2) }],
+    }),
+    application('306', {
+      company: 'Co F', title: 'Possible Offer Role', status: 'offer', url: '', urlKey: '', appliedAt: fixedDay(-10),
+      history: [{ status: 'applied', at: fixedDay(-10) }, { status: 'offer', at: fixedDay(-1) }],
+    }),
+    application('207', {
+      company: 'Co G', title: 'Rejected Only Role', status: 'rejected',
+      history: [{ status: 'rejected', at: fixedDay(-2) }],
+    }),
+    application('208', {
+      company: 'Co H', title: 'Offer Applied Only Role', status: 'offer',
+      history: [{ status: 'applied', at: fixedDay(-10) }],
+    }),
+    application('209', { company: 'Co I', title: 'Rejected None Role', status: 'rejected', history: [] }),
+    application('210', { company: 'Co J', title: 'Offer None Role', status: 'offer', history: [] }),
+    application('211', {
+      company: 'Co K', title: 'Rejected Applied Only Role', status: 'rejected', appliedAt: fixedDay(-8),
+      history: [{ status: 'rejected', at: fixedDay(-2) }],
+    }),
+  ];
+  createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher(jobs));
+
+  expect(cardEl(201)?.getAttribute('data-jobfill-linkedin-status')).toBe('rejected');
+  expect(cardEl(201)?.querySelector(badge)?.textContent).toBe('Rejected 2 days ago · Applied 8 days ago');
+  const rejectedTimes = Array.from(cardEl(201)?.querySelectorAll<HTMLTimeElement>(`${badge} time`) ?? []);
+  expect(rejectedTimes.map((time) => [time.textContent, time.dateTime, time.title])).toEqual([
+    ['2 days ago', '2026-12-16', '16 Dec 2026'],
+    ['8 days ago', '2026-12-10', '10 Dec 2026'],
+  ]);
+
+  expect(cardEl(202)?.getAttribute('data-jobfill-linkedin-status')).toBe('offer');
+  expect(cardEl(202)?.querySelector(badge)?.textContent).toBe('Offer 1 day ago · Applied 10 days ago');
+  const offerTimes = Array.from(cardEl(202)?.querySelectorAll<HTMLTimeElement>(`${badge} time`) ?? []);
+  expect(offerTimes.map((time) => [time.textContent, time.dateTime, time.title])).toEqual([
+    ['1 day ago', '2026-12-17', '17 Dec 2026'],
+    ['10 days ago', '2026-12-08', '8 Dec 2026'],
+  ]);
+
+  expect(cardEl(203)?.getAttribute('data-jobfill-linkedin-status')).toBe('company-rejected');
+  expect(cardEl(203)?.querySelector(badge)?.textContent).toBe('Other role rejected 2 days ago · Applied 8 days ago');
+  expect(cardEl(204)?.getAttribute('data-jobfill-linkedin-status')).toBe('company-offer');
+  expect(cardEl(204)?.querySelector(badge)?.textContent).toBe('Offer for another role 1 day ago · Applied 10 days ago');
+  expect(cardEl(205)?.getAttribute('data-jobfill-linkedin-status')).toBe('possible-rejected');
+  expect(cardEl(205)?.querySelector(badge)?.textContent).toBe('Possibly rejected 2 days ago · Applied 8 days ago');
+  expect(cardEl(206)?.getAttribute('data-jobfill-linkedin-status')).toBe('possible-offer');
+  expect(cardEl(206)?.querySelector(badge)?.textContent).toBe('Possible offer 1 day ago · Applied 10 days ago');
+
+  expect(cardEl(207)?.querySelector(badge)?.textContent).toBe('Rejected 2 days ago');
+  expect(cardEl(207)?.querySelectorAll(`${badge} time`)).toHaveLength(1);
+  expect(cardEl(208)?.querySelector(badge)?.textContent).toBe('Offer · Applied 10 days ago');
+  expect(cardEl(208)?.querySelectorAll(`${badge} time`)).toHaveLength(1);
+  expect(cardEl(209)?.querySelector(badge)?.textContent).toBe('Rejected');
+  expect(cardEl(209)?.querySelector(`${badge} time`)).toBeNull();
+  expect(cardEl(210)?.querySelector(badge)?.textContent).toBe('Offer');
+  expect(cardEl(210)?.querySelector(`${badge} time`)).toBeNull();
+  expect(cardEl(211)?.querySelector(badge)?.textContent).toBe('Rejected 2 days ago · Applied 8 days ago');
+  expect(cardEl(211)?.querySelectorAll(`${badge} time`)).toHaveLength(2);
+});
+
+it('keeps card clicks working on time elements while the link stops propagation, and updates dates on rerender', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(FIXED_NOW);
+  document.body.innerHTML = jobCard(101, 'Platform Engineer', 'Example Systems');
+  const card = cardEl(101)!;
+  const selected = vi.fn();
+  card.addEventListener('click', selected);
+  let job = application('101', {
+    company: 'Example Systems', title: 'Platform Engineer', appliedAt: fixedDay(-1),
+    history: [{ status: 'applied', at: fixedDay(-1) }],
+  });
+  const highlights = createLinkedInHighlights(document);
+  const linkOf = (tracked: { id: string }) => `https://jobs.example.com/jobs/${tracked.id}`;
+
+  highlights.render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher([job]), linkOf);
+  const first = card.querySelector<HTMLTimeElement>(`${badge} time`);
+  expect(first?.textContent).toBe('1 day ago');
+  expect(first?.title).toBe('17 Dec 2026');
+  expect(first?.dateTime).toBe('2026-12-17');
+
+  first?.click();
+  expect(selected).toHaveBeenCalledTimes(1);
+  const link = card.querySelector<HTMLAnchorElement>(`${badge} a`);
+  link?.addEventListener('click', (event) => event.preventDefault());
+  link?.click();
+  expect(selected).toHaveBeenCalledTimes(1);
+
+  job = application('101', {
+    company: 'Example Systems', title: 'Platform Engineer', appliedAt: fixedDay(0),
+    history: [{ status: 'applied', at: fixedDay(0) }],
+  });
+  highlights.render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher([job]), linkOf);
+  const updated = card.querySelector<HTMLTimeElement>(`${badge} time`);
+  expect(updated?.textContent).toBe('today');
+  expect(updated?.title).toBe('18 Dec 2026');
+  expect(updated?.dateTime).toBe('2026-12-18');
+  expect(card.querySelector(badge)?.textContent).toBe('Applied today · Open in izipply');
+
+  // Crossing midnight changes the relative label even though the job itself did not change.
+  vi.setSystemTime(new Date(2026, 11, 19, 12).getTime());
+  highlights.render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher([job]), linkOf);
+  const rolled = card.querySelector<HTMLTimeElement>(`${badge} time`);
+  expect(rolled?.textContent).toBe('1 day ago');
+  expect(rolled?.title).toBe('18 Dec 2026');
+  expect(rolled?.dateTime).toBe('2026-12-18');
+});
+
+it('styles company matches neutrally and keeps exact and possible matches distinct', () => {
+  const css = readFileSync(join(__dirname, '..', 'src', 'content', 'linkedin-highlights.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(css).toMatch(/\[data-jobfill-linkedin-status="applied"\],\s*\[data-jobfill-linkedin-status="possible-applied"\]\s*\{\s*--jobfill-linkedin-color: #5c9dfa;/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-status="offer"\],\s*\[data-jobfill-linkedin-status="possible-offer"\]\s*\{\s*--jobfill-linkedin-color: #60b46f;/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-status="rejected"\],\s*\[data-jobfill-linkedin-status="possible-rejected"\]\s*\{\s*--jobfill-linkedin-color: #f2727f;/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-status="applied"\],\s*\[data-jobfill-linkedin-status="offer"\],\s*\[data-jobfill-linkedin-status="rejected"\]\s*\{\s*background-image: linear-gradient\(/);
+  expect(css).not.toMatch(/\[data-jobfill-linkedin-status\^="(?:possible|company)-"\][^{]*\{[^}]*background-image/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-status\^="possible-"\]\s*\{\s*box-shadow: inset 4px 0 0 color-mix\(in srgb, var\(--jobfill-linkedin-color\) 45%, transparent\);\s*\}/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-status\^="company-"\]\s*\{\s*--jobfill-linkedin-color: #8f8e94;\s*box-shadow: inset 3px 0 0 color-mix\(in srgb, var\(--jobfill-linkedin-color\) 40%, transparent\);\s*\}/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-badge\]\s*\{[^}]*display: block;[^}]*font-weight: 600;/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-badge\] time\s*\{\s*pointer-events: auto;\s*\}/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-badge\]::before\s*\{[^}]*margin-inline-end: 6px;[^}]*background-color: var\(--jobfill-linkedin-color\);/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-status\^="company-"\] \[data-jobfill-linkedin-badge\]\s*\{\s*font-weight: 500;\s*\}/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-status\^="company-"\] \[data-jobfill-linkedin-badge\]::before\s*\{[^}]*background-color: transparent;[^}]*box-shadow: inset 0 0 0 1\.5px var\(--jobfill-linkedin-color\);/);
 });
 
 it('reports cards, detail and unreadable cards from render, and counts which selectors matched', () => {
