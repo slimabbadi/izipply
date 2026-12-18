@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from 'react';
 import type { FormEvent } from 'react';
 import { formatCalendarDay } from '@shared/calendar-day';
-import { Icon } from '@shared-ui/icons';
-import type { IconName } from '@shared-ui/icons';
+import { ArrowRightLeft, Bell, Check, ChevronRight, Flag, Mail, MessageSquare, Mic, Plus, Send, StickyNote, Undo2, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { FormResult } from '@/lib/actions';
 import {
   addActivityAction, addCalendarEntryAction, completeActivityAction, deleteActivityAction, deleteCalendarEntryAction,
@@ -18,6 +18,7 @@ import {
   monthYearLabel, shiftCalendarDate, shortDayLabel, weekDays, weekdayShort,
 } from '@/lib/calendar-view';
 import type { CalendarFilter, CalendarItem, CalendarJob, CalendarView } from '@/lib/calendar-view';
+import { Button } from '@/components/ui/button';
 import { InterviewInvite } from '@/components/interview-invite';
 import styles from './calendar.module.css';
 
@@ -35,24 +36,24 @@ type CalendarState = { view: CalendarView; date: string; filters: CalendarFilter
 
 const filterLabel = (type: CalendarFilter) => CALENDAR_FILTERS.find((filter) => filter.key === type)?.label ?? type;
 
-const TYPE_ICON: Record<CalendarFilter, IconName> = {
-  applied: 'send',
-  status: 'swap',
-  interview: 'mic',
-  'follow-up': 'bell',
-  deadline: 'flag',
-  email: 'mail',
-  mine: 'note',
+const TYPE_ICON: Record<CalendarFilter, LucideIcon> = {
+  applied: Send,
+  status: ArrowRightLeft,
+  interview: Mic,
+  'follow-up': Bell,
+  deadline: Flag,
+  email: Mail,
+  mine: StickyNote,
 };
 
-const STATUS_ICON: Partial<Record<NonNullable<CalendarItem['status']>, IconName>> = {
-  interviewing: 'chat',
-  offer: 'check',
-  rejected: 'close',
-  withdrawn: 'undo',
+const STATUS_ICON: Partial<Record<NonNullable<CalendarItem['status']>, LucideIcon>> = {
+  interviewing: MessageSquare,
+  offer: Check,
+  rejected: X,
+  withdrawn: Undo2,
 };
 
-const itemIcon = (item: Pick<CalendarItem, 'type' | 'status'>): IconName =>
+const itemIcon = (item: Pick<CalendarItem, 'type' | 'status'>): LucideIcon =>
   (item.type === 'status' && item.status && STATUS_ICON[item.status]) || TYPE_ICON[item.type];
 
 const itemTypeLabel = (item: CalendarItem) => item.type === 'mine' ? 'My entry' : item.title;
@@ -254,25 +255,23 @@ export function Calendar({
         </div>
         <div className={styles.headActions}>
           <div className={styles.navGroup} role="group" aria-label="Move through the calendar">
-            <button
-              type="button"
-              className={`btn ${styles.iconButton} ${styles.prev}`}
+            <Button
+              className={`${styles.iconButton} ${styles.prev}`}
               aria-label={view === 'week' ? 'Previous week' : 'Previous month'}
               disabled={!canShiftCalendarDate(date, view, -1)}
               onClick={() => navigate((current) => ({ date: shiftCalendarDate(current.date, current.view, -1) }))}
             >
-              <span className={styles.prevIcon}><Icon name="chevron" /></span>
-            </button>
-            <button type="button" className="btn" onClick={() => navigate({ date: today })}>Today</button>
-            <button
-              type="button"
-              className={`btn ${styles.iconButton}`}
+              <span className={styles.prevIcon}><ChevronRight className="icon" size={16} aria-hidden /></span>
+            </Button>
+            <Button onClick={() => navigate({ date: today })}>Today</Button>
+            <Button
+              className={styles.iconButton}
               aria-label={view === 'week' ? 'Next week' : 'Next month'}
               disabled={!canShiftCalendarDate(date, view, 1)}
               onClick={() => navigate((current) => ({ date: shiftCalendarDate(current.date, current.view, 1) }))}
             >
-              <Icon name="chevron" />
-            </button>
+              <ChevronRight className="icon" size={16} aria-hidden />
+            </Button>
           </div>
           <div className={`segmented ${styles.viewSwitch}`} role="group" aria-label="View">
             {CALENDAR_VIEWS.map((option) => (
@@ -286,14 +285,14 @@ export function Calendar({
               </button>
             ))}
           </div>
-          <button
+          <Button
             ref={addButton}
-            type="button"
-            className={`btn primary ${styles.addButton}`}
+            variant="primary"
+            className={styles.addButton}
             onClick={(event) => open({ kind: 'add', day: date }, event.currentTarget)}
           >
-            <Icon name="plus" />Add entry
-          </button>
+            <Plus className="icon" size={16} aria-hidden />Add entry
+          </Button>
         </div>
       </header>
 
@@ -303,19 +302,22 @@ export function Calendar({
 
       <div className={styles.filters} role="group" aria-label="Filter entries">
         <span className={styles.filterLabel} aria-hidden="true">Show</span>
-        {CALENDAR_FILTERS.map((filter) => (
-          <button
-            key={filter.key}
-            type="button"
-            className={styles.filterChip}
-            data-type={filter.key}
-            aria-pressed={filters.includes(filter.key)}
-            onClick={() => toggleFilter(filter.key)}
-          >
-            <span className={styles.filterIcon} aria-hidden="true"><Icon name={TYPE_ICON[filter.key]} size={12} /></span>
-            {filter.label}
-          </button>
-        ))}
+        {CALENDAR_FILTERS.map((filter) => {
+          const FilterGlyph = TYPE_ICON[filter.key];
+          return (
+            <button
+              key={filter.key}
+              type="button"
+              className={styles.filterChip}
+              data-type={filter.key}
+              aria-pressed={filters.includes(filter.key)}
+              onClick={() => toggleFilter(filter.key)}
+            >
+              <span className={styles.filterIcon} aria-hidden="true"><FilterGlyph className="icon" size={12} aria-hidden /></span>
+              {filter.label}
+            </button>
+          );
+        })}
       </div>
 
       {view === 'month' && (
@@ -362,7 +364,7 @@ export function Calendar({
                           aria-label={`Add an entry on ${shortDayLabel(day)}`}
                           onClick={(event) => open({ kind: 'add', day }, event.currentTarget)}
                         >
-                          <Icon name="plus" size={12} />
+                          <Plus className="icon" size={12} aria-hidden />
                         </button>
                       </div>
                       <div className={styles.dots} aria-hidden="true">
@@ -395,14 +397,13 @@ export function Calendar({
           <section className={styles.phoneDay} aria-labelledby="phone-day-title">
             <div className={styles.phoneDayHead}>
               <h2 id="phone-day-title" className={styles.phoneDayTitle}>{fullDayLabel(activeDay)}</h2>
-              <button
-                type="button"
-                className="btn"
+              <Button
+               
                 aria-label={`Add an entry on ${shortDayLabel(activeDay)}`}
                 onClick={(event) => open({ kind: 'add', day: activeDay }, event.currentTarget)}
               >
-                <Icon name="plus" />Add entry
-              </button>
+                <Plus className="icon" size={16} aria-hidden />Add entry
+              </Button>
             </div>
             {selectedItems.length === 0 ? (
               <p className="hint">Nothing on this day yet.</p>
@@ -452,7 +453,7 @@ export function Calendar({
                     aria-label={`Add an entry on ${shortDayLabel(day)}`}
                     onClick={(event) => open({ kind: 'add', day }, event.currentTarget)}
                   >
-                    <Icon name="plus" size={12} />
+                    <Plus className="icon" size={12} aria-hidden />
                   </button>
                 </div>
                 <div className={styles.weekBody}>
@@ -498,7 +499,7 @@ export function Calendar({
                       aria-label={`Add an entry on ${shortDayLabel(day)}`}
                       onClick={(event) => open({ kind: 'add', day }, event.currentTarget)}
                     >
-                      <Icon name="plus" size={12} />
+                      <Plus className="icon" size={12} aria-hidden />
                     </button>
                   </div>
                   <ul className={`list ${styles.listBox}`}>
@@ -553,13 +554,12 @@ export function Calendar({
             </ul>
           )}
           <div className={styles.dialogFoot}>
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              variant="primary"
               onClick={(event) => open({ kind: 'add', day: dialog.day }, event.currentTarget)}
             >
-              <Icon name="plus" />Add entry
-            </button>
+              <Plus className="icon" size={16} aria-hidden />Add entry
+            </Button>
           </div>
         </Modal>
       )}
@@ -639,15 +639,16 @@ function Modal({ labelledBy, onClose, children }: {
 
 function CloseButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" className="btn quiet" aria-label="Close" onClick={onClick}>
+    <Button variant="quiet" aria-label="Close" onClick={onClick}>
       <span aria-hidden="true">×</span>
-    </button>
+    </Button>
   );
 }
 
 function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTMLElement) => void }) {
   const name = itemName(item);
   const { primary, secondary } = pillText(item);
+  const Glyph = itemIcon(item);
   return (
     <button
       type="button"
@@ -662,7 +663,7 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
         onOpen(event.currentTarget);
       }}
     >
-      <span className={styles.pillIcon} aria-hidden="true"><Icon name={itemIcon(item)} size={12} /></span>
+      <span className={styles.pillIcon} aria-hidden="true"><Glyph className="icon" size={12} aria-hidden /></span>
       <span className={styles.pillText}>
         {item.suggested && <span className={styles.pillSuggested} aria-hidden="true">?</span>}
         <span className={styles.pillPrimary}>{primary}</span>
@@ -675,6 +676,7 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
 
 function EventRow({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTMLElement) => void }) {
   const label = item.suggested ? `Suggested · ${item.title}` : item.done ? `Done · ${item.title}` : item.title;
+  const Glyph = itemIcon(item);
   return (
     <button
       type="button"
@@ -690,7 +692,7 @@ function EventRow({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTML
         {item.jobName && <span>{item.jobName}</span>}
       </span>
       <span className={styles.rowType} data-type={item.type}>
-        <span className={styles.rowTypeIcon} aria-hidden="true"><Icon name={itemIcon(item)} size={12} /></span>
+        <span className={styles.rowTypeIcon} aria-hidden="true"><Glyph className="icon" size={12} aria-hidden /></span>
         {filterLabel(item.type)}
       </span>
     </button>
@@ -779,23 +781,23 @@ function DetailBody({ item, onClose, onEdit }: { item: CalendarItem; onClose: ()
         <div className={styles.confirm}>
           <p>Delete “{item.title}”? You can’t undo this.</p>
           <div className={styles.dialogFoot}>
-            <button ref={cancelRef} type="button" className="btn" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
-            <button type="button" className="btn danger" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Delete'}</button>
+            <Button ref={cancelRef} disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button variant="danger" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Delete'}</Button>
           </div>
         </div>
       ) : (
         <div className={styles.dialogFoot}>
           {derived || invitation ? (
-            item.jobId ? <Link className="btn" href={`/jobs/${item.jobId}`} onClick={onClose}>Open job</Link> : null
+            item.jobId ? <Button asChild><Link href={`/jobs/${item.jobId}`} onClick={onClose}>Open job</Link></Button> : null
           ) : (
             <>
-              <button type="button" className="btn" disabled={busy} onClick={onEdit}>Edit</button>
+              <Button disabled={busy} onClick={onEdit}>Edit</Button>
               {item.source === 'activity' && (
-                <button type="button" className="btn" disabled={busy} onClick={toggleDone}>
+                <Button disabled={busy} onClick={toggleDone}>
                   {item.done ? 'Reopen' : 'Done'}
-                </button>
+                </Button>
               )}
-              <button ref={deleteRef} type="button" className="btn danger" disabled={busy} onClick={() => setConfirming(true)}>Delete</button>
+              <Button ref={deleteRef} variant="danger" disabled={busy} onClick={() => setConfirming(true)}>Delete</Button>
             </>
           )}
         </div>
@@ -989,10 +991,10 @@ function EntryDialog({ titleId, initialDay, item, jobs, onClose, onSaved }: {
         {!editing && jobType && jobs.length === 0 && <p className="hint">Add a job first to schedule something for it.</p>}
         {error && <p id={errorId} role="alert" className="problem">{error}</p>}
         <div className={styles.dialogFoot}>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={busy}>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>
             {busy ? 'Saving…' : editing ? 'Save changes' : 'Add entry'}
-          </button>
+          </Button>
         </div>
       </form>
     </>

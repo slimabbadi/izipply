@@ -1,4 +1,5 @@
 import { Skeleton } from '@shared-ui/Skeleton';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import styles from './analytics.module.css';
 
 export default function AnalyticsLoading() {
@@ -36,26 +37,30 @@ export default function AnalyticsLoading() {
             </div>
           ))}
         </dl>
-        <section className={styles.panel} aria-hidden="true">
-          <div className={`${styles.panelHead} skeleton-stack`}>
-            <Skeleton width={148} height={15} />
-            <Skeleton width="64%" height={13} />
-          </div>
-          <Skeleton width="100%" height={208} />
-        </section>
+        <Card asChild aria-hidden="true">
+          <section>
+            <CardHeader className="skeleton-stack border-b border-border">
+              <Skeleton width={148} height={15} />
+              <Skeleton width="64%" height={13} />
+            </CardHeader>
+            <CardContent className="pt-5"><Skeleton width="100%" height={208} /></CardContent>
+          </section>
+        </Card>
         <div className={styles.grid} aria-hidden="true">
           {[0, 1].map((i) => (
-            <section key={i} className={styles.panel}>
-              <div className={`${styles.panelHead} skeleton-stack`}>
-                <Skeleton width={150} height={15} />
-                <Skeleton width="58%" height={13} />
-              </div>
-              <div className="skeleton-stack">
-                {[0, 1, 2, 3].map((row) => (
-                  <Skeleton key={row} width={row % 2 ? '72%' : '88%'} height={14} />
-                ))}
-              </div>
-            </section>
+            <Card asChild key={i}>
+              <section>
+                <CardHeader className="skeleton-stack border-b border-border">
+                  <Skeleton width={150} height={15} />
+                  <Skeleton width="58%" height={13} />
+                </CardHeader>
+                <CardContent className="skeleton-stack pt-5">
+                  {[0, 1, 2, 3].map((row) => (
+                    <Skeleton key={row} width={row % 2 ? '72%' : '88%'} height={14} />
+                  ))}
+                </CardContent>
+              </section>
+            </Card>
           ))}
         </div>
       </div>

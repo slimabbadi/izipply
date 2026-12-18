@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import { EffortsReport } from '@/components/efforts-report';
 import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
@@ -34,7 +35,7 @@ export default async function EffortsPage({
           </p>
         </div>
         <div className="topbar-actions">
-          <Link href="/analytics" className="btn">Back to Analytics</Link>
+          <Button asChild><Link href="/analytics">Back to Analytics</Link></Button>
         </div>
       </div>
 

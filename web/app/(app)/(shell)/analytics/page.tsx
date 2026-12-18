@@ -4,6 +4,8 @@ import { STATUS_LABEL } from '@shared/types';
 import { sourceLabel } from '@shared/list-view';
 import { ChartTypePicker, OutcomeBreakdown, WeeklyActivity } from '@/components/AnalyticsCharts';
 import { PageHydration } from '@/components/hydration-mark';
+import { SectionCard } from '@/components/section-card';
+import { Button } from '@/components/ui/button';
 import { analytics, durationLabel, rangeLabel, rangePresets, resolveRange, weekDays, weekJobs, weekLabel } from '@/lib/analytics';
 import { oneDecimal, percent, width } from '@/lib/analytics-format';
 import { requireOwner } from '@/lib/auth';
@@ -85,7 +87,7 @@ export default async function Analytics({
           </p>
         </div>
         <div className="topbar-actions">
-          <Link href="/analytics/efforts" className="btn">Report</Link>
+          <Button asChild><Link href="/analytics/efforts">Report</Link></Button>
         </div>
       </div>
 
@@ -118,7 +120,7 @@ export default async function Analytics({
                 <span>To</span>
                 <input type="date" name="to" defaultValue={range.to} max={today} />
               </label>
-              <button type="submit" className="btn">Show</button>
+              <Button type="submit">Show</Button>
             </form>
           </div>
         </header>
@@ -128,8 +130,8 @@ export default async function Analytics({
             <h2 id="analytics-empty-h">No applications sent in this range</h2>
             <p>Pick a longer range above to include earlier applications. Jobs you saved but haven’t sent stay out of the count.</p>
             <div className="row">
-              <Link href="/board" className="btn">Open the board</Link>
-              <Link href="/jobs/new" className="btn primary">Add job</Link>
+              <Button asChild><Link href="/board">Open the board</Link></Button>
+              <Button asChild variant="primary"><Link href="/jobs/new">Add job</Link></Button>
             </div>
           </section>
         ) : (
@@ -153,28 +155,17 @@ export default async function Analytics({
               </div>
             </dl>
 
-            <section className={styles.panel} aria-labelledby="weekly-h">
-              <div className={styles.panelHead}>
-                <h2 id="weekly-h">Weekly activity</h2>
-                <p>
-                  What you sent each week, and how far those applications have got. Recent weeks have
-                  had less time to hear back.
-                </p>
-              </div>
+            <SectionCard titleId="weekly-h" title="Weekly activity" description="What you sent each week, and how far those applications have got. Recent weeks have had less time to hear back.">
               <WeeklyActivity
                 key={`${range.from}:${range.to}`}
                 weeks={weeks}
                 average={data.summary.perWeek}
                 label={chartLabel}
               />
-            </section>
+            </SectionCard>
 
             <div className={styles.grid}>
-              <section className={styles.panel} aria-labelledby="outcomes-h" aria-describedby="outcomes-note">
-                <div className={styles.panelHead}>
-                  <h2 id="outcomes-h">What came back</h2>
-                  <p>Of the {plural(data.sent, 'application')} sent in this range.</p>
-                </div>
+              <SectionCard titleId="outcomes-h" aria-describedby="outcomes-note" title="What came back" description={<>Of the {plural(data.sent, 'application')} sent in this range.</>}>
 
                 <ol className={styles.funnel}>
                   {steps.map((step) => (
@@ -224,13 +215,9 @@ export default async function Analytics({
                   you closed as no response: not answered, and never counted as a rejection. Each job
                   counts once, and deleted jobs and jobs you never sent stay out.
                 </p>
-              </section>
+              </SectionCard>
 
-              <section className={styles.panel} aria-labelledby="sources-h">
-                <div className={styles.panelHead}>
-                  <h2 id="sources-h">Sources</h2>
-                  <p>Where you applied, and how often each one wrote back.</p>
-                </div>
+              <SectionCard titleId="sources-h" title="Sources" description="Where you applied, and how often each one wrote back.">
                 <table className={styles.sources}>
                   <thead>
                     <tr>
@@ -282,13 +269,9 @@ export default async function Analytics({
                   Interviewed is the share that reached interviewing or offer; a rejection without an
                   interview doesn’t count. Each source is the posting’s site, as recorded when the job was added.
                 </p>
-              </section>
+              </SectionCard>
 
-              <section className={`${styles.panel} ${styles.stagesPanel}`} aria-labelledby="stages-h">
-                <div className={styles.panelHead}>
-                  <h2 id="stages-h">Average time in stage</h2>
-                  <p>How long these applications sat in each stage before the next confirmed change.</p>
-                </div>
+              <SectionCard titleId="stages-h" className={styles.stagesPanel} title="Average time in stage" description="How long these applications sat in each stage before the next confirmed change.">
                 {data.stages.length ? (
                   <ul className={styles.stages}>
                     {data.stages.map((stage) => (
@@ -309,18 +292,11 @@ export default async function Analytics({
                   change and the next. A stage that is still running has no end yet, so it isn’t
                   counted. Nothing is stored, so a corrected date moves the average too.
                 </p>
-              </section>
+              </SectionCard>
             </div>
 
             {selectedWeek && (
-              <section className={styles.panel} aria-labelledby="week-jobs-h">
-                <div className={styles.panelHead}>
-                  <h2 id="week-jobs-h">Week of {weekLabel(selectedWeek, endYear)}</h2>
-                  <p>
-                    The {countedJobs.length} {countedJobs.length === 1 ? 'application' : 'applications'} counted
-                    in that week. <Link href={`/analytics?${rangeQuery}`}>Close</Link>
-                  </p>
-                </div>
+              <SectionCard titleId="week-jobs-h" title={<>Week of {weekLabel(selectedWeek, endYear)}</>} description={<>The {countedJobs.length} {countedJobs.length === 1 ? 'application' : 'applications'} counted in that week. <Link href={`/analytics?${rangeQuery}`}>Close</Link></>}>
                 {countedJobs.length ? (
                   <ul className={`list ${styles.weekList}`}>
                     {countedJobs.map((job) => (
@@ -340,7 +316,7 @@ export default async function Analytics({
                 ) : (
                   <p className={styles.note}>No applications were sent in that week inside this range.</p>
                 )}
-              </section>
+              </SectionCard>
             )}
           </>
         )}
