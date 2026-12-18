@@ -23,6 +23,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      demo_freeze: ${{ steps.filter.outputs.demo_freeze }}
       e2e: ${{ steps.filter.outputs.e2e }}
       worker_image: ${{ steps.filter.outputs.worker_image }}
     steps:
@@ -35,23 +36,29 @@ jobs:
         run: |
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "demo_freeze=true" >> "$GITHUB_OUTPUT"
             echo "e2e=true" >> "$GITHUB_OUTPUT"
             echo "worker_image=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if ! files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename'); then
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "demo_freeze=true" >> "$GITHUB_OUTPUT"
             echo "e2e=true" >> "$GITHUB_OUTPUT"
             echo "worker_image=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           code=false
+          demo_freeze=false
           e2e=false
           worker_image=false
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$) ]]; then
               code=true
+            fi
+            if [[ "$f" =~ ^(scripts/demo-freeze-check\.sh$|web/scripts/demo-freeze-check\.ts$|web/lib/demo/|web/lib/db/schema\.ts$|web/lib/dates\.ts$|web/lib/activity-kind\.ts$|web/lib/effort-kind\.ts$|src/lib/accent\.ts$|src/lib/calendar-day\.ts$|src/lib/email-status\.ts$|src/lib/job\.ts$|src/lib/job-details\.ts$|src/lib/posting-sections\.ts$|src/lib/text\.ts$|src/lib/types\.ts$|web/drizzle/|web/tsconfig\.json$|package\.json$|web/package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.github/workflows/ci\.yml$) ]]; then
+              demo_freeze=true
             fi
             if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$|inbound/|deploy/) ]]; then
               e2e=true
@@ -61,6 +68,7 @@ jobs:
             fi
           done <<< "$files"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "demo_freeze=$demo_freeze" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "worker_image=$worker_image" >> "$GITHUB_OUTPUT"
 
@@ -155,6 +163,27 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Run web unit tests
         run: pnpm --filter jobfill-web exec vitest run --shard=${{ matrix.shard }}/2
+
+  demo-freeze:
+    # Runs the real DemoPool against a throwaway Postgres to catch idle-session leaks after Vercel
+    # freezes an instance. Path-filtered to demo connection code, the check and its dependencies.
+    name: Demo freeze check
+    needs: changes
+    if: needs.changes.outputs.demo_freeze == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run demo freeze check
+        run: bash scripts/demo-freeze-check.sh
 
   e2e:
     # The real extension in a real browser against the real web app, so a change to the sync
@@ -264,7 +293,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, lint, test-extension, test-web, e2e, worker-image]
+    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -279,7 +308,7 @@ jobs:
   ci-summary:
     name: CI timing summary
     if: always()
-    needs: [changes, lint, test-extension, test-web, e2e, worker-image]
+    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

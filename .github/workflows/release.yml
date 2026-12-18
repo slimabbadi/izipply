@@ -94,9 +94,14 @@ jobs:
       matrix:
         target: [demo, site]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Leaves room for the bounded recovery step below if a deploy step times out.
+    timeout-minutes: 45
     # Each environment holds a Vercel token for its one project and is open to v* tags only.
     environment: vercel-${{ matrix.target }}
+    # Serializes recovery runs for this target with the deployment so recovery never races a switch.
+    concurrency:
+      group: vercel-recovery-${{ matrix.target }}
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
@@ -115,9 +120,37 @@ jobs:
         if: matrix.target == 'demo'
         run: pnpm exec playwright install chromium
       - run: npm install --global vercel@69.4.0
-      - name: Deploy, check the live address, and switch back if it fails
+      - name: Prepare the deployment without switching the domain
+        timeout-minutes: 15
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-        run: deploy/vercel-release.sh ${{ matrix.target }}
+        run: deploy/vercel-release.sh --prepare ${{ matrix.target }}
+      # Uploaded before promotion so a lost runner still leaves the two deployment IDs for recovery.
+      # The state file holds only the target, domain, previous and candidate addresses, never secrets.
+      - name: Save the deployment IDs for runner-loss recovery
+        uses: actions/upload-artifact@v7
+        with:
+          name: vercel-release-state-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vercel-release-${{ matrix.target }}.state
+          if-no-files-found: error
+          retention-days: 30
+      - name: Promote, check the live address, and switch back if it fails
+        timeout-minutes: 15
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: deploy/vercel-release.sh --promote ${{ matrix.target }}
+      # Best effort after a failure, cancellation or the promote step's timeout while this runner is
+      # still alive: it rolls back only if the recorded candidate is still live. If the runner is
+      # lost or hard-killed, the saved state artifact lets recover-vercel-release.yml restore it.
+      - name: Recover an interrupted deployment
+        if: always()
+        timeout-minutes: 5
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: deploy/vercel-release.sh --recover ${{ matrix.target }}

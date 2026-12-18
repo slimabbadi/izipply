@@ -2,7 +2,8 @@
 # Reproduces a demo server frozen between requests while it holds Postgres connections: starts a
 # throwaway Postgres 17, opens 3 connections through the real DemoPool, pauses the process for
 # longer than idle_session_timeout, and checks Postgres closed all 3 connections and the resumed
-# process can query again. Needs Docker and takes about 20 seconds. Not part of `pnpm check` or CI.
+# process can query again. Needs Docker and takes about 20 seconds. Runs in CI when demo connections,
+# this check or its dependencies change; not part of `pnpm check`.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
