@@ -51,11 +51,7 @@
 }
 
 [data-jobfill-linkedin-badge] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  row-gap: 2px;
+  display: block;
   margin-block-start: 4px;
   /* Mixed with LinkedIn's text color: darker on light pages, lighter on dark ones, at least 5:1 contrast in both. */
   color: color-mix(in srgb, var(--jobfill-linkedin-color) 60%, currentColor);
@@ -83,8 +79,10 @@
 [data-jobfill-linkedin-badge]::before {
   content: '';
   display: inline-block;
-  flex: 0 0 8px;
+  width: 8px;
   height: 8px;
+  margin-inline-end: 6px;
+  vertical-align: -1px;
   border-radius: 50%;
   background-color: var(--jobfill-linkedin-color);
 }

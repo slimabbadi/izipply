@@ -632,9 +632,9 @@ it('styles company matches neutrally and keeps exact and possible matches distin
   expect(css).not.toMatch(/\[data-jobfill-linkedin-status\^="(?:possible|company)-"\][^{]*\{[^}]*background-image/);
   expect(css).toMatch(/\[data-jobfill-linkedin-status\^="possible-"\]\s*\{\s*box-shadow: inset 4px 0 0 color-mix\(in srgb, var\(--jobfill-linkedin-color\) 45%, transparent\);\s*\}/);
   expect(css).toMatch(/\[data-jobfill-linkedin-status\^="company-"\]\s*\{\s*--jobfill-linkedin-color: #8f8e94;\s*box-shadow: inset 3px 0 0 color-mix\(in srgb, var\(--jobfill-linkedin-color\) 40%, transparent\);\s*\}/);
-  expect(css).toMatch(/\[data-jobfill-linkedin-badge\]\s*\{[^}]*flex-wrap: wrap;[^}]*row-gap: 2px;[^}]*font-weight: 600;/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-badge\]\s*\{[^}]*display: block;[^}]*font-weight: 600;/);
   expect(css).toMatch(/\[data-jobfill-linkedin-badge\] time\s*\{\s*pointer-events: auto;\s*\}/);
-  expect(css).toMatch(/\[data-jobfill-linkedin-badge\]::before\s*\{[^}]*background-color: var\(--jobfill-linkedin-color\);/);
+  expect(css).toMatch(/\[data-jobfill-linkedin-badge\]::before\s*\{[^}]*margin-inline-end: 6px;[^}]*background-color: var\(--jobfill-linkedin-color\);/);
   expect(css).toMatch(/\[data-jobfill-linkedin-status\^="company-"\] \[data-jobfill-linkedin-badge\]\s*\{\s*font-weight: 500;\s*\}/);
   expect(css).toMatch(/\[data-jobfill-linkedin-status\^="company-"\] \[data-jobfill-linkedin-badge\]::before\s*\{[^}]*background-color: transparent;[^}]*box-shadow: inset 0 0 0 1\.5px var\(--jobfill-linkedin-color\);/);
 });
