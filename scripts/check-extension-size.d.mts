@@ -19,6 +19,7 @@ export function measureExtensionSize(options?: { dist?: string | URL }): {
 };
 export function checkExtensionSize(options?: { dist?: string | URL }): { lines: string[]; problems: string[] };
 export function parseSizeReport(text: string): SizeMeasurement[];
+export function baselineMeasurements(path: string): SizeMeasurement[];
 export function compareExtensionSize(current: SizeMeasurement[], baseline: SizeMeasurement[]): {
   deltas: SizeDelta[];
   firstPaint: SizeDelta;

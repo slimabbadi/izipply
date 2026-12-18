@@ -8,7 +8,7 @@
 //   node scripts/check-extension-size.mjs --baseline /tmp/v0.9.4-budget.txt   # on the feature branch
 // --baseline also accepts another built dist/chrome-mv3 directory. It prints first-paint and total chunk deltas
 // after the normal budget lines; caps and pass/fail behavior are unchanged.
-import { globSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, globSync, openSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -210,11 +210,20 @@ function parseArgs(argv) {
   return { baseline };
 }
 
-function baselineMeasurements(path) {
-  if (statSync(path).isDirectory()) return measureExtensionSize({ dist: path }).measurements;
-  const measurements = parseSizeReport(readFileSync(path, 'utf8'));
-  if (!measurements.length) throw new Error(`Baseline has no budget lines: ${path}`);
-  return measurements;
+export function baselineMeasurements(path) {
+  const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = fstatSync(file);
+    if (!info.isDirectory()) {
+      if (!info.isFile()) throw new Error(`Baseline must be a regular file or a build directory: ${path}`);
+      const measurements = parseSizeReport(readFileSync(file, 'utf8'));
+      if (!measurements.length) throw new Error(`Baseline has no budget lines: ${path}`);
+      return measurements;
+    }
+  } finally {
+    closeSync(file);
+  }
+  return measureExtensionSize({ dist: path }).measurements;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

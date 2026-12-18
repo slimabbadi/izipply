@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import {
+  baselineMeasurements,
   checkExtensionSize,
   compareExtensionSize,
   entryScripts,
@@ -227,4 +228,19 @@ it('rejects a baseline that did not measure every current budget', () => {
     dist: dist({ ...pages(), 'chunks/entry.js': padded('', 100), 'chunks/popup.js': padded('', 25), 'chunks/lazy.js': padded('', 200) }),
   }).measurements;
   expect(() => compareExtensionSize(current, baseline)).toThrow('Baseline is missing budgets: Background');
+});
+
+it('loads measurements from a saved report or a build directory', () => {
+  const root = dist({ ...pages(), 'chunks/entry.js': '', 'chunks/popup.js': '' });
+  const measured = measureExtensionSize({ dist: root });
+  const report = join(root, 'baseline.txt');
+  writeFileSync(report, measured.lines.join('\n'));
+  expect(baselineMeasurements(report)).toEqual(measured.measurements);
+  expect(baselineMeasurements(root)).toEqual(measured.measurements);
+});
+
+it('rejects a regular baseline file with no budget lines', () => {
+  const report = join(dist({}), 'baseline.txt');
+  writeFileSync(report, 'incomplete build');
+  expect(() => baselineMeasurements(report)).toThrow('Baseline has no budget lines');
 });
