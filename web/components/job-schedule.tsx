@@ -6,6 +6,7 @@ import type { FormResult } from '@/lib/actions';
 import { addActivityAction, completeActivityAction, deleteActivityAction, reopenActivityAction, saveActivityAction } from '@/lib/actions';
 import { JobPanel } from '@/components/job-panel';
 import styles from './job-schedule.module.css';
+import { Button } from '@/components/ui/button';
 
 /** One scheduled item, labels ready to draw; raw day and time keep the edit form honest. */
 export interface ScheduleItem {
@@ -90,7 +91,7 @@ function ScheduleRow({ item }: { item: ScheduleItem }) {
           submit="Save"
           result={result}
         />
-        <button type="button" className="btn quiet" onClick={() => setEditing(false)}>Cancel</button>
+        <Button variant="quiet" onClick={() => setEditing(false)}>Cancel</Button>
       </li>
     );
   }
@@ -113,11 +114,10 @@ function ScheduleRow({ item }: { item: ScheduleItem }) {
         {item.notes && <span className={styles.notes}>{item.notes}</span>}
       </div>
       <div className={styles.actions}>
-        <button type="button" className="btn" disabled={working} onClick={toggle}>{item.done ? 'Reopen' : 'Done'}</button>
-        {!item.done && <button type="button" className="btn quiet" onClick={() => setEditing(true)}>Edit</button>}
-        <button
-          type="button"
-          className="btn danger"
+        <Button disabled={working} onClick={toggle}>{item.done ? 'Reopen' : 'Done'}</Button>
+        {!item.done && <Button variant="quiet" onClick={() => setEditing(true)}>Edit</Button>}
+        <Button
+          variant="danger"
           disabled={working}
           onClick={() => {
             if (!confirm(`Delete ${item.label}? You can’t undo this.`)) return;
@@ -132,7 +132,7 @@ function ScheduleRow({ item }: { item: ScheduleItem }) {
           }}
         >
           Delete
-        </button>
+        </Button>
       </div>
       {failed && <p role="alert" className="problem">That didn’t save. Check your connection and try again.</p>}
     </li>
@@ -174,7 +174,7 @@ export function ScheduleForm({ action, busy, today, item, submit, result }: {
       </label>
       <div className={styles.formActions}>
         <p role="status">{problem}</p>
-        <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : submit}</button>
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : submit}</Button>
       </div>
     </form>
   );

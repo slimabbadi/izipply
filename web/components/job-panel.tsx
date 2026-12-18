@@ -1,7 +1,9 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Icon } from '@shared-ui/icons';
+import { ChevronRight } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/cn';
 import { useDisclosure } from '@/lib/use-disclosure';
 import styles from './job-panel.module.css';
 
@@ -33,8 +35,10 @@ export function JobPanel({ name, title, titleId, defaultOpen = true, toggleLabel
   const openPanel = () => toggle(true);
   const renderedActions = typeof actions === 'function' ? actions(openPanel) : actions;
   return (
-    <section className={`panel ${styles.panel}${className ? ` ${className}` : ''}`} aria-labelledby={headingId}>
-      <header className={styles.head}>
+    // A Card that never clips: pickers and menus inside a panel open past its edge.
+    <Card asChild className={cn('overflow-visible [overflow-wrap:anywhere]', className)}>
+    <section aria-labelledby={headingId}>
+      <header className={cn(styles.head, 'px-4 py-3 desk:px-5 desk:py-4', open && 'border-b border-border')}>
         <h2 id={headingId} className="panel-title" aria-label={title}>
           <button
             type="button"
@@ -44,13 +48,14 @@ export function JobPanel({ name, title, titleId, defaultOpen = true, toggleLabel
             aria-controls={bodyId}
             onClick={() => toggle(!open)}
           >
-            <Icon name="chevron" />
+            <ChevronRight className="icon" size={16} aria-hidden />
             <span>{title}</span>
           </button>
         </h2>
         {renderedActions}
       </header>
-      <div id={bodyId} className={styles.body} hidden={!open}>{children}</div>
+      <div id={bodyId} className={cn(styles.body, 'p-4 desk:p-5')} hidden={!open}>{children}</div>
     </section>
+    </Card>
   );
 }
