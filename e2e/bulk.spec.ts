@@ -340,7 +340,8 @@ test('Today’s stat strip links to its sections through valid list markup', asy
     await expect(strip.locator(':scope > :not(div)')).toHaveCount(0);
     await expect(strip.locator('.stat dt a')).not.toHaveCount(0);
     await expect(waiting).toHaveAttribute('href', '#waiting');
-    // The whole cell is the target, not just the words.
+    // The whole cell is the target, not just the words. The strip sits below the needs-you widgets.
+    await waiting.scrollIntoViewIfNeeded();
     const cell = await waiting.locator('xpath=ancestor::div[contains(@class,"stat")]').boundingBox();
     await page.mouse.click(cell!.x + cell!.width - 8, cell!.y + 8);
     await expect(page).toHaveURL(/#waiting$/);

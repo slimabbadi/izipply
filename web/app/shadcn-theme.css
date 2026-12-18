@@ -1,0 +1,112 @@
+/*
+ * shadcn/ui's theme variables, mapped onto izipply's tokens (src/ui/tokens.css and src/ui/accents.css). No colour is
+ * spelled here: every value names a token, so the owner's accent theme and the dark grounds reach the shadcn
+ * components unchanged. Tailwind's own palette is cleared, so `bg-red-500` and the like do not exist.
+ */
+@theme inline {
+  --color-*: initial;
+  --font-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --text-*: initial;
+
+  /* shadcn's semantic names */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--bg-raised);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--bg-raised);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent-fill);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--bg-control);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--bg-control);
+  --color-muted-foreground: var(--text-2);
+  --color-accent: var(--bg-hover);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--line-control);
+  --color-ring: var(--focus-ring);
+  --color-sidebar: var(--bg-sidebar);
+  --color-sidebar-foreground: var(--text-2);
+  --color-sidebar-accent: var(--bg-active);
+  --color-sidebar-accent-foreground: var(--text);
+  --color-sidebar-border: var(--line);
+
+  /* izipply's own names, for what shadcn has no word for */
+  --color-raised: var(--bg-raised);
+  --color-control: var(--bg-control);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-field: var(--bg-input);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-focus: var(--line-focus);
+  --color-line-control-hover: var(--line-control-hover);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-brand: var(--accent);
+  --color-brand-text: var(--accent-text);
+  --color-brand-soft: var(--accent-soft);
+  --color-primary-hover: var(--accent-fill-hover);
+  --color-primary-active: var(--accent-fill-active);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-wash: var(--wash);
+
+  /* DESIGN.md Responsive: above 760px the sidebar shows; at 760px and below the phone tab bar takes over. */
+  /* tokens.css sets the root font to 14px, so rem spacing would shrink every step to 3.5px. */
+  --spacing: 4px;
+  --breakpoint-desk: 761px;
+
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+
+  /* DESIGN.md Shape */
+  --radius-xxs: var(--radius-xxs);
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-s);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius-l);
+  --radius-full: 99px;
+
+  --shadow-pop: var(--shadow-pop);
+  --shadow-lift: var(--shadow-lift);
+  --shadow-accent: var(--shadow-accent);
+  /* A focused filled button: the ring shares the fill's hue, so a dark gap parts them (DESIGN.md Accent themes). */
+  --shadow-focus-gap: 0 0 0 2px var(--on-accent);
+
+  /* DESIGN.md Typography: the app's type scale by role */
+  --text-count: 12px;
+  --text-count--line-height: 1;
+  --text-caption: 12.5px;
+  --text-caption--line-height: 1.4;
+  --text-label: 13px;
+  --text-label--line-height: 1.4;
+  --text-body: 14px;
+  --text-body--line-height: 1.5;
+  --text-title: 15px;
+  --text-title--line-height: 1.25;
+  --text-title--letter-spacing: -0.011em;
+  --text-headline: 17px;
+  --text-headline--line-height: 1.25;
+  --text-headline--letter-spacing: -0.011em;
+  --text-page-title: 24px;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--letter-spacing: -0.02em;
+  --text-stat: 30px;
+  --text-stat--line-height: 1.1;
+  --text-stat--letter-spacing: -0.02em;
+}
+
+/*
+ * Without Tailwind's preflight nothing stops a display utility (`grid`, `flex`) from showing an element marked
+ * `hidden`. An important declaration in the lowest layer outranks every normal one above it.
+ */
+@layer base {
+  [hidden]:where(:not([hidden='until-found'])) { display: none !important; }
+}

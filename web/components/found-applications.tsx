@@ -231,7 +231,7 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
                 </label>
                 <div className="decide-actions">
                   <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore(app.ids, 1)}>Ignore</button>
-                  <button type="submit" className="btn primary">Add as {STATUS_LABEL[app.status].toLowerCase()}</button>
+                  <button type="submit" className="btn">Add as {STATUS_LABEL[app.status].toLowerCase()}</button>
                 </div>
               </div>
             </form>

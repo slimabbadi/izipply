@@ -20,14 +20,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     account(), pendingEmailCount(db), pendingProposalCount(db), browserSync(),
   ]);
   return (
-    <div className="shell">
+    <div className="shell bg-sidebar">
       <Nav waiting={replies + suggestions}>
         <ExtensionConnection lastSync={lastSync} now={new Date()} variant="side" />
         <AccountMenu account={user} signOut={signOutAction} />
       </Nav>
       <NoticeProvider>
         <BrowserConnected value={lastSync !== null}>
-          <main className="main">
+          {/* From 761px the page sits as an inset panel on the sidebar ground (shadcn's inset sidebar). */}
+          <main className="main desk:m-2 desk:ml-0 desk:overflow-clip desk:rounded-lg desk:border desk:border-border desk:bg-background">
             {children}
             <footer className="app-footer">
               <div className="app-footer-inner">

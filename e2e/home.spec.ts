@@ -31,6 +31,18 @@ test.afterEach(async ({ page }) => {
   await resetLayout(page);
 });
 
+test('Tailwind spacing on Home follows the 4px design scale, not the 14px root rem', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${server()}/`);
+  const lead = page.locator('section[aria-labelledby="lead-h"]');
+  await expect(lead).toBeVisible();
+  // p-5 is 20px, a card header px-5 is 20px, and a Button's h-9 is 36px.
+  await expect(lead).toHaveCSS('padding', '20px');
+  await expect(page.locator('[data-fold]').first().locator(':scope > :first-child')).toHaveCSS('padding-left', '20px');
+  const action = lead.getByRole('link').last();
+  expect((await action.boundingBox())!.height).toBe(36);
+});
+
 test('Home has almost no layout shift at 390px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
@@ -78,14 +90,15 @@ test('wide screens use the balanced grids and every layout stays inside the view
       trackCount: tracks.length,
       widgets: [...grid.children].map((child) => {
         const box = child.getBoundingClientRect();
-        const id = child.getAttribute('data-widget') ?? '';
+        const id = child.getAttribute('data-widget') ?? (child.matches('dl.stats') ? 'stats' : '');
         const span = Math.round((box.width + gap) / (tracks[0]! + gap));
         return { id, top: Math.round(box.top), span };
       }),
     };
   });
   expect(home.trackCount, 'Home wide grid has six tracks').toBe(6);
-  const fullWidgets = new Set(['waiting', 'replies', 'suggestions', 'found', 'events']);
+  // The stat strip sits in the grid after the needs-you widgets and spans the row like them.
+  const fullWidgets = new Set(['stats', 'waiting', 'replies', 'suggestions', 'found', 'events']);
   const ids = home.widgets.map((widget) => widget.id);
   for (const [index, widget] of home.widgets.entries()) {
     if (fullWidgets.has(widget.id)) {

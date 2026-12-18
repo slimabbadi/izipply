@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { Icon } from '@shared-ui/icons';
@@ -37,10 +38,14 @@ import { isClosed, QUIET_DAYS, todayGroup } from '@/lib/stages';
 import { isNoResponse } from '@/lib/no-response';
 import { trashCount } from '@/lib/purge-jobs';
 import { StartGuide } from '@/components/start-guide';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { TodaySchedule } from '@/components/today-schedule';
 import styles from './home.module.css';
 
 export const metadata: Metadata = { title: 'Home' };
+
+const NEEDS_YOU_FIRST = new Set<HomeWidgetId>(['replies', 'suggestions', 'schedule']);
 
 export default async function Home() {
   await requireOwner();
@@ -135,6 +140,22 @@ export default async function Home() {
             : jobs.length
               ? 'You’re all caught up'
               : 'Start your job list';
+
+  // The lead card's one primary action jumps to the section behind the headline, when Home shows it.
+  const leadFor: { when: number; widget: HomeWidgetId; href: string; action: string; note: string }[] = [
+    { when: emails.length, widget: 'replies', href: '#replies', action: 'Review replies', note: 'Nothing changes on a job until you confirm it.' },
+    { when: proposals.length, widget: 'suggestions', href: '#suggestions', action: 'Review suggestions', note: 'Each suggestion waits for your answer before anything changes.' },
+    { when: quiet, widget: 'waiting', href: '#waiting', action: 'See who to follow up', note: `No answer for ${QUIET_DAYS} days or more. A follow-up may help.` },
+    { when: found.length, widget: 'found', href: '#found', action: 'Review found applications', note: 'Add them to your board or set them aside.' },
+    { when: replied, widget: 'waiting', href: '#replied', action: 'See new replies', note: 'Open the job to read what arrived.' },
+  ];
+  const leadCase = leadFor.find((c) => c.when > 0);
+  const overdue = due.filter((a) => a.day < todayDay);
+  const overdueText = overdue.length
+    ? `${overdue.length} overdue ${overdue.every((a) => a.kind === 'follow-up')
+      ? (overdue.length === 1 ? 'follow-up' : 'follow-ups')
+      : (overdue.length === 1 ? 'item' : 'items')}`
+    : null;
 
   const stats = [
     { label: 'In conversation', value: interviewing.length, href: '#talking' },
@@ -438,6 +459,30 @@ export default async function Home() {
     return `${spanClass[placement.span]}${placement.narrowFull ? ` ${styles.narrowFull}` : ''}`;
   };
 
+  const shown = new Set(rendered.map(({ id }) => id));
+  // With nothing to act on, adding the next job is the one primary action, unless the closed-list prompt below offers it.
+  const closedPrompt = allClosed && !emails.length && !found.length && !proposals.length && !replied;
+  const leadAction = leadCase
+    ? (shown.has(leadCase.widget) ? leadCase : null)
+    : jobs.length > 0 && !closedPrompt ? { href: '/jobs/new', action: 'Add job' } : null;
+  const overdueLink = overdueText !== null && shown.has('schedule');
+  // The stat strip follows what needs the owner first (replies, suggestions, schedule), as in the approved design.
+  const leading = rendered.findIndex(({ id }) => !NEEDS_YOU_FIRST.has(id));
+  const statsBefore = leading === -1 ? rendered.length : leading;
+  const statStrip = jobs.length > 0 && (
+    <dl className={`stats ${styles.wide}`} aria-label="This week">
+      {stats.map((s) => (
+        <div key={s.label} className="stat">
+          <dt>{s.href && s.value ? <a href={s.href} className="stat-link">{s.label}</a> : s.label}</dt>
+          <dd data-loud={s.loud || undefined}>
+            {s.value}
+            {s.note && <span>{s.note}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+
   return (
     <>
       <div className="topbar page-head">
@@ -455,34 +500,32 @@ export default async function Home() {
           )}
         </div>
         <div className="topbar-actions">
-          <HomeCustomize layout={layout} />
           <FoldAll scope="today" ids={sections} />
+          <HomeCustomize layout={layout} />
         </div>
       </div>
 
       <div className="content">
-        <header className="lede">
-          <h2 className="headline">{headline}</h2>
-          {jobs.length > 0 && (
-            <dl className="stats">
-              {stats.map((s) => (
-                <div key={s.label} className="stat">
-                  <dt>{s.href && s.value ? <a href={s.href} className="stat-link">{s.label}</a> : s.label}</dt>
-                  <dd data-loud={s.loud || undefined}>
-                    {s.value}
-                    {s.note && <span>{s.note}</span>}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </header>
+        <Card asChild className="lede flex flex-wrap items-center justify-between gap-x-5 gap-y-3 p-5">
+          <section aria-labelledby="lead-h">
+            <div className="grid min-w-0 gap-1">
+              <h2 id="lead-h" className="headline">{headline}</h2>
+              {leadCase ? <p className="text-text-2">{leadCase.note}</p> : jobs.length > 0 && <p className="text-text-2">Nothing needs you right now.</p>}
+            </div>
+            {(leadAction || overdueLink) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {overdueLink && <a href="#schedule" className={styles.link}>{overdueText}</a>}
+                {leadAction && <Button asChild variant="primary"><a href={leadAction.href}>{leadAction.action}</a></Button>}
+              </div>
+            )}
+          </section>
+        </Card>
 
         <WhatsNew replies={news.replies} found={news.found} />
 
         {jobs.length === 0 && !found.length && <StartGuide />}
 
-        {allClosed && !emails.length && !found.length && !proposals.length && !replied && (
+        {closedPrompt && (
           <section className="empty">
             <p>Every job on your list is closed. Add the next one, or look back at the board.</p>
             <div className="row">
@@ -493,15 +536,15 @@ export default async function Home() {
         )}
 
         <div className={styles.grid}>
-          {rendered.map(({ id, content }) => (
-            <div
-              key={id}
-              className={widgetClass(id)}
-              data-widget={id}
-            >
-              {content}
-            </div>
+          {rendered.map(({ id, content }, index) => (
+            <Fragment key={id}>
+              {index === statsBefore && statStrip}
+              <div className={widgetClass(id)} data-widget={id}>
+                {content}
+              </div>
+            </Fragment>
           ))}
+          {statsBefore === rendered.length && statStrip}
         </div>
       </div>
       <PageHydration />
