@@ -6,7 +6,10 @@ export interface SiteCheck {
   location?: string;
   redirect?: 'manual' | 'follow' | 'error';
   pressedStatus?: string;
+  demoCta?: boolean;
 }
+export const SITE_CHECKS: SiteCheck[];
+export const DEMO_CHECKS: SiteCheck[];
 export const CHECKS: SiteCheck[];
 export interface WatchFailure {
   url: string;
@@ -27,6 +30,7 @@ export interface SiteWatchOptions {
   log?: (line: string) => void;
   timeoutMs?: number;
   retryDelayMs?: number;
+  retries?: number;
   checks?: SiteCheck[];
 }
 export interface SiteWatchResult {

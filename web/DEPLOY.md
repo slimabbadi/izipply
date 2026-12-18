@@ -185,12 +185,35 @@ limits shaped the code, and anyone changing demo storage or connections needs to
   (`web/lib/demo/mode.ts`), never at build time; the build must also succeed when they are unset or
   `[SENSITIVE]`.
 
+CI runs `scripts/demo-freeze-check.sh` against a throwaway Postgres when demo connection code, the
+check or its dependencies change.
+
 ### Automatic deploys of the demo and izipply.com
 
 Every `v*` tag deploys both, after the images are published, through the `vercel` job in
-`.github/workflows/release.yml`. The job runs `deploy/vercel-release.sh <demo|site>`, which uploads the
-build, switches the domain, checks the live address and switches back if the check fails. A failed
+`.github/workflows/release.yml`. The job runs `deploy/vercel-release.sh --prepare <demo|site>` to
+upload the build without switching the domain, saves the previous and candidate addresses to a
+non-secret `$RUNNER_TEMP/vercel-release-<target>.state` file, and uploads that file as a
+`vercel-release-state-<target>-<attempt>` Actions artifact (kept 30 days). It then runs `--promote`,
+which switches the domain, checks the live address and switches back if the check fails. A failed
 deploy never blocks the release. Rerun the failed job to try again.
+
+If the runner is lost or hard-killed after the domain switches, the job's `if: always()` recovery step
+cannot run. `.github/workflows/recover-vercel-release.yml` covers that runner-loss gap. A failed,
+cancelled or timed-out `Release` run triggers a no-secret dispatcher that verifies the source is the
+`release.yml` workflow on a `v*` tag, then dispatches recovery at that tag so the `vercel-demo` and
+`vercel-site` environments still scope the token to `v*` tags. Recovery verifies the deploy job did not
+succeed, downloads the saved state, and runs `deploy/vercel-release.sh --recover <target>`. It only
+switches back while the domain still serves the recorded candidate; a successful release, newer
+release or manual deployment is left unchanged. To recover by hand, dispatch it from the release tag:
+
+```sh
+gh workflow run recover-vercel-release.yml --ref v1.2.3 -f tag=v1.2.3 -f run_id=<release-run-id> -f target=demo
+```
+
+The workflow also fails closed on an untrusted or incomplete source run, missing or malformed state,
+or an unreadable live address. If recovery cannot run (for example after the artifact expires), or
+the script cannot confirm the switch back, restore the previous deployment in the Vercel dashboard.
 
 The demo check runs the smoke test five times in a row on the live address and stops at the first
 failure. A single run cannot catch a problem that builds up with use, like leaked database connections.
@@ -199,7 +222,9 @@ check is unaffected.
 
 The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN` for one Vercel project
 and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
-(Account Settings, Tokens) with that single project as scope.
+(Account Settings, Tokens) with that single project as scope. Their dates, rotation steps and
+verification checklist are in [docs/CREDENTIALS.md](../docs/CREDENTIALS.md), and a daily workflow
+opens an issue 30 days before expiry.
 
 ### What demo mode does
 

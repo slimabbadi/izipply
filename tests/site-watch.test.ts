@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHECKS,
+  DEMO_CHECKS,
   REQUEST_TIMEOUT_MS,
   RETRY_DELAY_MS,
+  SITE_CHECKS,
   runSiteWatch,
 } from '../scripts/site-watch.mjs';
 
@@ -12,6 +14,9 @@ const DEMO_HTML = '<div role="group" aria-label="Status">'
   + '<button aria-pressed="true">Applied</button>'
   + '<button aria-pressed="false">Interviewing</button>'
   + '</div>';
+const HOME_HTML = '<p class="lp-demo-cta">'
+  + '<a class="lp-ghost" href="https://demo.izipply.com">Open the live demo</a>'
+  + '</p>';
 
 type FetchCall = { url: string; init?: RequestInit };
 
@@ -27,6 +32,9 @@ function recordingFetch(
 }
 
 function urlResponse(url: string): Response {
+  if (url === 'https://izipply.com/en' || url === 'https://izipply.com/de') {
+    return new Response(HOME_HTML, { status: 200 });
+  }
   if (url === 'https://izipply.com/board') return new Response('not found', { status: 404 });
   if (url === 'https://izipply.com/en/demo') {
     return new Response(null, { status: 308, headers: { location: 'https://demo.izipply.com/' } });
@@ -63,6 +71,17 @@ describe('site-watch', () => {
       'https://izipply.com/en/demo',
       DEMO_URL,
     ]);
+    expect(SITE_CHECKS.map((check) => check.url)).toEqual([
+      'https://izipply.com/en',
+      'https://izipply.com/de',
+      'https://izipply.com/en/how-it-works',
+      'https://izipply.com/sitemap.xml',
+      'https://izipply.com/robots.txt',
+      'https://izipply.com/board',
+      'https://izipply.com/en/demo',
+    ]);
+    expect(DEMO_CHECKS.map((check) => check.url)).toEqual([DEMO_URL]);
+    expect(CHECKS).toEqual([...SITE_CHECKS, ...DEMO_CHECKS]);
     expect(calls.map((call) => call.url)).toEqual(CHECKS.map((check) => check.url));
     expect(calls.every((call) => call.init?.signal instanceof AbortSignal)).toBe(true);
     expect(calls.find((call) => call.url === 'https://izipply.com/en/demo')?.init?.redirect).toBe('manual');
@@ -100,7 +119,7 @@ describe('site-watch', () => {
     expect(result.exitCode).toBe(1);
     expect(result.failures).toEqual([{
       url: 'https://izipply.com/en',
-      expected: 'HTTP 200',
+      expected: 'HTTP 200 with the homepage demo call to action',
       reason: 'expected HTTP 200, got HTTP 500',
     }]);
     expect(sleeps).toEqual([RETRY_DELAY_MS]);
@@ -131,12 +150,70 @@ describe('site-watch', () => {
     expect(result.exitCode).toBe(1);
     expect(result.failures).toEqual([{
       url: 'https://izipply.com/de',
-      expected: 'HTTP 200',
+      expected: 'HTTP 200 with the homepage demo call to action',
       reason: 'timed out after 10 ms',
     }]);
     expect(sleeps).toEqual([RETRY_DELAY_MS]);
     expect(calls.filter((call) => call.url === 'https://izipply.com/de')).toHaveLength(2);
     expect(result.markdown).toContain('https://izipply.com/de');
+  });
+
+  it.each(['en', 'de'])(
+    'fails when the /%s homepage answers 200 without the demo call to action, even with a nav link',
+    async (locale) => {
+      const url = `https://izipply.com/${locale}`;
+      const fetchImpl = async (requestUrl: string): Promise<Response> => (
+        requestUrl === url
+          ? new Response('<nav><a href="https://demo.izipply.com">Demo</a></nav><main>No CTA</main>', { status: 200 })
+          : urlResponse(requestUrl)
+      );
+      const logs: string[] = [];
+      const sleeps: number[] = [];
+      const result = await runSiteWatch({
+        fetch: fetchImpl,
+        sleep: async (ms) => { sleeps.push(ms); },
+        log: (line) => logs.push(line),
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.exitCode).toBe(1);
+      expect(result.failures).toEqual([{
+        url,
+        expected: 'HTTP 200 with the homepage demo call to action',
+        reason: 'homepage is missing the demo call to action',
+      }]);
+      expect(result.markdown).toContain(url);
+      expect(result.markdown).toContain('demo call to action');
+      expect(result.markdown).not.toContain('No CTA');
+      expect(sleeps).toEqual([RETRY_DELAY_MS]);
+      expect(logs.find((line) => line.includes(url))).toContain('FAIL');
+    },
+  );
+
+  it('checks the site checks in one pass without waiting or checking the demo page', async () => {
+    const calls: string[] = [];
+    const result = await runSiteWatch({
+      fetch: async (url: string): Promise<Response> => {
+        calls.push(url);
+        if (url === 'https://izipply.com/en') {
+          return new Response('<main>No CTA</main>', { status: 200 });
+        }
+        return urlResponse(url);
+      },
+      sleep: async () => { throw new Error('Should not wait when retries are disabled'); },
+      log: () => {},
+      checks: SITE_CHECKS,
+      retries: 0,
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.failures).toEqual([{
+      url: 'https://izipply.com/en',
+      expected: 'HTTP 200 with the homepage demo call to action',
+      reason: 'homepage is missing the demo call to action',
+    }]);
+    expect(calls).toEqual(SITE_CHECKS.map((check) => check.url));
+    expect(calls).not.toContain(DEMO_URL);
   });
 
   it.each([

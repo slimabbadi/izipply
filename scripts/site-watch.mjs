@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 export const REQUEST_TIMEOUT_MS = 20_000;
 export const RETRY_DELAY_MS = 2 * 60_000;
 
-export const CHECKS = [
-  { url: 'https://izipply.com/en', status: 200 },
-  { url: 'https://izipply.com/de', status: 200 },
+export const SITE_CHECKS = [
+  { url: 'https://izipply.com/en', status: 200, demoCta: true },
+  { url: 'https://izipply.com/de', status: 200, demoCta: true },
   { url: 'https://izipply.com/en/how-it-works', status: 200 },
   { url: 'https://izipply.com/sitemap.xml', status: 200 },
   { url: 'https://izipply.com/robots.txt', status: 200 },
@@ -21,12 +21,25 @@ export const CHECKS = [
     location: 'https://demo.izipply.com/',
     redirect: 'manual',
   },
+];
+
+export const DEMO_CHECKS = [
   {
     url: 'https://demo.izipply.com/jobs/demo-applied-today',
     status: 200,
     pressedStatus: 'Applied',
   },
 ];
+
+export const CHECKS = [...SITE_CHECKS, ...DEMO_CHECKS];
+
+// The header and hero link to the demo too, so checking the address alone would miss a missing
+// homepage CTA. Look for the link inside the section's lp-demo-cta block instead.
+function hasDemoCta(html) {
+  const cta = /<p\b[^>]*\bclass=("|')[^"']*\blp-demo-cta\b[^"']*\1[^>]*>([\s\S]*?)<\/p>/i.exec(html);
+  if (!cta) return false;
+  return /<a\b[^>]*\bhref=("|')https:\/\/demo\.izipply\.com\/?\1/i.test(cta[2]);
+}
 
 // Same parser as scripts/demo-smoke.mjs: a page can answer 200 while the app shows an error.
 function statusFromHtml(html) {
@@ -39,12 +52,14 @@ function statusFromHtml(html) {
 function describeCheck(check) {
   if (check.location !== undefined) return `HTTP ${check.status} to ${check.location}`;
   if (check.pressedStatus !== undefined) return `HTTP ${check.status} with ${check.pressedStatus} pressed`;
+  if (check.demoCta) return `HTTP ${check.status} with the homepage demo call to action`;
   return `HTTP ${check.status}`;
 }
 
 function successDetail(check) {
   if (check.location !== undefined) return `HTTP ${check.status} to ${check.location}`;
   if (check.pressedStatus !== undefined) return `HTTP ${check.status}, ${check.pressedStatus} pressed`;
+  if (check.demoCta) return `HTTP ${check.status}, homepage demo call to action present`;
   return `HTTP ${check.status}`;
 }
 
@@ -96,6 +111,12 @@ async function checkOnce(check, fetchImpl, timeoutMs) {
         };
       }
     }
+    if (check.demoCta) {
+      const html = await response.text();
+      if (!hasDemoCta(html)) {
+        return { ok: false, reason: 'homepage is missing the demo call to action' };
+      }
+    }
     return { ok: true, detail: successDetail(check) };
   })();
   try {
@@ -139,6 +160,7 @@ export async function runSiteWatch(options = {}) {
     log = (line) => console.log(line),
     timeoutMs = REQUEST_TIMEOUT_MS,
     retryDelayMs = RETRY_DELAY_MS,
+    retries = 1,
     checks = CHECKS,
   } = options;
 
@@ -149,7 +171,7 @@ export async function runSiteWatch(options = {}) {
   const retryIndexes = results
     .map((result, index) => (result.ok ? -1 : index))
     .filter((index) => index >= 0);
-  if (retryIndexes.length > 0) {
+  if (retries > 0 && retryIndexes.length > 0) {
     await sleep(retryDelayMs);
     const retried = await Promise.all(retryIndexes.map((index) => (
       checkOnce(checks[index], fetch, timeoutMs)
@@ -184,6 +206,8 @@ export async function runSiteWatch(options = {}) {
 
 function parseArgs(argv) {
   let markdownPath = null;
+  let scope = 'all';
+  let retries = 1;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--markdown') {
@@ -193,19 +217,35 @@ function parseArgs(argv) {
       index += 1;
       continue;
     }
+    if (arg === '--scope') {
+      const value = argv[index + 1];
+      if (value !== 'site' && value !== 'all') {
+        return { error: 'Missing or unknown value after --scope (expected site or all).' };
+      }
+      scope = value;
+      index += 1;
+      continue;
+    }
+    if (arg === '--no-retry') {
+      retries = 0;
+      continue;
+    }
     return { error: `Unknown argument: ${arg}` };
   }
-  return { markdownPath };
+  return { markdownPath, scope, retries };
 }
 
 async function main(argv) {
   const parsed = parseArgs(argv);
   if (parsed.error) {
     console.error(parsed.error);
-    console.error('Usage: node scripts/site-watch.mjs [--markdown <file>]');
+    console.error('Usage: node scripts/site-watch.mjs [--markdown <file>] [--scope site|all] [--no-retry]');
     return 2;
   }
-  const result = await runSiteWatch();
+  const result = await runSiteWatch({
+    checks: parsed.scope === 'site' ? SITE_CHECKS : CHECKS,
+    retries: parsed.retries,
+  });
   if (parsed.markdownPath) {
     await writeFile(parsed.markdownPath, result.markdown ? `${result.markdown}\n` : '', 'utf8');
   }
