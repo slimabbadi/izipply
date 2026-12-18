@@ -64,7 +64,7 @@ test('Settings → System explains how to install on Android and iPhone and offe
   await page.goto(`${server()}/settings?tab=system`);
   const heading = page.getByRole('heading', { name: 'Install on your phone' });
   await expect(heading).toBeVisible();
-  const section = page.locator('section.setting', { has: heading });
+  const section = page.getByRole('region', { name: 'Install on your phone', exact: true });
   await expect(section).toContainText('Android:');
   await expect(section).toContainText('Install app');
   await expect(section).toContainText('iPhone:');

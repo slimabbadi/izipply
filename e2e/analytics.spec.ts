@@ -202,8 +202,10 @@ test('stat values never wrap at a medium window width and pages stay inside the 
   await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
 
   // The four-column strip is too narrow beside the sidebar here, so it steps down to two columns
-  // rather than squeezing a value onto a second line.
-  const wrapped = await page.locator('.stats .stat dd').evaluateAll((values) => values.flatMap((dd) => {
+  // rather than squeezing a value onto a second line. Anchor on a visible label so the route loading
+  // skeleton's own .stats strip can never be measured while the page streams in.
+  const summary = page.locator('dl.stats').filter({ has: page.getByText('Response rate', { exact: true }) });
+  const wrapped = await summary.locator('.stat dd').evaluateAll((values) => values.flatMap((dd) => {
     const value = dd.firstChild;
     if (!value) return [];
     const range = document.createRange();

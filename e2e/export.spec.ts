@@ -265,7 +265,9 @@ test('a 20 MB backup imports through the real server', async ({ page }, testInfo
     await chooser.setInputFiles(file);
     await expect(page.locator('.file-status')).toContainText(`Added ${count} jobs.`, { timeout: 30_000 });
     await page.goto(`${server()}/jobs/${ids[0]}`);
-    await expect(page.locator('.job-head')).toContainText('Large Import 0');
+    const head = page.getByRole('heading', { level: 1, name: 'Engineer' });
+    await expect(head).toBeVisible();
+    await expect(head.locator('xpath=..')).toContainText('Large Import 0');
   } finally {
     await forgetMany(ids);
   }

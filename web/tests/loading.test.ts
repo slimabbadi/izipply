@@ -45,6 +45,22 @@ describe('route loading skeletons', () => {
     expect(skeletons.every((skeleton) => skeleton.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
+  it.each(loadingPages)('$name keeps its skeleton decorative, with no content selectors or landmarks', ({ component }) => {
+    // Streaming SSR can briefly keep the fallback and the streamed page in the DOM together. A skeleton must
+    // never expose the content hooks or landmarks tests and scripts query, or those selectors can resolve to
+    // the fallback instead of the page.
+    const host = render(component);
+    const content = [
+      '[data-job-basics]', '[data-whats-new]', '[data-widget]', '[data-page-hydrated]',
+      '.job-head', '.job-meta', '.job-wait', '.job-form', '.job-basics', '.timeline', '.card', '.status',
+      '.status-select', '.new-reply',
+      'a', 'button', 'form', 'input', 'select', 'textarea', 'img', 'nav', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      '[href]', '[id]', '[aria-label]', '[aria-labelledby]',
+    ].join(', ');
+    expect(host.querySelectorAll(content)).toHaveLength(0);
+    expect([...host.querySelectorAll('[role]')].map((node) => node.getAttribute('role'))).toEqual(['status']);
+  });
+
   it('Home mirrors the header, four-stat strip and widget grid', () => {
     const host = render(HomeLoading);
     expect(host.querySelector('.topbar.page-head')).not.toBeNull();
