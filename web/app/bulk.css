@@ -43,10 +43,8 @@ body:has(.bulk-bar) .toast-area { bottom: calc(88px + env(safe-area-inset-bottom
 .col-fold:hover { background: var(--bg-hover); color: var(--text); }
 .col-fold .icon { transition: transform 160ms; }
 .col-fold[aria-expanded='true'] .icon { transform: rotate(90deg); }
-.fold-wide { display: none; }
 @media (min-width: 1101px) {
   .col-fold { display: grid; }
-  .fold-wide { display: inline-flex; }
   .board { grid-template-columns: var(--cols, repeat(5, minmax(0, 1fr))); }
   .board > section[data-folded] { min-height: 0; padding-inline: 0; justify-items: center; align-content: start; gap: 4px; }
   .board > section[data-folded] > :not(.column-tools, .column-head) { display: none; }

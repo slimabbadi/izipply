@@ -6,18 +6,19 @@ import type { Status } from '@shared/types';
 import { ARRANGEMENT_LABEL, STATUS_LABEL, STATUSES } from '@shared/types';
 import { JOB_SORT_CHOICES, filterItems, hasFilters, jobListView, jobSort, sortItems, sourceLabel } from '@shared/list-view';
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
-import { FoundList, JobList } from '@/components/job-list';
+import { FoundActions, FoundList, JobList } from '@/components/job-list';
 import { LayoutToggle } from '@/components/layout-toggle';
 import { StartGuide } from '@/components/start-guide';
 import { useJobLayout } from '@/components/use-job-layout';
 import { useListView } from '@/components/use-list-view';
 import type { jobCard } from '@/lib/jobs';
-import { Icon } from '@shared-ui/icons';
+import { ChevronRight, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { PickBox, SelectionBar } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { useNotice } from '@/components/notice';
 import { plural, useAddFound, useIgnore, useJobBulk } from '@/components/use-bulk';
-import { addFoundAction, ignoreFoundAction, setStatusAction, undoStatusAction } from '@/lib/actions';
+import { setStatusAction, undoStatusAction } from '@/lib/actions';
 import { STAGES } from '@shared/stages';
 import { useDisclosure } from '@/lib/use-disclosure';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -152,10 +153,13 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           </p>
         </div>
         <div className="topbar-actions">
-          {!listed && <button type="button" className="btn quiet fold-wide" onClick={() => folds.setMany(STAGES.map((s) => s.label), foldedAll)}>
-            {foldedAll ? 'Expand all' : 'Collapse all'}
-          </button>}
-          <Link href="/jobs/new" className="btn primary"><Icon name="plus" />Add job</Link>
+          {!listed && (
+            // Columns fold only where all five fit side by side.
+            <Button variant="quiet" className="hidden min-[1101px]:inline-flex" onClick={() => folds.setMany(STAGES.map((s) => s.label), foldedAll)}>
+              {foldedAll ? 'Expand all' : 'Collapse all'}
+            </Button>
+          )}
+          <Button asChild variant="primary"><Link href="/jobs/new"><Plus className="icon" size={16} aria-hidden />Add job</Link></Button>
         </div>
       </div>
 
@@ -238,7 +242,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
                     />
                   )}
                   <button type="button" className="col-fold" aria-expanded={!folded(s.label)} aria-label={`${s.label} column`} onClick={() => folds.setOpen(s.label, folded(s.label))}>
-                    <Icon name="chevron" />
+                    <ChevronRight className="icon" size={16} aria-hidden />
                   </button>
                 </div>
                 <h2 className={`column-head s-${s.drop}`}>{s.label} <span className="count">{s.total}</span></h2>
@@ -267,7 +271,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
               if (!filtered && e.currentTarget.open !== folds.isOpen('noResponse', false)) folds.setOpen('noResponse', e.currentTarget.open);
             }}
           >
-            <summary><Icon name="chevron" />No response <span className="count">{noResponse.length}</span></summary>
+            <summary><ChevronRight className="icon" size={16} aria-hidden />No response <span className="count">{noResponse.length}</span></summary>
             <ul id="board-no-response">{shownNoResponse.map((j) => <JobCard key={j.id} query={view.query} job={j} onChange={change} selected={picks.has(j.id)} onPick={picks.toggle} />)}</ul>
             <ShowMore listId="board-no-response" total={noResponse.length} expanded={expansion.isExpanded('noResponse')} onToggle={() => expansion.toggle('noResponse')} />
           </details>
@@ -282,7 +286,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
               if (!filtered && e.currentTarget.open !== folds.isOpen('withdrawn', false)) folds.setOpen('withdrawn', e.currentTarget.open);
             }}
           >
-            <summary><Icon name="chevron" />Withdrawn <span className="count">{withdrawn.length}</span></summary>
+            <summary><ChevronRight className="icon" size={16} aria-hidden />Withdrawn <span className="count">{withdrawn.length}</span></summary>
             <ul id="board-withdrawn">{shownWithdrawn.map((j) => <JobCard key={j.id} query={view.query} job={j} onChange={change} selected={picks.has(j.id)} onPick={picks.toggle} />)}</ul>
             <ShowMore listId="board-withdrawn" total={withdrawn.length} expanded={expansion.isExpanded('withdrawn')} onToggle={() => expansion.toggle('withdrawn')} />
           </details>
@@ -297,12 +301,12 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
             <option value="" disabled>Move to…</option>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
-          <button type="button" className="btn" disabled={bulk.busy} onClick={() => bulk.moveSelected('rejected')}>Mark rejected</button>
-          <button type="button" className="btn" disabled={bulk.busy} onClick={bulk.markNoResponse}>No response</button>
+          <Button disabled={bulk.busy} onClick={() => bulk.moveSelected('rejected')}>Mark rejected</Button>
+          <Button disabled={bulk.busy} onClick={bulk.markNoResponse}>No response</Button>
           {shown.some((j) => picks.has(j.id) && isNoResponse(j)) && (
-            <button type="button" className="btn" disabled={bulk.busy} onClick={bulk.reopenNoResponse}>Reopen</button>
+            <Button disabled={bulk.busy} onClick={bulk.reopenNoResponse}>Reopen</Button>
           )}
-          <button type="button" className="btn danger" disabled={bulk.busy} onClick={bulk.deleteSelected}>Delete {picks.count}</button>
+          <Button variant="danger" disabled={bulk.busy} onClick={bulk.deleteSelected}>Delete {picks.count}</Button>
         </SelectionBar>
       )}
       {mailPicks.count > 0 && (
@@ -314,8 +318,8 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           onSelectAll={mailPicks.selectAll}
           onClear={mailPicks.clear}
         >
-          <button type="button" className="btn" disabled={ignoreMail.busy} onClick={() => ignoreMail.ignore(pickedMail.flatMap((r) => r.ids), pickedMail.length)}>Ignore {mailPicks.count}</button>
-          <button type="button" className="btn primary" disabled={addMail.busy || !namedMail.length} onClick={() => addMail.add(namedMail.map((r) => ({ ids: r.ids, company: r.company, role: r.role })), 'Rejected')}>Add {namedMail.length}</button>
+          <Button disabled={ignoreMail.busy} onClick={() => ignoreMail.ignore(pickedMail.flatMap((r) => r.ids), pickedMail.length)}>Ignore {mailPicks.count}</Button>
+          <Button variant="primary" disabled={addMail.busy || !namedMail.length} onClick={() => addMail.add(namedMail.map((r) => ({ ids: r.ids, company: r.company, role: r.role })), 'Rejected')}>Add {namedMail.length}</Button>
         </SelectionBar>
       )}
     </>
@@ -371,7 +375,6 @@ function JobCard({ job, query, onChange, selected, onPick }: { job: Card; query:
 }
 
 function FoundCard({ rejection, query, selected, onPick }: { rejection: FoundRejection; query: string } & Pickable) {
-  const ids = rejection.ids.map((id) => <input key={id} type="hidden" name="id" value={id} />);
   return (
     <li className="card found-card" data-pickable data-selected={selected || undefined}>
       <div className="found-body">
@@ -380,19 +383,7 @@ function FoundCard({ rejection, query, selected, onPick }: { rejection: FoundRej
       </div>
       <div className="card-foot">
         <span className="when">{rejection.when}</span>
-        <span className="found-actions">
-          <form action={ignoreFoundAction}>{ids}<button type="submit" className="btn quiet">Ignore</button></form>
-          {rejection.company ? (
-            <form action={addFoundAction}>
-              {ids}
-              <input type="hidden" name="company" value={rejection.company} />
-              <input type="hidden" name="role" value={rejection.role} />
-              <button type="submit" className="btn">Add</button>
-            </form>
-          ) : (
-            <Link href="/#found" className="btn">Name it</Link>
-          )}
-        </span>
+        <FoundActions rejection={rejection} />
       </div>
       <PickBox checked={selected} label={`Select ${rejection.company || 'application'} from your email`} onPick={(range) => onPick(rejection.key, range)} />
     </li>
