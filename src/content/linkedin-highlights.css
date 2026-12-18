@@ -1,14 +1,18 @@
 /* LinkedIn supplies the text color and theme. These dots match izipply's status tokens. */
 [data-jobfill-linkedin-status="applied"],
-[data-jobfill-linkedin-status="possible-applied"],
-[data-jobfill-linkedin-status="company-applied"] {
+[data-jobfill-linkedin-status="possible-applied"] {
   /* stylelint-disable-next-line izipply/no-raw-colour -- drawn on third-party pages, which cannot read our tokens (DESIGN.md Not canonized) */
   --jobfill-linkedin-color: #5c9dfa;
 }
 
+[data-jobfill-linkedin-status="offer"],
+[data-jobfill-linkedin-status="possible-offer"] {
+  /* stylelint-disable-next-line izipply/no-raw-colour -- drawn on third-party pages, which cannot read our tokens (DESIGN.md Not canonized) */
+  --jobfill-linkedin-color: #60b46f;
+}
+
 [data-jobfill-linkedin-status="rejected"],
-[data-jobfill-linkedin-status="possible-rejected"],
-[data-jobfill-linkedin-status="company-rejected"] {
+[data-jobfill-linkedin-status="possible-rejected"] {
   /* stylelint-disable-next-line izipply/no-raw-colour -- drawn on third-party pages, which cannot read our tokens (DESIGN.md Not canonized) */
   --jobfill-linkedin-color: #f2727f;
 }
@@ -18,7 +22,9 @@
   box-shadow: inset 4px 0 0 var(--jobfill-linkedin-color);
 }
 
+/* Only this posting's own status tints the card. */
 [data-jobfill-linkedin-status="applied"],
+[data-jobfill-linkedin-status="offer"],
 [data-jobfill-linkedin-status="rejected"] {
   background-image: linear-gradient(
     color-mix(in srgb, var(--jobfill-linkedin-color) 9%, transparent),
@@ -26,10 +32,16 @@
   );
 }
 
-/* Weaker evidence gets a fainter bar: a name match, or another role at the same company. */
-[data-jobfill-linkedin-status^="possible-"],
-[data-jobfill-linkedin-status^="company-"] {
+/* A name match is weaker evidence: a fainter bar. */
+[data-jobfill-linkedin-status^="possible-"] {
   box-shadow: inset 4px 0 0 color-mix(in srgb, var(--jobfill-linkedin-color) 45%, transparent);
+}
+
+/* Another role at the same company is neutral, so it never reads as this posting's own status. */
+[data-jobfill-linkedin-status^="company-"] {
+  /* stylelint-disable-next-line izipply/no-raw-colour -- drawn on third-party pages, which cannot read our tokens (DESIGN.md Not canonized) */
+  --jobfill-linkedin-color: #8f8e94;
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--jobfill-linkedin-color) 40%, transparent);
 }
 
 [data-jobfill-linkedin-status][data-jobfill-linkedin-pad] {
@@ -40,8 +52,10 @@
 
 [data-jobfill-linkedin-badge] {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  row-gap: 2px;
   margin-block-start: 4px;
   /* Mixed with LinkedIn's text color: darker on light pages, lighter on dark ones, at least 5:1 contrast in both. */
   color: color-mix(in srgb, var(--jobfill-linkedin-color) 60%, currentColor);
@@ -49,6 +63,14 @@
   line-height: 1.4;
   font-weight: 600;
   pointer-events: none;
+}
+
+[data-jobfill-linkedin-badge] time {
+  pointer-events: auto;
+}
+
+[data-jobfill-linkedin-status^="company-"] [data-jobfill-linkedin-badge] {
+  font-weight: 500;
 }
 
 [data-jobfill-linkedin-badge] a {

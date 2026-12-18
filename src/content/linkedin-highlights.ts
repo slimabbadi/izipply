@@ -8,43 +8,43 @@ import { cleanLabel } from '@/lib/text';
 const IDS = ['data-job-id', 'data-occludable-job-id', 'data-entity-urn', 'componentkey'];
 const NEW_CARD = '[role="button"][componentkey^="job-card-component-ref-"]';
 const ID_ELEMENT = `[data-job-id], [data-occludable-job-id], [data-entity-urn^="urn:li:jobPosting:"], ${NEW_CARD}`;
+const card = `${ID_ELEMENT}, [data-view-name="job-card"], .job-card-container, .job-search-card`;
+const jobLink = 'a[href*="/jobs/view/"], a[href*="currentJobId="]';
+const cardTitle = '.job-card-list__title, .job-card-container__link, .base-search-card__title, .artdeco-entity-lockup__title a';
+const cardCompany = '.artdeco-entity-lockup__subtitle, .job-card-container__company-name, .job-card-container__primary-description, .base-search-card__subtitle';
+const cardBody = '.artdeco-entity-lockup__content, .base-search-card__info';
+const detailSel = '[data-view-name="job-details-top-card"], .job-details-jobs-unified-top-card__container--two-pane, .job-details-jobs-unified-top-card__container, .jobs-unified-top-card, .jobs-details-top-card, .top-card-layout';
+const detailTitle = 'h1 a, h1, .job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title';
+const detailCompany = '.job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .jobs-details-top-card__company-url';
+const companyLink = 'a[href*="/company/"]';
 const SELECTORS = {
-  card: `${ID_ELEMENT}, [data-view-name="job-card"], .job-card-container, .job-search-card`,
-  jobLink: 'a[href*="/jobs/view/"], a[href*="currentJobId="]',
-  cardTitle: '.job-card-list__title, .job-card-container__link, .base-search-card__title, .artdeco-entity-lockup__title a',
-  cardCompany: '.artdeco-entity-lockup__subtitle, .job-card-container__company-name, .job-card-container__primary-description, .base-search-card__subtitle',
-  cardBody: '.artdeco-entity-lockup__content, .base-search-card__info',
-  detail: '[data-view-name="job-details-top-card"], .job-details-jobs-unified-top-card__container--two-pane, .job-details-jobs-unified-top-card__container, .jobs-unified-top-card, .jobs-details-top-card, .top-card-layout',
-  detailTitle: 'h1 a, h1, .job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title',
-  detailCompany: '.job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .jobs-details-top-card__company-url',
-  companyLink: 'a[href*="/company/"]',
+  card, jobLink, cardTitle, cardCompany, cardBody, detail: detailSel, detailTitle, detailCompany, companyLink,
 } as const;
-const { card, jobLink, cardTitle, cardCompany, cardBody, detail: detailSel, detailTitle, detailCompany, companyLink } = SELECTORS;
 export const LINKEDIN_JOB_ATTRIBUTES = [...IDS, 'href', 'aria-label', 'data-view-name'];
 
 const MARK = 'data-jobfill-linkedin-status';
 // The new layout's header block has no padding of its own, so the color bar needs room.
 const PAD = 'data-jobfill-linkedin-pad';
 const BADGE = 'data-jobfill-linkedin-badge';
-const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const FULL_DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-function readId(element: Element): string | undefined {
+const readId = (element: Element): string | undefined => {
   for (const attr of IDS) {
     const value = element.getAttribute(attr);
     const id = value?.match(/^(?:urn:li:jobPosting:|job-card-component-ref-)?(\d+)$/)?.[1];
     if (id) return id;
   }
   return undefined;
-}
+};
 
 /**
  * LinkedIn repeats card text for screen readers and prefixes it with words like "Selected". The
  * aria-hidden copy is the text on screen, so prefer it over the whole element.
  */
-function visibleText(element: Element | null | undefined): string {
+const visibleText = (element: Element | null | undefined): string => {
   const hidden = element?.querySelector('[aria-hidden="true"]')?.textContent;
   return cleanLabel(hidden?.trim() ? hidden : element?.textContent ?? '');
-}
+};
 
 function readPosting(root: Element, page: URL, detail = false) {
   const link = root.querySelector(jobLink);
@@ -52,11 +52,11 @@ function readPosting(root: Element, page: URL, detail = false) {
   const postingUrl = href ? URL.parse(href, page) : null;
   // Cards with hashed classes have no title or company elements to go by: the title is the first
   // paragraph, the company the second.
-  const [firstLine, secondLine] = detail ? [] : Array.from(root.querySelectorAll('p'));
+  const [firstLine, secondLine] = detail ? [] : [...root.querySelectorAll('p')];
   const title = root.querySelector(detail ? detailTitle : cardTitle) ?? link ?? firstLine;
   const company = detail
     ? root.querySelector(detailCompany)
-      ?? Array.from(root.querySelectorAll(companyLink)).find((link) => link.textContent?.trim())
+      ?? [...root.querySelectorAll(companyLink)].find((link) => link.textContent?.trim())
     : root.querySelector(cardCompany) ?? secondLine;
   const identifiedChild = root.querySelector(ID_ELEMENT);
   return {
@@ -70,7 +70,7 @@ function readPosting(root: Element, page: URL, detail = false) {
 
 /** In the new layout the header is the smallest block holding the posting link and the company link. */
 function findNewDetail(doc: Document): Element | null {
-  const link = Array.from(doc.querySelectorAll('a[href*="/jobs/view/"]')).find((link) => !link.closest(`${card}, li`));
+  const link = [...doc.querySelectorAll('a[href*="/jobs/view/"]')].find((link) => !link.closest(`${card}, li`));
   for (let block = link?.parentElement; block && block !== doc.body; block = block.parentElement) {
     if (block.querySelector(`${card}, li`)) return null;
     if (block.querySelector(companyLink)) return block;
@@ -103,24 +103,63 @@ function findCards(doc: Document, detail: Element | null): Set<Element> {
   return cards;
 }
 
-function badgeFor(match: ReturnType<ReturnType<typeof createLinkedInMatcher>>) {
-  if (!match) return undefined;
-  const { job, confidence } = match;
-  const rejected = job.status === 'rejected';
-  const status = rejected ? 'rejected' : 'applied';
-  const label = rejected ? 'Rejected' : 'Applied';
-  if (confidence === 'name') return { status: `possible-${status}`, text: `Possibly ${status}` };
-  if (confidence === 'company') return { status: `company-${status}`, text: `${label} here before` };
+type BadgePart = string | Date;
 
-  const at = rejected
-    ? job.history.findLast((event) => event.status === 'rejected')?.at
-    : job.appliedAt ?? job.history.findLast((event) => event.status === 'applied')?.at;
-  const date = at === undefined ? undefined : new Date(at);
-  return { status, text: date && Number.isFinite(date.getTime()) ? `${label} · ${DATE.format(date)}` : label };
-}
+// Labels for exact posting | name match | another role at the same company.
+const BADGE_LABELS = {
+  applied: 'Applied|Possibly applied|Applied to another role',
+  offer: 'Offer|Possible offer|Offer for another role',
+  rejected: 'Rejected|Possibly rejected|Other role rejected',
+} as const;
+
+const lastAt = (job: TrackedJob, status: TrackedJob['status']) =>
+  job.history.findLast((event) => event.status === status)?.at;
+
+const dateOf = (at: number | undefined): Date | undefined => {
+  const date = new Date(at!);
+  return isNaN(+date) ? undefined : date;
+};
+
+const localDayNumber = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+
+// [relative label, full date for the hover title, local YYYY-MM-DD for datetime].
+const dateView = (date: Date, now: Date): [string, string, string] => {
+  const full = FULL_DATE.format(date);
+  const days = localDayNumber(now) - localDayNumber(date);
+  const pad = (value: number) => `${value}`.padStart(2, '0');
+  return [
+    days < 0 ? full : days ? `${days} day${days > 1 ? 's' : ''} ago` : 'today',
+    full,
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+  ];
+};
+
+// [status attribute value, parts], where a Date part renders as a <time>.
+const badgeFor = (match: NonNullable<ReturnType<ReturnType<typeof createLinkedInMatcher>>>): [string, BadgePart[]] => {
+  const { job, confidence } = match;
+  const bucket = job.status === 'offer' || job.status === 'rejected' ? job.status : 'applied';
+  const index = confidence === 'id' ? 0 : confidence === 'name' ? 1 : 2;
+  const label = BADGE_LABELS[bucket].split('|')[index]!;
+  const status = ['', 'possible-', 'company-'][index] + bucket;
+  const appliedAt = dateOf(job.appliedAt ?? lastAt(job, 'applied'));
+  const parts: BadgePart[] = [label];
+
+  if (bucket === 'applied') {
+    if (appliedAt) parts.push(' ', appliedAt);
+    return [status, parts];
+  }
+  const outcomeAt = dateOf(lastAt(job, bucket));
+  if (outcomeAt) {
+    parts.push(' ', outcomeAt);
+    if (appliedAt) parts.push(' · Applied ', appliedAt);
+  } else if (appliedAt) {
+    parts.push(' · Applied ', appliedAt);
+  }
+  return [status, parts];
+};
 
 /** A link to the job in izipply. LinkedIn's card is a button, so the click must not reach it. */
-function openLink(doc: Document, href: string) {
+const openLink = (doc: Document, href: string) => {
   const link = doc.createElement('a');
   link.href = href;
   link.target = '_blank';
@@ -128,7 +167,7 @@ function openLink(doc: Document, href: string) {
   link.textContent = 'Open in izipply';
   for (const type of ['click', 'keydown']) link.addEventListener(type, (event) => event.stopPropagation());
   return link;
-}
+};
 
 export interface LinkedInHighlightReport {
   /** Job cards the selectors recognised. */
@@ -156,12 +195,12 @@ export function createLinkedInHighlights(doc: Document) {
   const marks = new Map<Element, HTMLSpanElement>();
   const shown = new WeakMap<HTMLSpanElement, string>();
 
-  function remove(target: Element, label: HTMLSpanElement) {
+  const remove = (target: Element, label: HTMLSpanElement) => {
     label.remove();
     target.removeAttribute(MARK);
     target.removeAttribute(PAD);
     marks.delete(target);
-  }
+  };
 
   return {
     /** `jobLink` returns the job's page in izipply, when there is one to open. */
@@ -174,25 +213,40 @@ export function createLinkedInHighlights(doc: Document) {
       let cards = 0;
       let unreadable = 0;
 
-      function apply(target: Element, slot: Element, posting: ReturnType<typeof readPosting>) {
+      const apply = (target: Element, slot: Element, posting: ReturnType<typeof readPosting>) => {
         const found = match(posting);
+        if (!found) return;
         const badge = badgeFor(found);
-        if (!found || !badge) return;
         const href = jobLink?.(found.job);
-        const label = marks.get(target) ?? doc.createElement('span');
-        if (!marks.has(target)) {
+        let label = marks.get(target);
+        if (!label) {
+          label = doc.createElement('span');
           label.setAttribute(BADGE, '');
           marks.set(target, label);
         }
-        if (target.getAttribute(MARK) !== badge.status) target.setAttribute(MARK, badge.status);
-        const content = `${badge.text}\0${href ?? ''}`;
+        if (target.getAttribute(MARK) !== badge[0]) target.setAttribute(MARK, badge[0]);
+        const now = new Date();
+        // The key includes every rendered text and title, so edits and day rollovers refresh the DOM.
+        const nodes: (Node | string)[] = [];
+        let content = href ?? '';
+        for (const part of badge[1]) {
+          if (typeof part === 'string') {
+            content += `\0${part}`;
+            nodes.push(part);
+          } else {
+            const [text, title, dateTime] = dateView(part, now);
+            content += `\0${text}\0${title}`;
+            nodes.push(Object.assign(doc.createElement('time'), { dateTime, title, textContent: text }));
+          }
+        }
+        if (href) nodes.push(' · ', openLink(doc, href));
         if (shown.get(label) !== content) {
-          label.replaceChildren(badge.text, ...(href ? [' · ', openLink(doc, href)] : []));
+          label.replaceChildren(...nodes);
           shown.set(label, content);
         }
         if (label.parentElement !== slot) slot.append(label);
         marked.add(target);
-      }
+      };
 
       for (const card of findCards(doc, detail)) {
         cards++;
