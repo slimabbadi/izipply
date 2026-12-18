@@ -43,7 +43,7 @@ async function statuses(ids: string[]) {
   return Object.fromEntries(ids.map((id) => [id, changes.find((c) => c.job?.id === id)?.job?.status]));
 }
 
-const stageCount = (page: Page, name: string) => page.locator('.board > section', { has: page.getByRole('heading', { name }) }).locator('.column-head .count');
+const stageCount = (page: Page, name: string) => page.getByRole('region', { name, exact: true }).locator('.column-head .count');
 
 /** How many line boxes a text node occupies: more than one means it wrapped. */
 async function textLines(target: Locator) {
@@ -334,11 +334,11 @@ test('Today’s stat strip links to its sections through valid list markup', asy
   const ids = await seedJobs('stat-links', ['Statco One'], 'applied', [2]);
   try {
     await page.goto(server());
-    const strip = page.locator('dl.stats');
+    const waiting = page.getByRole('link', { name: 'Waiting to hear', exact: true });
+    const strip = waiting.locator('xpath=ancestor::dl');
     // Only div groups of dt and dd may sit directly in a dl, so the link lives inside the term.
     await expect(strip.locator(':scope > :not(div)')).toHaveCount(0);
     await expect(strip.locator('.stat dt a')).not.toHaveCount(0);
-    const waiting = page.getByRole('link', { name: 'Waiting to hear', exact: true });
     await expect(waiting).toHaveAttribute('href', '#waiting');
     // The whole cell is the target, not just the words.
     const cell = await waiting.locator('xpath=ancestor::div[contains(@class,"stat")]').boundingBox();

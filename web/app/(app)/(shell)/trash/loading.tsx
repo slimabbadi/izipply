@@ -6,10 +6,10 @@ export default function TrashLoading() {
   return (
     <>
       <div className="topbar narrow" aria-hidden="true">
-        <nav aria-label="Breadcrumb" className="crumbs">
+        <div className="crumbs">
           <Skeleton width={58} height={14} />
           <Skeleton width={84} height={14} />
-        </nav>
+        </div>
       </div>
       <div className="content narrow loading-content" aria-busy="true">
         <p role="status" className="sr-only">Loading…</p>

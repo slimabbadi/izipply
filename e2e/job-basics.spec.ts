@@ -287,7 +287,7 @@ test('every update entry shows the applied job’s base facts, and invents none 
     await shot(longFound, testInfo, 'found-390');
 
     await page.goto(`${server()}/jobs/${mobileId}`);
-    const mobileTimeline = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'What’s happened' }) });
+    const mobileTimeline = page.getByRole('region', { name: 'What’s happened' });
     await expect(basics(mobileTimeline)).toContainText(`${mobileCompany}, ${mobileRole}`);
     await expect(basics(mobileTimeline).locator('.status')).toHaveText('Interviewing');
     await expect(basics(mobileTimeline)).toContainText(/Applied \d+ \w+ \d{4} · \d+ weeks ago/);
@@ -302,7 +302,7 @@ test('every update entry shows the applied job’s base facts, and invents none 
 
     // Job timeline: base facts cover every entry in What's happened.
     await page.goto(`${server()}/jobs/${linked}`);
-    const timeline = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'What’s happened' }) });
+    const timeline = page.getByRole('region', { name: 'What’s happened' });
     await expect(basics(timeline)).toContainText('Nordwind Robotics GmbH, Senior Backend Engineer');
     await expect(basics(timeline).locator('.status')).toHaveText('Applied');
     await expect(basics(timeline)).toContainText(/Applied \d+ \w+ · 4 weeks ago/);
