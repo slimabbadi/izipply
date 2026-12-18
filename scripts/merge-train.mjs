@@ -16,6 +16,7 @@ export const REQUIRED_CHECKS = [
 ];
 export const POLL_INTERVAL_MS = 20_000;
 export const TIMEOUT_MS = 30 * 60_000;
+export const MAX_BRANCH_UPDATES = 3;
 
 const PR_VIEW_FIELDS = 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url';
 const CHECKS_VIEW_FIELDS = 'name,state,bucket,link';
@@ -126,10 +127,10 @@ async function waitForNewHead(pr, oldHead, { runner, log, sleep, now, pollInterv
   const deadline = now() + timeoutMs;
   for (;;) {
     const { headRefOid } = JSON.parse(await runner(['pr', 'view', String(pr), '--json', 'headRefOid']));
-    if (headRefOid !== oldHead) return true;
+    if (headRefOid !== oldHead) return headRefOid;
     if (now() >= deadline) {
       log(`#${pr}: timed out after ${timeoutLabel(timeoutMs)} waiting for head to update`);
-      return false;
+      return null;
     }
     await sleep(pollIntervalMs);
   }
@@ -138,10 +139,16 @@ async function waitForNewHead(pr, oldHead, { runner, log, sleep, now, pollInterv
 async function waitForMerged(pr, { runner, sleep, now, pollIntervalMs, timeoutMs }) {
   const deadline = now() + timeoutMs;
   for (;;) {
-    const { state } = JSON.parse(await runner(['pr', 'view', String(pr), '--json', 'state']));
-    if (state === 'MERGED') return true;
-    if (state === 'CLOSED') return false;
-    if (now() >= deadline) return false;
+    const info = await viewPr(runner, pr);
+    if (info.state === 'MERGED') return { status: 'merged' };
+    if (info.state === 'CLOSED') return { status: 'closed' };
+    if (info.mergeable === 'CONFLICTING' || info.mergeStateStatus === 'DIRTY') {
+      return { status: 'conflicting' };
+    }
+    if (info.mergeStateStatus === 'BEHIND') {
+      return { status: 'behind', headRefOid: info.headRefOid };
+    }
+    if (now() >= deadline) return { status: 'timeout' };
     await sleep(pollIntervalMs);
   }
 }
@@ -154,6 +161,7 @@ export async function runMergeTrain(prNumbers, options = {}) {
     now = () => Date.now(),
     pollIntervalMs = POLL_INTERVAL_MS,
     timeoutMs = TIMEOUT_MS,
+    maxBranchUpdates = MAX_BRANCH_UPDATES,
     dryRun = false,
   } = options;
   const poll = { runner, log, sleep, now, pollIntervalMs, timeoutMs };
@@ -186,6 +194,22 @@ export async function runMergeTrain(prNumbers, options = {}) {
       return 1;
     }
     const stale = info.mergeStateStatus === 'BEHIND';
+    let branchUpdates = 0;
+    const updateBranch = async (oldHead) => {
+      if (branchUpdates >= maxBranchUpdates) {
+        log(`#${pr}: branch still behind master after ${maxBranchUpdates} updates; stopping train`);
+        return null;
+      }
+      branchUpdates += 1;
+      log(`#${pr}: updating branch from master`);
+      await runner(['pr', 'update-branch', String(pr)]);
+      const newHead = await waitForNewHead(pr, oldHead, poll);
+      if (!newHead) {
+        log(`#${pr}: stopping train`);
+        return null;
+      }
+      return newHead;
+    };
 
     if (dryRun) {
       log(`#${pr}: dry run — ${stale ? 'would update branch from master' : 'branch is up to date with master'}`);
@@ -195,12 +219,7 @@ export async function runMergeTrain(prNumbers, options = {}) {
     }
 
     if (stale) {
-      log(`#${pr}: updating branch from master`);
-      await runner(['pr', 'update-branch', String(pr)]);
-      if (!(await waitForNewHead(pr, info.headRefOid, poll))) {
-        log(`#${pr}: stopping train`);
-        return 1;
-      }
+      if (!(await updateBranch(info.headRefOid))) return 1;
     } else {
       log(`#${pr}: branch is up to date with master`);
     }
@@ -210,11 +229,49 @@ export async function runMergeTrain(prNumbers, options = {}) {
       return 1;
     }
 
-    log(`#${pr}: merging (squash)`);
-    await runner(['pr', 'merge', String(pr), '--squash', '--auto']);
-    if (!(await waitForMerged(pr, poll))) {
-      log(`#${pr}: PR did not merge; stopping train`);
-      return 1;
+    for (;;) {
+      log(`#${pr}: merging (squash)`);
+      try {
+        await runner(['pr', 'merge', String(pr), '--squash', '--auto']);
+      } catch (error) {
+        let current;
+        try {
+          current = await viewPr(runner, pr);
+        } catch {
+          throw error;
+        }
+        if (current.state === 'MERGED') break;
+        if (current.state === 'OPEN' && current.mergeStateStatus === 'BEHIND') {
+          log(`#${pr}: branch fell behind master while merging`);
+          if (!(await updateBranch(current.headRefOid))) return 1;
+          if (!(await waitForChecks(pr, poll))) {
+            log(`#${pr}: stopping train`);
+            return 1;
+          }
+          continue;
+        }
+        throw error;
+      }
+      const outcome = await waitForMerged(pr, poll);
+      if (outcome.status === 'merged') break;
+      if (outcome.status === 'closed') {
+        log(`#${pr}: PR closed before merging; stopping train`);
+        return 1;
+      }
+      if (outcome.status === 'conflicting') {
+        log(`#${pr}: PR has merge conflicts; stopping train`);
+        return 1;
+      }
+      if (outcome.status === 'timeout') {
+        log(`#${pr}: PR did not merge; stopping train`);
+        return 1;
+      }
+      log(`#${pr}: branch fell behind master while waiting to merge`);
+      if (!(await updateBranch(outcome.headRefOid))) return 1;
+      if (!(await waitForChecks(pr, poll))) {
+        log(`#${pr}: stopping train`);
+        return 1;
+      }
     }
     log(`#${pr}: merged`);
   }
