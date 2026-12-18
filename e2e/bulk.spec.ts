@@ -447,6 +447,31 @@ test('the phone tab bar keeps each label on one line inside its tab on a 300px p
   for (const tab of tabs) expect(tab, tab.name).toMatchObject({ lines: 1, inside: true });
 });
 
+test('on a phone the board leaves Add job to the tab bar, and the selection bar’s actions share its width', async ({ page }) => {
+  const ids = await seedJobs('phone-board', ['Phoneco Alpha']);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${server()}/board?jobs-q=Phoneco`);
+    await expect(page.locator('.sidebar nav').getByRole('link', { name: 'Add job' })).toBeVisible();
+    await expect(page.locator('main').getByRole('link', { name: 'Add job' })).toBeHidden();
+
+    await page.getByLabel('Select Phoneco Alpha').check();
+    const actions = page.locator('.bulk-actions');
+    await expect(actions.getByRole('button', { name: 'Mark rejected' })).toBeVisible();
+    // Each action grows to fill its row, so the last one in a row ends at the bar's edge.
+    const gap = await actions.evaluate((bar) => {
+      const right = bar.getBoundingClientRect().right;
+      const boxes = [...bar.children].map((child) => child.getBoundingClientRect());
+      // Controls of different heights share a row when their boxes overlap vertically.
+      const rowEnd = (box: DOMRect) => Math.max(...boxes.filter((other) => other.top < box.bottom && other.bottom > box.top).map((other) => other.right));
+      return Math.max(...boxes.map((box) => right - rowEnd(box)));
+    });
+    expect(gap).toBeLessThanOrEqual(1);
+  } finally {
+    await forget(ids);
+  }
+});
+
 test('picks jobs on the board, moves them together, and undoes the move', async ({ page }) => {
   const ids = await seedJobs('bulk-board', ['Bulkco Alpha', 'Bulkco Beta', 'Bulkco Gamma', 'Bulkco Delta']);
   try {

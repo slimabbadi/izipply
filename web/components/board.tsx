@@ -159,7 +159,8 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
               {foldedAll ? 'Expand all' : 'Collapse all'}
             </Button>
           )}
-          <Button asChild variant="primary"><Link href="/jobs/new"><Plus className="icon" size={16} aria-hidden />Add job</Link></Button>
+          {/* Phones reach Add job from the tab bar, so the page's copy hides there. */}
+          <Button asChild variant="primary" className="max-desk:hidden"><Link href="/jobs/new"><Plus className="icon" size={16} aria-hidden />Add job</Link></Button>
         </div>
       </div>
 
