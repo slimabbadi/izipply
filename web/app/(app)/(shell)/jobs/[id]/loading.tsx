@@ -5,10 +5,10 @@ export default function JobLoading() {
   return (
     <>
       <div className="topbar" aria-hidden="true">
-        <nav aria-label="Breadcrumb" className="crumbs">
+        <div className="crumbs">
           <Skeleton width={44} height={14} />
           <Skeleton width={156} height={14} />
-        </nav>
+        </div>
         <div className="topbar-actions">
           <Skeleton width={124} height={36} />
         </div>

@@ -68,17 +68,18 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
   await page.waitForLoadState('networkidle');
   await search().fill(applied);
   await expect(page.getByText(applied).first()).toBeVisible();
-  await expect(page.locator('.board section[aria-label="Applied"]').getByText(applied)).toBeVisible();
+  const appliedColumn = page.getByRole('region', { name: 'Applied', exact: true });
+  await expect(appliedColumn.getByText(applied)).toBeVisible();
   await expect(page.getByText('Frontend')).toBeVisible();
 
   await search().fill(saved);
   await expect(page.getByText(saved).first()).toBeVisible();
-  const savedCard = page.locator('.board section[aria-label="To send"]').getByText(saved);
+  const sendingColumn = page.getByRole('region', { name: 'To send', exact: true });
+  const savedCard = sendingColumn.getByText(saved);
   await expect(savedCard).toBeVisible();
 
   // The imported tag and favourite survive a normal save from the job page's form.
-  const href = await page.locator('.board section[aria-label="To send"]')
-    .getByRole('link').filter({ hasText: saved }).getAttribute('href');
+  const href = await sendingColumn.getByRole('link').filter({ hasText: saved }).getAttribute('href');
   await page.goto(`${server()}${href}`);
   await expect(page.locator('.job-meta')).toContainText('Favourite');
   await expect(page.locator('.job-meta')).toContainText('Backend');
