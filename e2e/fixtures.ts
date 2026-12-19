@@ -8,18 +8,46 @@ import type { BrowserContext, Page } from '@playwright/test';
 const extensionPath = new URL('../dist/chrome-mv3', import.meta.url).pathname;
 
 interface Fixtures {
-  /** A fresh browser profile with izipply loaded, so every test starts with no jobs and sync off. */
+  /** A browser profile with izipply loaded, reset between tests so every test starts with no jobs and sync off. */
   context: BrowserContext;
   extensionId: string;
   server: string;
   token: string;
 }
 
-export const test = base.extend<Fixtures>({
+interface WorkerFixtures {
+  _extensionContext: BrowserContext;
+  _extensionId: string;
+}
+
+async function resetExtensionContext(context: BrowserContext, extensionId: string) {
+  await context.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.clearCookies();
+  await context.clearPermissions();
+
+  const pages = context.pages();
+  const anchor = pages[0] ?? await context.newPage();
+  for (const page of pages.slice(1)) {
+    if (!page.isClosed()) await page.close();
+  }
+  if (!anchor.isClosed() && anchor.url() !== 'about:blank') {
+    await anchor.goto('about:blank');
+  }
+
+  const worker = context.serviceWorkers().find((w) => new URL(w.url()).host === extensionId)
+    ?? await context.waitForEvent('serviceworker');
+  await worker.evaluate(async () => {
+    await chrome.alarms.clearAll();
+    await chrome.storage.local.clear();
+    if (chrome.storage.session) await chrome.storage.session.clear();
+  });
+}
+
+export const test = base.extend<Fixtures, WorkerFixtures>({
   server: async ({}, use) => use(process.env.E2E_SERVER!),
   token: async ({}, use) => use(process.env.E2E_TOKEN!),
 
-  context: async ({}, use) => {
+  _extensionContext: [async ({}, use) => {
     const profile = mkdtempSync(join(tmpdir(), 'jobfill-e2e-'));
     // Playwright's own Chromium (`pnpm exec playwright install chromium`), or the one in E2E_CHROMIUM.
     // Branded Chrome 137+ ignores --load-extension, so it is not an option.
@@ -36,11 +64,24 @@ export const test = base.extend<Fixtures>({
       await context.close();
       rmSync(profile, { recursive: true, force: true });
     }
+  }, { scope: 'worker' }],
+
+  _extensionId: [async ({ _extensionContext }, use) => {
+    const worker = _extensionContext.serviceWorkers()[0] ?? (await _extensionContext.waitForEvent('serviceworker'));
+    await use(new URL(worker.url()).host);
+  }, { scope: 'worker' }],
+
+  context: async ({ _extensionContext, _extensionId }, use) => {
+    await resetExtensionContext(_extensionContext, _extensionId);
+    try {
+      await use(_extensionContext);
+    } finally {
+      await resetExtensionContext(_extensionContext, _extensionId);
+    }
   },
 
-  extensionId: async ({ context }, use) => {
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    await use(new URL(worker.url()).host);
+  extensionId: async ({ _extensionId }, use) => {
+    await use(_extensionId);
   },
 });
 

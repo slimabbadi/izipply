@@ -37,10 +37,22 @@ function lockDir() {
   return process.env.IZIPPLY_HEAVY_LOCK_DIR || DEFAULT_LOCK_DIR;
 }
 
+function availableMemBytes() {
+  if (process.platform === 'linux') {
+    try {
+      const match = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(readFileSync('/proc/meminfo', 'utf8'));
+      if (match) return Number(match[1]) * 1024;
+    } catch {
+      // Fall back to os.freemem().
+    }
+  }
+  return freemem();
+}
+
 function slotCount() {
   const raw = process.env.IZIPPLY_HEAVY_SLOTS;
   if (raw !== undefined && /^[1-9][0-9]*$/.test(raw)) return Number(raw);
-  const freeMemGiB = freemem() / 1024 ** 3;
+  const freeMemGiB = availableMemBytes() / 1024 ** 3;
   return Math.max(1, Math.floor(Math.min(availableParallelism() / 5, freeMemGiB / 3)));
 }
 

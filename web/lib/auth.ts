@@ -27,7 +27,11 @@ export const getAuth = () => (auth ??= createAuth());
 
 type Viewer = 'owner' | 'stranger' | 'nobody';
 
-const skipSignIn = () => process.env.NODE_ENV === 'development' && process.env.DEV_SKIP_SIGN_IN === '1';
+const isLoopbackUrl = (url: string | undefined) => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url ?? '');
+
+const skipSignIn = () =>
+  process.env.DEV_SKIP_SIGN_IN === '1'
+  && (process.env.NODE_ENV === 'development' || isLoopbackUrl(process.env.BETTER_AUTH_URL));
 
 /** Decoded once per request: viewer, requireOwner and the sidebar account row read the same session. */
 const readSession = cache(async () => {
