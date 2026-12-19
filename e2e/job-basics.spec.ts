@@ -1,15 +1,15 @@
-import { execFile } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+import {
+  deleteEmails, deleteProposals, insertEmails, insertProposals, resetHomeWidgets, setHomeWidgets,
+  type E2eProposalRow,
+} from './db';
 import { expect, test } from './test';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 
 // The base facts of a job (company, role, status, applied date, last reply) travel with every
 // update entry: what's new, reply cards, found applications, agent suggestions and the job timeline.
 
-const run = promisify(execFile);
-const root = new URL('..', import.meta.url).pathname;
 const server = () => process.env.E2E_SERVER!;
 const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
 const DAY = 86_400_000;
@@ -37,9 +37,8 @@ function job(id: string, company: string, title: string, status: 'applied' | 'sa
   };
 }
 
-const proposals = async (rows: unknown[], remove = false) => run(
-  'pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-proposals.ts', ...(remove ? ['--delete'] : []), JSON.stringify(rows)],
-  { cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL } },
+const proposals = async (rows: unknown[], remove = false) => (
+  remove ? deleteProposals(rows as string[]) : insertProposals(rows as E2eProposalRow[])
 );
 
 interface Mail {
@@ -54,21 +53,19 @@ interface Mail {
   excerpt?: string;
 }
 
-const mail = async (rows: Mail[] | string[], remove = false) => run(
-  'pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...(remove ? ['--delete'] : []), JSON.stringify(rows)],
-  { cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL } },
+const mail = async (rows: Mail[] | string[], remove = false) => (
+  remove ? deleteEmails(rows as string[]) : insertEmails(rows as Mail[])
 );
 
-const home = (args: string[]) => run(
-  'pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-home.ts', ...args],
-  { cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL } },
-);
+const home = (args: string[]) => (args[0] === '--reset' ? resetHomeWidgets() : setHomeWidgets(args));
 
 async function shot(target: Locator, testInfo: TestInfo, name: string) {
   const dir = process.env.JOB_BASICS_SCREENSHOTS;
-  const path = dir ? join(dir, `${name}.png`) : testInfo.outputPath(`${name}.png`);
-  if (dir) await mkdir(dir, { recursive: true });
+  if (!dir) return;
+  const path = join(dir, `${name}.png`);
+  await mkdir(dir, { recursive: true });
   await target.screenshot({ path, animations: 'disabled' });
+  void testInfo;
 }
 
 const basics = (scope: Page | Locator) => scope.locator('[data-job-basics]');
