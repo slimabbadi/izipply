@@ -13,6 +13,7 @@ import { JobPanel } from '@/components/job-panel';
 import { timedEnd } from '@/lib/zone';
 import { launch } from '@shared/tasks';
 import styles from './interview-prep.module.css';
+import { Button } from '@/components/ui/button';
 
 /** One interview on the job's schedule, with the words the page already knows. */
 export interface PrepInterview {
@@ -181,7 +182,7 @@ function PrepNoteForm({ jobId }: { jobId: string }) {
       </label>
       <div className={styles.formFoot}>
         <p role="status">{problem}</p>
-        <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save notes'}</button>
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save notes'}</Button>
       </div>
     </form>
   );
@@ -225,8 +226,8 @@ function PrepNoteRow({ jobId, note }: { jobId: string; note: PrepNoteView }) {
           </label>
           <div className={styles.formFoot}>
             <p role="status">{result?.message === 'Updated.' ? null : result?.message}</p>
-            <button type="button" className="btn quiet" onClick={() => setEditing(false)} disabled={busy}>Cancel</button>
-            <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+            <Button variant="quiet" onClick={() => setEditing(false)} disabled={busy}>Cancel</Button>
+            <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </div>
         </form>
       </li>
@@ -238,10 +239,9 @@ function PrepNoteRow({ jobId, note }: { jobId: string; note: PrepNoteView }) {
       <div className={styles.noteHead}>
         <time className={styles.when}>{note.when}</time>
         <div className={styles.noteActions}>
-          <button type="button" className="btn quiet" onClick={edit}>Edit</button>
-          <button
-            type="button"
-            className="btn quiet danger"
+          <Button variant="quiet" onClick={edit}>Edit</Button>
+          <Button
+            variant="danger"
             disabled={working}
             onClick={() => confirm('Delete these prep notes? You can’t undo this.') && start(async () => {
               setFailed(false);
@@ -253,7 +253,7 @@ function PrepNoteRow({ jobId, note }: { jobId: string; note: PrepNoteView }) {
             })}
           >
             Delete
-          </button>
+          </Button>
         </div>
       </div>
       {note.notes && <p className={styles.entry}>{note.notes}</p>}
@@ -369,9 +369,9 @@ function InterviewExport({ interview, company, role, location, timeZone }: {
           <span className={styles.when}>{interview.done ? `Done · ${interview.when}` : interview.when}</span>
           {interview.notes && <span className={styles.interviewNotes}>{interview.notes}</span>}
         </div>
-        <button type="button" className="btn" aria-expanded={open} aria-controls={`${base}-form`} onClick={() => (open ? setOpen(false) : show())}>
+        <Button aria-expanded={open} aria-controls={`${base}-form`} onClick={() => (open ? setOpen(false) : show())}>
           {open ? 'Close export' : 'Export .ics'}
-        </button>
+        </Button>
       </div>
       {open && (
         <div className={styles.export} id={`${base}-form`}>
@@ -422,7 +422,7 @@ function InterviewExport({ interview, company, role, location, timeZone }: {
             </p>
             {problem && <p role="alert" className="problem">{problem}</p>}
             {saved && !problem && <p role="status" className={styles.saved}>Downloaded. Open the file to add it to your calendar.</p>}
-            <button type="button" className="btn primary" onClick={download}>Download .ics</button>
+            <Button variant="primary" onClick={download}>Download .ics</Button>
           </div>
         </div>
       )}
@@ -474,9 +474,9 @@ function FollowUpMessage({ templates, values }: { templates: FollowUpTemplates; 
     <div className={styles.message}>
       <div className={styles.languages} role="group" aria-label="Template language">
         {TEMPLATE_LANGUAGES.map((code) => (
-          <button key={code} type="button" className="btn" aria-pressed={language === code} onClick={() => use(code)}>
+          <Button key={code} aria-pressed={language === code} onClick={() => use(code)}>
             {TEMPLATE_LABEL[code]}
-          </button>
+          </Button>
         ))}
       </div>
       <p className="hint">
@@ -495,7 +495,7 @@ function FollowUpMessage({ templates, values }: { templates: FollowUpTemplates; 
       <div className={styles.formFoot}>
         {copied && <p role="status" className={styles.saved}>Copied.</p>}
         {copyProblem && <p role="alert" className="problem">Couldn’t copy. Select the text and copy it yourself.</p>}
-        <button type="button" className="btn" disabled={!language || !templateText(draft)} onClick={() => launch('copying the follow-up message', copy)}>Copy message</button>
+        <Button disabled={!language || !templateText(draft)} onClick={() => launch('copying the follow-up message', copy)}>Copy message</Button>
       </div>
     </div>
   );

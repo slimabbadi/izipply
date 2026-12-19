@@ -62,7 +62,7 @@
 
 /* Pulling the posting text the extension saved with this job. */
 .shortcutRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.shortcutRow .btn { flex: none; }
+.shortcutRow [data-slot='button'] { flex: none; }
 .shortcut { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--wash-faint); }
 .shortcut p { margin: 0; font-size: 13px; color: var(--text-2); }
 .shortcut .hint { color: var(--text-3); }

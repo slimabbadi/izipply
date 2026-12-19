@@ -7,6 +7,7 @@ import { useNotice } from '@/components/notice';
 import { deleteJobAction, markNoResponseAction, reopenNoResponseAction, setStatusAction, undoStatusAction } from '@/lib/actions';
 import { NO_RESPONSE_LABEL } from '@/lib/no-response';
 import { TRASH_DAYS } from '@/lib/trash';
+import { Button } from '@/components/ui/button';
 
 /** The latest change Undo takes back, and the status it puts back. */
 interface Undo {
@@ -88,10 +89,10 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
           </button>
         ))}
         {status === 'applied' && !closed && (
-          <button type="button" className="btn" disabled={working} onClick={mark}>No response</button>
+          <Button disabled={working} onClick={mark}>No response</Button>
         )}
         {closed && (
-          <button type="button" className="btn" disabled={working} onClick={reopen}>Reopen</button>
+          <Button disabled={working} onClick={reopen}>Reopen</Button>
         )}
       </div>
       {closed && (
@@ -104,9 +105,9 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
         <p className="status-undo" role="note">
           <span>
             Moved to {STATUS_LABEL[undo.to]}.{' '}
-            <button type="button" className="btn quiet" disabled={reverting || working} onClick={takeBack}>
+            <Button variant="quiet" size="sm" disabled={reverting || working} onClick={takeBack}>
               {reverting ? 'Undoing…' : 'Undo'}
-            </button>{' '}
+            </Button>{' '}
             back to {STATUS_LABEL[undo.from]}.
           </span>
         </p>
@@ -119,13 +120,12 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
 export function DeleteJob({ jobId, name }: { jobId: string; name: string }) {
   const [busy, start] = useTransition();
   return (
-    <button
-      type="button"
-      className="btn danger"
+    <Button
+      variant="danger"
       disabled={busy}
       onClick={() => confirm(`Delete ${name}? It moves to Trash, where you can restore it for ${TRASH_DAYS} days.`) && start(() => deleteJobAction(jobId))}
     >
       Delete job
-    </button>
+    </Button>
   );
 }

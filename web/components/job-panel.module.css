@@ -1,18 +1,7 @@
-/* One-collapsible-section shell on the job page. Colours, type and shapes come from the shared tokens. */
-
-.panel {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-  padding: 20px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  overflow-wrap: anywhere;
-}
+/* One collapsible Card on the job page: the surface and padding come from Card and JobPanel's utilities. */
 
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 28px; }
-.head > :global(.btn) { height: 28px; margin-right: -4px; }
+.head > :global(.btn), .head > [data-slot='button'] { height: 28px; margin-right: -4px; }
 
 .toggle {
   display: inline-flex;
@@ -37,12 +26,8 @@
 .body[hidden] { display: none; }
 .body > :global(.prompt) { padding: 0; border: 0; background: none; }
 
-@media (max-width: 760px) {
-  .panel { padding: 16px; }
-}
-
 @media (pointer: coarse) {
-  .head > :global(.btn) { height: 44px; }
+  .head > :global(.btn), .head > [data-slot='button'] { height: 44px; }
   .toggle { min-height: 44px; }
 }
 

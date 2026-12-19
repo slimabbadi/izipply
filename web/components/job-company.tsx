@@ -7,6 +7,7 @@ import { ExtensionLink } from '@/components/extension-link';
 import { JobPanel } from '@/components/job-panel';
 import { useSaveDetails } from '@/components/use-save-details';
 import styles from './job-detail.module.css';
+import { Button } from '@/components/ui/button';
 
 type Key = keyof CompanyMeta;
 
@@ -59,17 +60,17 @@ export function JobCompany({ jobId, companyMeta }: { jobId: string; companyMeta:
       title="Company and role"
       defaultOpen={known}
       actions={(openPanel) => !editing && (
-        <button
+        <Button
+          variant="quiet"
           ref={toggle}
-          type="button"
-          className={`btn quiet ${styles.tool}`}
+          className={styles.tool}
           onClick={() => {
             openPanel();
             setEditing({ draft: meta, seen: meta });
           }}
         >
           {known ? 'Edit company info' : 'Add company info'}
-        </button>
+        </Button>
       )}
     >
       {editing ? (
@@ -100,8 +101,8 @@ export function JobCompany({ jobId, companyMeta }: { jobId: string; companyMeta:
           </label>
           <div className={`${styles.actions} ${styles.wide}`}>
             {problem && <p role="alert" className="problem">{problem}</p>}
-            <button type="button" className="btn" disabled={busy} onClick={close}>Cancel</button>
-            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save company info'}</button>
+            <Button disabled={busy} onClick={close}>Cancel</Button>
+            <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save company info'}</Button>
           </div>
         </form>
       ) : known ? (

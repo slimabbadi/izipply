@@ -4,7 +4,8 @@
 .chip { max-width: 100%; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-xs); background: var(--bg-control); color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
 .status { display: grid; gap: 8px; margin-top: 12px; }
 
-.workspace { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
+/* The history column leads at laptop widths, about 4:3 as in the approved frame; wide screens use three columns. */
+.workspace { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); gap: 16px; align-items: start; }
 .column, .side { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .history :global(.job-basics) { flex-wrap: wrap; }
 .history :global(.job-basics-name) { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
