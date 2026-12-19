@@ -1,25 +1,13 @@
 import '@fontsource-variable/geist-mono';
 import geistFont from '../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
-import '@shared-ui/tokens.css';
 import { ACCENT_BOOT_SCRIPT, DEFAULT_ACCENT } from '@shared/accent';
 import type { Accent } from '@shared/accent';
 import { AccentCache } from '@/components/accent-cache';
 import { HydrationMark } from '@/components/hydration-mark';
+// Every app stylesheet, in cascade layers: see app.css.
+import './app.css';
 import { DemoBanner } from '@/lib/demo/banner';
 import { isDemoMode } from '@/lib/demo/mode';
-import '@shared-ui/btn.css';
-import '@shared-ui/status-chip.css';
-import '@shared-ui/status-select.css';
-import '@shared-ui/setting.css';
-import '@shared-ui/stat.css';
-import '@shared-ui/empty.css';
-import '@shared-ui/sidebar.css';
-import '@shared-ui/bulk.css';
-import './globals.css';
-import './bulk.css';
-import '@shared-ui/list-tools.css';
-import '@shared-ui/accent-picker.css';
-import '@shared-ui/skeleton.css';
 
 /**
  * The document shared by every root layout. There are several roots because the public site
