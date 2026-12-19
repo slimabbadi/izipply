@@ -7,16 +7,16 @@ const DOCUMENT_NAME = { resume: 'résumé', coverLetter: 'cover letter' } as con
 const CSS = `
 :host{all:initial}
 *,*::before,*::after{box-sizing:border-box}
-.backdrop{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgb(8 9 10 / 0.55)}
-.dialog{width:min(420px,100%);padding:18px 20px;background:#15161a;color:#ececef;border:1px solid rgb(255 255 255 / 0.13);border-radius:12px;box-shadow:0 12px 32px -8px rgb(0 0 0 / 0.6),0 2px 6px rgb(0 0 0 / 0.35);font:14px/1.5 'Geist Variable',ui-sans-serif,system-ui,sans-serif;font-feature-settings:'ss01','cv11'}
+.backdrop{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgb(0 0 0 / 0.55)}
+.dialog{width:min(420px,100%);padding:18px 20px;background:#141318;color:#f9f9fa;border:1px solid rgb(255 255 255 / 0.12);border-radius:14px;box-shadow:0 16px 40px -12px rgb(0 0 0 / 0.7),0 2px 8px rgb(0 0 0 / 0.4);font:14px/1.5 'Geist Variable',ui-sans-serif,system-ui,sans-serif;font-feature-settings:'ss01','cv11'}
 .dialog:focus{outline:none}
 h2{margin:0 0 6px;font-size:15px;font-weight:600;line-height:1.25;letter-spacing:-0.011em}
-p{margin:0 0 16px;color:#a0a3ad;font-size:13px}
+p{margin:0 0 16px;color:#99989c;font-size:13px}
 .actions{display:flex;justify-content:flex-end;gap:8px}
-button{font:inherit;font-size:13px;font-weight:500;height:32px;padding:0 12px;border-radius:6px;cursor:pointer}
-.skip{color:#ececef;background:#15161a;border:1px solid rgb(255 255 255 / 0.13)}
-.skip:hover{background:#1b1c21}
-.attach{color:var(--on-accent);background:var(--accent-fill);border:1px solid var(--accent-fill)}
+button{font:inherit;font-size:13px;font-weight:500;height:36px;padding:0 14px;border-radius:8px;cursor:pointer}
+.skip{color:#f9f9fa;background:#1c1b20;border:1px solid rgb(255 255 255 / 0.12)}
+.skip:hover{background:#212329;border-color:rgb(255 255 255 / 0.22)}
+.attach{color:var(--on-accent);background:var(--accent-fill);border:1px solid transparent}
 .attach:hover{background:var(--accent-fill-hover)}
 .attach:active{background:var(--accent-fill-active)}
 button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
