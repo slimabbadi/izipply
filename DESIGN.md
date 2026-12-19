@@ -591,6 +591,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ReviewEmail` | [web/components/review-email.tsx](web/components/review-email.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a Today follow-up. |
+| `SectionCard` | [web/components/section-card.tsx](web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |

@@ -150,7 +150,7 @@
   .languages { align-self: flex-start; }
   .nameField { max-width: none; }
   .actions { width: 100%; margin-left: 0; }
-  .actions :global(.btn) { flex: 1 1 auto; }
+  .actions [data-slot='button'] { flex: 1 1 auto; }
   .sheet { padding: 14px; }
 
   .tableWrap { overflow: visible; border: 0; border-radius: 0; background: none; }
