@@ -582,8 +582,14 @@ test('accepts every reply that has a job, together, and undoes it', async ({ pag
     await expect.poll(() => statuses(ids)).toEqual(Object.fromEntries(ids.map((id) => [id, 'applied'])));
     await expect(page.getByLabel(/Select reply:/)).toHaveCount(3);
 
-    // Folding a section is remembered.
+    // The heading switches to the compact summary, and both compact and collapsed are remembered.
+    const repliesView = page.getByRole('group', { name: 'Replies to check view' });
     await page.getByRole('button', { name: /Replies to check/ }).click();
+    await expect(repliesView.getByRole('button', { name: 'Compact' })).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Replies to check/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('group', { name: 'Replies to check view' }).getByRole('button', { name: 'Compact' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('group', { name: 'Replies to check view' }).getByRole('button', { name: 'Collapsed' }).click();
     await page.reload();
     await expect(page.getByRole('button', { name: /Replies to check/ })).toHaveAttribute('aria-expanded', 'false');
   } finally {
