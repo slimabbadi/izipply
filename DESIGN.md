@@ -325,7 +325,7 @@ Both sidebars group their links under quiet labels. The web app uses Daily, Revi
 A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, accent when checked or partly checked. On board cards it appears on hover, on focus, once anything is picked, and always where there is no hover; on reply and found cards it is always there. A picked card gets an accent border. While anything is picked, a floating bar at the bottom of the canvas shows the count, an optional note about rows an action will leave alone, the actions, Select all and Clear. The primary action carries its count ("Accept 5"). Escape clears; Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
 
 ### Fold
-A section heading is a button with a chevron that turns 90° when open and `aria-expanded`; whether it is open is remembered per browser. Board columns fold to a narrow strip on wide screens only.
+A section heading is a button with a chevron that turns 90° when open and `aria-expanded`; whether it is open, compact or collapsed is remembered per browser. A section with a compact view shows a segmented Open / Compact / Collapsed control, and heading clicks toggle open and compact; sections without one keep open and collapsed. Board columns fold to a narrow strip on wide screens only.
 
 ### Toast
 Active graphite, strong hairline, 8px radius, Pop shadow, bottom-centred in the canvas; its action is accent text.
@@ -373,6 +373,10 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Board | `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-head` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-note` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
+| Compact fold | `.compact-actions` | [web/app/bulk.css](web/app/bulk.css) | The direct actions on a compact fold's row. |
+| Compact fold | `.compact-list` | [web/app/bulk.css](web/app/bulk.css) | The dense rows inside a compact fold. |
+| Compact fold | `.compact-main` | [web/app/bulk.css](web/app/bulk.css) | The status or wait and name on a compact fold's row. |
+| Compact fold | `.compact-name` | [web/app/bulk.css](web/app/bulk.css) | The status or wait and name on a compact fold's row. |
 | Count and badge | `.count` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
 | Page header | `.crumb` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Button | `.danger` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
@@ -396,6 +400,8 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Field | `.field` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
 | Fold | `.fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Fold | `.fold-body` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
+| Fold | `.fold-compact` | [web/app/bulk.css](web/app/bulk.css) | The compact summary shown instead of a section's full body. |
+| Fold | `.fold-full` | [web/app/bulk.css](web/app/bulk.css) | The full body of a section that also has a compact summary. |
 | Wait track | `.follow-up` | [web/app/globals.css](web/app/globals.css) | The follow-up form opened from a Today waiting row. |
 | Found card | `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Found card | `.found-body` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
@@ -525,8 +531,8 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
 | `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
 | `ExtensionLink` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
-| `Fold` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
-| `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
+| `Fold` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds to open, compact or collapsed, with a compact summary and its controls. |
+| `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | Switches every foldable section on a page between open, compact and collapsed. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |

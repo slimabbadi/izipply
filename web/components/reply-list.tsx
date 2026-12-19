@@ -1,10 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { Fold, SelectionBar } from '@/components/bulk';
+import { STATUS_LABEL, type Status } from '@shared/types';
+import { Fold, SelectionBar, useFoldExpand } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { DEFAULT_REVIEW_ACTIONS, ReviewEmail } from '@/components/review-email';
 import { suggestedStatus } from '@shared/email-status';
+import { READS_AS } from '@/lib/email-kinds';
 import type { Choice, ReviewEmailActions } from '@/components/review-email';
 import type { AcceptedReply } from '@/lib/bulk';
 import { plural, useBulkTask, useIgnore } from '@/components/use-bulk';
@@ -29,17 +32,29 @@ const DEFAULT_ACTIONS: ReplyListActions = {
   undoAcceptedReplies: bulkUndoAcceptedRepliesAction,
 };
 
+/** Opens the full reply cards when a compact row cannot be decided safely in place. */
+function ReviewButton({ name }: { name: string }) {
+  const expand = useFoldExpand();
+  return (
+    <button type="button" className="btn quiet" disabled={!expand} aria-label={`Review reply: ${name}`} onClick={() => expand?.()}>
+      Review
+    </button>
+  );
+}
+
 /**
  * Replies to check, with the bulk actions. Accepting several at once files each under the job and
  * status shown on its own card, so it is the owner's confirmation, never a guess. A reply with no job
  * chosen, or one word matching reads differently, is left for a look of its own.
  */
-export function ReplyList({ emails, jobs, timeZone, mailbox, actions }: {
+export function ReplyList({ emails, jobs, timeZone, mailbox, actions, compact: withCompact = true }: {
   emails: Reply[];
   jobs: (Jobs[number] & { company: string; title: string; location: string; notes: string })[];
   timeZone: string;
   mailbox: string;
   actions?: Partial<ReplyListActions>;
+  /** Show the compact summary state; the public hero opts out to keep its copy short. */
+  compact?: boolean;
 }) {
   const act = { ...DEFAULT_ACTIONS, ...actions };
   const { view, update, busy: viewBusy } = useListView('replies-');
@@ -71,16 +86,55 @@ export function ReplyList({ emails, jobs, timeZone, mailbox, actions }: {
     show(`${plural(restored, 'reply', 'replies')} back in Replies to check.`);
   });
 
-  const accept = () => run(async () => {
-    const items = ready.map((e) => ({ emailId: e.id, jobId: choiceOf(e).jobId, status: choiceOf(e).status || null }));
+  const acceptItems = (items: { emailId: string; jobId: string; status: Status | null }[], clearPicks: boolean) => run(async () => {
     const { accepted } = await act.acceptReplies(items);
-    picks.clear();
+    if (clearPicks) picks.clear();
     const moved = accepted.filter((a) => a.moved).length;
     show(
       `${plural(accepted.length, 'reply', 'replies')} accepted${moved ? `, ${plural(moved, 'status', 'statuses')} changed` : ''}.`,
       accepted.length ? () => undoAccept(accepted) : undefined,
     );
   });
+
+  const accept = () => acceptItems(
+    ready.map((e) => ({ emailId: e.id, jobId: choiceOf(e).jobId, status: choiceOf(e).status || null })),
+    true,
+  );
+
+  const acceptOne = (e: Reply) => {
+    const choice = choiceOf(e);
+    if (!choice.jobId || e.contradicts) return;
+    acceptItems([{ emailId: e.id, jobId: choice.jobId, status: choice.status || null }], false);
+  };
+
+  const compactSummary = shown.length ? (
+    <ul className="list compact-list" aria-label="Replies summary">
+      {shown.map((e) => {
+        const choice = choiceOf(e);
+        const status = choice.status || suggestedStatus(e.kind);
+        const canAccept = !!choice.jobId && !e.disputed;
+        const name = [e.company, e.title].filter(Boolean).join(', ') || e.subject || 'No subject';
+        return (
+          <li key={e.id} data-flagged={e.disputed || undefined}>
+            <span className="compact-main">
+              <span className={`status s-${status || 'saved'}`}>{status ? STATUS_LABEL[status] : READS_AS[e.kind]}</span>
+              {choice.jobId
+                ? <Link className="compact-name" href={`/jobs/${choice.jobId}`}>{name}</Link>
+                : <span className="compact-name">{name}</span>}
+            </span>
+            <span className="compact-actions">
+              {canAccept ? (
+                <button type="button" className="btn primary" disabled={busy} onClick={() => acceptOne(e)}>Accept</button>
+              ) : (
+                <ReviewButton name={name} />
+              )}
+              <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore([e.id], 1)}>Ignore</button>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  ) : <p className="hint">No matches.</p>;
 
   const everyone = picks.count === shown.length;
   return (
@@ -89,12 +143,11 @@ export function ReplyList({ emails, jobs, timeZone, mailbox, actions }: {
       id="replies"
       title="Replies to check"
       count={visible.length}
+      compact={withCompact ? compactSummary : undefined}
       tools={shown.length > 1 && (
-        <span className="group-tools">
-          <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
-            {everyone ? 'Select none' : 'Select all'}
-          </button>
-        </span>
+        <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
+          {everyone ? 'Select none' : 'Select all'}
+        </button>
       )}
     >
       <ListControls label="Search replies" placeholder="Search subject, company or role" view={view} update={update}

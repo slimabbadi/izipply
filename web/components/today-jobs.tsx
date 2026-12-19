@@ -60,8 +60,36 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
     // Scale to the lines on screen, so the longest wait you can see fills the track.
     const scale = waitScale(id === 'waiting' ? shown.map(daysWaiting) : [], QUIET_DAYS);
     const listId = `today-${id}-jobs`;
+    const compact = shown.length ? (
+      <ul className="list compact-list" aria-label={`${title} summary`}>
+        {shown.map((j) => {
+          const days = id === 'waiting' ? daysWaiting(j) : 0;
+          const label = [j.company || 'Unknown company', j.title].filter(Boolean).join(', ');
+          return (
+            <li key={j.id}>
+              <span className="compact-main">
+                {id === 'waiting' ? (
+                  <span className="days" data-quiet={days >= QUIET_DAYS || undefined}>
+                    {days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'}`}
+                  </span>
+                ) : <span className={`status s-${j.status}`}>{STATUS_LABEL[j.status]}</span>}
+                <Link className="compact-name" href={`/jobs/${j.id}`}>{label}</Link>
+              </span>
+              {id === 'waiting' && (
+                <span className="compact-actions">
+                  <button type="button" className="btn" disabled={single.busy}
+                    onClick={() => single.mark(j.id, j.company || j.title || 'Job')}>
+                    No response
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    ) : <p className="hint">No matches in this group.</p>;
     return (
-      <Fold key={id} scope="today" id={id} title={title} count={rows.length}
+      <Fold key={id} scope="today" id={id} title={title} count={rows.length} compact={compact}
         hint={id === 'waiting' ? `Lines are scaled to the longest wait shown. Past ${QUIET_DAYS} days, it’s worth a follow-up${scale.tick === null ? '.' : ', marked by the tick.'} If there’s still no answer, mark it No response.` : undefined}>
         {rows.length ? (
           <ul id={listId} className={id === 'waiting' ? 'list waiting' : 'list'}

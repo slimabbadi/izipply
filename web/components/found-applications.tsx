@@ -5,7 +5,7 @@ import { launch } from '@shared/tasks';
 import { useId, useState } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
-import { Fold, PickBox, SelectionBar } from '@/components/bulk';
+import { Fold, PickBox, SelectionBar, useFoldExpand } from '@/components/bulk';
 import { JobBasics } from '@/components/job-basics';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useAddFound, useIgnore } from '@/components/use-bulk';
@@ -151,6 +151,16 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
   );
 }
 
+/** Opens the full cards when a compact row needs a review before adding. */
+function ReviewButton({ name }: { name: string }) {
+  const expand = useFoldExpand();
+  return (
+    <button type="button" className="btn quiet" disabled={!expand} aria-label={`Review application: ${name}`} onClick={() => expand?.()}>
+      Review
+    </button>
+  );
+}
+
 /**
  * Applications seen in the mail that aren't on the board. Check the name, then add or ignore, one by
  * one or together. Adding together uses the company and role as they are in each card now.
@@ -175,6 +185,35 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
   const ignoring = useIgnore('found', (n) => plural(n, 'application'), picks.clear);
   const busy = adding.busy || ignoring.busy;
 
+  const compact = shown.length ? (
+    <ul className="list compact-list" aria-label="Found applications summary">
+      {shown.map((app) => {
+        const name = [nameOf(app), roleOf(app)].filter(Boolean).join(', ') || app.subject || 'Unnamed application';
+        const canAdd = !!nameOf(app) && !app.disputed;
+        return (
+          <li key={app.key} data-flagged={app.disputed || undefined}>
+            <span className="compact-main">
+              <span className={`status s-${app.status}`}>{STATUS_LABEL[app.status]}</span>
+              <span className="compact-name">{name}</span>
+            </span>
+            <span className="compact-actions">
+              {canAdd ? (
+                <button type="button" className="btn primary" disabled={busy}
+                  onClick={() => adding.add([{ ids: app.ids, company: nameOf(app), role: roleOf(app) }], 'the board')}>
+                  Add
+                </button>
+              ) : <ReviewButton name={name} />}
+              <button type="button" className="btn" disabled={busy}
+                onClick={() => ignoring.ignore(app.ids, 1)}>
+                Ignore
+              </button>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  ) : <p className="hint">No matches.</p>;
+
   const everyone = picks.count === shown.length;
   return (
     <Fold
@@ -182,13 +221,12 @@ export function FoundApplications({ found, timeZone, mailbox }: { found: FoundIt
       id="found"
       title="Found in your email"
       count={visible.length}
+      compact={compact}
       hint="Applications your inbox knows about that aren’t on the board yet. Check the company, then add them."
       tools={shown.length > 1 && (
-        <span className="group-tools">
-          <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
-            {everyone ? 'Select none' : 'Select all'}
-          </button>
-        </span>
+        <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
+          {everyone ? 'Select none' : 'Select all'}
+        </button>
       )}
     >
       <ListControls label="Search found applications" placeholder="Search subject, company or role" view={view} update={update}

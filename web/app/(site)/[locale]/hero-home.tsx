@@ -90,8 +90,9 @@ function HeroHomeBody({ locale }: { locale: WaitlistLocale }) {
           timeZone="UTC"
           mailbox=""
           actions={actions}
+          compact={false}
         />
-        <TodaySchedule today="2026-01-05" rows={fixtures.schedule} />
+        <TodaySchedule today="2026-01-05" rows={fixtures.schedule} compact={false} />
       </div>
       <DemoLinkGuard scope={home} />
     </div>
