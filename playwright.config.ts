@@ -1,15 +1,21 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from '@playwright/test';
 
-// One shared server and database per shard, one browser profile per test. Tests run one at a time.
+const localWorkers = () => {
+  const override = Number(process.env.PLAYWRIGHT_WORKERS);
+  if (Number.isInteger(override) && override > 0) return override;
+  return Math.max(2, Math.min(8, Math.floor(availableParallelism() / 2)));
+};
+
+// One Postgres container with a template DB; each worker gets its own cloned DB and `next start` server.
 export default defineConfig({
   testDir: 'e2e',
   // Screenshot baselines come from Ubuntu 24.04 / CI's Chromium. Outside CI, only `pnpm e2e:visual` (Docker) runs them.
   testIgnore: process.env.CI || process.env.JOBFILL_E2E_VISUAL === '1' ? [] : ['**/00-visual.spec.ts'],
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? 'e2e/output/results',
   globalSetup: './e2e/global-setup.ts',
-  workers: 1,
-  // Shards may split tests within a file (bulk.spec.ts carries the bulk of the run), while workers stay at 1
-  // because the tests in a shard share one server and database.
+  workers: process.env.CI ? 1 : localWorkers(),
+  // Shards and local workers split tests across files and within files (bulk.spec.ts carries the bulk of the run).
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
