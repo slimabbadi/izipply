@@ -24,7 +24,7 @@ import { endOfMonth } from '@/lib/calendar-view';
 import { ago, agoInline, dayLabel, dayOf, dayPlus, daysSince, isThisWeek, longDate, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { effortRows } from '@/lib/efforts';
-import { contradicts, foundApplications, ignoredApplications, pendingEmails } from '@/lib/emails';
+import { contradicts, foundApplications, ignoredApplications, pendingEmails, replyStatusSuggestions } from '@/lib/emails';
 import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
 import { groupHomeEvents, homeWidgetSpans } from '@/lib/home-layout';
 import type { HomeWidgetId } from '@/lib/home-layout';
@@ -82,6 +82,8 @@ export default async function Home() {
   const toSend = jobs.filter((j) => j.status === 'saved' || j.status === 'filled');
   const quiet = waiting.filter((j) => j.appliedAt && daysSince(j.appliedAt) >= QUIET_DAYS).length;
   const cards = jobs.map(jobCard);
+  const waitingIds = new Set(waiting.map((j) => j.id));
+  const replySuggestions = replyStatusSuggestions(emails.filter((e) => e.jobId !== null && waitingIds.has(e.jobId)));
   // Jobs no stage list holds, such as a rejected one, that have a reply the owner has not seen.
   const replied = cards.filter((j) => todayGroup(j) === 'replied').length;
   const choices = cards.map((j) => ({
@@ -195,7 +197,7 @@ export default async function Home() {
   const widget = (id: HomeWidgetId): ReactNode => {
     if (id === 'waiting') {
       return hasTodayJobs ? (
-        <TodayJobs jobs={cards} timeZone={timeZone} />
+        <TodayJobs jobs={cards} timeZone={timeZone} replySuggestions={replySuggestions} />
       ) : emptyWidget(
         'waiting',
         'Waiting to hear',
