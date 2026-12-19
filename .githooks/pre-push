@@ -38,6 +38,12 @@ if [ ! -d "$root/node_modules" ]; then
   exit 1
 fi
 
+if [[ -f $(git rev-parse --git-path izipply-local-checks) ]] &&
+   [[ -z $(git status --porcelain) ]] && node scripts/local-checks.mjs reuse; then
+  echo "pre-push: reusing matching local typecheck and lint results"
+  exit 0
+fi
+
 if ! pnpm -r --include-workspace-root run typecheck; then
   {
     echo "pre-push: type check failed."

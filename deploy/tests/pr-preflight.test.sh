@@ -11,7 +11,7 @@ chmod +x "$repo/scripts/pr-preflight.sh"
 
 cat > "$repo/bin/gh" <<'EOS'
 #!/usr/bin/env bash
-if [[ ${1-} == issue && ${2-} == view && ${3-} == 1 && ${4-} == --json && ${5-} == body ]]; then
+if [[ ${1-} == api && ${2-} == repos/slimabbadi/izipply/issues/1 ]]; then
   printf '%s\n' '{"body":"- [ ] Alpha"}'
   exit 0
 fi
@@ -25,6 +25,7 @@ git init -q "$repo"
 git -C "$repo" config user.name t
 git -C "$repo" config user.email t@example.invalid
 git -C "$repo" config commit.gpgsign false
+printf '# Product\n' > "$repo/PRODUCT.md"
 printf 'base\n' > "$repo/README.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm base
@@ -89,4 +90,28 @@ git -C "$repo" commit -qm 'describe the sync change'
 status=$(run_preflight "$repo" "$repo/good.md")
 [[ $status == 0 ]] || { echo "sync change with What syncs exited $status, expected 0" >&2; cat "$work/log" >&2; exit 1; }
 
+[[ $(run_preflight "$repo" "$work/backfill.md" HEAD) == 0 ]]
+[[ $(run_preflight "$repo" "$repo/good.md" missing-base) != 0 ]]
+printf 'Closes https://github.com/slimabbadi/izipply/issues/1\n' > "$work/url.md"
+[[ $(run_preflight "$repo" "$work/url.md" HEAD) != 0 ]]
+grep -q Alpha "$work/log"
+printf 'Refs #2\n' > "$work/network.md"
+[[ $(run_preflight "$repo" "$work/network.md" HEAD) != 0 ]]
+grep -q 'unexpected gh call' "$work/log"
+
+git -C "$repo" branch parent
+git -C "$repo" mv web/lib/{sync-jobs,renamed}.ts
+git -C "$repo" commit -qm rename
+[[ $(run_preflight "$repo" "$repo/good.md" parent) != 0 ]]
+grep -q 'update PRODUCT.md' "$work/log"
+git -C "$repo" switch -qc sibling parent
+printf 'Different documentation\n' >> "$repo/PRODUCT.md"
+git -C "$repo" commit -qam sibling
+git -C "$repo" switch -q -
+[[ $(run_preflight "$repo" "$repo/good.md" sibling) != 0 ]]
+grep -q 'update PRODUCT.md' "$work/log"
+printf 'process.exit(0);\n' > "$repo/scripts/pr-guards.mjs"
+git -C "$repo" commit -qam 'replace guard'
+[[ $(run_preflight "$repo" "$repo/good.md" HEAD~1) != 0 ]]
+grep -q 'Guard files changed' "$work/log"
 echo 'pr-preflight fixture cases passed'

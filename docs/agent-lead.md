@@ -6,7 +6,7 @@ You hand out work, review PRs and merge them. [AGENTS.md](../AGENTS.md) applies 
 
 Include the overlap scan and base SHA, [verification level](agent-checks.md#local-verification), focused commands, required before-edit evidence, and owner and trigger for each deferred check. Parallelize independent edits while limiting heavy work. Keep verification with the implementer unless integration changes the result. Reuse valid evidence on unchanged inputs and record any rerun reason.
 
-Prepare the [PR template](../.github/pull_request_template.md) from worker evidence and run `scripts/pr-preflight.sh <body-file>` on the integrated branch. Use `no`, `no — <why>` or `yes, backfilled in <migration file>` for backfill. Prefer one PR CI run over a duplicate wip run. Confirm required jobs actually ran on the reviewed revision before merging.
+Prepare the [PR template](../.github/pull_request_template.md) from worker evidence and run `scripts/pr-preflight.sh <body-file> <base-ref>` on the integrated branch. Use the actual target branch for a stack, defaulting to `origin/master` otherwise. Use `no`, `no — <why>` or `yes, backfilled in <migration file>` for backfill. Prefer one PR CI run over a duplicate wip run. Confirm required jobs actually ran on the reviewed revision before merging.
 
 ## Merging a train of ready PRs
 

@@ -5,10 +5,10 @@ comes from sharing one machine with other agents and handing work back.
 
 ## Where you work
 
-- Your own git worktree only. Several agents run at once, each in its own; the owner's main checkout is not yours.
+- Read-only investigation may share a checkout. Do not fetch, switch branches, install, generate files or run tests there. Use your own worktree for edits, builds, tests and other writes.
 - Test data only: PGlite tests and the throwaway Postgres that `pnpm e2e` starts. The owner's database, `.env.local`,
   running containers, Gmail, dev server and production server belong to the owner.
-- Use the prepared branch or create the branch the lead names. Leave a local commit. Only push if explicitly authorized, and only to your own `wip/<branch>`. A wip push runs full CI, so reserve it for a specific need before a PR. The lead opens the PR.
+- For implementation, use the prepared branch or create the branch the lead names. Leave a local commit. Only push if explicitly authorized, and only to your own `wip/<branch>`. A wip push runs full CI, so reserve it for a specific need before a PR. The lead opens the PR.
 - Follow the [verification plan](agent-checks.md#local-verification) in the brief. Run one heavy command at a time. Full checks and browser runs take shared slots automatically.
 
 ## How you build
@@ -38,6 +38,8 @@ When pausing, handing off, or resuming after a provider rate limit or lost sessi
 Keep secrets and owner data out of checkpoints: no tokens, credentials, pairing codes, cookies, environment values, or mail/profile/résumé content. Name where a secret is configured instead. Resume from the latest SHA and evidence rather than redoing verified work.
 
 ## Before you report
+
+For read-only investigations, report the inspected revision, evidence and limits. Branch, commit, integration and verification commands below apply to implementation only.
 
 1. Fetch `origin/master` once before final verification, unless already current from the lead’s just-completed fetch. Merge with `git merge --no-edit origin/master` if behind, never rebase. Report the base SHA. Recheck affected work after integration.
 2. Run the assigned local checks on the final candidate. Use `set -o pipefail` when logging. Report pending CI separately.

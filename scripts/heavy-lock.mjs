@@ -8,6 +8,7 @@
 // or else an atomic mkdir containing the holder's PID with stale-lock recovery when that PID is
 // gone. N is IZIPPLY_HEAVY_SLOTS, default max(1, floor(min(cpus/5, freeMemGiB/3))).
 // CI runs one job per machine, so there the lock is skipped.
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { accessSync, constants, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem } from 'node:os';
@@ -313,7 +314,16 @@ async function main() {
         waited = true;
         console.log(WAITING_MESSAGE);
       });
-      if (waited) console.log(`izipply lock wait: ${Math.round(performance.now() - start)} ms`);
+      const waitMs = waited ? Math.round(performance.now() - start) : 0;
+      if (waited) console.log(`izipply lock wait: ${waitMs} ms`);
+      const metrics = process.env.ORCH_METRICS_DIR;
+      if (metrics) {
+        try {
+          writeFileSync(join(metrics, `${randomUUID()}.wait-ms`), String(waitMs), { flag: 'wx' });
+        } catch (error) {
+          console.warn('Could not record lock timing:', error.message);
+        }
+      }
     }
     if (state.signal) throw new Interrupted(state.signal);
     process.exitCode = await run(command, args);

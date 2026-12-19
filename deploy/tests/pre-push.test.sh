@@ -74,6 +74,31 @@ expect_contains "$work/pnpm.log" 'run typecheck' 'clean push'
 expect_contains "$work/pnpm.log" 'exec eslint .' 'clean push'
 [[ $(git -C "$remote" rev-parse refs/heads/main) == "$head" ]] || { echo 'FAIL: clean push did not update remote' >&2; exit 1; }
 
+# Only an unchanged checkout with a successful local pair may reuse checks.
+mkdir -p "$repo/scripts"
+cp "$root/scripts/local-checks.mjs" "$repo/scripts/"
+echo node_modules > "$repo/.gitignore"
+git -C "$repo" add scripts/local-checks.mjs .githooks .gitignore
+git -C "$repo" commit -qm 'install local checks'
+head=$(git -C "$repo" rev-parse HEAD)
+local_checks() {
+  (cd "$repo" && PATH="$work/bin:$PATH" FAKE_PNPM_LOG="$work/pnpm.log" node scripts/local-checks.mjs)
+}
+local_checks
+mkdir -p "$repo/node_modules/.vite/vitest"
+printf '{}' > "$repo/node_modules/.vite/vitest/results.json"
+[[ $(run_push origin main) == 0 ]]
+expect_contains "$work/push.log" 'reusing matching' 'matching local checks'
+! grep -qE 'typecheck|eslint' "$work/pnpm.log" || exit 1
+printf 'changed' > "$repo/node_modules/dependency"
+[[ $(run_push origin main:dep) == 0 ]]
+expect_contains "$work/pnpm.log" 'run typecheck' 'changed dependency'
+local_checks
+if FAKE_LINT_RC=1 local_checks; then exit 1; fi
+[[ $(run_push origin main:failed) == 0 ]]
+expect_contains "$work/pnpm.log" 'exec eslint .' 'failed local checks'
+local_checks
+
 # A type error refuses the push.
 printf 'line three\n' >> "$repo/README.md"
 git -C "$repo" commit -qam third
