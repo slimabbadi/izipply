@@ -1,0 +1,29 @@
+/*
+ * The web app's one stylesheet entry, shared by every root document.
+ *
+ * Cascade layers, lowest first. The hand-written stylesheets sit in `legacy`, below Tailwind's utilities, so the
+ * shadcn/ui components in web/components/ui win over the old element rules (`section`, `a`, `h1`–`h4`, fields) while
+ * surfaces not migrated yet keep their look. CSS modules stay unlayered and still win over everything.
+ * Tailwind's preflight is left out: the legacy resets already do that job.
+ */
+@layer theme, base, legacy, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+
+@import '../../src/ui/tokens.css' layer(legacy);
+@import '../../src/ui/btn.css' layer(legacy);
+@import '../../src/ui/status-chip.css' layer(legacy);
+@import '../../src/ui/status-select.css' layer(legacy);
+@import '../../src/ui/setting.css' layer(legacy);
+@import '../../src/ui/stat.css' layer(legacy);
+@import '../../src/ui/empty.css' layer(legacy);
+@import '../../src/ui/sidebar.css' layer(legacy);
+@import '../../src/ui/bulk.css' layer(legacy);
+@import './globals.css' layer(legacy);
+@import './bulk.css' layer(legacy);
+@import '../../src/ui/list-tools.css' layer(legacy);
+@import '../../src/ui/accent-picker.css' layer(legacy);
+@import '../../src/ui/skeleton.css' layer(legacy);
+
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './shadcn-theme.css';

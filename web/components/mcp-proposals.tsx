@@ -141,7 +141,7 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
               <div className={`decide ${styles.foot}`}>
                 <div className="decide-actions">
                   <button type="button" className="btn" disabled={busy} onClick={() => dismiss([p.id])}>Dismiss</button>
-                  <button type="button" className="btn primary" disabled={busy || !!p.problem} onClick={() => accept([p.id])}>Accept</button>
+                  <button type="button" className="btn" disabled={busy || !!p.problem} onClick={() => accept([p.id])}>Accept</button>
                 </div>
               </div>
             </article>

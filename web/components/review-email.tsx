@@ -180,7 +180,7 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox, actions }: Prop
           <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore([email.id], 1)}>
             Ignore
           </button>
-          <button type="button" className="btn primary" disabled={busy || !jobId} onClick={() => run(() => act.acceptEmail(email.id, jobId, status || null))}>
+          <button type="button" className="btn" disabled={busy || !jobId} onClick={() => run(() => act.acceptEmail(email.id, jobId, status || null))}>
             {changes ? `Mark as ${STATUS_LABEL[status].toLowerCase()}` : 'Add to job'}
           </button>
         </div>

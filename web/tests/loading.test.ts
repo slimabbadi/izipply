@@ -61,7 +61,7 @@ describe('route loading skeletons', () => {
     expect([...host.querySelectorAll('[role]')].map((node) => node.getAttribute('role'))).toEqual(['status']);
   });
 
-  it('Home mirrors the header, four-stat strip and widget grid', () => {
+  it('Home mirrors the header, lead card, widget grid and four-stat strip', () => {
     const host = render(HomeLoading);
     expect(host.querySelector('.topbar.page-head')).not.toBeNull();
     expect(host.querySelector('.lede')).not.toBeNull();
