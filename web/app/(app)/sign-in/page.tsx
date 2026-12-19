@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { Mark } from '@shared-ui/brand';
+import { MessageCard } from '@/components/message-card';
 import { PageHydration } from '@/components/hydration-mark';
+import { Button } from '@/components/ui/button';
 import { signInAction, signOutAction } from '@/lib/actions';
 import { viewer } from '@/lib/auth';
 import { PRIVATE_ROBOTS } from '@/lib/site';
@@ -13,21 +14,17 @@ export default async function SignIn() {
   if (who === 'owner') redirect('/');
   return (
     <main className="centered">
-      <div className="sign-in">
-        <span className="logo"><Mark /></span>
-        <h1>izipply</h1>
-        {who === 'stranger' ? (
-          <>
-            <p>This is a private job list, and the account you used isn’t the owner’s.</p>
-            <form action={signOutAction}><button className="btn primary">Use another account</button></form>
-          </>
-        ) : (
-          <>
-            <p>Your job applications and the replies to them.</p>
-            <form action={signInAction}><button className="btn primary">Sign in with Google</button></form>
-          </>
-        )}
-      </div>
+      {who === 'stranger' ? (
+        <MessageCard title="Sign in">
+          <p className="text-text-2">This is a private job list, and the account you used isn’t the owner’s.</p>
+          <form action={signOutAction} className="mt-2"><Button variant="primary" className="shadow-none">Use another account</Button></form>
+        </MessageCard>
+      ) : (
+        <MessageCard title="Sign in">
+          <p className="text-text-2">Your job applications and the replies to them.</p>
+          <form action={signInAction} className="mt-2"><Button variant="primary" className="shadow-none">Sign in with Google</Button></form>
+        </MessageCard>
+      )}
       <PageHydration />
     </main>
   );

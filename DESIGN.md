@@ -582,6 +582,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Mark` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
 | `MarkViewed` | [web/components/mark-viewed.tsx](web/components/mark-viewed.tsx) | Records the replies on a job page as seen once they are on screen. Renders nothing. |
 | `McpProposals` | [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `MessageCard` | [web/components/message-card.tsx](web/components/message-card.tsx) | Sign-in and "not found": a centred Card with the brand lockup, a heading, a line and full-width actions. |
 | `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar, its bottom Trash link and the phone tab bar. |
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
