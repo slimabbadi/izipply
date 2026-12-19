@@ -84,7 +84,7 @@ export function Fold({ scope, id, title, count, hint, tools, compact, children }
   return (
     <Card asChild>
       <section id={id} aria-labelledby={`${id}-h`} data-fold data-state={state}>
-        <CardHeader className={cn('group-head', !expanded && 'pb-5')} data-tools={fullOpen && tools ? true : undefined}>
+        <CardHeader className={cn('group-head flex flex-wrap items-center gap-x-3 gap-y-2', !expanded && 'pb-5')} data-tools={fullOpen && tools ? true : undefined}>
           <h3 id={`${id}-h`} className="group">
             <button type="button" className="fold" aria-expanded={expanded} aria-controls={`${id}-body`} onClick={toggle}>
               <ChevronRight className="icon" size={16} aria-hidden />
@@ -92,7 +92,7 @@ export function Fold({ scope, id, title, count, hint, tools, compact, children }
             </button>
           </h3>
           {(fullOpen && tools || states) && (
-            <CardAction className="group-tools-slot">
+            <CardAction className="group-tools-slot ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 self-center">
               {fullOpen && tools}
               {states}
             </CardAction>

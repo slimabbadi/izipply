@@ -12,7 +12,7 @@
 .fold-compact { display: grid; gap: var(--space-md); align-content: start; min-width: 0; }
 .fold-compact[hidden] { display: none; }
 .group-head .group-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.group-head[data-tools] .hint { order: 3; flex-basis: 100%; max-width: none; }
+.group-head .hint { order: 3; flex-basis: 100%; max-width: none; }
 
 /* Dense rows inside a compact fold: one core line and its direct actions. */
 .compact-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding: 8px 12px 8px 16px; }
