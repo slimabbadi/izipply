@@ -524,7 +524,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `AppearanceSettings` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `Board` | [web/components/board.tsx](web/components/board.tsx) | The Jobs board. |
 | `BrowserConnected` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
-| `Button` | [web/components/ui/button.tsx](web/components/ui/button.tsx) | The shadcn button on migrated surfaces, with the variants from Buttons below (default, primary, quiet, danger). Pass `asChild` to render a link. |
+| `Button` | [web/components/ui/button.tsx](web/components/ui/button.tsx) | The shadcn button on migrated surfaces, with the variants from Buttons below (default, primary, quiet, danger). `size="sm"` is the 26px action repeated on every card or row. Pass `asChild` to render a link. |
 | `Calendar` | [web/components/calendar.tsx](web/components/calendar.tsx) | The Calendar page: month, week and list views over derived history, scheduled items and the owner's own entries, with filters and entry dialogs. |
 | `CalendarSubscription` | [web/components/calendar-subscription.tsx](web/components/calendar-subscription.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `Card` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | A panel on migrated surfaces: 14px radius, raised ground, hairline. Compose it from the parts below. |
@@ -548,6 +548,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Fold` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
 | `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds, and the expand-all control for a page of them. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `FoundActions` | [web/components/job-list.tsx](web/components/job-list.tsx) | Ignore, Add or Name it for a rejection found in the mail, as small buttons on board cards and list rows. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
 | `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail connection state, last successful check, last error and reconnect path. |

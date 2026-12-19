@@ -4,9 +4,10 @@ import Link from 'next/link';
 import type { Arrangement, Status } from '@shared/types';
 import { ARRANGEMENT_LABEL, STATUS_LABEL, STATUSES } from '@shared/types';
 import { Highlight } from '@shared-ui/ListControls';
-import { Icon } from '@shared-ui/icons';
+import { ChevronRight } from 'lucide-react';
 import type { Selection } from '@shared-ui/useSelection';
 import { PickBox } from '@/components/bulk';
+import { Button } from '@/components/ui/button';
 import { addFoundAction, ignoreFoundAction } from '@/lib/actions';
 import { isNoResponse } from '@/lib/no-response';
 import { sourceLabel } from '@shared/list-view';
@@ -166,7 +167,7 @@ export function JobList<T extends ListJob>({ jobs, noResponseOpen, onNoResponseF
               <tr>
                 <td colSpan={8}>
                   <button type="button" className="fold" aria-expanded={noResponseOpen} disabled={!canFold} onClick={() => onNoResponseFold(!noResponseOpen)}>
-                    <Icon name="chevron" />
+                    <ChevronRight className="icon" size={16} aria-hidden />
                     No response <span className="count">{noResponse.length}</span>
                   </button>
                 </td>
@@ -181,7 +182,7 @@ export function JobList<T extends ListJob>({ jobs, noResponseOpen, onNoResponseF
               <tr>
                 <td colSpan={8}>
                   <button type="button" className="fold" aria-expanded={withdrawnOpen} disabled={!canFold} onClick={() => onFold(!withdrawnOpen)}>
-                    <Icon name="chevron" />
+                    <ChevronRight className="icon" size={16} aria-hidden />
                     Withdrawn <span className="count">{withdrawn.length}</span>
                   </button>
                 </td>
@@ -217,7 +218,6 @@ export function FoundList({ rejections, query, picks }: { rejections: ListReject
           </thead>
           <tbody>
             {rejections.map((r) => {
-              const ids = r.ids.map((id) => <input key={id} type="hidden" name="id" value={id} />);
               return (
                 <tr key={r.key} data-selected={picks.has(r.key) || undefined}>
                   <td className="pick-col">
@@ -231,19 +231,7 @@ export function FoundList({ rejections, query, picks }: { rejections: ListReject
                   <td className="col-role"><Highlight text={r.role || r.subject} query={query} /></td>
                   <td className="col-applied"><span className="when">{r.when}</span></td>
                   <td className="col-found-actions">
-                    <span className="found-actions">
-                      <form action={ignoreFoundAction}>{ids}<button type="submit" className="btn quiet">Ignore</button></form>
-                      {r.company ? (
-                        <form action={addFoundAction}>
-                          {ids}
-                          <input type="hidden" name="company" value={r.company} />
-                          <input type="hidden" name="role" value={r.role} />
-                          <button type="submit" className="btn">Add</button>
-                        </form>
-                      ) : (
-                        <Link href="/#found" className="btn">Name it</Link>
-                      )}
-                    </span>
+                    <FoundActions rejection={r} />
                   </td>
                 </tr>
               );
@@ -252,5 +240,25 @@ export function FoundList({ rejections, query, picks }: { rejections: ListReject
         </table>
       </div>
     </section>
+  );
+}
+
+/** Ignore, Add or Name it for a rejection found in the mail: one small action row, on board cards and list rows alike. */
+export function FoundActions({ rejection }: { rejection: Pick<ListRejection, 'ids' | 'company' | 'role'> }) {
+  const ids = rejection.ids.map((id) => <input key={id} type="hidden" name="id" value={id} />);
+  return (
+    <span className="found-actions">
+      <form action={ignoreFoundAction}>{ids}<Button type="submit" variant="quiet" size="sm">Ignore</Button></form>
+      {rejection.company ? (
+        <form action={addFoundAction}>
+          {ids}
+          <input type="hidden" name="company" value={rejection.company} />
+          <input type="hidden" name="role" value={rejection.role} />
+          <Button type="submit" size="sm">Add</Button>
+        </form>
+      ) : (
+        <Button asChild size="sm"><Link href="/#found">Name it</Link></Button>
+      )}
+    </span>
   );
 }
