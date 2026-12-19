@@ -22,7 +22,7 @@ const schedule = (page: Page) => page.getByRole('region', { name: 'Schedule' });
 test('the posting text pasted in the extension is pulled in with a preview, then saved', async ({ page }) => {
   const posting = 'Senior Engineer\n\nWe build things. Ask about on-call.';
   const id = await seedJob('prep-shortcut', 'Shortcut Co', posting);
-  await page.goto(`${server()}/jobs/${id}`);
+  await page.goto(`${server()}/jobs/${id}?tab=posting`);
   const card = panel(page);
 
   await card.getByRole('button', { name: 'Add details' }).click();
@@ -42,7 +42,7 @@ test('the posting text pasted in the extension is pulled in with a preview, then
 
 test('says where to paste the posting text when the extension saved none', async ({ page }) => {
   const id = await seedJob('prep-no-posting', 'No Posting Co');
-  await page.goto(`${server()}/jobs/${id}`);
+  await page.goto(`${server()}/jobs/${id}?tab=posting`);
 
   await panel(page).getByRole('button', { name: 'Add details' }).click();
   await panel(page).getByRole('button', { name: 'Use posting text from izipply' }).click();
@@ -53,7 +53,7 @@ test('says where to paste the posting text when the extension saved none', async
 
 test('preparation keeps every round, exports the interview locally, and offers no export without one', async ({ page }) => {
   const id = await seedJob('prep-notes', 'Prep Co');
-  await page.goto(`${server()}/jobs/${id}`);
+  await page.goto(`${server()}/jobs/${id}?tab=prep`);
   const card = prep(page);
   await card.getByRole('button', { name: 'Interview preparation' }).click();
 
@@ -64,6 +64,7 @@ test('preparation keeps every round, exports the interview locally, and offers n
   await card.getByLabel('Questions to ask', { exact: true }).fill('Ask about on-call');
   await card.getByRole('button', { name: 'Save notes' }).click();
   await expect(card).toContainText('Reread the posting and the team page');
+  await expect(page).toHaveURL(`${server()}/jobs/${id}?tab=prep`);
 
   await card.getByLabel('Notes', { exact: true }).fill('Second round: salary');
   await card.getByRole('button', { name: 'Save notes' }).click();
@@ -71,10 +72,12 @@ test('preparation keeps every round, exports the interview locally, and offers n
   // The first round is still there, not overwritten.
   await expect(card).toContainText('Reread the posting and the team page');
 
+  await page.getByRole('link', { name: 'Timeline' }).click();
   await schedule(page).getByLabel('Kind').selectOption('interview');
   await schedule(page).getByLabel('When').fill('2026-12-20');
   await schedule(page).getByLabel('Time of day').fill('14:30');
   await schedule(page).getByRole('button', { name: 'Schedule', exact: true }).click();
+  await page.getByRole('link', { name: 'Interview prep' }).click();
   await expect(card.getByRole('button', { name: 'Export .ics' })).toBeVisible();
 
   await card.getByRole('button', { name: 'Export .ics' }).click();
@@ -100,6 +103,7 @@ test('a rescheduled interview downloads with a higher SEQUENCE, also after a rel
   await schedule(page).getByLabel('When').fill('2026-12-20');
   await schedule(page).getByLabel('Time of day').fill('14:30');
   await schedule(page).getByRole('button', { name: 'Schedule', exact: true }).click();
+  await page.getByRole('link', { name: 'Interview prep' }).click();
 
   /** The revision in the file the freshly loaded page builds. */
   const sequence = async () => {
@@ -117,9 +121,11 @@ test('a rescheduled interview downloads with a higher SEQUENCE, also after a rel
 
   // The revision counts whole seconds, so the reschedule has to land in a later one.
   await page.waitForTimeout(1_100);
+  await page.getByRole('link', { name: 'Timeline' }).click();
   await schedule(page).getByRole('button', { name: 'Edit' }).click();
   await schedule(page).getByLabel('Day', { exact: true }).fill('2026-12-21');
   await schedule(page).getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('link', { name: 'Interview prep' }).click();
   await expect(prep(page)).toContainText('21 Dec');
 
   expect(await sequence()).toBeGreaterThan(first);
@@ -136,7 +142,7 @@ test('the templates saved on Settings fill the message on a job, with no send ac
   await templates.getByRole('button', { name: 'Save templates' }).click();
   await expect(templates).toContainText('Saved.');
 
-  await page.goto(`${server()}/jobs/${id}`);
+  await page.goto(`${server()}/jobs/${id}?tab=prep`);
   const card = prep(page);
   await card.getByRole('button', { name: 'Interview preparation' }).click();
   await card.getByRole('button', { name: 'Deutsch' }).click();

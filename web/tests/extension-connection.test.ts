@@ -143,7 +143,6 @@ vi.mock('@/components/gmail-prompt', () => ({ GmailPrompt: () => null }));
 vi.mock('@/components/interview-prep', () => ({ InterviewPrep: () => null }));
 vi.mock('@/components/job-ats-fit', () => ({ JobAtsFit: () => null }));
 vi.mock('@/components/job-company', () => ({ JobCompany: () => null }));
-vi.mock('@/components/job-fold', () => ({ JobFold: () => null }));
 vi.mock('@/components/job-form', () => ({ JobForm: () => null }));
 vi.mock('@/components/job-reference', () => ({ JobReferencePanel: () => null }));
 vi.mock('@/components/job-requirements', () => ({ JobRequirements: () => null }));
@@ -155,14 +154,20 @@ describe('job page posting links', () => {
   it('shows no Open posting or Fill link for a javascript: URL, and uses the safe href otherwise', async () => {
     const { default: JobPage } = await import('@/app/(app)/(shell)/jobs/[id]/page');
 
-    const unsafe = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: pageJob.id }) } as never));
+    const unsafe = renderToStaticMarkup(await JobPage({
+      params: Promise.resolve({ id: pageJob.id }),
+      searchParams: Promise.resolve({}),
+    } as never));
     expect(unsafe).not.toContain('Open posting');
     expect(unsafe).not.toContain('Fill this application');
     expect(unsafe).not.toContain('javascript:');
 
     pageJob.id = 'job-safe';
     pageJob.url = 'https://jobs.acme.test/1';
-    const safe = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: pageJob.id }) } as never));
+    const safe = renderToStaticMarkup(await JobPage({
+      params: Promise.resolve({ id: pageJob.id }),
+      searchParams: Promise.resolve({ tab: 'details' }),
+    } as never));
     const links = [...safe.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((match) => match[0]);
     for (const label of ['Open posting', 'Fill this application']) {
       const link = links.find((anchor) => anchor.includes(label));

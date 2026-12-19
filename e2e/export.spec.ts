@@ -79,7 +79,7 @@ test('an export imports back through Settings, posting text, contacts and schedu
   await push({ kind: 'upsert', job });
   try {
     // The owner gives the job posting text, a contact and one finished follow-up, all through the UI.
-    await page.goto(`${server()}/jobs/${job.id}`);
+    await page.goto(`${server()}/jobs/${job.id}?tab=posting`);
     await card().getByRole('button', { name: 'Add details' }).click();
     await card().getByLabel('Description').fill('Roundtrip posting\nTwo lines.');
     await card().getByRole('button', { name: 'Add contact' }).click();
@@ -88,6 +88,7 @@ test('an export imports back through Settings, posting text, contacts and schedu
     await card().getByRole('button', { name: 'Save details' }).click();
     await expect(card().getByRole('status')).toContainText('Saved.');
 
+    await page.getByRole('link', { name: 'Timeline', exact: true }).click();
     const day = ownerDay(2);
     await schedule().getByLabel('Kind').selectOption('Follow-up');
     await schedule().getByLabel('When').fill(day);
@@ -114,12 +115,13 @@ test('an export imports back through Settings, posting text, contacts and schedu
     ]);
 
     // Both halves are cleared on the job, so the import has something to bring back.
-    await page.goto(`${server()}/jobs/${job.id}`);
+    await page.goto(`${server()}/jobs/${job.id}?tab=posting`);
     await card().getByRole('button', { name: 'Edit' }).click();
     await card().getByLabel('Description').fill('');
     await card().getByRole('button', { name: 'Remove contact 1' }).click();
     await card().getByRole('button', { name: 'Save details' }).click();
     await expect(card().getByRole('status')).toContainText('Saved.');
+    await page.getByRole('link', { name: 'Timeline', exact: true }).click();
     page.once('dialog', (dialog) => { dialog.accept().catch((error) => console.error('Could not accept the dialog:', error)); });
     await schedule().getByRole('button', { name: 'Delete' }).click();
     await expect(schedule()).toContainText('Nothing scheduled yet.');
@@ -135,9 +137,10 @@ test('an export imports back through Settings, posting text, contacts and schedu
       'Posting details, schedule and preparation were added where they were missing, for 1 of',
     );
 
-    await page.goto(`${server()}/jobs/${job.id}`);
+    await page.goto(`${server()}/jobs/${job.id}?tab=posting`);
     await expect(card().getByText('Roundtrip posting')).toBeVisible();
     await expect(card().getByRole('link', { name: 'anna@example.de' })).toHaveAttribute('href', 'mailto:anna%40example.de');
+    await page.getByRole('link', { name: 'Timeline', exact: true }).click();
     await expect(schedule().getByText('Send the writing sample')).toBeVisible();
     // The follow-up is still finished, not back on Today asking for work.
     await expect(schedule().getByText(/^Done · /)).toBeVisible();

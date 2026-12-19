@@ -5,7 +5,6 @@ import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobAtsFit } from '@/components/job-ats-fit';
 import { JobCompany } from '@/components/job-company';
-import { JobFold } from '@/components/job-fold';
 import { JobPanel } from '@/components/job-panel';
 import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
@@ -322,16 +321,6 @@ describe('the rest of the job page', () => {
     await settle();
     expect(view.container.querySelector('[role="alert"]')?.textContent).toBe('That didn’t save. Check your connection and try again.');
     expect(confirm).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps the editor closed until asked, without unmounting its fields', async () => {
-    const { container } = await open(createElement(JobFold, { name: 'details', title: 'Edit details', children: createElement('input') }));
-    const toggle = button(container, 'Edit details');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(container.querySelector('input')!.closest('[hidden]')).not.toBeNull();
-    await click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(container.querySelector('input')!.closest('[hidden]')).toBeNull();
   });
 
   it('shows an email’s interview invitation inside its timeline entry', async () => {
