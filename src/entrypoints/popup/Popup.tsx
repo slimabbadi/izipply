@@ -381,144 +381,146 @@ export function Popup() {
                 </button>
               </div>
             )}
-            {unreachable ? (
-              <div className="popup-job">
-                <p className="popup-job-company">Can’t read this page</p>
-                <p className="popup-note" id="popup-unreachable-note">
-                  Browser pages and the Chrome Web Store are off-limits, so the panel can’t open here. Pages opened
-                  before installing izipply need a reload.
-                </p>
-              </div>
-            ) : loading ? (
-              <p className="popup-note" id="popup-loading-note">Looking at this page…</p>
-            ) : page ? (
-              isJobSearchList ? (
-                highlighterMismatch ? null : (
-                  <p className="popup-note">Job search list: {page.highlighterCount ?? 0} jobs highlighted</p>
-                )
-              ) : noJobPage ? (
-                <div className="popup-eyes">
-                  <div className="popup-eyes-pair" aria-hidden="true">
-                    <span className="popup-eye"><span className="popup-pupil" /></span>
-                    <span className="popup-eye"><span className="popup-pupil" /></span>
-                  </div>
-                  <p className="popup-eyes-copy">No job here. Open a job posting to track it.</p>
-                </div>
-              ) : (
+            <div className="popup-card">
+              {unreachable ? (
                 <div className="popup-job">
-                  <span className="popup-job-company">{company || title || 'This page'}</span>
-                  {company && title && <span className="popup-job-role">{title}</span>}
-                  {place && <span className="popup-job-meta">{place}</span>}
-                  {chips.length > 0 && (
-                    <ul className="popup-chips" aria-label="Posting details">
-                      {chips.map((chip) => <li key={chip}>{chip}</li>)}
-                    </ul>
-                  )}
-                  {postingText?.trim() && <p className="popup-job-meta">Posting text saved from the posting.</p>}
-                  <div className="popup-job-state">
-                    {tracked ? (
-                      <>
-                        <span className="status-select" style={{ '--s': statusColor(tracked.status) } as CSSProperties}>
-                          <select aria-label="Status" value={tracked.status}
-                            onChange={(e) => changeStatus(tracked, e.target.value as Status)}>
-                            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                          </select>
-                        </span>
-                        {tracked.appliedAt && <span className="untracked">{relativeDay(tracked.appliedAt)}</span>}
-                      </>
-                    ) : (
-                      <span className="untracked">Not tracked yet</span>
-                    )}
-                    {jobLink && (
-                      <button className="btn quiet small" type="button" onClick={() => openTab(jobLink)}>
-                        Open on your server
-                      </button>
-                    )}
-                  </div>
+                  <p className="popup-job-company">Can’t read this page</p>
+                  <p className="popup-note" id="popup-unreachable-note">
+                    Browser pages and the Chrome Web Store are off-limits, so the panel can’t open here. Pages opened
+                    before installing izipply need a reload.
+                  </p>
                 </div>
-              )
-            ) : (
-              <p className="popup-note" id="popup-no-page-note">
-                No job details on this page. Open the panel to see what izipply can fill.
-              </p>
-            )}
+              ) : loading ? (
+                <p className="popup-note" id="popup-loading-note">Looking at this page…</p>
+              ) : page ? (
+                isJobSearchList ? (
+                  highlighterMismatch ? null : (
+                    <p className="popup-note">Job search list: {page.highlighterCount ?? 0} jobs highlighted</p>
+                  )
+                ) : noJobPage ? (
+                  <div className="popup-eyes">
+                    <div className="popup-eyes-pair" aria-hidden="true">
+                      <span className="popup-eye"><span className="popup-pupil" /></span>
+                      <span className="popup-eye"><span className="popup-pupil" /></span>
+                    </div>
+                    <p className="popup-eyes-copy">No job here. Open a job posting to track it.</p>
+                  </div>
+                ) : (
+                  <div className="popup-job">
+                    <span className="popup-job-company">{company || title || 'This page'}</span>
+                    {company && title && <span className="popup-job-role">{title}</span>}
+                    {place && <span className="popup-job-meta">{place}</span>}
+                    {chips.length > 0 && (
+                      <ul className="popup-chips" aria-label="Posting details">
+                        {chips.map((chip) => <li key={chip}>{chip}</li>)}
+                      </ul>
+                    )}
+                    {postingText?.trim() && <p className="popup-job-meta">Posting text saved from the posting.</p>}
+                    <div className="popup-job-state">
+                      {tracked ? (
+                        <>
+                          <span className="status-select" style={{ '--s': statusColor(tracked.status) } as CSSProperties}>
+                            <select aria-label="Status" value={tracked.status}
+                              onChange={(e) => changeStatus(tracked, e.target.value as Status)}>
+                              {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+                            </select>
+                          </span>
+                          {tracked.appliedAt && <span className="untracked">{relativeDay(tracked.appliedAt)}</span>}
+                        </>
+                      ) : (
+                        <span className="untracked">Not tracked yet</span>
+                      )}
+                      {jobLink && (
+                        <button className="btn quiet small" type="button" onClick={() => openTab(jobLink)}>
+                          Open on your server
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              ) : (
+                <p className="popup-note" id="popup-no-page-note">
+                  No job details on this page. Open the panel to see what izipply can fill.
+                </p>
+              )}
 
-            {canAct && data && (
-              <ul className="popup-ready" aria-label="Readiness">
-                <li>
-                  <span className={`dot ${form?.ready ? 'on' : ''}`} aria-hidden="true" />
-                  <span className="popup-ready-label">Form</span>
-                  <span className="popup-ready-value">
-                    {form
-                      ? `${form.ready} of ${form.fields} ${form.fields === 1 ? 'field' : 'fields'} ready to fill`
-                      : page.hasForm ? 'Application form found' : 'No application form found'}
-                  </span>
-                </li>
-                <li>
-                  <span className={`dot ${data.resume ? 'on' : 'todo'}`} aria-hidden="true" />
-                  <span className="popup-ready-label">Resume</span>
-                  <span className="popup-ready-value" title={data.resume?.name}>{data.resume?.name ?? 'Not added'}</span>
-                  {!data.resume && (
-                    <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add</button>
-                  )}
-                </li>
-                {hasPosting && resumeText ? (
-                  <LazyBoundary
-                    errorAs="li"
-                    fallback={
-                      <li>
-                        <span className="dot todo" aria-hidden="true" />
-                        <span className="popup-ready-label">{RESUME_FIT}</span>
-                        <span className="popup-ready-value">Scoring…</span>
-                      </li>
-                    }
-                  >
-                    <PopupFit resumeText={resumeText} title={title} postingText={postingText} requirements={requirements} tasks={tasks} />
-                  </LazyBoundary>
-                ) : hasPosting && (
+              {canAct && data && (
+                <ul className="popup-ready" aria-label="Readiness">
                   <li>
-                    <span className="dot todo" aria-hidden="true" />
-                    <span className="popup-ready-label">{RESUME_FIT}</span>
-                    <span className="popup-ready-value">Needs your resume text</span>
-                    <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add text</button>
+                    <span className={`dot ${form?.ready ? 'on' : ''}`} aria-hidden="true" />
+                    <span className="popup-ready-label">Form</span>
+                    <span className="popup-ready-value">
+                      {form
+                        ? `${form.ready} of ${form.fields} ${form.fields === 1 ? 'field' : 'fields'} ready to fill`
+                        : page.hasForm ? 'Application form found' : 'No application form found'}
+                    </span>
                   </li>
-                )}
-              </ul>
-            )}
+                  <li>
+                    <span className={`dot ${data.resume ? 'on' : 'todo'}`} aria-hidden="true" />
+                    <span className="popup-ready-label">Resume</span>
+                    <span className="popup-ready-value" title={data.resume?.name}>{data.resume?.name ?? 'Not added'}</span>
+                    {!data.resume && (
+                      <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add</button>
+                    )}
+                  </li>
+                  {hasPosting && resumeText ? (
+                    <LazyBoundary
+                      errorAs="li"
+                      fallback={
+                        <li>
+                          <span className="dot todo" aria-hidden="true" />
+                          <span className="popup-ready-label">{RESUME_FIT}</span>
+                          <span className="popup-ready-value">Scoring…</span>
+                        </li>
+                      }
+                    >
+                      <PopupFit resumeText={resumeText} title={title} postingText={postingText} requirements={requirements} tasks={tasks} />
+                    </LazyBoundary>
+                  ) : hasPosting && (
+                    <li>
+                      <span className="dot todo" aria-hidden="true" />
+                      <span className="popup-ready-label">{RESUME_FIT}</span>
+                      <span className="popup-ready-value">Needs your resume text</span>
+                      <button className="btn quiet small" type="button" onClick={() => openDashboard('profile')}>Add text</button>
+                    </li>
+                  )}
+                </ul>
+              )}
 
-            <div className="popup-actions">
-              <button className="btn primary" type="button" aria-keyshortcuts="Alt+Shift+F"
-                onClick={() => launch('filling the form', fill)} disabled={locked || !canAct || !canFill}
-                aria-describedby={fillReasonId}>
-                {busy ? 'Filling…' : 'Fill this form'}
-                <kbd aria-hidden="true">Alt+Shift+F</kbd>
-              </button>
-              <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)}
-                disabled={locked || !canAct} aria-describedby={panelReasonId}>
-                {opening ? 'Opening…' : 'Open field panel'}
-              </button>
-              <div className="pair">
-                <button className="btn" type="button" onClick={() => launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'))}
-                  disabled={locked || !canAct || !canTrack} aria-describedby={markReasonId}
-                  title={!canTrack ? 'Only available on a job posting or application form' : undefined}>
-                  Mark as applied
+              <div className="popup-actions">
+                <button className="btn primary" type="button" aria-keyshortcuts="Alt+Shift+F"
+                  onClick={() => launch('filling the form', fill)} disabled={locked || !canAct || !canFill}
+                  aria-describedby={fillReasonId}>
+                  {busy ? 'Filling…' : 'Fill this form'}
+                  <kbd aria-hidden="true">Alt+Shift+F</kbd>
                 </button>
-                <button className="btn" type="button" onClick={() => launch('saving the job', () => act('save-job', 'Saved for later.'))}
-                  disabled={locked || !canAct || !canTrack || !!tracked}
-                  aria-describedby={saveReasonId}
-                  title={tracked ? 'This job is already tracked' : !canTrack ? 'Only available on a job posting or application form' : undefined}>
-                  Save for later
+                <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)}
+                  disabled={locked || !canAct} aria-describedby={panelReasonId}>
+                  {opening ? 'Opening…' : 'Open field panel'}
                 </button>
+                <div className="pair">
+                  <button className="btn" type="button" onClick={() => launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'))}
+                    disabled={locked || !canAct || !canTrack} aria-describedby={markReasonId}
+                    title={!canTrack ? 'Only available on a job posting or application form' : undefined}>
+                    Mark as applied
+                  </button>
+                  <button className="btn" type="button" onClick={() => launch('saving the job', () => act('save-job', 'Saved for later.'))}
+                    disabled={locked || !canAct || !canTrack || !!tracked}
+                    aria-describedby={saveReasonId}
+                    title={tracked ? 'This job is already tracked' : !canTrack ? 'Only available on a job posting or application form' : undefined}>
+                    Save for later
+                  </button>
+                </div>
+                {canAct && !canFill && (
+                  <p className="popup-reason" id="popup-fill-reason">No form fields on this page.</p>
+                )}
+                {canAct && !canTrack && (
+                  <p className="sr-only" id="popup-job-reason">Mark as applied and Save for later need a job posting or application form.</p>
+                )}
+                {canAct && tracked && (
+                  <p className="sr-only" id="popup-save-reason">This job is already tracked.</p>
+                )}
               </div>
-              {canAct && !canFill && (
-                <p className="popup-reason" id="popup-fill-reason">No form fields on this page.</p>
-              )}
-              {canAct && !canTrack && (
-                <p className="sr-only" id="popup-job-reason">Mark as applied and Save for later need a job posting or application form.</p>
-              )}
-              {canAct && tracked && (
-                <p className="sr-only" id="popup-save-reason">This job is already tracked.</p>
-              )}
             </div>
           </>
         )}

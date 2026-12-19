@@ -183,44 +183,46 @@ export function App() {
         <p className="sidebar-note small">Works locally with optional job sync. Alt+Shift+1–5 switches sections.</p>
       </header>
       <main className="main">
-        {page !== 'settings' && (
-          <GettingStarted data={data} dismissed={checklistDismissed} onDismissed={setChecklistDismissed} />
-        )}
-        {backupDue && page !== 'settings' && (
-          <div className="notice" role="status">
-            <p>
-              {data.settings.lastBackupAt
-                ? 'Your last backup is more than a week old.'
-                : 'You haven’t backed up yet.'}{' '}
-              Uninstalling izipply deletes your local data.
-            </p>
-            <button className="btn" type="button" onClick={backup.run}>
-              Export backup
-            </button>
-            {backup.message && <p className="form-message" role="status">{backup.message}</p>}
-          </div>
-        )}
-        {page === 'applications' && <Applications data={data} sync={sync} />}
-        {page === 'profile' && (
-          <LazyBoundary key="profile" fallback={<PageLoading title={NAV_PROFILE} />}>
-            <ProfilePage data={data} />
-          </LazyBoundary>
-        )}
-        {page === 'answers' && (
-          <LazyBoundary key="answers" fallback={<PageLoading title={NAV_ANSWERS} />}>
-            <AnswersPage answers={data.answers} />
-          </LazyBoundary>
-        )}
-        {page === 'tools' && (
-          <LazyBoundary key="tools" fallback={<PageLoading title={NAV_TOOLS} />}>
-            <ToolsPage />
-          </LazyBoundary>
-        )}
-        {page === 'settings' && (
-          <LazyBoundary key="settings" fallback={<PageLoading title={NAV_SETTINGS} />}>
-            <SettingsPage data={data} />
-          </LazyBoundary>
-        )}
+        <div className="main-inner">
+          {page !== 'settings' && (
+            <GettingStarted data={data} dismissed={checklistDismissed} onDismissed={setChecklistDismissed} />
+          )}
+          {backupDue && page !== 'settings' && (
+            <div className="notice" role="status">
+              <p>
+                {data.settings.lastBackupAt
+                  ? 'Your last backup is more than a week old.'
+                  : 'You haven’t backed up yet.'}{' '}
+                Uninstalling izipply deletes your local data.
+              </p>
+              <button className="btn" type="button" onClick={backup.run}>
+                Export backup
+              </button>
+              {backup.message && <p className="form-message" role="status">{backup.message}</p>}
+            </div>
+          )}
+          {page === 'applications' && <Applications data={data} sync={sync} />}
+          {page === 'profile' && (
+            <LazyBoundary key="profile" fallback={<PageLoading title={NAV_PROFILE} />}>
+              <ProfilePage data={data} />
+            </LazyBoundary>
+          )}
+          {page === 'answers' && (
+            <LazyBoundary key="answers" fallback={<PageLoading title={NAV_ANSWERS} />}>
+              <AnswersPage answers={data.answers} />
+            </LazyBoundary>
+          )}
+          {page === 'tools' && (
+            <LazyBoundary key="tools" fallback={<PageLoading title={NAV_TOOLS} />}>
+              <ToolsPage />
+            </LazyBoundary>
+          )}
+          {page === 'settings' && (
+            <LazyBoundary key="settings" fallback={<PageLoading title={NAV_SETTINGS} />}>
+              <SettingsPage data={data} />
+            </LazyBoundary>
+          )}
+        </div>
       </main>
     </div>
   );

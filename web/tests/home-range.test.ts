@@ -116,7 +116,8 @@ describe('the Customize Home dialog', () => {
       row.getBoundingClientRect = () => ({ top: 100 + index * 60, height: 60 }) as DOMRect;
     });
     const handle = container.querySelector<HTMLButtonElement>('button[aria-label="Reorder Waiting to hear"]')!;
-    expect(handle.querySelector('svg path')?.getAttribute('d')).toContain('M4.75 4');
+    // Lucide's grip-vertical: six dots.
+    expect(handle.querySelector('svg path')?.getAttribute('d')).toContain('M8 12a1 1 0 1 0 2 0');
 
     await act(async () => { pointer('pointerdown', handle, 130); });
     expect(container.querySelector('li[data-widget="waiting"]')?.getAttribute('data-dragging')).toBe('true');
