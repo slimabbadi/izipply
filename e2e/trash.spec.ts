@@ -19,12 +19,13 @@ async function push(mutation: unknown) {
 
 /** Deletes the job from its page, accepting the confirmation, and waits for Trash to open. */
 async function deleteFromJobPage(page: Page, id: string) {
-  await page.goto(`${server()}/jobs/${id}`);
+  await page.goto(`${server()}/jobs/${id}?tab=details`);
   page.once('dialog', (dialog) => {
     expect(dialog.message()).toContain('90 days');
     dialog.accept().catch((error) => console.error('Could not accept the dialog:', error));
   });
-  await page.getByRole('button', { name: 'Edit details' }).click();
+  await expect(page.getByRole('heading', { name: 'Edit details' })).toBeVisible();
+  await expect(page.locator('.job-form')).toBeVisible();
   await page.getByRole('button', { name: 'Delete job' }).click();
   await expect(page.getByRole('heading', { name: /^Trash/ })).toBeVisible();
 }

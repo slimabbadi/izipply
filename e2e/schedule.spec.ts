@@ -18,16 +18,18 @@ test.afterEach(async () => {
   await forget(seeded.splice(0));
 });
 
-test('job history comes first visually and the schedule disclosure works by keyboard', async ({ page }, testInfo) => {
+test('Timeline leads with history beside schedule, and the schedule disclosure works by keyboard', async ({ page }, testInfo) => {
   const id = await seedJob(attemptId(testInfo, 'activity-layout'), 'Activity layout company');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${server()}/jobs/${id}`);
   const history = page.getByRole('region', { name: 'What’s happened' });
-  const company = page.getByRole('region', { name: 'Company and role' });
   const schedule = page.getByRole('region', { name: 'Schedule' });
   const toggle = schedule.getByRole('button', { name: 'Schedule section' });
 
-  expect((await history.boundingBox())!.x).toBeLessThan((await company.boundingBox())!.x);
+  await expect(page.getByRole('link', { name: 'Timeline', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(history).toBeVisible();
+  await expect(schedule).toBeVisible();
+  expect((await history.boundingBox())!.x).toBeLessThan((await schedule.boundingBox())!.x);
   await toggle.focus();
   await toggle.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -35,8 +37,13 @@ test('job history comes first visually and the schedule disclosure works by keyb
   await toggle.press('Enter');
   await expect(schedule.getByLabel('Kind')).toBeVisible();
 
+  await page.getByRole('link', { name: 'Details', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Company and role' })).toBeVisible();
+  await expect(history).toBeHidden();
+
+  await page.getByRole('link', { name: 'Timeline', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  expect((await history.boundingBox())!.y).toBeLessThan((await company.boundingBox())!.y);
+  expect((await history.boundingBox())!.y).toBeLessThan((await schedule.boundingBox())!.y);
 });
 
 /** What the server holds for a job, so a test checks what was saved, not just what is drawn. */
