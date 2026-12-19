@@ -680,6 +680,28 @@ export function pendingEmailCount(db: Db): Promise<number> {
 }
 
 /**
+ * For Home's waiting rows: the status change each job's newest pending reply suggests. Receipts
+ * only repeat 'applied' and unsorted mail suggests nothing, so both stay for Replies to check;
+ * mail word matching contradicts stays there too, so the owner reads it before deciding.
+ */
+export function replyStatusSuggestions(
+  pending: readonly { id: string; jobId: string | null; kind: EmailKind; wordsKind: EmailKind | null; receivedAt: Date }[],
+): Record<string, { emailId: string; status: Status }> {
+  const newest = new Map<string, { emailId: string; status: Status; at: number }>();
+  for (const email of pending) {
+    if (!email.jobId || contradicts(email)) continue;
+    const status = suggestedStatus(email.kind);
+    if (!status || status === 'applied') continue;
+    const at = email.receivedAt.getTime();
+    const current = newest.get(email.jobId);
+    if (!current || at > current.at) newest.set(email.jobId, { emailId: email.id, status, at });
+  }
+  return Object.fromEntries(
+    [...newest].map(([jobId, { emailId, status }]) => [jobId, { emailId, status }]),
+  );
+}
+
+/**
  * The write every acceptance shares, inside the caller's writeJobs transaction. Says whether it
  * filed the reply: one already decided, or for a job deleted since, is left alone. The caller
  * records what the owner saw with seeMail, once for all the replies it filed under a job.

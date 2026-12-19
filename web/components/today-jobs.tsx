@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { useActionState, useEffect, useMemo, useOptimistic, useState } from 'react';
 import { JOB_SORT_CHOICES, filterItems, jobListView, jobSort, sortItems, sourceLabel } from '@shared/list-view';
+import type { Status } from '@shared/types';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
 import { useSelection } from '@shared-ui/useSelection';
 import { Fold, PickBox, SelectionBar } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { useListView } from '@/components/use-list-view';
-import { useJobBulk, useSingleNoResponse } from '@/components/use-bulk';
+import { useJobBulk, useSingleNoResponse, useSingleReplyStatus } from '@/components/use-bulk';
 import type { JobOptimistic } from '@/components/use-bulk';
 import { ScheduleForm } from '@/components/job-schedule';
 import { addActivityAction, type FormResult } from '@/lib/actions';
@@ -26,7 +27,11 @@ const groups = ([
   ['unsent', 'Not sent yet'],
 ] as const).map(([id, title]) => ({ id, title, includes: (j: Job) => todayGroup(j) === id }));
 
-export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string }) {
+export function TodayJobs({ jobs, timeZone, replySuggestions }: {
+  jobs: Job[];
+  timeZone: string;
+  replySuggestions: Record<string, { emailId: string; status: Status }>;
+}) {
   const [listed, optimistic] = useOptimistic(jobs, (list, change: Parameters<JobOptimistic>[0]) => {
     if ('noResponseAt' in change) {
       return list.map((j) => (change.ids.includes(j.id) ? { ...j, noResponseAt: change.noResponseAt } : j));
@@ -48,6 +53,7 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
   const picks = useSelection('today-jobs', order);
   const bulk = useJobBulk(picks, optimistic);
   const single = useSingleNoResponse(optimistic);
+  const singleReply = useSingleReplyStatus(optimistic);
   const selected = groupViews.flatMap((group) => group.shown).filter((job) => picks.has(job.id));
   const ready = selected.filter((job) => job.status === 'applied' && job.noResponseAt === null).length;
   const format = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -90,8 +96,10 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
                     <WaitingActions
                       jobId={j.id}
                       today={todayDay}
-                      busy={single.busy}
+                      busy={single.busy || singleReply.busy}
+                      suggestion={replySuggestions[j.id]}
                       onNoResponse={() => single.mark(j.id, j.company || j.title || 'Job')}
+                      onMarkStatus={(emailId, status) => singleReply.mark(j.id, j.company || j.title || 'Job', emailId, status)}
                     />
                   )}
                 </li>
@@ -136,11 +144,13 @@ export function TodayJobs({ jobs, timeZone }: { jobs: Job[]; timeZone: string })
  * The quick follow-up on a waiting row. Opening it only shows the schedule form, prefilled for
  * this job and today; the schedule changes when the owner confirms, and the job's status never does.
  */
-function WaitingActions({ jobId, today, busy, onNoResponse }: {
+function WaitingActions({ jobId, today, busy, suggestion, onNoResponse, onMarkStatus }: {
   jobId: string;
   today: string;
   busy: boolean;
+  suggestion?: { emailId: string; status: Status };
   onNoResponse: () => void;
+  onMarkStatus: (emailId: string, status: Status) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [result, action, saving] = useActionState<FormResult | null, FormData>(addActivityAction.bind(null, jobId), null);
@@ -156,8 +166,13 @@ function WaitingActions({ jobId, today, busy, onNoResponse }: {
         <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
           Follow up
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={onNoResponse}>
-          No response
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={suggestion ? () => onMarkStatus(suggestion.emailId, suggestion.status) : onNoResponse}
+        >
+          {suggestion ? `Mark as ${STATUS_LABEL[suggestion.status].toLowerCase()}` : 'No response'}
         </button>
       </div>
       {open && (
