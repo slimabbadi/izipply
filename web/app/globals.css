@@ -425,13 +425,6 @@ option { background: var(--bg-raised); color: var(--text); }
 /* Sign-in and not found */
 .centered { min-height: 100dvh; display: grid; place-items: center; padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left)); background: var(--bg); }
 .main > .centered { flex: 1; min-height: 0; }
-.sign-in { width: min(100%, 380px); display: grid; justify-items: center; gap: 12px; text-align: center; }
-.sign-in .logo { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: var(--radius-l); background: var(--accent); }
-.sign-in .logo .mark { width: 24px; height: 24px; color: var(--on-accent); }
-.sign-in h1 { font-size: 22px; letter-spacing: -0.02em; }
-.sign-in p { color: var(--text-2); margin-bottom: 12px; }
-.sign-in form, .sign-in form .btn { width: 100%; }
-.sign-in .btn { height: 38px; }
 
 @media (pointer: coarse) {
   input:not([type='file']), select { min-height: 44px; }
