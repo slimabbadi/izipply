@@ -40,18 +40,6 @@
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .stagesPanel { grid-column: 1 / -1; }
 
-.panel {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  min-width: 0;
-  padding: 20px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-}
-.panelHead h2 { font-size: 15px; }
-.panelHead p { margin-top: 4px; max-width: 70ch; color: var(--text-2); font-size: 13px; }
 
 /* The neutral stage: a reply that did not become an interview. */
 .neutral { --s: var(--text-3); }
@@ -255,7 +243,6 @@
   .typeSwitch button { flex: 1; padding: 0 6px; }
   .dateField { flex: 1 1 130px; width: auto; }
   .range { width: 100%; }
-  .panel { padding: 16px 14px 18px; }
   .empty { padding: 22px 18px; }
   .sources th:first-child { width: 32%; }
   .sources thead th:last-child, .sources tbody td:last-child { display: none; }
