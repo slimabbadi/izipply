@@ -236,7 +236,7 @@ A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, a
 ## Typography
 
 **UI font:** Geist Variable (with ui-sans-serif, system-ui, sans-serif), stylistic sets `ss01` and `cv11` on.
-**Mono font:** Geist Mono Variable, only for keyboard-shortcut hints (`kbd`) in the app. The in-page field panel still sets its counts in it (see Not canonized).
+**Mono font:** Geist Mono Variable, only for keyboard-shortcut hints (`kbd`) in the app.
 
 One neutral family does the work; weight and the three text colours carry hierarchy more than size does.
 
@@ -647,5 +647,5 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 
 Known gaps, recorded so they are not copied as house style:
 
-- The in-page field panel (`src/content/panel-css.ts`), the upload dialog and the toast in `filler.ts` follow the accent theme but still use the previous grounds, amber and status colours, and the panel sets its counts in Geist Mono.
+- The in-page field panel (`src/content/panel-css.ts`) copies the app's colour tokens into its shadow root, checked equal by `tests/accent.test.ts`. The upload dialog (`upload-confirm.ts`) and the toast in `filler.ts` write the same values as literals, with no check.
 - Outlines drawn on third-party pages (`reveal-field.ts`, `fill.ts`) have fixed colours.

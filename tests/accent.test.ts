@@ -83,8 +83,8 @@ const GROUNDS = ['--bg-sidebar', '--bg', '--bg-raised', '--bg-control', '--bg-ho
 const panelVars = declarations(panel);
 const grounds: [string, Rgb][] = [
   ...GROUNDS.map((name) => [name, rgb(fixed[name]!)] as [string, Rgb]),
-  // The panel injected into job pages has its own grounds.
-  ...Object.entries(panelVars).filter(([name]) => name.startsWith('--ground-')).map(([name, v]) => [`panel ${name}`, rgb(v)] as [string, Rgb]),
+  // The panel injected into job pages carries its own copy of the grounds.
+  ...Object.entries(panelVars).filter(([name]) => name.startsWith('--bg')).map(([name, v]) => [`panel ${name}`, rgb(v)] as [string, Rgb]),
 ];
 const STATUS_HUES = ['--s-filled', '--s-applied', '--s-interviewing', '--s-offer', '--s-rejected', '--attention', '--danger', '--success'];
 const THEME_VARS = ['--accent', '--accent-fill', '--accent-fill-active', '--accent-fill-hover', '--accent-text'];
@@ -149,8 +149,10 @@ describe('accent themes', () => {
     });
   });
 
-  it('gives the panel the same offer and success green as the app', () => {
-    expect([panelVars['--s-offer'], panelVars['--success']]).toEqual([fixed['--s-offer'], fixed['--success']]);
+  it('gives the panel the same colours as the app, under the same names', () => {
+    const copied = Object.keys(panelVars).filter((name) => /^--(bg|text|line|s-|attention$|danger$|success$)/.test(name));
+    expect(copied.length).toBeGreaterThan(20);
+    for (const name of copied) expect([name, panelVars[name]]).toEqual([name, fixed[name]]);
   });
 
   it('draws the checkbox tick, a literal in its image URL, in --on-accent', () => {
