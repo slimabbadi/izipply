@@ -109,8 +109,11 @@ describe('Settings link tabs', () => {
     expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(false);
   });
 
-  it('keeps hidden panels from showing through the grid display rule', () => {
+  it('keeps hidden panels from showing through the grid display rule and fills the tab bar on desktop', () => {
     expect(css).toMatch(/\.settings-panel\s*\{[^}]*display:\s*grid/);
     expect(css).toMatch(/\.settings-panel\[hidden\]\s*\{\s*display:\s*none;/);
+    expect(css).toMatch(/\.settings-tab\s*\{[^}]*flex:\s*1 1 auto/);
+    expect(css).toMatch(/\.settings-tab\s*\{[^}]*justify-content:\s*center/);
+    expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*\.settings-tabs\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   });
 });
