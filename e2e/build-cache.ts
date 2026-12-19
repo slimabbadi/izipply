@@ -4,6 +4,16 @@ import { join } from 'node:path';
 
 const IGNORED_DIRS = new Set(['node_modules', '.next', '.next-nosite', '.wxt', '.output', 'dist', 'tests', 'output']);
 
+const WEB_INPUTS = [
+  'package.json', 'pnpm-lock.yaml', 'src/lib', 'src/ui',
+  'web/package.json', 'web/next.config.ts', 'web/tsconfig.json',
+  'web/app', 'web/components', 'web/lib', 'web/public', 'web/proxy.ts',
+];
+
+export function webBuildHash(root: string): string {
+  return hashInputs(root, WEB_INPUTS);
+}
+
 function walk(base: string, rel: string, out: string[]): void {
   const full = join(base, rel);
   if (!existsSync(full)) return;

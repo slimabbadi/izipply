@@ -188,10 +188,13 @@ Drizzle; the extension is WXT with React; shared types and UI live in `src/`.
 
 Issues and pull requests are welcome at <https://github.com/slimabbadi/izipply>. Read
 [AGENTS.md](AGENTS.md), [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) first, fill in the
-[PR template](.github/pull_request_template.md), and run `pnpm check` before opening a pull request.
+[PR template](.github/pull_request_template.md), and follow the [local verification plan](docs/agent-checks.md#local-verification) before opening a pull request.
 Changes that touch sync must update the "What syncs" section of `PRODUCT.md`; new migrations and
 changes to the guards follow the checks described in `AGENTS.md`. `pnpm install` enables the
 pre-push hook, which refuses pushes of the checked-out commit that fail the type check or lint.
+A clean checkout can reuse the successful typecheck and lint pair from `pnpm check` in the same worktree.
+The hook compares source and generated types, installed dependency metadata, Node and pnpm versions.
+Missing or mismatched evidence runs both checks. CI always runs its own checks on code changes.
 
 ## License
 

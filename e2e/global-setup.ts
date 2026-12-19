@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { hashInputs, isBuildFresh, writeBuildStamp } from './build-cache';
+import { hashInputs, isBuildFresh, webBuildHash, writeBuildStamp } from './build-cache';
 import { createDeviceToken } from './db';
 import { freePort } from './ports';
 
@@ -19,11 +19,6 @@ const pnpm = (args: string[], env: NodeJS.ProcessEnv = {}) =>
   run('pnpm', args, { cwd: root, env: { ...process.env, ...env }, maxBuffer });
 
 const EXT_INPUTS = ['package.json', 'pnpm-lock.yaml', 'wxt.config.ts', 'tsconfig.json', 'src', 'public'];
-const WEB_INPUTS = [
-  'package.json', 'pnpm-lock.yaml', 'src/lib',
-  'web/package.json', 'web/next.config.ts', 'web/tsconfig.json',
-  'web/app', 'web/components', 'web/lib', 'web/public', 'web/proxy.ts',
-];
 
 async function until(what: string, timeoutMs: number, ready: () => Promise<boolean>) {
   const deadline = Date.now() + timeoutMs;
@@ -49,7 +44,7 @@ async function ensureWebBuild(): Promise<void> {
   const buildId = `${webRoot}.next/BUILD_ID`;
   if (process.env.JOBFILL_E2E_SKIP_WEB_BUILD === '1' && existsSync(buildId)) return;
   const stamp = `${webRoot}.next/.e2e-web-hash`;
-  const hash = hashInputs(root, WEB_INPUTS);
+  const hash = webBuildHash(root);
   if (isBuildFresh(stamp, buildId, hash)) return;
   console.log('Building the web app…');
   await pnpm(['--filter', 'jobfill-web', 'build']);
