@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { sanitizeCompanyMeta } from '@shared/job-details';
-import { Icon } from '@shared-ui/icons';
+import { ChevronRight, ExternalLink } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { GmailPrompt } from '@/components/gmail-prompt';
 import { PageHydration } from '@/components/hydration-mark';
 import { InterviewPrep } from '@/components/interview-prep';
@@ -132,7 +133,7 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
     : search && (
         <p className="prompt">
           <span>No emails are filed under this job yet.</span>
-          <a className="btn" href={search} target="_blank" rel="noopener noreferrer">Search Gmail<Icon name="external" /></a>
+          <Button asChild><a href={search} target="_blank" rel="noopener noreferrer">Search Gmail<ExternalLink className="icon" size={16} aria-hidden /></a></Button>
         </p>
       );
 
@@ -141,18 +142,20 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
       <div className="topbar">
         <nav aria-label="Breadcrumb" className="crumbs">
           <Link href="/board">Jobs</Link>
-          <Icon name="chevron" />
+          <ChevronRight className="icon" size={16} aria-hidden />
           <span aria-current="page">{job.company || job.title || 'Job'}</span>
         </nav>
         {postingUrl && (
           <div className="topbar-actions">
-            <a className="btn" href={postingUrl} target="_blank" rel="noopener noreferrer">Open posting<Icon name="external" /></a>
+            <Button asChild><a href={postingUrl} target="_blank" rel="noopener noreferrer">Open posting<ExternalLink className="icon" size={16} aria-hidden /></a></Button>
           </div>
         )}
       </div>
 
       <div className="content">
-        <header className="job-head">
+        {/* The job's facts on the left; on desktop its one primary action sits at the right, as in the approved frame. */}
+        <header className="job-head desk:grid-cols-[minmax(0,1fr)_auto] desk:gap-x-6">
+          <div className="grid min-w-0 gap-1">
           <h1>{job.title || 'Untitled role'}</h1>
           <p>{[job.company, job.location].filter(Boolean).join(', ')}</p>
           {(job.arrangement || job.salary || job.favourite || job.tags.length > 0) && (
@@ -179,11 +182,14 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           <div className={styles.status}>
             <StatusPicker jobId={job.id} status={job.status} undo={undo} noResponseAt={job.noResponseAt?.getTime() ?? null} name={job.company || job.title || 'Job'} />
           </div>
+          </div>
           {fillable && postingUrl && (
-            <div className="job-fill">
-              <a className="btn primary" href={postingUrl} target="_blank" rel="noopener noreferrer" aria-describedby="job-fill-hint">
-                {FILL_COPY.button}<Icon name="external" />
-              </a>
+            <div className="job-fill desk:mt-0 desk:max-w-64 desk:flex-col desk:items-end desk:self-start desk:text-right">
+              <Button asChild variant="primary">
+                <a href={postingUrl} target="_blank" rel="noopener noreferrer" aria-describedby="job-fill-hint">
+                  {FILL_COPY.button}<ExternalLink className="icon" size={16} aria-hidden />
+                </a>
+              </Button>
               <p className="hint" id="job-fill-hint">{FILL_COPY.hint}</p>
             </div>
           )}

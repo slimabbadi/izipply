@@ -93,7 +93,7 @@
 /* The follow-up message. */
 .message { display: grid; gap: 10px; }
 .languages { display: flex; flex-wrap: wrap; gap: 6px; }
-.languages .btn[aria-pressed='true'] { background: var(--bg-active); border-color: var(--line-focus); }
+.languages [data-slot='button'][aria-pressed='true'] { background: var(--bg-active); border-color: var(--line-focus); }
 
 @media (max-width: 760px) {
   .panel { padding: 16px; }

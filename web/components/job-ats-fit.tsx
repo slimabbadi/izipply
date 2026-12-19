@@ -8,6 +8,7 @@ import { launch } from '@shared/tasks';
 import { RESUME_FIT } from '@shared/vocab';
 import { JobPanel } from '@/components/job-panel';
 import styles from './job-detail.module.css';
+import { Button } from '@/components/ui/button';
 
 /** One resume for every job, in this browser only. */
 const RESUME_KEY = 'jobfill:resume-text';
@@ -92,9 +93,9 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
       titleId={`${id}-title`}
       defaultOpen={false}
       actions={(openPanel) => resume !== null && (
-        <button
-          type="button"
-          className={`btn quiet ${styles.tool}`}
+        <Button
+          variant="quiet"
+          className={styles.tool}
           aria-expanded={open}
           aria-controls={`${id}-drawer`}
           onClick={() => {
@@ -103,7 +104,7 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
           }}
         >
           {open ? 'Close resume text' : resume.trim() ? 'Edit resume text' : 'Add resume text'}
-        </button>
+        </Button>
       )}
     >
       {resume !== null && (
@@ -143,9 +144,8 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
               <input type="file" accept=".txt,.docx,.pdf" disabled={reading} onChange={upload} />
             </label>
             {resume?.trim() && (
-              <button
-                type="button"
-                className="btn danger"
+              <Button
+                variant="danger"
                 onClick={() => {
                   if (!confirm('Remove your resume text from this browser?')) return;
                   setWarning(null);
@@ -153,7 +153,7 @@ export function JobAtsFit({ title, requirements, tasks, posting }: {
                 }}
               >
                 Remove resume text
-              </button>
+              </Button>
             )}
           </div>
         </div>

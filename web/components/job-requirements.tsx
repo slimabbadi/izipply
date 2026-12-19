@@ -11,6 +11,7 @@ import { useSaveDetails } from '@/components/use-save-details';
 import { saveJobDetailsAction } from '@/lib/actions';
 import { SAVE_FAILED } from '@/lib/keep-draft';
 import styles from './job-detail.module.css';
+import { Button } from '@/components/ui/button';
 
 const LISTS = [
   { key: 'requirements', title: 'Requirements', one: 'requirement' },
@@ -97,9 +98,9 @@ export function JobRequirements({ jobId, requirements, tasks, posting }: {
       title="Requirements and tasks"
       defaultOpen={requirements.length > 0 || tasks.length > 0}
       actions={(openPanel) => posting.trim() && (
-        <button
-          type="button"
-          className={`btn quiet ${styles.tool}`}
+        <Button
+          variant="quiet"
+          className={styles.tool}
           disabled={busy}
           onClick={() => {
             openPanel();
@@ -107,7 +108,7 @@ export function JobRequirements({ jobId, requirements, tasks, posting }: {
           }}
         >
           Parse from posting text
-        </button>
+        </Button>
       )}
     >
       {problem && <p role="alert" className="problem">{problem}</p>}
@@ -128,9 +129,9 @@ export function JobRequirements({ jobId, requirements, tasks, posting }: {
             ))}
           </div>
           <div className={styles.actions}>
-            <button type="button" className="btn quiet" disabled={busy} onClick={() => setFound(null)}>Cancel</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => take(merged(found, 'replace'), 'Your lists already match the posting text.')}>Replace lists</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => take(merged(found, 'add'), 'Everything found is already listed.')}>Add new ones</button>
+            <Button variant="quiet" disabled={busy} onClick={() => setFound(null)}>Cancel</Button>
+            <Button disabled={busy} onClick={() => take(merged(found, 'replace'), 'Your lists already match the posting text.')}>Replace lists</Button>
+            <Button disabled={busy} onClick={() => take(merged(found, 'add'), 'Everything found is already listed.')}>Add new ones</Button>
           </div>
         </div>
       )}
@@ -249,8 +250,8 @@ function DetailList({ title, one, items, busy, save, remove }: {
                     onKeyDown={keys}
                   />
                   <div className={styles.actions}>
-                    <button type="button" className="btn quiet" disabled={busy} onClick={cancel}>Cancel</button>
-                    <button type="button" className="btn" disabled={busy || !edit.text.trim()} onClick={commit}>Save {one}</button>
+                    <Button variant="quiet" disabled={busy} onClick={cancel}>Cancel</Button>
+                    <Button disabled={busy || !edit.text.trim()} onClick={commit}>Save {one}</Button>
                   </div>
                 </div>
               ) : (
@@ -301,7 +302,7 @@ function DetailList({ title, one, items, busy, save, remove }: {
             maxLength={DETAIL_LIMITS.item}
             onChange={(event) => setAdded(event.target.value)}
           />
-          <button type="submit" className="btn" aria-label={`Add ${one}`} disabled={busy || !added.trim()}>Add</button>
+          <Button type="submit" aria-label={`Add ${one}`} disabled={busy || !added.trim()}>Add</Button>
         </form>
       ) : (
         <p className="hint">This list is full at {DETAIL_LIMITS.items}. Remove one to add another.</p>

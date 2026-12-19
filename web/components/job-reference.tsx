@@ -13,6 +13,7 @@ import { ExtensionLink } from '@/components/extension-link';
 import { JobPanel } from '@/components/job-panel';
 import type { JobContact, JobReference, SaveJobReference } from '@/lib/job-reference';
 import styles from './job-reference.module.css';
+import { Button } from '@/components/ui/button';
 
 /** The fields a panel row edits, in the order they are shown. */
 type ContactField = keyof JobContact;
@@ -218,17 +219,17 @@ export function JobReferencePanel({ jobId, initialValue, syncedPostingText = '',
       titleId={titleId}
       defaultOpen={hasContent}
       actions={(openPanel) => !editing && (
-        <button
+        <Button
+          variant="quiet"
           ref={editRef}
-          type="button"
-          className={`btn quiet ${styles.edit}`}
+          className={styles.edit}
           onClick={() => {
             openPanel();
             enterEdit();
           }}
         >
           {hasContent ? 'Edit' : 'Add details'}
-        </button>
+        </Button>
       )}
     >
       {editing ? (
@@ -303,15 +304,15 @@ export function JobReferencePanel({ jobId, initialValue, syncedPostingText = '',
               </ul>
             )}
 
-            <button ref={addRef} type="button" className={`btn ${styles.add}`} onClick={addRow} disabled={busy || atLimit}>
+            <Button ref={addRef} className={styles.add} onClick={addRow} disabled={busy || atLimit}>
               Add contact
-            </button>
+            </Button>
             {atLimit && <p className="hint">You can save up to {JOB_REFERENCE_LIMITS.contacts} contacts.</p>}
           </div>
 
           <div className={styles.footer}>
-            <button type="button" className="btn" onClick={cancel} disabled={busy}>Cancel</button>
-            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save details'}</button>
+            <Button onClick={cancel} disabled={busy}>Cancel</Button>
+            <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save details'}</Button>
           </div>
         </form>
       ) : (
@@ -375,7 +376,7 @@ function PostingShortcut({ text, current, disabled, apply }: {
           <ExtensionLink>In the extension</ExtensionLink>, open Jobs, open this job, record the job on its posting page or paste the posting into Posting text and save. It shows up
           here after the next sync. For now, paste it straight into the box above.
         </p>
-        <button type="button" className="btn quiet" onClick={() => setView('closed')}>Close</button>
+        <Button variant="quiet" onClick={() => setView('closed')}>Close</Button>
       </div>
     );
   }
@@ -389,9 +390,9 @@ function PostingShortcut({ text, current, disabled, apply }: {
         </div>
         <p className={styles.preview} id={previewId}>{saved}</p>
         <div className={styles.shortcutActions}>
-          <button type="button" className="btn" disabled={disabled} onClick={() => { apply(merged); setView('closed'); }}>Merge</button>
-          <button type="button" className="btn" disabled={disabled} onClick={() => { apply(saved); setView('closed'); }}>Replace</button>
-          <button type="button" className="btn quiet" onClick={() => setView('closed')}>Cancel</button>
+          <Button disabled={disabled} onClick={() => { apply(merged); setView('closed'); }}>Merge</Button>
+          <Button disabled={disabled} onClick={() => { apply(saved); setView('closed'); }}>Replace</Button>
+          <Button variant="quiet" onClick={() => setView('closed')}>Cancel</Button>
           <p className="hint">Merge adds it below what you have now. Save details to keep it.</p>
         </div>
       </div>
@@ -400,9 +401,9 @@ function PostingShortcut({ text, current, disabled, apply }: {
 
   return (
     <div className={styles.shortcutRow}>
-      <button type="button" className="btn" disabled={disabled} onClick={() => setView(saved ? 'preview' : 'missing')}>
+      <Button disabled={disabled} onClick={() => setView(saved ? 'preview' : 'missing')}>
         Use posting text from izipply
-      </button>
+      </Button>
       <p className="hint">Pulls the text saved with this job <ExtensionLink>in the extension</ExtensionLink>, after you choose how to use it.</p>
     </div>
   );

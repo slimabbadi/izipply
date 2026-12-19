@@ -8,6 +8,7 @@ import { ARRANGEMENT_LABEL, ARRANGEMENTS, STATUS_LABEL, STATUSES } from '@shared
 import type { FormResult } from '@/lib/actions';
 import type { similarJobs } from '@/lib/jobs';
 import { addJobAction, findSimilarJobsAction, saveJobAction } from '@/lib/actions';
+import { Button } from '@/components/ui/button';
 
 interface Values {
   id: string;
@@ -39,7 +40,8 @@ interface Draft {
 
 type Similar = Awaited<ReturnType<typeof similarJobs>>;
 
-export function JobForm({ job, companies = [] }: { job?: Values; companies?: string[] }) {
+/** `cancelHref` adds a Cancel link beside the submit button, for a page that holds nothing but the form. */
+export function JobForm({ job, companies = [], cancelHref }: { job?: Values; companies?: string[]; cancelHref?: string }) {
   const [result, action, busy] = useActionState<FormResult | null, FormData>(job ? saveJobAction.bind(null, job.id) : addJobAction, null);
   // Controlled, so a failed submit keeps everything the owner typed.
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -149,9 +151,10 @@ export function JobForm({ job, companies = [] }: { job?: Values; companies?: str
       <label className="field wide"><span>Notes</span><textarea name="notes" rows={6} value={draft.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Recruiter’s name, salary range, follow-up dates" /></label>
       <div className="form-actions wide">
         <p role="status">{result?.message} {result?.jobId && <Link href={`/jobs/${result.jobId}`}>Open it</Link>}</p>
-        <button type="submit" className="btn primary" disabled={busy}>
+        {cancelHref && <Button asChild variant="quiet"><Link href={cancelHref}>Cancel</Link></Button>}
+        <Button variant="primary" type="submit" disabled={busy}>
           {job ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Adding…' : similar.length ? 'Add anyway' : 'Add job'}
-        </button>
+        </Button>
       </div>
       <datalist id="jobfill-companies">
         {companies.map((company) => <option key={company} value={company} />)}
