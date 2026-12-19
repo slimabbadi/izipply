@@ -1,13 +1,14 @@
 'use client';
 
 import { launch } from '@shared/tasks';
-import { Icon } from '@shared-ui/icons';
+import { Check } from 'lucide-react';
 import { CONNECTION_CONNECT } from '@shared/vocab';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 import { createPairingCodeAction, pairingStatusAction } from '@/lib/actions';
 import type { PairingView } from '@/lib/actions';
 import { clockTime } from '@/lib/dates';
+import { Button, SETTING_ACTION } from '@/components/ui/button';
 import styles from './connect-browser.module.css';
 
 const POLL_MS = 2000;
@@ -108,18 +109,16 @@ export function ConnectBrowser() {
               </div>
             </dl>
             <div className={styles.copyRow}>
-              <button
-                type="button"
-                className="btn"
+              <Button
                 disabled={pending || ended || state === 'connected'}
                 onClick={() => launch('copying the one-time code', copyCode)}
               >
-                {copyOk ? <Icon name="check" size={14} /> : null}
+                {copyOk ? <Check className="icon" size={14} aria-hidden /> : null}
                 {copyOk ? 'Copied' : 'Copy code'}
-              </button>
+              </Button>
               {copyOk && (
                 <p className={styles.copyDone} role="status">
-                  <Icon name="check" size={14} />
+                  <Check className="icon" size={14} aria-hidden />
                   Code copied. Paste it in the extension.
                 </p>
               )}
@@ -140,7 +139,7 @@ export function ConnectBrowser() {
             )}
             {state === 'connected' && view?.state === 'connected' && (
               <div className={styles.success} role="status" data-state="success">
-                <span className={styles.badge} aria-hidden="true"><Icon name="check" size={18} /></span>
+                <span className={styles.badge} aria-hidden="true"><Check className="icon" size={18} aria-hidden /></span>
                 <div>
                   <p className={styles.successTitle}>{`${view.deviceName} connected`}</p>
                   <p className={styles.successNote}>
@@ -163,9 +162,9 @@ export function ConnectBrowser() {
         {result && 'message' in result && <p className="problem" role="alert">{result.message}</p>}
       </div>
       <div className="setting-foot">
-        <button type="submit" className="btn primary" disabled={pending}>
+        <Button type="submit" variant="primary" className={SETTING_ACTION} disabled={pending}>
           {pending ? 'Creating…' : created ? 'Create a new code' : 'Create code'}
-        </button>
+        </Button>
       </div>
     </form>
   );

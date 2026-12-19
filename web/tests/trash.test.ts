@@ -21,9 +21,9 @@ afterEach(async () => {
 describe('Trash', () => {
   it('names a job saved with a link only, in its card and in what the page says after a restore', async () => {
     restore.mockResolvedValue(true);
-    view = await mount(createElement(Trash, { rows: [row()] }));
+    view = await mount(createElement(Trash, { description: 'Deleted jobs stay here.', rows: [row()] }));
 
-    const card = view.container.querySelector('section.reply')!;
+    const card = view.container.querySelector('[data-trash-row]')!;
     expect(card.getAttribute('aria-label')).toBe('Untitled job');
     expect(card.querySelector('h2')!.textContent).toBe('Untitled job');
 
@@ -33,11 +33,11 @@ describe('Trash', () => {
   });
 
   it('shows the company and the role of a job that has both, and the role alone when it has no company', async () => {
-    view = await mount(createElement(Trash, { rows: [row({ id: 'b', company: 'Acme', title: 'Developer' }), row({ id: 'c', title: 'Designer' })] }));
+    view = await mount(createElement(Trash, { description: 'Deleted jobs stay here.', rows: [row({ id: 'b', company: 'Acme', title: 'Developer' }), row({ id: 'c', title: 'Designer' })] }));
 
-    const cards = [...view.container.querySelectorAll('section.reply')];
+    const cards = [...view.container.querySelectorAll('[data-trash-row]')];
     expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual(['Acme', 'Designer']);
     expect(cards.map((card) => card.querySelector('h2')!.textContent)).toEqual(['Acme', 'Designer']);
-    expect(cards.map((card) => card.querySelectorAll('p:not(.hint)').length)).toEqual([1, 0]);
+    expect(cards.map((card) => card.querySelector('[data-role]')?.textContent ?? null)).toEqual(['Developer', null]);
   });
 });

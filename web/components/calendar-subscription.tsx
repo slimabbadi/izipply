@@ -3,6 +3,7 @@
 import { launch } from '@shared/tasks';
 import { useState, useTransition } from 'react';
 import { createCalendarFeedAction, turnOffCalendarFeedAction } from '@/lib/actions';
+import { Button, SETTING_ACTION } from '@/components/ui/button';
 
 export interface CalendarFeedMeta {
   /** Already worded by the server, like the device token dates. */
@@ -96,17 +97,17 @@ export function CalendarSubscription({ initial }: { initial: CalendarFeedMeta | 
         {meta ? (
           <>
             {link && (
-              <button type="button" className="btn" disabled={busy} onClick={() => launch('copying the calendar link', copyLink)}>
+              <Button className={SETTING_ACTION} disabled={busy} onClick={() => launch('copying the calendar link', copyLink)}>
                 Copy
-              </button>
+              </Button>
             )}
-            <button type="button" className="btn" disabled={busy} onClick={() => create(true)}>Replace link</button>
-            <button type="button" className="btn danger" disabled={busy} onClick={turnOff}>Turn off</button>
+            <Button className={SETTING_ACTION} disabled={busy} onClick={() => create(true)}>Replace link</Button>
+            <Button variant="danger" className={SETTING_ACTION} disabled={busy} onClick={turnOff}>Turn off</Button>
           </>
         ) : (
-          <button type="button" className="btn primary" disabled={busy} onClick={() => create(false)}>
+          <Button variant="primary" className={SETTING_ACTION} disabled={busy} onClick={() => create(false)}>
             {busy ? 'Creating…' : 'Create link'}
-          </button>
+          </Button>
         )}
       </div>
     </>
