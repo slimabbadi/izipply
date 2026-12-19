@@ -115,13 +115,15 @@ export interface PopupViewProps {
   windowId?: number;
   /** Changes when the side panel's active tab navigates or changes, so the page is read again. */
   revision?: number;
+  /** In the side panel, switches straight to the Fields tab instead of injecting a second panel over the page. */
+  onOpenFields?: () => void;
 }
 
 export function Popup() {
   return <PopupView mode="popup" />;
 }
 
-export function PopupView({ mode = 'popup', tabId, windowId: hostWindowIdProp, revision = 0 }: PopupViewProps) {
+export function PopupView({ mode = 'popup', tabId, windowId: hostWindowIdProp, revision = 0, onOpenFields }: PopupViewProps) {
   const sidePanelMode = mode === 'sidepanel';
   const data = useStore();
   const sync = useSyncStatus();
@@ -284,8 +286,12 @@ export function PopupView({ mode = 'popup', tabId, windowId: hostWindowIdProp, r
     }
   }
 
-  /** Opens the field-by-field panel on the page, then gets out of its way. */
+  /** Opens the field-by-field panel on the page (or switches to the Fields tab inside the side panel). */
   async function openPanel() {
+    if (onOpenFields) {
+      onOpenFields();
+      return;
+    }
     const gen = generation.current;
     setOpening(true);
     setNotice(null);

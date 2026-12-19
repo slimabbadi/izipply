@@ -171,6 +171,7 @@ export function SidePanel() {
             tabId={activeTabId}
             windowId={windowId ?? undefined}
             revision={tabRevision}
+            onOpenFields={() => selectView('fields')}
           />
         )}
       </div>
