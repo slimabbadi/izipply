@@ -824,6 +824,8 @@ test('the real toolbar popup opens the panel on the page and renders at 340px', 
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
       .toContain('Open field panel');
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
+      .toContain('Open in side panel');
+    await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
       .toContain('apply.jobfill.test');
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
       .toContain('Not tracked yet');
@@ -839,7 +841,8 @@ test('the real toolbar popup opens the panel on the page and renders at 340px', 
     const buttonHeights = await popup.inspect<{ actions: number[]; footer: number[] }>(
       '({ actions: [...document.querySelectorAll(\'.popup-actions .btn\')].map((el) => el.getBoundingClientRect().height), footer: [...document.querySelectorAll(\'.popup-foot .btn\')].map((el) => el.getBoundingClientRect().height) })',
     );
-    expect(buttonHeights.actions).toEqual([36, 36, 36, 36]);
+    // Fill, the paired Open field panel / Open in side panel buttons, and Mark as applied / Save for later.
+    expect(buttonHeights.actions).toEqual([36, 36, 36, 36, 36]);
     expect(buttonHeights.footer).toEqual([28, 28]);
 
     // Dismissing leaves the default state, which must fit without a scrollbar too.

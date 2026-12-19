@@ -40,6 +40,10 @@ async function resetExtensionContext(context: BrowserContext, extensionId: strin
     await chrome.alarms.clearAll();
     await chrome.storage.local.clear();
     if (chrome.storage.session) await chrome.storage.session.clear();
+    // The toolbar click behavior is browser state, not extension storage, so reset it explicitly.
+    if (chrome.sidePanel?.setPanelBehavior) {
+      await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+    }
   });
 }
 

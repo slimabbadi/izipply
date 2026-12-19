@@ -18,6 +18,7 @@ import {
 } from '@/lib/sync-client';
 import { readState } from '@/lib/sync-status';
 import { refreshNotifications, resetNotifications, watchNotificationClicks } from '@/lib/notifications-client';
+import { openSidePanel, syncSidePanelBehavior } from '@/lib/side-panel';
 
 const BACKUP_ALARM = 'weekly-backup';
 
@@ -80,6 +81,16 @@ async function backupIfDue() {
   await updateLocalSettings({ lastBackupAt: Date.now() });
 }
 
+/** Chrome's toolbar click opens the side panel only while the owner's local setting says so. */
+async function applySidePanelBehavior() {
+  const { openSidePanelOnClick } = await getSettings();
+  try {
+    await syncSidePanelBehavior(openSidePanelOnClick);
+  } catch (error) {
+    console.error('izipply: couldn’t update the side panel click behavior:', error);
+  }
+}
+
 /** With sync on, the web app's board is the dashboard. Profile and the other extension-only tabs stay here. */
 async function openDashboard(tab?: string) {
   const board = tab ? undefined : serverLink(await getSyncStatus(), '/board');
@@ -90,6 +101,7 @@ export default defineBackground(() => {
   watchNotificationClicks();
   browser.runtime.onInstalled.addListener(({ reason }) => launch('setting up after install', async () => {
     await cleanUpStorage();
+    await applySidePanelBehavior();
     await browser.alarms.create(BACKUP_ALARM, { periodInMinutes: 6 * 60, delayInMinutes: 1 });
     if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html#welcome') });
     await startSync();
@@ -97,6 +109,7 @@ export default defineBackground(() => {
 
   browser.runtime.onStartup.addListener(() => launch('starting sync', async () => {
     await cleanUpStorage();
+    await applySidePanelBehavior();
     await startSync();
   }));
 
@@ -110,7 +123,23 @@ export default defineBackground(() => {
     }
   });
 
-  browser.commands.onCommand.addListener((command) => launch('the fill shortcut', async () => {
+  browser.commands.onCommand.addListener((command, tab) => launch('the fill shortcut', async () => {
+    if (command === 'open-side-panel') {
+      const open = async (windowId: number) => {
+        try {
+          await openSidePanel(windowId);
+        } catch (error) {
+          console.error('izipply: couldn’t open the side panel from its shortcut', error);
+        }
+      };
+      // Called with the active tab the command fired in, while Chrome still grants the user gesture.
+      if (tab?.windowId != null) await open(tab.windowId);
+      else {
+        const [active] = await browser.tabs.query({ active: true, currentWindow: true });
+        if (active?.windowId != null) await open(active.windowId);
+      }
+      return;
+    }
     if (command === 'open-dashboard') {
       try {
         await openDashboard('applications');
@@ -120,10 +149,10 @@ export default defineBackground(() => {
       return;
     }
     if (command !== 'fill-form' || !(await getSettings()).enabled) return;
-    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    const [active] = await browser.tabs.query({ active: true, currentWindow: true });
     // A tab with no content script (a browser page, or open since before install) has nothing to fill. A content
     // script that received the request and then failed is a real failure: it is rethrown for launch() to log.
-    if (tab?.id != null) await sendToTab(tab.id, { type: 'fill' }).catch(ignoreMissingReceiver);
+    if (active?.id != null) await sendToTab(active.id, { type: 'fill' }).catch(ignoreMissingReceiver);
   }));
 
   onRequest((raw, sender) => {
@@ -145,15 +174,18 @@ export default defineBackground(() => {
     if (msg.type === 'edit-answer') return editLocalAnswer(msg.edit);
     // Settings, variant edits and variant links change only from the extension's own pages: the popup and the dashboard.
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) return undefined;
-    if (msg.type === 'update-settings') return updateLocalSettings(msg.patch);
+    if (msg.type === 'update-settings') return updateLocalSettings(msg.patch).then(() => applySidePanelBehavior());
     if (msg.type === 'edit-variant') return editLocalVariant(msg.edit);
     if (msg.type === 'save-accent') return saveLocalAccent(msg.accent);
     if (sender.url?.split('#')[0] !== browser.runtime.getURL('/dashboard.html')) return undefined;
     switch (msg.type) {
       case 'link-variant': return correctVariantLink(msg.applicationId, msg.variantId);
       case 'restore-part':
-      case 'restore-commit':
       case 'restore-abort': return handleRestoreMessage(msg);
+      case 'restore-commit': return handleRestoreMessage(msg).then(async (reply) => {
+        if (reply?.ok) await applySidePanelBehavior();
+        return reply;
+      });
       case 'sync-open': return startSync();
       case 'sync-status': return getSyncStatus();
       case 'sync-now': return syncNow().then((result) => {

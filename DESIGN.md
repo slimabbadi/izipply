@@ -482,6 +482,11 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Side panel | `.sidepanel` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
+| Side panel | `.sidepanel-fields` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
+| Side panel | `.sidepanel-panel` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
+| Side panel | `.sidepanel-tab` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
+| Side panel | `.sidepanel-tabs` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
 | Skeleton | `.skeleton` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-card` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-row` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |

@@ -13,6 +13,7 @@ import { useBackupExport } from './useBackupExport';
 import { SyncSettings } from './SyncSettings';
 import { SectionGroup } from './SectionGroup';
 import { NAV_SETTINGS } from '@/lib/vocab';
+import { sidePanelAvailable } from '@/lib/side-panel';
 
 interface PermissionsApi {
   contains?: (details: { permissions: string[] }) => Promise<boolean>;
@@ -169,6 +170,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
   }
 
   const last = settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null;
+  const canUseSidePanel = sidePanelAvailable();
 
   return (
     <>
@@ -314,9 +316,20 @@ export function SettingsPage({ data }: { data: StoreData }) {
             Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
             never what you type. Sending isn’t available yet.
           </Check>
+          {canUseSidePanel && (
+            <Check checked={settings.openSidePanelOnClick} title="Open the side panel when clicking the toolbar icon"
+              onChange={(e) => set(setFormsMessage, { openSidePanelOnClick: e.target.checked })}>
+              Off by default. When on, clicking the toolbar icon opens the side panel instead of the popup.
+            </Check>
+          )}
           <p className="small">
             Keyboard shortcuts: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> fills a form, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>{' '}
-            opens this dashboard, and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> switch sections.{' '}
+            opens this dashboard,{canUseSidePanel && (
+              <>
+                {' '}<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> opens the side panel,
+              </>
+            )}{' '}
+            and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>5</kbd> switch sections.{' '}
             <button
               className="btn quiet"
               type="button"

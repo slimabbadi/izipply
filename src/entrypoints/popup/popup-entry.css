@@ -1,0 +1,5 @@
+/* Only the toolbar popup fixes its own size; the side panel's Page view shares popup.css at the panel's width. */
+html,
+body {
+  width: 340px;
+}

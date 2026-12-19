@@ -5,6 +5,7 @@ import '@/ui/status-chip.css';
 import '@/ui/status-select.css';
 import '@/ui/sync-pill.css';
 import './popup.css';
+import './popup-entry.css';
 import { startAccent } from '@/ui/apply-accent';
 import { createRoot } from 'react-dom/client';
 import { Popup } from './Popup';
