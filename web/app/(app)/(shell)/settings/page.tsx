@@ -16,6 +16,7 @@ import { InstallPhone } from '@/components/install-phone';
 import { SettingsTabs } from '@/components/settings-tabs';
 import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
+import { Button, SETTING_ACTION } from '@/components/ui/button';
 import { disconnectGmailAction, restoreIgnoredFoundAction, revokeDeviceTokenAction, signOutAction, syncGmailAction } from '@/lib/actions';
 import { requireOwner } from '@/lib/auth';
 import { readCalendarFeed } from '@/lib/calendar-feed';
@@ -148,12 +149,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       <div className="setting-foot">
                         {account ? (
                           <>
-                            {gmailState.state === 'reauth' && <a className="btn primary" href="/api/gmail/connect">Reconnect Gmail</a>}
-                            <form action={disconnectGmailAction}><button type="submit" className="btn danger">Disconnect</button></form>
-                            <form action={syncGmailAction}><button type="submit" className="btn">Check now</button></form>
+                            {gmailState.state === 'reauth' && <Button asChild variant="primary" className={SETTING_ACTION}><a href="/api/gmail/connect">Reconnect Gmail</a></Button>}
+                            <form action={disconnectGmailAction}><Button type="submit" variant="danger" className={SETTING_ACTION}>Disconnect</Button></form>
+                            <form action={syncGmailAction}><Button type="submit" className={SETTING_ACTION}>Check now</Button></form>
                           </>
                         ) : (
-                          <a className="btn primary" href="/api/gmail/connect">Connect Gmail</a>
+                          <Button asChild variant="primary" className={SETTING_ACTION}><a href="/api/gmail/connect">Connect Gmail</a></Button>
                         )}
                       </div>
                     )}
@@ -180,7 +181,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                               </div>
                               <form action={revokeDeviceTokenAction}>
                                 <input type="hidden" name="id" value={device.id} />
-                                <button type="submit" className="btn danger" aria-label={`Revoke token for ${device.name}`}>Revoke</button>
+                                <Button type="submit" variant="danger" aria-label={`Revoke token for ${device.name}`}>Revoke</Button>
                               </form>
                             </div>
                           ))}
@@ -239,8 +240,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       </p>
                     </div>
                     <div className="setting-foot">
-                      <a className="btn" href="/api/export?format=json">Download JSON</a>
-                      <a className="btn" href="/api/export?format=csv">Download spreadsheet (CSV)</a>
+                      <Button asChild className={SETTING_ACTION}><a href="/api/export?format=json">Download JSON</a></Button>
+                      <Button asChild className={SETTING_ACTION}><a href="/api/export?format=csv">Download spreadsheet (CSV)</a></Button>
                     </div>
                   </section>
                   <section className="setting" aria-labelledby="import-h">
@@ -293,7 +294,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       </p>
                     </div>
                     <div className="setting-foot">
-                      <Link className="btn" href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link>
+                      <Button asChild className={SETTING_ACTION}><Link href="/trash">Open Trash{trashed ? ` (${trashed})` : ''}</Link></Button>
                     </div>
                   </section>
                   {ignored.length > 0 && (
@@ -314,7 +315,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                             </div>
                             <form action={restoreIgnoredFoundAction}>
                               {app.ids.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
-                              <button type="submit" className="btn" aria-label={`Restore ${app.company}`}>Restore</button>
+                              <Button type="submit" aria-label={`Restore ${app.company}`}>Restore</Button>
                             </form>
                           </div>
                         ))}
@@ -345,7 +346,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       <h2 id="account-h">Account</h2>
                     </div>
                     <div className="setting-foot">
-                      <form action={signOutAction}><button type="submit" className="btn">Sign out</button></form>
+                      <form action={signOutAction}><Button type="submit" className={SETTING_ACTION}>Sign out</Button></form>
                     </div>
                   </section>
                 </>

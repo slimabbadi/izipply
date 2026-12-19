@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { POLL_INTERVAL_MS, REQUIRED_CHECKS, runMergeTrain, TIMEOUT_MS } from '../scripts/merge-train.mjs';
+import { MAX_BRANCH_UPDATES, POLL_INTERVAL_MS, REQUIRED_CHECKS, runMergeTrain, TIMEOUT_MS } from '../scripts/merge-train.mjs';
 
 type Check = { name: string; state: string; bucket: string; link: string };
 type Pr = {
@@ -12,8 +12,23 @@ type Pr = {
   nextHeadRefOid?: string;
   headPollsBeforeUpdate?: number;
   mergeHeadRefOid?: string;
+  autoMerge?: boolean;
+  mergeStateStatusAfterMerge?: string;
+  mergeableAfterMerge?: string;
+  mergeStateStatusAfterUpdate?: string;
+  mergeErrors?: string[];
+  mergeStateStatusAfterMergeError?: string;
+  mergeableAfterMergeError?: string;
+  stateAfterMergeError?: Pr['state'];
   checks?: Check[] | ((pr: Pr) => Check[]);
+  baseRefName?: string;
+  basePollsBeforeMaster?: number;
+  stacked?: boolean;
+  asyncResults?: ('merged' | 'failed')[];
+  mergeStateStatusAfterAsyncFailure?: string;
 };
+
+const STACK_REFUSAL = 'GraphQL: Pull request is part of a stack and must be merged using the asynchronous merge REST API (mergePullRequest)';
 
 const passingChecks = (): Check[] => REQUIRED_CHECKS.map((name) => ({
   name,
@@ -41,13 +56,32 @@ const RULESET_CMD = 'repos/{owner}/{repo}/rules/branches/master';
 function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHECKS) {
   const calls: string[][] = [];
   const pendingUpdates = new Map<number, { pendingPolls: number; newHead: string }>();
+  const autoMerging = new Set<number>();
+  const mergeStatesApplied = new Set<number>();
   const headOf = (pr: Pr, number: number) => pr.headRefOid ?? `head-${number}`;
   const runner = async (args: string[]): Promise<string> => {
     calls.push(args);
     const [command, subcommand, prArg] = args;
     if (command === 'api') {
-      if (subcommand !== RULESET_CMD) throw new Error(`Unexpected gh api command: ${args.join(' ')}`);
-      return `${rulesetChecks.join('\n')}\n`;
+      if (subcommand === RULESET_CMD) return `${rulesetChecks.join('\n')}\n`;
+      const path = args.find((arg) => arg.includes('/merge-async')) ?? '';
+      const match = /^repos\/\{owner\}\/\{repo\}\/pulls\/(\d+)\/merge-async(?:\/(.+))?$/.exec(path);
+      const target = match ? prs[Number(match[1])] : undefined;
+      if (!match || !target) throw new Error(`Unexpected gh api command: ${args.join(' ')}`);
+      if (!match[2]) {
+        expect(args.slice(0, 3)).toEqual(['api', '-X', 'PUT']);
+        expect(args).toContain('merge_method=squash');
+        return JSON.stringify({ status: 'pending', details: { message: 'Merge request enqueued.', uuid: `uuid-${match[1]}` } });
+      }
+      const result = target.asyncResults?.shift() ?? 'merged';
+      if (result === 'merged') {
+        target.state = 'MERGED';
+        return JSON.stringify({ status: 'merged', details: { message: 'Pull request was merged.' } });
+      }
+      if (target.mergeStateStatusAfterAsyncFailure !== undefined) {
+        target.mergeStateStatus = target.mergeStateStatusAfterAsyncFailure;
+      }
+      return JSON.stringify({ status: 'failed', details: { message: 'Required status checks have not passed.' } });
     }
     const number = Number(prArg);
     const pr = prs[number];
@@ -67,12 +101,26 @@ function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHEC
         }
         return JSON.stringify({ headRefOid: headOf(pr, number) });
       }
+      if (
+        autoMerging.has(number)
+        && (pr.state ?? 'OPEN') === 'OPEN'
+        && (pr.mergeable ?? 'MERGEABLE') === 'MERGEABLE'
+        && (pr.mergeStateStatus ?? 'CLEAN') === 'CLEAN'
+      ) {
+        pr.state = 'MERGED';
+        autoMerging.delete(number);
+      }
+      if (pr.baseRefName && pr.baseRefName !== 'master') {
+        if ((pr.basePollsBeforeMaster ?? Infinity) > 0) pr.basePollsBeforeMaster = (pr.basePollsBeforeMaster ?? Infinity) - 1;
+        else pr.baseRefName = 'master';
+      }
       return JSON.stringify({
         state: pr.state ?? 'OPEN',
         isDraft: pr.isDraft ?? false,
         mergeable: pr.mergeable ?? 'MERGEABLE',
         mergeStateStatus: pr.mergeStateStatus ?? 'CLEAN',
         headRefOid: headOf(pr, number),
+        baseRefName: pr.baseRefName ?? 'master',
         url: `https://github.com/o/r/pull/${number}`,
       });
     }
@@ -81,18 +129,39 @@ function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHEC
     }
     if (subcommand === 'update-branch') {
       const oldHead = headOf(pr, number);
-      pr.mergeStateStatus = 'CLEAN';
+      // GitHub clears auto-merge when the branch is updated; the train must re-arm it.
+      autoMerging.delete(number);
+      pr.mergeStateStatus = pr.mergeStateStatusAfterUpdate ?? 'CLEAN';
       pendingUpdates.set(number, {
         pendingPolls: pr.headPollsBeforeUpdate ?? 0,
-        newHead: pr.nextHeadRefOid ?? `${oldHead}-updated`,
+        newHead: pr.nextHeadRefOid && pr.nextHeadRefOid !== oldHead
+          ? pr.nextHeadRefOid
+          : `${oldHead}-updated`,
       });
       return '';
     }
     if (subcommand === 'merge') {
       if (args.includes('--admin')) throw new Error('merge must not use --admin');
       expect(args.slice(3)).toEqual(['--squash', '--auto']);
+      if (pr.stacked) throw Object.assign(new Error('Command failed: gh pr merge'), { stderr: STACK_REFUSAL });
+      const mergeError = pr.mergeErrors?.shift();
+      if (mergeError) {
+        if (pr.mergeStateStatusAfterMergeError !== undefined) pr.mergeStateStatus = pr.mergeStateStatusAfterMergeError;
+        if (pr.mergeableAfterMergeError !== undefined) pr.mergeable = pr.mergeableAfterMergeError;
+        if (pr.stateAfterMergeError !== undefined) pr.state = pr.stateAfterMergeError;
+        throw new Error(mergeError);
+      }
       pr.mergeHeadRefOid = headOf(pr, number);
-      pr.state = 'MERGED';
+      if (!mergeStatesApplied.has(number)) {
+        mergeStatesApplied.add(number);
+        if (pr.mergeStateStatusAfterMerge !== undefined) pr.mergeStateStatus = pr.mergeStateStatusAfterMerge;
+        if (pr.mergeableAfterMerge !== undefined) pr.mergeable = pr.mergeableAfterMerge;
+      }
+      if (pr.autoMerge) {
+        autoMerging.add(number);
+      } else {
+        pr.state = 'MERGED';
+      }
       return '';
     }
     throw new Error(`Unexpected gh command: ${args.join(' ')}`);
@@ -116,14 +185,14 @@ describe('merge-train', () => {
     expect(code).toBe(0);
     expect(calls).toEqual([
       ['api', 'repos/{owner}/{repo}/rules/branches/master', '--jq', '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context'],
-      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url'],
+      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,url'],
       ['pr', 'checks', '101', '--json', 'name,state,bucket,link'],
       ['pr', 'merge', '101', '--squash', '--auto'],
-      ['pr', 'view', '101', '--json', 'state'],
-      ['pr', 'view', '102', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url'],
+      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,url'],
+      ['pr', 'view', '102', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,url'],
       ['pr', 'checks', '102', '--json', 'name,state,bucket,link'],
       ['pr', 'merge', '102', '--squash', '--auto'],
-      ['pr', 'view', '102', '--json', 'state'],
+      ['pr', 'view', '102', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,url'],
     ]);
     expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
     expect(logs).toContain('#101: merged');
@@ -141,7 +210,7 @@ describe('merge-train', () => {
     expect(code).toBe(0);
     expect(logs).toContain('#101: already merged; skipping');
     expect(calls.filter((args) => args[2] === '101')).toEqual([
-      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,url'],
+      ['pr', 'view', '101', '--json', 'state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,url'],
     ]);
     expect(calls.some((args) => args[2] === '102' && args[1] === 'merge')).toBe(true);
   });
@@ -251,6 +320,223 @@ describe('merge-train', () => {
     expect(sleeps).toEqual([POLL_INTERVAL_MS, POLL_INTERVAL_MS, POLL_INTERVAL_MS]);
   });
 
+  it('recovers when a CLEAN PR flips to BEHIND while waiting for auto-merge', async () => {
+    let newHeadCheckPolls = 0;
+    const checkedHeads: string[] = [];
+    const pr: Pr = {
+      autoMerge: true,
+      mergeStateStatus: 'CLEAN',
+      mergeStateStatusAfterMerge: 'BEHIND',
+      headRefOid: 'old-head',
+      nextHeadRefOid: 'new-head',
+      headPollsBeforeUpdate: 1,
+      checks: (current) => {
+        checkedHeads.push(current.headRefOid ?? '');
+        if (current.headRefOid === 'old-head') return passingChecks();
+        newHeadCheckPolls += 1;
+        return newHeadCheckPolls === 1 ? pendingChecks() : passingChecks();
+      },
+    };
+    const { runner, calls } = fakeGh({ 101: pr });
+    const logs: string[] = [];
+    const sleeps: number[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: async (ms) => { sleeps.push(ms); },
+    });
+    expect(code).toBe(0);
+    expect(pr.state).toBe('MERGED');
+    expect(logs).toContain('#101: merged');
+    expect(calls.filter((args) => args[1] === 'merge')).toEqual([
+      ['pr', 'merge', '101', '--squash', '--auto'],
+      ['pr', 'merge', '101', '--squash', '--auto'],
+    ]);
+    expect(calls.filter((args) => args[1] === 'update-branch')).toEqual([
+      ['pr', 'update-branch', '101'],
+    ]);
+    expect(checkedHeads).toEqual(['old-head', 'new-head', 'new-head']);
+    const mergeCalls = calls
+      .map((args, index) => ({ args, index }))
+      .filter(({ args }) => args[1] === 'merge');
+    const updateIndex = calls.findIndex((args) => args[1] === 'update-branch');
+    const headPollIndex = calls.findIndex((args, index) => (
+      index > updateIndex && args[1] === 'view' && args.includes('headRefOid')
+    ));
+    const updatedHeadChecksIndex = calls.findIndex((args, index) => (
+      index > updateIndex && args[1] === 'checks'
+    ));
+    const rearmIndex = mergeCalls[1]!.index;
+    const finalViewIndex = calls.findIndex((args, index) => (
+      index > rearmIndex && args[1] === 'view' && (args[4]?.includes('headRefOid') ?? false)
+    ));
+    expect(updateIndex).toBeGreaterThan(mergeCalls[0]!.index);
+    expect(headPollIndex).toBeGreaterThan(updateIndex);
+    expect(updatedHeadChecksIndex).toBeGreaterThan(headPollIndex);
+    expect(rearmIndex).toBeGreaterThan(updatedHeadChecksIndex);
+    expect(finalViewIndex).toBeGreaterThan(rearmIndex);
+    expect(sleeps).toEqual([POLL_INTERVAL_MS, POLL_INTERVAL_MS]);
+  });
+
+  it('stops when a PR flips to CONFLICTING while waiting for auto-merge', async () => {
+    const pr: Pr = {
+      autoMerge: true,
+      mergeableAfterMerge: 'CONFLICTING',
+    };
+    const { runner, calls } = fakeGh({ 101: pr, 102: {} });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101, 102], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).not.toBe(0);
+    expect(logs.some((line) => line.includes('#101: PR has merge conflicts'))).toBe(true);
+    expect(calls.filter((args) => args[1] === 'merge')).toEqual([
+      ['pr', 'merge', '101', '--squash', '--auto'],
+    ]);
+    expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
+    expect(calls.some((args) => args[2] === '102')).toBe(false);
+  });
+
+  it('stops when a required check fails on the updated head after a BEHIND recovery', async () => {
+    const link = 'https://github.com/o/r/actions/runs/9/job/77';
+    const pr: Pr = {
+      autoMerge: true,
+      mergeStateStatus: 'CLEAN',
+      mergeStateStatusAfterMerge: 'BEHIND',
+      headRefOid: 'old-head',
+      nextHeadRefOid: 'new-head',
+      checks: (current) => {
+        if (current.headRefOid === 'old-head') return passingChecks();
+        return [
+          ...passingChecks().filter((check) => check.name !== 'CI result'),
+          failingCheck('CI result', link),
+        ];
+      },
+    };
+    const { runner, calls } = fakeGh({ 101: pr });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).not.toBe(0);
+    expect(logs).toContain(`#101: required check failed: CI result — ${link}`);
+    expect(pr.state).not.toBe('MERGED');
+    expect(calls.filter((args) => args[1] === 'update-branch')).toHaveLength(1);
+    expect(calls.filter((args) => args[1] === 'merge')).toHaveLength(1);
+    expect(logs).not.toContain('#101: merged');
+  });
+
+  it('stops after the bounded branch updates when a PR keeps falling behind', async () => {
+    const pr: Pr = {
+      autoMerge: true,
+      mergeStateStatus: 'CLEAN',
+      mergeStateStatusAfterMerge: 'BEHIND',
+      mergeStateStatusAfterUpdate: 'BEHIND',
+    };
+    const { runner, calls } = fakeGh({ 101: pr });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).not.toBe(0);
+    expect(calls.filter((args) => args[1] === 'update-branch')).toHaveLength(MAX_BRANCH_UPDATES);
+    const mergeCalls = calls.filter((args) => args[1] === 'merge');
+    expect(mergeCalls).toHaveLength(MAX_BRANCH_UPDATES + 1);
+    expect(mergeCalls.every((args) => args.join(' ') === 'pr merge 101 --squash --auto')).toBe(true);
+    expect(logs).toContain(
+      `#101: branch still behind master after ${MAX_BRANCH_UPDATES} updates; stopping train`,
+    );
+    expect(logs).not.toContain('#101: merged');
+  });
+
+  it('recovers a merge CLI error when the PR is now BEHIND, checks the updated head and re-arms auto-merge', async () => {
+    const checkedHeads: string[] = [];
+    const pr: Pr = {
+      autoMerge: true,
+      mergeStateStatus: 'CLEAN',
+      headRefOid: 'old-head',
+      nextHeadRefOid: 'new-head',
+      mergeErrors: ['GraphQL: Pull request is behind the base branch'],
+      mergeStateStatusAfterMergeError: 'BEHIND',
+      checks: (current) => {
+        checkedHeads.push(current.headRefOid ?? '');
+        return passingChecks();
+      },
+    };
+    const { runner, calls } = fakeGh({ 101: pr });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).toBe(0);
+    expect(pr.state).toBe('MERGED');
+    expect(logs).toContain('#101: merged');
+    expect(checkedHeads).toEqual(['old-head', 'new-head']);
+    expect(calls.filter((args) => args[1] === 'update-branch')).toEqual([
+      ['pr', 'update-branch', '101'],
+    ]);
+    const mergeCalls = calls
+      .map((args, index) => ({ args, index }))
+      .filter(({ args }) => args[1] === 'merge');
+    expect(mergeCalls.map(({ args }) => args)).toEqual([
+      ['pr', 'merge', '101', '--squash', '--auto'],
+      ['pr', 'merge', '101', '--squash', '--auto'],
+    ]);
+    const updateIndex = calls.findIndex((args) => args[1] === 'update-branch');
+    const headPollIndex = calls.findIndex((args, index) => (
+      index > mergeCalls[0]!.index && args[1] === 'view' && args.includes('headRefOid')
+    ));
+    const updatedHeadChecksIndex = calls.findIndex((args, index) => (
+      index > headPollIndex && args[1] === 'checks'
+    ));
+    expect(updateIndex).toBeGreaterThan(mergeCalls[0]!.index);
+    expect(headPollIndex).toBeGreaterThan(updateIndex);
+    expect(updatedHeadChecksIndex).toBeGreaterThan(headPollIndex);
+    expect(mergeCalls[1]!.index).toBeGreaterThan(updatedHeadChecksIndex);
+  });
+
+  it('treats a merge CLI error as success only when the PR is now MERGED', async () => {
+    const pr: Pr = {
+      mergeErrors: ['GraphQL: Pull request is already merged'],
+      stateAfterMergeError: 'MERGED',
+    };
+    const { runner, calls } = fakeGh({ 101: pr });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: noSleep,
+    });
+    expect(code).toBe(0);
+    expect(logs).toContain('#101: merged');
+    expect(calls.filter((args) => args[1] === 'merge')).toHaveLength(1);
+    expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
+    expect(calls.filter((args) => args[1] === 'checks')).toHaveLength(1);
+  });
+
+  it('preserves a genuine merge CLI error when the PR is still open and current', async () => {
+    const pr: Pr = { mergeErrors: ['GraphQL: merge method is not allowed'] };
+    const { runner, calls } = fakeGh({ 101: pr, 102: {} });
+    await expect(runMergeTrain([101, 102], {
+      runner,
+      log: () => {},
+      sleep: noSleep,
+    })).rejects.toThrow('merge method is not allowed');
+    expect(calls.filter((args) => args[1] === 'merge')).toEqual([
+      ['pr', 'merge', '101', '--squash', '--auto'],
+    ]);
+    expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
+    expect(calls.some((args) => args[2] === '102')).toBe(false);
+  });
+
   it('times out after the per-PR limit when checks never finish', async () => {
     const { runner, calls } = fakeGh({ 101: { checks: pendingChecks() } });
     const logs: string[] = [];
@@ -347,6 +633,90 @@ describe('merge-train', () => {
     expect(calls[0]?.[0]).toBe('api');
     expect(calls.some((args) => args[1] === 'update-branch')).toBe(false);
     expect(calls.some((args) => args[1] === 'merge')).toBe(false);
+  });
+
+  it('waits for a stacked PR to move onto master, then merges it async at the head its checks passed on', async () => {
+    const { runner, calls } = fakeGh({
+      101: { baseRefName: 'feature/parent', basePollsBeforeMaster: 1, stacked: true, headRefOid: 'abc123' },
+    });
+    const logs: string[] = [];
+    const sleeps: number[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: async (ms) => { sleeps.push(ms); },
+    });
+    expect(code).toBe(0);
+    const firstWrite = calls.findIndex((args) => args[1] === 'merge' || args.includes('PUT'));
+    const baseReady = calls.findIndex((args, index) => index > 1 && args[1] === 'view');
+    expect(baseReady).toBeGreaterThan(0);
+    expect(baseReady).toBeLessThan(firstWrite);
+    expect(calls).toContainEqual([
+      'api', '-X', 'PUT', 'repos/{owner}/{repo}/pulls/101/merge-async', '-f', 'merge_method=squash', '-f', 'sha=abc123',
+    ]);
+    expect(calls).toContainEqual(['api', 'repos/{owner}/{repo}/pulls/101/merge-async/uuid-101']);
+    expect(sleeps).toEqual([POLL_INTERVAL_MS]);
+    expect(logs).toContain('#101: base is feature/parent; waiting for GitHub to move it onto master');
+    expect(logs).toContain('#101: merged');
+  });
+
+  it('never merges a PR whose base never becomes master', async () => {
+    const { runner, calls } = fakeGh({ 101: { baseRefName: 'feature/parent', stacked: true } });
+    const logs: string[] = [];
+    let time = 0;
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      now: () => time,
+      sleep: async (ms) => { time += ms; },
+      pollIntervalMs: 600,
+      timeoutMs: 1000,
+    });
+    expect(code).not.toBe(0);
+    expect(logs).toContain('#101: base is still feature/parent after 1000 ms; stopping train');
+    expect(calls.some((args) => args[1] === 'merge' || args.includes('PUT') || args[1] === 'update-branch')).toBe(false);
+  });
+
+  it('updates a stacked PR that fell behind during an async merge and merges the updated head', async () => {
+    const { runner, calls } = fakeGh({
+      101: {
+        stacked: true,
+        headRefOid: 'old',
+        nextHeadRefOid: 'new',
+        asyncResults: ['failed', 'merged'],
+        mergeStateStatusAfterAsyncFailure: 'BEHIND',
+      },
+    });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: async () => {},
+    });
+    expect(code).toBe(0);
+    const shas = calls.filter((args) => args.includes('PUT')).map((args) => args.at(-1));
+    expect(shas).toEqual(['sha=old', 'sha=new']);
+    const update = calls.findIndex((args) => args[1] === 'update-branch');
+    const recheck = calls.findIndex((args, index) => index > update && args[1] === 'checks');
+    const secondPut = calls.findLastIndex((args) => args.includes('PUT'));
+    expect(update).toBeGreaterThan(0);
+    expect(recheck).toBeGreaterThan(update);
+    expect(secondPut).toBeGreaterThan(recheck);
+    expect(logs).toContain('#101: merged');
+  });
+
+  it('stops with GitHub\'s reason when an async merge fails on a current branch', async () => {
+    const { runner, calls } = fakeGh({ 101: { stacked: true, asyncResults: ['failed'] }, 102: {} });
+    const logs: string[] = [];
+    const code = await runMergeTrain([101, 102], {
+      runner,
+      log: (line) => logs.push(line),
+      sleep: async () => {},
+    });
+    expect(code).not.toBe(0);
+    expect(logs).toContain('#101: async merge failed: Required status checks have not passed.; stopping train');
+    expect(calls.some((args) => args[2] === '102')).toBe(false);
+    expect(calls.filter((args) => args.includes('PUT'))).toHaveLength(1);
   });
 
   it('accepts the same required checks in a different order', async () => {

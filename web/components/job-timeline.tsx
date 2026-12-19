@@ -5,7 +5,7 @@ import { filterItems, hasFilters, sortItems } from '@shared/list-view';
 import { formatCalendarDay } from '@shared/calendar-day';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import type { Status } from '@shared/types';
-import { Icon } from '@shared-ui/icons';
+import { Mail } from 'lucide-react';
 import { Highlight, ListControls } from '@shared-ui/ListControls';
 import { ExpandEmails } from '@/components/expand-emails';
 import { InterviewInvite } from '@/components/interview-invite';
@@ -20,6 +20,7 @@ import { NO_RESPONSE_LABEL } from '@/lib/no-response';
 import { durationLabel, type StageAverage } from '@/lib/stages';
 import { useListView } from '@/components/use-list-view';
 import { correctAppliedDateAction, setEventDateAction } from '@/lib/actions';
+import { Button } from '@/components/ui/button';
 
 interface Event {
   id: string;
@@ -43,6 +44,9 @@ interface Event {
 const RESPONSE_STATUSES = new Set<Status>(['interviewing', 'offer', 'rejected']);
 
 /** An applied date an older add took from its own run, with the date the job itself records. */
+
+/** A date action beside a timeline entry: quiet 12px text that only shows a surface on hover. */
+const DATE_EDIT = 'h-auto px-2 py-1 text-count font-normal text-text-3';
 export interface AppliedDateCorrection {
   event: string;
   sent: string;
@@ -115,9 +119,9 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
             Applied is dated {correction.event}, the day this job was added; the date sent is {correction.sent}.
             Other dates stay as they are.
           </span>
-          <button type="button" className="btn" disabled={fixing} onClick={() => correct(correction.sent)}>
+          <Button disabled={fixing} onClick={() => correct(correction.sent)}>
             {fixing ? 'Dating…' : `Date it ${correction.sent}`}
-          </button>
+          </Button>
         </div>
       )}
       {/* Searching, filtering and sorting three events or fewer is noise, unless a saved view is still narrowing them. */}
@@ -133,14 +137,14 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
             className={event.noResponse ? undefined : event.status ? `s-${event.status}` : 'is-email'}>
             {event.email ? (
               <details>
-                <summary><Icon name="mail" /><span><Highlight text={event.subject || 'Email'} query={view.query} /></span></summary>
+                <summary><Mail className="icon" size={16} aria-hidden /><span><Highlight text={event.subject || 'Email'} query={view.query} /></span></summary>
                 <p className="from">{event.email.from}</p>
                 <p><Highlight text={event.email.excerpt} query={view.query} /></p>
                 {event.email.invites?.map((invite) => <InterviewInvite key={invite.uid} invite={invite} />)}
                 <div className="row evidence-links">
-                  <a className="btn quiet" href={event.email.open} target="_blank" rel="noopener noreferrer">Open in Gmail</a>
+                  <Button variant="quiet" asChild><a href={event.email.open} target="_blank" rel="noopener noreferrer">Open in Gmail</a></Button>
                   {event.email.search && (
-                    <a className="btn quiet" href={event.email.search} target="_blank" rel="noopener noreferrer">Search Gmail</a>
+                    <Button variant="quiet" asChild><a href={event.email.search} target="_blank" rel="noopener noreferrer">Search Gmail</a></Button>
                   )}
                 </div>
               </details>
@@ -151,7 +155,7 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
             )}
             <span className="event-meta">
               <time dateTime={new Date(event.updatedAt).toISOString()}>{event.when}</time>
-              {event.waiting && <a className="btn quiet date-edit" href="/#replies">Waiting for your check</a>}
+              {event.waiting && <Button variant="quiet" asChild className={DATE_EDIT}><a href="/#replies">Waiting for your check</a></Button>}
               {event.status && RESPONSE_STATUSES.has(event.status) && (
                 editing === event.id ? (
                   <form className="event-date" onSubmit={(submit) => {
@@ -159,11 +163,11 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
                     retime(event, String(new FormData(submit.currentTarget).get('day')));
                   }}>
                     <input type="date" name="day" defaultValue={event.day} aria-label={`Date of ${STATUS_LABEL[event.status]}`} required />
-                    <button type="submit" className="btn" disabled={saving}>Save</button>
-                    <button type="button" className="btn date-edit" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>
+                    <Button type="submit" size="sm" disabled={saving}>Save</Button>
+                    <Button variant="quiet" className={DATE_EDIT} disabled={saving} onClick={() => setEditing(null)}>Cancel</Button>
                   </form>
                 ) : (
-                  <button type="button" className="btn date-edit" onClick={() => setEditing(event.id)}>Change date</button>
+                  <Button variant="quiet" className={DATE_EDIT} onClick={() => setEditing(event.id)}>Change date</Button>
                 )
               )}
             </span>

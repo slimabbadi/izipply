@@ -1,12 +1,8 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
+import { deleteEmails, insertEmails, type E2eMailRow } from './db';
 import { expect as baseExpect, test as baseTest } from './test';
 import { expect, openJobs, pullAllChanges, test as extensionTest, turnOnSync } from './fixtures';
 import { forget, push, server } from './sync';
-
-const run = promisify(execFile);
-const root = new URL('..', import.meta.url).pathname;
 
 async function seedJob(id: string, company: string, title = 'Engineer', at = Date.now() - 7 * 86_400_000) {
   await push({
@@ -21,9 +17,10 @@ async function seedJob(id: string, company: string, title = 'Engineer', at = Dat
 const lastJob = async (id: string) =>
   (await pullAllChanges(server(), process.env.E2E_TOKEN!)).findLast((change) => change.job?.id === id)?.job;
 
-const mailRows = (args: string[]) => run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
-  cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-});
+const mailRows = (args: string[]) =>
+  args[0] === '--delete'
+    ? deleteEmails(JSON.parse(args[1]!) as string[])
+    : insertEmails(JSON.parse(args[0]!) as E2eMailRow[]);
 
 async function addJob(dashboard: Page, company: string, title = 'Recovery Engineer') {
   await dashboard.getByRole('button', { name: 'Add job' }).click();

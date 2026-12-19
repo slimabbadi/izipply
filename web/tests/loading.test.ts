@@ -45,7 +45,23 @@ describe('route loading skeletons', () => {
     expect(skeletons.every((skeleton) => skeleton.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
-  it('Home mirrors the header, four-stat strip and widget grid', () => {
+  it.each(loadingPages)('$name keeps its skeleton decorative, with no content selectors or landmarks', ({ component }) => {
+    // Streaming SSR can briefly keep the fallback and the streamed page in the DOM together. A skeleton must
+    // never expose the content hooks or landmarks tests and scripts query, or those selectors can resolve to
+    // the fallback instead of the page.
+    const host = render(component);
+    const content = [
+      '[data-job-basics]', '[data-whats-new]', '[data-widget]', '[data-page-hydrated]',
+      '.job-head', '.job-meta', '.job-wait', '.job-form', '.job-basics', '.timeline', '.card', '.status',
+      '.status-select', '.new-reply',
+      'a', 'button', 'form', 'input', 'select', 'textarea', 'img', 'nav', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      '[href]', '[id]', '[aria-label]', '[aria-labelledby]',
+    ].join(', ');
+    expect(host.querySelectorAll(content)).toHaveLength(0);
+    expect([...host.querySelectorAll('[role]')].map((node) => node.getAttribute('role'))).toEqual(['status']);
+  });
+
+  it('Home mirrors the header, lead card, widget grid and four-stat strip', () => {
     const host = render(HomeLoading);
     expect(host.querySelector('.topbar.page-head')).not.toBeNull();
     expect(host.querySelector('.lede')).not.toBeNull();
@@ -88,10 +104,10 @@ describe('route loading skeletons', () => {
     expect(host.querySelector('.settings-panel .setting .setting-body')).not.toBeNull();
   });
 
-  it('Trash mirrors the narrow breadcrumb header and reply cards', () => {
+  it('Trash mirrors the narrow breadcrumb header and the deleted-jobs card', () => {
     const host = render(TrashLoading);
     expect(host.querySelector('.topbar.narrow .crumbs')).not.toBeNull();
-    expect(host.querySelectorAll('.replies .reply')).toHaveLength(3);
+    expect(host.querySelectorAll('[data-trash-skeleton] [data-slot="card-content"] > div')).toHaveLength(3);
   });
 
   it('Job detail mirrors the job head and two-column workspace', () => {

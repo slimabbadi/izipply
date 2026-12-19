@@ -1,0 +1,137 @@
+name: Recover Vercel release
+
+# Recovers a deployment after its runner is lost or a step is killed before the in-job recovery
+# runs. The release job uploads the previous and candidate addresses before promotion. A failed,
+# cancelled or timed-out Release run triggers a no-secret dispatcher that verifies the workflow and
+# tag, then dispatches this workflow at the release tag so the v*-tag-only environments still scope
+# the production token. A maintainer can also dispatch it by hand from the release tag with a
+# reviewed run id. Every path validates the source run, ignores successful deployments, and only
+# rolls back while the candidate is still live.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag of the interrupted run (must match the dispatched ref)
+        required: true
+        type: string
+      run_id:
+        description: Release workflow run id that saved the deployment state
+        required: true
+        type: string
+      target:
+        description: Deployment to recover
+        required: true
+        type: choice
+        options: [demo, site]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-recovery-${{ github.event_name == 'workflow_run' && github.run_id || inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch recovery for an interrupted release
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'cancelled' ||
+       github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the release run and dispatch recovery at its tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -Eeuo pipefail
+          node scripts/vercel-recovery.mjs dispatch \
+            --repo "$REPO" --run-id "$RUN_ID" --tag "$TAG" --head-sha "$HEAD_SHA"
+
+  recover:
+    name: Recover the ${{ inputs.target }} deployment
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_type == 'tag' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      inputs.tag == github.ref_name &&
+      (inputs.target == 'demo' || inputs.target == 'site')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: vercel-${{ inputs.target }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Verify the release run and its saved deployment state
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          RUN_ID: ${{ inputs.run_id }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -Eeuo pipefail
+          head_sha=$(git rev-parse HEAD)
+          node scripts/vercel-recovery.mjs inspect \
+            --repo "$REPO" --run-id "$RUN_ID" --tag "$TAG" --target "$TARGET" \
+            --head-sha "$head_sha" --github-output "$GITHUB_OUTPUT"
+      - name: Install the pinned Vercel CLI
+        if: steps.verify.outputs.action == 'recover'
+        run: npm install --global vercel@69.4.0
+      - name: Download the saved deployment state
+        if: steps.verify.outputs.action == 'recover'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+          TARGET: ${{ inputs.target }}
+          ARTIFACT: ${{ steps.verify.outputs.artifact }}
+        run: |
+          set -Eeuo pipefail
+          dir="$RUNNER_TEMP/recovered-$RUN_ID-$TARGET"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          gh run download "$RUN_ID" --repo "$REPO" --name "$ARTIFACT" --dir "$dir"
+          expected="vercel-release-$TARGET.state"
+          count=$(find "$dir" -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$count" != 1 ] || [ ! -f "$dir/$expected" ] || [ -L "$dir/$expected" ]; then
+            echo "Unexpected contents in $ARTIFACT." >&2
+            find "$dir" -mindepth 1 -maxdepth 2 >&2
+            exit 1
+          fi
+          install -m 600 "$dir/$expected" "$RUNNER_TEMP/$expected"
+      - name: Roll back only a still-live candidate
+        if: steps.verify.outputs.action == 'recover'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          TARGET: ${{ inputs.target }}
+        run: deploy/vercel-release.sh --recover "$TARGET"

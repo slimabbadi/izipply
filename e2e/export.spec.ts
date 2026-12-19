@@ -1,19 +1,12 @@
-import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
-import { promisify } from 'node:util';
 import { expect, test } from './test';
 import type { Page } from '@playwright/test';
+import { forgetJobs } from './db';
 import { pullAllChanges } from './fixtures';
 import { forget, headers, ownerDay, push, server } from './sync';
 
-const run = promisify(execFile);
-const root = new URL('..', import.meta.url).pathname;
-
 /** Soft-deletes a large batch of seeded jobs in one write, so the 20 MB import test stays quick. */
-const forgetMany = (ids: string[]) =>
-  run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-forget.ts', JSON.stringify(ids)], {
-    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-  });
+const forgetMany = (ids: string[]) => forgetJobs(ids);
 
 async function download(page: Page, link: string) {
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: link }).click()]);
@@ -265,7 +258,9 @@ test('a 20 MB backup imports through the real server', async ({ page }, testInfo
     await chooser.setInputFiles(file);
     await expect(page.locator('.file-status')).toContainText(`Added ${count} jobs.`, { timeout: 30_000 });
     await page.goto(`${server()}/jobs/${ids[0]}`);
-    await expect(page.locator('.job-head')).toContainText('Large Import 0');
+    const head = page.getByRole('heading', { level: 1, name: 'Engineer' });
+    await expect(head).toBeVisible();
+    await expect(head.locator('xpath=..')).toContainText('Large Import 0');
   } finally {
     await forgetMany(ids);
   }

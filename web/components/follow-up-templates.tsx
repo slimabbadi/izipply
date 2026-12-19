@@ -6,6 +6,7 @@ import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { TEMPLATE_LANGUAGES, TEMPLATE_LABEL, TEMPLATE_LIMITS, templatesOrDefaults } from '@/lib/templates';
 import type { FollowUpTemplates, TemplatesSaveResult } from '@/lib/templates';
 import styles from './follow-up-templates.module.css';
+import { Button, SETTING_ACTION } from '@/components/ui/button';
 
 /**
  * The German and English follow-up messages, edited here and copied into a job's own field when
@@ -86,7 +87,7 @@ export function FollowUpTemplatesForm({ initial }: { initial: FollowUpTemplates 
         <p className="hint">Templates are copied into a job’s message field. izipply never sends mail.</p>
       </div>
       <div className="setting-foot">
-        <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save templates'}</button>
+        <Button type="submit" className={SETTING_ACTION} disabled={busy}>{busy ? 'Saving…' : 'Save templates'}</Button>
       </div>
     </form>
   );

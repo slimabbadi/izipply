@@ -1,12 +1,13 @@
 import Link from 'next/link';
+import { MessageCard } from '@/components/message-card';
+import { Button } from '@/components/ui/button';
 
 /** The "not found" message. Its page supplies the landmark: the app shell already has a `main`. */
 export function NotFoundCard() {
   return (
-    <div className="sign-in">
-      <h1>That page isn’t here</h1>
-      <p>The job may have been deleted.</p>
-      <Link href="/board" className="btn">See all jobs</Link>
-    </div>
+    <MessageCard title="That page isn’t here">
+      <p className="text-text-2">The job may have been deleted.</p>
+      <Button asChild className="mt-2"><Link href="/board">See all jobs</Link></Button>
+    </MessageCard>
   );
 }

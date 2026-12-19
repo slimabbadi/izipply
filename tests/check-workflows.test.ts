@@ -151,6 +151,43 @@ jobs:
     }
   });
 
+  it('demo-freeze path filter covers the check and its runtime source dependencies', () => {
+    const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+    const filter = /if \[\[ "\$f" =~ \^\((.+)\) \]\]; then\r?\n\s*demo_freeze=true/.exec(ci)?.[1];
+    expect(filter).toBeTruthy();
+    const matches = new RegExp(`^(?:${filter})`);
+    for (const file of [
+      'scripts/demo-freeze-check.sh',
+      'web/scripts/demo-freeze-check.ts',
+      'web/lib/demo/pool.ts',
+      'web/lib/db/schema.ts',
+      'web/lib/dates.ts',
+      'web/lib/activity-kind.ts',
+      'web/lib/effort-kind.ts',
+      'src/lib/accent.ts',
+      'src/lib/calendar-day.ts',
+      'src/lib/email-status.ts',
+      'src/lib/job.ts',
+      'src/lib/job-details.ts',
+      'src/lib/posting-sections.ts',
+      'src/lib/text.ts',
+      'src/lib/types.ts',
+      'web/drizzle/meta/_journal.json',
+      'web/tsconfig.json',
+      'package.json',
+      'web/package.json',
+      'pnpm-lock.yaml',
+      'pnpm-workspace.yaml',
+      '.pnpmfile.cjs',
+      '.github/workflows/ci.yml',
+    ]) {
+      expect(matches.test(file), file).toBe(true);
+    }
+    for (const file of ['docs/DEPLOY.md', 'src/lib/sync-client.ts', 'web/lib/demo-other.ts', 'web/tests/foo.test.ts']) {
+      expect(matches.test(file), file).toBe(false);
+    }
+  });
+
   it('passes on every real workflow file in .github/workflows/', () => {
     const dir = fileURLToPath(new URL('../.github/workflows', import.meta.url));
     expect(checkWorkflowsDir(dir)).toEqual([]);

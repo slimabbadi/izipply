@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import type { FormEvent } from 'react';
-import { Icon } from '@shared-ui/icons';
+import { Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { FormResult } from '@/lib/actions';
 import {
   addEffortEntryAction, deleteEffortEntryAction, downloadEffortsCsvAction, saveEffortEntryAction,
@@ -84,7 +85,7 @@ export function EffortsReport({ params, today, rows }: {
                 max="2199-12"
               />
             </label>
-            <button type="submit" className="btn">Show month</button>
+            <Button type="submit">Show month</Button>
           </form>
           <form
             key={`${params.from}:${params.to}`}
@@ -102,7 +103,7 @@ export function EffortsReport({ params, today, rows }: {
               <span>To</span>
               <input type="date" name="to" defaultValue={params.to} min={CALENDAR_MIN_DATE} max={CALENDAR_MAX_DATE} />
             </label>
-            <button type="submit" className="btn">Show range</button>
+            <Button type="submit">Show range</Button>
           </form>
         </div>
 
@@ -125,15 +126,15 @@ export function EffortsReport({ params, today, rows }: {
             />
           </label>
           <div className={styles.actions}>
-            <button type="button" className="btn" onClick={() => setDialog({ kind: 'add' })}>
-              <Icon name="plus" />Add entry
-            </button>
-            <button type="button" className="btn primary" onClick={() => window.print()}>
+            <Button onClick={() => setDialog({ kind: 'add' })}>
+              <Plus className="icon" size={16} aria-hidden />Add entry
+            </Button>
+            <Button variant="primary" onClick={() => window.print()}>
               Print or save as PDF
-            </button>
-            <button type="button" className="btn" disabled={csvBusy} onClick={downloadCsv}>
+            </Button>
+            <Button disabled={csvBusy} onClick={downloadCsv}>
               {csvBusy ? 'Downloading…' : 'Download CSV'}
-            </button>
+            </Button>
           </div>
         </div>
         {csvError && <p role="alert" className="problem">{csvError}</p>}
@@ -180,24 +181,22 @@ export function EffortsReport({ params, today, rows }: {
                   <td className={`${styles.actionsCell} ${styles.screenOnly}`}>
                     {row.entry && (
                       <div className={styles.rowActions}>
-                        <button
-                          type="button"
-                          className="btn quiet"
+                        <Button
+                          variant="quiet"
                           aria-label={`Edit ${row.employer}`}
                           onClick={() => setDialog({ kind: 'edit', entry: row.entry! })}
                         >
                           Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn quiet danger"
+                        </Button>
+                        <Button
+                          variant="danger"
                           aria-label={`Delete ${row.employer}`}
                           onClick={() => setDialog({
                             kind: 'delete', entryId: row.entry!.id, employer: row.employer, date: row.date,
                           })}
                         >
                           Delete
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </td>
@@ -295,9 +294,9 @@ function Dialog({ labelledBy, onClose, children }: {
 
 function CloseButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" className="btn quiet" aria-label="Close" onClick={onClick}>
+    <Button variant="quiet" aria-label="Close" onClick={onClick}>
       <span aria-hidden="true">×</span>
-    </button>
+    </Button>
   );
 }
 
@@ -434,10 +433,10 @@ function EntryDialog({ titleId, initialDay, entry, onClose, onSaved }: {
 
         {error && <p id={errorId} role="alert" className="problem">{error}</p>}
         <div className={styles.dialogFoot}>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={busy}>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>
             {busy ? 'Saving…' : editing ? 'Save changes' : 'Add entry'}
-          </button>
+          </Button>
         </div>
       </form>
     </>
@@ -481,10 +480,10 @@ function DeleteDialog({ titleId, entryId, employer, date, onClose }: {
       <p className={styles.confirmText}>Delete “{employer}” ({date})? You can’t undo this.</p>
       {error && <p role="alert" className="problem">{error}</p>}
       <div className={styles.dialogFoot}>
-        <button data-autofocus type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="btn danger" disabled={busy} onClick={remove}>
+        <Button data-autofocus disabled={busy} onClick={onClose}>Cancel</Button>
+        <Button variant="danger" disabled={busy} onClick={remove}>
           {busy ? 'Deleting…' : 'Delete'}
-        </button>
+        </Button>
       </div>
     </>
   );

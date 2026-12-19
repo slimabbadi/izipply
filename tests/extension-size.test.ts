@@ -2,7 +2,18 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { checkExtensionSize, entryScripts, initialChunkPaths, LAZY_VIEWS, staticImports } from '../scripts/check-extension-size.mjs';
+import {
+  baselineMeasurements,
+  checkExtensionSize,
+  compareExtensionSize,
+  entryScripts,
+  formatDeltaLines,
+  initialChunkPaths,
+  LAZY_VIEWS,
+  measureExtensionSize,
+  parseSizeReport,
+  staticImports,
+} from '../scripts/check-extension-size.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -145,4 +156,91 @@ it('fails when a budget artifact is missing', () => {
   const root = dist({ ...pages(), 'chunks/entry.js': '', 'chunks/popup.js': '', 'chunks/extra.js': '' });
   rmSync(join(root, 'background.js'));
   expect(() => checkExtensionSize({ dist: root })).toThrow('Background artifact missing');
+});
+
+it('reports first-paint and total deltas against a baseline saved from the script output', () => {
+  const baselineRoot = dist({
+    ...pages(),
+    'chunks/entry.js': padded('import"./shared.js";', 100),
+    'chunks/popup.js': padded('', 25),
+    'chunks/shared.js': padded('', 50),
+    'chunks/lazy.js': padded('', 200),
+  });
+  const currentRoot = dist({
+    ...pages(),
+    'chunks/entry.js': padded('import"./shared.js";', 120),
+    'chunks/popup.js': padded('', 25),
+    'chunks/shared.js': padded('', 50),
+    'chunks/lazy.js': padded('', 190),
+  });
+  const baselineText = measureExtensionSize({ dist: baselineRoot }).lines.join('\n');
+  const current = measureExtensionSize({ dist: currentRoot }).measurements;
+  const comparison = compareExtensionSize(current, parseSizeReport(baselineText));
+  expect(comparison.firstPaint).toMatchObject({ name: 'Dashboard and popup', baselineBytes: 175, bytes: 195, delta: 20 });
+  expect(comparison.total).toMatchObject({ name: 'Dashboard and popup (all chunks)', baselineBytes: 375, bytes: 385, delta: 10 });
+  expect(formatDeltaLines(comparison)).toEqual([
+    'First-paint delta vs baseline: +20 bytes (175 -> 195)',
+    'Total-chunks delta vs baseline: +10 bytes (375 -> 385)',
+  ]);
+});
+
+it('keeps each current budget limit on the runtime size deltas', () => {
+  const root = dist({
+    ...pages(),
+    'chunks/entry.js': padded('', 100),
+    'chunks/popup.js': padded('', 25),
+    'chunks/lazy.js': padded('', 200),
+  });
+  const measured = measureExtensionSize({ dist: root });
+  const comparison = compareExtensionSize(measured.measurements, measured.measurements);
+  expect(comparison.firstPaint.limit).toBe(300_000);
+  expect(comparison.total.limit).toBe(422_000);
+  expect(comparison.deltas.map(({ name, limit }) => [name, limit])).toEqual(
+    measured.measurements.map(({ name, limit }) => [name, limit]),
+  );
+  expect(comparison.deltas.every(({ delta, limit }) => delta === 0 && Number.isInteger(limit))).toBe(true);
+});
+
+it('parses only the script budget lines and keeps negative and zero deltas readable', () => {
+  const baseline = parseSizeReport([
+    'some CI log line',
+    'Background 100 / 54000 bytes',
+    'Dashboard and popup 300 / 300000 bytes',
+    'Dashboard and popup (all chunks) 500 / 422000 bytes',
+  ].join('\r\n'));
+  expect(baseline).toHaveLength(3);
+  const compare = (firstPaint: number, total: number) => compareExtensionSize(
+    baseline.map((entry) => ({
+      ...entry,
+      bytes: entry.name === 'Dashboard and popup' ? firstPaint : entry.name === 'Dashboard and popup (all chunks)' ? total : entry.bytes,
+    })),
+    baseline,
+  );
+  expect(formatDeltaLines(compare(250, 500))).toEqual([
+    'First-paint delta vs baseline: -50 bytes (300 -> 250)',
+    'Total-chunks delta vs baseline: 0 bytes (500 -> 500)',
+  ]);
+});
+
+it('rejects a baseline that did not measure every current budget', () => {
+  const baseline = parseSizeReport('Dashboard and popup 175 / 300000 bytes\nDashboard and popup (all chunks) 375 / 422000 bytes');
+  const current = measureExtensionSize({
+    dist: dist({ ...pages(), 'chunks/entry.js': padded('', 100), 'chunks/popup.js': padded('', 25), 'chunks/lazy.js': padded('', 200) }),
+  }).measurements;
+  expect(() => compareExtensionSize(current, baseline)).toThrow('Baseline is missing budgets: Background');
+});
+
+it('loads measurements from a saved report or a build directory', () => {
+  const root = dist({ ...pages(), 'chunks/entry.js': '', 'chunks/popup.js': '' });
+  const measured = measureExtensionSize({ dist: root });
+  const report = join(root, 'baseline.txt');
+  writeFileSync(report, measured.lines.join('\n'));
+  expect(baselineMeasurements(report)).toEqual(measured.measurements);
+  expect(baselineMeasurements(root)).toEqual(measured.measurements);
+});
+
+it('rejects a regular baseline file with no budget lines', () => {
+  const report = join(dist({}), 'baseline.txt');
+  writeFileSync(report, 'incomplete build');
+  expect(() => baselineMeasurements(report)).toThrow('Baseline has no budget lines');
 });

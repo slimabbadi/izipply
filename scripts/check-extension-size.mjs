@@ -1,9 +1,21 @@
-import { globSync, readFileSync, statSync } from 'node:fs';
+// Extension artifact budgets and delta reporting against a measured baseline.
+//
+// Check the built extension: pnpm build && node scripts/check-extension-size.mjs
+//
+// For concurrent feature work, save a baseline in this script's own output format from the base build (for example
+// a v0.9.4 checkout after pnpm build, or a CI log), then compare the feature branch build against it:
+//   node scripts/check-extension-size.mjs > /tmp/v0.9.4-budget.txt            # on the base checkout
+//   node scripts/check-extension-size.mjs --baseline /tmp/v0.9.4-budget.txt   # on the feature branch
+// --baseline also accepts another built dist/chrome-mv3 directory. It prints first-paint and total chunk deltas
+// after the normal budget lines; caps and pass/fail behavior are unchanged.
+import { closeSync, constants, fstatSync, globSync, openSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const defaultDist = new URL('../dist/chrome-mv3/', import.meta.url);
 const ENTRY_PAGES = ['dashboard.html', 'popup.html'];
+const FIRST_PAINT_BUDGET = 'Dashboard and popup';
+const ALL_CHUNKS_BUDGET = 'Dashboard and popup (all chunks)';
 /** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
 export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'PopupFit', 'ProfilePage', 'SettingsPage', 'ToolsPage'];
 
@@ -93,7 +105,8 @@ export function lazyViewProblems(dist, initial = initialChunkPaths(dist)) {
   return problems;
 }
 
-export function checkExtensionSize({ dist = defaultDist } = {}) {
+/** Measures every budget and checks it against its cap. */
+export function measureExtensionSize({ dist = defaultDist } = {}) {
   const root = typeof dist === 'string' ? dist : fileURLToPath(dist);
   const initial = initialChunkPaths(root);
   const budgets = [
@@ -102,6 +115,7 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
     { name: 'Background', files: ['background.js'], limit: 54_000 },
     // First paint only: the entry scripts and everything they load statically. Lazy views stay out of it.
     // Issue #170: 290,095 -> 289,667 bytes. Tightened from 360,000 to 300,000 (10,333 bytes headroom).
+    // v0.9.4: 294,450 bytes after onboarding, pairing visuals, loading skeletons and dashboard sections (5,550 headroom).
     { name: 'Dashboard and popup', files: initial, limit: 300_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
@@ -124,22 +138,109 @@ export function checkExtensionSize({ dist = defaultDist } = {}) {
   ];
   const lines = [];
   const problems = lazyViewProblems(root, initial);
+  const measurements = [];
   for (const { name, files, limit } of budgets) {
     const paths = globSync(files, { cwd: root });
     if (!paths.length) throw new Error(`${name} artifact missing. Run pnpm build first.`);
     const bytes = paths.reduce((size, path) => size + statSync(join(root, path)).size, 0);
     const line = `${name} ${bytes} / ${limit} bytes`;
     lines.push(line);
+    measurements.push({ name, bytes, limit });
     if (bytes > limit) problems.push(line);
   }
+  return { measurements, lines, problems };
+}
+
+export function checkExtensionSize({ dist = defaultDist } = {}) {
+  const { lines, problems } = measureExtensionSize({ dist });
   return { lines, problems };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { lines, problems } = checkExtensionSize();
-  for (const line of lines) console.log(line);
-  for (const problem of problems) {
-    if (!lines.includes(problem)) console.error(problem);
+/** Reads budget measurements from the script's own `name bytes / limit bytes` output lines. */
+export function parseSizeReport(text) {
+  const measurements = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^(.+) (\d+) \/ (\d+) bytes$/.exec(line.trim());
+    if (!match) continue;
+    measurements.push({ name: match[1], bytes: Number(match[2]), limit: Number(match[3]) });
   }
-  if (problems.length) process.exitCode = 1;
+  return measurements;
+}
+
+/** Deltas from a measured baseline, keyed by budget name. Fails if any current budget was not measured in the baseline. */
+export function compareExtensionSize(current, baseline) {
+  const baselineByName = new Map(baseline.map(({ name, bytes }) => [name, bytes]));
+  const missing = current.filter(({ name }) => !baselineByName.has(name)).map(({ name }) => name);
+  if (missing.length) throw new Error(`Baseline is missing budgets: ${missing.join(', ')}`);
+  const deltas = current.map(({ name, bytes, limit }) => {
+    const baselineBytes = baselineByName.get(name);
+    return { name, bytes, limit, baselineBytes, delta: bytes - baselineBytes };
+  });
+  const firstPaint = deltas.find(({ name }) => name === FIRST_PAINT_BUDGET);
+  const total = deltas.find(({ name }) => name === ALL_CHUNKS_BUDGET);
+  if (!firstPaint || !total) throw new Error('First-paint or all-chunks budget is missing from this run.');
+  return { deltas, firstPaint, total };
+}
+
+const signed = (delta) => (delta > 0 ? `+${delta}` : String(delta));
+
+/** Human-readable delta lines for the two budgets concurrent features report. */
+export function formatDeltaLines({ firstPaint, total }) {
+  return [
+    `First-paint delta vs baseline: ${signed(firstPaint.delta)} bytes (${firstPaint.baselineBytes} -> ${firstPaint.bytes})`,
+    `Total-chunks delta vs baseline: ${signed(total.delta)} bytes (${total.baselineBytes} -> ${total.bytes})`,
+  ];
+}
+
+function parseArgs(argv) {
+  let baseline;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--baseline') {
+      baseline = argv[i + 1];
+      i += 1;
+      if (!baseline) throw new Error('--baseline needs a saved size report or built dist directory.');
+    } else if (arg.startsWith('--baseline=')) {
+      baseline = arg.slice('--baseline='.length);
+      if (!baseline) throw new Error('--baseline needs a saved size report or built dist directory.');
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+  return { baseline };
+}
+
+export function baselineMeasurements(path) {
+  const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = fstatSync(file);
+    if (!info.isDirectory()) {
+      if (!info.isFile()) throw new Error(`Baseline must be a regular file or a build directory: ${path}`);
+      const measurements = parseSizeReport(readFileSync(file, 'utf8'));
+      if (!measurements.length) throw new Error(`Baseline has no budget lines: ${path}`);
+      return measurements;
+    }
+  } finally {
+    closeSync(file);
+  }
+  return measureExtensionSize({ dist: path }).measurements;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  try {
+    const { baseline } = parseArgs(process.argv.slice(2));
+    const { measurements, lines, problems } = measureExtensionSize();
+    for (const line of lines) console.log(line);
+    if (baseline) {
+      const comparison = compareExtensionSize(measurements, baselineMeasurements(baseline));
+      for (const line of formatDeltaLines(comparison)) console.log(line);
+    }
+    for (const problem of problems) {
+      if (!lines.includes(problem)) console.error(problem);
+    }
+    if (problems.length) process.exitCode = 1;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

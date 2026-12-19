@@ -1,7 +1,9 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef } from 'react';
-import { Icon } from '@shared-ui/icons';
+import { ChevronRight } from 'lucide-react';
+import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { cn } from '@/lib/cn';
 import { useDisclosure, type FoldState } from '@/lib/use-disclosure';
 
 export { PickBox, SelectionBar } from '@shared-ui/Bulk';
@@ -80,37 +82,50 @@ export function Fold({ scope, id, title, count, hint, tools, compact, children }
   );
 
   return (
-    <section id={id} aria-labelledby={`${id}-h`} data-state={state}>
-      <div className="group-head" data-tools={fullOpen && tools ? true : undefined}>
-        <h3 id={`${id}-h`} className="group">
-          <button type="button" className="fold" aria-expanded={expanded} aria-controls={`${id}-body`} onClick={toggle}>
-            <Icon name="chevron" />
-            {title} <span className="count">{count}</span>
-          </button>
-        </h3>
-        {hasCompact ? (
-          <span className="group-tools">
-            {fullOpen && tools}
-            {states}
-          </span>
-        ) : fullOpen && tools}
-        {hint && fullOpen && <p className="hint">{hint}</p>}
-      </div>
-      <div id={`${id}-body`} className="fold-body" hidden={!expanded}>
-        {hasCompact ? (
-          <>
-            <div className="fold-compact" hidden={state !== 'compact'}>
-              {state === 'compact' && <FoldExpand value={expand}>{compact}</FoldExpand>}
-            </div>
-            <div className="fold-full" hidden={state !== 'open'}>
-              {state !== 'compact' && children}
-            </div>
-          </>
-        ) : children}
-      </div>
-    </section>
+    <Card asChild>
+      <section id={id} aria-labelledby={`${id}-h`} data-fold data-state={state}>
+        <CardHeader className={cn('group-head', !expanded && 'pb-5')} data-tools={fullOpen && tools ? true : undefined}>
+          <h3 id={`${id}-h`} className="group">
+            <button type="button" className="fold" aria-expanded={expanded} aria-controls={`${id}-body`} onClick={toggle}>
+              <ChevronRight className="icon" size={16} aria-hidden />
+              {title} <span className="count">{count}</span>
+            </button>
+          </h3>
+          {(fullOpen && tools || states) && (
+            <CardAction className="group-tools-slot">
+              {fullOpen && tools}
+              {states}
+            </CardAction>
+          )}
+          {hint && fullOpen && <CardDescription className="hint">{hint}</CardDescription>}
+        </CardHeader>
+        <CardContent id={`${id}-body`} className={cn('fold-body grid gap-3', FLUSH_ROWS)} hidden={!expanded}>
+          {hasCompact ? (
+            <>
+              <div className="fold-compact" hidden={state !== 'compact'}>
+                {state === 'compact' && <FoldExpand value={expand}>{compact}</FoldExpand>}
+              </div>
+              <div className="fold-full" hidden={state !== 'open'}>
+                {state !== 'compact' && children}
+              </div>
+            </>
+          ) : children}
+        </CardContent>
+      </section>
+    </Card>
   );
 }
+
+/**
+ * Lists and reply cards inside a section run edge to edge, divided by hairlines, as rows of the card
+ * rather than cards inside a card (the approved Home design in Doop, frame 17R-at_oxd).
+ */
+const FLUSH_ROWS = cn(
+  '[&_.list]:-mx-5 [&_.list]:rounded-none [&_.list]:border-x-0 [&_.list]:bg-transparent',
+  '[&_.list:last-child]:-mb-5 [&_.list:last-child]:border-b-0',
+  '[&_.replies]:-mx-5 [&_.replies]:-mb-5 [&_.replies]:gap-0',
+  '[&_.reply]:rounded-none [&_.reply]:border-x-0 [&_.reply]:border-b-0 [&_.reply]:bg-transparent',
+);
 
 /** Switches every section of a page to open, compact or collapsed at once. */
 export function FoldAll({ scope, ids }: { scope: string; ids: readonly string[] }) {

@@ -308,13 +308,13 @@ describe('shared component CSS has one definition', () => {
 
   it('keeps each shared component in its own stylesheet and imports it where both apps render it', () => {
     for (const file of Object.keys(SHARED_COMPONENTS)) expect(readFileSync(join(root, file), 'utf8').length, file).toBeGreaterThan(0);
-    const web = readFileSync(join(root, 'web/app/root-document.tsx'), 'utf8');
+    // The web app imports every stylesheet from one entry, web/app/app.css, into cascade layers.
+    const web = readFileSync(join(root, 'web/app/app.css'), 'utf8');
     const dashboard = readFileSync(join(root, 'src/entrypoints/dashboard/main.tsx'), 'utf8');
     const popup = readFileSync(join(root, 'src/entrypoints/popup/main.tsx'), 'utf8');
     for (const file of Object.keys(SHARED_COMPONENTS)) {
-      const specifier = file.replace(/^src\/ui\//, '@shared-ui/');
       const extension = file.replace(/^src\//, '@/');
-      expect(web, file).toContain(specifier);
+      expect(web, file).toContain(`@import '../../${file}' layer(legacy);`);
       expect(dashboard, file).toContain(extension);
     }
     for (const file of ['src/ui/btn.css', 'src/ui/status-select.css']) {

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
-import { Icon } from '@shared-ui/icons';
+import { Calendar, ChartColumn, Inbox, Plus, Settings, SquareKanban, Trash2 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import {
   NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_HOME, NAV_JOBS, NAV_SETTINGS,
   NAV_TRASH,
@@ -22,17 +23,17 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
     {
       label: NAV_GROUP_DAILY,
       links: [
-        { href: '/', label: NAV_HOME, icon: 'today', on: path === '/', count: waiting },
-        { href: '/board', label: NAV_JOBS, icon: 'board', on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
-        { href: '/calendar', label: NAV_CALENDAR, icon: 'calendar', on: path.startsWith('/calendar') },
-        { href: '/jobs/new', label: NAV_ADD_JOB, icon: 'plus', on: path === '/jobs/new' },
+        { href: '/', label: NAV_HOME, icon: Inbox, on: path === '/', count: waiting },
+        { href: '/board', label: NAV_JOBS, icon: SquareKanban, on: path.startsWith('/board') || (path.startsWith('/jobs') && path !== '/jobs/new') },
+        { href: '/calendar', label: NAV_CALENDAR, icon: Calendar, on: path.startsWith('/calendar') },
+        { href: '/jobs/new', label: NAV_ADD_JOB, icon: Plus, on: path === '/jobs/new' },
       ],
     },
-    { label: NAV_GROUP_REVIEW, links: [{ href: '/analytics', label: NAV_ANALYTICS, icon: 'analytics', on: path.startsWith('/analytics') }] },
-    { label: NAV_GROUP_WORKSPACE, links: [{ href: '/settings', label: NAV_SETTINGS, icon: 'settings', on: path === '/settings' }] },
-  ] as const;
+    { label: NAV_GROUP_REVIEW, links: [{ href: '/analytics', label: NAV_ANALYTICS, icon: ChartColumn, on: path.startsWith('/analytics') }] },
+    { label: NAV_GROUP_WORKSPACE, links: [{ href: '/settings', label: NAV_SETTINGS, icon: Settings, on: path === '/settings' }] },
+  ] satisfies { label: string; links: { href: string; label: string; icon: LucideIcon; on: boolean; count?: number }[] }[];
   return (
-    <header className="sidebar">
+    <header className="sidebar border-r-0">
       <span className="nav-progress" data-pending={pending !== null || undefined} aria-hidden="true" />
       <Link href="/" className="wordmark" aria-label="izipply" data-pending={pending === '/' || undefined} onNavigate={() => begin('/')}>
         <Lockup />
@@ -49,7 +50,7 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
                 data-pending={pending === l.href || undefined}
                 onNavigate={() => begin(l.href)}
               >
-                <Icon name={l.icon} />
+                <l.icon className="icon" size={16} aria-hidden />
                 <span>{l.label}</span>
                 {'count' in l && l.count ? <span className="badge" aria-label={`${l.count} to check`}>{l.count}</span> : null}
               </Link>
@@ -65,7 +66,7 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
           data-pending={pending === '/trash' || undefined}
           onNavigate={() => begin('/trash')}
         >
-          <Icon name="trash" />
+          <Trash2 className="icon" size={16} aria-hidden />
           <span>{NAV_TRASH}</span>
         </Link>
         {children}

@@ -12,7 +12,7 @@ export async function push(mutation: unknown) {
 /** Soft-deletes seeded jobs on the shared E2E server so tests do not leak open jobs into later specs. */
 export async function forget(ids: string[], offsetMs = 120_000) {
   const updatedAt = Date.now() + offsetMs;
-  for (const id of ids) await push({ kind: 'delete', id, updatedAt });
+  await Promise.all(ids.map((id) => push({ kind: 'delete', id, updatedAt })));
 }
 
 /** The owner's calendar day, n days from today, counted the way the app counts it. */

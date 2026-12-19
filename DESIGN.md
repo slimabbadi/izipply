@@ -236,7 +236,7 @@ A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, a
 ## Typography
 
 **UI font:** Geist Variable (with ui-sans-serif, system-ui, sans-serif), stylistic sets `ss01` and `cv11` on.
-**Mono font:** Geist Mono Variable, only for keyboard-shortcut hints (`kbd`) in the app. The in-page field panel still sets its counts in it (see Not canonized).
+**Mono font:** Geist Mono Variable, only for keyboard-shortcut hints (`kbd`) in the app.
 
 One neutral family does the work; weight and the three text colours carry hierarchy more than size does.
 
@@ -261,17 +261,19 @@ An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the 
 
 Index pages (Today, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
 
+From 761px the main area, in the web app and the extension dashboard, is an inset panel on the sidebar ground: 8px margin (none on the sidebar side), 14px radius, a hairline border. At 760px and below it fills the screen.
+
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
-Today shows the headline and the stat strip, then what arrived in the mail, the schedule, and the job lists. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Today’s waiting list; the job page, its timeline and the analytics outcomes name it in neutral tone.
+Today opens with a lead card: the headline, a one-line note and the page's one primary action, which links to the section behind the headline, plus an "N overdue follow-ups" link when there are any. The leading widgets (replies, suggestions, schedule) come next, then the stat strip, then the job lists. Header actions read Collapse all, then Customize. The decision buttons on reply, found and suggestion cards are default buttons; the floating selection bar keeps the primary. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Today’s waiting list; the job page, its timeline and the analytics outcomes name it in neutral tone.
 
 **Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
 
-**Responsive.** From 1440px wide Today's widgets sit in three columns: hero widgets span the row, and small widgets pair into halves when a run would otherwise leave one behind. Analytics puts its three panels side by side, Job detail splits its right-hand panels into two columns, Calendar's list view uses two columns, and at 1800px the board gains wider gutters. At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control and forms one column. The stat strip and Calendar switch to their compact layouts when their own column is narrower than 760px, so the sidebar counts: stats become a 2×2 grid and month/week show dots and stacked days. In standalone phone mode (`viewport-fit=cover`), the brand bar, sticky topbar, dialogs, toasts and bulk bar also respect the top, bottom and side safe-area insets. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column.
+**Responsive.** From 1440px wide Today's widgets sit in three columns: hero widgets span the row, and small widgets pair into halves when a run would otherwise leave one behind. Analytics puts its three panels side by side, Job detail splits its right-hand panels into two columns, Calendar's list view uses two columns, and at 1800px the board gains wider gutters. At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control and forms one column. The stat strip and Calendar switch to their compact layouts when their own column is narrower than 760px, so the sidebar counts: stats become a 2×2 grid and month/week show dots and stacked days. In standalone phone mode (`viewport-fit=cover`), the brand bar, sticky topbar, dialogs, toasts and bulk bar also respect the top, bottom and side safe-area insets. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column; the page's job, what is ready and the actions sit in one card.
 
 ## Elevation and depth
 
-Tonal. Depth comes from stepping the ground and from hairline borders, not from shadows on resting surfaces.
+Tonal. Depth comes from stepping the ground and from hairline borders, not from shadows on resting surfaces. The inset main panel is a hairline and a ground step, with no shadow.
 
 - **Pop** (`--shadow-pop`): floating things only: toast, selection bar, dashboard drawer.
 - **Card lift** (`0 4px 14px -6px rgb(0 0 0 / 0.6)`): board card hover, with a stronger border.
@@ -286,9 +288,19 @@ Tonal. Depth comes from stepping the ground and from hairline borders, not from 
 - 14px (`--radius-l`): panels, lists, reply cards, the stat strip, board columns.
 - 99px: switches, progress bars and small extension tags only.
 
-Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are one stroke set on a 16px grid: 1.5 stroke, round caps and joins, `currentColor`. The brand is the Nest lockup (`src/ui/brand/`): in the app its mark follows `--accent` and the wordmark uses `--text`; the fixed brand assets (landing lockups, share card, favicons and app icons) keep the teal palette.
+Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are Lucide, shown at 16px: 1.5 stroke, round caps and joins, `currentColor`. The brand is the Nest lockup (`src/ui/brand/`): in the app its mark follows `--accent` and the wordmark uses `--text`; the fixed brand assets (landing lockups, share card, favicons and app icons) keep the teal palette.
 
 ## Components
+
+### shadcn/ui and Tailwind
+
+New web UI is built from the shadcn/ui primitives in `web/components/ui/` on Tailwind CSS v4. `web/app/app.css` is the one stylesheet entry and orders the cascade layers `theme, base, legacy, components, utilities`. Tailwind's preflight is off. Every hand-written stylesheet is imported into `legacy`, so utilities win over it until a surface migrates; CSS modules stay unlayered.
+
+- **Tokens only.** `web/app/shadcn-theme.css` maps the shadcn theme variables and every Tailwind colour, radius, shadow and type name onto the izipply tokens. The Tailwind palette is cleared, so there is no raw colour to reach for. Never write a raw value in a class.
+- **Type.** Use the utilities `text-count`, `text-caption`, `text-label`, `text-body`, `text-title`, `text-headline`, `text-page-title` and `text-stat`; they match Hierarchy above.
+- **Breakpoint.** `desk` starts at 761px, the first width above the phone layout.
+- **Helpers.** Build class lists with `cn` from `web/lib/cn.ts`. `web/components.json` holds the shadcn setup.
+- **Icons.** The web app uses `lucide-react` at 16px with stroke 1.5: pass `className="icon"`. `Icon` (`src/ui/icons.tsx`) draws the same Lucide shapes without the runtime, for the extension and shared components; `scripts/lucide-icon-paths.mjs` writes its paths.
 
 ### Buttons
 - 36px high, 8px radius, 13px label at weight 500, in both apps.
@@ -518,8 +530,16 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `AppearanceSettings` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `Board` | [web/components/board.tsx](web/components/board.tsx) | The Jobs board. |
 | `BrowserConnected` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
+| `Button` | [web/components/ui/button.tsx](web/components/ui/button.tsx) | The shadcn button on migrated surfaces, with the variants from Buttons below (default, primary, quiet, danger). `size="sm"` is the 26px action repeated on every card or row. Pass `asChild` to render a link. |
 | `Calendar` | [web/components/calendar.tsx](web/components/calendar.tsx) | The Calendar page: month, week and list views over derived history, scheduled items and the owner's own entries, with filters and entry dialogs. |
 | `CalendarSubscription` | [web/components/calendar-subscription.tsx](web/components/calendar-subscription.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `Card` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | A panel on migrated surfaces: 14px radius, raised ground, hairline. Compose it from the parts below. |
+| `CardAction` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The tools at the right of a card header, such as a count or a button. |
+| `CardContent` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The card body. Lists and reply cards inside run edge to edge. |
+| `CardDescription` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The muted line under a card title, such as a hint. |
+| `CardFooter` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The card's closing row, for a decision or a link. |
+| `CardHeader` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The top row of a card: title and description on the left, `CardAction` on the right. |
+| `CardTitle` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | A card's heading, in the Title style. |
 | `ChartTypePicker` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -534,6 +554,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Fold` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds to open, compact or collapsed, with a compact summary and its controls. |
 | `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | Switches every foldable section on a page between open, compact and collapsed. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `FoundActions` | [web/components/job-list.tsx](web/components/job-list.tsx) | Ignore, Add or Name it for a rejection found in the mail, as small buttons on board cards and list rows. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
 | `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail connection state, last successful check, last error and reconnect path. |
@@ -543,7 +564,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `HomeEvents` | [web/components/home-events.tsx](web/components/home-events.tsx) | Home's recent events list, grouped by day, with status words as status chips and the 1/3/7-day range control. |
 | `HomeRange` | [web/components/home-range.tsx](web/components/home-range.tsx) | The Recent events range form, keeping the failed-save message where the owner chose it. |
 | `HydrationMark` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks the document hydrated for browser tests so actions wait for React. Renders nothing. |
-| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Every icon (one stroke set, `currentColor`), including `grip` (six dots) for drag handles. Add a path there; never inline an `<svg>`. |
+| `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Lucide's shapes as single paths, for the extension and shared components (`currentColor`), including `grip` (six dots) for drag handles. Add an icon with `scripts/lucide-icon-paths.mjs`; never inline an `<svg>`. |
 | `ImportBackup` | [web/components/import-backup.tsx](web/components/import-backup.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `InstallPhone` | [web/components/install-phone.tsx](web/components/install-phone.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `InterviewInvite` | [web/components/interview-invite.tsx](web/components/interview-invite.tsx) | One email's interview invitation line: the invited day, time and sender, with Add to calendar / Update the time / Remove from calendar and Dismiss, on reply cards, job timeline entries and Calendar details. |
@@ -567,6 +588,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Mark` | [src/ui/brand.tsx](src/ui/brand.tsx) | The Nest mark and the drawn mark-plus-wordmark lockup. Both are `currentColor`, the mark takes the accent on app surfaces. |
 | `MarkViewed` | [web/components/mark-viewed.tsx](web/components/mark-viewed.tsx) | Records the replies on a job page as seen once they are on screen. Renders nothing. |
 | `McpProposals` | [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx) | The Settings sections. Build a new one from `.setting`. |
+| `MessageCard` | [web/components/message-card.tsx](web/components/message-card.tsx) | Sign-in and "not found": a centred Card with the brand lockup, a heading, a line and full-width actions. |
 | `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar, its bottom Trash link and the phone tab bar. |
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
@@ -576,6 +598,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ReviewEmail` | [web/components/review-email.tsx](web/components/review-email.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a Today follow-up. |
+| `SectionCard` | [web/components/section-card.tsx](web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
@@ -630,5 +653,5 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 
 Known gaps, recorded so they are not copied as house style:
 
-- The in-page field panel (`src/content/panel-css.ts`), the upload dialog and the toast in `filler.ts` follow the accent theme but still use the previous grounds, amber and status colours, and the panel sets its counts in Geist Mono.
+- The in-page field panel (`src/content/panel-css.ts`) copies the app's colour tokens into its shadow root, checked equal by `tests/accent.test.ts`. The upload dialog (`upload-confirm.ts`) and the toast in `filler.ts` write the same values as literals, with no check.
 - Outlines drawn on third-party pages (`reveal-field.ts`, `fill.ts`) have fixed colours.
