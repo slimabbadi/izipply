@@ -85,8 +85,9 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
   await expect(page.locator('.job-meta')).toContainText('Backend');
   // Company autocomplete offers names already on the board, on the job page and on Add job.
   await expect(page.locator(`datalist#jobfill-companies option[value="CSV Applied ${run}"]`)).toHaveCount(1);
-  await page.getByRole('button', { name: 'Edit details' }).click();
+  await page.getByRole('link', { name: 'Details', exact: true }).click();
   const form = page.locator('.job-form');
+  await expect(form).toBeVisible();
   await form.getByLabel('Notes').fill('Edited after import');
   await form.getByRole('button', { name: 'Save changes' }).click();
   await expect(form.getByRole('status')).toContainText('Saved.');

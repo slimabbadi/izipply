@@ -110,13 +110,15 @@ describe('route loading skeletons', () => {
     expect(host.querySelectorAll('[data-trash-skeleton] [data-slot="card-content"] > div')).toHaveLength(3);
   });
 
-  it('Job detail mirrors the job head and two-column workspace', () => {
+  it('Job detail mirrors the job head, link tabs and two-column tab panel', () => {
     const host = render(JobLoading);
     expect(host.querySelector('.topbar .crumbs')).not.toBeNull();
     expect(host.querySelector('.loading-content > header.skeleton-stack')).not.toBeNull();
     // Never reuse .job-head on the aria-hidden skeleton: streaming SSR can briefly keep both in the DOM.
     expect(host.querySelector('.job-head')).toBeNull();
-    expect(host.querySelectorAll(`.${jobStyles.workspace} > .${jobStyles.column}`)).toHaveLength(2);
+    expect(host.querySelector('.settings-tabs')).not.toBeNull();
+    expect(host.querySelector('.settings-panel')).not.toBeNull();
+    expect(host.querySelectorAll(`.${jobStyles.two} > .${jobStyles.stack}`)).toHaveLength(2);
   });
 });
 
