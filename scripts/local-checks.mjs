@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const git = spawnSync('git', ['rev-parse', '--git-path', 'izipply-local-checks'], { encoding: 'utf8' });
@@ -12,12 +14,13 @@ function fingerprint() {
   hash.update(JSON.stringify([process.version, process.execPath, process.platform, process.arch, pnpm,
     process.env.NODE_OPTIONS, process.env.NODE_PATH, process.env.ESLINT_USE_FLAT_CONFIG]));
   function visit(dir, dependency = false) {
-    for (const name of readdirSync(dir).sort()) {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+      const { name } = entry;
       const file = join(dir, name);
       if (['.git', 'video', 'e2e/output', 'node_modules/.cache', '.secrets'].includes(file)) continue;
       if (dependency && (file.endsWith('node_modules/.vite/vitest') || file.endsWith('node_modules/.vitest-cache'))) continue;
-      const stat = lstatSync(file, { bigint: true });
-      if (stat.isDirectory()) {
+      if (entry.isDirectory()) {
         if (!dependency && ['dist', '.output'].includes(name)) continue;
         if (!dependency && name.startsWith('.next')) {
           for (const sub of ['types', 'dev/types']) {
@@ -26,7 +29,7 @@ function fingerprint() {
             }
           }
         } else visit(file, dependency || name === 'node_modules');
-      } else if (stat.isSymbolicLink()) {
+      } else if (entry.isSymbolicLink()) {
         const target = readlinkSync(file);
         if (!dependency || relative('.', resolve(dir, target)).startsWith('..')) {
           throw new Error('untracked link target');
@@ -34,10 +37,19 @@ function fingerprint() {
         hash.update(JSON.stringify([file, target]));
       } else if (dependency || !/\.(?:[cm]?[jt]sx?|json|yaml|yml)$/.test(name)) {
         if (name.endsWith('.tsbuildinfo') || name.endsWith('.log')) continue;
+        const stat = lstatSync(file, { bigint: true });
         hash.update([file, stat.ino, stat.ctimeNs, stat.size, stat.mode].join('\0'));
-      } else if (stat.isFile()) {
-        hash.update(JSON.stringify([file, Number(stat.size)]));
-        hash.update(readFileSync(file));
+      } else {
+        if (!constants.O_NOFOLLOW) throw new Error('no safe file open on this platform');
+        const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        try {
+          const stat = fstatSync(fd);
+          if (!stat.isFile()) throw new Error('unexpected input type');
+          hash.update(JSON.stringify([file, stat.size]));
+          hash.update(readFileSync(fd));
+        } finally {
+          closeSync(fd);
+        }
       }
     }
   }

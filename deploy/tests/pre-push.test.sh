@@ -91,6 +91,32 @@ printf '{}' > "$repo/node_modules/.vite/vitest/results.json"
 [[ $(run_push origin main) == 0 ]]
 expect_contains "$work/push.log" 'reusing matching' 'matching local checks'
 ! grep -qE 'typecheck|eslint' "$work/pnpm.log" || exit 1
+# Swap a source for an identical symlink between directory enumeration and open.
+cat > "$work/swap.cjs" <<'EOS'
+const fs = require('node:fs');
+for (const method of ['openSync', 'readFileSync']) {
+  const original = fs[method];
+  fs[method] = (file, ...args) => {
+    if (file === 'scripts/input.ts' && !fs.existsSync('../original.ts')) {
+      fs.renameSync(file, '../original.ts');
+      fs.symlinkSync('../../original.ts', file);
+    }
+    return original(file, ...args);
+  };
+}
+require('node:module').syncBuiltinESMExports();
+EOS
+printf 'export {};' > "$repo/scripts/input.ts"
+local_checks
+if (cd "$repo" && PATH="$work/bin:$PATH" FAKE_PNPM_LOG="$work/pnpm.log" \
+  node -r "$work/swap.cjs" scripts/local-checks.mjs reuse) > "$work/race.log" 2>&1; then
+  echo 'FAIL: reused checks after a symlink swap' >&2
+  exit 1
+fi
+[[ -L "$repo/scripts/input.ts" ]]
+expect_contains "$work/race.log" 'Local check reuse unavailable' 'symlink swap'
+rm "$repo/scripts/input.ts"
+local_checks
 printf 'changed' > "$repo/node_modules/dependency"
 [[ $(run_push origin main:dep) == 0 ]]
 expect_contains "$work/pnpm.log" 'run typecheck' 'changed dependency'
