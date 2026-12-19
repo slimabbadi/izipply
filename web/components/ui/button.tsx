@@ -38,6 +38,9 @@ export const buttonVariants = cva(
   },
 );
 
+/** A footer action in a .setting-foot: wraps a long label instead of widening the panel (replaces the legacy `.setting-foot .btn` sizing). */
+export const SETTING_ACTION = 'h-auto min-h-9 py-1.5 whitespace-normal pointer-coarse:min-h-11';
+
 export function Button({ className, variant, size, asChild = false, type, ...props }: React.ComponentProps<'button'>
   & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot : 'button';

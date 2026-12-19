@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { createDeviceTokenAction } from '@/lib/actions';
+import { Button, SETTING_ACTION } from '@/components/ui/button';
 
 export function CreateDeviceToken() {
   const [result, create, pending] = useActionState(createDeviceTokenAction, null);
@@ -32,7 +33,7 @@ export function CreateDeviceToken() {
         {result && 'message' in result && <p className="problem" role="alert">{result.message}</p>}
       </div>
       <div className="setting-foot">
-        <button type="submit" className="btn" disabled={pending}>{pending ? 'Creating…' : 'Create device token'}</button>
+        <Button type="submit" className={SETTING_ACTION} disabled={pending}>{pending ? 'Creating…' : 'Create device token'}</Button>
       </div>
     </form>
   );
