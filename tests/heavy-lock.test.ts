@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 
 const script = join(process.cwd(), 'scripts/heavy-lock.mjs');
-const waiting = 'Waiting for another izipply e2e run to finish…';
+const waiting = 'Waiting for another izipply check or e2e run to finish…';
 const scratch = mkdtempSync(join(tmpdir(), 'heavy-lock-'));
 const emptyPath = join(scratch, 'no-flock');
 mkdirSync(emptyPath);
@@ -41,13 +41,16 @@ it('runs the command while holding one mkdir slot, then releases it', () => {
   expect(existsSync(slot)).toBe(false);
 });
 
-it('waits for a live holder, prints the waiting line once, then runs after it leaves', async () => {
-  const dir = join(scratch, 'wait.d');
+it.each([
+  { mode: 'browser', flags: [], slots: '1' },
+  { mode: 'full check with spare browser slots', flags: ['--check'], slots: '3' },
+])('$mode waits for a live holder and reports the wait once', async ({ mode, flags, slots }) => {
+  const dir = join(scratch, mode);
   const slot = join(dir, 'slot-0');
   mkdirSync(slot, { recursive: true });
   writeFileSync(join(slot, 'pid'), `${process.pid}\n`);
-  const child = spawn(process.execPath, [script, '/bin/sh', '-c', 'echo ran'], {
-    env: env(dir), stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawn(process.execPath, [script, ...flags, '/bin/sh', '-c', 'echo ran'], {
+    env: env(dir, { IZIPPLY_HEAVY_SLOTS: slots }), stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stdout = '';
   let stderr = '';
@@ -63,7 +66,7 @@ it('waits for a live holder, prints the waiting line once, then runs after it le
   expect(stdout).toBe(`${waiting}\n`);
   rmSync(slot, { recursive: true, force: true });
   expect(await closed, stderr).toBe(0);
-  expect(stdout).toBe(`${waiting}\nran\n`);
+  expect(stdout.split('\n')).toEqual([waiting, expect.stringMatching(/^izipply lock wait: \d+ ms$/), 'ran', '']);
 });
 
 it('recovers a stale mkdir slot whose holder PID is gone', () => {

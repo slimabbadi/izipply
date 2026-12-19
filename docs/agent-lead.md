@@ -2,6 +2,12 @@
 
 You hand out work, review PRs and merge them. [AGENTS.md](../AGENTS.md) applies in full; this file adds what the lead agent needs.
 
+## Plan verification before dispatch
+
+Include the overlap scan and base SHA, [verification level](agent-checks.md#local-verification), focused commands, required before-edit evidence, and owner and trigger for each deferred check. Parallelize independent edits while limiting heavy work. Keep verification with the implementer unless integration changes the result. Reuse valid evidence on unchanged inputs and record any rerun reason.
+
+Prepare the [PR template](../.github/pull_request_template.md) from worker evidence and run `scripts/pr-preflight.sh <body-file>` on the integrated branch. Use `no`, `no — <why>` or `yes, backfilled in <migration file>` for backfill. Prefer one PR CI run over a duplicate wip run. Confirm required jobs actually ran on the reviewed revision before merging.
+
 ## Merging a train of ready PRs
 
 Use the merge script when two or more PRs are ready to merge at the same time. The master ruleset requires a branch to be up to date with `master` plus the required status checks, and there is no merge queue, so each PR has to be updated, waited on and merged before the next one starts. Merge several ready PRs one at a time with:
@@ -24,7 +30,7 @@ Add `--dry-run` to print the plan without updating branches, polling or merging;
 
 ## Handing out and reviewing work
 
-- **Scan shared files, fixtures and budgets before assigning work.** Compare the brief with open branches and PRs for overlapping source files (for example `web/lib/home-layout.ts`), shared fixtures, and shared limits (for example `scripts/check-extension-size.mjs`). Name each overlap in the brief and sequence the tasks or give the shared surface one owner; do not run parallel edits on it.
+- **Scan shared files, fixtures and budgets before assigning work.** Compare the brief with open branches and PRs for overlapping source files (for example `web/lib/home-layout.ts`), shared fixtures, and shared limits (for example `scripts/check-extension-size.mjs`). Pass the scan and name each overlap in the brief and sequence the tasks or give the shared surface one owner; do not run parallel edits on it.
 - **Record the reviewed SHA and its acceptance evidence.** Review the exact head commit and record its SHA with each criterion's evidence: the test or command, exit code and result on that SHA (or the visual evidence below). Treat missing or unverified evidence as not done. A push after review needs its delta reviewed and a new recorded SHA; earlier approval does not carry over.
 - **Check a repeated failure signature against base before retrying or calling it flaky.** When the same test, locator or assertion, error and stack repeats, compare it on the base commit before another retry or a flaky label. The same failure on base and branch is pre-existing: file it and do not block the PR on it. A failure only on the branch is introduced: ask for the root-cause fix, not a retry.
 - **Require before/after visual evidence and approval.** For visual fixes, ask for before and after screenshots at the affected widths (at least 1280 and 390), saved outside the repo, and record their absolute paths. Follow the applicable design workflow and its approval step (see [DESIGN.md](../DESIGN.md) for UI rules and visual baselines) before merging a visual change or updating a baseline; record the approval beside the evidence.

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Runs a command while holding one slot of a machine-wide counting semaphore, so concurrent e2e
+// Runs a command while holding one slot of a machine-wide counting semaphore, so checks and e2e
 // runs share the machine without composing a serial queue.
 //
-//   node scripts/heavy-lock.mjs <command> [arguments...]
+//   node scripts/heavy-lock.mjs [--check] <command> [arguments...]
 //
 // Slots are /tmp/izipply-heavy.d/slot-0 … slot-(N-1). Each slot is held with flock when installed,
 // or else an atomic mkdir containing the holder's PID with stale-lock recovery when that PID is
@@ -15,7 +15,7 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_LOCK_DIR = '/tmp/izipply-heavy.d';
-export const WAITING_MESSAGE = 'Waiting for another izipply e2e run to finish…';
+export const WAITING_MESSAGE = 'Waiting for another izipply check or e2e run to finish…';
 
 const RETRY_MS = 200;
 const MISSING_PID_GRACE_MS = 2000;
@@ -294,9 +294,10 @@ function forwardSignal(signal) {
 }
 
 async function main() {
-  const [command, ...args] = process.argv.slice(2);
+  const check = process.argv[2] === '--check';
+  const [command, ...args] = process.argv.slice(check ? 3 : 2);
   if (!command) {
-    console.error('Usage: node scripts/heavy-lock.mjs <command> [arguments...]');
+    console.error('Usage: node scripts/heavy-lock.mjs [--check] <command> [arguments...]');
     process.exitCode = 2;
     return;
   }
@@ -306,7 +307,13 @@ async function main() {
     if (!ci) {
       const dir = lockDir();
       mkdirSync(dir, { recursive: true });
-      release = await acquireSlot(dir, slotCount(), () => console.log(WAITING_MESSAGE));
+      const start = performance.now();
+      let waited = false;
+      release = await acquireSlot(dir, check ? 1 : slotCount(), () => {
+        waited = true;
+        console.log(WAITING_MESSAGE);
+      });
+      if (waited) console.log(`izipply lock wait: ${Math.round(performance.now() - start)} ms`);
     }
     if (state.signal) throw new Interrupted(state.signal);
     process.exitCode = await run(command, args);
