@@ -328,7 +328,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         // hears from the one that did the work. Field labels and sources stay in this
         // page: the popup only needs the counts.
         hasForm = looksLikeApplication(document);
-        return hasForm ? fill().then(({ filled, needsYou }) => ({ filled, needsYou })) : undefined;
+        return hasForm ? fill(msg.variantId).then(({ filled, needsYou }) => ({ filled, needsYou })) : undefined;
       case 'form-info':
         // Like fill: every frame gets it and only one with a form answers.
         if (!looksLikeApplication(document)) return undefined;

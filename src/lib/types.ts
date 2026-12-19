@@ -188,6 +188,8 @@ export interface Settings {
   desktopNotifications: boolean;
   /** Keep the visible posting text when a job is recorded or its link is read. On by default. */
   savePostingText: boolean;
+  /** Clicking the toolbar icon opens Chrome's side panel instead of the popup. Local only, off by default. */
+  openSidePanelOnClick: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -201,6 +203,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reportUnsupportedForms: false,
   desktopNotifications: false,
   savePostingText: true,
+  openSidePanelOnClick: false,
 };
 
 export interface JobInfo extends PostingDetails {
@@ -227,7 +230,7 @@ export interface FillData {
 }
 
 export type Message =
-  | { type: 'fill' }
+  | { type: 'fill'; variantId?: string | null }
   | { type: 'page-info' }
   /** Popup to every frame: only one holding an application form answers, with a `FormInfo`. */
   | { type: 'form-info' }

@@ -4,7 +4,7 @@
  * the panel's own shadow root. Never throws: the caller reports success or failure in the status
  * region. Nothing is stored, synced or logged.
  */
-export async function copyText(text: string, root: ShadowRoot): Promise<boolean> {
+export async function copyText(text: string, root: ShadowRoot | HTMLElement): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -16,10 +16,10 @@ export async function copyText(text: string, root: ShadowRoot): Promise<boolean>
   return copyBySelection(text, root);
 }
 
-function copyBySelection(text: string, root: ShadowRoot): boolean {
+function copyBySelection(text: string, root: ShadowRoot | HTMLElement): boolean {
   if (typeof document.execCommand !== 'function') return false;
   // Leave focus where it was, so copying doesn't pull the reader out of the row.
-  const previous = root.activeElement as HTMLElement | null;
+  const previous = (root instanceof ShadowRoot ? root.activeElement : document.activeElement) as HTMLElement | null;
   const area = document.createElement('textarea');
   area.value = text;
   area.setAttribute('readonly', '');

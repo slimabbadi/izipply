@@ -13,11 +13,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const defaultDist = new URL('../dist/chrome-mv3/', import.meta.url);
-const ENTRY_PAGES = ['dashboard.html', 'popup.html'];
+const ENTRY_PAGES = ['dashboard.html', 'popup.html', 'sidepanel.html'];
 const FIRST_PAINT_BUDGET = 'Dashboard and popup';
 const ALL_CHUNKS_BUDGET = 'Dashboard and popup (all chunks)';
 /** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
-export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'PopupFit', 'ProfilePage', 'SettingsPage', 'ToolsPage'];
+export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'PopupFit', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage'];
 
 /** Module scripts and modulepreload links a page loads before first paint. */
 export function entryScripts(html) {
@@ -116,12 +116,16 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // First paint only: the entry scripts and everything they load statically. Lazy views stay out of it.
     // Issue #170: 290,095 -> 289,667 bytes. Tightened from 360,000 to 300,000 (10,333 bytes headroom).
     // v0.9.4: 294,450 bytes after onboarding, pairing visuals, loading skeletons and dashboard sections (5,550 headroom).
-    { name: 'Dashboard and popup', files: initial, limit: 300_000 },
+    // v0.9.6 Chrome side panel: 295,187 -> 301,983 bytes. sidepanel.html joins first paint with the shared
+    // PopupView (18,020 bytes) and the Chrome-only side-panel helper (2,578 bytes); raised to 306,000 (4,017 headroom).
+    { name: 'Dashboard and popup', files: initial, limit: 306_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
     // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups
     // brings this to 419,376 bytes; first paint stays well below 300,000 bytes, so the growth alarm moves to 422,000.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 422_000 },
+    // v0.9.6 Chrome side panel: 420,113 -> 441,663 bytes. The lazy SidePanelFields view is kept lean at 14,301 bytes
+    // and the side panel page adds 4,191 entry + 2,578 helper bytes; raised to 446,000 (4,337 headroom).
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 446_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
