@@ -168,7 +168,7 @@ function WaitingActions({ jobId, today, busy, suggestion, onNoResponse, onMarkSt
         </button>
         <button
           type="button"
-          className="btn"
+          className={suggestion ? `btn s-${suggestion.status}` : 'btn'}
           disabled={busy}
           onClick={suggestion ? () => onMarkStatus(suggestion.emailId, suggestion.status) : onNoResponse}
         >

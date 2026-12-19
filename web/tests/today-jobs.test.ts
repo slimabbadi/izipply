@@ -142,11 +142,15 @@ describe('waiting rows with a pending reply suggestion', () => {
       { 'job-1': { emailId: 'mail-1', status } },
     );
     const suggested = row(view.container, 'Alpine Eagle')!;
-    expect(byText(suggested, label)).toBeDefined();
+    const button = byText(suggested, label);
+    expect(button).toBeDefined();
+    expect(button?.classList.contains(`s-${status}`)).toBe(true);
     expect(byText(suggested, 'No response')).toBeUndefined();
 
     const plain = row(view.container, 'Birch Labs')!;
-    expect(byText(plain, 'No response')).toBeDefined();
+    const plainButton = byText(plain, 'No response');
+    expect(plainButton).toBeDefined();
+    expect(plainButton?.className).toBe('btn');
     expect(byText(plain, label)).toBeUndefined();
   });
 
