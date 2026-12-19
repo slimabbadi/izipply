@@ -20,7 +20,7 @@ const panel = (page: Page) =>
 
 test('posting text and contacts save, survive a reload, and clear back to nothing', async ({ page }) => {
   const id = await seedJob(`reference-keep-${Date.now().toString(36)}`, 'Reference Co');
-  await page.goto(`${server()}/jobs/${id}`);
+  await page.goto(`${server()}/jobs/${id}?tab=posting`);
   const card = panel(page);
 
   await card.getByRole('button', { name: 'Add details' }).click();
@@ -33,6 +33,7 @@ test('posting text and contacts save, survive a reload, and clear back to nothin
 
   // The read view shows what was saved, with the contact's address as a mail link.
   await expect(card.getByRole('status')).toContainText('Saved.');
+  await expect(page).toHaveURL(`${server()}/jobs/${id}?tab=posting`);
   await expect(card.getByText('Senior Engineer')).toBeVisible();
   await expect(card.getByText('Berlin office, hybrid.')).toBeVisible();
   await expect(card.getByRole('link', { name: 'anna@example.de' })).toHaveAttribute('href', 'mailto:anna%40example.de');
@@ -71,7 +72,7 @@ test('requirements parse from the synced posting and persist, and the resume nev
 
   const sent: string[] = [];
   page.on('request', (request) => sent.push(`${request.url()} ${request.postData() ?? ''} ${JSON.stringify(request.headers())}`));
-  await page.goto(`${server()}/jobs/${id}`);
+  await page.goto(`${server()}/jobs/${id}?tab=posting`);
   await expect(page.getByRole('list', { name: 'Terms' })).toContainText('Hybrid');
 
   const lists = page.getByRole('region', { name: 'Requirements and tasks' });

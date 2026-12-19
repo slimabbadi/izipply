@@ -11,13 +11,14 @@ import { InterviewPrep } from '@/components/interview-prep';
 import { JobAtsFit } from '@/components/job-ats-fit';
 import { JobCompany } from '@/components/job-company';
 import styles from '@/components/job-detail.module.css';
-import { JobFold } from '@/components/job-fold';
 import { JobReferencePanel } from '@/components/job-reference';
+import { JobTabs } from '@/components/job-tabs';
 import { JobTimeline } from '@/components/job-timeline';
 import { JobForm } from '@/components/job-form';
 import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { DeleteJob, StatusPicker } from '@/components/job-status';
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { ARRANGEMENT_LABEL } from '@shared/types';
 import { stageDurations } from '@/lib/analytics';
 import { requireOwner } from '@/lib/auth';
@@ -30,6 +31,7 @@ import { connectedMailbox } from '@/lib/gmail-account';
 import { gmailJobSearchUrl, gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
 import { invitationViewsForMessages } from '@/lib/invitations';
 import { companyOptions, getJob, importedAppliedEvent } from '@/lib/jobs';
+import { initialJobTab } from '@/lib/job-tabs';
 import { jobBasics } from '@/lib/job-basics';
 import { listPrepNotes } from '@/lib/prep';
 import { postingFor } from '@/lib/job-reference';
@@ -50,9 +52,12 @@ export async function generateMetadata({ params }: PageProps<'/jobs/[id]'>): Pro
   return { title: name || 'Job' };
 }
 
-export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
+export default async function JobPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requireOwner();
-  const id = (await params).id;
+  const [{ id }, queryParams] = await Promise.all([params, searchParams]);
   const found = await loadJob(id);
   if (!found) notFound();
   const now = new Date();
@@ -66,6 +71,12 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
     invitationViewsForMessages(db, emails.map((email) => email.id), now),
     companyOptions(db),
   ]);
+  const activeTab = initialJobTab({ tab: queryParams.tab });
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(queryParams)) {
+    if (Array.isArray(value)) value.forEach((item) => query.append(key, item));
+    else if (value !== undefined) query.append(key, value);
+  }
   const stages = stageDurations(events);
   const today = dayOf(now);
   const noResponse = isNoResponse(job);
@@ -195,59 +206,106 @@ export default async function JobPage({ params }: PageProps<'/jobs/[id]'>) {
           )}
         </header>
 
-        <div className={styles.workspace}>
-          <div className={styles.column}>
-            <JobTimeline key={job.id} jobId={job.id} basics={basics} unseenThrough={unseenThrough} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} stages={stages} />
-            <JobSchedule
-              jobId={job.id}
-              closed={isClosed(job.status) || noResponse}
-              today={today}
-              items={schedule}
-            />
-            <JobFold key={`fold-${job.id}`} name="details" title="Edit details">
-              <JobForm
-                job={{
-                  id: job.id, company: job.company, title: job.title, location: job.location, url: job.url,
-                  notes: job.notes, appliedOn: job.appliedAt ? dayOf(job.appliedAt) : '', salary: job.salary,
-                  arrangement: job.arrangement, tags: job.tags, favourite: job.favourite,
-                }}
-                companies={companies.map((row) => row.company)}
-              />
-              <div className="panel-foot">
-                <DeleteJob jobId={job.id} name={job.title || job.company} />
-              </div>
-            </JobFold>
-          </div>
-
-          <div className={styles.side}>
-            <div className={styles.column}>
-              <JobCompany key={`company-${job.id}`} jobId={job.id} companyMeta={meta} />
-              <JobRequirements key={`lists-${job.id}`} jobId={job.id} requirements={job.requirements} tasks={job.tasks} posting={posting} />
-              <JobAtsFit key={`fit-${job.id}`} title={job.title} requirements={job.requirements} tasks={job.tasks} posting={posting} />
-            </div>
-            <div className={styles.column}>
-              <JobReferencePanel
-                key={job.id}
-                jobId={job.id}
-                initialValue={reference}
-                syncedPostingText={job.postingText}
-                save={saveJobReferenceAction}
-              />
-              <InterviewPrep
-                jobId={job.id}
-                company={job.company}
-                role={job.title}
-                link={job.url}
-                location={job.location}
-                posting={posting}
-                interviews={interviews}
-                notes={notes}
-                templates={templates}
-                timeZone={timeZone}
-              />
-            </div>
-          </div>
-        </div>
+        <JobTabs
+          jobId={job.id}
+          initialTab={activeTab}
+          query={query.toString()}
+          panels={[
+            {
+              id: 'timeline',
+              content: (
+                <div className={styles.two}>
+                  <div className={styles.stack}>
+                    <JobTimeline key={job.id} jobId={job.id} basics={basics} unseenThrough={unseenThrough} timeline={timeline} added={shortDate(job.createdAt)} timeZone={timeZone} correction={correction} footer={footer} stages={stages} />
+                  </div>
+                  <div className={styles.stack} id="schedule">
+                    <JobSchedule
+                      jobId={job.id}
+                      closed={isClosed(job.status) || noResponse}
+                      today={today}
+                      items={schedule}
+                    />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: 'details',
+              content: (
+                <div className={styles.two}>
+                  <div className={styles.stack}>
+                    <Card asChild className="overflow-visible">
+                      <section id="details" aria-labelledby="details-h">
+                        <CardHeader className="border-b border-border">
+                          <h2 id="details-h" className="text-title font-semibold">Edit details</h2>
+                        </CardHeader>
+                        <CardContent className="pt-5">
+                          <JobForm
+                            job={{
+                              id: job.id, company: job.company, title: job.title, location: job.location, url: job.url,
+                              notes: job.notes, appliedOn: job.appliedAt ? dayOf(job.appliedAt) : '', salary: job.salary,
+                              arrangement: job.arrangement, tags: job.tags, favourite: job.favourite,
+                            }}
+                            companies={companies.map((row) => row.company)}
+                          />
+                        </CardContent>
+                        <CardFooter>
+                          <DeleteJob jobId={job.id} name={job.title || job.company} />
+                        </CardFooter>
+                      </section>
+                    </Card>
+                  </div>
+                  <div className={styles.stack} id="company">
+                    <JobCompany key={`company-${job.id}`} jobId={job.id} companyMeta={meta} />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: 'posting',
+              content: (
+                <div className={styles.two}>
+                  <div className={styles.stack} id="posting">
+                    <JobReferencePanel
+                      key={job.id}
+                      jobId={job.id}
+                      initialValue={reference}
+                      syncedPostingText={job.postingText}
+                      save={saveJobReferenceAction}
+                    />
+                  </div>
+                  <div className={styles.stack}>
+                    <div id="requirements">
+                      <JobRequirements key={`lists-${job.id}`} jobId={job.id} requirements={job.requirements} tasks={job.tasks} posting={posting} />
+                    </div>
+                    <div id="fit">
+                      <JobAtsFit key={`fit-${job.id}`} title={job.title} requirements={job.requirements} tasks={job.tasks} posting={posting} />
+                    </div>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: 'prep',
+              content: (
+                <div className={styles.single} id="prep">
+                  <InterviewPrep
+                    jobId={job.id}
+                    company={job.company}
+                    role={job.title}
+                    link={job.url}
+                    location={job.location}
+                    posting={posting}
+                    interviews={interviews}
+                    notes={notes}
+                    templates={templates}
+                    timeZone={timeZone}
+                  />
+                </div>
+              ),
+            },
+          ]}
+        />
       </div>
       <PageHydration />
     </>

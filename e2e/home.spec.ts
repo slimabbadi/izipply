@@ -129,8 +129,9 @@ test('wide screens use the balanced grids and every layout stays inside the view
 
   await page.goto(`${server()}/jobs/${seedJob.id}`);
   await expect(page.locator('h1')).toBeVisible();
-  const jobColumns = await page.locator('section[aria-labelledby]').evaluateAll((nodes) => [...new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().left)))]);
-  expect(jobColumns.length, 'Job detail panels sit in three columns').toBeGreaterThanOrEqual(3);
+  await expect(page.getByRole('link', { name: 'Timeline', exact: true })).toHaveAttribute('aria-current', 'page');
+  const jobColumns = await page.locator('section[aria-labelledby]:visible').evaluateAll((nodes) => [...new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().left)))]);
+  expect(jobColumns.length, 'Job detail panels sit in two columns').toBe(2);
 
   await page.setViewportSize({ width: 1280, height: 900 });
 });
