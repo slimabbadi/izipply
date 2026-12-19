@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as schema from '@/lib/db/schema';
 import { testDatabase } from './fixtures/database';
 import { addJob, getJob, listJobs, setStatus } from '@/lib/jobs';
 
@@ -90,5 +91,34 @@ describe('bulk actions are owner-only and validate what they are sent', () => {
     expect((await getJob(db, a))!.job).toMatchObject({ status: 'offer', noResponseAt: null });
 
     await expect(actions.bulkUndoNoResponseAction([{ id: a, at: -1 }])).rejects.toThrow();
+  });
+
+  it('accepts a pending reply and its suggested status in one action, and undo restores both without overwriting a later edit', async () => {
+    const [a] = await jobIds('Reply Co');
+    await db.insert(schema.emails).values({
+      id: 'm-reply', jobId: a, from: 'HR <hr@example.test>', subject: 'Update', excerpt: '',
+      receivedAt: new Date('2026-12-02T10:00:00Z'), kind: 'rejected', phrase: '', state: 'pending',
+    });
+
+    const { accepted, skipped } = await actions.bulkAcceptRepliesAction([
+      { emailId: 'm-reply', jobId: a, status: 'rejected' },
+    ]);
+    expect(skipped).toBe(0);
+    expect(accepted).toEqual([expect.objectContaining({ emailId: 'm-reply', jobId: a })]);
+    expect(await statuses()).toEqual({ 'Reply Co': 'rejected' });
+    expect(await db.select({ state: schema.emails.state, jobId: schema.emails.jobId }).from(schema.emails))
+      .toEqual([{ state: 'accepted', jobId: a }]);
+
+    expect(await actions.bulkUndoAcceptedRepliesAction(accepted)).toEqual({ restored: 1 });
+    expect(await statuses()).toEqual({ 'Reply Co': 'applied' });
+    expect(await db.select({ state: schema.emails.state, jobId: schema.emails.jobId }).from(schema.emails))
+      .toEqual([{ state: 'pending', jobId: a }]);
+
+    const again = await actions.bulkAcceptRepliesAction([
+      { emailId: 'm-reply', jobId: a, status: 'rejected' },
+    ]);
+    await setStatus(db, a, 'offer');
+    expect(await actions.bulkUndoAcceptedRepliesAction(again.accepted)).toEqual({ restored: 1 });
+    expect(await statuses()).toEqual({ 'Reply Co': 'offer' });
   });
 });
