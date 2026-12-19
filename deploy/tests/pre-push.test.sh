@@ -85,7 +85,8 @@ local_checks() {
   (cd "$repo" && PATH="$work/bin:$PATH" FAKE_PNPM_LOG="$work/pnpm.log" node scripts/local-checks.mjs)
 }
 local_checks
-mkdir -p "$repo/node_modules/.vite/vitest"
+mkdir -p "$repo/node_modules/.vite/vitest" "$repo/node_modules/.vitest-cache"
+printf '{}' > "$repo/node_modules/.vitest-cache/manifest.json"
 printf '{}' > "$repo/node_modules/.vite/vitest/results.json"
 [[ $(run_push origin main) == 0 ]]
 expect_contains "$work/push.log" 'reusing matching' 'matching local checks'

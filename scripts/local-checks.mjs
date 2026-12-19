@@ -15,7 +15,7 @@ function fingerprint() {
     for (const name of readdirSync(dir).sort()) {
       const file = join(dir, name);
       if (['.git', 'video', 'e2e/output', 'node_modules/.cache', '.secrets'].includes(file)) continue;
-      if (dependency && file.endsWith('node_modules/.vite/vitest')) continue;
+      if (dependency && (file.endsWith('node_modules/.vite/vitest') || file.endsWith('node_modules/.vitest-cache'))) continue;
       const stat = lstatSync(file, { bigint: true });
       if (stat.isDirectory()) {
         if (!dependency && ['dist', '.output'].includes(name)) continue;
