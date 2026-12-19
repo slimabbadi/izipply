@@ -2,6 +2,12 @@
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
+  background: var(--bg-sidebar);
+}
+
+/* The sidebar sits on the shell's colour; the page is an inset panel beside it (Doop: Extension dashboard). */
+.ext-sidebar {
+  border-right: 0;
 }
 
 /* Sidebar */
@@ -47,9 +53,17 @@
 /* Main column */
 
 .main {
+  min-width: 0;
+  margin: 8px 8px 8px 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+
+.main-inner {
   width: 100%;
   max-width: 1280px;
-  padding: 32px 24px 96px;
+  padding: 28px 32px 96px;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -1208,6 +1222,12 @@ kbd {
   }
 
   .main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .main-inner {
     padding: 20px 16px 48px;
   }
 
