@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 /**
  * shadcn/ui's Button with izipply's variants (DESIGN.md Buttons): 36px, 8px radius, 13px label.
  * `primary` is the one filled action per view; `quiet` and `danger` are ghost-style.
+ * `size="sm"` is the 26px row action, for actions repeated on every card or table row.
  */
 export const buttonVariants = cva(
   [
@@ -28,18 +29,22 @@ export const buttonVariants = cva(
         quiet: 'border-transparent bg-transparent px-2 text-text-2 hover:bg-hover hover:text-foreground',
         danger: 'border-transparent bg-transparent px-2 text-destructive hover:bg-danger-soft',
       },
+      size: {
+        default: '',
+        sm: 'h-6.5 px-2 text-count',
+      },
     },
-    defaultVariants: { variant: 'default' },
+    defaultVariants: { variant: 'default', size: 'default' },
   },
 );
 
-export function Button({ className, variant, asChild = false, type, ...props }: React.ComponentProps<'button'>
+export function Button({ className, variant, size, asChild = false, type, ...props }: React.ComponentProps<'button'>
   & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot : 'button';
   return (
     <Comp
       data-slot="button"
-      className={cn(buttonVariants({ variant }), className)}
+      className={cn(buttonVariants({ variant, size }), className)}
       type={asChild ? undefined : (type ?? 'button')}
       {...props}
     />

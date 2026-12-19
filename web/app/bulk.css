@@ -43,10 +43,8 @@ body:has(.bulk-bar) .toast-area { bottom: calc(88px + env(safe-area-inset-bottom
 .col-fold:hover { background: var(--bg-hover); color: var(--text); }
 .col-fold .icon { transition: transform 160ms; }
 .col-fold[aria-expanded='true'] .icon { transform: rotate(90deg); }
-.fold-wide { display: none; }
 @media (min-width: 1101px) {
   .col-fold { display: grid; }
-  .fold-wide { display: inline-flex; }
   .board { grid-template-columns: var(--cols, repeat(5, minmax(0, 1fr))); }
   .board > section[data-folded] { min-height: 0; padding-inline: 0; justify-items: center; align-content: start; gap: 4px; }
   .board > section[data-folded] > :not(.column-tools, .column-head) { display: none; }
@@ -64,7 +62,7 @@ body:has(.bulk-bar) .toast-area { bottom: calc(88px + env(safe-area-inset-bottom
   .bulk-end { margin-left: 0; }
   body:has(.bulk-bar) .toast-area { bottom: calc(160px + env(safe-area-inset-bottom)); }
   .bulk-actions { flex: 1 1 100%; }
-  .bulk-actions .btn, .bulk-actions select { flex: 1; }
+  .bulk-actions .btn, .bulk-actions [data-slot='button'], .bulk-actions select { flex: 1; }
 }
 
 /* One job's history */

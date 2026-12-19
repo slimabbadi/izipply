@@ -28,4 +28,14 @@ describe('cn', () => {
     }
     expect(buttonVariants({ variant: 'primary' }).split(' ')).toContain('shadow-accent');
   });
+
+  it('gives the small button its 26px height and 12px label in place of the default ones', () => {
+    for (const variant of ['default', 'quiet'] as const) {
+      const classes = cn(buttonVariants({ variant, size: 'sm' })).split(' ');
+      expect(classes, variant).toEqual(expect.arrayContaining(['h-6.5', 'text-count', 'px-2']));
+      expect(classes, variant).not.toContain('h-9');
+      expect(classes, variant).not.toContain('text-label');
+      expect(classes, variant).not.toContain('px-3.5');
+    }
+  });
 });
