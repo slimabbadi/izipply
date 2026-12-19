@@ -41,6 +41,49 @@ test('job tabs switch by URL and link, open old anchors, and keep other query pa
   await expect(page.getByRole('region', { name: 'What’s happened' })).toBeVisible();
 });
 
+test('tabs fill the bar on desktop and keep the phone grid without overflow', async ({ page }) => {
+  const id = await seed('tabs-width', 'Tab Width Co');
+  const pages = [
+    { path: `/jobs/${id}`, selector: 'nav.settings-tabs[aria-label="Job sections"]', columns: 2, rows: 2 },
+    { path: '/settings', selector: 'nav.settings-tabs[aria-label="Settings sections"]', columns: 3, rows: 2 },
+  ];
+  const measure = (selector: string) => page.locator(selector).evaluate((nav) => {
+    const style = getComputedStyle(nav);
+    const box = nav.getBoundingClientRect();
+    const tabs = [...nav.children].map((child) => {
+      const rect = child.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, width: rect.width, text: child.textContent ?? '' };
+    }).sort((a, b) => a.left - b.left);
+    return {
+      innerLeft: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+      innerRight: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+      tabs,
+    };
+  });
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const target of pages) {
+    await page.goto(`${server()}${target.path}`);
+    const bar = await measure(target.selector);
+    expect(Math.abs(bar.tabs[0]!.left - bar.innerLeft), `${target.path} left edge`).toBeLessThan(1);
+    expect(Math.abs(bar.tabs.at(-1)!.right - bar.innerRight), `${target.path} right edge`).toBeLessThan(1);
+    expect(new Set(bar.tabs.map((tab) => Math.round(tab.top))).size, `${target.path} row count`).toBe(1);
+    for (let index = 1; index < bar.tabs.length; index += 1) {
+      expect(Math.abs(bar.tabs[index]!.left - bar.tabs[index - 1]!.right - 4), `${target.path} gap ${index}`).toBeLessThan(0.5);
+    }
+    for (const tab of bar.tabs) expect(tab.width, `${target.path} ${tab.text}`).toBeGreaterThan(40);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const target of pages) {
+    await page.goto(`${server()}${target.path}`);
+    const bar = await measure(target.selector);
+    expect(new Set(bar.tabs.map((tab) => Math.round(tab.left))).size, `${target.path} mobile columns`).toBe(target.columns);
+    expect(new Set(bar.tabs.map((tab) => Math.round(tab.top))).size, `${target.path} mobile rows`).toBe(target.rows);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${target.path} overflow`).toBeLessThanOrEqual(0);
+  }
+});
+
 test('saving details keeps the Details tab selected after the server action and reload', async ({ page }) => {
   const id = await seed('tabs-save', 'Tab Save Co', { notes: 'First note' });
   await page.goto(`${server()}/jobs/${id}?tab=details`);
