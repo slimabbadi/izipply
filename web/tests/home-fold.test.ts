@@ -557,6 +557,7 @@ describe('TodayJobs compact view', () => {
     const view = await mount(createElement(TodayJobs, {
       jobs: [job('j1', 'applied', 'Acme'), job('j2', 'interviewing', 'Nordlicht')],
       timeZone: 'UTC',
+      replySuggestions: {},
     }));
     await switchTo(view.container, 'Waiting to hear', 'compact');
     await switchTo(view.container, 'In conversation', 'compact');

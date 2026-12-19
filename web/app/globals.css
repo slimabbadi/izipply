@@ -239,12 +239,14 @@ option { background: var(--bg-raised); color: var(--text); }
 /* A waiting row keeps its quick actions beside the job; the form they open spans the row below. */
 .wait-actions { display: flex; align-items: center; gap: 4px; }
 .wait-actions .btn { height: 32px; padding: 0 var(--space-md); }
-.wait-actions .btn[class*='s-'] {
+.wait-actions .btn[class*='s-'],
+.compact-actions .btn[class*='s-'] {
   background: color-mix(in srgb, var(--s) 14%, var(--bg-control));
   border-color: color-mix(in srgb, var(--s) 38%, transparent);
   color: color-mix(in srgb, var(--s) 70%, var(--text));
 }
-.wait-actions .btn[class*='s-']:hover:not(:disabled) {
+.wait-actions .btn[class*='s-']:hover:not(:disabled),
+.compact-actions .btn[class*='s-']:hover:not(:disabled) {
   background: color-mix(in srgb, var(--s) 22%, var(--bg-control));
   border-color: color-mix(in srgb, var(--s) 52%, transparent);
 }

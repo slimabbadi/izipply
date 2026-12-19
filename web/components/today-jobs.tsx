@@ -81,14 +81,24 @@ export function TodayJobs({ jobs, timeZone, replySuggestions }: {
                 ) : <span className={`status s-${j.status}`}>{STATUS_LABEL[j.status]}</span>}
                 <Link className="compact-name" href={`/jobs/${j.id}`}>{label}</Link>
               </span>
-              {id === 'waiting' && (
-                <span className="compact-actions">
-                  <button type="button" className="btn" disabled={single.busy}
-                    onClick={() => single.mark(j.id, j.company || j.title || 'Job')}>
-                    No response
-                  </button>
-                </span>
-              )}
+              {id === 'waiting' && (() => {
+                const suggestion = replySuggestions[j.id];
+                const name = j.company || j.title || 'Job';
+                return (
+                  <span className="compact-actions">
+                    <button
+                      type="button"
+                      className={suggestion ? `btn s-${suggestion.status}` : 'btn'}
+                      disabled={single.busy || singleReply.busy}
+                      onClick={suggestion
+                        ? () => singleReply.mark(j.id, name, suggestion.emailId, suggestion.status)
+                        : () => single.mark(j.id, name)}
+                    >
+                      {suggestion ? `Mark as ${STATUS_LABEL[suggestion.status].toLowerCase()}` : 'No response'}
+                    </button>
+                  </span>
+                );
+              })()}
             </li>
           );
         })}
