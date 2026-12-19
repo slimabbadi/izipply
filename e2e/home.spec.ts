@@ -136,6 +136,39 @@ test('wide screens use the balanced grids and every layout stays inside the view
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
+test('Customize Home centers the handle, checkbox and text on each row at desktop and phone widths', async ({ page }) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.goto(`${server()}/`);
+    await page.getByRole('button', { name: 'Customize' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const rows = await dialog.locator('li[data-widget]').evaluateAll((items) => items.map((item) => {
+      const center = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      };
+      const handle = item.querySelector('button[aria-label^="Reorder"]')!;
+      const checkbox = item.querySelector('input[type="checkbox"]')!;
+      const text = checkbox.nextElementSibling!;
+      return {
+        widget: item.getAttribute('data-widget'),
+        handle: center(handle),
+        checkbox: center(checkbox),
+        text: center(text),
+        lines: Math.round(text.getBoundingClientRect().height / (12.5 * 1.4)),
+      };
+    }));
+    expect(rows.some((row) => row.lines > 1), `a multi-line description at ${width}px`).toBe(true);
+    for (const row of rows) {
+      expect(Math.abs(row.handle - row.checkbox), `${row.widget} handle and checkbox at ${width}px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(row.checkbox - row.text), `${row.widget} checkbox and text at ${width}px`).toBeLessThanOrEqual(1);
+    }
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+  }
+});
+
 test('hides a widget, reorders it, keeps both after reload, and switches the recent events range', async ({ page }) => {
   const run = Date.now().toString(36);
   const todayId = `home-today-${run}`;
