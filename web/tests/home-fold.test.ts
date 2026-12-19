@@ -539,7 +539,7 @@ describe('TodaySchedule compact view', () => {
   });
 });
 
-describe('TodayJobs compact view', () => {
+describe('TodayJobs two-state folds', () => {
   const day = 86_400_000;
   const now = Date.now();
   const format = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -551,28 +551,56 @@ describe('TodayJobs compact view', () => {
     createdAt: now, updatedAt: now, receivedAt: now,
     text: [] as string[], hasReplies: false, disputed: false, newReplies: 0,
   });
+  const jobs = [job('j1', 'applied', 'Acme'), job('j2', 'applied', 'Nordlicht'), job('j3', 'interviewing', 'Kestrel')];
+  const render = () => mount(createElement(TodayJobs, {
+    jobs, timeZone: 'UTC', replySuggestions: { j1: { emailId: 'mail-1', status: 'rejected' } },
+  }));
 
-  it('shows wait days or status with company and role, and marks no response directly', async () => {
+  it('keeps Waiting to hear open or collapsed with no Compact state, and marks no response directly', async () => {
     spies.markNoResponseAction.mockResolvedValue(Date.now());
-    const view = await mount(createElement(TodayJobs, {
-      jobs: [job('j1', 'applied', 'Acme'), job('j2', 'interviewing', 'Nordlicht')],
-      timeZone: 'UTC',
-      replySuggestions: {},
-    }));
-    await switchTo(view.container, 'Waiting to hear', 'compact');
-    await switchTo(view.container, 'In conversation', 'compact');
-    const waiting = section(view.container, 'waiting').querySelector('.fold-compact')!;
-    expect(waiting.textContent).toContain('2 days');
-    expect(waiting.querySelector('.compact-name')!.textContent).toBe('Acme, Engineer');
-    expect(waiting.querySelector('.list-tools')).toBeNull();
+    const view = await render();
+    expect(view.container.querySelector('[data-fold] .segmented')).toBeNull();
+    expect(view.container.querySelector('[aria-label$=" view"]')).toBeNull();
+
+    const waiting = section(view.container, 'waiting');
+    const heading = waiting.querySelector<HTMLButtonElement>('.fold')!;
+    expect(waiting.getAttribute('data-state')).toBe('open');
+    expect(heading.getAttribute('aria-expanded')).toBe('true');
+    expect(waiting.querySelector('#waiting-body')!.hasAttribute('hidden')).toBe(false);
+    expect(waiting.querySelector('.fold-compact')).toBeNull();
+    expect(waiting.querySelector('.compact-list')).toBeNull();
+    expect(waiting.querySelector('#today-waiting-jobs')!.textContent).toContain('2 days');
+    expect(waiting.querySelector('.today-item')!.textContent).toContain('Acme');
+    const suggested = waiting.querySelector<HTMLButtonElement>('button.s-rejected')!;
+    expect(suggested.textContent).toBe('Mark as rejected');
+    expect(buttons(waiting).map((button) => button.textContent?.trim())).not.toContain('Compact');
     await click(byText(waiting, 'No response')!);
     await settle();
-    expect(spies.markNoResponseAction).toHaveBeenCalledWith('j1');
+    expect(spies.markNoResponseAction).toHaveBeenCalledWith('j2');
 
-    const talking = section(view.container, 'talking').querySelector('.fold-compact')!;
-    expect(talking.querySelector('.status')!.className).toContain('s-interviewing');
-    expect(talking.querySelector('.status')!.textContent).toBe('Interviewing');
-    expect(talking.querySelector('.compact-name')!.textContent).toBe('Nordlicht, Engineer');
+    await click(heading);
+    expect(waiting.getAttribute('data-state')).toBe('collapsed');
+    expect(heading.getAttribute('aria-expanded')).toBe('false');
+    expect(waiting.querySelector('#waiting-body')!.hasAttribute('hidden')).toBe(true);
+    expect(stored()).toEqual({ waiting: 'collapsed' });
+    await click(heading);
+    expect(waiting.getAttribute('data-state')).toBe('open');
+    expect(waiting.querySelector('#waiting-body')!.hasAttribute('hidden')).toBe(false);
+    expect(stored()).toEqual({ waiting: 'open' });
+
+    const talking = section(view.container, 'talking');
+    expect(talking.querySelector('[aria-label="In conversation view"]')).toBeNull();
+    await click(talking.querySelector<HTMLButtonElement>('.fold')!);
+    expect(talking.getAttribute('data-state')).toBe('collapsed');
     await view.unmount();
+
+    // An older saved Compact choice reads as open instead of reviving the removed state.
+    writeStorage('local', KEY, JSON.stringify({ waiting: 'compact' }));
+    const compactOnly = await render();
+    const waitingAgain = section(compactOnly.container, 'waiting');
+    expect(waitingAgain.getAttribute('data-state')).toBe('open');
+    expect(waitingAgain.querySelector('#waiting-body')!.hasAttribute('hidden')).toBe(false);
+    expect(compactOnly.container.querySelector('.fold-compact')).toBeNull();
+    await compactOnly.unmount();
   });
 });
