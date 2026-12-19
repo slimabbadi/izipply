@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 
 const script = join(process.cwd(), 'scripts/heavy-lock.mjs');
-const waiting = 'Waiting for another izipply e2e run to finish…';
+const waiting = 'Waiting for another izipply check or e2e run to finish…';
 const scratch = mkdtempSync(join(tmpdir(), 'heavy-lock-'));
 const emptyPath = join(scratch, 'no-flock');
 mkdirSync(emptyPath);
@@ -14,7 +14,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** The fallback only runs without flock on PATH, so tests give the script an empty PATH. */
 const env = (dir: string, extra: Record<string, string> = {}) => ({
-  ...process.env, CI: '', PATH: emptyPath, IZIPPLY_HEAVY_LOCK_DIR: dir, IZIPPLY_HEAVY_SLOTS: '1', ...extra,
+  ...process.env, ORCH_METRICS_DIR: '', CI: '', PATH: emptyPath, IZIPPLY_HEAVY_LOCK_DIR: dir, IZIPPLY_HEAVY_SLOTS: '1', ...extra,
 });
 
 function spawnAsync(dir: string, command: string, args: string[], extra: Record<string, string> = {}) {
@@ -41,13 +41,16 @@ it('runs the command while holding one mkdir slot, then releases it', () => {
   expect(existsSync(slot)).toBe(false);
 });
 
-it('waits for a live holder, prints the waiting line once, then runs after it leaves', async () => {
-  const dir = join(scratch, 'wait.d');
+it.each([
+  { mode: 'browser', flags: [], slots: '1' },
+  { mode: 'full check with spare browser slots', flags: ['--check'], slots: '3' },
+])('$mode waits for a live holder and reports the wait once', async ({ mode, flags, slots }) => {
+  const dir = join(scratch, mode);
   const slot = join(dir, 'slot-0');
   mkdirSync(slot, { recursive: true });
   writeFileSync(join(slot, 'pid'), `${process.pid}\n`);
-  const child = spawn(process.execPath, [script, '/bin/sh', '-c', 'echo ran'], {
-    env: env(dir), stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawn(process.execPath, [script, ...flags, '/bin/sh', '-c', 'echo ran'], {
+    env: env(dir, { IZIPPLY_HEAVY_SLOTS: slots, ORCH_METRICS_DIR: dir }), stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stdout = '';
   let stderr = '';
@@ -63,7 +66,9 @@ it('waits for a live holder, prints the waiting line once, then runs after it le
   expect(stdout).toBe(`${waiting}\n`);
   rmSync(slot, { recursive: true, force: true });
   expect(await closed, stderr).toBe(0);
-  expect(stdout).toBe(`${waiting}\nran\n`);
+  const [timing] = readdirSync(dir).filter((file) => file.endsWith('.wait-ms'));
+  expect(Number(readFileSync(join(dir, timing!), 'utf8'))).toBeGreaterThan(0);
+  expect(stdout.split('\n')).toEqual([waiting, expect.stringMatching(/^izipply lock wait: \d+ ms$/), 'ran', '']);
 });
 
 it('recovers a stale mkdir slot whose holder PID is gone', () => {
@@ -144,4 +149,12 @@ it('admits N runs at once when N slots are free', async () => {
   expect(readFileSync(barrier, 'utf8')).toBe('xx');
   expect(existsSync(join(dir, 'slot-0'))).toBe(false);
   expect(existsSync(join(dir, 'slot-1'))).toBe(false);
+});
+
+it('keeps the command exit status when timing storage is unavailable', async () => {
+  const result = await spawnAsync(join(scratch, 'metrics'), '/bin/sh', ['-c', 'exit 9'], {
+    ORCH_METRICS_DIR: join(scratch, 'missing'),
+  });
+  expect(result.code).toBe(9);
+  expect(result.stderr).toContain('Could not record lock timing');
 });

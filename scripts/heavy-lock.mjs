@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Runs a command while holding one slot of a machine-wide counting semaphore, so concurrent e2e
+// Runs a command while holding one slot of a machine-wide counting semaphore, so checks and e2e
 // runs share the machine without composing a serial queue.
 //
-//   node scripts/heavy-lock.mjs <command> [arguments...]
+//   node scripts/heavy-lock.mjs [--check] <command> [arguments...]
 //
 // Slots are /tmp/izipply-heavy.d/slot-0 … slot-(N-1). Each slot is held with flock when installed,
 // or else an atomic mkdir containing the holder's PID with stale-lock recovery when that PID is
 // gone. N is IZIPPLY_HEAVY_SLOTS, default max(1, floor(min(cpus/5, freeMemGiB/3))).
 // CI runs one job per machine, so there the lock is skipped.
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { accessSync, constants, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem } from 'node:os';
@@ -15,7 +16,7 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_LOCK_DIR = '/tmp/izipply-heavy.d';
-export const WAITING_MESSAGE = 'Waiting for another izipply e2e run to finish…';
+export const WAITING_MESSAGE = 'Waiting for another izipply check or e2e run to finish…';
 
 const RETRY_MS = 200;
 const MISSING_PID_GRACE_MS = 2000;
@@ -294,9 +295,10 @@ function forwardSignal(signal) {
 }
 
 async function main() {
-  const [command, ...args] = process.argv.slice(2);
+  const check = process.argv[2] === '--check';
+  const [command, ...args] = process.argv.slice(check ? 3 : 2);
   if (!command) {
-    console.error('Usage: node scripts/heavy-lock.mjs <command> [arguments...]');
+    console.error('Usage: node scripts/heavy-lock.mjs [--check] <command> [arguments...]');
     process.exitCode = 2;
     return;
   }
@@ -306,7 +308,22 @@ async function main() {
     if (!ci) {
       const dir = lockDir();
       mkdirSync(dir, { recursive: true });
-      release = await acquireSlot(dir, slotCount(), () => console.log(WAITING_MESSAGE));
+      const start = performance.now();
+      let waited = false;
+      release = await acquireSlot(dir, check ? 1 : slotCount(), () => {
+        waited = true;
+        console.log(WAITING_MESSAGE);
+      });
+      const waitMs = waited ? Math.round(performance.now() - start) : 0;
+      if (waited) console.log(`izipply lock wait: ${waitMs} ms`);
+      const metrics = process.env.ORCH_METRICS_DIR;
+      if (metrics) {
+        try {
+          writeFileSync(join(metrics, `${randomUUID()}.wait-ms`), String(waitMs), { flag: 'wx' });
+        } catch (error) {
+          console.warn('Could not record lock timing:', error.message);
+        }
+      }
     }
     if (state.signal) throw new Interrupted(state.signal);
     process.exitCode = await run(command, args);

@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { isBuildFresh, webBuildHash, writeBuildStamp } from '../e2e/build-cache';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -67,4 +69,22 @@ describe('the e2e hydration guard', () => {
     const pageActions = /const PAGE_ACTIONS = new Set\(\[([\s\S]*?)\]\)/.exec(read('e2e/test.ts'))?.[1] ?? '';
     for (const read of ['evaluate', 'evaluateAll', 'evaluateHandle', 'boundingBox']) expect(pageActions, read).toContain(`'${read}'`);
   });
+});
+
+it('invalidates a cached web build when only a shared stylesheet changes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'web-build-'));
+  try {
+    mkdirSync(join(dir, 'src/ui'), { recursive: true });
+    const css = join(dir, 'src/ui/tokens.css');
+    const stamp = join(dir, 'stamp');
+    const build = join(dir, 'BUILD_ID');
+    writeFileSync(build, 'existing');
+    writeFileSync(css, ':root { color: red }');
+    writeBuildStamp(stamp, webBuildHash(dir));
+    expect(isBuildFresh(stamp, build, webBuildHash(dir))).toBe(true);
+    writeFileSync(css, ':root { color: blue }');
+    expect(isBuildFresh(stamp, build, webBuildHash(dir))).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

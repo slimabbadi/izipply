@@ -2,6 +2,22 @@
 
 Conditional verification and PR details referenced from [AGENTS.md](../AGENTS.md). Read the sections a change triggers before editing.
 
+## Local verification
+
+Choose the highest applicable level by behaviour and blast radius. Escalate uncertain changes. The lead maps each criterion to evidence and assigns each check once. Explicit requirements and the feature-specific checks below still apply.
+
+| Level | Scope | Local evidence |
+| --- | --- | --- |
+| Light | Docs, copy, isolated presentation | Check affected links or docs tests. For CSS use `pnpm lint:css`. Run focused tests and provide visual evidence for UI. |
+| Standard | Components, ordinary logic, shared layout | Light checks as applicable, affected package typecheck, lint changed code and run relevant suites. Use `pnpm check:web` and `pnpm test:web tests/<file>.test.ts` for web. |
+| Critical | Auth, owner data, sync, migrations, deployment, verification tooling, broad or uncertain impact | Run `pnpm check` once on the integrated candidate plus the relevant specialized checks. |
+
+Use `pnpm exec vitest run tests/<file>.test.ts` for root tests. Select browser specs by behaviour, including viewport requirements. Combine compatible specs in one run. For visual changes retain reviewed before/after evidence and approval before updating snapshots. Inspect changed images and verify the resulting baselines with `pnpm e2e:visual`. After extension changes run `pnpm build && node scripts/check-extension-size.mjs`.
+
+The push hook still checks types and lint for the checked-out head. PR CI covers the broad suite on code changes. Check path filters and actual results before relying on CI. Run any required uncovered checks locally. If no equivalent CI will run, use `pnpm check` for a final full code verification, or report a focused handoff with broad verification pending. Never report a failed full run as passed after an isolated retry.
+
+Local `pnpm check` uses slot zero of the browser semaphore so full checks cannot overlap one another across worktrees. Browser runs can use other available slots. Use the public commands directly. Record reported lock waits separately from execution time.
+
 ## PR checks
 
 CI checks that sync changes update the "What syncs" section of [PRODUCT.md](../PRODUCT.md), that a new table or column answers the backfill question, that existing migrations are untouched, and that changes to the guards state why.
