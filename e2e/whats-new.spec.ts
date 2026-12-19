@@ -1,13 +1,10 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { deleteEmails, insertEmails } from './db';
 import { expect, test } from './test';
 import type { Locator, Page } from '@playwright/test';
 
 // Today's "New since your last visit" panel. Every test gets a fresh browser context, so its first visit
 // is a first visit; the panel keeps what it has seen in this browser only.
 
-const run = promisify(execFile);
-const root = new URL('..', import.meta.url).pathname;
 const server = () => process.env.E2E_SERVER!;
 
 interface Mail {
@@ -22,17 +19,13 @@ interface Mail {
 const made: string[] = [];
 const mail = async (rows: Mail[], { live = false } = {}) => {
   made.push(...rows.map((r) => r.id));
-  await run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', JSON.stringify(rows), ...(live ? ['--notify'] : [])], {
-    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-  });
+  await insertEmails(rows, { notify: live });
 };
 
 test.afterEach(async () => {
   // Other tests share the database and would see these as replies.
   if (!made.length) return;
-  await run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', '--delete', JSON.stringify(made.splice(0))], {
-    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-  });
+  await deleteEmails(made.splice(0));
 });
 
 const panel = (page: Page) => page.locator('[data-whats-new]');

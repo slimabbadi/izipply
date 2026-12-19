@@ -1,11 +1,11 @@
-import { execFile, spawn } from 'node:child_process';
-import type { ChildProcess } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { hashInputs, isBuildFresh, writeBuildStamp } from './build-cache';
+import { createDeviceToken } from './db';
 import { freePort } from './ports';
-import { seedMutation } from './seed';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
@@ -18,114 +18,99 @@ const docker = (...args: string[]) => run('docker', args);
 const pnpm = (args: string[], env: NodeJS.ProcessEnv = {}) =>
   run('pnpm', args, { cwd: root, env: { ...process.env, ...env }, maxBuffer });
 
-async function until(what: string, timeoutMs: number, ready: () => Promise<boolean>, failure?: () => string | undefined) {
+const EXT_INPUTS = ['package.json', 'pnpm-lock.yaml', 'wxt.config.ts', 'tsconfig.json', 'src', 'public'];
+const WEB_INPUTS = [
+  'package.json', 'pnpm-lock.yaml', 'src/lib',
+  'web/package.json', 'web/next.config.ts', 'web/tsconfig.json',
+  'web/app', 'web/components', 'web/lib', 'web/public', 'web/proxy.ts',
+];
+
+async function until(what: string, timeoutMs: number, ready: () => Promise<boolean>) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const failed = failure?.();
-    if (failed) throw new Error(failed);
     if (await ready().catch(() => false)) return;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}.`);
-    await sleep(200);
+    await sleep(100);
   }
 }
 
+async function ensureExtensionBuild(): Promise<void> {
+  const manifest = `${root}dist/chrome-mv3/manifest.json`;
+  if (process.env.JOBFILL_E2E_SKIP_BUILD === '1' && existsSync(manifest)) return;
+  const stamp = `${root}dist/.e2e-ext-hash`;
+  const hash = hashInputs(root, EXT_INPUTS);
+  if (isBuildFresh(stamp, manifest, hash)) return;
+  console.log('Building the extension…');
+  await pnpm(['build']);
+  writeBuildStamp(stamp, hash);
+}
+
+async function ensureWebBuild(): Promise<void> {
+  const buildId = `${webRoot}.next/BUILD_ID`;
+  if (process.env.JOBFILL_E2E_SKIP_WEB_BUILD === '1' && existsSync(buildId)) return;
+  const stamp = `${webRoot}.next/.e2e-web-hash`;
+  const hash = hashInputs(root, WEB_INPUTS);
+  if (isBuildFresh(stamp, buildId, hash)) return;
+  console.log('Building the web app…');
+  await pnpm(['--filter', 'jobfill-web', 'build']);
+  writeBuildStamp(stamp, hash);
+}
+
 /**
- * Starts a throwaway Postgres and the web app on ports of their own, creates a device token and seeds one job.
- * The extension tests read the result from environment variables. The returned function removes everything.
+ * Prepares cached extension + web production builds and starts a single throwaway tmpfs Postgres
+ * container with a migrated template database and device token. Each Playwright worker clones
+ * the template database and runs its own fast `next start` server.
  */
 export default async function globalSetup() {
   rmSync(logs, { recursive: true, force: true });
   mkdirSync(logs, { recursive: true });
 
   const container = `jobfill-e2e-${process.pid}-${randomBytes(3).toString('hex')}`;
-  let web: ChildProcess | undefined;
-
-  const stop = async (child: ChildProcess | undefined) => {
-    if (!child?.pid || child.exitCode !== null) return;
-    // The server is a process group (next, its workers); signal all of it.
-    try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
-    await Promise.race([new Promise((done) => child.once('exit', done)), sleep(5000)]);
-    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
-  };
+  let startedContainer = false;
 
   const teardown = async () => {
-    await stop(web);
-    await docker('rm', '--force', '--volumes', container).catch((error) => console.error(`Could not remove the test database container ${container}:`, error));
+    if (!startedContainer) return;
+    await docker('rm', '--force', '--volumes', container).catch((error) =>
+      console.error(`Could not remove the test database container ${container}:`, error));
   };
 
   try {
-    if (process.env.JOBFILL_E2E_SKIP_BUILD !== '1' || !existsSync(`${root}dist/chrome-mv3/manifest.json`)) {
-      console.log('Building the extension…');
-      await pnpm(['build']);
-    }
-
     const dbPort = await freePort();
-    const port = await freePort();
-    const server = `http://127.0.0.1:${port}`;
-    const env = {
-      DATABASE_URL: `postgres://jobfill:jobfill@127.0.0.1:${dbPort}/jobfill`,
-      // Dummy values: the test needs neither Google nor Gmail.
-      OWNER_EMAIL: 'owner@example.com',
-      GOOGLE_CLIENT_ID: 'e2e-client-id',
-      GOOGLE_CLIENT_SECRET: 'e2e-client-secret',
-      BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
-      BETTER_AUTH_URL: server,
-      // The public pages build their canonical, hreflang and sitemap URLs from this.
-      SITE_URL: server,
-      // Sign-in is skipped only in development mode, so the app runs with `next dev`.
-      DEV_SKIP_SIGN_IN: '1',
-      NODE_ENV: 'development',
-    };
+    const pgBaseUrl = `postgres://jobfill:jobfill@127.0.0.1:${dbPort}`;
+    const templateDb = 'jobfill';
+    const templateDbUrl = `${pgBaseUrl}/${templateDb}`;
+    const authSecret = randomBytes(32).toString('base64');
 
-    // Start Postgres and the dev server together: Next compiles while the container comes up and migrates.
-    await docker(
-      'run', '--detach', '--rm', '--name', container, '--label', 'jobfill-e2e=1',
-      '--env', 'POSTGRES_USER=jobfill', '--env', 'POSTGRES_PASSWORD=jobfill', '--env', 'POSTGRES_DB=jobfill',
-      '--publish', `127.0.0.1:${dbPort}:5432`,
-      'mirror.gcr.io/library/postgres:17-alpine', '-c', 'fsync=off',
-    );
-    const postgresReady = until('Postgres', 60_000, async () => {
-      await docker('exec', container, 'pg_isready', '--host', '127.0.0.1', '--username', 'jobfill');
-      return true;
-    });
+    // Start Postgres on tmpfs while checking/building extension and web bundles in parallel.
+    const postgresPromise = (async () => {
+      await docker(
+        'run', '--detach', '--rm', '--name', container, '--label', 'jobfill-e2e=1',
+        '--tmpfs', '/var/lib/postgresql/data:rw,noexec,nosuid,size=1g',
+        '--env', 'POSTGRES_USER=jobfill', '--env', 'POSTGRES_PASSWORD=jobfill', '--env', `POSTGRES_DB=${templateDb}`,
+        '--publish', `127.0.0.1:${dbPort}:5432`,
+        'mirror.gcr.io/library/postgres:17-alpine',
+        '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off',
+        '-c', 'max_connections=200',
+      );
+      startedContainer = true;
+      await until('Postgres', 60_000, async () => {
+        await docker('exec', container, 'pg_isready', '--host', '127.0.0.1', '--username', 'jobfill');
+        return true;
+      });
+      await run(webBin('drizzle-kit'), ['migrate'], {
+        cwd: webRoot,
+        env: { ...process.env, DATABASE_URL: templateDbUrl },
+        maxBuffer,
+      });
+      return createDeviceToken(templateDbUrl, 'E2E test');
+    })();
 
-    web = spawn(webBin('next'), ['dev', '-H', '127.0.0.1', '-p', String(port)], {
-      cwd: webRoot, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const log = createWriteStream(`${logs}/web.log`);
-    web.stdout?.pipe(log);
-    web.stderr?.pipe(log);
-    let exited = false;
-    web.once('exit', () => { exited = true; });
+    const [token] = await Promise.all([postgresPromise, ensureExtensionBuild(), ensureWebBuild()]);
 
-    const migrated = postgresReady.then(() =>
-      run(webBin('drizzle-kit'), ['migrate'], { cwd: webRoot, env: { ...process.env, ...env }, maxBuffer }));
-
-    const serverReady = until(
-      'the web app', 120_000,
-      async () => (await fetch(`${server}/api/health`)).status === 204,
-      () => (exited ? `The web app exited early (a \`next dev\` already running in web/ causes this):\n${readFileSync(`${logs}/web.log`, 'utf8').slice(-1500)}` : undefined),
-    );
-
-    // Create the device token in parallel with startup and migration; it only needs Postgres.
-    const tokenPromise = migrated.then(() =>
-      run(webBin('tsx'), ['scripts/e2e-token.ts'], { cwd: webRoot, env: { ...process.env, ...env }, maxBuffer }));
-    const [, { stdout }] = await Promise.all([serverReady, tokenPromise]);
-    const token = stdout.trim();
-
-    // Seed through the sync API, as a device would, while compiling the board page for the first test.
-    const seededPromise = fetch(`${server}/api/sync`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(seedMutation()),
-    });
-    const boardPromise = fetch(`${server}/board`);
-    const [seeded] = await Promise.all([seededPromise, boardPromise]);
-    if (!seeded.ok) throw new Error(`Seeding the job failed: ${seeded.status} ${await seeded.text()}`);
-
-    process.env.E2E_SERVER = server;
+    process.env.E2E_PG_BASE_URL = pgBaseUrl;
+    process.env.E2E_TEMPLATE_DB = templateDb;
     process.env.E2E_TOKEN = token;
-    process.env.E2E_DATABASE_URL = env.DATABASE_URL;
+    process.env.E2E_AUTH_SECRET = authSecret;
   } catch (error) {
     await teardown();
     throw error;

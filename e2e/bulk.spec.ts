@@ -1,17 +1,36 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import {
+  clearGmailAccount, deleteEmails, hideLiveJobs, insertEmails, resetHomeWidgets, restoreHiddenJobs,
+  setGmailAccount, setHomeWidgets, type E2eGmailState, type E2eMailRow,
+} from './db';
 import { expect, test } from './test';
 import { pullAllChanges } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
 import { seedJob, seedMutation } from './seed';
 import { forget, push, seedJob as seedSyncJob, server } from './sync';
 
-const run = promisify(execFile);
-const root = new URL('..', import.meta.url).pathname;
-const tool = (script: string, args: string[]) =>
-  run('pnpm', ['--dir', 'web', 'exec', 'tsx', `scripts/${script}.ts`, ...args], {
-    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-  });
+async function tool(script: string, args: string[]): Promise<{ stdout: string }> {
+  if (script === 'e2e-home') {
+    if (args[0] === '--reset') await resetHomeWidgets();
+    else await setHomeWidgets(args);
+    return { stdout: '' };
+  }
+  if (script === 'e2e-emails') {
+    if (args[0] === '--delete') await deleteEmails(JSON.parse(args[1]!) as string[]);
+    else await insertEmails(JSON.parse(args[0]!) as E2eMailRow[], { notify: args[1] === '--notify' });
+    return { stdout: '' };
+  }
+  if (script === 'e2e-gmail') {
+    if (args[0] === '--clear') await clearGmailAccount();
+    else await setGmailAccount(JSON.parse(args[0]!) as E2eGmailState);
+    return { stdout: '' };
+  }
+  if (script === 'e2e-jobs') {
+    if (args[0] === '--hide') return { stdout: JSON.stringify(await hideLiveJobs()) };
+    await restoreHiddenJobs(JSON.parse(args[1]!) as string[]);
+    return { stdout: '' };
+  }
+  throw new Error(`Unknown e2e tool: ${script}`);
+}
 
 const appDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: process.env.TIME_ZONE || 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -27,13 +46,13 @@ function daysAgoMoment(days: number, now: number): number {
 async function seedJobs(prefix: string, companies: string[], status = 'applied', daysAgo: number[] = []) {
   const now = Date.now();
   const ids = companies.map((_, i) => `${prefix}-${i}`);
-  for (const [i, company] of companies.entries()) {
+  await Promise.all(companies.map((company, i) => {
     const job = {
       id: ids[i], company, title: 'Engineer', location: '', url: '', urlKey: '', source: '', status, notes: '',
       appliedAt: daysAgoMoment(daysAgo[i] ?? 0, now), createdAt: now, updatedAt: now, history: [{ status, at: now }],
     };
-    await push({ kind: 'upsert', job });
-  }
+    return push({ kind: 'upsert', job });
+  }));
   return ids;
 }
 
@@ -520,9 +539,7 @@ test('accepts every reply that has a job, together, and undoes it', async ({ pag
       { id: 'bulk-mail-1', jobId: ids[1], subject: 'Replyco offer', kind: 'offer' },
       { id: 'bulk-mail-2', jobId: ids[2], subject: 'Replyco rejection', kind: 'rejected' },
     ];
-    await run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', JSON.stringify(mail)], {
-      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-    });
+    await tool('e2e-emails', [JSON.stringify(mail)]);
 
     await page.goto(server());
     await expect(page.getByRole('button', { name: /Replies to check/ })).toBeVisible();
@@ -546,18 +563,13 @@ test('accepts every reply that has a job, together, and undoes it', async ({ pag
     await expect(page.getByRole('button', { name: /Replies to check/ })).toHaveAttribute('aria-expanded', 'false');
   } finally {
     // The emails are not tied to the jobs' lifetime, so later tests would still see them as replies.
-    await run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', '--delete', JSON.stringify([0, 1, 2].map((i) => `bulk-mail-${i}`))], {
-      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-    });
+    await tool('e2e-emails', ['--delete', JSON.stringify([0, 1, 2].map((i) => `bulk-mail-${i}`))]);
     await forget(ids);
   }
 });
 
 /** Files or removes mail rows for a test, which are not tied to any job's lifetime. */
-const mailRows = (args: string[]) =>
-  run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
-    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-  });
+const mailRows = (args: string[]) => tool('e2e-emails', args);
 
 test('ignores one reply or found application with an Undo, and every reply opens its email in Gmail', async ({ page }) => {
   const mail = [
@@ -567,6 +579,7 @@ test('ignores one reply or found application with an Undo, and every reply opens
   ];
   await mailRows([JSON.stringify(mail)]);
   try {
+    await page.clock.install();
     await page.goto(server());
     const reply = (subject: string) => page.locator('article.reply').filter({ has: page.getByRole('heading', { name: subject }) });
     await expect(reply('Soloco interview')).toBeVisible();
@@ -583,7 +596,7 @@ test('ignores one reply or found application with an Undo, and every reply opens
     await expect(page.getByText('1 reply ignored.')).toBeVisible();
     await expect(reply('Soloco interview')).toHaveCount(0);
     // An Undo stays up until it is used or dismissed (WCAG 2.2.1), so the 10 seconds of a plain toast don't apply.
-    await page.waitForTimeout(10_500);
+    await page.clock.fastForward(10_500);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByText('Brought them back.')).toBeVisible();
     await expect(reply('Soloco interview')).toBeVisible();
@@ -655,10 +668,7 @@ test('a reply card opens its whole saved excerpt in place, links to the message,
     { id: 'reply-excerpt-short', jobId: ids[2], subject: 'Excerptco short reply', kind: 'received', excerpt: short },
     { id: 'reply-excerpt-medium', jobId: ids[3], subject: 'Excerptco medium reply', kind: 'received', excerpt: medium },
   ];
-  const emails = (args: string[]) =>
-    run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
-      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-    });
+  const emails = (args: string[]) => tool('e2e-emails', args);
   const card = (subject: string) => page.locator('article.reply').filter({ has: page.getByText(subject) });
   /** How much of the quote is out of sight: the two-line clamp hides all but two lines. */
   const hidden = (subject: string) => card(subject).locator('blockquote').evaluate((el) => el.scrollHeight - el.clientHeight);
@@ -751,10 +761,7 @@ test('a job’s filed emails link to Gmail from the job page', async ({ page }) 
     id: 'gmail-link-mail', jobId: id, subject: 'Mailco | Your application', kind: 'rejected', state: 'accepted',
     from: 'Careers <jobs@mailco.example>', excerpt: 'Unfortunately we are not moving forward.',
   }];
-  const emails = (args: string[]) =>
-    run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
-      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-    });
+  const emails = (args: string[]) => tool('e2e-emails', args);
   await emails([JSON.stringify(mail)]);
   try {
     await page.goto(`${server()}/jobs/${id}`);
@@ -967,10 +974,7 @@ test('reviews a found application’s emails in place, without adding it', async
       state: 'found', from: '', excerpt: '', receivedAt: now + 2 * day,
     },
   ];
-  const mail = (args: string[]) =>
-    run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
-      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-    });
+  const mail = (args: string[]) => tool('e2e-emails', args);
 
   await mail([JSON.stringify(found)]);
   const release = Promise.withResolvers<void>();
@@ -1290,10 +1294,7 @@ test('Ctrl+A in the list’s mail rejections picks only those rows, not jobs', a
     { id: 'layout-mail-picks-a', company: 'Findpick Mail A', role: 'Engineer', subject: 'Application update A', kind: 'rejected', state: 'found', receivedAt: Date.now() },
     { id: 'layout-mail-picks-b', company: 'Findpick Mail B', role: 'Developer', subject: 'Application update B', kind: 'rejected', state: 'found', receivedAt: Date.now() - 1000 },
   ];
-  const emails = (args: string[]) =>
-    run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-emails.ts', ...args], {
-      cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
-    });
+  const emails = (args: string[]) => tool('e2e-emails', args);
   await emails([JSON.stringify(mail)]);
   try {
     await openList(page, 'q=Findpick');
