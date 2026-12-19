@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { launch } from '@shared/tasks';
+import { Button, SETTING_ACTION } from '@/components/ui/button';
 
 type InstallPrompt = Event & {
   prompt(): Promise<void>;
@@ -71,7 +72,7 @@ export function InstallPhone() {
       </div>
       {prompt && (
         <div className="setting-foot">
-          <button type="button" className="btn primary" onClick={install}>Install</button>
+          <Button variant="primary" className={SETTING_ACTION} onClick={install}>Install</Button>
         </div>
       )}
     </section>

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Icon } from '@shared-ui/icons';
+import { ChevronRight } from 'lucide-react';
 import { Trash } from '@/components/trash';
 import { PageHydration } from '@/components/hydration-mark';
 import { requireOwner } from '@/lib/auth';
@@ -19,16 +19,13 @@ export default async function TrashPage() {
       <div className="topbar narrow">
         <nav aria-label="Breadcrumb" className="crumbs">
           <Link href="/settings">Settings</Link>
-          <Icon name="chevron" />
+          <ChevronRight className="icon" size={16} aria-hidden />
           <h1 className="crumb" aria-current="page">Trash <span className="count">{rows.length}</span></h1>
         </nav>
       </div>
       <div className="content narrow">
-        <p className="hint">
-          Deleted jobs stay here for {TRASH_DAYS} days, off the board, Home and Analytics. After that the job and its
-          emails are erased for good.
-        </p>
         <Trash
+          description={`Deleted jobs stay here for ${TRASH_DAYS} days, off the board, Home and Analytics. After that the job and its emails are erased for good.`}
           rows={rows.map((row) => ({
             id: row.id,
             company: row.company,

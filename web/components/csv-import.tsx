@@ -10,6 +10,7 @@ import type { CsvField, CsvMapping, ParsedCsvRow } from '@/lib/csv-file';
 import type { CsvPreview } from '@/lib/csv-import';
 import { importCsvAction, previewCsvImportAction } from '@/lib/actions';
 import styles from './csv-import.module.css';
+import { Button } from '@/components/ui/button';
 
 interface Parsed {
   name: string;
@@ -195,7 +196,7 @@ export function CsvImport() {
     <div className={styles.import}>
       <p className={styles.fileName}>
         <strong>{file.name}</strong> · {file.rows.length} {file.rows.length === 1 ? 'row' : 'rows'}, {file.headers.length} columns
-        <button type="button" className="btn quiet" onClick={reset} disabled={!!busy}>Choose another</button>
+        <Button variant="quiet" onClick={reset} disabled={!!busy}>Choose another</Button>
       </p>
 
       <fieldset className={styles.mapping} disabled={!!busy}>
@@ -237,15 +238,15 @@ export function CsvImport() {
       </label>
 
       <div className={styles.actions}>
-        <button type="button" className="btn" onClick={() => launch('checking the spreadsheet', dryRun)} disabled={!!busy || !mapped.length}>
+        <Button onClick={() => launch('checking the spreadsheet', dryRun)} disabled={!!busy || !mapped.length}>
           {busy === 'preview' ? 'Checking…' : 'Preview import'}
-        </button>
+        </Button>
         {preview && (
           <>
-            <button type="button" className="btn primary" onClick={() => launch('importing the spreadsheet', write)} disabled={!!busy || preview.ready === 0}>
+            <Button variant="primary" onClick={() => launch('importing the spreadsheet', write)} disabled={!!busy || preview.ready === 0}>
               {busy === 'import' ? 'Importing…' : `Import ${preview.ready} ${preview.ready === 1 ? 'job' : 'jobs'}`}
-            </button>
-            <button type="button" className="btn quiet" onClick={reset} disabled={!!busy}>Cancel</button>
+            </Button>
+            <Button variant="quiet" onClick={reset} disabled={!!busy}>Cancel</Button>
           </>
         )}
         {message && <p role="status" className={styles.status}>{message}</p>}

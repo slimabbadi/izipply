@@ -104,10 +104,10 @@ describe('route loading skeletons', () => {
     expect(host.querySelector('.settings-panel .setting .setting-body')).not.toBeNull();
   });
 
-  it('Trash mirrors the narrow breadcrumb header and reply cards', () => {
+  it('Trash mirrors the narrow breadcrumb header and the deleted-jobs card', () => {
     const host = render(TrashLoading);
     expect(host.querySelector('.topbar.narrow .crumbs')).not.toBeNull();
-    expect(host.querySelectorAll('.replies .reply')).toHaveLength(3);
+    expect(host.querySelectorAll('[data-trash-skeleton] [data-slot="card-content"] > div')).toHaveLength(3);
   });
 
   it('Job detail mirrors the job head and two-column workspace', () => {

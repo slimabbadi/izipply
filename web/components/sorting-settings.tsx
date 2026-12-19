@@ -9,6 +9,7 @@ import type { Sorting, SortingSaveResult } from '@/lib/judge';
 import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { RULE_LIMITS, WATCH_KINDS, type RuleField, type WordRules } from '@/lib/word-rules';
 import styles from './sorting-settings.module.css';
+import { Button, SETTING_ACTION } from '@/components/ui/button';
 
 const WATCH_LABEL = {
   rejection: 'Rejection',
@@ -175,7 +176,7 @@ export function SortingSettings({ initial, judges }: { initial: Sorting; judges:
         {result && !result.ok && <p role="alert" className="problem">{result.message}</p>}
       </div>
       <div className="setting-foot">
-        <button type="submit" className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save sorting settings'}</button>
+        <Button type="submit" className={SETTING_ACTION} disabled={busy}>{busy ? 'Saving…' : 'Save sorting settings'}</Button>
       </div>
     </form>
   );

@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
+import { Trash2 } from 'lucide-react';
+import { SectionCard } from '@/components/section-card';
+import { Button } from '@/components/ui/button';
 import { emptyTrashAction, purgeTrashAction, restoreTrashAction } from '@/lib/actions';
 
 export interface TrashRow {
@@ -29,7 +32,7 @@ const jobs = (count: number) => `${count} ${count === 1 ? 'job' : 'jobs'}`;
  * Trashed jobs, each one restorable until it is erased. Restoring puts the job back where it was; a job
  * with the same posting or company and role added since keeps its place and this one stays in Trash.
  */
-export function Trash({ rows }: { rows: TrashRow[] }) {
+export function Trash({ rows, description }: { rows: TrashRow[]; description: React.ReactNode }) {
   const [busy, start] = useTransition();
   const [message, setMessage] = useState<{ text: string; failed?: boolean } | null>(null);
 
@@ -68,30 +71,43 @@ export function Trash({ rows }: { rows: TrashRow[] }) {
       {rows.length === 0 ? (
         <section className="empty">
           <p>Trash is empty. Jobs you delete land here.</p>
-          <Link href="/board" className="btn">Open the board</Link>
+          <p className="hint">{description}</p>
+          <Button asChild><Link href="/board">Open the board</Link></Button>
         </section>
       ) : (
-        <>
-          <div className="row">
-            <button type="button" className="btn danger" disabled={busy} onClick={empty}>Empty Trash</button>
-          </div>
-          <div className="replies" aria-busy={busy || undefined}>
-            {rows.map((row) => (
-              <section className="reply" key={row.id} aria-label={nameOf(row)}>
-                <header>
-                  <h2 className="subject">{row.company || row.title || 'Untitled job'}</h2>
-                  <span className="when">Deleted {row.when}</span>
-                </header>
-                {row.company && row.title && <p>{row.title}</p>}
-                <p className="hint">Was {STATUS_LABEL[row.status]}. {timeLeft(row.daysLeft)}</p>
-                <div className="row">
-                  <button type="button" className="btn" disabled={busy} onClick={() => restore(row)}>Restore</button>
-                  <button type="button" className="btn danger" disabled={busy} onClick={() => purge(row)}>Delete forever</button>
-                </div>
-              </section>
-            ))}
-          </div>
-        </>
+        <SectionCard
+          titleId="trash-h"
+          title="Deleted jobs"
+          description={description}
+          action={<Button variant="danger" disabled={busy} onClick={empty}>Empty Trash</Button>}
+          contentClassName="gap-0 p-0"
+          aria-busy={busy || undefined}
+        >
+          {rows.map((row) => (
+            <section
+              key={row.id}
+              data-trash-row
+              aria-label={nameOf(row)}
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-border px-5 py-4 last:border-b-0 desk:grid-cols-[auto_minmax(0,1fr)_auto]"
+            >
+              <span className="grid size-8 place-items-center rounded-sm border border-line bg-control text-text-2" aria-hidden>
+                <Trash2 className="icon" size={16} />
+              </span>
+              <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+                <h2 className="text-label font-semibold">{row.company || row.title || 'Untitled job'}</h2>
+                <p className="text-caption text-text-2">
+                  {/* With no company the role is already the heading. */}
+                  {row.company && row.title && <><span data-role>{row.title}</span> · </>}Deleted {row.when}
+                </p>
+                <p className="text-caption text-text-3">Was {STATUS_LABEL[row.status]}. {timeLeft(row.daysLeft)}</p>
+              </div>
+              <div className="col-span-2 flex flex-wrap gap-2 desk:col-span-1">
+                <Button disabled={busy} onClick={() => restore(row)}>Restore</Button>
+                <Button variant="danger" disabled={busy} onClick={() => purge(row)}>Delete forever</Button>
+              </div>
+            </section>
+          ))}
+        </SectionCard>
       )}
     </>
   );
