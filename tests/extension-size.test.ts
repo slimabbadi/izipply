@@ -38,9 +38,10 @@ function dist(files: Record<string, string | Buffer>) {
   return root;
 }
 
-const pages = (dashboard = 'chunks/entry.js', popup = 'chunks/popup.js') => ({
+const pages = (dashboard = 'chunks/entry.js', popup = 'chunks/popup.js', sidepanel = 'chunks/entry.js') => ({
   'dashboard.html': `<script type="module" crossorigin src="/${dashboard}"></script>`,
   'popup.html': `<script type="module" src="/${popup}"></script>`,
+  'sidepanel.html': `<script type="module" crossorigin src="/${sidepanel}"></script>`,
 });
 const padded = (source: string, size: number) => source + ' '.repeat(size - source.length);
 
@@ -83,8 +84,8 @@ it('counts lazy chunks in the all-chunks budget but not in first paint', () => {
   });
   const { lines, problems } = checkExtensionSize({ dist: root });
   expect(problems).toEqual([]);
-  expect(lines).toContain('Dashboard and popup 175 / 300000 bytes');
-  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 422000 bytes');
+  expect(lines).toContain('Dashboard and popup 175 / 306000 bytes');
+  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 446000 bytes');
 });
 
 it('fails the all-chunks budget when a lazy chunk grows, even though first paint still fits', () => {
@@ -92,26 +93,26 @@ it('fails the all-chunks budget when a lazy chunk grows, even though first paint
     ...pages(),
     'chunks/entry.js': padded('', 100),
     'chunks/popup.js': padded('', 25),
-    'chunks/lazy.js': padded('', 422_001),
+    'chunks/lazy.js': padded('', 446_001),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup (all chunks) 422126 / 422000 bytes');
+  expect(problems).toContain('Dashboard and popup (all chunks) 446126 / 446000 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup ') && !problem.startsWith('Dashboard and popup ('))).toBe(false);
 });
 
-it('fails the 300 KB first-paint budget when an initial chunk grows', () => {
+it('fails the 306 KB first-paint budget when an initial chunk grows', () => {
   const root = dist({
     ...pages(),
-    'chunks/entry.js': padded('', 300_001),
+    'chunks/entry.js': padded('', 306_001),
     'chunks/popup.js': padded('', 25),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup 300026 / 300000 bytes');
+  expect(problems).toContain('Dashboard and popup 306026 / 306000 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup (all chunks) '))).toBe(false);
 });
 
 it('requires an entry script for each page, not just one', () => {
-  for (const missing of ['dashboard.html', 'popup.html']) {
+  for (const missing of ['dashboard.html', 'popup.html', 'sidepanel.html']) {
     const root = dist({
       ...pages(),
       [missing]: '<main>No entry script here</main>',
@@ -150,6 +151,7 @@ it('keeps the secondary pages and popup fit behind dynamic imports in source', (
   expect(readFileSync('src/entrypoints/dashboard/Applications.tsx', 'utf8')).toContain("lazy(() => import('./AppDrawer')");
   expect(readFileSync('src/entrypoints/dashboard/AppDrawer.tsx', 'utf8')).toContain("lazy(() => import('./AtsFitView')");
   expect(readFileSync('src/entrypoints/popup/Popup.tsx', 'utf8')).toContain("lazy(() => import('./PopupFit')");
+  expect(readFileSync('src/entrypoints/sidepanel/SidePanel.tsx', 'utf8')).toContain("lazy(() => import('./SidePanelFields')");
 });
 
 it('fails when a budget artifact is missing', () => {
@@ -193,8 +195,9 @@ it('keeps each current budget limit on the runtime size deltas', () => {
   });
   const measured = measureExtensionSize({ dist: root });
   const comparison = compareExtensionSize(measured.measurements, measured.measurements);
-  expect(comparison.firstPaint.limit).toBe(300_000);
-  expect(comparison.total.limit).toBe(422_000);
+  expect(comparison.firstPaint.delta).toBe(0);
+  expect(comparison.firstPaint.limit).toBe(306_000);
+  expect(comparison.total.limit).toBe(446_000);
   expect(comparison.deltas.map(({ name, limit }) => [name, limit])).toEqual(
     measured.measurements.map(({ name, limit }) => [name, limit]),
   );

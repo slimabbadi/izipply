@@ -27,22 +27,35 @@ export default defineConfig({
   // Visible folder (WXT's default .output is hidden in file pickers) so Load unpacked can find it.
   outDir: 'dist',
   modules: ['@wxt-dev/module-react'],
-  manifest: {
-    name: 'izipply',
-    version: extensionVersion(),
-    description: 'Fill job applications from your saved details and track where you applied. Local by default, with optional sync to your own server.',
-    permissions: ['storage', 'unlimitedStorage', 'activeTab', 'alarms', 'downloads', 'scripting'],
-    optional_permissions: ['notifications'],
-    host_permissions: ['<all_urls>'],
-    commands: {
-      'fill-form': {
-        suggested_key: { default: 'Alt+Shift+F' },
-        description: 'Fill the application form on this page',
+  manifest: ({ browser }) => {
+    const chrome = browser === 'chrome';
+    return {
+      name: 'izipply',
+      version: extensionVersion(),
+      description: 'Fill job applications from your saved details and track where you applied. Local by default, with optional sync to your own server.',
+      permissions: [
+        'storage', 'unlimitedStorage', 'activeTab', 'alarms', 'downloads', 'scripting',
+        ...(chrome ? ['sidePanel'] : []),
+      ],
+      optional_permissions: ['notifications'],
+      host_permissions: ['<all_urls>'],
+      ...(chrome ? { side_panel: { default_path: 'sidepanel.html' } } : {}),
+      commands: {
+        'fill-form': {
+          suggested_key: { default: 'Alt+Shift+F' },
+          description: 'Fill the application form on this page',
+        },
+        'open-dashboard': {
+          suggested_key: { default: 'Alt+Shift+D' },
+          description: 'Open the izipply dashboard',
+        },
+        ...(chrome ? {
+          'open-side-panel': {
+            suggested_key: { default: 'Alt+Shift+P' },
+            description: 'Open the izipply side panel',
+          },
+        } : {}),
       },
-      'open-dashboard': {
-        suggested_key: { default: 'Alt+Shift+D' },
-        description: 'Open the izipply dashboard',
-      },
-    },
+    };
   },
 });

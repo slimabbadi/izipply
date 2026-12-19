@@ -1,6 +1,6 @@
 import { launch } from '@/lib/tasks';
 import { sendToTab } from '@/lib/messaging';
-import { lazy, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { browser } from 'wxt/browser';
 import type { Application, FillReport, FormInfo, Message, PageInfo, Status } from '@/lib/types';
@@ -23,6 +23,7 @@ import type { WaitingNotifications } from '@/lib/notifications-state';
 import { useWaitingNotifications } from '@/ui/useNotifications';
 import { isLinkedInJobsPage, LINKEDIN_HOST } from '@/lib/linkedin-match';
 import { setToolEnabled, TOOLS, watchToolEnabled } from '@/lib/tools';
+import { canOpenSidePanel, openSidePanel } from '@/lib/side-panel';
 
 const PopupFit = lazy(() => import('./PopupFit').then((module) => ({ default: module.PopupFit })));
 
@@ -38,20 +39,6 @@ async function activeTabId(): Promise<number | undefined> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   return tab?.id;
 }
-
-/** Page messages about the tab itself go to the top frame; a fill has to reach every frame. */
-async function send<T>(msg: unknown, frameId?: number): Promise<T | undefined> {
-  const tabId = await activeTabId();
-  if (tabId == null) return undefined;
-  return sendToTab<T | undefined>(tabId, msg, frameId);
-}
-const sendTop = <T,>(msg: unknown) => send<T>(msg, 0);
-
-const openTab = (url: string) => {
-  launch('opening a tab', () => browser.tabs.create({ url }));
-  window.close();
-};
-const openDashboard = (hash = '') => openTab(browser.runtime.getURL(`/dashboard.html#${hash}`));
 
 /** LinkedIn jobs pages that show results rather than one posting. */
 const LINKEDIN_SEARCH_PATH = /^\/jobs(?:\/?$|\/(?:search|search-results|collections)(?:\/|$))/;
@@ -77,7 +64,11 @@ function pageContext(page: PageInfo, form: FormInfo | null) {
 }
 
 /** The newest waiting mail, compact at the top of the popup; each row opens its job or Today on the server. */
-function PopupNew({ waiting, sync }: { waiting: WaitingNotifications; sync?: SyncStatus }) {
+function PopupNew({ waiting, sync, openUrl }: {
+  waiting: WaitingNotifications;
+  sync?: SyncStatus;
+  openUrl: (url: string) => void;
+}) {
   const rows = waiting.events.slice(0, 3);
   const more = waiting.total - rows.length;
   return (
@@ -94,7 +85,7 @@ function PopupNew({ waiting, sync }: { waiting: WaitingNotifications; sync?: Syn
           return (
             <li key={event.id}>
               <button type="button" className="popup-new-row" disabled={!link}
-                onClick={() => { if (link) openTab(link); }}>
+                onClick={() => { if (link) openUrl(link); }}>
                 <span className="popup-new-what">
                   {event.company ? (
                     <span className="popup-new-company">{event.company}</span>
@@ -115,7 +106,23 @@ function PopupNew({ waiting, sync }: { waiting: WaitingNotifications; sync?: Syn
   );
 }
 
+export interface PopupViewProps {
+  /** The popup itself closes itself on navigation; the side panel keeps its window and leaves the page alone. */
+  mode?: 'popup' | 'sidepanel';
+  /** In the side panel, the active tab of the host window. */
+  tabId?: number;
+  /** The host window id, already captured while the popup is open, for the side panel button's user gesture. */
+  windowId?: number;
+  /** Changes when the side panel's active tab navigates or changes, so the page is read again. */
+  revision?: number;
+}
+
 export function Popup() {
+  return <PopupView mode="popup" />;
+}
+
+export function PopupView({ mode = 'popup', tabId, windowId: hostWindowIdProp, revision = 0 }: PopupViewProps) {
+  const sidePanelMode = mode === 'sidepanel';
   const data = useStore();
   const sync = useSyncStatus();
   const waiting = useWaitingNotifications();
@@ -126,31 +133,93 @@ export function Popup() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [hostWindowId, setHostWindowId] = useState<number | null>(hostWindowIdProp ?? null);
   // Today's goal is decided once per popup open, from the day it was last shown.
   const [goal, setGoal] = useState<{ count: number; target: number } | null>(null);
   const goalChecked = useRef(false);
   const [highlighter, setHighlighter] = useState<boolean>();
   const [highlighterBusy, setHighlighterBusy] = useState(false);
+  const generation = useRef(0);
 
   const say = (text: string, error = false) => setNotice({ text, error });
 
-  const loadPage = () =>
-    sendTop<PageInfo>({ type: 'page-info' })
-      .then((info) => setPage(info ?? null), () => setUnreachable(true))
-      .finally(() => setLoading(false));
+  const openTab = (url: string) => {
+    launch('opening a tab', () => browser.tabs.create({ url }));
+    if (!sidePanelMode) window.close();
+  };
+  const openDashboard = (hash = '') => openTab(browser.runtime.getURL(`/dashboard.html#${hash}`));
+
+  /** Page messages about the tab itself go to the top frame; a fill has to reach every frame. */
+  const send = useCallback(async <T,>(msg: unknown, frameId?: number): Promise<T | undefined> => {
+    const id = sidePanelMode ? tabId : await activeTabId();
+    if (id == null) return undefined;
+    return sendToTab<T | undefined>(id, msg, frameId);
+  }, [sidePanelMode, tabId]);
+  const sendTop = useCallback(<T,>(msg: unknown) => send<T>(msg, 0), [send]);
+
+  const loadPage = useCallback((gen = generation.current) =>
+    sendTop<PageInfo>({ type: 'page-info' }).then(
+      (info) => {
+        if (gen !== generation.current) return;
+        setPage(info ?? null);
+        setLoading(false);
+      },
+      () => {
+        if (gen !== generation.current) return;
+        setUnreachable(true);
+        setLoading(false);
+      },
+    ), [sendTop]);
 
   // The form may sit in an embedded frame, so this goes to all of them. Without an answer the row is left out.
-  const loadForm = () =>
+  const loadForm = useCallback((gen = generation.current) =>
     send<FormInfo>({ type: 'form-info' }).then(
-      (info) => setForm(typeof info?.fields === 'number' ? info : null),
-      (error) => console.warn('izipply: couldn’t count the form fields', error),
-    );
+      (info) => {
+        if (gen === generation.current) setForm(typeof info?.fields === 'number' ? info : null);
+      },
+      (error) => {
+        if (gen === generation.current) console.warn('izipply: couldn’t count the form fields', error);
+      },
+    ), [send]);
 
   useEffect(() => {
-    launch('reading the page', loadPage);
-    launch('reading the form', loadForm);
+    if (hostWindowIdProp != null) {
+      setHostWindowId(hostWindowIdProp);
+      return;
+    }
+    if (sidePanelMode) return;
+    let alive = true;
+    launch('finding the active window', async () => {
+      try {
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        if (alive) setHostWindowId(tab?.windowId ?? null);
+      } catch (error) {
+        console.error('izipply: could not find the active window:', error);
+      }
+    });
+    return () => { alive = false; };
+  }, [hostWindowIdProp, sidePanelMode]);
+
+  useEffect(() => {
     launch('clearing the notification badge', markAllSeen);
   }, []);
+
+  useEffect(() => {
+    const gen = ++generation.current;
+    setPage(null);
+    setForm(null);
+    setUnreachable(false);
+    setLoading(true);
+    setNotice(null);
+    setBusy(false);
+    setOpening(false);
+    launch('reading the page', () => loadPage(gen));
+    launch('reading the form', () => loadForm(gen));
+    return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- invalidate in-flight page reads when this tab changes
+      if (generation.current === gen) generation.current++;
+    };
+  }, [loadPage, loadForm, revision]);
 
   // The LinkedIn highlighter is the tool setting the Tools page writes, so both controls stay in step.
   useEffect(() => watchToolEnabled(
@@ -173,18 +242,23 @@ export function Popup() {
   }, [data]);
 
   async function fill() {
+    const gen = generation.current;
     setBusy(true);
     setNotice(null);
     try {
       const report = await send<FillReport>({ type: 'fill' });
+      if (gen !== generation.current) return;
       if (!report) say('No application form found on this page.');
       else say(`Filled ${report.filled} fields.${report.needsYou ? ` ${report.needsYou} required ones need you.` : ''}`);
     } catch {
+      if (gen !== generation.current) return;
       say('No application form found on this page. If you just installed izipply, reload the page.');
     } finally {
-      setBusy(false);
-      launch('reading the page', loadPage);
-      launch('reading the form', loadForm);
+      if (gen === generation.current) {
+        setBusy(false);
+        launch('reading the page', () => loadPage(gen));
+        launch('reading the form', () => loadForm(gen));
+      }
     }
   }
 
@@ -197,29 +271,53 @@ export function Popup() {
   }
 
   async function act(type: 'mark-applied' | 'save-job', done: string) {
+    const gen = generation.current;
     setNotice(null);
     try {
       await sendTop({ type });
+      if (gen !== generation.current) return;
       say(done);
-      launch('reading the page', loadPage);
+      launch('reading the page', () => loadPage(gen));
     } catch {
+      if (gen !== generation.current) return;
       say('Couldn’t read this page. Reload it and try again.', true);
     }
   }
 
   /** Opens the field-by-field panel on the page, then gets out of its way. */
   async function openPanel() {
+    const gen = generation.current;
     setOpening(true);
     setNotice(null);
     try {
       const opened = await sendTop<boolean>(OPEN_PANEL);
+      if (gen !== generation.current) return;
       if (opened !== true) throw new Error('The page didn’t open the panel.');
-      window.close();
+      if (!sidePanelMode) window.close();
     } catch {
+      if (gen !== generation.current) return;
       say('Couldn’t open the panel here. Reload this page and try again.', true);
     } finally {
-      setOpening(false);
+      if (gen === generation.current) setOpening(false);
     }
+  }
+
+  /** Calls Chrome's side panel API straight from the click, while the browser still counts the user gesture. */
+  function openInSidePanel() {
+    setNotice(null);
+    if (hostWindowId == null) {
+      say('Couldn’t open the side panel. Try again.', true);
+      return;
+    }
+    launch('opening the side panel', () => {
+      const win = hostWindowId;
+      return openSidePanel(win).then((opened) => {
+        if (opened) window.close();
+      }).catch((error: unknown) => {
+        console.error('izipply: couldn’t open the side panel:', error);
+        say('Couldn’t open the side panel. Try again.', true);
+      });
+    });
   }
 
   async function toggleEnabled(on: boolean) {
@@ -245,6 +343,7 @@ export function Popup() {
 
   const enabled = data?.settings.enabled !== false;
   const highlighterMismatch = page?.highlighterMismatch === true;
+  const showOpenSidePanel = !sidePanelMode && canOpenSidePanel();
 
   const apps = data?.applications ?? [];
   const boardLink = sync && serverLink(sync, '/board');
@@ -359,7 +458,7 @@ export function Popup() {
           <span className="popup-context-label">This page</span>
           <span>{seesLabel}</span>
         </p>
-        {waiting.events.length > 0 && <PopupNew waiting={waiting} sync={sync} />}
+        {waiting.events.length > 0 && <PopupNew waiting={waiting} sync={sync} openUrl={openTab} />}
         {!enabled && (
           <p className="popup-note" role="status">
             Filling and tracking are paused on every site. Turn izipply back on to fill applications and save jobs.
@@ -494,10 +593,22 @@ export function Popup() {
                   {busy ? 'Filling…' : 'Fill this form'}
                   <kbd aria-hidden="true">Alt+Shift+F</kbd>
                 </button>
-                <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)}
-                  disabled={locked || !canAct} aria-describedby={panelReasonId}>
-                  {opening ? 'Opening…' : 'Open field panel'}
-                </button>
+                {showOpenSidePanel ? (
+                  <div className="pair">
+                    <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)}
+                      disabled={locked || !canAct} aria-describedby={panelReasonId}>
+                      {opening ? 'Opening…' : 'Open field panel'}
+                    </button>
+                    <button className="btn" type="button" onClick={openInSidePanel}>
+                      Open in side panel
+                    </button>
+                  </div>
+                ) : (
+                  <button className="btn" type="button" onClick={() => launch('opening the panel', openPanel)}
+                    disabled={locked || !canAct} aria-describedby={panelReasonId}>
+                    {opening ? 'Opening…' : 'Open field panel'}
+                  </button>
+                )}
                 <div className="pair">
                   <button className="btn" type="button" onClick={() => launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'))}
                     disabled={locked || !canAct || !canTrack} aria-describedby={markReasonId}

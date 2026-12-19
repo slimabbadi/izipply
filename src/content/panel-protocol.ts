@@ -7,6 +7,9 @@ import type { Panel, PanelDeps } from './panel';
  */
 export const PANEL_BRIDGE_KEY = '__jobfillPanelBridge';
 
+/** The named port the side panel opens to a tab's top frame for Last fill updates. */
+export const PANEL_PORT_NAME = 'izipply-panel';
+
 export interface PanelBridge {
   /** Read the page's fields, fill it, and open the dashboard, from the filler that owns them */
   deps: PanelDeps;

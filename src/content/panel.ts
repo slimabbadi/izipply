@@ -1,21 +1,20 @@
 import { browser } from 'wxt/browser';
 import { FIELD_BY_KEY } from '@/lib/fields';
-import { formatDate } from '@/lib/field-rules';
 import type { FieldRow, RowStatus } from '@/lib/fill';
 import { buildFormReport } from '@/lib/report';
 import { editAnswer, findApplication, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
 import { STATUS_LABEL } from '@/lib/types';
 import type { Application, FillReport, JobInfo, Resume, ResumeVariant } from '@/lib/types';
-import { lastVariant, liveVariants } from '@/lib/variants';
+import { liveVariants } from '@/lib/variants';
 import { copyText } from './copy-text';
+import { copyValue, describeRows, serializeLastFill, shownValue, sourceLabel } from './panel-state';
+import type { LastFillEntry } from './panel-state';
 import {
   clearLastFill,
   getLastFill,
   onLastFill,
   registerLastFillOpener,
 } from './last-fill';
-import { summariseFill } from './fill-summary';
-import type { FillSummaryEntry } from './fill-summary';
 import { launch, logFailure } from '@/lib/tasks';
 import { PANEL_CSS } from './panel-css';
 import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
@@ -40,7 +39,6 @@ const SECTIONS: { status: RowStatus; title: string; short: string; note: string 
   { status: 'onPage', title: 'Already filled on the page', short: 'Filled', note: '' },
 ];
 
-const LAST_FILL_CAP = 8;
 const MAX_FILE = 8 * 1024 * 1024;
 
 function h<K extends keyof HTMLElementTagNameMap>(
@@ -67,42 +65,6 @@ function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
-function sourceLabel(row: FieldRow): string {
-  if (row.target.kind === 'file') {
-    if (row.document === 'resume') return 'Your résumé';
-    if (row.document === 'coverLetter') return 'Your cover letter';
-    return 'izipply doesn’t upload this kind of file';
-  }
-  if (row.history) return row.history === 'education' ? 'Education' : 'Work experience';
-  if (row.key === 'fullName') return 'Profile: first and last name';
-  if (row.key) return `Profile: ${FIELD_BY_KEY.get(row.key)?.label ?? row.key}`;
-  if (row.answer) return row.answer.learnedFrom ? `Saved answer, learned from ${row.answer.learnedFrom}` : 'Saved answer';
-  return 'Not in your profile';
-}
-
-/** Display text for a saved value: enum labels instead of stored codes. */
-function shownValue(row: FieldRow): string {
-  if (!row.key) return row.value;
-  return FIELD_BY_KEY.get(row.key)?.options?.find((o) => o.value === row.value)?.label ?? row.value;
-}
-
-function pageIsGerman(): boolean {
-  return document.documentElement.lang.toLowerCase().startsWith('de');
-}
-
-/**
- * Exactly what fill would put in the field: trimmed, enum labels, a locale-formatted birth
- * date on text fields, and a file's name, never its contents.
- */
-function copyValue(row: FieldRow): string {
-  if (row.target.kind === 'file') return row.value.trim();
-  if (row.key === 'birthDate' && row.target.inputType !== 'date' && row.target.kind !== 'dateParts') {
-    const placeholder = row.target.el instanceof HTMLInputElement ? row.target.el.placeholder : '';
-    return formatDate(row.value, placeholder, pageIsGerman()).trim();
-  }
-  return shownValue(row).trim();
-}
-
 /** Which job this form belongs to, and where it stands in the tracker. */
 function jobHeader(job: JobInfo, applications: Application[]): HTMLElement | null {
   if (!job.company && !job.title) return null;
@@ -122,7 +84,7 @@ function jobHeader(job: JobInfo, applications: Application[]): HTMLElement | nul
 }
 
 /** One capped group of the last fill, with "and N more" so a long form stays readable. */
-function fillGroup(title: string, entries: FillSummaryEntry[], more: number): HTMLElement | null {
+function fillGroup(title: string, entries: LastFillEntry[], more: number): HTMLElement | null {
   if (!entries.length) return null;
   const list = h('ul', { class: 'fill-list' });
   for (const entry of entries) {
@@ -146,24 +108,18 @@ function fillGroup(title: string, entries: FillSummaryEntry[], more: number): HT
 }
 
 /** The transient "Last fill" summary: labels, sources and reasons, never field values. */
-function lastFillSection(report: FillReport): HTMLElement {
-  const summary = summariseFill(report, LAST_FILL_CAP);
-  const needed = report.needsYou
-    ? ` ${report.needsYou} required ${report.needsYou === 1 ? 'field still needs' : 'fields still need'} you, outlined in amber.`
-    : '';
-  const headline = `${report.filled} ${report.filled === 1 ? 'field' : 'fields'} filled.${needed}`;
-  const groups = [
-    fillGroup('Changed', summary.changed, summary.moreChanged),
-    fillGroup('Left alone', summary.leftAlone, summary.moreLeftAlone),
-    fillGroup("Couldn't fill", summary.failed, summary.moreFailed),
-    fillGroup('Waiting for your confirmation', summary.awaiting, summary.moreAwaiting),
-  ].filter((group): group is HTMLElement => group !== null);
+function lastFillSection(report: FillReport): HTMLElement | null {
+  const view = serializeLastFill(report);
+  if (!view) return null;
+  const groups = view.groups
+    .map((group) => fillGroup(group.title, group.entries, group.more))
+    .filter((group): group is HTMLElement => group !== null);
   return h(
     'section',
     { class: 'last-fill', 'aria-labelledby': 'jobfill-last-fill' },
     h('h3', { id: 'jobfill-last-fill', tabindex: '-1' }, 'Last fill'),
-    h('p', { class: 'note' }, headline),
-    report.note ? h('p', { class: 'note' }, report.note) : null,
+    h('p', { class: 'note' }, view.headline),
+    view.note ? h('p', { class: 'note' }, view.note) : null,
     ...groups,
   );
 }
@@ -423,17 +379,8 @@ export function createPanel(deps: PanelDeps) {
     const data = await getAll();
     // Closed while the store was loading: leave the hidden panel alone.
     if (!open) return;
-    const variants = data.variants ?? [];
-    const live = liveVariants(variants);
-    const defaultVariant = lastVariant(variants, data.variantLinks ?? {});
-    let selectedVariant: ResumeVariant | undefined;
-    if (chosenVariantId === null) selectedVariant = undefined;
-    else if (typeof chosenVariantId === 'string') selectedVariant = live.find((variant) => variant.id === chosenVariantId) ?? defaultVariant;
-    else selectedVariant = defaultVariant;
-    const effective = selectedVariant
-      ? { ...data, resume: { name: selectedVariant.fileName, type: selectedVariant.type, size: selectedVariant.size, dataUrl: '' } }
-      : data;
-    const rows = deps.describe(effective, selectedVariant);
+    const live = liveVariants(data.variants ?? []);
+    const { selectedVariant, rows } = describeRows(deps.describe, data, chosenVariantId);
     const count = (s: RowStatus) => rows.filter((r) => r.status === s).length;
     const report = getLastFill();
 
@@ -494,7 +441,10 @@ export function createPanel(deps: PanelDeps) {
 
     const body = h('div', { class: 'body' });
     if (summary) body.append(summary);
-    if (report) body.append(lastFillSection(report));
+    if (report) {
+      const lastFill = lastFillSection(report);
+      if (lastFill) body.append(lastFill);
+    }
     if (!rows.length) {
       const empty = h(
         'div',
