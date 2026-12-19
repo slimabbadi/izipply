@@ -7,8 +7,27 @@
 .fold[aria-expanded='true'] .icon { transform: rotate(90deg); }
 .fold-body { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .fold-body[hidden] { display: none; }
+.fold-full { display: contents; }
+.fold-full[hidden] { display: none; }
+.fold-compact { display: grid; gap: var(--space-md); align-content: start; min-width: 0; }
+.fold-compact[hidden] { display: none; }
 .group-head .group-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.group-head[data-tools] .hint { order: 3; flex-basis: 100%; max-width: none; }
+.group-head .hint { order: 3; flex-basis: 100%; max-width: none; }
+
+/* Dense rows inside a compact fold: one core line and its direct actions. */
+.compact-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding: 8px 12px 8px 16px; }
+.compact-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex: 1 1 180px; min-width: 0; color: inherit; text-decoration: none; }
+.compact-main .days[data-quiet] { color: var(--attention); }
+.compact-main:hover .compact-name { text-decoration: underline; }
+.compact-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; font-weight: 500; }
+a.compact-name { color: var(--text); text-decoration: none; }
+a.compact-name:hover { text-decoration: underline; }
+.compact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
+.compact-actions .btn { height: 28px; padding: 0 10px; font-size: 12.5px; }
+@media (pointer: coarse) {
+  .compact-list > li { padding-block: 4px; }
+  .compact-actions .btn { height: 44px; }
+}
 
 /* A toast that arrives while the bar is up sits above it. */
 body:has(.bulk-bar) .toast-area { bottom: calc(88px + env(safe-area-inset-bottom)); }

@@ -82,6 +82,28 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
     show(`${plural(dismissed.length, 'suggestion')} dismissed. Your jobs are unchanged.`);
   });
 
+  const compact = shown.length ? (
+    <ul className="list compact-list" aria-label="Agent suggestions summary">
+      {shown.map((p) => {
+        const name = [p.company, p.title].filter(Boolean).join(', ') || 'Unnamed job';
+        return (
+          <li key={p.id} data-flagged={p.problem ? true : undefined}>
+            <span className="compact-main">
+              <span className="compact-name">{KIND[p.kind]}: {name}</span>
+            </span>
+            <span className="compact-actions">
+              <button type="button" className="btn" disabled={busy} onClick={() => dismiss([p.id])}>Dismiss</button>
+              <button type="button" className="btn primary" disabled={busy || !!p.problem}
+                title={p.problem ? PROBLEM[p.problem] : undefined} onClick={() => accept([p.id])}>
+                Accept
+              </button>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  ) : <p className="hint">No suggestions.</p>;
+
   const everyone = picks.count === shown.length;
   return (
     <Fold
@@ -89,13 +111,12 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
       id="suggestions"
       title="Agent suggestions"
       count={proposals.length}
+      compact={compact}
       hint="Changes an agent asked for. Nothing changes until you accept."
       tools={shown.length > 1 && (
-        <span className="group-tools">
-          <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
-            {everyone ? 'Select none' : 'Select all'}
-          </button>
-        </span>
+        <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
+          {everyone ? 'Select none' : 'Select all'}
+        </button>
       )}
     >
       <div id="today-suggestions-list" className="replies" aria-busy={busy || undefined} onKeyDown={picks.onKeyDown}>
