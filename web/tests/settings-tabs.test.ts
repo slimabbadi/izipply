@@ -52,7 +52,7 @@ describe('Settings link tabs', () => {
   it('switches tabs on the client without Next server navigation and leaves modified clicks to the browser', async () => {
     const source = readFileSync('components/settings-tabs.tsx', 'utf8');
     expect(source).not.toMatch(/from 'next\/link'/);
-    expect(source).toMatch(/window\.history\.replaceState\(null, '', href\)/);
+    expect(source).toMatch(/window\.history\.pushState\(null, '', href\)/);
     window.history.replaceState(null, '', '/settings?tab=appearance');
     const { container } = await open('appearance');
     const anchor = container.querySelector<HTMLAnchorElement>('#settings-tab-connection')!;
@@ -73,6 +73,43 @@ describe('Settings link tabs', () => {
       window.removeEventListener('click', stopJsdomNavigation);
     }
     expect(preventedByComponent).toEqual([false, false, false, false, false]);
+  });
+
+  it('restores the earlier tab and a legacy section hash on browser history navigation', async () => {
+    window.history.replaceState(null, '', '/settings?tab=appearance');
+    const { container } = await open('appearance');
+    await click(container.querySelector('#settings-tab-connection')!);
+    expect(window.location.pathname + window.location.search).toBe('/settings?tab=connection');
+    expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/settings?tab=appearance');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(container.querySelector('#settings-tab-appearance')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(false);
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(true);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/settings#devices-h');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(false);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/settings?tab=appearance');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(container.querySelector('#settings-tab-appearance')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(false);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/settings?tab=connection');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(false);
   });
 
   it('keeps the Gmail callback on Connection and every old section anchor pointing at its tab', () => {

@@ -2,7 +2,7 @@
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { SETTINGS_TABS, settingsTabForSection, settingsTabHref } from '@/lib/settings-tabs';
+import { SETTINGS_TABS, parseSettingsTab, settingsTabForSection, settingsTabHref } from '@/lib/settings-tabs';
 import type { SettingsTabId } from '@/lib/settings-tabs';
 
 export interface SettingsPanel {
@@ -15,16 +15,21 @@ export function SettingsTabs({ initialTab, panels }: { initialTab: SettingsTabId
   const [active, setActive] = useState(initialTab);
 
   useEffect(() => {
-    const sync = () => {
+    const syncHash = () => {
       const section = window.location.hash.slice(1);
       setActive(settingsTabForSection(section) ?? initialTab);
     };
-    sync();
-    window.addEventListener('hashchange', sync);
-    window.addEventListener('popstate', sync);
+    const syncUrl = () => {
+      const section = window.location.hash.slice(1);
+      const queryTab = parseSettingsTab(new URLSearchParams(window.location.search).get('tab') ?? undefined);
+      setActive(settingsTabForSection(section) ?? queryTab ?? initialTab);
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncUrl);
+    window.addEventListener('popstate', syncUrl);
     return () => {
-      window.removeEventListener('hashchange', sync);
-      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', syncUrl);
+      window.removeEventListener('popstate', syncUrl);
     };
   }, [initialTab]);
 
@@ -39,7 +44,7 @@ export function SettingsTabs({ initialTab, panels }: { initialTab: SettingsTabId
   const openTab = (event: ReactMouseEvent<HTMLAnchorElement>, tab: SettingsTabId, href: string) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    window.history.replaceState(null, '', href);
+    window.history.pushState(null, '', href);
     setActive(tab);
   };
 
