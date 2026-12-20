@@ -7,7 +7,7 @@ import {
   desktopNotificationsSupported, enableDesktopNotifications, isDesktopNotificationsOn, turnOffDesktopNotifications,
 } from '@/lib/browser-notifications';
 import { DesktopNotifications } from '@/components/desktop-notifications';
-import { LiveRefresh } from '@/components/live-refresh';
+import { LIVE_REFRESH_DELAY_MS, LiveRefresh } from '@/components/live-refresh';
 import { click, mount, settle } from './fixtures/dom';
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
@@ -54,6 +54,7 @@ beforeEach(() => {
   permission.current = 'granted';
   permission.request.mockReset();
   fetchMock.mockReset();
+  refreshMock.mockReset();
   vi.stubGlobal('Notification', FakeNotification);
   vi.stubGlobal('fetch', fetchMock);
   setHidden(true);
@@ -257,13 +258,55 @@ describe('browser desktop notifications', () => {
     expect(shown).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(KNOWN_EVENTS_KEY)!)).toEqual(['old-1']);
 
+    // A hidden tab still notifies, but waits to refresh until it is visible again.
     await act(async () => { FakeEventSource.instances[0]!.onmessage?.(); });
     await settle();
-    expect(refreshMock).toHaveBeenCalledOnce();
+    expect(refreshMock).not.toHaveBeenCalled();
     expect(shown).toHaveLength(1);
     expect(shown[0]!.title).toBe('Rejection from Acme');
     expect(shown[0]!.options).toMatchObject({ tag: 'jobfill-event:new-2' });
+
+    setHidden(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await vi.waitFor(() => expect(refreshMock).toHaveBeenCalledOnce(), { timeout: 2_000 });
     await view.unmount();
     expect(FakeEventSource.instances[0]!.closed).toBe(true);
+  });
+
+  it('debounces a burst of live events into one refresh, gates hidden events, and clears the timer on unmount', async () => {
+    class FakeEventSource {
+      static instances: FakeEventSource[] = [];
+      onmessage: (() => void) | null = null;
+      closed = false;
+      constructor(public url: string) { FakeEventSource.instances.push(this); }
+      close() { this.closed = true; }
+    }
+    vi.stubGlobal('EventSource', FakeEventSource);
+    setHidden(false);
+    const view = await mount(createElement(LiveRefresh));
+    await settle();
+    const source = FakeEventSource.instances[0]!;
+
+    await act(async () => {
+      for (let index = 0; index < 5; index += 1) source.onmessage?.();
+    });
+    await vi.waitFor(() => expect(refreshMock).toHaveBeenCalledOnce(), { timeout: 2_000 });
+    expect(refreshMock).toHaveBeenCalledOnce();
+
+    setHidden(true);
+    await act(async () => { source.onmessage?.(); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, LIVE_REFRESH_DELAY_MS + 25)); });
+    expect(refreshMock).toHaveBeenCalledOnce();
+
+    setHidden(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await vi.waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(2), { timeout: 2_000 });
+    expect(refreshMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => { source.onmessage?.(); });
+    await view.unmount();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, LIVE_REFRESH_DELAY_MS + 25)); });
+    expect(refreshMock).toHaveBeenCalledTimes(2);
+    expect(source.closed).toBe(true);
   });
 });

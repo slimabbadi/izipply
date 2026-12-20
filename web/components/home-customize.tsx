@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { Icon } from '@shared-ui/icons';
 import { saveHomeLayoutAction, resetHomeLayoutAction } from '@/lib/actions';
@@ -30,7 +29,6 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
   const dropIndex = useRef<number | null>(null);
   const focusAfter = useRef<HomeWidgetId | null>(null);
   const notice = useNotice();
-  const router = useRouter();
   const titleId = useId();
 
   useEffect(() => {
@@ -149,7 +147,6 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
       }
       setOpen(false);
       notice('Home layout saved.');
-      router.refresh();
     });
   };
 
@@ -164,7 +161,6 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
       }
       setDraft(result.layout);
       notice('Home layout reset.');
-      router.refresh();
     });
   };
 

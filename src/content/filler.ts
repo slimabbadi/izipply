@@ -12,6 +12,7 @@ import {
   findApplication,
   getAll,
   getApplications,
+  getDocumentFile,
   getSettings,
   getVariantFile,
   learnAnswers,
@@ -156,7 +157,11 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       : undefined;
     const variantFile: Resume | null = variant ? await getVariantFile(variant.id) : null;
     const attachedId = variant && variantFile ? variant.id : null;
-    const resumeFile: Resume | undefined = attachedId && variantFile ? variantFile : data.resume ?? undefined;
+    const [singleResume, coverLetter] = await Promise.all([
+      !attachedId && data.resume ? getDocumentFile('resume') : Promise.resolve(null),
+      data.coverLetter ? getDocumentFile('coverLetter') : Promise.resolve(null),
+    ]);
+    const resumeFile: Resume | undefined = attachedId && variantFile ? variantFile : singleResume ?? undefined;
     const confirm = (prompt: UploadPrompt) => confirmUpload(prompt, returnFocus);
     const { report, undo: writes } = await fillPageWithUndo(document, {
       profile: data.profile,
@@ -164,7 +169,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       experience: data.experience,
       education: data.education,
       resume: resumeFile,
-      coverLetter: data.coverLetter ?? undefined,
+      coverLetter: coverLetter ?? undefined,
       overwrite: data.settings.overwriteFilled,
     }, { confirmUpload: confirm });
     setLastFill(report);
@@ -248,7 +253,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   async function checkConfirmation() {
     if (!(await getSettings()).enabled || !looksLikeConfirmation(document)) return;
     const apps = await getApplications();
-    const app = findApplication(apps, job());
+    const app = findApplication(apps, job({ savePostingText: false }));
     if (app?.status === 'filled') {
       await updateApplication(app.id, { status: 'applied' });
       ui.toast(`Logged as applied: ${app.title} at ${app.company}.`);
@@ -257,7 +262,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
   async function warnIfApplied() {
     if (!isTop || !(await getSettings()).enabled) return;
-    const app = findApplication(await getApplications(), job());
+    const app = findApplication(await getApplications(), job({ savePostingText: false }));
     if (app?.appliedAt && app.status !== 'saved' && app.status !== 'filled') {
       ui.banner(`You applied to this job ${relativeDay(app.appliedAt).toLowerCase()}.`);
     }
@@ -289,8 +294,11 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const observer = new MutationObserver((changes) => {
-    if (!changes.some(({ target, type }) => type === 'childList' ||
-      (target instanceof HTMLElement && !target.closest('[data-jobfill-ui]') && !target.matches('input, button, select, textarea')))) return;
+    if (!changes.some(({ target, type }) => {
+      if (target instanceof Element && target.closest('[data-jobfill-ui]')) return false;
+      if (type === 'childList') return true;
+      return target instanceof HTMLElement && !target.matches('input, button, select, textarea');
+    })) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       launch('refreshing the page state', refresh);

@@ -1,3 +1,4 @@
+import type { Request } from '@playwright/test';
 import { expect, test } from './test';
 import { forget, seedJob, server } from './sync';
 
@@ -23,11 +24,20 @@ test('job tabs switch by URL and link, open old anchors, and keep other query pa
   await expect(page.locator('.job-form')).toBeVisible();
   await expect(page.getByRole('region', { name: 'What’s happened' })).toBeHidden();
 
+  // Every panel is already in the DOM, so a tab click updates the address without an RSC request.
+  const navigations: string[] = [];
+  const recordNavigation = (request: Request) => {
+    const headers = request.headers();
+    if (headers.rsc === '1' || headers['next-router-state-tree']) navigations.push(request.url());
+  };
+  page.on('request', recordNavigation);
   await tab('Timeline').click();
   await expect(page).toHaveURL(`${server()}/jobs/${id}?tab=timeline&history-q=Offer`);
   await expect(tab('Timeline')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('region', { name: 'What’s happened' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Schedule' })).toBeVisible();
+  page.off('request', recordNavigation);
+  expect(navigations).toEqual([]);
 
   // A saved section anchor opens the tab that holds that section.
   await page.goto(`${server()}/jobs/${id}#prep`);
@@ -99,4 +109,26 @@ test('saving details keeps the Details tab selected after the server action and 
   await page.reload();
   await expect(page.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.job-form').getByLabel('Notes')).toHaveValue('Edited on details');
+});
+
+test('settings tabs switch on the client without an RSC request', async ({ page }) => {
+  await page.goto(`${server()}/settings`);
+  const appearance = page.getByRole('link', { name: 'Appearance', exact: true });
+  const data = page.getByRole('link', { name: 'Export & data', exact: true });
+  await expect(appearance).toHaveAttribute('aria-current', 'page');
+
+  const navigations: string[] = [];
+  const recordNavigation = (request: Request) => {
+    const headers = request.headers();
+    if ((headers.rsc === '1' || headers['next-router-state-tree']) && request.url().includes('/settings')) {
+      navigations.push(request.url());
+    }
+  };
+  page.on('request', recordNavigation);
+  await data.click();
+  await expect(page).toHaveURL(`${server()}/settings?tab=data`);
+  await expect(data).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Export your jobs' })).toBeVisible();
+  page.off('request', recordNavigation);
+  expect(navigations).toEqual([]);
 });

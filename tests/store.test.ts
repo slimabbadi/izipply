@@ -38,8 +38,9 @@ vi.mock('wxt/browser', () => ({
   },
 }));
 import {
-  addApplication, deleteApplication, editAnswer, getAll, getProfile, getVariants, getVariantFile,
-  learnAnswers, recordJob, replaceAll, restoreParts, updateApplication, updateProfile, updateSettings, updateWorkHistory,
+  addApplication, deleteApplication, editAnswer, getAll, getDocumentFile, getProfile, getVariants, getVariantFile,
+  learnAnswers, recordJob, replaceAll, restoreParts, saveCoverLetter, saveResume, updateApplication, updateProfile,
+  updateSettings, updateWorkHistory,
 } from '../src/lib/store';
 import type { ApplicationEdit, RestoreMessage, Shape, VariantEdit } from '../src/lib/store';
 import {
@@ -359,6 +360,127 @@ function exportedVariant(over: Record<string, unknown> = {}) {
     size: file.size, createdAt: 1, updatedAt: 1, deletedAt: null, file, ...over,
   };
 }
+
+it('keeps getAll and useStore reads free of resume and cover-letter bytes', async () => {
+  const resume = pdfFile('cv.pdf');
+  const coverLetter = pdfFile('letter.pdf');
+  storage.set('resume', { name: resume.name, type: resume.type, size: resume.size, updatedAt: 5 });
+  storage.set('resumeFile', resume);
+  storage.set('coverLetter', { name: coverLetter.name, type: coverLetter.type, size: coverLetter.size, updatedAt: 6 });
+  storage.set('coverLetterFile', coverLetter);
+  const reads: string[] = [];
+  state.beforeGet = async (keys) => {
+    if (Array.isArray(keys)) reads.push(...keys);
+  };
+  const data = await getAll();
+  expect(reads).not.toContain('resumeFile');
+  expect(reads).not.toContain('coverLetterFile');
+  expect(JSON.stringify(data)).not.toContain(resume.dataUrl);
+  expect(JSON.stringify(data)).not.toContain(coverLetter.dataUrl);
+  expect(data.resume).toMatchObject({ name: 'cv.pdf', type: 'application/pdf', size: resume.size });
+  expect(data.coverLetter).toMatchObject({ name: 'letter.pdf', type: 'application/pdf', size: coverLetter.size });
+  expect(await getDocumentFile('resume')).toEqual(resume);
+  expect(await getDocumentFile('coverLetter')).toEqual(coverLetter);
+});
+
+it('migrates legacy inline resume and cover-letter blobs without losing bytes or rewriting again', async () => {
+  const resume = pdfFile('legacy.pdf');
+  const coverLetter = pdfFile('legacy-letter.pdf');
+  storage.set('resume', resume);
+  storage.set('coverLetter', coverLetter);
+  const data = await getAll();
+  expect(data.resume).toMatchObject({ name: 'legacy.pdf', type: 'application/pdf', size: resume.size, updatedAt: expect.any(Number) });
+  expect(data.resume).not.toHaveProperty('dataUrl');
+  expect(data.coverLetter).not.toHaveProperty('dataUrl');
+  expect(storage.get('resume')).not.toHaveProperty('dataUrl');
+  expect(storage.get('coverLetter')).not.toHaveProperty('dataUrl');
+  expect(storage.get('resumeFile')).toEqual(resume);
+  expect(storage.get('coverLetterFile')).toEqual(coverLetter);
+  expect(await getDocumentFile('resume')).toEqual(resume);
+  expect(await getDocumentFile('coverLetter')).toEqual(coverLetter);
+  writes.length = 0;
+  await getAll();
+  expect(writes).toEqual([]);
+});
+
+it('leaves a newer document file alone when migrating a stale legacy value beside it', async () => {
+  const legacy = pdfFile('old.pdf');
+  const fresh = pdfFile('new.pdf');
+  storage.set('resume', legacy);
+  storage.set('resumeFile', fresh);
+  const data = await getAll();
+  expect(storage.get('resumeFile')).toEqual(fresh);
+  expect(data.resume).toMatchObject({ name: 'new.pdf', size: fresh.size });
+  expect(storage.get('resume')).not.toHaveProperty('dataUrl');
+});
+
+it('keeps the legacy document when migration cannot write, and migrates it on the next read', async () => {
+  const resume = pdfFile('pending.pdf');
+  storage.set('resume', resume);
+  state.failSet = true;
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const data = await getAll();
+  expect(data.resume).toMatchObject({ name: 'pending.pdf', size: resume.size });
+  expect(data.resume).not.toHaveProperty('dataUrl');
+  expect(storage.get('resume')).toEqual(resume);
+  expect(logged).toHaveBeenCalled();
+  state.failSet = false;
+  await getAll();
+  expect(storage.get('resumeFile')).toEqual(resume);
+  expect(storage.get('resume')).not.toHaveProperty('dataUrl');
+});
+
+it('saves, replaces and removes documents as metadata plus a separate file key', async () => {
+  const resume = pdfFile('cv.pdf');
+  await saveResume(resume);
+  expect(storage.get('resume')).toMatchObject({ name: 'cv.pdf', type: 'application/pdf', size: resume.size });
+  expect(storage.get('resume')).not.toHaveProperty('dataUrl');
+  expect(storage.get('resumeFile')).toEqual(resume);
+  const replacement = pdfFile('cv-v2.pdf');
+  await saveResume(replacement);
+  expect(JSON.stringify(storage.get('resume'))).not.toContain('JVBERi');
+  expect(storage.get('resumeFile')).toEqual(replacement);
+  await saveCoverLetter(pdfFile('letter.pdf'));
+  expect(storage.get('coverLetterFile')).toEqual(pdfFile('letter.pdf'));
+  await saveResume(null);
+  expect(storage.get('resume')).toBeNull();
+  expect(storage.has('resumeFile')).toBe(false);
+});
+
+it('round-trips inline and split documents through backups, and removes old bytes on a null restore', async () => {
+  const resume = pdfFile('cv.pdf');
+  const coverLetter = pdfFile('letter.pdf');
+  await saveResume(resume);
+  await saveCoverLetter(coverLetter);
+  const exported = JSON.parse(await backupJson());
+  expect(exported.resume).toEqual(resume);
+  expect(exported.coverLetter).toEqual(coverLetter);
+  expect(JSON.stringify((await getAll()).resume)).not.toContain(resume.dataUrl);
+
+  storage.clear();
+  await restoreJson(JSON.stringify(exported));
+  expect(storage.get('resume')).toMatchObject({ name: 'cv.pdf', type: 'application/pdf', size: resume.size });
+  expect(storage.get('resume')).not.toHaveProperty('dataUrl');
+  expect(storage.get('resumeFile')).toEqual(resume);
+  expect(storage.get('coverLetterFile')).toEqual(coverLetter);
+
+  // An older backup stores the document inline in the shape key; restore still splits it.
+  storage.clear();
+  await restoreJson(JSON.stringify({
+    format: 'jobfill-backup', version: 2, profile: {}, resume: pdfFile('inline.pdf'), coverLetter: null, applications: [],
+  }));
+  expect(storage.get('resume')).toMatchObject({ name: 'inline.pdf' });
+  expect(storage.get('resume')).not.toHaveProperty('dataUrl');
+  expect(storage.get('resumeFile')).toEqual(pdfFile('inline.pdf'));
+
+  await restoreJson(JSON.stringify({
+    format: 'jobfill-backup', version: 2, profile: {}, resume: null, coverLetter: null, applications: [],
+  }));
+  expect(storage.get('resume')).toBeNull();
+  expect(storage.has('resumeFile')).toBe(false);
+  expect(storage.has('coverLetterFile')).toBe(false);
+  expect(storage.get('pendingRemovals')).toEqual([]);
+});
 
 it('records the variant the owner picked together with the application', async () => {
   const variant = variantRecord();

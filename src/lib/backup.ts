@@ -1,6 +1,6 @@
 import { readSnapshot, replaceAll, updateSettings } from './store';
 import type { RestoreCounts } from './store';
-import type { Profile, Resume, ResumeVariant } from './types';
+import type { Profile, Resume, ResumeMeta, ResumeVariant } from './types';
 import { cleanWorkHistory } from './work-history';
 import { isTombstone } from './variants';
 
@@ -25,13 +25,15 @@ function exportedVariants(variants: ResumeVariant[], files: Map<string, Resume>,
 }
 
 export async function backupJson(): Promise<string> {
-  const { data, files } = await readSnapshot();
+  const { data, files, documents } = await readSnapshot();
   const exportedAt = new Date();
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
     exportedAt: exportedAt.toISOString(),
     ...data,
+    resume: documents.resume,
+    coverLetter: documents.coverLetter,
     variants: exportedVariants(data.variants, files, exportedAt.getTime()),
   }, null, 2);
 }
@@ -112,8 +114,8 @@ export async function restoreJson(text: string): Promise<RestoreCounts> {
   return replaceAll({
     profile: (parsed.profile as Profile) ?? {},
     ...history,
-    resume: (parsed.resume as Resume | null) ?? null,
-    coverLetter: (parsed.coverLetter as Resume | null) ?? null,
+    resume: (parsed.resume as ResumeMeta | null) ?? null,
+    coverLetter: (parsed.coverLetter as ResumeMeta | null) ?? null,
     ...(typeof parsed.resumeText === 'string' && { resumeText: parsed.resumeText }),
     answers,
     applications: v2 ? orEmpty(parsed.applications, []) : parsed.applications ?? [],
