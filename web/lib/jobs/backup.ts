@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { STATUSES } from '@shared/types';
 import { urlKey } from '@shared/job';
@@ -9,12 +9,20 @@ import { fileTime } from '../file-time';
 import { hasJobReference, jobReferenceSchema, type JobReference } from '../job-reference';
 import { prepNoteInput } from '../prep';
 import { POSTING_TEXT_LIMIT, sanitizePostingText } from '../posting-text';
-import { findDuplicate } from './duplicates';
+import { loadDuplicateIndex } from './duplicates';
 import { details, jobInput } from './input';
-import { newId, resolveJobId, writeJobs } from './internal';
+import { newId, writeJobs } from './internal';
 import { repairLateAppliedEvent } from './timeline';
 
 const time = fileTime;
+/** Postgres takes at most 65,535 bound parameters; 500 rows stay well inside that. */
+const INSERT_CHUNK = 500;
+
+async function insertInChunks<T>(items: T[], insert: (batch: T[]) => Promise<unknown>) {
+  for (let start = 0; start < items.length; start += INSERT_CHUNK) {
+    await insert(items.slice(start, start + INSERT_CHUNK));
+  }
+}
 
 /** One round of preparation as a file carries it. Its saved moment identifies it. */
 const prepNoteFile = z.object({
@@ -171,24 +179,60 @@ export async function importJobsIn(
   tx: Db,
   backup: z.infer<typeof backupJobs>,
 ): Promise<{ added: number; skipped: number; filled: number }> {
+  if (!backup.length) return { added: 0, skipped: 0, filled: 0 };
+  const ids = [...new Set(backup.map((job) => job.id))];
+  // Read each lookup once under the lock instead of scanning the whole live board for every row.
+  const duplicates = await loadDuplicateIndex(tx);
+  const existingIds = new Set(
+    (await tx.select({ id: jobs.id }).from(jobs).where(inArray(jobs.id, ids))).map((row) => row.id),
+  );
+  const aliases = new Map(
+    (await tx.select({ id: jobAliases.id, jobId: jobAliases.jobId }).from(jobAliases).where(inArray(jobAliases.id, ids)))
+      .map((row) => [row.id, row.jobId]),
+  );
   let added = 0;
   let filled = 0;
+  const pendingEvents: (typeof statusEvents.$inferInsert)[] = [];
+  const pendingReferences: (typeof jobReferences.$inferInsert)[] = [];
+  const pendingActivities: (typeof jobActivities.$inferInsert)[] = [];
+  const pendingPrepNotes: (typeof jobPrepNotes.$inferInsert)[] = [];
+  const lateApplied: { id: string; createdAt: Date; appliedAt: Date }[] = [];
+
+  const flush = async () => {
+    await insertInChunks(pendingEvents, (batch) => tx.insert(statusEvents).values(batch));
+    await insertInChunks(pendingReferences, (batch) => tx.insert(jobReferences).values(batch));
+    await insertInChunks(pendingActivities, (batch) => tx.insert(jobActivities).values(batch));
+    await insertInChunks(pendingPrepNotes, (batch) => tx.insert(jobPrepNotes).values(batch));
+    pendingEvents.length = 0;
+    pendingReferences.length = 0;
+    pendingActivities.length = 0;
+    pendingPrepNotes.length = 0;
+  };
+  const flushBeforeAttach = async () => {
+    if (pendingEvents.length || pendingReferences.length || pendingActivities.length || pendingPrepNotes.length) {
+      await flush();
+    }
+  };
+
   for (const { history, appliedAt, reference, activities, prepNotes, ...job } of backup) {
     const safeUrl = /^https?:\/\//i.test(job.url) ? job.url : '';
     const key = safeUrl ? urlKey(safeUrl) : '';
-    const knownId = await resolveJobId(tx, job.id);
+    const knownId = aliases.get(job.id) ?? job.id;
     if (knownId !== job.id) {
+      await flushBeforeAttach();
       if (await attachExtras(tx, knownId, reference, activities, job, prepNotes)) filled++;
       continue;
     }
-    const [existing] = await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, job.id));
-    if (existing) {
+    if (existingIds.has(job.id)) {
+      await flushBeforeAttach();
       if (await attachExtras(tx, job.id, reference, activities, job, prepNotes)) filled++;
       continue;
     }
-    const twin = await findDuplicate(tx, key, job.company, job.title);
+    const twin = duplicates.find(key, job.company, job.title);
     if (twin) {
       await tx.insert(jobAliases).values({ id: job.id, jobId: twin.id });
+      aliases.set(job.id, twin.id);
+      await flushBeforeAttach();
       if (await attachExtras(tx, twin.id, reference, activities, job, prepNotes)) filled++;
       continue;
     }
@@ -199,27 +243,33 @@ export async function importJobsIn(
       .returning({ id: jobs.id });
     if (!inserted.length) continue;
     added++;
+    existingIds.add(job.id);
+    duplicates.add({ id: job.id, urlKey: key, company: job.company, title: job.title, updatedAt: job.updatedAt });
     if (history.length) {
-      await tx.insert(statusEvents).values(history.map((h) => ({ id: newId(), jobId: job.id, ...h })));
-      await repairLateAppliedEvent(tx, { id: job.id, createdAt: job.createdAt, appliedAt: appliedAt ?? null });
+      pendingEvents.push(...history.map((h) => ({ id: newId(), jobId: job.id, ...h })));
+      if (appliedAt && history.some((h) => h.status === 'applied' && h.at.getTime() > appliedAt.getTime())) {
+        lateApplied.push({ id: job.id, createdAt: job.createdAt, appliedAt });
+      }
     }
     if (hasJobReference(reference)) {
-      await tx.insert(jobReferences).values({ jobId: job.id, ...reference, updatedAt: new Date() });
+      pendingReferences.push({ jobId: job.id, ...reference, updatedAt: new Date() });
     }
     if (activities.length) {
       const now = new Date();
-      await tx.insert(jobActivities).values(activities.map((a) => ({
+      pendingActivities.push(...activities.map((a) => ({
         jobId: job.id, kind: a.kind, day: a.day, time: a.time, notes: a.notes,
         completedAt: a.completedAt != null ? new Date(a.completedAt) : null,
         createdAt: now, updatedAt: now,
       })));
     }
     if (prepNotes.length) {
-      await tx.insert(jobPrepNotes).values(prepNotes.map((note) => ({
+      pendingPrepNotes.push(...prepNotes.map((note) => ({
         jobId: job.id, notes: note.notes, questions: note.questions,
         createdAt: note.createdAt, updatedAt: note.createdAt,
       })));
     }
   }
+  await flush();
+  for (const job of lateApplied) await repairLateAppliedEvent(tx, job);
   return { added, skipped: backup.length - added, filled };
 }

@@ -72,6 +72,15 @@ describe('job sync', () => {
     expect(await listJobs(db)).toEqual([]);
   });
 
+  it('matches uppercase non-ASCII company and role on a sync upsert under a C/POSIX collation', async () => {
+    const existing = (await addJob(db, { ...blank, company: 'ÉCOLE Müller GmbH', title: 'Ingénieur' }, 'saved')).id;
+    expect(await upsert({
+      ...posting, id: 'non-ascii-device', company: 'école müller gmbh', title: 'INGÉNIEUR', url: '',
+    })).toMatchObject({ kind: 'upsert', job: { id: existing } });
+    expect((await listJobs(db)).map((job) => job.id)).toEqual([existing]);
+    expect(await db.select().from(schema.jobAliases)).toContainEqual({ id: 'non-ascii-device', jobId: existing });
+  });
+
   it('pulls confirmed Gmail statuses and deletions after the last cursor', async () => {
     await upsert();
     const initial = await pullChanges(db, 0);

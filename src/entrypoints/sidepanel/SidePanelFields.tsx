@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react';
 import { browser } from 'wxt/browser';
 import type { RowStatus } from '@/lib/fill';
 import { isMissingReceiver, sendToExtension, sendToTab } from '@/lib/messaging';
-import { editAnswer, findApplication, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
+import { editAnswer, findApplication, id, saveDocumentFile, updateProfile } from '@/lib/store';
 import { launch } from '@/lib/tasks';
 import { STATUS_LABEL } from '@/lib/types';
 import type { FillReport, Resume } from '@/lib/types';
@@ -299,7 +299,7 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
       size: file.size,
       dataUrl: await readAsDataUrl(file),
     };
-    await (which === 'resume' ? saveResume(doc) : saveCoverLetter(doc));
+    await saveDocumentFile(which, doc);
     say(which === 'resume' ? 'Resume saved' : 'Cover letter saved');
   }
 

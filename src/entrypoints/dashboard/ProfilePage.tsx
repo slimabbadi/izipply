@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { launch, logFailure } from '@/lib/tasks';
 import { PROFILE_FIELDS, profileCompleteness } from '@/lib/fields';
-import type { Profile, Resume, ResumeVariant } from '@/lib/types';
+import type { Profile, Resume, ResumeMeta, ResumeVariant } from '@/lib/types';
 import {
-  addVariant, deleteVariant, getProfile, getResumeText, onChange, replaceVariantFile, saveCoverLetter, saveResume,
-  saveResumeText, updateProfile, updateVariant,
+  addVariant, deleteVariant, getProfile, getResume, getResumeText, onChange, replaceVariantFile, saveCoverLetter,
+  saveResume, saveResumeText, updateProfile, updateVariant,
 } from '@/lib/store';
 import {
   liveVariants, MAX_VARIANTS, MAX_VARIANT_TOTAL_BYTES, variantCapProblem, variantUsage,
@@ -83,11 +83,16 @@ function useResumeText() {
     timer.current = setTimeout(flush, 400);
   }
 
-  /** `previous` is the file being replaced: text still exactly as read from it is safe to replace. */
-  async function read(file: Resume, previous?: Resume | null, replace = false) {
+  /** `previous` is the full file being replaced: text still exactly as read from it is safe to replace. */
+  async function read(file: ResumeMeta, previous?: Resume | null, replace = false) {
     setNote('Reading your resume…');
     try {
-      const found = await extractResumeText(file);
+      const full = 'dataUrl' in file ? file as Resume : await getResume();
+      if (!full) {
+        setNote('Couldn’t find the stored résumé file. Choose the file again.');
+        return;
+      }
+      const found = await extractResumeText(full);
       if (!found.text) return setNote(found.warning ?? 'No text found in that file.');
       const old = !replace && previous ? (await extractResumeText(previous)).text : '';
       const stored = await getResumeText();
@@ -100,7 +105,7 @@ function useResumeText() {
       await saveResumeText(found.text);
       // Typed while that was being written: the box keeps it, and it is saved next.
       setText(pending.current ?? found.text);
-      setNote(found.warning ?? `Read from ${file.name}. Check it below.`);
+      setNote(found.warning ?? `Read from ${full.name}. Check it below.`);
     } catch (error) {
       console.error('izipply: could not read the resume text:', error);
       setNote('Couldn’t read the resume text. Paste it below instead.');
@@ -173,7 +178,8 @@ export function ProfilePage({ data }: { data: StoreData }) {
   const resumeText = useResumeText();
 
   async function saveResumeAndRead(next: Resume | null) {
-    const previous = data.resume;
+    // Read the old bytes before the save replaces them, so untouched text can still be compared.
+    const previous = next && data.resume ? await getResume() : null;
     await saveResume(next);
     // The file is stored by now; a text that can't be read is reported beside the text box, not as a failed upload.
     if (next) await resumeText.read(next, previous);
@@ -321,7 +327,7 @@ function VariantFields({ name, note, nameLabel, noteLabel, setName, setNote }: {
   );
 }
 
-function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resume: Resume | null }) {
+function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resume: ResumeMeta | null }) {
   const live = liveVariants(variants);
   const usage = variantUsage(variants);
   const usedMb = (usage.bytes / (1024 * 1024)).toFixed(1);
@@ -409,7 +415,11 @@ function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resum
     };
     const cap = variantCapProblem([...variants, prospective]);
     if (cap) return setProblem(cap);
-    attempt('save your résumé as a variant', () => addVariant(variantName, undefined, resume), (saved) => {
+    attempt('save your résumé as a variant', async () => {
+      const file = await getResume();
+      if (!file) throw new Error('The saved résumé file isn’t there any more.');
+      return addVariant(variantName, undefined, file);
+    }, (saved) => {
       setStatus(`Saved ${saved.name} as a variant.`);
     });
   }
@@ -556,7 +566,7 @@ function VariantSection({ variants, resume }: { variants: ResumeVariant[]; resum
   );
 }
 
-function DocumentSlot({ label, file, onSave }: { label: string; file: Resume | null; onSave: (r: Resume | null) => Promise<void> }) {
+function DocumentSlot({ label, file, onSave }: { label: string; file: ResumeMeta | null; onSave: (r: Resume | null) => Promise<void> }) {
   const [error, setError] = useState('');
 
   async function choose(chosen: File | undefined) {

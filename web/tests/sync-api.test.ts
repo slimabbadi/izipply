@@ -222,6 +222,7 @@ it('authorizes notifications like sync, with the owner session or a sync token, 
   const response = await feed();
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('etag')).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
   const body = await response.json();
   expect(Object.keys(body).sort()).toEqual(['events', 'total']);
   expect(body.total).toBe(2);
@@ -233,6 +234,48 @@ it('authorizes notifications like sync, with the owner session or a sync token, 
   // A reply with no known job carries no company or title, and no mail content crosses the wire.
   expect(Object.keys(unlinked).sort()).toEqual(['at', 'id', 'kind', 'type']);
   expect(JSON.stringify(body)).not.toMatch(/notify-reply|Secret|private|secret\.test|Leaked/);
+});
+
+it('answers notifications with a strong ETag and 304 for a matching If-None-Match, after auth', async () => {
+  viewer.mockResolvedValue('owner');
+  await db.delete(schema.emails);
+  const now = new Date('2026-12-12T10:00:00Z');
+  const email = (id: string) => ({
+    id, from: 'HR <hr@secret.test>', subject: 'Hidden', excerpt: 'hidden', receivedAt: now,
+    kind: 'rejected' as const, phrase: '', state: 'pending' as const, jobId: null,
+  });
+  await db.insert(schema.emails).values(email('etag-email'));
+  const url = 'https://jobs.example.com/api/notifications';
+  const get = (headers: Record<string, string> = {}) => notificationsGET(new Request(url, { headers }));
+
+  const first = await get();
+  expect(first.status).toBe(200);
+  expect(first.headers.get('cache-control')).toBe('no-store');
+  const etag = first.headers.get('etag');
+  expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+  const body = await first.text();
+
+  const cached = await get({ 'if-none-match': etag! });
+  expect(cached.status).toBe(304);
+  expect(cached.headers.get('cache-control')).toBe('no-store');
+  expect(cached.headers.get('etag')).toBe(etag);
+  expect(await cached.text()).toBe('');
+  expect((await get({ 'if-none-match': `W/${etag!}` })).status).toBe(304);
+  expect((await get({ 'if-none-match': '*' })).status).toBe(304);
+  const other = await get({ 'if-none-match': '"other"' });
+  expect(other.status).toBe(200);
+  expect(await other.text()).toBe(body);
+
+  // Auth still decides first: a refused caller never learns whether its tag matched.
+  viewer.mockResolvedValue('nobody');
+  expect((await get({ 'if-none-match': etag! })).status).toBe(401);
+
+  viewer.mockResolvedValue('owner');
+  await db.insert(schema.emails).values(email('etag-email-2'));
+  const changed = await get({ 'if-none-match': etag! });
+  expect(changed.status).toBe(200);
+  expect(changed.headers.get('etag')).not.toBe(etag);
+  expect((await changed.json()).total).toBe(2);
 });
 
 describe('the accent colour', () => {
