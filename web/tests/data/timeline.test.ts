@@ -249,6 +249,7 @@ describe('jobs', () => {
   });
 
   it('leaves a correction and its memory untouched when the move fails', async () => {
+    db.markSchemaMutating();
     const now = new Date('2026-12-12T10:00:00Z');
     const id = (await addJob(db, {
       ...blank, company: 'Kake', appliedAt: new Date('2026-12-01T09:00:00Z'),

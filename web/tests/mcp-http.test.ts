@@ -459,6 +459,7 @@ describe('writing over Streamable HTTP queues for the owner', () => {
   });
 
   it('keeps the job and the suggestion together when a write fails', async () => {
+    db.markSchemaMutating();
     const { client } = await connect();
     const { add, edit } = await writes(client);
     const ids = [(await edit()).proposalId, (await add()).proposalId];

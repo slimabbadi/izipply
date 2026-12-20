@@ -152,6 +152,7 @@ describe('the backup import route', () => {
   });
 
   it('rolls imported jobs back when the calendar insert really fails', async () => {
+    db.markSchemaMutating();
     await db.execute(sql`ALTER TABLE calendar_entries
       ADD CONSTRAINT reject_calendar_import CHECK (title <> 'Career fair')`);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -221,6 +222,7 @@ describe('the backup import route', () => {
   });
 
   it('rolls imported jobs back when the effort insert really fails', async () => {
+    db.markSchemaMutating();
     await db.execute(sql`ALTER TABLE effort_entries
       ADD CONSTRAINT reject_effort_import CHECK (employer <> 'Acme GmbH')`);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
