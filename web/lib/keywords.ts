@@ -165,16 +165,25 @@ export const KEYWORDS = {
 export type Meaning = keyof typeof KEYWORDS;
 
 const toPattern = (phrase: string) =>
-  new RegExp(`(?:^| )${phrase.split('*').map(norm).join('(?: [a-z0-9]+){0,8} ')}(?= |$)`);
-
-const RULES = (Object.keys(KEYWORDS) as Meaning[]).flatMap((meaning) =>
-  KEYWORDS[meaning].map((phrase) => ({ meaning, phrase, pattern: toPattern(phrase) })),
-);
+  new RegExp(`(?:^| )${phrase.split('*').map(norm).join('(?: [a-z0-9]+){0,8} ')}(?= |$)`, 'g');
 
 /** Copy that lists or recommends jobs: its "Zusage" or "Arbeitsvertrag" is an advert, not an offer. */
 const JOB_AD =
   /\b(?:jobagent|job alerts?|jobalert|jobempfehlung(?:en)?|job recommendations?|recommended jobs?|our recommendation|unsere empfehlung|passende[rn]? (?:jobs|stellen)|neue (?:jobs|stellenangebote)|matches your profile|your profile stands out|passt zu (?:deinem|ihrem) profil|weekly digest)\b/;
 const AD_PRONE = new Set(['zusage', 'arbeitsvertrag'].map(norm));
+
+/** Built-in phrases, normalized and compiled once at module load. */
+const RULES = (Object.keys(KEYWORDS) as Meaning[]).flatMap((meaning) =>
+  KEYWORDS[meaning].map((phrase) => ({
+    meaning,
+    phrase,
+    key: phraseKey(phrase),
+    adProne: AD_PRONE.has(norm(phrase)),
+    literal: phrase.includes('*') ? null : norm(phrase),
+    pattern: toPattern(phrase),
+  })),
+);
+type Rule = (typeof RULES)[number];
 /** "Coding challenge" in a practice newsletter isn't a hiring test. */
 const PRACTICE = /\b(?:weekly digest|(?:daily|weekly|monthly) coding challenge)\b/;
 /** "Teams can invite you to interview" sells a platform. "Our teams would like to invite you" doesn't match. */
@@ -193,17 +202,98 @@ const WATCH_MEANING: Record<WatchKind, Meaning> = {
 /** The order meanings are checked in, which is the order of KEYWORDS: rejections first. */
 const WATCH_ORDER: WatchKind[] = ['rejection', 'offer', 'interview', 'received'];
 
-const global = (pattern: RegExp) => new RegExp(pattern.source, 'g');
 /** The same whole-word pattern for the owner's phrases. A key holds only letters, digits and spaces. */
 const keyPattern = (key: string) => new RegExp(`(?:^| )${key}(?= |$)`, 'g');
+
+interface WatchRule {
+  phrase: string;
+  pattern: RegExp;
+}
+interface ExcludeRule {
+  words: RegExp | null;
+  own: RegExp | null;
+}
+interface CompiledRules {
+  watch: Record<WatchKind, WatchRule[]>;
+  excludeKeys: Set<string>;
+  excludes: ExcludeRule[];
+  hasWatch: boolean;
+  hasExcludes: boolean;
+}
+/** The owner's lists are constant during a sync batch, so compile each WordRules instance once. */
+const COMPILED_RULES = new WeakMap<WordRules, CompiledRules>();
+
+function compileRules(rules: WordRules): CompiledRules {
+  const existing = COMPILED_RULES.get(rules);
+  if (existing) return existing;
+  let hasWatch = false;
+  const watch = {} as Record<WatchKind, WatchRule[]>;
+  for (const kind of WATCH_ORDER) {
+    const compiled: WatchRule[] = [];
+    for (const phrase of rules.watch[kind]) {
+      const key = phraseKey(phrase);
+      if (!key) continue;
+      compiled.push({ phrase, pattern: keyPattern(key) });
+      hasWatch = true;
+    }
+    watch[kind] = compiled;
+  }
+  const excludeKeys = new Set<string>();
+  const excludes: ExcludeRule[] = [];
+  for (const phrase of rules.excludePhrases) {
+    const key = phraseKey(phrase);
+    if (key) excludeKeys.add(key);
+    const normalized = norm(phrase);
+    excludes.push({
+      words: normalized ? keyPattern(normalized) : null,
+      own: key ? keyPattern(key) : null,
+    });
+  }
+  const compiled = {
+    watch,
+    excludeKeys,
+    excludes,
+    hasWatch,
+    hasExcludes: excludes.some((rule) => rule.words || rule.own),
+  };
+  COMPILED_RULES.set(rules, compiled);
+  return compiled;
+}
 
 type Span = [start: number, end: number];
 
 function spans(words: string, pattern: RegExp): Span[] {
-  return Array.from(words.matchAll(pattern), (hit) => [
-    hit.index + (hit[0].startsWith(' ') ? 1 : 0),
-    hit.index + hit[0].length,
-  ]);
+  const hits: Span[] = [];
+  pattern.lastIndex = 0;
+  for (let hit = pattern.exec(words); hit; hit = pattern.exec(words)) {
+    hits.push([
+      hit.index + (hit[0].startsWith(' ') ? 1 : 0),
+      hit.index + hit[0].length,
+    ]);
+    if (hit[0].length === 0) pattern.lastIndex++;
+  }
+  pattern.lastIndex = 0;
+  return hits;
+}
+
+/** Literal phrases are plain whole-word substring hits; only phrases with * need a regex. */
+function literalSpans(words: string, phrase: string): Span[] {
+  const hits: Span[] = [];
+  for (let from = 0; ;) {
+    const at = words.indexOf(phrase, from);
+    if (at < 0) return hits;
+    const end = at + phrase.length;
+    if ((at === 0 || words[at - 1] === ' ') && (end === words.length || words[end] === ' ')) {
+      hits.push([at, end]);
+      from = end;
+    } else {
+      from = at + 1;
+    }
+  }
+}
+
+function unhidden(hits: Span[], hidden: Span[]): boolean {
+  return hits.some(([start, end]) => !hidden.some(([from, to]) => from <= start && end <= to));
 }
 
 /**
@@ -212,7 +302,48 @@ function spans(words: string, pattern: RegExp): Span[] {
  * a rejection, alone.
  */
 function found(words: string, pattern: RegExp, hidden: Span[]): boolean {
-  return spans(words, pattern).some(([start, end]) => !hidden.some(([from, to]) => from <= start && end <= to));
+  return unhidden(spans(words, pattern), hidden);
+}
+
+function ruleSpans(words: string, rule: Rule): Span[] {
+  return rule.literal !== null ? literalSpans(words, rule.literal) : spans(words, rule.pattern);
+}
+
+function findMeaningIn(
+  normalized: string,
+  text: string,
+  subject: string,
+  rules?: WordRules,
+): { meaning: Meaning; phrase: string } | undefined {
+  const words = normalized.replace(MARKETING_INVITE, ' ');
+  const compiled = rules ? compileRules(rules) : undefined;
+  const own = compiled?.hasWatch ? phraseKey(text) : '';
+  const hiddenWords = compiled?.hasExcludes
+    ? compiled.excludes.flatMap((rule) => (rule.words ? spans(words, rule.words) : []))
+    : [];
+  const hiddenOwn = compiled?.hasWatch && compiled.hasExcludes
+    ? compiled.excludes.flatMap((rule) => (rule.own ? spans(own, rule.own) : []))
+    : [];
+  const isAd = JOB_AD.test(words);
+  const isPractice = PRACTICE.test(words);
+  const isNotReceipt = NOT_A_RECEIPT.test(norm(subject));
+  // Within a meaning the owner's phrases come first, and skip the built-in guards: they asked for them.
+  for (const kind of WATCH_ORDER) {
+    const meaning = WATCH_MEANING[kind];
+    const custom = compiled?.watch[kind].find((rule) => found(own, rule.pattern, hiddenOwn));
+    if (custom) return { meaning, phrase: custom.phrase };
+    const builtIn = RULES.find((r) => {
+      if (r.meaning !== meaning) return false;
+      // The owner can name a built-in phrase as it is listed, wildcard and all.
+      if (compiled?.excludeKeys.has(r.key)) return false;
+      if (isAd && r.adProne) return false;
+      if (isPractice && r.phrase === 'coding challenge') return false;
+      if (isNotReceipt && r.meaning === 'received') return false;
+      return unhidden(ruleSpans(words, r), hiddenWords);
+    });
+    if (builtIn) return { meaning: builtIn.meaning, phrase: builtIn.phrase };
+  }
+  return undefined;
 }
 
 /**
@@ -225,34 +356,7 @@ export function findMeaning(
   subject = '',
   rules?: WordRules,
 ): { meaning: Meaning; phrase: string } | undefined {
-  const words = norm(text).replace(MARKETING_INVITE, ' ');
-  const own = phraseKey(text);
-  const excluded = (rules?.excludePhrases ?? []).map(phraseKey).filter(Boolean);
-  const hiddenWords = (rules?.excludePhrases ?? []).map(norm).filter(Boolean).flatMap((key) => spans(words, keyPattern(key)));
-  const hiddenOwn = excluded.flatMap((key) => spans(own, keyPattern(key)));
-  const isAd = JOB_AD.test(words);
-  const isPractice = PRACTICE.test(words);
-  const isNotReceipt = NOT_A_RECEIPT.test(norm(subject));
-  // Within a meaning the owner's phrases come first, and skip the built-in guards: they asked for them.
-  for (const kind of WATCH_ORDER) {
-    const meaning = WATCH_MEANING[kind];
-    const custom = rules?.watch[kind].find((phrase) => {
-      const key = phraseKey(phrase);
-      return !!key && found(own, keyPattern(key), hiddenOwn);
-    });
-    if (custom) return { meaning, phrase: custom };
-    const builtIn = RULES.find((r) => {
-      if (r.meaning !== meaning) return false;
-      // The owner can name a built-in phrase as it is listed, wildcard and all.
-      if (excluded.includes(phraseKey(r.phrase))) return false;
-      if (isAd && AD_PRONE.has(norm(r.phrase))) return false;
-      if (isPractice && r.phrase === 'coding challenge') return false;
-      if (isNotReceipt && r.meaning === 'received') return false;
-      return found(words, global(r.pattern), hiddenWords);
-    });
-    if (builtIn) return { meaning: builtIn.meaning, phrase: builtIn.phrase };
-  }
-  return undefined;
+  return findMeaningIn(norm(text), text, subject, rules);
 }
 
 /** Senders that only send job alerts, digests and newsletters. */
@@ -323,9 +427,11 @@ const JOB_WORD_LIST = JOB_WORDS.split(' ').map(norm);
 
 /** Whether an email is about applying for jobs, judged on this machine. */
 export function mentionsJob(email: { subject: string; text: string }, rules?: WordRules): boolean {
-  const words = ` ${norm(`${email.subject} ${email.text}`)} `;
+  const text = `${email.subject}\n${email.text}`;
+  const normalized = norm(text);
+  const words = ` ${normalized} `;
   return (
     JOB_WORD_LIST.some((word) => words.includes(` ${word} `)) ||
-    !!findMeaning(`${email.subject}\n${email.text}`, email.subject, rules)
+    !!findMeaningIn(normalized, text, email.subject, rules)
   );
 }
