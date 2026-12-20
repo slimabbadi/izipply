@@ -7,6 +7,10 @@ import { exportJobs, exportJson } from '@/lib/export';
 import { blank, dataSuite } from '../fixtures/data';
 
 const { queries, db, add } = dataSuite();
+const fileJob = (id: string, over: Record<string, unknown> = {}) => ({
+  id, company: `Firma ${id}`, title: 'Entwickler', location: '', url: '', urlKey: '', source: '',
+  status: 'saved' as const, notes: '', createdAt: 1, updatedAt: 1, history: [], ...over,
+});
 
 describe('jobs', () => {
   it('imports a backup once, and does not revive deleted jobs', async () => {
@@ -17,6 +21,84 @@ describe('jobs', () => {
     await deleteJob(db, 'b1');
     expect(await importJobs(db, backup)).toEqual({ added: 0, skipped: 1, filled: 0 });
     expect(await listJobs(db)).toEqual([]);
+  });
+
+  it('checks duplicates once per multi-job import, not once per job', async () => {
+    const file = (prefix: string, count: number) => backupJobs.parse(Array.from({ length: count }, (_, index) =>
+      fileJob(`${prefix}-${index}`, {
+        company: `${prefix} Firma ${index}`,
+        url: index % 2 ? `https://${prefix}.example/jobs/${index}` : '',
+        createdAt: index + 1,
+        updatedAt: index + 1,
+        history: [{ status: 'saved' as const, at: index + 1 }],
+      })));
+
+    queries.length = 0;
+    expect(await importJobs(db, file('small', 2))).toEqual({ added: 2, skipped: 0, filled: 0 });
+    expect(queries.filter((query) => /^select .* from "jobs"/i.test(query))).toHaveLength(2);
+    expect(queries.filter((query) => /order by "jobs"\."updated_at" desc/i.test(query))).toHaveLength(1);
+
+    queries.length = 0;
+    expect(await importJobs(db, file('large', 25))).toEqual({ added: 25, skipped: 0, filled: 0 });
+    // One live-duplicate read and one existing-id read for the whole backup, whatever its size.
+    expect(queries.filter((query) => /^select .* from "jobs"/i.test(query))).toHaveLength(2);
+    expect(queries.filter((query) => /order by "jobs"\."updated_at" desc/i.test(query))).toHaveLength(1);
+    // Child history goes in as one batched insert, not one per row.
+    expect(queries.filter((query) => /^insert into "status_events"/i.test(query))).toHaveLength(1);
+  });
+
+  it('resolves aliases, twins and soft-deleted jobs while importing, and re-imports idempotently', async () => {
+    const existing = (await addJob(db, {
+      ...blank, company: 'Müller GmbH', title: 'Senior Engineer', url: 'https://mueller.example/jobs/1',
+    }, 'saved')).id;
+    const gone = (await add('Gone Co', 'Developer', 'saved'));
+    await deleteJob(db, gone);
+    await db.insert(schema.jobAliases).values({ id: 'old-device-id', jobId: existing });
+    const backup = backupJobs.parse([
+      fileJob('old-device-id', { company: 'Other', title: 'Other' }),
+      fileJob('twin-by-role', { company: 'MUELLER GMBH', title: 'Senior   Engineer' }),
+      fileJob('twin-by-url', { company: 'Different', title: 'Different', url: 'https://www.mueller.example/jobs/1/apply' }),
+      fileJob('after-deleted', { company: 'Gone Co', title: 'Developer' }),
+      fileJob('new-one', { company: 'Neue Firma', title: 'Entwickler' }),
+      fileJob('new-one-twin', { company: 'neue   firma', title: 'ENTWICKLER' }),
+    ]);
+    queries.length = 0;
+
+    expect(await importJobs(db, backup)).toEqual({ added: 2, skipped: 4, filled: 0 });
+    expect(queries.filter((query) => /^select .* from "jobs"/i.test(query))).toHaveLength(2);
+    const aliases = Object.fromEntries((await db.select().from(schema.jobAliases)).map((alias) => [alias.id, alias.jobId]));
+    expect(aliases).toEqual({
+      'old-device-id': existing,
+      'twin-by-role': existing,
+      'twin-by-url': existing,
+      'new-one-twin': 'new-one',
+    });
+    expect((await listJobs(db)).map((job) => job.id).sort()).toEqual([existing, 'after-deleted', 'new-one'].sort());
+
+    // Importing the same file again is a no-op, using the preloaded maps only.
+    queries.length = 0;
+    expect(await importJobs(db, backup)).toEqual({ added: 0, skipped: 6, filled: 0 });
+    expect(queries.filter((query) => /^select .* from "jobs"/i.test(query))).toHaveLength(2);
+    expect(Object.fromEntries((await db.select().from(schema.jobAliases)).map((alias) => [alias.id, alias.jobId]))).toEqual(aliases);
+  });
+
+  it('batches child rows for new jobs, and a later duplicate row still finds them', async () => {
+    const at = Date.parse('2026-12-10T09:00:00Z');
+    const activity = { kind: 'follow-up' as const, day: '2026-12-14', time: null, notes: 'Nudge' };
+    const prep = { notes: 'Reread', questions: 'Ask', createdAt: at };
+    const backup = backupJobs.parse([
+      fileJob('batch-1', { company: 'Batch Co', title: 'Developer', activities: [activity], prepNotes: [prep] }),
+      fileJob('batch-2', {
+        company: 'batch co', title: 'developer', createdAt: 2, updatedAt: 2, activities: [activity], prepNotes: [prep],
+      }),
+    ]);
+    queries.length = 0;
+
+    expect(await importJobs(db, backup)).toEqual({ added: 1, skipped: 1, filled: 0 });
+    expect(await db.$count(schema.jobActivities, eq(schema.jobActivities.jobId, 'batch-1'))).toBe(1);
+    expect(await db.$count(schema.jobPrepNotes, eq(schema.jobPrepNotes.jobId, 'batch-1'))).toBe(1);
+    expect(queries.filter((query) => /^insert into "job_activities"/i.test(query))).toHaveLength(1);
+    expect(queries.filter((query) => /^insert into "job_prep_notes"/i.test(query))).toHaveLength(1);
   });
 
   it('exports live jobs with notes and history but no email, in a file the import takes back', async () => {

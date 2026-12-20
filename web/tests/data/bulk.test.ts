@@ -7,7 +7,7 @@ import { deleteJob, getJob, listJobs, setStatus } from '@/lib/jobs';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import { dataSuite } from '../fixtures/data';
 
-const { db, add } = dataSuite();
+const { queries, db, add } = dataSuite();
 
 describe('bulk actions', () => {
   const mail = (id: string, over: Partial<typeof schema.emails.$inferInsert> = {}) =>
@@ -153,6 +153,27 @@ describe('bulk actions', () => {
     const again = await add('A');
     expect(await restoreJobs(db, [a])).toEqual({ restored: [] });
     expect(await jobIds()).toEqual([again]);
+  });
+
+  it('restores a batch with one duplicate read, not one scan per job', async () => {
+    const ids = await Promise.all(Array.from({ length: 12 }, (_, index) => add(`Restore ${index}`)));
+    await deleteJobs(db, ids);
+    queries.length = 0;
+
+    expect((await restoreJobs(db, ids)).restored.sort()).toEqual([...ids].sort());
+    // The selected jobs and one read of the live duplicate keys: updates scale, scans do not.
+    expect(queries.filter((query) => /^select .* from "jobs"/i.test(query))).toHaveLength(2);
+  });
+
+  it('restores only one of two deleted jobs with the same company and role', async () => {
+    const now = new Date();
+    await db.insert(schema.jobs).values(['dup-a', 'dup-b'].map((id) => ({
+      id, company: 'Dup Co', title: 'Developer', location: '', url: '', urlKey: '', source: '', notes: '',
+      status: 'saved' as const, createdAt: now, updatedAt: now, deletedAt: now, trashedAt: now,
+    })));
+
+    expect((await restoreJobs(db, ['dup-a', 'dup-b'])).restored).toHaveLength(1);
+    expect((await listJobs(db)).filter((job) => job.company === 'Dup Co')).toHaveLength(1);
   });
 
   it('files replies under the jobs chosen, applies the statuses chosen, and undoes both', async () => {
