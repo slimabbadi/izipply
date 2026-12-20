@@ -5,6 +5,10 @@ the web app a public HTTPS address without forwarding router ports. Sign-in is l
 Google account. PostgreSQL and the worker have no published ports. The worker connects outbound
 to Pub/Sub and Gmail.
 
+Leave `DEPLOYMENT_MODE` unset or set it to `self-hosted`. The board still serves one owner.
+In `cloud` mode the worker and local MCP server exit. Web initialization fails and Next.js can keep
+listening while returning HTTP 500. Check `/api/health` before routing traffic to the app.
+
 ## 1. Prepare the host
 
 - **VPS:** Use an amd64 Linux VM. On Debian, follow the Docker Engine installation steps and

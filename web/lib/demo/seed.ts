@@ -666,7 +666,7 @@ async function seedDemoRows(db: Db, now: Date): Promise<void> {
       accent: 'teal',
       accentUpdatedAt: onDay(15, 12),
     }).onConflictDoUpdate({
-      target: appSettings.id,
+      target: [appSettings.userId, appSettings.id],
       set: {
         judge: 'words',
         wordMatchingEnabled: true,

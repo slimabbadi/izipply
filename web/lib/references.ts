@@ -32,7 +32,7 @@ export async function saveJobReference(db: Db, jobId: string, value: JobReferenc
       await tx.insert(jobReferences)
         .values({ jobId, description: value.description, contacts: value.contacts, updatedAt: now })
         .onConflictDoUpdate({
-          target: jobReferences.jobId,
+          target: [jobReferences.userId, jobReferences.jobId],
           set: { description: value.description, contacts: value.contacts, updatedAt: now },
         });
     }

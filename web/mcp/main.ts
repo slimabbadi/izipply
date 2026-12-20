@@ -7,9 +7,12 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '../lib/db/schema';
+import { LOCAL_OWNER } from '../lib/db/cloud-pool';
+import { assertSingleOwnerRuntime } from '../lib/deployment';
 import { errorLabel } from '../lib/mcp/errors';
 import { createJobfillMcpServer } from './server';
 
+assertSingleOwnerRuntime();
 const connectionString = process.env.DATABASE_URL?.trim();
 if (!connectionString) {
   console.error('DATABASE_URL is not set. Copy web/.env.example to web/.env.local, or set it for this process.');
@@ -18,7 +21,7 @@ if (!connectionString) {
 
 // A small pool of its own, so closing the client can close the connections instead of leaving the
 // process alive. Two connections are enough for one owner's tools.
-const pool = new Pool({ connectionString, max: 2 });
+const pool = new Pool({ connectionString, max: 2, options: '-c app.user_id=' + LOCAL_OWNER });
 pool.on('error', (error) => console.error('izipply MCP database connection failed:', errorLabel(error)));
 const db = drizzle(pool, { schema });
 const server = createJobfillMcpServer({ db });

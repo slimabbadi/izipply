@@ -13,8 +13,8 @@ export type AdjustmentRef = { transactionId: string; subscriptionId: string | nu
  * `subscription.created` and `transaction.completed` together) would each read the old record and the second
  * write would erase the first. In Postgres, inside one transaction:
  *
- * 1. `INSERT INTO billing (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, so a first-time payer has a row to lock;
- * 2. `SELECT … FROM billing WHERE user_id = $1 FOR UPDATE`, mapped to a `BillingRecord` (or `emptyRecord(userId)`
+ * 1. `INSERT INTO billing_records (user_id, record) VALUES ($1, $2) ON CONFLICT DO NOTHING`, so a first-time payer has a row to lock;
+ * 2. `SELECT … FROM billing_records WHERE user_id = $1 FOR UPDATE`, mapped to a `BillingRecord` (or `emptyRecord(userId)`
  *    for the fresh row);
  * 3. `fn(record)`: synchronous and pure, with no I/O inside, because the transaction may be retried and `fn`
  *    run again;
@@ -63,7 +63,7 @@ export function webhookConfigFromEnv(env: Env = process.env): WebhookConfig {
  * Verifies, parses and applies one Paddle notification. 200 means "done, don't resend", including events we
  * ignore. Paddle retries **any** non-200 answer, 400 included (with backoff for about two days on live
  * accounts, three attempts in two minutes in the sandbox), so 400 and 500 differ only in what they tell us: 400
- * is a request that cannot succeed on retry, 500 a failure that may. Log the `outcome` and `detail` of every
+ * is a request that cannot succeed on retry, 500 a failure that may. Log the `outcome` of every
  * non-200 and of `unknown_status`. `rawBody` must be the request text exactly as received.
  */
 export async function handleWebhook(

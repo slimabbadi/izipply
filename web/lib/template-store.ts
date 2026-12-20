@@ -24,7 +24,7 @@ export async function storedFollowUpTemplates(db: Db): Promise<FollowUpTemplates
 export async function saveFollowUpTemplates(db: Db, value: FollowUpTemplates): Promise<void> {
   await db.insert(appSettings)
     .values({ id: 'app', followUpTemplates: value })
-    .onConflictDoUpdate({ target: appSettings.id, set: { followUpTemplates: value } });
+    .onConflictDoUpdate({ target: [appSettings.userId, appSettings.id], set: { followUpTemplates: value } });
 }
 
 /** Validates both language variants before writing either, so one bad field changes nothing. */
@@ -47,7 +47,7 @@ export async function importFollowUpTemplates(db: Db, input: unknown): Promise<'
   const written = await db.insert(appSettings)
     .values({ id: 'app', followUpTemplates: parsed.value })
     .onConflictDoUpdate({
-      target: appSettings.id,
+      target: [appSettings.userId, appSettings.id],
       set: { followUpTemplates: parsed.value },
       setWhere: isNull(appSettings.followUpTemplates),
     })

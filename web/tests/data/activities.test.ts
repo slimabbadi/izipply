@@ -145,8 +145,8 @@ describe('scheduled activities', () => {
       .where(sql`tablename = 'job_activities'`);
 
     expect(indexes.map(({ definition }) => definition)).toEqual(expect.arrayContaining([
-      expect.stringMatching(/job_activities_due.*\(day\).*WHERE.*completed_at IS NULL/),
-      expect.stringMatching(/job_activities_job.*\(job_id\)$/),
+      expect.stringMatching(/job_activities_due.*\(user_id, day\).*WHERE.*completed_at IS NULL/),
+      expect.stringMatching(/job_activities_job.*\(user_id, job_id\)$/),
     ]));
   });
 });

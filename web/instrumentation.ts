@@ -1,3 +1,4 @@
+import { assertSingleOwnerRuntime } from './lib/deployment';
 import type { Instrumentation } from 'next';
 import { logError, reportError } from '@/lib/telemetry';
 
@@ -5,6 +6,7 @@ export async function register() {
   // Environment checks only. On Vercel the proxy runs this in its own function, which has no migration files
   // and needs no database; the demo pool checks both before its first query.
   const { assertDemoRuntimeConfig } = await import('./lib/demo/mode');
+  assertSingleOwnerRuntime();
   assertDemoRuntimeConfig();
 }
 

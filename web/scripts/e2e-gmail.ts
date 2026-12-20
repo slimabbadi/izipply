@@ -25,5 +25,5 @@ const values = {
   lastSuccessAt: state.lastSuccessAt === undefined ? null : new Date(state.lastSuccessAt),
   lastRunAt: state.lastRunAt === undefined ? null : new Date(state.lastRunAt),
 };
-await db.insert(gmailAccount).values({ id: 'me', ...values }).onConflictDoUpdate({ target: gmailAccount.id, set: values });
+await db.insert(gmailAccount).values({ id: 'me', ...values }).onConflictDoUpdate({ target: [gmailAccount.userId, gmailAccount.id], set: values });
 process.exit(0);

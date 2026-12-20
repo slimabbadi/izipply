@@ -188,8 +188,8 @@ describe('analytics queries', () => {
       .where(sql`indexname in ('jobs_applied_at', 'status_events_job_at')`);
 
     expect(indexes.map(({ definition }) => definition)).toEqual(expect.arrayContaining([
-      expect.stringMatching(/INDEX jobs_applied_at .*\(applied_at\).*WHERE.*applied_at IS NOT NULL.*deleted_at IS NULL/),
-      expect.stringMatching(/INDEX status_events_job_at .*\(job_id, at, id\)$/),
+      expect.stringMatching(/INDEX jobs_applied_at .*\(user_id, applied_at\).*WHERE.*applied_at IS NOT NULL.*deleted_at IS NULL/),
+      expect.stringMatching(/INDEX status_events_job_at .*\(user_id, job_id, at, id\)$/),
     ]));
     // The autocomplete's grouped recency query is a fast sequential read at this size; no index
     // that the planner ignores is left behind.

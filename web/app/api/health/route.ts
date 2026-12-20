@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { db } from '@/lib/db';
+import { accountDb as db } from '@/lib/db';
 import { isDemoMode } from '@/lib/demo/mode';
 
 export async function GET() {

@@ -302,6 +302,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - Web app: Next.js, Postgres via Drizzle. Extension: WXT, React. Shared types and UI live in `src/`.
 
 ## What syncs
+Account ownership is assigned by the server. Account IDs stay out of sync payloads and job backups.
 
 - **Accent colour** — Sync also carries this one owner setting: one of teal, yellow, indigo, orchid or rose, and when it was chosen. The server puts it in every pull; the extension sends its own choice, once, only to a server whose pull included it, and only when its choice is the later one. The latest choice wins on both sides, a choice dated in the future counts as now, and any other value is refused on the server, in the extension and in the database. A server from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's choice alone. It is the only setting that syncs.
 - **Agent suggestions** — Stay web-only.

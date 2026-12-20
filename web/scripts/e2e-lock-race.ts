@@ -1,19 +1,26 @@
-// Runs two lock-order races on real Postgres connections and prints what happened as JSON. Only this
+// Runs lock-order races on real Postgres connections and prints what happened as JSON. Only this
 // can deadlock: PGlite, which the unit tests use, has one connection.
 // - A rematch against adding the same found application.
 // - Storing the same email twice against accepting it.
 // It works in a database of its own, which it creates and drops, because a rematch reads every waiting email.
 // Run with DATABASE_URL set:
 //   tsx scripts/e2e-lock-race.ts 200 8
+import assert from 'node:assert/strict';
+import { CloudPool, LOCAL_OWNER } from '@/lib/db/cloud-pool';
+import { mutateJob, pullChanges } from '@/lib/sync-jobs';
+import { activeCloudAccount, resolveCloudAccount } from '@/lib/waitlist';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client, Pool } from 'pg';
+import { databaseBillingStore, readBillingRecord } from '@/lib/billing/database';
 import * as schema from '@/lib/db/schema';
 import { acceptEmail, addFoundJob, fileEmail, rematchCached } from '@/lib/emails';
 import { addJob } from '@/lib/jobs';
 import { byWords, type Judge } from '@/lib/judge';
 
+const tenants = process.argv[2] === 'tenants';
+const billing = process.argv[2] === 'billing';
 const rounds = Number(process.argv[2]);
 const storeRounds = Number(process.argv[3] ?? 8);
 const name = `lock_race_${process.pid}`;
@@ -31,12 +38,65 @@ const errorCode = (reason: unknown) => {
   return error.cause?.code ?? error.code ?? error.cause?.message ?? error.message ?? String(reason);
 };
 
+let createdRole = false;
 const result = {
+  isolated: false, purchases: [] as string[],
   linkedFirst: 0, addedFirst: 0, errors: [] as string[], inconsistent: [] as unknown[],
   storeEmail: { rounds: storeRounds, accepted: 0, errors: [] as string[], inconsistent: [] as unknown[] },
 };
 try {
   await migrate(rematching, { migrationsFolder: new URL('../drizzle', import.meta.url).pathname });
+  if (billing) {
+    const [invite] = await rematching.insert(schema.waitlistSignups).values({
+      email: 'billing@example.org', locale: 'de', consentVersion: '1', invitedAt: new Date(),
+    }).returning({ id: schema.waitlistSignups.id });
+    const [account] = await rematching.insert(schema.cloudAccounts).values({
+      invitationId: invite.id, googleSubject: 'billing-race',
+    }).returning({ id: schema.cloudAccounts.id });
+    await pools[0].query(`
+      CREATE ROLE ${name};
+      GRANT SELECT, INSERT, UPDATE ON billing_records TO ${name};
+      GRANT SELECT, INSERT ON billing_references TO ${name};
+    `);
+    createdRole = true;
+    await Promise.all(pools.map((pool) => pool.query(`SET ROLE ${name}`)));
+    await Promise.all([adding, storing].map((db, i) => databaseBillingStore(db).update(account.id, (record) => ({
+      ...record,
+      passes: [...record.passes, {
+        transactionId: 'txn_' + i, planId: 'cloud-pass', tier: 'cloud', grantedAt: new Date(), revokedAt: null,
+      }],
+    }))));
+    const saved = await readBillingRecord(rematching, account.id);
+    result.purchases = saved?.passes.map((pass) => pass.transactionId).sort() ?? [];
+  }
+  if (tenants) {
+    await pools[0].query(`
+      CREATE ROLE ${name};
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${name};
+      GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${name};
+    `);
+    createdRole = true;
+    await checkIsolation();
+    result.isolated = true;
+  }
+  if (!billing && !tenants) await runMailRaces();
+} finally {
+  await Promise.all(pools.map((pool) => pool.end()));
+  // end() returns before Postgres has closed the sessions. Dropping by force then kills one that is still
+  // closing, and its pool throws the error.
+  for (let tries = 0; tries < 100; tries += 1) {
+    const open = await server.query('select 1 from pg_stat_activity where datname = $1', [name]);
+    if (!open.rowCount) break;
+    await wait(50);
+  }
+  await server.query(`drop database ${name} with (force)`);
+  if (createdRole) await server.query(`drop role if exists ${name}`);
+  await server.end();
+}
+console.log(JSON.stringify(result));
+process.exit(0);
+
+async function runMailRaces() {
   const applied = new Date(Date.now() - 2 * 86_400_000);
   const received = new Date(Date.now() - 86_400_000);
   for (let round = 0; round < rounds; round += 1) {
@@ -121,17 +181,58 @@ try {
       result.storeEmail.inconsistent.push({ round, state, duplicate: outcomes[1].status === 'fulfilled' ? outcomes[1].value : 'rejected' });
     }
   }
-} finally {
-  await Promise.all(pools.map((pool) => pool.end()));
-  // end() returns before Postgres has closed the sessions. Dropping by force then kills one that is still
-  // closing, and its pool throws the error.
-  for (let tries = 0; tries < 100; tries += 1) {
-    const open = await server.query('select 1 from pg_stat_activity where datname = $1', [name]);
-    if (!open.rowCount) break;
-    await wait(50);
-  }
-  await server.query(`drop database ${name} with (force)`);
-  await server.end();
 }
-console.log(JSON.stringify(result));
-process.exit(0);
+
+async function checkIsolation() {
+  const account = async (sub: string) => {
+    const email = sub + '@example.org';
+    await rematching.insert(schema.waitlistSignups).values({ email, locale: 'de', consentVersion: '1', invitedAt: new Date() });
+    const id = await resolveCloudAccount(rematching, { email, sub, emailVerified: true });
+    assert.ok(id);
+    return { id, email };
+  };
+  const first = await account('first');
+  const second = await account('second');
+  let current = first;
+  const pool = new CloudPool({ connectionString: url.href, max: 1, options: '-c role=' + name },
+    () => activeCloudAccount(rematching, current.id, current.email));
+  const board = drizzle(pool, { schema });
+  const put = (id: string, company: string) => mutateJob(board, {
+    kind: 'upsert', job: {
+      id, company, title: 'Engineer', location: '', url: '', urlKey: '', source: '', status: 'saved',
+      createdAt: 1, updatedAt: 2, notes: '', history: [],
+    },
+  });
+  const mail = (subject: string, jobId: string) => board.insert(schema.emails).values({
+    id: 'm1', jobId, subject, from: 'sender', receivedAt: new Date(), excerpt: '', kind: 'interview', phrase: '', state: 'accepted',
+  });
+  try {
+    await put('same', 'First');
+    await put('private', 'Private');
+    await mail('first reply', 'same');
+    const before = await pullChanges(board, 0);
+    assert.equal(before.changes.length, 2);
+    assert.ok(!JSON.stringify(before).includes(first.id));
+    current = second;
+    const empty = await pullChanges(board, 0);
+    assert.deepEqual(empty.changes, []);
+    assert.notEqual(empty.epoch, before.epoch);
+    await assert.rejects(mail('bad link', 'private'), (error: unknown) => errorCode(error) === '23503');
+    await put('same', 'Second');
+    await mail('second reply', 'same');
+    assert.deepEqual(await board.select({ subject: schema.emails.subject }).from(schema.emails), [{ subject: 'second reply' }]);
+    await mutateJob(board, { kind: 'delete', id: 'same', updatedAt: 3 });
+    assert.deepEqual((await pullChanges(board, 0)).changes, [{ kind: 'delete', id: 'same' }]);
+    current = first;
+    assert.deepEqual(await pullChanges(board, 0), before);
+    assert.deepEqual(await board.select({ subject: schema.emails.subject }).from(schema.emails), [{ subject: 'first reply' }]);
+    await rematching.update(schema.waitlistSignups).set({ invitedAt: null }).where(eq(schema.waitlistSignups.email, first.email));
+    await assert.rejects(pullChanges(board, 0));
+    current = { ...first, id: LOCAL_OWNER };
+    await assert.rejects(pullChanges(board, 0));
+    current = second;
+    assert.equal((await pullChanges(board, 0)).epoch, empty.epoch);
+  } finally {
+    await pool.end();
+  }
+}
