@@ -166,7 +166,7 @@ export function describeRows(
   else if (typeof chosenVariantId === 'string') selectedVariant = live.find((variant) => variant.id === chosenVariantId) ?? defaultVariant;
   else selectedVariant = defaultVariant;
   const effective = selectedVariant
-    ? { ...data, resume: { name: selectedVariant.fileName, type: selectedVariant.type, size: selectedVariant.size, dataUrl: '' } }
+    ? { ...data, resume: { name: selectedVariant.fileName, type: selectedVariant.type, size: selectedVariant.size } }
     : data;
   return { selectedVariant, rows: describe(effective, selectedVariant) };
 }

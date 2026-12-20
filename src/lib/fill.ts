@@ -1120,8 +1120,8 @@ export async function fillPageWithUndo(doc: Document, data: FillData, opts: Engi
       if (!guess) continue;
       const file = guess.document === 'resume' ? data.resume : data.coverLetter;
       const source: FillSource = { kind: guess.document };
-      // Nothing saved for this kind of document: the panel lists it as missing.
-      if (!file) continue;
+      // Nothing saved for this kind of document, or its bytes weren't loaded: the panel lists it as missing.
+      if (!file || !('dataUrl' in file) || typeof file.dataUrl !== 'string') continue;
       if (currentValue(t) && !data.overwrite) {
         done.add(t.el);
         note(t, 'leftAlone', source, 'A file is already attached.');
@@ -1276,10 +1276,26 @@ export function describePage(doc: Document, data: FillData, opts: EngineOptions 
   return rows;
 }
 
+/** Form controls worth considering, counted without any visibility or layout queries. */
+function eligibleControlCount(doc: Document): number {
+  let count = 0;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(CONTROLS))) {
+    if ((el as HTMLInputElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
+    if (el.closest('[data-jobfill-ui]')) continue;
+    if (el instanceof HTMLInputElement) {
+      if (SKIP_TYPES.has(el.type.toLowerCase()) || el.readOnly) continue;
+    } else if (el instanceof HTMLTextAreaElement && el.readOnly) continue;
+    count++;
+  }
+  return count;
+}
+
 /** Fields that look like a job application rather than a login or search box. */
 export function looksLikeApplication(doc: Document, opts: EngineOptions = {}): boolean {
-  const { targets, keyOf } = analyse(doc, opts);
   const flow = flowFor(doc);
+  // Most pages and frames have no application form; avoid collectTargets' layout queries for them.
+  if (!flow && eligibleControlCount(doc) < 3) return false;
+  const { targets, keyOf } = analyse(doc, opts);
   if (flow) return flow.looksLikeApplication(targets);
   if (targets.length < 3) return false;
   const keys = new Set(keyOf.values());
