@@ -5,8 +5,9 @@ import { array, enumOf, integer, nullable, object, optional, string, uuid } from
 import { syncAccent, syncAccentMutation, syncApplication, syncChange, syncMutation, syncPull } from './sync-protocol';
 import type { SyncAccent, SyncAccentMutation, SyncChange, SyncMutation, SyncPull } from './sync-protocol';
 import {
-  alignAppliedHistory, editAnswers, editApplications, getAccentChoice, getAnswers, getApplications, getSettings, getVariantLinks,
-  getVariants, mergeProfile, rank, saveAnswers, saveSettings, storeAccent, variantFileKey, wireApplication,
+  DOCUMENT_SLOTS, alignAppliedHistory, documentFileKey, editAnswers, editApplications, getAccentChoice, getAnswers,
+  getApplications, getSettings, getVariantLinks, getVariants, mergeProfile, migrateStoredDocuments, rank, saveAnswers,
+  saveSettings, splitStoredDocument, storeAccent, variantFileKey, wireApplication,
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, RestoreMessage, RestorePart, RestoreReply, VariantEdit } from './store';
 import { compareStatusEvents } from './types';
@@ -162,7 +163,9 @@ async function reclaimPending(scope: PendingScope): Promise<void> {
     const pending = await readPending();
     const due = pending.filter((key) => ownsPending(scope, key));
     if (!due.length) return;
+    const docs = await browser.storage.local.get([...DOCUMENT_SLOTS]);
     const used = new Set(liveVariants(await getVariants()).map((variant) => variantFileKey(variant.id)));
+    for (const slot of DOCUMENT_SLOTS) if (docs[slot]) used.add(documentFileKey(slot));
     await browser.storage.local.remove(due.filter((key) => !used.has(key)));
     await browser.storage.local.set({ [PENDING]: pending.filter((key) => !due.includes(key)) });
   } catch (error) {
@@ -498,7 +501,10 @@ function mergeIntoLocal(
 }
 
 /** At browser start and after an update, when no restore can be in progress. */
-export const cleanUpStorage = () => write(() => reclaimPending({ kind: 'all' }));
+export const cleanUpStorage = () => write(async () => {
+  await migrateStoredDocuments();
+  await reclaimPending({ kind: 'all' });
+});
 
 /** The restore's last step, inside the write queue: everything changes in one `set`, or nothing does. */
 async function commitBackup(backup: Backup, staged: string[], restoreId: string): Promise<RestoreReply> {
@@ -538,12 +544,19 @@ async function commitBackup(backup: Backup, staged: string[], restoreId: string)
 
   const history = cleanWorkHistory({ experience: backup.experience, education: backup.education });
   const answers = Array.isArray(backup.answers) ? backup.answers : [];
+  const documents = Object.fromEntries(DOCUMENT_SLOTS.map((slot) => [slot, splitStoredDocument(backup[slot])])) as Record<
+    (typeof DOCUMENT_SLOTS)[number], ReturnType<typeof splitStoredDocument>
+  >;
+  const previousFiles = await browser.storage.local.get(DOCUMENT_SLOTS.map(documentFileKey));
+  const replacedDocuments = DOCUMENT_SLOTS
+    .filter((slot) => !documents[slot].file && previousFiles[documentFileKey(slot)] !== undefined)
+    .map(documentFileKey);
   const items: Record<string, unknown> = {
     profile: backup.profile,
     experience: history.experience,
     education: history.education,
-    resume: backup.resume,
-    coverLetter: backup.coverLetter,
+    resume: documents.resume.meta,
+    coverLetter: documents.coverLetter.meta,
     ...(typeof backup.resumeText === 'string' && { resumeText: backup.resumeText }),
     answers,
     applications,
@@ -552,12 +565,18 @@ async function commitBackup(backup: Backup, staged: string[], restoreId: string)
     settings,
     ...(state ? { syncState: state } : {}),
   };
+  for (const slot of DOCUMENT_SLOTS) {
+    const file = documents[slot].file;
+    if (file) items[documentFileKey(slot)] = file;
+  }
   for (const [id, file] of files) items[variantFileKey(id)] = file;
   // The old metadata names every file there is, so no scan of the whole store is needed.
   const replaced = local
     .filter((variant) => !files.has(variant.id) && !preservedLive.has(variant.id))
     .map((variant) => variantFileKey(variant.id));
-  items[PENDING] = [...await readPending(), ...replaced, ...staged, restoreBaselineKey(restoreId)];
+  items[PENDING] = [
+    ...await readPending(), ...replaced, ...replacedDocuments, ...staged, restoreBaselineKey(restoreId),
+  ];
   await browser.storage.local.set(items);
   // The restore is the last operation in this queue task, so no newer restore is in progress here.
   await reclaimPending({ kind: 'all' });

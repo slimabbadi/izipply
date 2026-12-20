@@ -8,8 +8,11 @@ const state = vi.hoisted(() => ({
   fillPage: vi.fn(async () => ({ filled: 1, needsYou: 0 })),
   recordJob: vi.fn(),
   learnAnswers: vi.fn(),
+  updateApplication: vi.fn(),
   setVisible: vi.fn(),
   refresh: null as null | (() => void),
+  apps: [] as { id: string; company: string; title: string; status: string; appliedAt?: number }[],
+  jobs: [] as Record<string, unknown>[],
 }));
 vi.mock('wxt/utils/define-content-script', () => ({ defineContentScript: (config: unknown) => config }));
 vi.mock('wxt/browser', () => ({
@@ -21,12 +24,15 @@ vi.mock('../src/lib/store', () => ({
     profile: { firstName: 'Slim' }, answers: [],
     settings: { ...DEFAULT_SETTINGS, enabled: state.enabled, savePostingText: state.savePostingText },
   }),
-  getApplications: async () => [],
+  getApplications: async () => state.apps,
   getAccent: async () => 'teal',
-  findApplication: () => undefined,
+  findApplication: (apps: typeof state.apps, job: Record<string, unknown>) => {
+    state.jobs.push(job);
+    return apps.find((app) => app.company === job.company && app.title === job.title);
+  },
   recordJob: state.recordJob,
   learnAnswers: state.learnAnswers,
-  updateApplication: vi.fn(),
+  updateApplication: state.updateApplication,
   onChange: (fn: () => void) => { state.refresh = fn; return () => {}; },
 }));
 vi.mock('../src/lib/fill', () => ({
@@ -45,6 +51,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.enabled = false;
   state.savePostingText = true;
+  state.apps = [];
+  state.jobs = [];
   document.body.replaceChildren();
 });
 
@@ -96,5 +104,28 @@ it('saves the page’s posting text only while Save the posting text is on', asy
   await send('mark-applied');
   const withText = state.recordJob.mock.calls.at(-1)?.[0] as Record<string, unknown>;
   expect(withText.postingText).toContain('Build reliable APIs.');
+  cleanup.forEach((fn) => fn());
+});
+
+it('does not extract posting text for the earlier-application banner or confirmation check', async () => {
+  document.body.innerHTML = `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'JobPosting', title: 'Developer', hiringOrganization: { name: 'Acme' },
+    description: `<p>${'Long posting text. '.repeat(100)}</p>`,
+  })}</script><h1>Developer</h1><p>Thank you for applying.</p>`;
+  state.enabled = true;
+  state.savePostingText = true;
+  state.apps = [{ id: 'app-1', status: 'filled', company: 'Acme', title: 'Developer' }];
+  const cleanup: (() => void)[] = [];
+  content.main({ onInvalidated: (fn: () => void) => cleanup.push(fn) } as never);
+  // Both the banner check and the confirmation check run on load; the confirmation updates the job.
+  await vi.waitFor(() => expect(state.updateApplication).toHaveBeenCalledWith('app-1', { status: 'applied' }));
+  await vi.waitFor(() => expect(state.jobs.length).toBeGreaterThanOrEqual(2));
+  expect(state.jobs.every((job) => !('postingText' in job))).toBe(true);
+
+  // The same page still has posting text available when the owner explicitly saves the job.
+  state.recordJob.mockResolvedValue({ title: 'Developer', company: 'Acme' });
+  await send('save-job');
+  expect(state.recordJob.mock.calls.at(-1)?.[0]).toMatchObject({ company: 'Acme', title: 'Developer' });
+  expect((state.recordJob.mock.calls.at(-1)?.[0] as Record<string, unknown>).postingText).toContain('Long posting text.');
   cleanup.forEach((fn) => fn());
 });

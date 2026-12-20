@@ -335,7 +335,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Preparation notes** — Stay web-only.
 - **Profile** — Never syncs.
 - `requirements` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
-- **Resume** — Never syncs.
+- **Resume** — Never syncs. The résumé and cover letter keep their files in their own extension storage keys (`resumeFile`, `coverLetterFile`), apart from their name and size, so ordinary reads never load the bytes. Local backups still carry each file inline, and a restore splits it back out.
 - **Resume text** — Never syncs.
 - **Résumé variants** — Stay local: variant names, notes, files and per-application links are never sent to the server, and the sync job keys are unchanged. Transient restore staging and baseline keys also stay in extension storage and never enter the sync queue.
 - `salary` — Optional salary text. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.

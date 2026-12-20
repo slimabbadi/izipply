@@ -9,6 +9,20 @@ export interface Resume {
 }
 
 /**
+ * Metadata for the single saved résumé or cover letter. The bytes live under their own key, so reading
+ * `Shape` or `getAll()` never copies a multi-MB data URL.
+ */
+export interface ResumeMeta {
+  name: string;
+  type: string;
+  size: number;
+  /** When this document was last saved or migrated, ms since epoch. */
+  updatedAt?: number;
+}
+
+export type ResumeSlot = 'resume' | 'coverLetter';
+
+/**
  * One résumé the owner keeps for different kinds of application. The metadata is stored with the rest of
  * the store; the bytes live under their own `variant:<id>` key, so renaming one never rewrites a PDF.
  */
@@ -224,8 +238,8 @@ export interface FillData {
   /** Local work history for Workday's experience step; never synced. */
   experience?: ExperienceEntry[];
   education?: EducationEntry[];
-  resume?: Resume;
-  coverLetter?: Resume;
+  resume?: ResumeMeta;
+  coverLetter?: ResumeMeta;
   overwrite: boolean;
 }
 
