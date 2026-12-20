@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, max } from 'drizzle-orm';
+import { and, desc, eq, isNull, lte, max, or } from 'drizzle-orm';
 import type { Db } from './db';
 import { deviceTokens } from './db/schema';
 
@@ -45,13 +45,28 @@ export async function revokeDeviceToken(db: Db, id: string) {
 /** The token in an `Authorization: Bearer` header, if it has the shape of one of ours. */
 export const bearerToken = (authorization: string) => /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1];
 
+/** A token's last use is written at most this often; first use is always written. */
+export const TOKEN_TOUCH_MS = 5 * 60_000;
+
 /** The live token of exactly this scope, or undefined. A refused token is not marked as used. */
-export async function verifyDeviceToken(db: Db, token: string, requiredScope: TokenScope) {
-  const [device] = await db.update(deviceTokens)
-    .set({ lastUsedAt: new Date() })
-    .where(and(eq(deviceTokens.hash, hash(token)), eq(deviceTokens.scope, requiredScope)))
-    .returning({ name: deviceTokens.name });
-  return device;
+export async function verifyDeviceToken(db: Db, token: string, requiredScope: TokenScope, now = new Date()) {
+  const tokenHash = hash(token);
+  const [device] = await db.select({ name: deviceTokens.name, lastUsedAt: deviceTokens.lastUsedAt })
+    .from(deviceTokens)
+    .where(and(eq(deviceTokens.hash, tokenHash), eq(deviceTokens.scope, requiredScope)));
+  if (!device) return undefined;
+  const cutoff = new Date(now.getTime() - TOKEN_TOUCH_MS);
+  if (device.lastUsedAt === null || device.lastUsedAt <= cutoff) {
+    // The throttle in the WHERE too: two first requests at once still write once.
+    await db.update(deviceTokens)
+      .set({ lastUsedAt: now })
+      .where(and(
+        eq(deviceTokens.hash, tokenHash),
+        eq(deviceTokens.scope, requiredScope),
+        or(isNull(deviceTokens.lastUsedAt), lte(deviceTokens.lastUsedAt, cutoff)),
+      ));
+  }
+  return { name: device.name };
 }
 
 /** A request that sends an Authorization header is judged by it alone, never by the browser session. */
