@@ -2,8 +2,8 @@ import { browser } from 'wxt/browser';
 import { sendToExtension } from './messaging';
 import { withCleanDetails } from './job-details';
 import type {
-  Application, EducationEntry, ExperienceEntry, JobInfo, Profile, Resume, ResumeVariant, SavedAnswer,
-  Settings, Status, VariantLink,
+  Application, EducationEntry, ExperienceEntry, JobInfo, Profile, Resume, ResumeMeta, ResumeSlot, ResumeVariant,
+  SavedAnswer, Settings, Status, VariantLink,
 } from './types';
 import { DEFAULT_SETTINGS, STATUSES, compareStatusEvents } from './types';
 import type { SyncMutation } from './sync-protocol';
@@ -21,15 +21,18 @@ export { getApplications };
  * The local copy stays in this browser even when job sync is enabled.
  * Keys are split so saving a profile doesn't rewrite the (possibly large) resume, and so the résumé
  * variants' metadata (here) never drags their files (each under its own `variant:<id>` key) along.
+ * The single résumé and cover letter follow the same split: metadata here, bytes under `resumeFile`
+ * and `coverLetterFile`.
  */
 export interface Shape {
   profile: Profile;
   /** Local work history, beside the flat profile and never synced. */
   experience: ExperienceEntry[];
   education: EducationEntry[];
-  resume: Resume | null;
+  /** Metadata only: the bytes are under `resumeFile`, so `getAll()` stays small. */
+  resume: ResumeMeta | null;
   /** Anschreiben: German applications often require one as a separate upload */
-  coverLetter: Resume | null;
+  coverLetter: ResumeMeta | null;
   /** Metadata only: the bytes are under `variant:<id>`, so `getAll()` stays small. */
   variants: ResumeVariant[];
   /** Which variant each application was sent with, by application id. Local only: never in a sync payload. */
@@ -56,6 +59,17 @@ const DEFAULTS: Shape = {
 };
 const SHAPE_KEYS = Object.keys(DEFAULTS) as (keyof Shape)[];
 
+export const DOCUMENT_SLOTS: readonly ResumeSlot[] = ['resume', 'coverLetter'];
+/** A document's bytes live beside the profile, one key each, like `variant:<id>`. */
+export const documentFileKey = (slot: ResumeSlot) => `${slot}File`;
+
+/** Splits a legacy combined document or a backup's nested file into metadata and bytes. */
+export function splitStoredDocument(value: unknown): { meta: ResumeMeta | null; file: Resume | null } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { meta: null, file: null };
+  const { dataUrl, ...meta } = value as Resume & Record<string, unknown>;
+  return { meta: meta as ResumeMeta, file: typeof dataUrl === 'string' ? value as Resume : null };
+}
+
 /** Restored or older data can hold numbers or nulls; everything that reads a profile expects text. */
 function cleanProfile(value: unknown): Profile {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -70,7 +84,31 @@ function withDefault<K extends keyof Shape>(key: K, stored: unknown): Shape[K] {
   if (key === 'profile') return cleanProfile(value) as Shape[K];
   if (key === 'resumeText') return (typeof value === 'string' ? value : '') as Shape[K];
   if (key === 'settings') return { ...DEFAULT_SETTINGS, ...(value as Settings | undefined) } as Shape[K];
+  if (key === 'resume' || key === 'coverLetter') return splitStoredDocument(value).meta as Shape[K];
   return value ?? structuredClone(DEFAULTS[key]);
+}
+
+/** Moves legacy documents stored inside `resume` / `coverLetter` to their file keys, keeping metadata. */
+async function migrateLegacyDocuments(stored: Record<string, unknown>): Promise<void> {
+  for (const slot of DOCUMENT_SLOTS) {
+    const { meta, file } = splitStoredDocument(stored[slot]);
+    if (!meta || !file) continue;
+    const key = documentFileKey(slot);
+    try {
+      const existing = (await browser.storage.local.get(key))[key];
+      const next = { ...(splitStoredDocument(existing).meta ?? meta), updatedAt: Date.now() } as ResumeMeta;
+      await browser.storage.local.set(existing ? { [slot]: next } : { [slot]: next, [key]: file });
+      stored[slot] = next;
+    } catch (error) {
+      console.error(error);
+    }
+  }
+}
+
+/** Startup and read paths use this so an older store loses its last inline document blobs. */
+export async function migrateStoredDocuments(): Promise<void> {
+  const stored = await browser.storage.local.get([...DOCUMENT_SLOTS]);
+  await migrateLegacyDocuments(stored as Record<string, unknown>);
 }
 
 async function get<K extends keyof Shape>(key: K): Promise<Shape[K]> {
@@ -102,10 +140,34 @@ export async function updateWorkHistory(patch: Partial<Pick<Shape, 'experience' 
   });
   await browser.storage.local.set({ experience: next.experience, education: next.education });
 }
-export const getResume = () => get('resume');
-export const saveResume = (r: Resume | null) => set('resume', r);
-export const getCoverLetter = () => get('coverLetter');
-export const saveCoverLetter = (r: Resume | null) => set('coverLetter', r);
+/** Loads a document's bytes on demand; `getAll()` and React pages only carry its metadata. */
+export async function getDocumentFile(slot: ResumeSlot): Promise<Resume | null> {
+  const key = documentFileKey(slot);
+  const stored = await browser.storage.local.get([key, slot]) as Record<string, unknown>;
+  const direct = stored[key] as Resume | undefined;
+  if (direct && typeof direct.dataUrl === 'string') return direct;
+  const { file } = splitStoredDocument(stored[slot]);
+  if (!file) return null;
+  await migrateLegacyDocuments({ [slot]: stored[slot] });
+  return file;
+}
+
+export async function saveDocumentFile(slot: ResumeSlot, file: Resume | null): Promise<void> {
+  const key = documentFileKey(slot);
+  if (!file) {
+    await browser.storage.local.set({ [slot]: null });
+    await browser.storage.local.remove(key);
+    return;
+  }
+  const meta: ResumeMeta = { name: file.name, type: file.type, size: file.size, updatedAt: Date.now() };
+  // Metadata and bytes land together, so a document never exists without its file.
+  await browser.storage.local.set({ [slot]: meta, [key]: file });
+}
+
+export const getResume = () => getDocumentFile('resume');
+export const saveResume = (r: Resume | null) => saveDocumentFile('resume', r);
+export const getCoverLetter = () => getDocumentFile('coverLetter');
+export const saveCoverLetter = (r: Resume | null) => saveDocumentFile('coverLetter', r);
 export const getVariants = () => get('variants');
 export const getVariantLinks = () => get('variantLinks');
 /** A variant's bytes, beside the profile rather than inside it: one key per variant. */
@@ -189,7 +251,9 @@ export function onAccentChange(fn: (accent: Accent) => void): () => void {
 }
 
 export async function getAll(): Promise<Shape> {
-  const stored = await browser.storage.local.get(SHAPE_KEYS);
+  const stored = await browser.storage.local.get(SHAPE_KEYS) as Record<string, unknown>;
+  // An older store still has the document bytes inside these keys; move them out once.
+  await migrateLegacyDocuments(stored);
   return Object.fromEntries(SHAPE_KEYS.map((key) => [key, withDefault(key, stored[key])])) as unknown as Shape;
 }
 
@@ -198,19 +262,30 @@ export async function getAll(): Promise<Shape> {
  * of the store, so a restore or an edit landing meanwhile can't pair old metadata with new bytes. The file
  * keys come from an earlier read of the list, so a list that changed in between is read again.
  */
-export async function readSnapshot(): Promise<{ data: Shape; files: Map<string, Resume> }> {
-  const keys = SHAPE_KEYS;
+export async function readSnapshot(): Promise<{
+  data: Shape;
+  files: Map<string, Resume>;
+  documents: Record<ResumeSlot, Resume | null>;
+}> {
+  const keys = [...SHAPE_KEYS, ...DOCUMENT_SLOTS.map(documentFileKey)];
   for (let attempt = 0; attempt < 5; attempt++) {
     const wanted = new Set(liveVariants(await getVariants()).map((variant) => variant.id));
-    const stored = await browser.storage.local.get([...keys, ...[...wanted].map(variantFileKey)]);
-    const data = Object.fromEntries(keys.map((key) => [key, withDefault(key, stored[key])])) as unknown as Shape;
+    const stored = await browser.storage.local.get([...keys, ...[...wanted].map(variantFileKey)]) as Record<string, unknown>;
+    const data = Object.fromEntries(SHAPE_KEYS.map((key) => [key, withDefault(key, stored[key])])) as unknown as Shape;
     const live = liveVariants(data.variants);
     if (live.some((variant) => !wanted.has(variant.id))) continue;
+    const documents = Object.fromEntries(DOCUMENT_SLOTS.map((slot) => {
+      const file = stored[documentFileKey(slot)] as Resume | undefined;
+      const legacy = splitStoredDocument(stored[slot]).file;
+      const doc = file ?? legacy;
+      return [slot, doc && typeof doc.dataUrl === 'string' ? doc : null];
+    })) as Record<ResumeSlot, Resume | null>;
+    await migrateLegacyDocuments({ ...stored });
     const files = new Map(live.flatMap((variant) => {
       const file = stored[variantFileKey(variant.id)] as Resume | undefined;
       return file ? [[variant.id, file] as const] : [];
     }));
-    return { data, files };
+    return { data, files, documents };
   }
   throw new Error('Your résumé variants kept changing. Try again.');
 }
@@ -220,13 +295,16 @@ export async function readSnapshot(): Promise<{ data: Shape; files: Map<string, 
  * anything, and lays its settings over the current ones without changing when the last backup was made.
  * `variants` arrives with each variant's file nested; the background validates it and splits the bytes out.
  */
-export type Backup = Omit<Shape, 'applications' | 'settings' | 'variants' | 'variantLinks' | 'resumeText'> & {
+export type Backup = Omit<Shape, 'applications' | 'settings' | 'variants' | 'variantLinks' | 'resumeText' | 'resume' | 'coverLetter'> & {
   applications: unknown;
   settings: unknown;
   variants?: unknown;
   variantLinks?: unknown;
   /** Absent in older backups, which then leave the stored text as it is. */
   resumeText?: string;
+  /** Older backups nest each document's bytes here; restore splits them back out. */
+  resume?: Resume | ResumeMeta | null;
+  coverLetter?: Resume | ResumeMeta | null;
 };
 
 /** What a restore put back, so Settings can say so without re-reading storage. */

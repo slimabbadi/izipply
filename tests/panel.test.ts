@@ -27,8 +27,7 @@ vi.mock('@/lib/store', () => ({
   editAnswer: vi.fn(),
   id: () => 'test-id',
   getAccent: async () => stored.accent,
-  saveCoverLetter: vi.fn(),
-  saveResume: vi.fn(),
+  saveDocumentFile: vi.fn(),
   updateProfile: vi.fn(),
 }));
 
@@ -44,7 +43,7 @@ function load(name: string) {
 const data: FillData = {
   profile: { firstName: 'Lena', lastName: 'Schröder', email: 'lena@example.de', linkedin: 'https://linkedin.com/in/lena' },
   answers: [],
-  resume: { name: 'cv.pdf', type: 'application/pdf', size: 1, dataUrl: 'data:application/pdf;base64,' },
+  resume: { name: 'cv.pdf', type: 'application/pdf', size: 1 },
   overwrite: false,
 };
 

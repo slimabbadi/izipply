@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { FIELD_BY_KEY } from '@/lib/fields';
 import type { FieldRow, RowStatus } from '@/lib/fill';
 import { buildFormReport } from '@/lib/report';
-import { editAnswer, findApplication, getAll, id, saveCoverLetter, saveResume, updateProfile } from '@/lib/store';
+import { editAnswer, findApplication, getAll, id, updateProfile } from '@/lib/store';
 import { STATUS_LABEL } from '@/lib/types';
 import type { Application, FillReport, JobInfo, Resume, ResumeVariant } from '@/lib/types';
 import { liveVariants } from '@/lib/variants';
@@ -245,7 +245,11 @@ export function createPanel(deps: PanelDeps) {
       return;
     }
     const doc: Resume = { name: file.name, type: file.type || 'application/pdf', size: file.size, dataUrl: await readAsDataUrl(file) };
-    await (which === 'resume' ? saveResume(doc) : saveCoverLetter(doc));
+    // Same split as saveDocumentFile; inlined so the lazy panel script stays inside its byte budget.
+    await browser.storage.local.set({
+      [which]: { name: doc.name, type: doc.type, size: doc.size, updatedAt: Date.now() },
+      [`${which}File`]: doc,
+    });
     flash(which === 'resume' ? 'Resume saved' : 'Cover letter saved');
   }
 

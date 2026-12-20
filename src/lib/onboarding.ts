@@ -1,4 +1,4 @@
-import type { Resume, ResumeVariant, Profile } from './types';
+import type { ResumeMeta, ResumeVariant, Profile } from './types';
 import { liveVariants } from './variants';
 
 /** Local only: the checklist's dismissal never syncs, exports or imports. */
@@ -20,7 +20,7 @@ export interface OnboardingProgress {
 /** What the extension has stored for the three first-run steps. */
 export interface OnboardingState {
   profile: Profile;
-  resume: Resume | null;
+  resume: ResumeMeta | null;
   resumeText: string;
   variants: ResumeVariant[];
   applications: readonly unknown[];

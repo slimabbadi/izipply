@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applicationsCsv, csvTable, documentFileName, downloadStoredDocuments, storedDocuments } from '../src/lib/csv';
 import { DEFAULT_VIEW, filterItems } from '../src/lib/list-view';
-import type { Application, Resume } from '../src/lib/types';
+import type { Application, Resume, ResumeMeta } from '../src/lib/types';
 
 const app = (over: Partial<Application> = {}): Application => ({
   id: 'one',
@@ -104,12 +104,15 @@ describe('stored document downloads', () => {
 
   it('starts each download in turn and keeps going after one fails', async () => {
     const started: string[] = [];
-    const save = async (file: Resume) => {
+    const save = async (file: ResumeMeta) => {
       if (file.name === 'blocked.pdf') throw new Error('download blocked');
       started.push(file.name);
     };
     const blocked: Resume = { ...coverLetter, name: 'blocked.pdf' };
-    const all = [{ label: 'Resume', file: resume }, { label: 'Cover letter', file: blocked }];
+    const all = [
+      { label: 'Resume', slot: 'resume' as const, file: resume },
+      { label: 'Cover letter', slot: 'coverLetter' as const, file: blocked },
+    ];
     await expect(downloadStoredDocuments(all, save)).resolves.toBe(1);
     expect(started).toEqual(['cv.pdf']);
     await expect(downloadStoredDocuments([all[0]!], save)).resolves.toBe(1);
