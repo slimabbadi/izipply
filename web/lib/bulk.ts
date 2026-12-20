@@ -5,9 +5,10 @@ import type { Db } from './db';
 import { emails, jobs, statusEvents } from './db/schema';
 import { addFoundJob, fileReply } from './emails';
 import {
-  changeStatusEvent, findDuplicate, markDeleted, markNoResponses, reopenNoResponses, seeMail, undoNoResponses, writeJobs,
+  changeStatusEvent, markDeleted, markNoResponses, reopenNoResponses, seeMail, undoNoResponses, writeJobs,
 } from './jobs';
 import type { NoResponseMark } from './jobs';
+import { loadDuplicateIndex } from './jobs/duplicates';
 import { recordUndoneEvent } from './jobs/timeline';
 import { CHANNEL, notify } from './live';
 
@@ -124,13 +125,16 @@ export function deleteJobs(db: Db, ids: string[]): Promise<{ deleted: string[] }
 export function restoreJobs(db: Db, ids: string[]): Promise<{ restored: string[] }> {
   return writeJobs(db, async (tx) => {
     const rows = await tx.select().from(jobs).where(inArray(jobs.id, ids));
+    const restorable = rows.filter((job) => job.deletedAt && !job.purgedAt);
+    if (!restorable.length) return { restored: [] };
+    const duplicates = await loadDuplicateIndex(tx);
     const restored: string[] = [];
-    for (const job of rows) {
+    for (const job of restorable) {
       // An erased job has nothing left to bring back.
-      if (!job.deletedAt || job.purgedAt) continue;
-      if (await findDuplicate(tx, job.urlKey, job.company, job.title)) continue;
+      if (duplicates.find(job.urlKey, job.company, job.title)) continue;
       const updatedAt = new Date(Math.max(Date.now(), job.updatedAt.getTime() + 1));
       await tx.update(jobs).set({ deletedAt: null, trashedAt: null, updatedAt }).where(eq(jobs.id, job.id));
+      duplicates.add({ id: job.id, urlKey: job.urlKey, company: job.company, title: job.title, updatedAt });
       restored.push(job.id);
     }
     if (restored.length) await notify(tx, CHANNEL.changed);
