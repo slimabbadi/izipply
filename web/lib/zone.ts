@@ -5,8 +5,17 @@ import { calendarDay } from '@shared/calendar-day';
  * `.ics` builder both need "14:30 in Europe/Berlin" as a real moment, in the browser too, so this
  * module takes the zone as an argument instead of reading `TIME_ZONE`.
  */
-function wallParts(at: Date, zone: string): { day: string; time: string; second: string } {
-  const parts = new Intl.DateTimeFormat('en-US', {
+const formatters = new Map<string, Intl.DateTimeFormat>();
+const FORMATTER_LIMIT = 64;
+
+function wallFormatter(zone: string): Intl.DateTimeFormat {
+  const cached = formatters.get(zone);
+  if (cached) return cached;
+  if (formatters.size >= FORMATTER_LIMIT) {
+    const oldest = formatters.keys().next().value;
+    if (oldest !== undefined) formatters.delete(oldest);
+  }
+  const format = new Intl.DateTimeFormat('en-US', {
     timeZone: zone,
     hourCycle: 'h23',
     year: 'numeric',
@@ -15,7 +24,13 @@ function wallParts(at: Date, zone: string): { day: string; time: string; second:
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-  }).formatToParts(at);
+  });
+  formatters.set(zone, format);
+  return format;
+}
+
+function wallParts(at: Date, zone: string): { day: string; time: string; second: string } {
+  const parts = wallFormatter(zone).formatToParts(at);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
   return {
     day: `${part('year')}-${part('month')}-${part('day')}`,
