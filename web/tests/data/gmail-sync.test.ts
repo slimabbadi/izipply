@@ -223,6 +223,7 @@ describe('syncing Gmail', () => {
   });
 
   it('rolls back the job and status history when a found email cannot be filed', async () => {
+    db.markSchemaMutating();
     await db.insert(schema.emails).values({
       id: 'found-rejection', from: 'jobs@example.com', subject: 'Your application',
       excerpt: '', receivedAt: start, kind: 'rejected', phrase: '', company: 'Example', state: 'found',
@@ -480,6 +481,7 @@ describe('syncing Gmail', () => {
   const cachedIds = async () => (await db.select({ id: schema.gmailMessages.id }).from(schema.gmailMessages)).map((message) => message.id).sort();
   /** Every delete from `emails` fails from here on, until the next test rebuilds the schema. */
   async function refuseEmailDeletes() {
+    db.markSchemaMutating();
     await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
     await db.execute(sql`create trigger refuse before delete on emails for each statement execute function refuse()`);
   }
@@ -1000,6 +1002,7 @@ describe('syncing Gmail', () => {
   });
 
   it('writes nothing back to the cache for an email erased while the run was storing it', async () => {
+    db.markSchemaMutating();
     await add('Acme');
     // Erases the message between the two writes the run makes for it.
     await db.execute(sql`create function erase_on_file() returns trigger language plpgsql as

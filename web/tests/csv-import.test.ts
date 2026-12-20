@@ -256,6 +256,7 @@ describe('CSV import', () => {
   });
 
   it('rolls the whole file back when one insert fails, leaving no partial write', async () => {
+    db.markSchemaMutating();
     await db.execute(sql`alter table "jobs" add constraint "no_boom" check ("title" <> 'BOOM')`);
     const rows = [
       row({ 0: 'First', 1: 'Good' }),

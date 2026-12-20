@@ -46,6 +46,7 @@ describe.each(restores)('%s', (_name, restore, answer) => {
   });
 
   it('still restores the job when matching the mail fails, and says nothing of the error to the browser', async () => {
+    db.markSchemaMutating();
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     onTestFinished(() => logged.mockRestore());
     // A settings read is the first thing a rematch needs after the cached mail.
