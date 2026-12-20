@@ -6,21 +6,6 @@ import { JobTabs } from '@/components/job-tabs';
 import { JOB_SECTION_TAB, JOB_TABS, initialJobTab, jobTabForSection, jobTabHref, parseJobTab } from '@/lib/job-tabs';
 import { click, mount, type } from './fixtures/dom';
 
-vi.mock('next/link', () => ({
-  default: ({ href, onNavigate, children, ...rest }: {
-    href: string;
-    onNavigate?: () => void;
-    children: React.ReactNode;
-  } & Record<string, unknown>) => createElement('a', {
-    ...rest,
-    href,
-    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
-      event.preventDefault();
-      if (!event.metaKey && !event.ctrlKey) onNavigate?.();
-    },
-  }, children),
-}));
-
 const css = readFileSync('app/globals.css', 'utf8');
 const detailCss = readFileSync('components/job-detail.module.css', 'utf8');
 const scroll = vi.fn(function (this: Element) {
@@ -115,14 +100,75 @@ describe('JobTabs link tabs', () => {
     expect(container.querySelector('#job-panel-timeline')!.hasAttribute('hidden')).toBe(false);
     expect(container.querySelector('#job-panel-details')!.hasAttribute('hidden')).toBe(true);
 
+    const tabHrefs = Object.fromEntries(JOB_TABS.map((tab) => [tab.id, jobTabHref('job-1', tab.id, 'history-q=Offer')]));
     for (const tab of JOB_TABS) {
       await click(container.querySelector(`#job-tab-${tab.id}`)!);
       expect(container.querySelector(`#job-tab-${tab.id}`)!.getAttribute('aria-current'), tab.id).toBe('page');
       expect(container.querySelector(`#job-panel-${tab.id}`)!.hasAttribute('hidden'), tab.id).toBe(false);
+      expect(window.location.pathname + window.location.search + window.location.hash, tab.id).toBe(tabHrefs[tab.id]);
+      expect(window.location.href).not.toContain('job-tab-');
       for (const other of JOB_TABS.filter((candidate) => candidate.id !== tab.id)) {
         expect(container.querySelector(`#job-panel-${other.id}`)!.hasAttribute('hidden'), `${tab.id}/${other.id}`).toBe(true);
       }
     }
+  });
+
+  it('switches tabs on the client without Next server navigation and leaves modified clicks to the browser', async () => {
+    const source = readFileSync('components/job-tabs.tsx', 'utf8');
+    expect(source).not.toMatch(/from 'next\/link'/);
+    expect(source).toMatch(/window\.history\.pushState\(null, '', href\)/);
+    window.history.replaceState(null, '', '/jobs/job-1?tab=timeline');
+    const { container } = await open('timeline', 'tab=timeline');
+    const anchor = container.querySelector<HTMLAnchorElement>('#job-tab-details')!;
+    const preventedByComponent: boolean[] = [];
+    // Catch the click after React has run to keep jsdom from trying to navigate for the unhandled clicks.
+    const stopJsdomNavigation = (event: Event) => {
+      preventedByComponent.push(event.defaultPrevented);
+      event.preventDefault();
+    };
+    window.addEventListener('click', stopJsdomNavigation);
+    try {
+      for (const modifiers of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+        anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifiers }));
+        expect(window.location.pathname + window.location.search).toBe('/jobs/job-1?tab=timeline');
+        expect(container.querySelector('#job-tab-timeline')!.getAttribute('aria-current')).toBe('page');
+      }
+    } finally {
+      window.removeEventListener('click', stopJsdomNavigation);
+    }
+    expect(preventedByComponent).toEqual([false, false, false, false, false]);
+  });
+
+  it('restores the earlier tab and hash on browser history navigation', async () => {
+    window.history.replaceState(null, '', '/jobs/job-1?tab=timeline');
+    const { container } = await open('timeline', 'tab=timeline');
+    await click(container.querySelector('#job-tab-details')!);
+    expect(window.location.pathname + window.location.search).toBe('/jobs/job-1?tab=details');
+    expect(container.querySelector('#job-tab-details')!.getAttribute('aria-current')).toBe('page');
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/jobs/job-1?tab=timeline');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(container.querySelector('#job-tab-timeline')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#job-panel-timeline')!.hasAttribute('hidden')).toBe(false);
+    expect(container.querySelector('#job-panel-details')!.hasAttribute('hidden')).toBe(true);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/jobs/job-1?tab=timeline#requirements');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(container.querySelector('#job-tab-posting')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#job-panel-posting')!.hasAttribute('hidden')).toBe(false);
+    expect(scrolled).toEqual(['requirements']);
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/jobs/job-1?tab=details');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(container.querySelector('#job-tab-details')!.getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector('#job-panel-details')!.hasAttribute('hidden')).toBe(false);
+    expect(scrolled).toEqual(['requirements']);
   });
 
   it('keeps the active tab and the hidden panel drafts when the server re-renders the panels', async () => {

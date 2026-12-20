@@ -136,6 +136,8 @@ describe('the Customize Home dialog', () => {
     await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save layout')!);
     await settle();
     expect(saveLayout).toHaveBeenCalledOnce();
+    // The server action already revalidates; a second router refresh would repeat the round trip.
+    expect(refresh).not.toHaveBeenCalled();
     expect(saveLayout.mock.calls[0]![0]).toEqual({
       widgets: [
         { id: 'replies', on: true },
@@ -191,6 +193,7 @@ describe('the Customize Home dialog', () => {
     await click([...container.querySelectorAll('button')].find((button) => button.textContent === 'Save layout')!);
     await settle();
     expect(saveLayout).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
     const saved = saveLayout.mock.calls[0]![0] as HomeLayout;
     expect(saved.widgets.find((widget) => widget.id === 'trash')).toEqual({ id: 'trash', on: true });
     expect(saved.widgets.slice(-2).map((widget) => widget.id)).toEqual(['trash', 'gmail']);
