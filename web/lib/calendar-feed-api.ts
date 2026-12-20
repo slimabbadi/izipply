@@ -1,5 +1,6 @@
 import type { Db } from './db';
-import { findCalendarFeed, loadCalendarFeed } from './calendar-feed';
+import { loadCalendarFeed } from './calendar-feed';
+import { matchesIfNoneMatch, strongEtag } from './etag';
 import { clientKey, createRateLimiter } from './rate-limit';
 import { logError, logWarn } from './telemetry';
 
@@ -30,8 +31,8 @@ interface RouteContext {
  * `GET /api/calendar/<token>.ics`: the owner's private subscription feed. No session is needed —
  * the token in the path is the credential — and its hash is the only copy stored. The token is
  * never logged; a renamed or malformed segment, an unknown token and a replaced or turned-off
- * token all answer the same 404. GET builds the feed and records the fetch (at most hourly), HEAD
- * only answers whether the link is live.
+ * token all answer the same 404. GET builds the feed and records the fetch (at most hourly); HEAD
+ * answers the same headers, including the ETag, without a body and records no fetch.
  */
 export function createCalendarFeedHandler({ database, perAddress }: CalendarFeedOptions) {
   const window = perAddress ?? { limit: 120, windowMs: 60_000 };
@@ -51,14 +52,16 @@ export function createCalendarFeedHandler({ database, perAddress }: CalendarFeed
     if (!match) return notFound();
     const token = match[1]!;
     try {
-      if (!withBody) {
-        return (await findCalendarFeed(database(), token))
-          ? new Response(null, { status: 200, headers: { ...PRIVATE_HEADERS, 'content-type': ICS_TYPE } })
-          : notFound();
-      }
-      const ics = await loadCalendarFeed(database(), token, new Date());
+      const ics = await loadCalendarFeed(database(), token, new Date(), withBody);
       if (ics === undefined) return notFound();
-      return new Response(ics, { status: 200, headers: { ...PRIVATE_HEADERS, 'content-type': ICS_TYPE } });
+      const etag = strongEtag(ics);
+      if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
+        return new Response(null, { status: 304, headers: { ...PRIVATE_HEADERS, etag } });
+      }
+      return new Response(withBody ? ics : null, {
+        status: 200,
+        headers: { ...PRIVATE_HEADERS, 'content-type': ICS_TYPE, etag },
+      });
     } catch (failure) {
       // Never pass the error through: a database message could carry query values, and the token stays secret.
       logError('calendar_feed.failed', { service: 'web', reason: failure instanceof Error ? failure.name : 'unknown' });

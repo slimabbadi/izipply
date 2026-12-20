@@ -4,6 +4,7 @@ import { isDemoMode } from '@/lib/demo/mode';
 import { demoBlockedResponse } from '@/lib/demo/routes';
 import { db } from '@/lib/db';
 import { canSync } from '@/lib/device-tokens';
+import { matchesIfNoneMatch, strongEtag } from '@/lib/etag';
 import { waitingNotifications } from '@/lib/notifications';
 
 const json = (body: unknown, status = 200) =>
@@ -15,5 +16,13 @@ export async function GET(request: Request) {
   if (!(await canSync(db, request.headers.get('authorization'), signedIn))) {
     return json({ error: 'Sign in or provide a valid device token.' }, 401);
   }
-  return json(notificationFeed.parse(await waitingNotifications(db)));
+  const body = JSON.stringify(notificationFeed.parse(await waitingNotifications(db)));
+  const etag = strongEtag(body);
+  if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
+    return new Response(null, { status: 304, headers: { 'cache-control': 'no-store', etag } });
+  }
+  return new Response(body, {
+    status: 200,
+    headers: { 'cache-control': 'no-store', 'content-type': 'application/json', etag },
+  });
 }

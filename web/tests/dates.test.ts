@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { formatCalendarDay } from '@shared/calendar-day';
-import { ago, agoInline, appliedLabel, dayLabel, dayPlus, replyLabel } from '@/lib/dates';
+import { ago, agoInline, appliedLabel, clockTime, dayLabel, dayPlus, longDate, replyLabel, shortDate, timeZone } from '@/lib/dates';
 
 const now = new Date('2026-12-11T10:00:00Z');
 const daysBefore = (n: number) => new Date(now.getTime() - n * 86_400_000);
@@ -22,6 +22,28 @@ it('lowercases only the relative words in the middle of a sentence', () => {
   expect(agoInline(daysBefore(1), now)).toBe('yesterday');
   expect(agoInline(daysBefore(9), now)).toBe('9 days ago');
   expect(agoInline(daysBefore(20), now)).toBe('21 Nov');
+});
+
+it('reuses module-level formatters instead of constructing an Intl.DateTimeFormat on every call', () => {
+  const sample = new Date('2026-12-15T12:00:00Z');
+  const expected = {
+    short: new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(sample),
+    dayAndMonth: new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' }).format(new Date('2026-11-24T12:00:00Z')),
+    long: new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long' }).format(sample),
+    clock: new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(sample),
+  };
+  const construct = vi.spyOn(Intl, 'DateTimeFormat');
+  try {
+    for (let index = 0; index < 100; index += 1) {
+      expect(shortDate(sample)).toBe(expected.short);
+      expect(ago(new Date('2026-11-24T12:00:00Z'), sample)).toBe(expected.dayAndMonth);
+      expect(longDate(sample)).toBe(expected.long);
+      expect(clockTime(sample)).toBe(expected.clock);
+    }
+    expect(construct).not.toHaveBeenCalled();
+  } finally {
+    construct.mockRestore();
+  }
 });
 
 it('adds calendar days without a time zone shifting them', () => {

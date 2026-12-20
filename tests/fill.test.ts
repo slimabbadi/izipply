@@ -1352,6 +1352,34 @@ describe('autofill undo properties', () => {
   });
 });
 
+describe('application detection fast path', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  it('returns false without visibility or layout reads when fewer than 3 eligible controls exist', () => {
+    document.body.innerHTML = `<form>
+      <input autocomplete="email"><input autocomplete="name"><input disabled>
+      <div data-jobfill-ui><input><input><input></div>
+    </form>`;
+    const layout = () => { throw new Error('layout queried'); };
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(layout);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(layout);
+    expect(looksLikeApplication(document)).toBe(false);
+  });
+
+  it('still recognises a real application when exactly 3 eligible controls exist', () => {
+    document.body.innerHTML = `<form>
+      <label for="email">Email</label><input id="email" autocomplete="email">
+      <label for="first">First name</label><input id="first" autocomplete="given-name">
+      <label for="cv">Resume</label><input id="cv" type="file">
+      <div data-jobfill-ui><input><input><input></div>
+    </form>`;
+    expect(looksLikeApplication(document, { isVisible: () => true })).toBe(true);
+  });
+});
+
 it('keeps every profile field’s options available to the filler’s matcher and display helpers', () => {
   for (const field of PROFILE_FIELDS) {
     for (const option of field.options ?? []) {

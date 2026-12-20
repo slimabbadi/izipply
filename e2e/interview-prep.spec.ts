@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
+import { formatCalendarDay } from '../src/lib/calendar-day';
 import { expect, test } from './test';
-import { forget, seedJob as pushJob, server } from './sync';
+import { forget, ownerDay, seedJob as pushJob, server } from './sync';
 
 const seeded: string[] = [];
 
@@ -74,7 +75,7 @@ test('preparation keeps every round, exports the interview locally, and offers n
 
   await page.getByRole('link', { name: 'Timeline' }).click();
   await schedule(page).getByLabel('Kind').selectOption('interview');
-  await schedule(page).getByLabel('When').fill('2026-12-20');
+  await schedule(page).getByLabel('When').fill('2026-12-20'); // e2e-fixed-date: fixed December day pins the .ics filename and CET offset; no relative label is asserted
   await schedule(page).getByLabel('Time of day').fill('14:30');
   await schedule(page).getByRole('button', { name: 'Schedule', exact: true }).click();
   await page.getByRole('link', { name: 'Interview prep' }).click();
@@ -86,7 +87,7 @@ test('preparation keeps every round, exports the interview locally, and offers n
     page.waitForEvent('download'),
     card.getByRole('button', { name: 'Download .ics' }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe('jobfill-interview-2026-12-20.ics');
+  expect(download.suggestedFilename()).toBe('jobfill-interview-2026-12-20.ics'); // e2e-fixed-date: fixed December day pins the .ics filename and CET offset
   const file = await readFile((await download.path())!, 'utf8');
   // 14:30 in Berlin is 13:30 UTC in December, and the file is a calendar, not a page load.
   expect(file).toContain('DTSTART:20261220T133000Z');
@@ -98,9 +99,12 @@ test('preparation keeps every round, exports the interview locally, and offers n
 test('a rescheduled interview downloads with a higher SEQUENCE, also after a reload', async ({ page }) => {
   const id = await seedJob('prep-sequence', 'Sequence Co');
   await page.goto(`${server()}/jobs/${id}`);
+  // Far enough ahead that the app labels both days as plain dates, never Today or Tomorrow.
+  const firstDay = ownerDay(30);
+  const secondDay = ownerDay(31);
 
   await schedule(page).getByLabel('Kind').selectOption('interview');
-  await schedule(page).getByLabel('When').fill('2026-12-20');
+  await schedule(page).getByLabel('When').fill(firstDay);
   await schedule(page).getByLabel('Time of day').fill('14:30');
   await schedule(page).getByRole('button', { name: 'Schedule', exact: true }).click();
   await page.getByRole('link', { name: 'Interview prep' }).click();
@@ -123,10 +127,10 @@ test('a rescheduled interview downloads with a higher SEQUENCE, also after a rel
   await page.waitForTimeout(1_100);
   await page.getByRole('link', { name: 'Timeline' }).click();
   await schedule(page).getByRole('button', { name: 'Edit' }).click();
-  await schedule(page).getByLabel('Day', { exact: true }).fill('2026-12-21');
+  await schedule(page).getByLabel('Day', { exact: true }).fill(secondDay);
   await schedule(page).getByRole('button', { name: 'Save' }).click();
   await page.getByRole('link', { name: 'Interview prep' }).click();
-  await expect(prep(page)).toContainText('21 Dec');
+  await expect(prep(page)).toContainText(formatCalendarDay(secondDay, { day: 'numeric', month: 'short' }));
 
   expect(await sequence()).toBeGreaterThan(first);
 });

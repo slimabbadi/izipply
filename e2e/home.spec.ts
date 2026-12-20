@@ -203,6 +203,8 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
     await expect(dialog.locator('li[data-widget]').first()).toHaveAttribute('data-widget', 'waiting');
     await dialog.getByRole('button', { name: 'Save layout' }).click();
     await expect(dialog).toBeHidden();
+    // The action's revalidation updates Home in its response without a second router refresh.
+    await expect(page.locator('[data-widget="found"]')).toHaveCount(0);
 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
