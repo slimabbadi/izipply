@@ -47,14 +47,15 @@ const add = async (company: string, over: Record<string, unknown> = {}) =>
 let ip = 0;
 /** Each route call in these tests comes from its own address, so the per-address limit stays out of the way. */
 const freshIp = () => `198.51.${(ip >> 8) % 250}.${(ip++ % 250) + 1}`;
-const request = (method = 'GET', from = freshIp()) => new Request('https://jobs.example.com/api/calendar/link.ics', {
-  method,
-  headers: { 'cf-connecting-ip': from },
-});
+const request = (method = 'GET', from = freshIp(), headers: Record<string, string> = {}) =>
+  new Request('https://jobs.example.com/api/calendar/link.ics', {
+    method,
+    headers: { 'cf-connecting-ip': from, ...headers },
+  });
 const context = (file: string) => ({ params: Promise.resolve({ token: file }) });
 
-const callFile = (file: string, method = 'GET', from = freshIp()) => {
-  const req = request(method, from);
+const callFile = (file: string, method = 'GET', from = freshIp(), headers: Record<string, string> = {}) => {
+  const req = request(method, from, headers);
   const ctx = context(file);
   if (method === 'GET') return GET(req, ctx);
   if (method === 'HEAD') return HEAD(req, ctx);
@@ -76,6 +77,7 @@ beforeEach(() => {
   headers.mockClear();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -172,7 +174,16 @@ describe('the calendar feed route', () => {
     expect(head.status).toBe(200);
     expect(head.headers.get('content-type')).toBe('text/calendar; charset=utf-8');
     expect(head.headers.get('cache-control')).toBe('private, no-store');
+    const etag = head.headers.get('etag');
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
     expect(await head.text()).toBe('');
+    expect((await db.select().from(schema.calendarFeeds))[0]!.lastFetchedAt).toBeNull();
+
+    const cached = await callFile(`${token}.ics`, 'HEAD', freshIp(), { 'if-none-match': etag! });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get('cache-control')).toBe('private, no-store');
+    expect(cached.headers.get('etag')).toBe(etag);
+    expect(await cached.text()).toBe('');
     expect((await db.select().from(schema.calendarFeeds))[0]!.lastFetchedAt).toBeNull();
 
     const unknown = await callFile(`${'A'.repeat(43)}.ics`, 'HEAD');
@@ -224,6 +235,46 @@ describe('the calendar feed route', () => {
     await db.update(schema.calendarFeeds).set({ lastFetchedAt: old });
     await loadCalendarFeed(db, token, now);
     expect((await db.select().from(schema.calendarFeeds))[0]!.lastFetchedAt).toEqual(now);
+  });
+
+  it('answers 304 for a matching If-None-Match with a stable strong ETag while the feed is unchanged', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T10:00:00Z'));
+    const token = await createCalendarFeed(db);
+    const job = await add('Acme GmbH');
+    await addActivity(db, job, { kind: 'interview', day: '2026-12-16', time: '14:30', notes: '' });
+
+    const first = await callFile(`${token}.ics`);
+    expect(first.status).toBe(200);
+    expect(first.headers.get('cache-control')).toBe('private, no-store');
+    const etag = first.headers.get('etag');
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+    const body = await first.text();
+    expect(body).toContain('BEGIN:VEVENT');
+
+    // Later in the day the representation is byte-for-byte the same, so the ETag still matches.
+    vi.setSystemTime(new Date('2026-12-15T10:30:00Z'));
+    const cached = await callFile(`${token}.ics`, 'GET', freshIp(), { 'if-none-match': etag! });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get('etag')).toBe(etag);
+    expect(cached.headers.get('cache-control')).toBe('private, no-store');
+    expect(cached.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(cached.headers.get('x-robots-tag')).toBe('noindex');
+    expect(await cached.text()).toBe('');
+
+    // A weak tag in a list matches; another tag returns the full body again.
+    expect((await callFile(`${token}.ics`, 'GET', freshIp(), { 'if-none-match': `"other", W/${etag!}` })).status).toBe(304);
+    const other = await callFile(`${token}.ics`, 'GET', freshIp(), { 'if-none-match': '"other"' });
+    expect(other.status).toBe(200);
+    expect(await other.text()).toBe(body);
+
+    await addActivity(db, job, { kind: 'deadline', day: '2026-12-18', time: null, notes: '' });
+    const changed = await callFile(`${token}.ics`, 'GET', freshIp(), { 'if-none-match': etag! });
+    expect(changed.status).toBe(200);
+    const changedEtag = changed.headers.get('etag');
+    expect(changedEtag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+    expect(changedEtag).not.toBe(etag);
+    expect(await changed.text()).toContain('SUMMARY:Application deadline · Acme GmbH · Engineer');
   });
 });
 

@@ -86,7 +86,7 @@ function feedEvent(entry: {
   time: string | null;
   updatedAt: Date;
   key: string;
-}, now: Date): { event: IcsEvent; day: string; time: string; key: string } | undefined {
+}): { event: IcsEvent; day: string; time: string; key: string } | undefined {
   let timing: IcsEvent['timing'];
   if (entry.time === null) {
     timing = { kind: 'all-day', day: entry.day };
@@ -100,7 +100,8 @@ function feedEvent(entry: {
       uid: entry.uid,
       title: entry.title,
       timing,
-      stamp: now,
+      // Stamped from the row, not the request clock, so unchanged polls produce the same bytes and ETag.
+      stamp: entry.updatedAt,
       sequence: eventSequence(entry.updatedAt.getTime()),
       lastModified: entry.updatedAt,
       status: 'CONFIRMED',
@@ -157,7 +158,7 @@ export async function calendarFeedEvents(db: Db, now = new Date()): Promise<IcsE
         time: row.time,
         updatedAt: row.updatedAt,
         key: `activity:${row.id}`,
-      }, now);
+      });
       return made ? [made] : [];
     }),
     ...entries.flatMap((row) => {
@@ -168,7 +169,7 @@ export async function calendarFeedEvents(db: Db, now = new Date()): Promise<IcsE
         time: row.time,
         updatedAt: row.updatedAt,
         key: `entry:${row.id}`,
-      }, now);
+      });
       return made ? [made] : [];
     }),
   ];
@@ -184,12 +185,20 @@ export async function calendarFeedIcs(db: Db, now = new Date()): Promise<string>
   return buildCalendarIcs(await calendarFeedEvents(db, now));
 }
 
-/** Looks up a token, builds its feed and records the fetch at most hourly. Undefined for any refused token. */
-export async function loadCalendarFeed(db: Db, token: string, now = new Date()): Promise<string | undefined> {
+/**
+ * Looks up a token, builds its feed and records the fetch at most hourly unless `recordFetch` is false.
+ * Undefined for any refused token.
+ */
+export async function loadCalendarFeed(
+  db: Db,
+  token: string,
+  now = new Date(),
+  recordFetch = true,
+): Promise<string | undefined> {
   const feed = await findCalendarFeed(db, token);
   if (!feed) return undefined;
   const ics = await calendarFeedIcs(db, now);
-  if (!feed.lastFetchedAt || now.getTime() - feed.lastFetchedAt.getTime() >= FEED_TOUCH_MS) {
+  if (recordFetch && (!feed.lastFetchedAt || now.getTime() - feed.lastFetchedAt.getTime() >= FEED_TOUCH_MS)) {
     await touchCalendarFeed(db, feed.hash, now);
   }
   return ics;
