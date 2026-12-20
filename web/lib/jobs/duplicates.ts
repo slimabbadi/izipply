@@ -2,6 +2,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { norm } from '@shared/text';
 import type { Db } from '../db';
 import { jobs } from '../db/schema';
+import type { Job } from '../db/schema';
 
 /** The identity columns a duplicate check reads; no job text or notes are loaded just to compare names. */
 export interface DuplicateRow {
@@ -14,21 +15,25 @@ export interface DuplicateRow {
 /**
  * The live job already tracked under this link, or under this company and role after normalisation.
  * A link-only lookup stays in SQL; company and role matching runs in JS over the narrow live identity
- * columns because Postgres `lower()` depends on the database collation while `norm` does not. Neither
- * path loads the board's large text columns.
+ * columns because Postgres `lower()` depends on the database collation while `norm` does not. Matching
+ * never scans the board's large text columns; the full row is read once by primary key for callers
+ * that need it.
  */
-export async function findDuplicate(db: Db, key: string, company: string, title: string): Promise<DuplicateRow | undefined> {
-  if (!(company && title)) {
-    if (!key) return undefined;
-    const [twin] = await db
+export async function findDuplicate(db: Db, key: string, company: string, title: string): Promise<Job | undefined> {
+  let match: DuplicateRow | undefined;
+  if (company && title) {
+    match = (await loadDuplicateIndex(db)).find(key, company, title);
+  } else if (key) {
+    [match] = await db
       .select({ id: jobs.id, urlKey: jobs.urlKey, company: jobs.company, title: jobs.title })
       .from(jobs)
       .where(and(isNull(jobs.deletedAt), eq(jobs.urlKey, key)))
       .orderBy(desc(jobs.updatedAt))
       .limit(1);
-    return twin;
   }
-  return (await loadDuplicateIndex(db)).find(key, company, title);
+  if (!match) return undefined;
+  const [job] = await db.select().from(jobs).where(eq(jobs.id, match.id));
+  return job;
 }
 
 /** The live job maps an import or restore batch loads in one query and then keeps current. */

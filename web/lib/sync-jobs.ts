@@ -67,16 +67,15 @@ async function upsert(db: Db, id: string, previous: Job | undefined, incoming: A
   // Resolve a duplicate before reading `previous`: the posting text and its history belong to the
   // job this change lands on, not to the id the device happened to send.
   if (!previous) {
-    const twin = await findDuplicate(
+    previous = await findDuplicate(
       db,
       url.success && url.data ? urlKey(url.data) : '',
       incoming.company,
       incoming.title,
     );
-    if (twin) {
-      await db.insert(jobAliases).values({ id, jobId: twin.id });
-      id = twin.id;
-      [previous] = await db.select().from(jobs).where(eq(jobs.id, id));
+    if (previous) {
+      await db.insert(jobAliases).values({ id, jobId: previous.id });
+      id = previous.id;
     }
   }
   const fields = {

@@ -60,19 +60,22 @@ describe('recovery and duplicates', () => {
     queries.length = 0;
 
     const byLink = await findDuplicate(db, 'linked.example/jobs/1', '', '');
-    expect(byLink).toEqual({ id: linked.id, urlKey: 'linked.example/jobs/1', company: 'Linked Co', title: '' });
-    expect(queries).toHaveLength(1);
+    expect(byLink).toMatchObject({
+      id: linked.id, urlKey: 'linked.example/jobs/1', company: 'Linked Co', title: '',
+      notes: 'Private note', postingText: 'Long posting text',
+    });
+    expect(queries).toHaveLength(2);
     expect(queries[0]).toMatch(/^select "id", "url_key", "company", "title" from "jobs" where /);
     expect(queries[0].split(' from "jobs"')[0]).not.toMatch(/notes|posting_text|company_meta|requirements|tasks|location|source|status|revision/);
+    expect(queries[1]).toMatch(/^select .* from "jobs" where "jobs"\."id" = \$1$/);
 
     queries.length = 0;
     const byName = await findDuplicate(db, '', 'müller gmbh', 'Senior   Engineer');
-    expect(byName).toEqual({
-      id: named, urlKey: '', company: 'Müller GmbH', title: 'Senior Engineer',
-    });
-    expect(queries).toHaveLength(1);
+    expect(byName).toMatchObject({ id: named, urlKey: '', company: 'Müller GmbH', title: 'Senior Engineer' });
+    expect(queries).toHaveLength(2);
     expect(queries[0]).toMatch(/^select "id", "url_key", "company", "title", "updated_at" from "jobs" where /);
     expect(queries[0].split(' from "jobs"')[0]).not.toMatch(/notes|posting_text|company_meta|requirements|tasks|location|source|status|revision/);
+    expect(queries[1]).toMatch(/^select .* from "jobs" where "jobs"\."id" = \$1$/);
 
     await deleteJob(db, named);
     queries.length = 0;
