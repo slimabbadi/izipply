@@ -4,7 +4,7 @@ import * as schema from '@/lib/db/schema';
 import { listTrash, trashCount } from '@/lib/purge-jobs';
 import { restoreIgnoredFound } from '@/lib/bulk';
 import { ignoredApplications } from '@/lib/emails';
-import { addJob, deleteJob, getJob, latestStatusChange, listJobCards, listJobs, setStatus, similarJobs, undoStatusChange } from '@/lib/jobs';
+import { addJob, deleteJob, findDuplicate, getJob, latestStatusChange, listJobCards, listJobs, setStatus, similarJobs, undoStatusChange } from '@/lib/jobs';
 import { addActivity, dueActivities } from '@/lib/activities';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import type { Application } from '@shared/types';
@@ -50,6 +50,55 @@ describe('recovery and duplicates', () => {
     expect(await similarJobs(db, 'Müller GmbH', 'Senior Engineer')).toEqual([]);
     expect(await similarJobs(db, 'Müller GmbH', '')).toEqual([]);
     expect(await similarJobs(db, '', 'Senior Engineer')).toEqual([]);
+  });
+
+  it('checks one duplicate with a narrow targeted query, without loading job text or deleted jobs', async () => {
+    const linked = await addJob(db, { ...blank, company: 'Linked Co', url: 'https://linked.example/jobs/1' }, 'saved');
+    const named = await add('Müller GmbH', 'Senior Engineer');
+    await db.update(schema.jobs).set({ notes: 'Private note', postingText: 'Long posting text' })
+      .where(eq(schema.jobs.id, linked.id));
+    queries.length = 0;
+
+    const byLink = await findDuplicate(db, 'linked.example/jobs/1', '', '');
+    expect(byLink).toEqual({ id: linked.id, urlKey: 'linked.example/jobs/1', company: 'Linked Co', title: '' });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/^select "id", "url_key", "company", "title" from "jobs" where /);
+    expect(queries[0].split(' from "jobs"')[0]).not.toMatch(/notes|posting_text|company_meta|requirements|tasks|location|source|status|revision/);
+
+    queries.length = 0;
+    const byName = await findDuplicate(db, '', 'müller gmbh', 'Senior   Engineer');
+    expect(byName).toEqual({
+      id: named, urlKey: '', company: 'Müller GmbH', title: 'Senior Engineer',
+    });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/^select "id", "url_key", "company", "title" from "jobs" where /);
+    expect(queries[0].split(' from "jobs"')[0]).not.toMatch(/notes|posting_text|company_meta|requirements|tasks|location|source|status|revision/);
+
+    await deleteJob(db, named);
+    queries.length = 0;
+    expect(await findDuplicate(db, '', 'Müller GmbH', 'Senior Engineer')).toBeUndefined();
+    expect(queries).toHaveLength(1);
+
+    // Neither half present: nothing to check and no query.
+    queries.length = 0;
+    expect(await findDuplicate(db, '', '', 'Senior Engineer')).toBeUndefined();
+    expect(queries).toEqual([]);
+  });
+
+  it.each([
+    ['Müller GmbH', 'Senior Engineer', 'MUELLER GMBH', 'senior engineer'],
+    ['Straße AG', 'Developer', 'STRASSE AG', 'developer'],
+    ['Café Crème', 'Développeur', 'Cafe Creme', 'Developpeur'],
+    ["O'Reilly Media", 'Staff Engineer', 'OReilly Media', 'Staff Engineer'],
+  ])('matches %s / %s with the same normalised names as before', async (company, title, queryCompany, queryTitle) => {
+    const id = await add(company, title);
+    expect((await findDuplicate(db, '', queryCompany, queryTitle))?.id).toBe(id);
+    expect(await findDuplicate(db, '', `${queryCompany} Andere`, queryTitle)).toBeUndefined();
+  });
+
+  it('matches raw non-empty names that normalise to empty, as the full scan did', async () => {
+    const id = await add('', '');
+    expect((await findDuplicate(db, '', '!!!', '???'))?.id).toBe(id);
   });
 
   it('keeps a second application at the same company and role when the owner continues anyway', async () => {
