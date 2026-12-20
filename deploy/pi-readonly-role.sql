@@ -28,6 +28,7 @@ $$;
 
 ALTER ROLE jobfill_ro WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
   NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 4;
+ALTER ROLE jobfill_ro SET app.user_id = '00000000-0000-0000-0000-000000000000';
 ALTER ROLE jobfill_ro SET default_transaction_read_only = on;
 ALTER ROLE jobfill_ro SET statement_timeout = '15s';
 

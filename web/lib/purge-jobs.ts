@@ -42,7 +42,7 @@ export const ERASED_COLUMNS = {
 } satisfies Partial<Record<keyof typeof jobs.$inferInsert, unknown>>;
 
 /** What a tombstone keeps: what sync, import and Trash read to know the job is gone. */
-export const TOMBSTONE_COLUMNS = ['id', 'updatedAt', 'deletedAt', 'trashedAt', 'purgedAt', 'revision'] as const;
+export const TOMBSTONE_COLUMNS = ['userId', 'id', 'updatedAt', 'deletedAt', 'trashedAt', 'purgedAt', 'revision'] as const;
 
 /** Tables whose rows go with their job. Filed emails go too, separately: the Gmail cache keeps their ids. */
 export const ERASED_CHILDREN = [
@@ -66,7 +66,7 @@ async function keepIdsOnly(tx: Db, mail: { id: string; receivedAt: Date }[], now
   await tx.insert(gmailMessages)
     .values(mail.map((email) => ({ ...email, ...done })))
     .onConflictDoUpdate({
-      target: gmailMessages.id,
+      target: [gmailMessages.userId, gmailMessages.id],
       set: { from: '', subject: '', text: '', receivedAt: sql`excluded.received_at`, ...done },
     });
 }

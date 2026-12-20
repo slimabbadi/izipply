@@ -22,6 +22,9 @@ describe('export completeness', () => {
     gmail_account: 'the connected Gmail account and its encrypted refresh token',
     app_settings: 'instance settings (the sorters and their word rules, the accent colour, the Home layout) and the sync epoch, which must differ after a restore; follow-up templates travel at the top of the file. The accent follows the server and the extension, and the Home layout stays web-only, never a file',
     waitlist_signups: 'public sign-ups, not the owner’s job data',
+    cloud_accounts: 'Cloud sign-in identities are separate from job backups',
+    billing_records: 'server-managed payment state cannot be restored from a job backup',
+    billing_references: 'internal Paddle identifiers for routing adjustments',
     pairing_codes: 'one-time codes that die in ten minutes; a restore must never revive one',
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
     interview_invitations: 'calendars read from mail, web-only like the schedule; the interview the owner adds is exported with the job, the offer itself is not',
@@ -29,6 +32,8 @@ describe('export completeness', () => {
     job_views: 'when the owner last opened each job on the web, display-only for reply markers; never synced or exported',
   };
   const COLUMNS_NOT_EXPORTED: Record<string, string> = {
+    ...Object.fromEntries(['jobs', 'job_activities', 'job_references', 'job_prep_notes', 'status_events', 'calendar_entries', 'effort_entries']
+      .map((name) => [name + '.user_id', 'Assigned by the server for the signed-in account'])),
     'jobs.deleted_at': 'deleted jobs stay out of the file; the column only marks them',
     'jobs.purged_at': 'an erased job is deleted too, so it stays out of the file',
     'jobs.trashed_at': 'the server\'s Trash clock for a deleted job, which stays out of the file with it',
@@ -86,6 +91,7 @@ describe('export completeness', () => {
     const sentinel = (table: string, column: PgColumn) => {
       const id = `${table}.${column.name}`;
       if (id in VALID) return VALID[id];
+      if (column.name === 'user_id') return '00000000-0000-0000-0000-000000000000';
       if (table !== 'jobs' && column.name === 'job_id') return jobId;
       n++;
       if (column.enumValues) return column.enumValues[n % column.enumValues.length];

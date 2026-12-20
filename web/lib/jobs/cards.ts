@@ -79,7 +79,7 @@ export function jobCard(row: Awaited<ReturnType<typeof listJobCards>>[number]) {
  */
 export async function seeJob(db: Db, jobId: string, through: Date): Promise<void> {
   await db.insert(jobViews).values({ jobId, viewedAt: through })
-    .onConflictDoUpdate({ target: jobViews.jobId, set: { viewedAt: sql`greatest(${jobViews.viewedAt}, excluded.viewed_at)` } });
+    .onConflictDoUpdate({ target: [jobViews.userId, jobViews.jobId], set: { viewedAt: sql`greatest(${jobViews.viewedAt}, excluded.viewed_at)` } });
 }
 
 /**

@@ -7,6 +7,7 @@ x-worker-build: &worker-build
 # Releases come from CI (deploy/pi-update.sh sets JOBFILL_TAG); without a tag, `up --build` builds locally.
 x-worker-image: &worker-image ghcr.io/slimabbadi/jobfill-worker:${JOBFILL_TAG:-local}
 x-app-env: &app-env
+  DEPLOYMENT_MODE: ${DEPLOYMENT_MODE-self-hosted}
   DATABASE_URL: *database-url
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Set your public HTTPS URL in .env}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}

@@ -32,7 +32,7 @@ export async function writeAccent(db: Db, value: unknown, at: number, now = Date
   const [written] = await db.insert(appSettings)
     .values({ id: 'app', accent, accentUpdatedAt: moment })
     .onConflictDoUpdate({
-      target: appSettings.id,
+      target: [appSettings.userId, appSettings.id],
       set: { accent, accentUpdatedAt: moment },
       setWhere: or(isNull(appSettings.accentUpdatedAt), lt(appSettings.accentUpdatedAt, moment)),
     })

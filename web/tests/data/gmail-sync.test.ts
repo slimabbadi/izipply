@@ -287,8 +287,8 @@ describe('syncing Gmail', () => {
       .where(sql`tablename = 'gmail_messages'`);
 
     expect(indexes.map(({ definition }) => definition)).toEqual(expect.arrayContaining([
-      expect.stringMatching(/gmail_messages_received.*\(received_at\)$/),
-      expect.stringMatching(/gmail_messages_discovery.*\(received_at DESC\).*WHERE.*fetched_at IS NOT NULL.*judged_at IS NULL/),
+      expect.stringMatching(/gmail_messages_received.*\(user_id, received_at\)$/),
+      expect.stringMatching(/gmail_messages_discovery.*\(user_id, received_at DESC\).*WHERE.*fetched_at IS NOT NULL.*judged_at IS NULL/),
     ]));
   });
 

@@ -26,3 +26,17 @@ test('a rematch, adding a found application and storing an accepted email never 
   expect(result.storeEmail.inconsistent).toEqual([]);
   expect(result.storeEmail.accepted).toBe(result.storeEmail.rounds);
 });
+
+test('two first purchases on separate connections both survive account initialization', async () => {
+  const { stdout } = await run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-lock-race.ts', 'billing'], {
+    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+  });
+  expect(JSON.parse(stdout.trim().split('\n').at(-1)!).purchases).toEqual(['txn_0', 'txn_1']);
+});
+
+test('one reused connection isolates accounts, sync tombstones, mail and revoked access', async () => {
+  const { stdout } = await run('pnpm', ['--dir', 'web', 'exec', 'tsx', 'scripts/e2e-lock-race.ts', 'tenants'], {
+    cwd: root, env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+  });
+  expect(JSON.parse(stdout.trim().split('\n').at(-1)!).isolated).toBe(true);
+});

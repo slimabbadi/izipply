@@ -187,7 +187,7 @@ export async function saveAccount(db: Db, email: string, refreshToken: string): 
   await db
     .insert(gmailAccount)
     .values({ id: 'me', ...values })
-    .onConflictDoUpdate({ target: gmailAccount.id, set: values });
+    .onConflictDoUpdate({ target: [gmailAccount.userId, gmailAccount.id], set: values });
 }
 
 /** Records the inbox watch on the connection that asked for it, not one that replaced it meanwhile. */

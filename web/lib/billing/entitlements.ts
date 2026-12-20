@@ -65,7 +65,7 @@ export type AdjustmentState = {
   asOfEventId: string;
 };
 
-/** What the future `billing` table stores for one user. */
+/** The account’s billing state after restoring dates from JSONB. */
 export type BillingRecord = {
   userId: string;
   paddleCustomerId: string | null;

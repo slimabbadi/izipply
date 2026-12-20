@@ -3,6 +3,7 @@
  * worker then reads what arrived, files job emails, and tells open pages to refresh. Run it next
  * to the web app with `pnpm worker`.
  */
+import { assertSingleOwnerRuntime } from '../lib/deployment';
 import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
 import { PubSub } from '@google-cloud/pubsub';
@@ -27,6 +28,7 @@ function required(name: string): string {
   return value;
 }
 
+assertSingleOwnerRuntime();
 const TOPIC = required('GMAIL_TOPIC');
 const SUBSCRIPTION = required('PUBSUB_SUBSCRIPTION');
 required('DATABASE_URL');

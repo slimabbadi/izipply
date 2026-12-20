@@ -1,6 +1,7 @@
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from './db';
-import { waitlistSignups, WAITLIST_LOCALES } from './db/schema';
+import { appSettings, cloudAccounts, waitlistSignups, WAITLIST_LOCALES } from './db/schema';
 import { createRateLimiter } from './rate-limit';
 
 export { WAITLIST_LOCALES };
@@ -33,4 +34,34 @@ export async function joinWaitlist(db: Db, input: z.infer<typeof waitlistInput>)
     .insert(waitlistSignups)
     .values({ email: input.email, locale: input.locale, consentVersion: CONSENT_VERSION })
     .onConflictDoNothing({ target: waitlistSignups.email });
+}
+
+/** The caller supplies claims from the verified Google sign-in, never browser form fields. */
+export async function resolveCloudAccount(db: Db, google: { sub: string; email: string; emailVerified: boolean }): Promise<string | null> {
+  const address = waitlistInput.shape.email.safeParse(google.email);
+  if (google.emailVerified !== true || !address.success || !google.sub.trim()) return null;
+  return db.transaction(async (tx) => {
+    const [invite] = await tx.select({ id: waitlistSignups.id }).from(waitlistSignups)
+      .where(and(eq(waitlistSignups.email, address.data), isNotNull(waitlistSignups.invitedAt))).for('share');
+    if (!invite) return null;
+    const identity = { invitationId: invite.id, googleSubject: google.sub };
+    const [created] = await tx.insert(cloudAccounts).values(identity).onConflictDoNothing().returning({ id: cloudAccounts.id });
+    if (created) {
+      await tx.execute(sql`select set_config('app.user_id', ${created.id}, true)`);
+      await tx.insert(appSettings).values({ id: 'app' });
+      return created.id;
+    }
+    const [existing] = await tx.select({ id: cloudAccounts.id }).from(cloudAccounts)
+      .where(and(eq(cloudAccounts.invitationId, invite.id), eq(cloudAccounts.googleSubject, google.sub)));
+    return existing?.id ?? null;
+  });
+}
+
+export async function activeCloudAccount(db: Db, id: string, email: string): Promise<string | null> {
+  const address = waitlistInput.shape.email.safeParse(email);
+  if (!address.success || !z.uuidv4().safeParse(id).success) return null;
+  const [account] = await db.select({ id: cloudAccounts.id }).from(cloudAccounts)
+    .innerJoin(waitlistSignups, eq(cloudAccounts.invitationId, waitlistSignups.id))
+    .where(and(eq(cloudAccounts.id, id), eq(waitlistSignups.email, address.data), isNotNull(waitlistSignups.invitedAt)));
+  return account?.id ?? null;
 }

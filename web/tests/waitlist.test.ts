@@ -16,7 +16,7 @@ import { proxy } from '@/proxy';
 import * as schema from '@/lib/db/schema';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { DEMO_URL, PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
-import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
+import { CONSENT_VERSION, resolveCloudAccount, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 import { freshDb } from './pglite';
 
 const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
@@ -25,7 +25,7 @@ const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
   viewer: vi.fn(),
   requireOwner: vi.fn(),
 }));
-vi.mock('@/lib/db', () => ({ get db() { return getDb(); } }));
+vi.mock('@/lib/db', () => ({ get db() { return getDb(); }, get accountDb() { return getDb(); } }));
 vi.mock('@/lib/auth', () => ({ viewer, requireOwner }));
 vi.mock('next/headers', () => ({ headers: getHeaders }));
 // The hero renders the real Home widgets from web/components; outside Next's app router their list
@@ -46,6 +46,7 @@ beforeEach(async () => {
   getDb.mockReturnValue(db);
   getHeaders.mockResolvedValue(new Headers({ 'cf-connecting-ip': '203.0.113.7' }));
   signupLimiter.reset();
+  await db.delete(schema.cloudAccounts);
   await db.delete(schema.waitlistSignups);
 });
 
@@ -611,4 +612,21 @@ it('calls the app landing screen Home, not Today, in both languages', () => {
   expect(COPY.en.agents.text).not.toContain('Today');
   expect(COPY.de.agents.text).toContain('„Start“');
   expect(COPY.de.agents.text).not.toContain('Heute');
+});
+
+it('requires a verified invited address and honors withdrawal immediately', async () => {
+  const email = 'jürgen@example.de';
+  await submit({ email, invitedAt: '2026-01-01' });
+  const signIn = (address = email, emailVerified = true, sub = 'google-1') =>
+    resolveCloudAccount(db, { email: address, emailVerified, sub });
+  expect(await signIn()).toBeNull();
+  await db.update(schema.waitlistSignups).set({ invitedAt: new Date() });
+  expect(await signIn(email, false)).toBeNull();
+  expect(await signIn('other@example.de')).toBeNull();
+  const id = await signIn('JU\u0308RGEN@example.de');
+  expect(id).toBeTruthy();
+  expect(await signIn()).toBe(id);
+  expect(await signIn(email, true, 'google-2')).toBeNull();
+  await db.update(schema.waitlistSignups).set({ invitedAt: null });
+  expect(await signIn()).toBeNull();
 });

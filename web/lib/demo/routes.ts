@@ -8,6 +8,7 @@
  */
 export const DEMO_API_ROUTES = {
   'api/auth/[...all]': 'blocked',
+  'api/billing/webhook': 'blocked',
   'api/calendar/[token]': 'blocked',
   'api/events': 'quiet',
   'api/export': 'open',

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, index, integer, jsonb, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgPolicy, pgSequence, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { ACCENT_IDS } from '@shared/accent';
 import { EMAIL_KINDS } from '@shared/email-status';
 import type { EmailKind } from '@shared/email-status';
@@ -29,9 +29,16 @@ const atMs = (name: string) => timestamp(name, { withTimezone: true, precision: 
 
 export const jobSyncRevision = pgSequence('job_sync_revision');
 
+// Only self-hosted databases use the reserved owner. Cloud requests always set a verified account UUID.
+const ownerId = () => uuid('user_id').notNull().default(sql`coalesce(nullif(current_setting('app.user_id', true), '')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)`);
+const ownerPolicy = () => pgPolicy('account_data', {
+  using: sql`user_id = nullif(current_setting('app.user_id', true), '')::uuid`,
+});
+
 export const jobs = pgTable('jobs', {
+  userId: ownerId(),
   /** Same id as in the extension, so both sides agree on which job is which. */
-  id: text('id').primaryKey(),
+  id: text('id').notNull(),
   company: text('company').notNull(),
   title: text('title').notNull(),
   location: text('location').notNull(),
@@ -85,9 +92,11 @@ export const jobs = pgTable('jobs', {
   purgedAt: at('purged_at'),
   revision: bigint('revision', { mode: 'number' }).notNull().default(0),
 }, (t) => [
-  index('jobs_revision').on(t.revision),
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.id] }),
+  index('jobs_revision').on(t.userId, t.revision),
   // The Calendar page reads applied dates inside a visible range; deleted jobs are left out.
-  index('jobs_applied_at').on(t.appliedAt).where(sql`${t.appliedAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
+  index('jobs_applied_at').on(t.userId, t.appliedAt).where(sql`${t.appliedAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
   // Every path that deletes or restores a job must also start or stop the retention clock.
   check('jobs_trash_clock', sql`(${t.deletedAt} is null) = (${t.trashedAt} is null)`),
   // Only an applied job can be closed as no response; setting a status clears it on every write path.
@@ -95,19 +104,28 @@ export const jobs = pgTable('jobs', {
 ]);
 
 export const jobAliases = pgTable('job_aliases', {
-  id: text('id').primaryKey(),
-  jobId: text('job_id').notNull().references(() => jobs.id),
-});
+  userId: ownerId(),
+  id: text('id').notNull(),
+  jobId: text('job_id').notNull(),
+}, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.id] }),
+  foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }),
+]);
 
 export const deviceTokens = pgTable('device_tokens', {
-  id: text('id').primaryKey(),
+  userId: ownerId(),
+  id: text('id').notNull(),
   hash: text('hash').notNull().unique(),
   name: text('name').notNull(),
   // The default keeps every token issued before scopes existed working for the extension, and only for it.
   scope: text('scope').$type<TokenScope>().notNull().default('sync'),
   createdAt: at('created_at').notNull().defaultNow(),
   lastUsedAt: at('last_used_at'),
-});
+}, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.id] }),
+]);
 
 /**
  * A one-time code the owner shows to the extension instead of copying a token across. Only a keyed hash of the
@@ -116,7 +134,8 @@ export const deviceTokens = pgTable('device_tokens', {
  * connected, then the worker deletes it.
  */
 export const pairingCodes = pgTable('pairing_codes', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  userId: ownerId(),
+  id: uuid('id').notNull().defaultRandom(),
   hash: text('hash').notNull().unique(),
   /** The name the paired browser's device token gets. */
   deviceName: text('device_name').notNull(),
@@ -124,9 +143,14 @@ export const pairingCodes = pgTable('pairing_codes', {
   expiresAt: at('expires_at').notNull(),
   redeemedAt: at('redeemed_at'),
   /** The token this code produced. Revoking the token leaves the used-up row alone. */
-  tokenId: text('token_id').references(() => deviceTokens.id, { onDelete: 'set null' }),
+  tokenId: text('token_id'),
   createdAt: at('created_at').notNull().defaultNow(),
-}, (t) => [index('pairing_codes_expires').on(t.expiresAt)]);
+}, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.id] }),
+  foreignKey({ columns: [t.userId, t.tokenId], foreignColumns: [deviceTokens.userId, deviceTokens.id] }).onDelete('set null'),
+  index('pairing_codes_expires').on(t.userId, t.expiresAt),
+]);
 
 /**
  * One thing the owner scheduled around a job: a follow-up, the application deadline, or an
@@ -136,8 +160,9 @@ export const pairingCodes = pgTable('pairing_codes', {
 export const jobActivities = pgTable(
   'job_activities',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
-    jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
+    userId: ownerId(),
+    id: uuid('id').notNull().defaultRandom(),
+    jobId: text('job_id').notNull(),
     kind: text('kind', { enum: ACTIVITY_KINDS }).notNull(),
     /** Calendar day in the owner's time zone, as 2026-12-14. A day, never a moment in time. */
     day: date('day', { mode: 'string' }).notNull(),
@@ -150,10 +175,13 @@ export const jobActivities = pgTable(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [
-    index('job_activities_due').on(t.day).where(sql`${t.completedAt} IS NULL`),
-    index('job_activities_job').on(t.jobId),
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
+    index('job_activities_due').on(t.userId, t.day).where(sql`${t.completedAt} IS NULL`),
+    index('job_activities_job').on(t.userId, t.jobId),
     // The Calendar page shows done items too, so the partial due index above cannot answer its range.
-    index('job_activities_day').on(t.day),
+    index('job_activities_day').on(t.userId, t.day),
   ],
 );
 
@@ -165,7 +193,8 @@ export const jobActivities = pgTable(
 export const calendarEntries = pgTable(
   'calendar_entries',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    id: uuid('id').notNull().defaultRandom(),
     title: text('title').notNull(),
     /** Calendar day in the owner's time zone, as 2026-12-14. A day, never a moment in time. */
     day: date('day', { mode: 'string' }).notNull(),
@@ -175,7 +204,11 @@ export const calendarEntries = pgTable(
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
-  (t) => [index('calendar_entries_day').on(t.day)],
+  (t) => [
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    index('calendar_entries_day').on(t.userId, t.day),
+  ],
 );
 
 /**
@@ -187,7 +220,8 @@ export const calendarEntries = pgTable(
 export const effortEntries = pgTable(
   'effort_entries',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    id: uuid('id').notNull().defaultRandom(),
     /** Calendar day in the owner's time zone, as 2026-12-14. A day, never a moment in time. */
     day: date('day', { mode: 'string' }).notNull(),
     employer: text('employer').notNull(),
@@ -199,7 +233,11 @@ export const effortEntries = pgTable(
     /** Deleted entries stay as markers, hidden from the report and the export. */
     deletedAt: at('deleted_at'),
   },
-  (t) => [index('effort_entries_day').on(t.day).where(sql`${t.deletedAt} IS NULL`)],
+  (t) => [
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    index('effort_entries_day').on(t.userId, t.day).where(sql`${t.deletedAt} IS NULL`),
+  ],
 );
 
 /**
@@ -209,13 +247,17 @@ export const effortEntries = pgTable(
  * so no backfill is needed.
  */
 export const calendarFeeds = pgTable('calendar_feeds', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  userId: ownerId(),
+  id: uuid('id').notNull().defaultRandom(),
   /** SHA-256 of the token in `/api/calendar/<token>.ics`. */
   hash: text('hash').notNull().unique(),
   createdAt: at('created_at').notNull().defaultNow(),
   /** Written at most once an hour, so repeated fetches don't turn into a write each time. */
   lastFetchedAt: at('last_fetched_at'),
-});
+}, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.id] }),
+]);
 
 /**
  * Saved posting text and recruiter contacts for one job, at most one row per job. Web-only like
@@ -228,16 +270,26 @@ export const calendarFeeds = pgTable('calendar_feeds', {
  * email's state, and opening a job changes nothing else.
  */
 export const jobViews = pgTable('job_views', {
-  jobId: text('job_id').primaryKey().references(() => jobs.id, { onDelete: 'cascade' }),
+  userId: ownerId(),
+  jobId: text('job_id').notNull(),
   viewedAt: atMs('viewed_at').notNull().defaultNow(),
-});
+}, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.jobId] }),
+  foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
+]);
 
 export const jobReferences = pgTable('job_references', {
-  jobId: text('job_id').primaryKey().references(() => jobs.id, { onDelete: 'cascade' }),
+  userId: ownerId(),
+  jobId: text('job_id').notNull(),
   description: text('description').notNull().default(''),
   contacts: jsonb('contacts').$type<JobContact[]>().notNull().default([]),
   updatedAt: at('updated_at').notNull().defaultNow(),
-});
+}, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.jobId] }),
+  foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
+]);
 
 /**
  * One round of interview preparation for a job: what to remember and the questions to ask. Every
@@ -247,29 +299,39 @@ export const jobReferences = pgTable('job_references', {
 export const jobPrepNotes = pgTable(
   'job_prep_notes',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
-    jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
+    userId: ownerId(),
+    id: uuid('id').notNull().defaultRandom(),
+    jobId: text('job_id').notNull(),
     notes: text('notes').notNull().default(''),
     questions: text('questions').notNull().default(''),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
-  (t) => [index('job_prep_notes_job').on(t.jobId)],
+  (t) => [
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
+    index('job_prep_notes_job').on(t.userId, t.jobId),
+  ],
 );
 
 export const statusEvents = pgTable(
   'status_events',
   {
-    id: text('id').primaryKey(),
-    jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
+    userId: ownerId(),
+    id: text('id').notNull(),
+    jobId: text('job_id').notNull(),
     status: text('status', { enum: STATUSES }).notNull(),
     at: at('at').notNull(),
   },
   (t) => [
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
     // Covers per-job history reads and the ordered window behind time-in-stage.
-    index('status_events_job_at').on(t.jobId, t.at, t.id),
+    index('status_events_job_at').on(t.userId, t.jobId, t.at, t.id),
     // Status changes shown on the Calendar page are read by day across every live job.
-    index('status_events_at').on(t.at)
+    index('status_events_at').on(t.userId, t.at)
       .where(sql`${t.status} IN ('interviewing', 'offer', 'rejected', 'withdrawn')`),
   ],
 );
@@ -283,20 +345,26 @@ export const statusEvents = pgTable(
 export const supersededStatusEvents = pgTable(
   'superseded_status_events',
   {
-    jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
+    userId: ownerId(),
+    jobId: text('job_id').notNull(),
     status: text('status', { enum: STATUSES }).notNull(),
     at: at('at').notNull(),
     /** A date correction blocks the whole applied day; an undone change blocks only that event. */
     reason: text('reason', { enum: ['corrected', 'undone'] }).notNull().default('corrected'),
   },
-  (t) => [primaryKey({ columns: [t.jobId, t.status, t.at] })],
+  (t) => [
+    ownerPolicy(),
+    foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
+    primaryKey({ columns: [t.userId, t.jobId, t.status, t.at] }),
+  ],
 );
 
 export const emails = pgTable(
   'emails',
   {
+    userId: ownerId(),
     /** Gmail's message id, which makes delivering the same email twice harmless. */
-    id: text('id').primaryKey(),
+    id: text('id').notNull(),
     from: text('from').notNull(),
     subject: text('subject').notNull(),
     excerpt: text('excerpt').notNull(),
@@ -318,7 +386,7 @@ export const emails = pgTable(
     confidence: real('confidence'),
     /** The model's one-line reason, when it gives one. */
     reason: text('reason').notNull().default(''),
-    jobId: text('job_id').references(() => jobs.id, { onDelete: 'set null' }),
+    jobId: text('job_id'),
     /** For an application found in the mail that isn't on the board yet: the company and role it seems to be for. */
     company: text('company').notNull().default(''),
     role: text('role').notNull().default(''),
@@ -326,9 +394,12 @@ export const emails = pgTable(
     state: text('state', { enum: ['pending', 'found', 'accepted', 'ignored'] }).notNull(),
   },
   (t) => [
-    index('emails_state').on(t.state), index('emails_job').on(t.jobId),
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('set null'),
+    index('emails_state').on(t.userId, t.state), index('emails_job').on(t.userId, t.jobId),
     // Interview emails the Calendar page shows, read by the day they arrived.
-    index('emails_interview_received').on(t.receivedAt)
+    index('emails_interview_received').on(t.userId, t.receivedAt)
       .where(sql`${t.kind} = 'interview' AND ${t.state} <> 'ignored'`),
   ],
 );
@@ -340,7 +411,8 @@ export const emails = pgTable(
 export const gmailMessages = pgTable(
   'gmail_messages',
   {
-    id: text('id').primaryKey(),
+    userId: ownerId(),
+    id: text('id').notNull(),
     from: text('from').notNull().default(''),
     subject: text('subject').notNull().default(''),
     text: text('text').notNull().default(''),
@@ -356,9 +428,11 @@ export const gmailMessages = pgTable(
     erasedAt: at('erased_at'),
   },
   (t) => [
-    index('gmail_messages_queue').on(t.fetchedAt, t.queuedAt),
-    index('gmail_messages_received').on(t.receivedAt),
-    index('gmail_messages_discovery').on(t.receivedAt.desc().nullsFirst())
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    index('gmail_messages_queue').on(t.userId, t.fetchedAt, t.queuedAt),
+    index('gmail_messages_received').on(t.userId, t.receivedAt),
+    index('gmail_messages_discovery').on(t.userId, t.receivedAt.desc().nullsFirst())
       .where(sql`${t.fetchedAt} IS NOT NULL AND ${t.judgedAt} IS NULL`),
   ],
 );
@@ -375,8 +449,9 @@ export type InvitationMethod = (typeof INVITATION_METHODS)[number];
 export const interviewInvitations = pgTable(
   'interview_invitations',
   {
+    userId: ownerId(),
     /** The message carrying this UID. Deleting the downloaded message removes its facts. */
-    messageId: text('message_id').notNull().references(() => gmailMessages.id, { onDelete: 'cascade' }),
+    messageId: text('message_id').notNull(),
     uid: text('uid').notNull(),
     sequence: integer('sequence').notNull().default(0),
     method: text('method', { enum: INVITATION_METHODS }).notNull(),
@@ -387,8 +462,10 @@ export const interviewInvitations = pgTable(
     organizer: text('organizer').notNull().default(''),
   },
   (t) => [
-    primaryKey({ columns: [t.messageId, t.uid] }),
-    index('interview_invitations_uid').on(t.uid),
+    ownerPolicy(),
+    foreignKey({ columns: [t.userId, t.messageId], foreignColumns: [gmailMessages.userId, gmailMessages.id] }).onDelete('cascade'),
+    primaryKey({ columns: [t.userId, t.messageId, t.uid] }),
+    index('interview_invitations_uid').on(t.userId, t.uid),
   ],
 );
 
@@ -401,10 +478,11 @@ export const interviewInvitations = pgTable(
 export const interviewInvitationDecisions = pgTable(
   'interview_invitation_decisions',
   {
-    jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
+    userId: ownerId(),
+    jobId: text('job_id').notNull(),
     uid: text('uid').notNull(),
     /** The interview added through this offer; null before it was added, once removed, or when it was deleted. */
-    activityId: uuid('activity_id').references(() => jobActivities.id, { onDelete: 'set null' }),
+    activityId: uuid('activity_id'),
     /** The invitation start last applied to the activity, so an owner edit is detected and deferred to them. */
     appliedStart: at('applied_start'),
     /** The invitation whose start added or last updated the activity. */
@@ -419,14 +497,18 @@ export const interviewInvitationDecisions = pgTable(
     linkedOwnEntry: boolean('linked_own_entry').notNull().default(false),
   },
   (t) => [
-    primaryKey({ columns: [t.jobId, t.uid] }),
-    index('interview_invitation_decisions_activity').on(t.activityId),
+    ownerPolicy(),
+    foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
+    foreignKey({ columns: [t.userId, t.activityId], foreignColumns: [jobActivities.userId, jobActivities.id] }).onDelete('set null'),
+    primaryKey({ columns: [t.userId, t.jobId, t.uid] }),
+    index('interview_invitation_decisions_activity').on(t.userId, t.activityId),
   ],
 );
 
 /** The connected Gmail account and how far the sync got. At most one row. */
 export const gmailAccount = pgTable('gmail_account', {
-  id: text('id').primaryKey(),
+  userId: ownerId(),
+  id: text('id').notNull(),
   email: text('email').notNull(),
   /** Encrypted with a key derived from BETTER_AUTH_SECRET. */
   refreshToken: text('refresh_token').notNull(),
@@ -453,7 +535,10 @@ export const gmailAccount = pgTable('gmail_account', {
    * again can resume reading. Set by the worker, cleared by a successful run or a new connection.
    */
   needsReauth: boolean('needs_reauth').notNull().default(false),
-});
+}, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.id] }),
+]);
 
 export const PROPOSAL_KINDS = ['add', 'edit', 'delete'] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
@@ -466,10 +551,11 @@ export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export const mcpProposals = pgTable(
   'mcp_proposals',
   {
-    id: text('id').primaryKey(),
+    userId: ownerId(),
+    id: text('id').notNull(),
     kind: text('kind', { enum: PROPOSAL_KINDS }).notNull(),
     /** Null for an addition, which has no job yet. */
-    jobId: text('job_id').references(() => jobs.id, { onDelete: 'cascade' }),
+    jobId: text('job_id'),
     /** The job's revision the agent read. A job that has moved on since refuses the proposal. */
     expectedRevision: bigint('expected_revision', { mode: 'number' }),
     /** The proposed fields and the agent's optional reason; read back through lib/mcp/proposals.ts. */
@@ -481,7 +567,12 @@ export const mcpProposals = pgTable(
     createdAt: at('created_at').notNull().defaultNow(),
     resolvedAt: at('resolved_at'),
   },
-  (t) => [index('mcp_proposals_pending').on(t.createdAt).where(sql`${t.status} = 'pending'`)],
+  (t) => [
+    ownerPolicy(),
+    primaryKey({ columns: [t.userId, t.id] }),
+    foreignKey({ columns: [t.userId, t.jobId], foreignColumns: [jobs.userId, jobs.id] }).onDelete('cascade'),
+    index('mcp_proposals_pending').on(t.userId, t.createdAt).where(sql`${t.status} = 'pending'`),
+  ],
 );
 
 export type Job = typeof jobs.$inferSelect;
@@ -494,7 +585,8 @@ export type JudgeName = (typeof JUDGES)[number];
 
 /** Settings and sync metadata for this instance. One row. */
 export const appSettings = pgTable('app_settings', {
-  id: text('id').primaryKey(),
+  userId: ownerId(),
+  id: text('id').notNull(),
   /** What decides whether an email is a rejection, offer, interview or receipt. */
   judge: text('judge', { enum: JUDGES }).notNull().default('words'),
   syncEpoch: uuid('sync_epoch').notNull().defaultRandom(),
@@ -518,6 +610,8 @@ export const appSettings = pgTable('app_settings', {
    */
   homeLayout: jsonb('home_layout').$type<HomeLayout>(),
 }, (t) => [
+  ownerPolicy(),
+  primaryKey({ columns: [t.userId, t.id] }),
   check('app_settings_accent', sql`(${t.accent} is null and ${t.accentUpdatedAt} is null) or (${t.accentUpdatedAt} is not null and ${t.accent} is not null and ${t.accent} in ('teal', 'yellow', 'indigo', 'orchid', 'rose'))`),
   // Something always sorts replies: with no model, the phrase lists can't be off.
   check('app_settings_one_sorter', sql`${t.judge} <> 'words' or ${t.wordMatchingEnabled}`),
@@ -539,6 +633,7 @@ export const waitlistSignups = pgTable(
     createdAt: at('created_at').notNull().defaultNow(),
     /** Set once they confirm the address; double opt-in is not sent yet. */
     confirmedAt: at('confirmed_at'),
+    invitedAt: at('invited_at'),
   },
   (t) => [
     uniqueIndex('waitlist_signups_email').on(t.email),
@@ -546,3 +641,25 @@ export const waitlistSignups = pgTable(
     check('waitlist_signups_locale', sql`${t.locale} in ('de', 'en')`),
   ],
 );
+
+export const cloudAccounts = pgTable('cloud_accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  googleSubject: text('google_subject').notNull().unique(),
+  invitationId: uuid('invitation_id').notNull().unique().references(() => waitlistSignups.id),
+  createdAt: at('created_at').notNull().defaultNow(),
+});
+
+export const billingRecords = pgTable('billing_records', {
+  userId: uuid('user_id').primaryKey().references(() => cloudAccounts.id),
+  record: jsonb('record').$type<import('../billing/entitlements').BillingRecord>().notNull(),
+}, () => [
+  pgPolicy('billing_owner', {
+    using: sql`user_id = nullif(current_setting('app.user_id', true), '')::uuid`,
+    withCheck: sql`user_id = nullif(current_setting('app.user_id', true), '')::uuid`,
+  }),
+]);
+
+export const billingReferences = pgTable('billing_references', {
+  paddleId: text('paddle_id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => billingRecords.userId),
+}, (t) => [index('billing_references_user').on(t.userId)]);
