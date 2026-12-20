@@ -597,6 +597,7 @@ describe('trash', () => {
   });
 
   it('erases nothing when one of its writes fails', async () => {
+    db.markSchemaMutating();
     await seedZebra();
     await deleteJob(db, zebra.id);
     // The job row is written last, after everything that hangs off it.
