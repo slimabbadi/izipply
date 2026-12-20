@@ -42,6 +42,40 @@ describe('agent suggestions', () => {
 });
 
 describe('browser connection', () => {
+  it('writes lastUsedAt on first use, then skips the UPDATE within five minutes and writes again after', async () => {
+    const token = await createDeviceToken(db, 'Throttled laptop');
+    const start = new Date('2026-12-20T10:00:00Z');
+    const [stored] = await db.select().from(schema.deviceTokens);
+    expect(stored!.lastUsedAt).toBeNull();
+
+    // First use is always written at once, so lastBrowserSync sees it right away.
+    queries.length = 0;
+    expect(await verifyDeviceToken(db, token, 'sync', start)).toEqual({ name: 'Throttled laptop' });
+    expect(queries.filter((query) => /^update /i.test(query))).toHaveLength(1);
+    expect((await db.select().from(schema.deviceTokens))[0]!.lastUsedAt).toEqual(start);
+    expect(await lastBrowserSync(db)).toEqual(start);
+
+    queries.length = 0;
+    expect(await verifyDeviceToken(db, token, 'sync', new Date(start.getTime() + 4 * 60_000))).toEqual({ name: 'Throttled laptop' });
+    expect(queries.filter((query) => /^update /i.test(query))).toEqual([]);
+    expect(queries.every((query) => /^select /i.test(query))).toBe(true);
+    expect((await db.select().from(schema.deviceTokens))[0]!.lastUsedAt).toEqual(start);
+
+    const later = new Date(start.getTime() + 5 * 60_000);
+    queries.length = 0;
+    expect(await verifyDeviceToken(db, token, 'sync', later)).toEqual({ name: 'Throttled laptop' });
+    expect(queries.filter((query) => /^update /i.test(query))).toHaveLength(1);
+    expect((await db.select().from(schema.deviceTokens))[0]!.lastUsedAt).toEqual(later);
+  });
+
+  it('never marks an unknown or wrong-scope token as used', async () => {
+    const token = await createDeviceToken(db, 'Scoped laptop');
+    const now = new Date('2026-12-20T10:00:00Z');
+    expect(await verifyDeviceToken(db, token, 'mcp', now)).toBeUndefined();
+    expect(await verifyDeviceToken(db, 'A'.repeat(43), 'sync', now)).toBeUndefined();
+    expect((await db.select().from(schema.deviceTokens))[0]!.lastUsedAt).toBeNull();
+  });
+
   it('reads the newest sync-token use in one aggregate query', async () => {
     expect(await lastBrowserSync(db)).toBeNull();
 
