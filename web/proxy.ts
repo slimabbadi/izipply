@@ -9,7 +9,7 @@ import { DEMO_URL, isLandingOnly } from '@/lib/site';
 // /en/app and any other one-segment address is a 404.
 const publicPath = /^\/(?:en(?:\/(?:how-it-works|og|imprint|privacy))?|de(?:\/(?:how-it-works|og|impressum|datenschutz))?)\/?$/;
 const demoPath = /^\/(?:en|de)\/demo\/?$/;
-const publicAssets = /^\/(?:_next\/static\/|site\/|icons\/|robots\.txt$|sitemap\.xml$|icon\.(?:png|svg)$|apple-icon\.png$)/;
+const publicAssets = /^\/(?:_next\/static\/|_next\/image(?:\/|$)|site\/|icons\/|robots\.txt$|sitemap\.xml$|icon\.[^/]+$|apple-icon\.png$)/;
 // The app icons are public brand files, never private data. The manifest is app-only: it is not in
 // this list, so landing-only mode answers it with 404.
 
@@ -34,6 +34,9 @@ function demoVisitor(request: NextRequest) {
 }
 
 export function proxy(request: NextRequest) {
+  // The matcher already excludes these, so the proxy never signs a cookie for them; this guard
+  // also holds when the function is called directly.
+  if (publicAssets.test(request.nextUrl.pathname)) return NextResponse.next();
   if (isDemoMode()) return demoVisitor(request);
   if (!isLandingOnly()) return NextResponse.next();
 
@@ -50,7 +53,8 @@ export function proxy(request: NextRequest) {
 }
 
 // Let the backup upload reach its route without Next buffering (and truncating at 10 MB) the body.
-// The route checks landing-only mode and the owner itself.
+// The route checks landing-only mode and the owner itself. Static files skip the proxy entirely:
+// they need no visitor cookie, landing-only check or mode redirect.
 export const config = {
-  matcher: ['/((?!api/import$).*)'],
+  matcher: ['/((?!api/import$|_next/static/|_next/image(?:/|$)|site/|icons/|robots\\.txt$|sitemap\\.xml$|icon\\.[^/]+$|apple-icon\\.png$).*)'],
 };

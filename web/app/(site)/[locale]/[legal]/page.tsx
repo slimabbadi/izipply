@@ -10,6 +10,11 @@ import { legalText } from './texts';
 
 type Params = { locale: WaitlistLocale; page: LegalPage };
 
+export function generateStaticParams({ params }: { params: { locale: string } }) {
+  if (!process.env.SITE_URL?.trim() || !isLocale(params.locale)) return [];
+  return Object.values(LEGAL_SLUGS[params.locale]).map((legal) => ({ legal }));
+}
+
 async function resolve(params: Promise<{ locale: string; legal: string }>): Promise<Params | undefined> {
   const { locale, legal } = await params;
   if (!isLocale(locale)) return undefined;
