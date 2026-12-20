@@ -773,6 +773,17 @@ test('stored documents download from settings one at a time and all at once', as
   await expect(dashboard.getByRole('heading', { name: 'Documents' })).toBeVisible();
   await expect(dashboard.getByText('ada-cv.pdf')).toBeVisible();
   await expect(dashboard.getByText('ada-cover-letter.txt')).toBeVisible();
+  // Reading the store migrates the legacy inline documents into metadata plus file keys.
+  const worker = await extensionWorker(context, extensionId);
+  await expect.poll(() => worker.evaluate(async () => chrome.storage.local.get(['resume', 'resumeFile', 'coverLetter', 'coverLetterFile'])))
+    .toMatchObject({
+      resume: { name: 'ada-cv.pdf', type: 'application/pdf', size: 9 },
+      resumeFile: { name: 'ada-cv.pdf', dataUrl: 'data:application/pdf;base64,JVBERi0xLjQK' },
+      coverLetter: { name: 'ada-cover-letter.txt', type: 'text/plain', size: 10 },
+      coverLetterFile: { name: 'ada-cover-letter.txt', dataUrl: 'data:text/plain,Dear%20team' },
+    });
+  const migrated = await worker.evaluate(async () => chrome.storage.local.get(['resume', 'coverLetter']));
+  expect(JSON.stringify(migrated)).not.toContain('data:application/pdf');
 
   // One file at a time: each control downloads its own document under the name it is stored with.
   await dashboard.getByRole('button', { name: 'Download', exact: true }).first().click();
@@ -930,7 +941,7 @@ test('Last fill lists the changed fields and sources, and keeps the report out o
 
   const worker = await extensionWorker(context, extensionId);
   const keys = await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null)));
-  expect(keys.filter((key) => !['profile', 'answers', 'resume', 'applications'].includes(key))).toEqual([]);
+  expect(keys.filter((key) => !['profile', 'answers', 'resume', 'resumeFile', 'applications'].includes(key))).toEqual([]);
   const sessionKeys = await worker.evaluate(async () => Object.keys(await chrome.storage.session.get(null)));
   expect(sessionKeys).toEqual([]);
 });

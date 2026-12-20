@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { launch } from '@/lib/tasks';
 import { browser } from 'wxt/browser';
-import type { Resume, Settings } from '@/lib/types';
-import { saveAccent, updateSettings } from '@/lib/store';
+import type { ResumeMeta, Settings } from '@/lib/types';
+import { getDocumentFile, saveAccent, updateSettings } from '@/lib/store';
 import { clearNotifiedList } from '@/lib/notifications-state';
 import { AccentPicker } from '@/ui/AccentPicker';
 import { applicationsCsv, downloadText, restoreJson } from '@/lib/backup';
 import { documentFileName, downloadStoredDocuments, storedDocuments } from '@/lib/csv';
+import type { StoredDocument } from '@/lib/csv';
 import type { StoreData } from '@/ui/useStore';
 import { useBackupExport } from './useBackupExport';
 import { SyncSettings } from './SyncSettings';
@@ -140,7 +141,9 @@ export function SettingsPage({ data }: { data: StoreData }) {
     }
   }
 
-  async function saveDocument(file: Resume): Promise<void> {
+  async function saveDocument(_file: ResumeMeta, entry: StoredDocument): Promise<void> {
+    const file = await getDocumentFile(entry.slot);
+    if (!file) throw new Error('The saved document could not be read.');
     const filename = documentFileName(file.name);
     try {
       await browser.downloads.download({ url: file.dataUrl, filename });
@@ -153,9 +156,10 @@ export function SettingsPage({ data }: { data: StoreData }) {
     }
   }
 
-  async function download(file: Resume, label: string) {
+  async function download(entry: StoredDocument) {
+    const { label, file } = entry;
     setDocumentMessage('');
-    const started = await downloadStoredDocuments([{ label, file }], saveDocument);
+    const started = await downloadStoredDocuments([entry], saveDocument);
     setDocumentMessage(started
       ? `Downloading ${label.toLowerCase()}: ${file.name}.`
       : `Couldn’t download ${file.name}. Try again from this page.`);
@@ -235,13 +239,13 @@ export function SettingsPage({ data }: { data: StoreData }) {
               No files saved yet. Add a resume or cover letter on the <a href="#profile">Profile page</a>.
             </p>
           ) : (
-            documents.map(({ label, file }) => (
-              <div className="resume" key={label}>
+            documents.map((document) => (
+              <div className="resume" key={document.label}>
                 <p>
-                  <span className="doc-label">{label}</span>
-                  <strong>{file.name}</strong> <span className="muted">({Math.max(1, Math.round(file.size / 1024))} KB)</span>
+                  <span className="doc-label">{document.label}</span>
+                  <strong>{document.file.name}</strong> <span className="muted">({Math.max(1, Math.round(document.file.size / 1024))} KB)</span>
                 </p>
-                <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download this file', () => download(file, label))}>
+                <button className="btn" type="button" onClick={() => attempt(setDocumentMessage, 'download this file', () => download(document))}>
                   Download
                 </button>
               </div>
