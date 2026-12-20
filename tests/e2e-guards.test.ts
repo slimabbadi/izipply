@@ -9,6 +9,48 @@ import { isBuildFresh, webBuildHash, writeBuildStamp } from '../e2e/build-cache'
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
+const DAY = 86_400_000;
+const ISO_DATE = /(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g;
+const FIXED_DATE = /\/\/ e2e-fixed-date:\s*\S/;
+
+/** ISO dates 60 days before today or later: those drift as the clock moves unless marked fixed. */
+function dateBombs(source: string, today: string): string[] {
+  const todayAt = Date.parse(`${today}T12:00:00Z`);
+  const found: string[] = [];
+  for (const [index, line] of source.split('\n').entries()) {
+    if (FIXED_DATE.test(line)) continue;
+    for (const [date] of line.matchAll(ISO_DATE)) {
+      const at = Date.parse(`${date}T12:00:00Z`);
+      if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== date) continue;
+      if ((at - todayAt) / DAY >= -60) found.push(`${index + 1}: ${date}`);
+    }
+  }
+  return found;
+}
+
+const berlinToday = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date());
+
+describe('the e2e date guard', () => {
+  it('no spec hardcodes a near or future date unless marked fixed', () => {
+    const today = berlinToday();
+    const specs = readdirSync(join(root, 'e2e')).filter((name) => name.endsWith('.spec.ts'));
+    const offenders = specs.flatMap((name) => dateBombs(read(join('e2e', name)), today)
+      .map((found) => `e2e/${name}:${found}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it('reports the file and line, and honours the fixed-date marker', () => {
+    const source = [
+      "await page.goto('/x?from=2019-01-01&to=2026-12-25');",
+      "await page.getByLabel('When').fill('2026-12-20');",
+      "await page.getByLabel('When').fill('2026-12-21'); // e2e-fixed-date: pins a December export",
+    ].join('\n');
+    expect(dateBombs(source, '2026-12-20')).toEqual(['1: 2026-12-25', '2: 2026-12-20']);
+  });
+});
+
 // A spec that imports base test skips the hydration wait in e2e/test.ts, so its first click or key press
 // can land while Next is still streaming or React is still hydrating and be lost for the 15 s expect timeout.
 describe('the e2e hydration guard', () => {

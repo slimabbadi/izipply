@@ -58,7 +58,7 @@ test('Settings downloads the owner’s jobs as JSON and CSV, without deleted job
     expect(csv.text.startsWith('﻿Company,Title,Location,Status,Applied,Added,Source,URL,Notes\r\n')).toBe(true);
     // Umlauts survive, a leading = is neutralised, and commas, quotes and line breaks are quoted.
     expect(csv.text).toContain(
-      `"Müller & Söhne, GmbH",'=Engineer,Köln,Interviewing,2026-11-03,2026-11-01,e2e,${kept.url},"Said ""hi"", then\nwaited"`,
+      `"Müller & Söhne, GmbH",'=Engineer,Köln,Interviewing,2026-11-03,2026-11-01,e2e,${kept.url},"Said ""hi"", then\nwaited"`, // e2e-fixed-date: fixed export fixture dates, not compared with the clock
     );
     expect(csv.text).not.toContain('Removedco');
   } finally {
