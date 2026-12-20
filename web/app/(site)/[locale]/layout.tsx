@@ -3,11 +3,18 @@ import { notFound } from 'next/navigation';
 import { APP_TITLE, siteUrl } from '@/lib/site';
 import { RootDocument } from '../../root-document';
 import { isLocale } from './copy';
+import '../site-entry.css';
 import './site.css';
 
 // These pages are public: no owner check here, and they read nothing from the database.
-// They render per request so SITE_URL, set when the container starts, reaches the hreflang links.
-export const dynamic = 'force-dynamic';
+// They are cached as ISR pages so a CDN can serve them from the edge. Hosted builds know SITE_URL
+// and prerender both locales; self-hosted images set SITE_URL when the container starts, so their
+// first request renders with the runtime URL and fills the cache.
+export const revalidate = 3600;
+
+export function generateStaticParams() {
+  return process.env.SITE_URL?.trim() ? [{ locale: 'en' }, { locale: 'de' }] : [];
+}
 
 export const viewport: Viewport = { themeColor: '#0e0d12', colorScheme: 'dark' };
 

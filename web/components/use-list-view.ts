@@ -54,13 +54,7 @@ function restoreView(key: string, prefix: string): void {
   notify();
 }
 
-/**
- * One list's view, kept in the URL. `prefix` scopes the URL params; `key` names this list for
- * session storage, so two lists of the same kind (each job's timeline) do not share a search.
- */
-export function useListView(prefix = '', key = prefix) {
-  const params = useSearchParams();
-  const query = useSyncExternalStore(subscribe, currentQuery, () => params.toString());
+function useListViewState(prefix: string, key: string, query: string) {
   const busy = useSyncExternalStore(subscribe, mutationPending, () => false);
   const view = readListView(new URLSearchParams(query), prefix);
   const restoring = useRef(false);
@@ -100,4 +94,24 @@ export function useListView(prefix = '', key = prefix) {
     }
   };
   return { view, update, busy, restored };
+}
+
+/**
+ * One list's view, kept in the URL. `prefix` scopes the URL params; `key` names this list for
+ * session storage, so two lists of the same kind (each job's timeline) do not share a search.
+ */
+export function useListView(prefix = '', key = prefix) {
+  const params = useSearchParams();
+  const query = useSyncExternalStore(subscribe, currentQuery, () => params.toString());
+  return useListViewState(prefix, key, query);
+}
+
+/**
+ * Same view state for a list rendered on a static or ISR page. The server snapshot is the
+ * default view rather than a request query, so `useSearchParams` does not opt the route out of
+ * static caching; the browser still reads and updates the address after hydration.
+ */
+export function useStaticListView(prefix = '', key = prefix) {
+  const query = useSyncExternalStore(subscribe, currentQuery, () => '');
+  return useListViewState(prefix, key, query);
 }

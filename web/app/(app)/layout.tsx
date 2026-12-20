@@ -3,6 +3,7 @@ import { readAccent } from '@/lib/accent-store';
 import { viewer } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { APP_TITLE, PRIVATE_ROBOTS } from '@/lib/site';
+import '../app.css';
 import { RootDocument } from '../root-document';
 
 // The private app, its sign-in page and the API are not for search engines.

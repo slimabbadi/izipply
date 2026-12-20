@@ -4,8 +4,6 @@ import { ACCENT_BOOT_SCRIPT, DEFAULT_ACCENT } from '@shared/accent';
 import type { Accent } from '@shared/accent';
 import { AccentCache } from '@/components/accent-cache';
 import { HydrationMark } from '@/components/hydration-mark';
-// Every app stylesheet, in cascade layers: see app.css.
-import './app.css';
 import { DemoBanner } from '@/lib/demo/banner';
 import { isDemoMode } from '@/lib/demo/mode';
 

@@ -9,6 +9,15 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '..'),
   output: process.env.JOBFILL_STANDALONE === '1' ? 'standalone' : undefined,
   poweredByHeader: false,
+  // Public brand images and app icons keep their names across requests, so browsers and CDNs may
+  // hold them for a year. Hashed _next/static files already get this from Next.
+  async headers() {
+    const immutable = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
+    return [
+      { source: '/site/:path*', headers: immutable },
+      { source: '/icons/:path*', headers: immutable },
+    ];
+  },
   // The old hand-made demo pages now live at DEMO_URL; demo mode itself never redirects them.
   async redirects() {
     if (isDemoMode()) return [];
@@ -29,6 +38,10 @@ const config: NextConfig = {
   // document of its own rather than a `not-found.tsx` wrapped by one of them.
   experimental: {
     globalNotFound: true,
+    // Self-hosted runs one server process, and several next start servers can share one build
+    // directory with different SITE_URL values (e2e workers). Keep runtime ISR entries per
+    // process so a page rendered for one URL is never served to another.
+    isrFlushToDisk: false,
     // CSV import caps a chosen file at 2 MB (web/lib/csv-file.ts). Escaping can double the text
     // in the action's JSON body, so it gets 6 MB; the zod row/cell caps are the per-row guard.
     serverActions: { bodySizeLimit: '6mb' },
