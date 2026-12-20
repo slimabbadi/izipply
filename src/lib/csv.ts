@@ -1,4 +1,4 @@
-import type { Application, Resume } from './types';
+import type { Application, ResumeMeta, ResumeSlot } from './types';
 import { STATUS_LABEL } from './types';
 
 // Excel, Sheets and LibreOffice run a cell that starts with one of these as a formula.
@@ -42,29 +42,30 @@ export function documentFileName(name: string, fallback = 'document'): string {
 
 export interface StoredDocument {
   label: string;
-  file: Resume;
+  slot: ResumeSlot;
+  file: ResumeMeta;
 }
 
-/** The files kept with the profile, in the order Settings offers them. */
-export function storedDocuments(data: { resume: Resume | null; coverLetter: Resume | null }): StoredDocument[] {
+/** The files kept with the profile, in the order Settings offers them. Only their metadata is in the store. */
+export function storedDocuments(data: { resume: ResumeMeta | null; coverLetter: ResumeMeta | null }): StoredDocument[] {
   return [
-    data.resume && { label: 'Resume', file: data.resume },
-    data.coverLetter && { label: 'Cover letter', file: data.coverLetter },
+    data.resume && { label: 'Resume', slot: 'resume' as const, file: data.resume },
+    data.coverLetter && { label: 'Cover letter', slot: 'coverLetter' as const, file: data.coverLetter },
   ].filter((document): document is StoredDocument => !!document);
 }
 
 /**
  * Start one download per document, one at a time so a browser doesn't drop them, and keep going
- * after a failure. Returns how many downloads started.
+ * after a failure. Returns how many downloads started. Bytes are loaded on demand through `save`.
  */
 export async function downloadStoredDocuments(
   documents: StoredDocument[],
-  save: (file: Resume) => Promise<unknown>,
+  save: (file: ResumeMeta, document: StoredDocument) => Promise<unknown>,
 ): Promise<number> {
   let started = 0;
-  for (const { file } of documents) {
+  for (const document of documents) {
     try {
-      await save(file);
+      await save(document.file, document);
       started++;
     } catch {
       // The caller reports the shortfall; the remaining files still get their turn.
