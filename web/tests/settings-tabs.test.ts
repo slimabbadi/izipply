@@ -1,25 +1,10 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { SettingsTabs } from '@/components/settings-tabs';
 import { SETTINGS_SECTION_TAB, SETTINGS_TABS, initialSettingsTab, settingsTabForSection, settingsTabHref } from '@/lib/settings-tabs';
 import { click, mount } from './fixtures/dom';
-
-vi.mock('next/link', () => ({
-  default: ({ href, onNavigate, children, ...rest }: {
-    href: string;
-    onNavigate?: () => void;
-    children: React.ReactNode;
-  } & Record<string, unknown>) => createElement('a', {
-    ...rest,
-    href,
-    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
-      event.preventDefault();
-      if (!event.metaKey && !event.ctrlKey) onNavigate?.();
-    },
-  }, children),
-}));
 
 const css = readFileSync('app/globals.css', 'utf8');
 let mounted: Awaited<ReturnType<typeof mount>>[] = [];
@@ -49,6 +34,7 @@ describe('Settings link tabs', () => {
     expect(initialSettingsTab({ tab: 'sorting' })).toBe('sorting');
     expect(initialSettingsTab({ tab: 'not-a-tab' })).toBe('appearance');
     expect(settingsTabHref('data')).toBe('/settings?tab=data');
+    window.history.replaceState(null, '', '/settings?tab=appearance');
 
     const { container } = await open('appearance');
     expect([...container.querySelectorAll('nav a')].map((link) => link.textContent)).toEqual(SETTINGS_TABS.map((tab) => tab.label));
@@ -60,6 +46,33 @@ describe('Settings link tabs', () => {
     expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
     expect(container.querySelector('#settings-panel-connection')!.hasAttribute('hidden')).toBe(false);
     expect(container.querySelector('#settings-panel-appearance')!.hasAttribute('hidden')).toBe(true);
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/settings?tab=connection');
+  });
+
+  it('switches tabs on the client without Next server navigation and leaves modified clicks to the browser', async () => {
+    const source = readFileSync('components/settings-tabs.tsx', 'utf8');
+    expect(source).not.toMatch(/from 'next\/link'/);
+    expect(source).toMatch(/window\.history\.replaceState\(null, '', href\)/);
+    window.history.replaceState(null, '', '/settings?tab=appearance');
+    const { container } = await open('appearance');
+    const anchor = container.querySelector<HTMLAnchorElement>('#settings-tab-connection')!;
+    const preventedByComponent: boolean[] = [];
+    // Catch the click after React has run to keep jsdom from trying to navigate for the unhandled clicks.
+    const stopJsdomNavigation = (event: Event) => {
+      preventedByComponent.push(event.defaultPrevented);
+      event.preventDefault();
+    };
+    window.addEventListener('click', stopJsdomNavigation);
+    try {
+      for (const modifiers of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+        anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifiers }));
+        expect(window.location.pathname + window.location.search).toBe('/settings?tab=appearance');
+        expect(container.querySelector('#settings-tab-appearance')!.getAttribute('aria-current')).toBe('page');
+      }
+    } finally {
+      window.removeEventListener('click', stopJsdomNavigation);
+    }
+    expect(preventedByComponent).toEqual([false, false, false, false, false]);
   });
 
   it('keeps the Gmail callback on Connection and every old section anchor pointing at its tab', () => {

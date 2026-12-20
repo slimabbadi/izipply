@@ -95,16 +95,15 @@ export function dayLabel(day: string, now = new Date()): string {
   return over === 1 ? 'Yesterday' : `${over} days overdue`;
 }
 
-export const shortDate = (d: Date) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+const shortDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' });
+const dayAndMonthFormat = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' });
+const longDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long' });
+const clockTimeFormat = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' });
 
-const dayAndMonth = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' }).format(d);
-
-export const longDate = (d: Date) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-
-export const clockTime = (d: Date) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(d);
+export const shortDate = (d: Date) => shortDateFormat.format(d);
+const dayAndMonth = (d: Date) => dayAndMonthFormat.format(d);
+export const longDate = (d: Date) => longDateFormat.format(d);
+export const clockTime = (d: Date) => clockTimeFormat.format(d);
 
 /** Relative age in words for a job fact: "today", "3 days ago", "4 weeks ago". */
 function elapsedWords(days: number): string {
