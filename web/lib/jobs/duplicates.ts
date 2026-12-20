@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { norm } from '@shared/text';
 import type { Db } from '../db';
 import { jobs } from '../db/schema';
@@ -12,38 +12,23 @@ export interface DuplicateRow {
 }
 
 /**
- * `norm` from @shared/text as a Postgres expression over one column. Keep the steps in the same
- * order: lowercase, spell umlauts, decompose, drop combining marks and apostrophes, collapse the
- * rest to spaces. A mismatch here changes which jobs count as duplicates.
- */
-const NORMALISE_CHARS = Array.from({ length: 0x37 }, (_, index) => String.fromCharCode(0x300 + index)).join('') + '’\'`';
-const sqlNorm = (column: SQLWrapper) => sql`btrim(regexp_replace(translate(normalize(replace(replace(replace(replace(lower(${column}), 'ä', 'ae'), 'ö', 'oe'), 'ü', 'ue'), 'ß', 'ss'), NFD), ${NORMALISE_CHARS}, ''), '[^a-z0-9]+', ' ', 'g'))`;
-
-const matches = (job: DuplicateRow, key: string, company: string, title: string) =>
-  (!!key && job.urlKey === key)
-  || (!!company && !!title && norm(job.company) === norm(company) && norm(job.title) === norm(title));
-
-/**
  * The live job already tracked under this link, or under this company and role after normalisation.
- * Only the identity columns are fetched, and the database filters them with the same normalisation,
- * so a single check never reads the whole board or its large text columns. The JS check keeps the
- * exact normalisation semantics even if Postgres's collation maps an exotic character differently.
+ * A link-only lookup stays in SQL; company and role matching runs in JS over the narrow live identity
+ * columns because Postgres `lower()` depends on the database collation while `norm` does not. Neither
+ * path loads the board's large text columns.
  */
 export async function findDuplicate(db: Db, key: string, company: string, title: string): Promise<DuplicateRow | undefined> {
-  const link = key ? eq(jobs.urlKey, key) : undefined;
-  const identity = company && title
-    ? and(
-      sql`${sqlNorm(jobs.company)} = ${norm(company)}`,
-      sql`${sqlNorm(jobs.title)} = ${norm(title)}`,
-    )
-    : undefined;
-  if (!link && !identity) return undefined;
-  const rows = await db
-    .select({ id: jobs.id, urlKey: jobs.urlKey, company: jobs.company, title: jobs.title })
-    .from(jobs)
-    .where(and(isNull(jobs.deletedAt), or(link, identity)))
-    .orderBy(desc(jobs.updatedAt));
-  return rows.find((job) => matches(job, key, company, title));
+  if (!(company && title)) {
+    if (!key) return undefined;
+    const [twin] = await db
+      .select({ id: jobs.id, urlKey: jobs.urlKey, company: jobs.company, title: jobs.title })
+      .from(jobs)
+      .where(and(isNull(jobs.deletedAt), eq(jobs.urlKey, key)))
+      .orderBy(desc(jobs.updatedAt))
+      .limit(1);
+    return twin;
+  }
+  return (await loadDuplicateIndex(db)).find(key, company, title);
 }
 
 /** The live job maps an import or restore batch loads in one query and then keeps current. */

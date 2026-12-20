@@ -71,7 +71,7 @@ describe('recovery and duplicates', () => {
       id: named, urlKey: '', company: 'Müller GmbH', title: 'Senior Engineer',
     });
     expect(queries).toHaveLength(1);
-    expect(queries[0]).toMatch(/^select "id", "url_key", "company", "title" from "jobs" where /);
+    expect(queries[0]).toMatch(/^select "id", "url_key", "company", "title", "updated_at" from "jobs" where /);
     expect(queries[0].split(' from "jobs"')[0]).not.toMatch(/notes|posting_text|company_meta|requirements|tasks|location|source|status|revision/);
 
     await deleteJob(db, named);
@@ -94,6 +94,11 @@ describe('recovery and duplicates', () => {
     const id = await add(company, title);
     expect((await findDuplicate(db, '', queryCompany, queryTitle))?.id).toBe(id);
     expect(await findDuplicate(db, '', `${queryCompany} Andere`, queryTitle)).toBeUndefined();
+  });
+
+  it('matches uppercase non-ASCII names under a C/POSIX database collation', async () => {
+    const id = await add('ÉCOLE Müller GmbH', 'Ingénieur');
+    expect((await findDuplicate(db, '', 'école müller gmbh', 'INGÉNIEUR'))?.id).toBe(id);
   });
 
   it('matches raw non-empty names that normalise to empty, as the full scan did', async () => {
