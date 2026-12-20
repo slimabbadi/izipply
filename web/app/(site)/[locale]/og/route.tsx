@@ -14,8 +14,22 @@ const ACCENT = '#56ceb7';
 /**
  * Files under web/public, which the server image ships beside the standalone build. The server
  * runs from web/ in development, in tests and in the container, so the path is relative to it.
+ * Each file is read once per server process: the fonts, backdrop and lockup never change.
  */
-const asset = (name: string) => readFile(join(process.cwd(), 'public/site/og', name));
+const assets = new Map<string, Promise<Buffer>>();
+function asset(name: string) {
+  let pending = assets.get(name);
+  if (!pending) {
+    pending = readFile(join(process.cwd(), 'public/site/og', name));
+    assets.set(name, pending);
+    // A failed read is not cached, so a transient disk error can recover on the next request.
+    void pending.catch(() => assets.delete(name));
+  }
+  return pending;
+}
+
+/** The social image is the same PNG for every visitor of a locale. */
+const CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, stale-while-revalidate=604800';
 
 /**
  * The social image: the generated stack of forms on its graphite backdrop, with the headline set
@@ -59,6 +73,7 @@ export async function GET(_request: Request, ctx: RouteContext<'/[locale]/og'>) 
     ),
     {
       ...SIZE,
+      headers: { 'cache-control': CACHE_CONTROL },
       fonts: [
         { name: 'Geist', data: regular, weight: 400, style: 'normal' },
         { name: 'Geist', data: semibold, weight: 600, style: 'normal' },

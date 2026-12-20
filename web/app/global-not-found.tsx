@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { NotFoundCard } from '@/components/not-found-card';
 import { PRIVATE_ROBOTS } from '@/lib/site';
+import './app.css';
 import { RootDocument } from './root-document';
 
 export const metadata: Metadata = { title: 'Page not found – izipply', robots: PRIVATE_ROBOTS };
