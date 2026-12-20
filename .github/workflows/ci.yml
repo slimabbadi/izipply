@@ -185,44 +185,11 @@ jobs:
       - name: Run demo freeze check
         run: bash scripts/demo-freeze-check.sh
 
-  build-e2e:
-    # Build the extension and web app once per run; the 7 E2E shards download this artifact instead
-    # of each running both production builds.
-    name: Build E2E artifacts
-    needs: changes
-    if: needs.changes.outputs.e2e == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build the extension and the web app
-        run: |
-          pnpm build
-          pnpm --filter jobfill-web build
-      - name: Upload the E2E build
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-build
-          path: |
-            dist/chrome-mv3
-            web/.next
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-
   e2e:
     # The real extension in a real browser against the real web app, so a change to the sync
     # protocol can't pass on either side alone. Sharded across 7 runners for wall-time speed.
     name: E2E (${{ matrix.shard }}/7)
-    needs: [changes, build-e2e]
+    needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -246,10 +213,6 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Download the E2E build
-        uses: actions/download-artifact@v7
-        with:
-          name: e2e-build
       - name: Resolve Playwright version
         id: pw
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -264,6 +227,7 @@ jobs:
       - name: Install Chromium
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
+      - run: pnpm build
       - name: Wait for the Postgres image
         run: |
           if [ -f "$RUNNER_TEMP/postgres-pull.pid" ]; then
@@ -273,7 +237,6 @@ jobs:
       - name: Extension and web app end to end
         env:
           JOBFILL_E2E_SKIP_BUILD: "1"
-          JOBFILL_E2E_SKIP_WEB_BUILD: "1"
           # Shards split tests evenly by count, but export and extension tests take longer than most. These
           # weights split the suite into measured-duration-sized shards; update them with the shard count.
           PWTEST_SHARD_WEIGHTS: "31:29:18:37:15:9:22"
@@ -330,7 +293,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, lint, test-extension, test-web, demo-freeze, build-e2e, e2e, worker-image]
+    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -345,7 +308,7 @@ jobs:
   ci-summary:
     name: CI timing summary
     if: always()
-    needs: [changes, lint, test-extension, test-web, demo-freeze, build-e2e, e2e, worker-image]
+    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

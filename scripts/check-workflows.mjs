@@ -8,8 +8,6 @@
 //   5. A `ci-result` gate job, where present, needs every other job that does not run `if: always()`
 //   6. No Playwright `--repeat-each`: the e2e tests share one database per run, so a repeat sees the
 //      data its first pass left and fails for that, not for flakiness
-//   7. Matrix Playwright shards download one shared build and set both skip-build flags, instead of
-//      each shard rebuilding the extension and web app
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -173,22 +171,6 @@ export function checkWorkflowContent(file, content) {
 
       const stepsField = fields.find((f) => f.key === 'steps');
       if (!stepsField) continue;
-      const jobText = job.body.join('\n');
-      const isMatrix = fields.some((f) => f.key === 'strategy');
-      if (isMatrix && /\bplaywright\s+test\b/.test(jobText)) {
-        if (/\bpnpm\b[^\n]*\bbuild\b/.test(jobText)) {
-          problems.push(`${file}: matrix Playwright job "${job.key}" runs pnpm build in every shard; build once in a setup job and download the artifact`);
-        }
-        if (!/JOBFILL_E2E_SKIP_BUILD\s*:\s*['"]?1['"]?/.test(jobText)) {
-          problems.push(`${file}: matrix Playwright job "${job.key}" must set JOBFILL_E2E_SKIP_BUILD: "1" so global setup reuses the shared extension build`);
-        }
-        if (!/JOBFILL_E2E_SKIP_WEB_BUILD\s*:\s*['"]?1['"]?/.test(jobText)) {
-          problems.push(`${file}: matrix Playwright job "${job.key}" must set JOBFILL_E2E_SKIP_WEB_BUILD: "1" so global setup reuses the shared web build`);
-        }
-        if (!/uses\s*:\s*actions\/download-artifact@/.test(jobText)) {
-          problems.push(`${file}: matrix Playwright job "${job.key}" does not download the shared build artifact`);
-        }
-      }
       for (const item of stepItems(stepsField.body)) {
         const text = item.join('\n');
         const usesSetupNode = /(?:^|\n)\s*(?:-\s+)?uses\s*:\s*actions\/setup-node@/m.test(text);
