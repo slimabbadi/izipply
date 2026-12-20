@@ -14,7 +14,7 @@ import { plural, useBulkTask, useIgnore } from '@/components/use-bulk';
 import { bulkAcceptRepliesAction, bulkUndoAcceptedRepliesAction } from '@/lib/bulk-actions';
 import { MAIL_SORTS, MAIL_STATUSES, filterItems, sortItems } from '@shared/list-view';
 import { ListControls, listOptions } from '@shared-ui/ListControls';
-import { useListView } from '@/components/use-list-view';
+import { useListView, useStaticListView } from '@/components/use-list-view';
 import { useSelection } from '@shared-ui/useSelection';
 
 type Reply = Parameters<typeof ReviewEmail>[0]['email'];
@@ -42,12 +42,7 @@ function ReviewButton({ name }: { name: string }) {
   );
 }
 
-/**
- * Replies to check, with the bulk actions. Accepting several at once files each under the job and
- * status shown on its own card, so it is the owner's confirmation, never a guess. A reply with no job
- * chosen, or one word matching reads differently, is left for a look of its own.
- */
-export function ReplyList({ emails, jobs, timeZone, mailbox, actions, compact: withCompact = true }: {
+type ReplyListProps = {
   emails: Reply[];
   jobs: (Jobs[number] & { company: string; title: string; location: string; notes: string })[];
   timeZone: string;
@@ -55,9 +50,33 @@ export function ReplyList({ emails, jobs, timeZone, mailbox, actions, compact: w
   actions?: Partial<ReplyListActions>;
   /** Show the compact summary state; the public hero opts out to keep its copy short. */
   compact?: boolean;
+};
+
+function SyncedReplyList(props: ReplyListProps) {
+  const listView = useListView('replies-');
+  return <ReplyListContent {...props} listView={listView} />;
+}
+
+function StaticReplyList(props: ReplyListProps) {
+  const listView = useStaticListView('replies-');
+  return <ReplyListContent {...props} listView={listView} />;
+}
+
+/**
+ * Replies to check, with the bulk actions. Accepting several at once files each under the job and
+ * status shown on its own card, so it is the owner's confirmation, never a guess. A reply with no job
+ * chosen, or one word matching reads differently, is left for a look of its own.
+ */
+export function ReplyList({ syncView = true, ...props }: ReplyListProps & {
+  /** Static pages pass false so the address query never opts them out of prerendering. */
+  syncView?: boolean;
 }) {
+  return syncView ? <SyncedReplyList {...props} /> : <StaticReplyList {...props} />;
+}
+
+function ReplyListContent({ emails, jobs, timeZone, mailbox, actions, compact: withCompact = true, listView }: ReplyListProps & { listView: ReturnType<typeof useListView> }) {
   const act = { ...DEFAULT_ACTIONS, ...actions };
-  const { view, update, busy: viewBusy } = useListView('replies-');
+  const { view, update, busy: viewBusy } = listView;
   const expansion = useListExpansion();
   const [chosen, setChosen] = useState<Record<string, Choice>>({});
   const choiceOf = (e: Reply): Choice => chosen[e.id] ?? { jobId: e.jobId ?? '', status: suggestedStatus(e.kind) ?? '' };

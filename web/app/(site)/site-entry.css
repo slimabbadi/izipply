@@ -1,0 +1,18 @@
+/*
+ * The public site's stylesheet entry. It carries the shared tokens, controls and Home-widget
+ * subset the mini-demo uses, then the site's own pages, without app.css's sidebar/board/jobs rules.
+ * Cascade layers match app.css so shared components resolve identically.
+ */
+@layer theme, base, legacy, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+
+@import '../../../src/ui/tokens.css' layer(legacy);
+@import '../../../src/ui/btn.css' layer(legacy);
+@import '../../../src/ui/status-chip.css' layer(legacy);
+@import '../../../src/ui/bulk.css' layer(legacy);
+@import '../../../src/ui/list-tools.css' layer(legacy);
+@import './site-widgets.css' layer(legacy);
+
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import '../shadcn-theme.css';

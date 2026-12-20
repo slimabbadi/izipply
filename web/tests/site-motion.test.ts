@@ -133,7 +133,7 @@ describe('the site motion rules', () => {
   });
 
   it('builds the hero from web/components and imports none of the deleted site demo files', () => {
-    const hero = readFileSync(resolve(siteFolder, 'hero-home.tsx'), 'utf8');
+    const hero = readFileSync(resolve(siteFolder, 'hero-home-client.tsx'), 'utf8');
     const fixtures = readFileSync(resolve(siteFolder, 'hero-fixtures.ts'), 'utf8');
     const page = readFileSync(resolve(siteFolder, 'page.tsx'), 'utf8');
     expect(hero).toMatch(/from '@\/components\/reply-list'/);
