@@ -14,7 +14,7 @@ export const SYNC_JOB_KEYS = [
 export const SYNC_COMPANY_META_KEYS = [
   'description', 'employmentType', 'industry', 'salary', 'size', 'website', 'workMode',
 ];
-export const SYNC_HISTORY_KEYS = ['at', 'status'];
+export const SYNC_HISTORY_KEYS = ['at', 'status', 'undated'];
 
 /** What the extension sends to the server, by `kind`. */
 export const SYNC_MUTATION_KEYS = {

@@ -185,10 +185,13 @@ describe('job and mail list views', () => {
     expect(filterItems(rows, { ...DEFAULT_VIEW, query: 'berlin' })).toEqual([frontend]);
   });
 
-  it('reads last activity from the newest saved edit or status change', () => {
+  it('reads last activity from the newest saved edit or dated status change', () => {
     expect(lastActivityAt({ updatedAt: 9, history: [{ at: 4 }, { at: 7 }] })).toBe(9);
     expect(lastActivityAt({ updatedAt: 4, history: [{ at: 9 }] })).toBe(9);
     expect(lastActivityAt({ history: [{ at: 5 }, { at: 9 }] })).toBe(9);
+    expect(lastActivityAt({ updatedAt: 4, history: [{ at: 9, undated: true }] })).toBe(4);
+    expect(lastActivityAt({ history: [{ at: 3 }, { at: 9, undated: true }] })).toBe(3);
+    expect(lastActivityAt({ history: [{ at: 9, undated: true }] })).toBeUndefined();
     expect(lastActivityAt({ updatedAt: 0 })).toBe(0);
     expect(lastActivityAt({})).toBeUndefined();
   });
