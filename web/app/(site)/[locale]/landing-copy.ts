@@ -173,7 +173,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     tour: {
       title: 'What needs me today?',
-      text: 'Explore the optional self-hosted dashboard. These sample replies stay on this page.',
+      text: 'Try the self-hosted dashboard with sample replies. Changes stay on this page.',
       full: 'Open the full demo',
       tabsLabel: 'Dashboard views',
       tabs: ['Overview', 'Replies', 'Applications', 'Calendar'],
@@ -249,7 +249,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     story: {
       title: 'One application, all the way to an offer.',
-      text: 'Follow Alex’s application at Fjord Studio. This is a simulation. Nothing is sent.',
+      text: 'Try applying to Fjord Studio as Alex. Nothing is sent.',
       stepsLabel: 'Steps of the application',
       steps: ['Autofill', 'Submit', 'Follow up', 'Reply', 'Interview', 'Offer'],
       cues: [
@@ -355,13 +355,13 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     install: {
       title: 'Install the extension.',
-      text: 'There’s no store listing yet. Build from source yourself or ask a coding agent to guide you.',
+      text: 'Build the extension on your computer. It’s not in browser stores yet.',
       tabsLabel: 'Ways to install',
       tabs: ['Manual install', 'Coding agent'],
       copied: 'Copied',
       selected: 'Selected · Press Ctrl+C or Cmd+C',
       manual: {
-        intro: 'Requires Git, Node 24 or 26 and pnpm 11.11.0.',
+        intro: 'Run in a terminal with Git, Node 24 or 26 and pnpm 11.11.0.',
         copy: 'Copy commands',
         steps: [
           'Open the Extensions page in Chrome, Edge or Brave and enable **Developer mode**.',
@@ -484,7 +484,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     story: {
       title: 'Von der Bewerbung bis zum Angebot.',
-      text: 'Begleite Alex bei der Bewerbung bei Fjord Studio. Diese Simulation sendet nichts ab.',
+      text: 'Bewirb dich als Alex bei Fjord Studio. Die Simulation sendet nichts ab.',
       stepsLabel: 'Schritte der Bewerbung',
       steps: ['Ausfüllen', 'Absenden', 'Nachfassen', 'Antwort', 'Gespräch', 'Angebot'],
       cues: [
@@ -590,18 +590,18 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     install: {
       title: 'Erweiterung installieren.',
-      text: 'Noch nicht im Store. Baue die Erweiterung selbst oder lass dich von einem Coding-Agenten unterstützen.',
+      text: 'Baue die Erweiterung auf deinem Computer. Sie ist noch nicht im Browser-Store verfügbar.',
       tabsLabel: 'Installationswege',
       tabs: ['Manuell', 'Mit Coding-Agent'],
       copied: 'Kopiert',
       selected: 'Markiert · Strg+C oder Cmd+C',
       manual: {
-        intro: 'Benötigt Git, Node 24 oder 26 und pnpm 11.11.0.',
+        intro: 'Im Terminal ausführen. Du brauchst Git, Node 24 oder 26 und pnpm 11.11.0.',
         copy: 'Befehle kopieren',
         steps: [
           'Öffne in Chrome, Edge oder Brave die Erweiterungen und aktiviere den **Entwicklermodus**.',
           'Klicke auf **Entpackte Erweiterung laden** und wähle `dist/chrome-mv3`.',
-          'Wähle **Lokal verwenden** und ergänze dein Profil und deinen Lebenslauf.',
+          'Wähle **Use locally** (lokal verwenden) und ergänze dein Profil und deinen Lebenslauf.',
         ],
         firefox: 'Du nutzt Firefox?',
         firefoxText:

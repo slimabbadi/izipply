@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { absoluteSiteUrl, DEMO_URL, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
+import { shareImages } from './share';
 import { SiteFooter, SiteHeader } from './chrome';
 import { COPY, isLocale } from './copy';
 import { LANDING } from './landing-copy';
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
   if (!isLocale(locale)) return {};
   const { meta } = COPY[locale];
   const url = absoluteSiteUrl(`/${locale}`);
-  const image = absoluteSiteUrl(`/${locale}/og`);
+  const images = shareImages(locale);
   const de = absoluteSiteUrl('/de');
   const en = absoluteSiteUrl('/en');
   return {
@@ -36,16 +37,13 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
       url,
       locale: locale === 'de' ? 'de_DE' : 'en_US',
       alternateLocale: locale === 'de' ? 'en_US' : 'de_DE',
-      // Without SITE_URL there is no absolute origin to give the image, so it is left out entirely.
-      ...(image
-        ? { images: [{ url: image, width: 1200, height: 630, alt: meta.ogAlt }] }
-        : { images: [] }),
+      images,
     },
     twitter: {
       card: 'summary_large_image',
       title: meta.title,
       description: meta.description,
-      ...(image ? { images: [image] } : { images: [] }),
+      images,
     },
   };
 }
@@ -137,8 +135,8 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
                 <h1 id="hero-title">{page.hero.title[0]}<br />{page.hero.title[1]}</h1>
                 <p className="ln-hero-lede">{page.hero.lede}</p>
                 <div className="ln-actions">
-                  <a className="btn primary ln-cta" href={REPO_URL}>{copy.cta}</a>
-                  <a className="btn ln-cta" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.hero.demo}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>
+                  <a className="btn primary ln-cta" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.hero.demo}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>
+                  <a className="btn ln-cta" href={REPO_URL}>{copy.cta}</a>
                 </div>
                 <p className="ln-hero-note">
                   {page.hero.note}<br />
@@ -177,7 +175,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
         <section id="story" className="ln-section ln-story-section" aria-labelledby="story-title">
           <h2 id="story-title" className="ln-title">{page.story.title}</h2>
           <p className="ln-lede ln-story-lede">{page.story.text}</p>
-          <Story copy={page.story} statuses={page.statuses} />
+          <Story copy={page.story} statuses={page.statuses} locale={locale} />
         </section>
 
         <section id="privacy" className="ln-band" aria-labelledby="privacy-title">

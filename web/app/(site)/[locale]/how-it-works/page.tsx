@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { absoluteSiteUrl, REPO_URL, repoFile, SITE_NAME } from '@/lib/site';
+import { shareImages } from '../share';
 import { SiteFooter, SiteHeader } from '../chrome';
 import { COPY, isLocale, TESTED_SYSTEMS } from '../copy';
 import { DataDiagram, FillDiagram, RepliesDiagram } from '../diagrams';
@@ -12,7 +13,7 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/how-it-w
   if (!isLocale(locale)) return {};
   const copy = COPY[locale];
   const url = absoluteSiteUrl(`/${locale}/how-it-works`);
-  const image = absoluteSiteUrl(`/${locale}/og`);
+  const images = shareImages(locale);
   const de = absoluteSiteUrl('/de/how-it-works');
   const en = absoluteSiteUrl('/en/how-it-works');
   return {
@@ -31,15 +32,13 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/how-it-w
       url,
       locale: locale === 'de' ? 'de_DE' : 'en_US',
       alternateLocale: locale === 'de' ? 'en_US' : 'de_DE',
-      ...(image
-        ? { images: [{ url: image, width: 1200, height: 630, alt: copy.meta.ogAlt }] }
-        : { images: [] }),
+      images,
     },
     twitter: {
       card: 'summary_large_image',
       title: copy.howPage.meta.title,
       description: copy.howPage.meta.description,
-      ...(image ? { images: [image] } : { images: [] }),
+      images,
     },
   };
 }

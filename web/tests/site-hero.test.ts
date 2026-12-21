@@ -180,12 +180,21 @@ describe('the landing dashboard demo', () => {
 });
 
 describe('Alex’s application story', () => {
+  it.each(['en', 'de'] as const)('starts the sample form in %s and lets visitors change languages', async (locale) => {
+    const { story, statuses } = LANDING[locale];
+    const { container } = await mount(createElement(Story, { copy: story, statuses, locale }));
+    expect(container.querySelector('.ln-form')?.getAttribute('lang')).toBe(locale);
+    await click(button(container, locale === 'en' ? 'Deutsch' : 'English'));
+    expect(container.querySelector('.ln-form')?.getAttribute('lang')).toBe(locale === 'en' ? 'de' : 'en');
+  });
+
   it('fills the form, holds the submit until the required question is answered, and walks to the offer', async () => {
-    const { container } = await mount(createElement(Story, { copy: LANDING.en.story, statuses: LANDING.en.statuses }));
+    const { container } = await mount(createElement(Story, { locale: 'en', copy: LANDING.en.story, statuses: LANDING.en.statuses }));
     const action = () => container.querySelector<HTMLButtonElement>('.ln-step button')!;
     const hint = () => text(container, '.ln-sheet-foot .ln-small');
     expect(container.querySelectorAll('.ln-field b')).toHaveLength(0);
 
+    await click(button(container, 'Deutsch'));
     await click(action());
     expect([...container.querySelectorAll('.ln-field b')].map((b) => b.textContent)).toEqual(['75.000 € / Jahr', '01.03.2027', '3 Monate', 'Ja']);
     expect(hint()).toBe('1 Pflichtfeld');
@@ -251,6 +260,24 @@ describe('the install guide', () => {
     await click(button(container, 'Coding agent'));
     expect(text(container, '.ln-code pre')).toMatch(/^Set up izipply for me/);
     expect(button(container, 'Copy prompt')).toBeTruthy();
+  });
+
+  it('names the extension’s Use locally button in both manual guides', async () => {
+    for (const locale of ['de', 'en'] as const) {
+      const { container } = await mount(createElement(InstallGuide, { copy: LANDING[locale].install, agentHref: '#' }));
+      expect(text(container, 'ol li:last-child b')).toBe('Use locally');
+    }
+  });
+
+  it('does not claim the agent prompt was copied after copying only the commands', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.en.install, agentHref: '#' }));
+    await click(button(container, 'Copy commands'));
+    expect(text(container, '.ln-code-foot .ln-small')).toBe('Copied');
+    await click(button(container, 'Coding agent'));
+    expect(text(container, '.ln-code-foot .ln-small')).toBe('');
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(INSTALL_COMMANDS);
   });
 
   it('selects the prompt where the browser has no Clipboard API, as on plain http', async () => {

@@ -78,7 +78,7 @@ test('the public site is localized and indexable in both languages', async ({ pa
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', `${server()}/${locale}`);
 
-    // Next names the generated image route with a hash, so follow the tag rather than guessing the path.
+    // Follow the versioned URL a social crawler sees.
     const ogImage = await page.locator('meta[property="og:image"]').getAttribute('content');
     expect(ogImage).toMatch(/^https?:\/\//);
     const imagePath = new URL(ogImage!);
@@ -345,5 +345,24 @@ test('the public pages fit a 390px phone without sideways scrolling', async ({ b
     await expect(page.locator('#try .ln-reply').first()).toBeVisible();
   } finally {
     await context.close();
+  }
+});
+
+test('the demo and sample application fit a narrow phone before and after filling', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const locale of ['de', 'en']) {
+    await page.goto(`${server()}/${locale}`);
+    await page.evaluate(() => document.fonts.ready);
+    const demo = page.locator('.ln-actions a.primary');
+    await expect(demo).toHaveAttribute('href', 'https://demo.izipply.com');
+    await expect(demo).toBeInViewport({ ratio: 1 });
+    const ink = await page.locator('.ln-step .btn.primary').evaluate((button) => getComputedStyle(button).color);
+    await expect(demo).toHaveCSS('color', ink);
+    expect(await overflow(), locale).toBe(0);
+    await page.locator('.ln-step button').click();
+    await expect(page.locator('#ln-work-mode')).toBeVisible();
+    expect(await overflow(), locale).toBe(0);
   }
 });
