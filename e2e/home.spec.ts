@@ -1,3 +1,4 @@
+import { deleteEmails, insertEmails } from './db';
 import { expect, test } from './test';
 import type { Page } from '@playwright/test';
 import { seedJob } from './seed';
@@ -177,18 +178,20 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
   const twoDaysAgo = now - 2 * DAY;
   await push(appliedJob(todayId, 'Home Today Co', now));
   await push(appliedJob(olderId, 'Home Older Co', twoDaysAgo));
+  // Replies shows only while one waits.
+  const replyId = `home-reply-${run}`;
+  await insertEmails([{ id: replyId, jobId: todayId, subject: 'Interview', kind: 'interview' }]);
   try {
     await page.goto(`${server()}/`);
     await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-    await expect(page.locator('[data-widget="found"]')).toBeVisible();
     await expect(page.locator('[data-widget]').first()).toHaveAttribute('data-widget', 'replies');
 
     await page.getByRole('button', { name: 'Customize' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    const found = dialog.getByRole('checkbox', { name: 'Found in your email' });
-    await expect(found).toBeChecked();
-    await found.uncheck();
+    const repliesCheckbox = dialog.getByRole('checkbox', { name: 'Replies to check' });
+    await expect(repliesCheckbox).toBeChecked();
+    await repliesCheckbox.uncheck();
     const eventsCheckbox = dialog.getByRole('checkbox', { name: 'Recent events' });
     await expect(eventsCheckbox).not.toBeChecked();
     await eventsCheckbox.check();
@@ -204,17 +207,17 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
     await dialog.getByRole('button', { name: 'Save layout' }).click();
     await expect(dialog).toBeHidden();
     // The action's revalidation updates Home in its response without a second router refresh.
-    await expect(page.locator('[data-widget="found"]')).toHaveCount(0);
+    await expect(page.locator('[data-widget="replies"]')).toHaveCount(0);
 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-    await expect(page.locator('[data-widget="found"]')).toHaveCount(0);
-    const order = await page.locator('[data-widget]').evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute('data-widget')));
-    expect(order.slice(0, 2)).toEqual(['waiting', 'replies']);
+    await expect(page.locator('[data-widget="replies"]')).toHaveCount(0);
+    await expect(page.locator('[data-widget]').first()).toHaveAttribute('data-widget', 'waiting');
 
     await page.getByRole('button', { name: 'Customize' }).click();
-    await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Found in your email' })).not.toBeChecked();
+    const savedOrder = await dialog.locator('li[data-widget]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-widget')));
+    expect(savedOrder.slice(0, 2)).toEqual(['waiting', 'replies']);
+    await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Replies to check' })).not.toBeChecked();
     await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Recent events' })).toBeChecked();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -235,6 +238,7 @@ test('hides a widget, reorders it, keeps both after reload, and switches the rec
     await expect(reloaded.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
     await expect(reloaded).toContainText('Home Older Co');
   } finally {
+    await deleteEmails([replyId]);
     await forget([todayId, olderId]);
   }
 });

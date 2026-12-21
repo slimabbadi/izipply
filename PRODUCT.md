@@ -47,14 +47,14 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   answering, the web board owns the list: Jobs shows a short list of company, role, stage and applied
   date with an "Open in izipply" link for each job. Offline, unreachable or with sync off, the full
   board stays. Both halves use the same names, defined once in `src/lib/vocab.ts`.
-- Web app: Home (the landing page: a customizable grid of widgets saved on the server, with the highest-impact widgets on by default — replies to check, the schedule — follow-ups, application deadlines and
-  interviews that are overdue, due today or in the next seven days — waiting to hear with a 14-day
-  follow-up threshold, in conversation, not sent yet, Found in your email: past applications
-  discovered in the last 12 months of mail, added to the board when the owner confirms, board counts
-  per status, and analytics highlights; off by default but available in Customize are Gmail health,
-  Agent suggestions: changes a remote MCP client asked for, each accepted or dismissed by the owner,
-  one or several at once, upcoming calendar entries for the next 7 days, Proof of efforts progress for
-  the current month, Trash and ignored mail only when non-zero, and recent events for the last 1, 3 or 7 days
+- Web app: Home (the landing page: a customizable grid of widgets saved on the server, with only the widgets the owner acts on turned on by default, in this order: replies to check; the schedule (follow-ups,
+  application deadlines and interviews that are overdue, due today or in the next seven days); Agent suggestions
+  (changes a remote MCP client asked for, each accepted or dismissed by the owner, one or several at once);
+  Found in your email (past applications discovered in the last 12 months of mail, added to the board when the
+  owner confirms); and the job lists: waiting to hear with a 14-day follow-up threshold, in conversation and
+  not sent yet. The first four are hidden while empty. While no reply waits, one line replaces replies to check when Gmail
+  stops working, or sits below the lists when Gmail was never connected. Off by default but available in Customize are upcoming calendar entries for the next 7 days,
+  board counts per status, analytics highlights, Proof of efforts progress for the current month, Gmail health, Trash and ignored mail only when non-zero, and recent events for the last 1, 3 or 7 days
   grouped by day; each widget can be turned off and reordered with Move up and Move down, reset to default,
   and links to its full tab), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),

@@ -45,7 +45,7 @@ import styles from './home.module.css';
 
 export const metadata: Metadata = { title: 'Home' };
 
-const NEEDS_YOU_FIRST = new Set<HomeWidgetId>(['replies', 'suggestions', 'schedule']);
+const NEEDS_YOU_FIRST = new Set<HomeWidgetId>(['replies', 'schedule', 'suggestions', 'found']);
 
 export default async function Home() {
   await requireOwner();
@@ -194,6 +194,13 @@ export default async function Home() {
     </section>
   );
 
+  // While Replies is on and empty, one line says why no reply could have come. A connection that stopped
+  // working takes Replies' place; one that was never made waits below the lists. The Gmail widget says both itself.
+  const isOn = (id: HomeWidgetId) => layout.widgets.some((setting) => setting.id === id && setting.on);
+  const gmailLine = isOn('replies') && !isOn('gmail') && emails.length === 0 && health.state !== 'ok';
+  const gmailBroken = gmailLine && health.state !== 'never';
+
+  // An empty queue takes no room: the lead card already says nothing waits.
   const widget = (id: HomeWidgetId): ReactNode => {
     if (id === 'waiting') {
       return hasTodayJobs ? (
@@ -230,13 +237,7 @@ export default async function Home() {
           jobs={choices}
           timeZone={timeZone}
         />
-      ) : emptyWidget(
-        'replies',
-        'Replies to check',
-        'No replies are waiting for your check. Connect Gmail or adjust your watch phrases in Settings so new mail shows up here.',
-        `${settingsTabHref('connection')}#gmail-h`,
-        'Gmail settings',
-      );
+      ) : gmailBroken ? <GmailHealthPanel health={health} /> : null;
     }
     if (id === 'suggestions') {
       return proposals.length > 0 ? (
@@ -251,13 +252,7 @@ export default async function Home() {
             }, now),
           }))}
         />
-      ) : emptyWidget(
-        'suggestions',
-        'Agent suggestions',
-        'No agent suggestions are waiting for your review. Connect an MCP client in Settings to let it suggest changes.',
-        `${settingsTabHref('connection')}#devices-h`,
-        'Open Settings',
-      );
+      ) : null;
     }
     if (id === 'found') {
       return found.length > 0 ? (
@@ -277,13 +272,7 @@ export default async function Home() {
             last: agoInline(f.last),
           }))}
         />
-      ) : emptyWidget(
-        'found',
-        'Found in your email',
-        'No applications were found in your mail. Connect Gmail to let izipply find past applications.',
-        `${settingsTabHref('connection')}#gmail-h`,
-        'Gmail settings',
-      );
+      ) : null;
     }
     if (id === 'schedule') {
       return due.length > 0 ? (
@@ -300,13 +289,7 @@ export default async function Home() {
             when: dayLabel(a.day, now),
           }))}
         />
-      ) : emptyWidget(
-        'schedule',
-        'Schedule',
-        'Nothing is due in the next 7 days. Open a job to schedule a follow-up, deadline or interview.',
-        '/board',
-        'Open the board',
-      );
+      ) : null;
     }
     if (id === 'gmail') return <GmailHealthPanel health={health} />;
     if (id === 'analytics') {
@@ -468,7 +451,7 @@ export default async function Home() {
     ? (shown.has(leadCase.widget) ? leadCase : null)
     : jobs.length > 0 && !closedPrompt ? { href: '/jobs/new', action: 'Add job' } : null;
   const overdueLink = overdueText !== null && shown.has('schedule');
-  // The stat strip follows what needs the owner first (replies, suggestions, schedule), as in the approved design.
+  // The stat strip follows what needs the owner first (replies, schedule, suggestions, found mail), as in the approved design.
   const leading = rendered.findIndex(({ id }) => !NEEDS_YOU_FIRST.has(id));
   const statsBefore = leading === -1 ? rendered.length : leading;
   const statStrip = jobs.length > 0 && (
@@ -548,6 +531,8 @@ export default async function Home() {
           ))}
           {statsBefore === rendered.length && statStrip}
         </div>
+
+        {gmailLine && !gmailBroken && <GmailHealthPanel health={health} />}
       </div>
       <PageHydration />
     </>

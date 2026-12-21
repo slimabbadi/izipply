@@ -2,34 +2,41 @@ import { formatCalendarDay } from '@shared/calendar-day';
 import type { Status } from '@shared/types';
 import { addDays } from './zone';
 
-/** Every widget Home can show, in the order a fresh Home puts them, highest daily impact first. */
+/**
+ * Every widget Home can show, in the order a fresh Home puts them: what waits for the owner's answer
+ * or has a date, then the job lists, then summaries of what another page already shows.
+ */
 export const HOME_WIDGET_IDS = [
   'replies',
   'schedule',
-  'waiting',
+  'suggestions',
   'found',
+  'waiting',
+  'calendar',
+  'events',
   'board',
   'analytics',
-  'events',
-  'suggestions',
-  'calendar',
   'efforts',
   'gmail',
   'trash',
 ] as const;
 export type HomeWidgetId = (typeof HOME_WIDGET_IDS)[number];
 
-/** Which widgets a fresh Home turns on: the daily action and overview ones first, the rest available in Customize. */
+/**
+ * Which widgets a fresh Home turns on: only the ones the owner acts on. The summaries stay available in
+ * Customize. Agent suggestions can be answered nowhere else, and the board sends unnamed found mail
+ * here, so both stay on.
+ */
 export const DEFAULT_HOME_WIDGETS: Record<HomeWidgetId, boolean> = {
   replies: true,
   schedule: true,
-  waiting: true,
+  suggestions: true,
   found: true,
-  board: true,
-  analytics: true,
-  events: false,
-  suggestions: false,
+  waiting: true,
   calendar: false,
+  events: false,
+  board: false,
+  analytics: false,
   efforts: false,
   gmail: false,
   trash: false,
@@ -102,19 +109,19 @@ export const HOME_WIDGET_META: Record<HomeWidgetId, { label: string; description
   },
   replies: {
     label: 'Replies to check',
-    description: 'Mail filed under a job that you still need to accept or ignore.',
+    description: 'Mail filed under a job that you still need to accept or ignore. Shown only while one waits, or as one line while Gmail isn’t working.',
   },
   suggestions: {
     label: 'Agent suggestions',
-    description: 'Changes an agent asked for, waiting for your decision.',
+    description: 'Changes an agent asked for. Shown only while one waits for your decision.',
   },
   found: {
     label: 'Found in your email',
-    description: 'Past applications found in your mail that are not on the board yet.',
+    description: 'Past applications found in your mail. Shown only while one is not on the board yet.',
   },
   schedule: {
     label: 'Schedule',
-    description: 'Overdue follow-ups, deadlines and interviews, plus the next 7 days.',
+    description: 'Overdue follow-ups, deadlines and interviews, plus the next 7 days. Shown only while something is due.',
   },
   gmail: {
     label: 'Gmail connection',
