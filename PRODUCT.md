@@ -364,7 +364,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Saved answers** — Never sync.
 - **Schedule** — Stays web-only.
 - **Scope** — Per job, sync carries only the job fields and data kinds that say they sync, plus deletes; everything else about the job never syncs or stays web-only.
-- **Settings** — Never sync, except the accent colour.
+- **Settings** — Never sync, except the accent colour. Restoring a local backup takes its settings but keeps when this browser last saved a backup; settings the extension no longer has are dropped, and a backup without the toolbar choice opens the side panel.
 - `source` — Sync carries it per job.
 - `status` — Sync carries it per job.
 - **Status history** — Sync carries the status history per job: status and time. The applied entry follows `appliedAt`: a push that records or corrects a job with an older date sent has its applied entry moved to that date, and the moved moment is remembered so an older device cannot push it back. A corrected reply timestamp is remembered the same way, an undo blocks only the exact event it took back, and an older edit still keeps the reverted status while merging its distinct history. Two events at the same instant are ordered by status lifecycle (applied before rejected), never by id, on both sides. The wire format is unchanged.
