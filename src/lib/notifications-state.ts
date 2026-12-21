@@ -81,7 +81,7 @@ export function setBadge(count: number): void {
   }
 }
 
-/** Opening the popup marks everything waiting as seen and clears the badge. */
+/** Opening the popup or the side panel marks everything waiting as seen and clears the badge. */
 export async function markAllSeen(): Promise<void> {
   const waiting = await readWaitingNotifications();
   const seen = (await readList(SEEN_KEY)) ?? [];

@@ -101,29 +101,61 @@ it('opens the side panel from the open-side-panel command with the active tab’
   await vi.waitFor(() => expect(h.sidePanel?.open).toHaveBeenCalledExactlyOnceWith({ windowId: 9 }));
 });
 
-it('syncs setPanelBehavior on install and startup from the local setting', async () => {
+it('opens the side panel on a fresh install by default', async () => {
   await startBackground();
   h.installed?.({ reason: 'install' });
+  await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: true }));
+  await vi.waitFor(() => expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#welcome' }));
+});
+
+it('moves an existing install that stored the old false setting to the side panel on update', async () => {
+  for (const old of [false, true]) {
+    h.storage.clear();
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, openSidePanelOnClick: old });
+    h.sidePanel?.setPanelBehavior?.mockClear();
+    await startBackground();
+    h.installed?.({ reason: 'update' });
+    await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: true }));
+    expect(h.createTab).not.toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#welcome' });
+  }
+});
+
+it('keeps the popup on startup only for an owner who chose the popup, and the side panel otherwise', async () => {
+  h.storage.set('settings', { ...DEFAULT_SETTINGS, toolbarOpens: 'popup' });
+  await startBackground();
+  h.startup?.();
   await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: false }));
 
-  h.storage.set('settings', { ...DEFAULT_SETTINGS, openSidePanelOnClick: true });
+  h.storage.clear();
   h.sidePanel?.setPanelBehavior?.mockClear();
+  await startBackground();
   h.startup?.();
   await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: true }));
 });
 
-it('saves the setting locally and syncs setPanelBehavior on a settings update, never touching the server', async () => {
+it('saves the toolbar setting locally and syncs setPanelBehavior on a settings update, never touching the server', async () => {
   await startBackground();
-  const reply = await send({ type: 'update-settings', patch: { openSidePanelOnClick: true } });
+  const reply = await send({ type: 'update-settings', patch: { toolbarOpens: 'popup' } });
   expect(reply).toBeUndefined();
-  expect(h.storage.get('settings')).toMatchObject({ openSidePanelOnClick: true });
+  expect(h.storage.get('settings')).toMatchObject({ toolbarOpens: 'popup' });
   expect(h.storage.get('syncState')).toBeUndefined();
   expect(h.fetch).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: false }));
+
+  await send({ type: 'update-settings', patch: { toolbarOpens: 'sidepanel' } });
+  await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: true }));
+});
+
+it('ignores the old openSidePanelOnClick key on a settings update', async () => {
+  await startBackground();
+  await send({ type: 'update-settings', patch: { openSidePanelOnClick: true } });
+  const settings = h.storage.get('settings') as Record<string, unknown>;
+  expect(settings.toolbarOpens).toBe('sidepanel');
+  expect(settings).not.toHaveProperty('openSidePanelOnClick');
   await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: true }));
 });
 
-it('syncs setPanelBehavior after a backup restore commits its settings', async () => {
-  await startBackground();
+async function restore(settings: Record<string, unknown>) {
   const backup = {
     profile: {},
     experience: [],
@@ -134,17 +166,34 @@ it('syncs setPanelBehavior after a backup restore commits its settings', async (
     applications: [],
     variants: [],
     variantLinks: {},
-    settings: { ...DEFAULT_SETTINGS, openSidePanelOnClick: true },
+    settings,
   };
-  const restoreId = 'restore-side-panel';
+  const restoreId = `restore-side-panel-${Math.random()}`;
   const part = await send({
     type: 'restore-part', restoreId, index: 0, part: { kind: 'text', text: JSON.stringify(backup) },
   });
   expect(part).toBeUndefined();
-  const reply = await send({ type: 'restore-commit', restoreId, parts: 1 });
+  return send({ type: 'restore-commit', restoreId, parts: 1 });
+}
+
+it('ignores the old key in a restored old backup and defaults it to the side panel', async () => {
+  await startBackground();
+  for (const old of [true, false]) {
+    const reply = await restore({ dailyGoal: 9, openSidePanelOnClick: old });
+    expect(reply).toMatchObject({ ok: true, counts: expect.any(Object) });
+    const settings = h.storage.get('settings') as Record<string, unknown>;
+    expect(settings).toMatchObject({ toolbarOpens: 'sidepanel', dailyGoal: 9 });
+    expect(settings).not.toHaveProperty('openSidePanelOnClick');
+    await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: true }));
+  }
+});
+
+it('restores a new backup’s popup choice and syncs setPanelBehavior after the restore commits', async () => {
+  await startBackground();
+  const reply = await restore({ ...DEFAULT_SETTINGS, toolbarOpens: 'popup' });
   expect(reply).toMatchObject({ ok: true, counts: expect.any(Object) });
-  expect(h.storage.get('settings')).toMatchObject({ openSidePanelOnClick: true });
-  await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: true }));
+  expect(h.storage.get('settings')).toMatchObject({ toolbarOpens: 'popup' });
+  await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: false }));
 });
 
 it('keeps installing and saving settings when the sidePanel API is missing', async () => {
@@ -152,8 +201,8 @@ it('keeps installing and saving settings when the sidePanel API is missing', asy
   await startBackground();
   h.installed?.({ reason: 'install' });
   await vi.waitFor(() => expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#welcome' }));
-  await expect(send({ type: 'update-settings', patch: { openSidePanelOnClick: true } })).resolves.toBeUndefined();
-  expect(h.storage.get('settings')).toMatchObject({ openSidePanelOnClick: true });
+  await expect(send({ type: 'update-settings', patch: { toolbarOpens: 'popup' } })).resolves.toBeUndefined();
+  expect(h.storage.get('settings')).toMatchObject({ toolbarOpens: 'popup' });
 });
 
 it('logs a refused setPanelBehavior without failing the settings update', async () => {
@@ -163,8 +212,8 @@ it('logs a refused setPanelBehavior without failing the settings update', async 
     setPanelBehavior: vi.fn(async () => { throw new Error('behavior refused'); }),
   };
   await startBackground();
-  await expect(send({ type: 'update-settings', patch: { openSidePanelOnClick: true } })).resolves.toBeUndefined();
-  expect(h.storage.get('settings')).toMatchObject({ openSidePanelOnClick: true });
+  await expect(send({ type: 'update-settings', patch: { toolbarOpens: 'popup' } })).resolves.toBeUndefined();
+  expect(h.storage.get('settings')).toMatchObject({ toolbarOpens: 'popup' });
   await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
     'izipply: couldn’t update the side panel click behavior:',
     expect.any(Error),

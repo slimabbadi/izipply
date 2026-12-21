@@ -90,7 +90,7 @@ it('wraps every lazy site in LazyBoundary', () => {
     'src/entrypoints/dashboard/App.tsx',
     'src/entrypoints/dashboard/Applications.tsx',
     'src/entrypoints/dashboard/AppDrawer.tsx',
-    'src/entrypoints/popup/Popup.tsx',
+    'src/entrypoints/sidepanel/SidePanel.tsx',
   ]) {
     const source = readFileSync(file, 'utf8');
     expect(source, file).toContain("from '@/ui/LazyBoundary'");

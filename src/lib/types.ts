@@ -192,19 +192,17 @@ export interface Settings {
   learnAnswers: boolean;
   autoBackup: boolean;
   lastBackupAt?: number;
-  /** Show today's goal once per local day in the popup */
-  dailyGoalPrompt: boolean;
-  /** Start of the local day the goal was last shown, so it appears at most once a day */
-  lastGoalSeen?: number;
   /** Offer to report a form izipply can't fill. Off by default: reporting is opt-in. */
   reportUnsupportedForms: boolean;
   /** Show desktop notifications for new job mail while sync is on. Off by default; needs the browser permission. */
   desktopNotifications: boolean;
   /** Keep the visible posting text when a job is recorded or its link is read. On by default. */
   savePostingText: boolean;
-  /** Clicking the toolbar icon opens Chrome's side panel instead of the popup. Local only, off by default. */
-  openSidePanelOnClick: boolean;
+  /** What clicking the toolbar icon does in Chrome. Local only; the side panel opens by default. */
+  toolbarOpens: ToolbarOpens;
 }
+
+export type ToolbarOpens = 'sidepanel' | 'popup';
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
@@ -213,12 +211,26 @@ export const DEFAULT_SETTINGS: Settings = {
   overwriteFilled: false,
   learnAnswers: true,
   autoBackup: true,
-  dailyGoalPrompt: true,
   reportUnsupportedForms: false,
   desktopNotifications: false,
   savePostingText: true,
-  openSidePanelOnClick: false,
+  toolbarOpens: 'sidepanel',
 };
+
+/**
+ * Settings as the extension reads them. Old local stores and restored backups may still carry keys that
+ * were removed: `openSidePanelOnClick` shipped for two days and is ignored, so every existing install moves
+ * to the side-panel default, and the once-a-day goal keys went with the banner. Unknown toolbar values
+ * fall back to the side panel.
+ */
+export function cleanSettings(value: unknown): Settings {
+  const kept = { ...(value && typeof value === 'object' ? value : {}) } as Record<string, unknown>;
+  delete kept.openSidePanelOnClick;
+  delete kept.dailyGoalPrompt;
+  delete kept.lastGoalSeen;
+  const toolbarOpens: ToolbarOpens = kept.toolbarOpens === 'popup' ? 'popup' : 'sidepanel';
+  return { ...DEFAULT_SETTINGS, ...kept, toolbarOpens } as Settings;
+}
 
 export interface JobInfo extends PostingDetails {
   company: string;

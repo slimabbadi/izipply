@@ -81,11 +81,11 @@ async function backupIfDue() {
   await updateLocalSettings({ lastBackupAt: Date.now() });
 }
 
-/** Chrome's toolbar click opens the side panel only while the owner's local setting says so. */
+/** Chrome's toolbar click opens the side panel unless the owner chose the popup. Firefox has no API and keeps the popup. */
 async function applySidePanelBehavior() {
-  const { openSidePanelOnClick } = await getSettings();
+  const { toolbarOpens } = await getSettings();
   try {
-    await syncSidePanelBehavior(openSidePanelOnClick);
+    await syncSidePanelBehavior(toolbarOpens === 'sidepanel');
   } catch (error) {
     console.error('izipply: couldn’t update the side panel click behavior:', error);
   }

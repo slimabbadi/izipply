@@ -410,6 +410,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Extension connection | `.ext-conn-state` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
 | Extension connection | `.ext-link` | [web/app/globals.css](web/app/globals.css) | The web app's "Browser extension" row and its inline connect links. |
 | Field | `.field` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
+| Shared next step | `.fix-form` | [src/ui/next-step.css](src/ui/next-step.css) | The inline Company and Role form shared by Fix details and a flagged Sent today row. |
 | Fold | `.fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Fold | `.fold-body` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Fold | `.fold-compact` | [web/app/bulk.css](web/app/bulk.css) | The compact summary shown instead of a section's full body. |
@@ -448,6 +449,14 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.nav-label` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.nav-progress` | [web/app/globals.css](web/app/globals.css) | The quiet top bar shown while a web route transition is pending. |
 | Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on Today, board cards and list rows. |
+| Shared next step | `.next-alert` | [src/ui/next-step.css](src/ui/next-step.css) | The one problem line outside the menu: a sync failure or highlighter mismatch. |
+| Shared next step | `.next-icon-btn` | [src/ui/next-step.css](src/ui/next-step.css) | The header's Open in side panel and menu icon buttons. |
+| Shared next step | `.next-menu` | [src/ui/next-step.css](src/ui/next-step.css) | The corner menu holding switches, field actions, links, sync state and the goal line. |
+| Shared next step | `.next-primary` | [src/ui/next-step.css](src/ui/next-step.css) | The one main button of the next-step view, filled or quiet. |
+| Shared next step | `.next-say` | [src/ui/next-step.css](src/ui/next-step.css) | The next-step headline, one per popup or side panel. |
+| Shared next step | `.next-status` | [src/ui/next-step.css](src/ui/next-step.css) | The status dot and Applied today line above an already sent job's headline. |
+| Shared next step | `.next-step` | [src/ui/next-step.css](src/ui/next-step.css) | The next-step view shared by the popup and the side panel. |
+| Shared next step | `.next-switch` | [src/ui/next-step.css](src/ui/next-step.css) | The switches inside the corner menu. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
 | Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Pairing state | `.pair-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
@@ -460,13 +469,6 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Panel | `.panel-foot` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Panel | `.panel-title` | [web/app/globals.css](web/app/globals.css) | A raised 14px block, with a footer for actions. |
 | Selection | `.pick-hit` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
-| Popup | `.popup-actions` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
-| Popup | `.popup-alert` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
-| Popup | `.popup-head` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
-| Popup | `.popup-job` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
-| Popup | `.popup-meter` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
-| Popup | `.popup-new` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
-| Popup | `.popup-toggle` | [src/entrypoints/popup/popup.css](src/entrypoints/popup/popup.css) | The extension popup's blocks; nowhere else. |
 | Button | `.primary` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
 | Field | `.problem` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
 | Button | `.quiet` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
@@ -476,17 +478,20 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Dashboard section | `.section-grid` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The responsive card layout inside a dashboard section group. |
 | Dashboard section | `.section-group` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | A titled group of related extension dashboard panels with a description. |
 | List toolbar | `.segmented` | [src/ui/list-tools.css](src/ui/list-tools.css) | Search, filter and sort over a list, and the Board / List toggle, in both apps. |
+| Side panel | `.sent-flag` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Check name action on a flagged Sent today row. |
+| Side panel | `.sent-today` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Sent today list of the day's applications. |
 | Setting | `.setting` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | Setting | `.setting-body` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | Setting | `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
+| Side panel | `.side-fit` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Resume fit section under the fields of a posting. |
+| Side panel | `.side-fold` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Ready and Already filled field sections. |
+| Side panel | `.side-head` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The side panel's section headings and their counts. |
+| Side panel | `.side-new` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The New waiting-mail section in the side panel. |
 | Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
-| Side panel | `.sidepanel` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
-| Side panel | `.sidepanel-fields` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
-| Side panel | `.sidepanel-panel` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
-| Side panel | `.sidepanel-tab` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
-| Side panel | `.sidepanel-tabs` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's tabbed shell and fields view. |
+| Side panel | `.sidepanel` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
+| Side panel | `.sidepanel-fields` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
 | Skeleton | `.skeleton` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-card` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-row` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
@@ -556,6 +561,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ExpandEmails` | [web/components/expand-emails.tsx](web/components/expand-emails.tsx) | Opening every email in a job's history at once. |
 | `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
 | `ExtensionLink` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
+| `FixDetailsForm` | [src/ui/NextStepView.tsx](src/ui/NextStepView.tsx) | The small inline Company and Role editor used by Fix details and a Check name row. |
 | `Fold` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds to open, compact or collapsed, with a compact summary and its controls. |
 | `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | Switches every foldable section on a page between open, compact and collapsed. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -595,6 +601,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `McpProposals` | [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `MessageCard` | [web/components/message-card.tsx](web/components/message-card.tsx) | Sign-in and "not found": a centred Card with the brand lockup, a heading, a line and full-width actions. |
 | `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar, its bottom Trash link and the phone tab bar. |
+| `NextStepView` | [src/ui/NextStepView.tsx](src/ui/NextStepView.tsx) | The one next-step view shared by the popup and the side panel: header, corner menu, problem line, headline, main action and quiet alternatives. |
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
 | `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
@@ -612,7 +619,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `SortingSettings` | [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `StartGuide` | [web/components/start-guide.tsx](web/components/start-guide.tsx) | The empty Home and board next steps: add a job, connect the extension or import. |
 | `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
-| `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup header and dashboard sidebar: a dot and a word for the sync state. |
+| `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup and side panel menu, the problem line outside it and the dashboard sidebar: a dot and a word for the sync state. |
 | `SystemHealthCard` | [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `TodayJobs` | [web/components/today-jobs.tsx](web/components/today-jobs.tsx) | Today's job lists, schedule and arrivals. |
 | `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Today's job lists, schedule and arrivals. |
