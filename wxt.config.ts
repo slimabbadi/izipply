@@ -26,6 +26,8 @@ export default defineConfig({
   srcDir: 'src',
   // Visible folder (WXT's default .output is hidden in file pickers) so Load unpacked can find it.
   outDir: 'dist',
+  // No version in the name: the site links to releases/latest/download/izipply-chrome.zip (web/lib/site.ts).
+  zip: { artifactTemplate: 'izipply-{{browser}}.zip' },
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser }) => {
     const chrome = browser === 'chrome';

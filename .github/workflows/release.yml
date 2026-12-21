@@ -53,8 +53,38 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
 
+  # izipply.com's download button points at this zip on the latest release (DOWNLOAD_URL in web/lib/site.ts).
+  extension:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Zip the Chrome extension
+        env:
+          JOBFILL_VERSION: ${{ github.ref_name }}
+        run: |
+          pnpm zip
+          node scripts/check-extension-size.mjs
+          # The manifest has to sit at the zip's root and carry the release's version.
+          unzip -p dist/izipply-chrome.zip manifest.json | jq -e --arg version "${JOBFILL_VERSION#v}" '.version == $version'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: izipply-chrome
+          path: dist/izipply-chrome.zip
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    needs: image
+    needs: [image, extension]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -78,12 +108,15 @@ jobs:
             image="$REPO/jobfill-$target"
             docker buildx imagetools create -t "$image:$TAG" -t "$image:latest" "$image:$TAG-amd64" "$image:$TAG-arm64"
           done
-      # Created last, so a release only exists once its images do.
+      - uses: actions/download-artifact@v7
+        with:
+          name: izipply-chrome
+      # Created last, so a release only exists once its images and the extension do.
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+        run: gh release create "$TAG" izipply-chrome.zip --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
 
   # Runs last and on its own: a failure here leaves the release and the Pi alone.
   vercel:

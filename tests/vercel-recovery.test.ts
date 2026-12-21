@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DOWNLOAD_URL, REPO_URL } from '../web/lib/site';
 import {
   inspectReleaseRun,
   planRecoveryDispatch,
@@ -381,13 +382,26 @@ esac
 
 });
 
+describe('the release’s extension download', () => {
+  it('is attached under the name the site’s download button links to', () => {
+    const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+    const config = readFileSync(new URL('../wxt.config.ts', import.meta.url), 'utf8');
+    const asset = DOWNLOAD_URL.replace(`${REPO_URL}/releases/latest/download/`, '');
+    expect(asset).toBe('izipply-chrome.zip');
+    expect(config).toContain(`artifactTemplate: '${asset.replace('chrome', '{{browser}}')}'`);
+    expect(release).toContain(`path: dist/${asset}`);
+    expect(release).toContain(`gh release create "$TAG" ${asset} `);
+    expect(release).toMatch(/^ {2}publish:\r?\n {4}needs: \[image, extension\]/m);
+  });
+});
+
 describe('release recovery workflow guards', () => {
   const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
   const recovery = readFileSync(new URL('../.github/workflows/recover-vercel-release.yml', import.meta.url), 'utf8');
 
   it('uploads only the non-secret deployment state between prepare and promote', () => {
     const prepare = release.indexOf('deploy/vercel-release.sh --prepare');
-    const upload = release.indexOf('uses: actions/upload-artifact@v7');
+    const upload = release.indexOf('uses: actions/upload-artifact@v7', prepare);
     const promote = release.indexOf('deploy/vercel-release.sh --promote');
     const recover = release.indexOf('deploy/vercel-release.sh --recover');
     expect(prepare).toBeGreaterThan(0);

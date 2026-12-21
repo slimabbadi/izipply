@@ -11,7 +11,7 @@
 .site main p { color: var(--text-2); text-wrap: pretty; max-width: none; }
 .site main a:not(.btn) { text-decoration: none; }
 @media (hover: hover) { .site main a:not(.btn):hover { color: var(--accent-text); } }
-.site main .ln-numbered code, .site main .ln-firefox code { padding: 0; background: none; font: inherit; font-family: var(--mono); font-size: 0.88em; }
+.site main .ln-numbered code, .site main .ln-more code { padding: 0; background: none; font: inherit; font-family: var(--mono); font-size: 0.88em; }
 
 .ln-small { font-size: 14px; color: var(--text-2); }
 .ln-center { text-align: center; }
@@ -305,11 +305,21 @@
 .ln-code { padding: 22px; border-radius: var(--radius-l); background: var(--bg); }
 .ln-code pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; font: 14px/1.7 var(--mono); }
 .ln-code-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+/* On a touch device the extension can't be installed, so sending the link replaces the download and the hero's second button */
+.ln-send { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .ln-send { display: block; }
+  .ln-send .btn { width: 100%; }
+  .site .ln-download, .site .ln-hero-repo { display: none; }
+  .ln-actions { align-items: flex-start; }
+  .ln-actions .ln-send { flex: 1; }
+  .ln-send p:not(:empty) { margin-top: 8px; }
+}
 .ln-numbered li { display: flex; gap: 16px; margin-bottom: 20px; }
 .ln-numbered li > span { color: var(--accent-text); font-family: var(--mono); }
 .ln-numbered b { font-weight: 600; }
-.ln-firefox { padding-top: 14px; border-top: 1px solid var(--line-strong); }
-.site .ln-firefox p { margin-top: 10px; }
+.ln-more { padding-top: 14px; border-top: 1px solid var(--line-strong); }
+.site .ln-more p { margin-top: 10px; }
 #install .lp-cloud { margin-top: 40px; }
 
 /* ---------- Motion ---------- */
@@ -367,6 +377,8 @@
   .ln-actions .ln-cta { flex: 1; padding-inline: 8px; font-size: 14px; }
   #try, .ln-section, .ln-discover, .ln-band-inner, #privacy .ln-band-inner { padding-block: 48px; }
   .ln-title { font-size: clamp(32px, 9.5vw, 40px); }
+  .ln-install-tabs { justify-content: space-between; gap: 8px; }
+  .site .ln-install-tabs button { padding: 0; font-size: min(15px, 4vw); white-space: nowrap; }
   .ln-tour-tabs { flex-wrap: wrap; justify-content: space-between; gap: 0 6px; overflow: visible; margin: 8px 0 16px; }
   .ln-panel { padding: 16px; }
   .ln-panel-head { gap: 4px; flex-wrap: wrap; }
@@ -384,6 +396,7 @@
 }
 
 @media (max-width: 375px) {
+  .ln-actions .ln-cta { gap: 4px; }
   .ln-tour-tabs { display: grid; grid-template-columns: 1fr 1fr; }
   .site .ln-tour-toggle { grid-column: 1 / -1; }
   .ln-panel-head .btn { margin-left: auto; }

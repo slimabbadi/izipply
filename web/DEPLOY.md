@@ -247,7 +247,7 @@ opens an issue 30 days before expiry.
   the calendar feed, backup/spreadsheet import, connecting a browser, model sorting and monitoring.
   `/api/events` answers 204 so live refresh stops without opening a stream. Home and Settings say
   these integrations are not available in the demo where the owner would use them. A thin banner on
-  every page says “Demo with example data. Changes reset.” and links back to https://izipply.com.
+  every page says “Demo with example data. Changes reset.”, explains the German sample emails and links back to https://izipply.com.
 - Run it locally against a throwaway or dedicated PostgreSQL database: from `web/` run
   `JOBFILL_DEMO=1 DEMO_DATABASE_URL_UNPOOLED=postgres://user:pass@host:5432/demo pnpm dev`, with
   `DATABASE_URL` unset in the environment and no `.env.local`. No worker or migration command runs

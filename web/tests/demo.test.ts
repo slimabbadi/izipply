@@ -129,6 +129,7 @@ describe('demo boot', () => {
     vi.stubEnv('JOBFILL_DEMO', '1');
     const inDemo = renderToStaticMarkup(createElement(RootDocument, { lang: 'en', children: 'page' }));
     expect(inDemo).toContain('Demo with example data. Changes reset.');
+    expect(inDemo).toContain('Some emails are in German: izipply reads German and English.');
     expect(inDemo).toContain('href="https://izipply.com"');
     expect(inDemo).toContain('data-allow-external');
     vi.unstubAllEnvs();

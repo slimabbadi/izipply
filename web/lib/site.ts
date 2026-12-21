@@ -38,5 +38,8 @@ export const DEMO_URL = 'https://demo.izipply.com';
 /** The public repository: the page's main action, the source and the docs all point here. */
 export const REPO_URL = 'https://github.com/slimabbadi/izipply';
 
+/** The Chrome build of the newest release. The release workflow attaches it under this fixed name. */
+export const DOWNLOAD_URL = `${REPO_URL}/releases/latest/download/izipply-chrome.zip`;
+
 /** A file in the repository on its default branch. */
 export const repoFile = (path: string) => `${REPO_URL}/blob/master/${path}`;

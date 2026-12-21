@@ -8,7 +8,7 @@ import { SiteFooter, SiteHeader } from './chrome';
 import { COPY, isLocale } from './copy';
 import { LANDING } from './landing-copy';
 import { DashboardTour, HeroPreview, Highlights, LandingDemo } from './landing-demo';
-import { AgentSuggestions, InstallGuide, OnVisible, Story } from './landing-widgets';
+import { AgentSuggestions, InstallGuide, OnVisible, SendToComputer, Story } from './landing-widgets';
 import { WaitlistForm } from './waitlist-form';
 import './landing.css';
 
@@ -136,7 +136,8 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
                 <p className="ln-hero-lede">{page.hero.lede}</p>
                 <div className="ln-actions">
                   <a className="btn primary ln-cta" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.hero.demo}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>
-                  <a className="btn ln-cta" href={REPO_URL}>{copy.cta}</a>
+                  <a className="btn ln-cta ln-hero-repo" href={REPO_URL}>{copy.cta}</a>
+                  <SendToComputer copy={page.send} />
                 </div>
                 <p className="ln-hero-note">
                   {page.hero.note}<br />
@@ -240,7 +241,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
               <a className="btn ln-cta" href={REPO_URL}>{copy.cta}</a>
             </div>
             <p className="ln-lede ln-install-lede">{page.install.text}</p>
-            <InstallGuide copy={page.install} agentHref={repoFile('SETUP-AGENT.md')} />
+            <InstallGuide copy={page.install} send={page.send} agentHref={repoFile('SETUP-AGENT.md')} />
             {!isLandingOnly() && (
               <details className="lp-cloud">
                 <summary>{copy.cloud.summary}</summary>
