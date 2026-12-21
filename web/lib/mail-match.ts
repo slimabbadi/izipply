@@ -40,9 +40,12 @@ export interface MailMatch<T extends MatchableJob> {
   found: T[];
   isSender: boolean;
   sender: Sender;
+  /** The stated employer when it applies; empty when a non-platform sender matched its own company. */
   statedEmployer: string;
   matchedBy: 'stated' | 'sender' | 'subject' | 'body' | '';
   statedNotOnBoard: boolean;
+  /** Any domain, display or slug sender match against a board company. */
+  senderMatched: boolean;
 }
 
 /** Mail services, job boards and applicant tracking systems: their domain says nothing about the employer. */
@@ -298,13 +301,18 @@ function displayMatchesCompany(display: string, company: string): boolean {
   return displayLeadsWithCompany(display, company);
 }
 
+/** Rule 1a: a non-platform registrable domain label names the company. */
+export function senderDomainMatchesCompany(sender: Sender, company: string): boolean {
+  const key = companyKey(company);
+  const label = registrableLabel(sender.domain);
+  if (!key || !label || NOT_EMPLOYERS.has(label)) return false;
+  return domainLabelMatches(label, company);
+}
+
 export function senderMatchesCompany(sender: Sender, company: string): boolean {
   const key = companyKey(company);
   if (!key) return false;
-  const label = registrableLabel(sender.domain);
-  // A platform's own domain never names the employer here. It only counts with a stated phrase,
-  // which already claims the job before sender matching runs.
-  if (label && !NOT_EMPLOYERS.has(label) && domainLabelMatches(label, company)) return true;
+  if (senderDomainMatchesCompany(sender, company)) return true;
   const slug = systemSlugCompany(sender);
   if (slug && namesAgree(slug, company)) return true;
   const display = companyFromDisplay(sender.display, sender);
@@ -349,29 +357,34 @@ export function matchMail<T extends MatchableJob>(
   const usable = companies.filter((entry) => entry.key);
   const find = (matches: (company: string) => boolean) =>
     usable.filter((entry) => matches(entry.job.company)).map((entry) => entry.job);
+  const stated = statedEmployer.trim().length >= 3 ? statedEmployer.trim() : '';
+  const senderJobs = find((company) => senderMatchesCompany(sender, company));
+  const senderMatched = senderJobs.length > 0;
+  const label = registrableLabel(sender.domain);
+  const platformSender = !!label && NOT_EMPLOYERS.has(label);
   let found: T[] = [];
   let matchedBy: MailMatch<T>['matchedBy'] = '';
   let statedNotOnBoard = false;
-  if (statedEmployer) {
-    found = find((company) => namesAgree(company, statedEmployer));
+  let effectiveStated = '';
+  if (stated && (platformSender || !senderMatched)) {
+    effectiveStated = stated;
+    found = find((company) => namesAgree(company, stated));
     matchedBy = 'stated';
     if (!found.length) statedNotOnBoard = true;
+  } else if (senderMatched) {
+    found = senderJobs;
+    matchedBy = 'sender';
   } else {
-    found = find((company) => senderMatchesCompany(sender, company));
+    found = find((company) => subjectMatchesCompany(company, mail.subject));
     if (found.length) {
-      matchedBy = 'sender';
+      matchedBy = 'subject';
     } else {
-      found = find((company) => subjectMatchesCompany(company, mail.subject));
-      if (found.length) {
-        matchedBy = 'subject';
-      } else {
-        found = find((company) => bodyMatchesCompany(company, mail.text));
-        if (found.length) matchedBy = 'body';
-      }
+      found = find((company) => bodyMatchesCompany(company, mail.text));
+      if (found.length) matchedBy = 'body';
     }
   }
   const isSender = found.length > 0 && found.some((job) => senderMatchesCompany(sender, job.company));
-  return { found, isSender, sender, statedEmployer, matchedBy, statedNotOnBoard };
+  return { found, isSender, sender, statedEmployer: effectiveStated, matchedBy, statedNotOnBoard, senderMatched };
 }
 
 export const REAPPLICATION_DAYS = 14;

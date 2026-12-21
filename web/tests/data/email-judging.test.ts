@@ -570,12 +570,12 @@ describe('mail matching rules', () => {
   it('never asks the model about automated mail without job wording, but files a person at the company', async () => {
     const acme = await add('Acme');
     const automated = [
-      'no-reply@acme.de', 'noreply@acme.de', 'do_not_reply@acme.de', 'notifications@acme.de',
-      'mailer-daemon@acme.de', 'updates@acme.de', 'digest@acme.de',
+      'no-reply@other.example', 'noreply@other.example', 'do_not_reply@other.example', 'notifications@other.example',
+      'mailer-daemon@other.example', 'updates@other.example', 'digest@other.example',
     ];
     for (const [index, address] of automated.entries()) {
       expect(await fileEmail(db, {
-        id: `auto-${index}`, from: `Acme <${address}>`, subject: 'Hello',
+        id: `auto-${index}`, from: `Other <${address}>`, subject: 'Hello',
         text: 'Shall we talk on Tuesday?', receivedAt: at('2026-11-01'),
       }, failingJudge)).toBe('no_match');
     }
@@ -702,5 +702,81 @@ describe('mail matching rules', () => {
     expect(second).not.toBe(old);
     expect((await getJob(db, second!))!.job).toMatchObject({ company: 'Acme', title: 'Developer' });
     expect(await listJobs(db)).toHaveLength(2);
+  });
+
+  it('accepts lowercase stated employers in explicit phrases, keeps capitals for loose ones, and lets stated ordinary words claim a job', async () => {
+    const valuemize = await add('Valuemize');
+    const eyeLevel = await add('Eye-Level Consulting GmbH');
+    const develop = await add('Develop');
+    const reply = await add('Reply');
+    expect(await fileEmail(db, {
+      id: 'lower-one', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Slim, your application was sent to valuemize',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'lower-two', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Slim, your application was sent to eye-level consulting GmbH',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'lower-develop', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Your application to Full Stack Engineer at develop',
+      text: 'Leider haben wir uns für andere Kandidaten entschieden.', receivedAt: at('2026-11-03'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'ordinary-stated', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Slim, your application was sent to reply',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-04'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'loose-lower', from: 'News <news@other.example>',
+      subject: 'Your interest in develop',
+      text: 'A quick update.', receivedAt: at('2026-11-05'),
+    }, failingJudge)).toBe('no_match');
+    const rows = Object.fromEntries((await db.select().from(schema.emails)).map((email) => [email.id, email.jobId]));
+    expect(rows).toEqual({
+      'lower-one': valuemize, 'lower-two': eyeLevel, 'lower-develop': develop, 'ordinary-stated': reply,
+    });
+  });
+
+  it('lets the sender own domain win over a stated employer, and ignores stated names shorter than three characters', async () => {
+    const cara = await add('Cara');
+    const ca = await add('C & A');
+    expect(await fileEmail(db, {
+      id: 'own-domain', from: 'Rowan X <rowan.x@cara.care>',
+      subject: 'Slim, your application was sent to Vinlivt GmbH',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'short-stated', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Slim, your application was sent to Ca',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('no_match');
+    const rows = Object.fromEntries((await db.select().from(schema.emails)).map((email) => [email.id, email.jobId]));
+    expect(rows).toEqual({ 'own-domain': cara });
+    expect(await db.$count(schema.emails, eq(schema.emails.jobId, ca))).toBe(0);
+  });
+
+  it('never drops an automated sender that names a company by its display, and reads beworben and position locally', async () => {
+    const titanom = await add('Titanom Solutions GmbH');
+    const from = '"Titanom Solutions GmbH" <noreply@candidates.workablemail.com>';
+    expect(await fileEmail(db, {
+      id: 'quoted', from,
+      subject: 'Fullstack Engineer (React/Next.js, Node.js, TypeScript) Real Impact, Real Code - Titanom Solutions GmbH',
+      text: 'Hallo Slim vielen Dank, dass du dich für die Position Fullstack Engineer (React/Next.js) beworben hast. '
+        + 'Leider haben wir uns für andere Kandidaten entschieden.',
+      receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect((await db.select().from(schema.emails).where(eq(schema.emails.id, 'quoted')))[0]).toMatchObject(
+      { jobId: titanom, state: 'pending' },
+    );
+    expect(await fileEmail(db, {
+      id: 'display-no-words', from,
+      subject: 'Kurze Nachricht', text: 'Hallo, bis Dienstag.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('needs_review');
+    expect((await db.select().from(schema.emails).where(eq(schema.emails.id, 'display-no-words')))[0]).toMatchObject(
+      { jobId: titanom, state: 'pending' },
+    );
   });
 });

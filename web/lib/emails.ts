@@ -191,9 +191,9 @@ async function fileAgainstCompanies(
 ): Promise<Outcome> {
   // Automated noise is neither filed nor judged, so it costs no model call.
   if (isNoise(email, sorting.wordRules)) return 'no_match';
-  // Automated senders without any job wording are never shown and never reach a model.
-  if (isAutomatedSender(email.from) && !mentionsJob(email, sorting.wordRules)) return 'no_match';
   const match = matchMail(companies, email, statedEmployer(email));
+  // Automated senders with no sender match and no job wording are never shown or judged.
+  if (isAutomatedSender(email.from) && !match.senderMatched && !mentionsJob(email, sorting.wordRules)) return 'no_match';
   const { found, isSender } = match;
   // A stated employer claims the email only for its own jobs; otherwise discovery handles it.
   if (!found.length) return discover ? discoverApplication(db, email, sorting, origin) : 'no_match';

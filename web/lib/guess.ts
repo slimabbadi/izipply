@@ -21,30 +21,47 @@ const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\d))`;
 /** "AW: Bewerbung …" is a reply to the owner's own mail, and "AW" isn't a company. */
 const withoutReplyPrefix = (subject: string) => subject.replace(/^(?:(?:re|aw|wg|fwd?|antw)\s*:\s*)+/i, '');
 
-const PHRASES: RegExp[] = [
+const PHRASES: { pattern: RegExp; lowercaseOk: boolean }[] = [
   // "Acme | Your application", "Acme: Thank you", "Acme − Bewerbung als …"
-  /^([^:|]{2,40}?)\s*(?:[:|]| l | - | − | – )\s*(?:your application|deine bewerbung|ihre bewerbung|thank you|thanks|application|bewerbung)/i,
-  /your application was sent to (.+)$/i,
-  /deine bewerbung (?:wurde )?an (.+?) (?:gesendet|übermittelt)/i,
+  {
+    pattern: /^([^:|]{2,40}?)\s*(?:[:|]| l | - | − | – )\s*(?:your application|deine bewerbung|ihre bewerbung|thank you|thanks|application|bewerbung)/i,
+    lowercaseOk: false,
+  },
+  { pattern: /your application was sent to (.+)$/i, lowercaseOk: true },
+  { pattern: /deine bewerbung (?:wurde )?an (.+?) (?:gesendet|übermittelt)/i, lowercaseOk: true },
   // "applying to the UI/UX Engineer role at Acme", "Your application to Engineer (m/w/d) | Remote at Acme"
-  new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?${IN_SENTENCE}{2,120}?\s+at\s+(.+?)(?:[.!?\n,|/]| - | – |$)`, 'i'),
-  /\b(?:applying|applied|application|apply)\b[^.!?\n]{0,40}?\b(?:to|at|with)\s+(.+?)(?:[.!?\n|/]| - | – |$)/i,
-  /\b(?:interest in|interest in joining|interesse an)\s+(.+?)(?:[.!?\n,|/]| - |$)/i,
-  /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]| - | – | als | wurde |$)/i,
+  {
+    pattern: new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?${IN_SENTENCE}{2,120}?\s+at\s+(.+?)(?:[.!?\n,|/]| - | – |$)`, 'i'),
+    lowercaseOk: true,
+  },
+  {
+    pattern: /\b(?:applying|applied|application|apply)\b[^.!?\n]{0,40}?\b(?:to|at|with)\s+(.+?)(?:[.!?\n|/]| - | – |$)/i,
+    lowercaseOk: false,
+  },
+  {
+    pattern: /\b(?:interest in|interest in joining|interesse an)\s+(.+?)(?:[.!?\n,|/]| - |$)/i,
+    lowercaseOk: false,
+  },
+  {
+    pattern: /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]| - | – | als | wurde |$)/i,
+    lowercaseOk: true,
+  },
 ];
 
 const ROLE_WORDS = /\b(engineer|developer|entwickler|manager|designer|consultant|position|role|stelle|job|werkstudent|praktikum|intern)\b/i;
 
-/** Company names start with a capital or a digit, and aren't job titles or sentences. */
-const looksLikeName = (name: string) =>
-  name.length >= 2 && name.length <= 50 && /^[\p{Lu}\d]/u.test(name) && name.split(/\s+/).length <= 5 && !ROLE_WORDS.test(name);
+/** Company names start with a capital or a digit unless the phrase is one of the explicit ones, and aren't job titles or sentences. */
+const looksLikeName = (name: string, lowercaseOk = false) =>
+  name.length >= 3 && name.length <= 50
+  && (lowercaseOk ? /^[\p{L}\d]/u : /^[\p{Lu}\d]/u).test(name)
+  && name.split(/\s+/).length <= 5 && !ROLE_WORDS.test(name);
 
 function fromPhrases(mail: Mail): string {
   for (const place of [withoutReplyPrefix(mail.subject), mail.text.slice(0, 1500)]) {
     for (const phrase of PHRASES) {
-      const found = phrase.exec(place)?.[1];
+      const found = phrase.pattern.exec(place)?.[1];
       const name = found ? cleanCompany(found, { allowPlatform: true }) : '';
-      if (looksLikeName(name)) return name;
+      if (looksLikeName(name, phrase.lowercaseOk)) return name;
     }
   }
   return '';

@@ -425,6 +425,8 @@ export const JOB_WORDS =
   'bewerbung bewerbungsprozess bewerbungsunterlagen vorstellungsgespräch kandidat kandidaten application applying ' +
   'applied interview candidate candidates candidacy hiring recruiting recruiter';
 const JOB_WORD_LIST = JOB_WORDS.split(' ').map(norm);
+/** Extra words mentionsJob reads locally without widening the Gmail search query. */
+const LOCAL_JOB_WORD_LIST = [...JOB_WORD_LIST, norm('beworben'), norm('position')];
 
 /** Automated mailbox local parts: replies from these without job words are never shown or judged. */
 const AUTOMATED_LOCAL =
@@ -448,7 +450,7 @@ export function mentionsJob(email: { subject: string; text: string }, rules?: Wo
   const normalized = norm(text);
   const words = ` ${normalized} `;
   return (
-    JOB_WORD_LIST.some((word) => words.includes(` ${word} `)) ||
+    LOCAL_JOB_WORD_LIST.some((word) => words.includes(` ${word} `)) ||
     !!findMeaningIn(normalized, text, email.subject, rules)
   );
 }

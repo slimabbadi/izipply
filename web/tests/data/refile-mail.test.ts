@@ -193,7 +193,8 @@ describe('refiling mail under the new matching rules', () => {
       state: 'accepted',
     });
 
-    await refileMail(db, { apply: true });
+    const now = at('2026-11-20');
+    await refileMail(db, { apply: true, now });
     expect(await row('old-receipt')).toMatchObject({
       state: 'found', jobId: null, company: 'Acme', kind: 'received',
     });
@@ -201,7 +202,38 @@ describe('refiling mail under the new matching rules', () => {
     expect((await getJob(db, old))!.events).toEqual(oldBefore.events);
     expect(await row('recent-receipt')).toMatchObject({ state: 'accepted', jobId: recent });
     expect(await row('saved-receipt')).toMatchObject({ state: 'accepted', jobId: saved });
-    expect(await refileMail(db, { apply: true })).toMatchObject({ planned: 0, changed: 0 });
+    expect(await refileMail(db, { apply: true, now })).toMatchObject({ planned: 0, changed: 0 });
+  });
+
+  it.each([
+    [29, 'found'],
+    [31, 'check'],
+  ] as const)('limits the receipt re-application rule to the last 30 days (%i days → %s)', async (days, action) => {
+    const now = at('2026-12-20');
+    const old = (await addJob(db, {
+      ...blank, company: 'Cycle', title: 'Developer', appliedAt: at('2026-08-01'),
+    }, 'applied')).id;
+    await seedMail({
+      id: 'receipt',
+      from: 'HR <jobs@cycle.example>',
+      subject: 'Ihre Bewerbung',
+      excerpt: 'Vielen Dank für Ihre Bewerbung.',
+      receivedAt: new Date(now.getTime() - days * 86_400_000),
+      kind: 'received',
+      jobId: old,
+      state: 'accepted',
+    });
+
+    const report = await refileMail(db, { apply: true, now });
+    if (action === 'found') {
+      expect(report).toMatchObject({ planned: 1, changed: 1 });
+      expect(report.actions.found.ids).toEqual(['receipt']);
+      expect(await row('receipt')).toMatchObject({ state: 'found', jobId: null, company: 'Cycle' });
+    } else {
+      expect(report).toMatchObject({ planned: 0, changed: 0 });
+      expect(report.actions.check.ids).toEqual(['receipt']);
+      expect(await row('receipt')).toMatchObject({ state: 'accepted', jobId: old, kind: 'received' });
+    }
   });
 
   it('only lists anything else as check by hand and never changes it', async () => {

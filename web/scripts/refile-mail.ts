@@ -51,6 +51,7 @@ export interface RefileOptions {
   apply?: boolean;
   batchSize?: number;
   wordRules?: WordRules;
+  now?: Date;
 }
 
 type StoredEmail = typeof emails.$inferSelect;
@@ -73,6 +74,9 @@ interface Plan {
 const EMPTY_ACTIONS = (): Record<RefileAction, string[]> => ({ clear: [], found: [], refile: [], check: [] });
 const ACTION_ORDER: RefileAction[] = ['clear', 'found', 'refile', 'check'];
 const OLD_LEGAL_FORM = /\b(gmbh|mbh|ag|se|kg|co|ug|ev|inc|ltd|llc|corp|group|holding|gruppe)\b/g;
+const DAY_MS = 86_400_000;
+/** Rule 8 in the repair script only reviews receipts received in this many days; older ones stay for the owner. */
+export const REFILE_REAPPLICATION_DAYS = 30;
 
 function hasWords(text: string, words: string): boolean {
   return ` ${text} `.includes(` ${words} `);
@@ -130,18 +134,20 @@ function planRow(
   liveCompanies: Company[],
   texts: Map<string, string>,
   rules: WordRules,
+  now: Date,
 ): Plan | null {
   const cached = texts.get(row.id)?.trim();
   const mail = { from: row.from, subject: row.subject, text: cached || row.excerpt };
   if (!oldWouldLink(oldJob, mail)) return null;
 
-  const stated = statedEmployer(mail);
-  const match = matchMail(liveCompanies, mail, stated);
+  const match = matchMail(liveCompanies, mail, statedEmployer(mail));
+  const stated = match.statedEmployer;
   const canFile = !isNoise(mail, rules) && !(isAutomatedSender(row.from) && !mentionsJob(mail, rules));
   const newFound = canFile ? match.found : [];
   const wordMeaning = findMeaning(`${mail.subject}\n${mail.text}`, mail.subject, rules);
   const newApplication = (kind: StoredEmail['kind']) =>
     kind === 'received' && isNewApplication(kind, row.receivedAt, newFound);
+  const recentReceipt = row.receivedAt.getTime() >= now.getTime() - REFILE_REAPPLICATION_DAYS * DAY_MS;
   const listedFound = (kind: StoredEmail['kind'], phrase: string) =>
     foundPlan(mail, stated || newFound[0]?.company || '', kind, phrase);
 
@@ -149,7 +155,9 @@ function planRow(
   if (row.state === 'ignored' && row.kind === 'unsorted' && row.judgedBy !== '') {
     if (!canFile || !wordMeaning) return { action: 'clear' };
     const kind = wordMeaning.meaning;
-    if (newApplication(kind)) return listedFound(kind, wordMeaning.phrase);
+    if (kind === 'received' && newApplication(kind)) {
+      return recentReceipt ? listedFound(kind, wordMeaning.phrase) : { action: 'check' };
+    }
     if (newFound.length) return refilePlan(newFound, mail, kind, wordMeaning.phrase);
     return foundPlan(mail, stated, kind, wordMeaning.phrase);
   }
@@ -160,7 +168,7 @@ function planRow(
     const clear = wordMeaning ?? { meaning: 'received' as const, phrase: row.phrase };
     const kind = clear.meaning;
     if (kind === 'received' && newApplication(kind) && newFound.length) {
-      return listedFound(kind, clear.phrase);
+      return recentReceipt ? listedFound(kind, clear.phrase) : { action: 'check' };
     }
     const differs = !!stated && !namesAgree(stated, oldJob.company);
     if (stated && differs) {
@@ -199,6 +207,7 @@ async function processBatch(
   rules: WordRules,
   report: RefileReport,
   apply: boolean,
+  now: Date,
 ): Promise<void> {
   if (!ids.length) return;
   // Lock order as writeJobs documents it: advisory lock (outside), job rows, downloaded mail, emails.
@@ -225,7 +234,7 @@ async function processBatch(
     const oldJob = byId.get(row.jobId);
     // The job was deleted or erased: leave its mail alone.
     if (!oldJob) continue;
-    const plan = planRow(row, oldJob, liveCompanies, texts, rules);
+    const plan = planRow(row, oldJob, liveCompanies, texts, rules, now);
     if (!plan) continue;
     if (apply && plan.action !== 'check') {
       if (plan.action === 'clear') {
@@ -268,6 +277,7 @@ async function processBatch(
 export async function refileMail(db: Db, options: RefileOptions = {}): Promise<RefileReport> {
   const apply = options.apply ?? false;
   const batchSize = Math.max(1, Math.trunc(options.batchSize ?? 200));
+  const now = options.now ?? new Date();
   const rules = options.wordRules ?? (await sortingSettings(db)).wordRules;
   const report: RefileReport = {
     dryRun: !apply,
@@ -291,9 +301,9 @@ export async function refileMail(db: Db, options: RefileOptions = {}): Promise<R
   for (let start = 0; start < ids.length; start += batchSize) {
     const batch = ids.slice(start, start + batchSize);
     if (apply) {
-      await writeJobs(db, (tx) => processBatch(tx, batch, rules, report, true));
+      await writeJobs(db, (tx) => processBatch(tx, batch, rules, report, true, now));
     } else {
-      await processBatch(db, batch, rules, report, false);
+      await processBatch(db, batch, rules, report, false, now);
     }
   }
   return report;
