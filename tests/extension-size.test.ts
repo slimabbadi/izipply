@@ -85,7 +85,7 @@ it('counts lazy chunks in the all-chunks budget but not in first paint', () => {
   const { lines, problems } = checkExtensionSize({ dist: root });
   expect(problems).toEqual([]);
   expect(lines).toContain('Dashboard and popup 175 / 306000 bytes');
-  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 446000 bytes');
+  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 449000 bytes');
 });
 
 it('fails the all-chunks budget when a lazy chunk grows, even though first paint still fits', () => {
@@ -93,10 +93,10 @@ it('fails the all-chunks budget when a lazy chunk grows, even though first paint
     ...pages(),
     'chunks/entry.js': padded('', 100),
     'chunks/popup.js': padded('', 25),
-    'chunks/lazy.js': padded('', 446_001),
+    'chunks/lazy.js': padded('', 449_001),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup (all chunks) 446126 / 446000 bytes');
+  expect(problems).toContain('Dashboard and popup (all chunks) 449126 / 449000 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup ') && !problem.startsWith('Dashboard and popup ('))).toBe(false);
 });
 
@@ -197,7 +197,7 @@ it('keeps each current budget limit on the runtime size deltas', () => {
   const comparison = compareExtensionSize(measured.measurements, measured.measurements);
   expect(comparison.firstPaint.delta).toBe(0);
   expect(comparison.firstPaint.limit).toBe(306_000);
-  expect(comparison.total.limit).toBe(446_000);
+  expect(comparison.total.limit).toBe(449_000);
   expect(comparison.deltas.map(({ name, limit }) => [name, limit])).toEqual(
     measured.measurements.map(({ name, limit }) => [name, limit]),
   );
