@@ -12,44 +12,19 @@ export interface DiagramStep { name: string; text: string }
 export interface Copy {
   meta: { title: string; description: string; ogAlt: string };
   /** The other language, shown in the header. `name` is written in that language. */
-  other: { locale: WaitlistLocale; name: string; label: string };
+  /** `short` is the header's two-letter switch; `name` the footer's, written in that language. */
+  other: { locale: WaitlistLocale; name: string; short: string; label: string };
   home: string;
   skip: string;
-  nav: { label: string; how: string; selfHost: string; demo: string; github: string };
+  nav: { label: string; dashboard: string; how: string; privacy: string; selfHost: string; install: string };
   cta: string;
-  hero: { title: string; lede: string; secondary: string; demo: string; note: string };
-  /** The section right below the hero: the interactive Home mini-demo and the link to the live demo. */
-  demo: { head: Head; text: string; cta: string; figure: string };
+  /** The share image's headline and the meta description's promise; the landing page's own hero is in landing-copy.ts. */
+  hero: { title: string };
   howPage: {
     meta: { title: string; description: string };
     heading: string;
     intro: string;
     back: string;
-  };
-  /** Short lines that stay on the home page; the detailed copy lives on the How it works page. */
-  homeCopy: {
-    howText: string;
-    howLink: string;
-    formsText: string;
-    boardText: string;
-    privacyText: string;
-    privacyFigure: string;
-    agentsText: string;
-    selfHostText: string;
-  };
-  /** One high-level diagram on the home page: extension, your board, replies from Gmail. */
-  overview: {
-    title: string;
-    subtitle: string;
-    caption: string;
-    steps: DiagramStep[];
-    loop: string;
-    loopBack: string;
-  };
-  /** Two small looping product moments on the home page. */
-  loops: {
-    autofill: { label: string; value: string; source: string; figure: string };
-    board: { applied: string; interviewing: string; role: string; company: string; figure: string };
   };
   /** Said under every product picture: the data in it is made up. */
   exampleData: string;
@@ -110,18 +85,8 @@ export interface Copy {
     };
   };
   agents: { head: Head; text: string; figure: string };
-  selfHost: {
-    head: Head;
-    text: string;
-    terminal: string;
-    comment: string;
-    guide: string;
-    source: string;
-    /** Steps in order; text in backticks is shown as code. */
-    install: { title: string; steps: string[]; note: string };
-    cloud: { summary: string; text: string };
-  };
-  close: { title: string };
+  /** The waitlist disclosure, shown only on self-hosted builds. */
+  cloud: { summary: string; text: string };
   footer: { label: string; licence: string; imprint: string; privacy: string; source: string };
   form: {
     heading: string;
@@ -150,23 +115,13 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         'izipply fills German and English application forms from details you save once, keeps every application on one board and suggests status changes from your Gmail replies. Nothing is sent or changed without you. Open source and self-hostable.',
       ogAlt: 'izipply: Fills the form. You press send.',
     },
-    other: { locale: 'de', name: 'Deutsch', label: 'Diese Seite auf Deutsch' },
+    other: { locale: 'de', name: 'Deutsch', short: 'DE', label: 'Diese Seite auf Deutsch' },
     home: 'izipply home',
     skip: 'Skip to content',
-    nav: { label: 'Main', how: 'How it works', selfHost: 'Self-host', demo: 'Demo', github: 'GitHub' },
+    nav: { label: 'Main', dashboard: 'Dashboard', how: 'How it works', privacy: 'Privacy', selfHost: 'Self-host', install: 'Installation' },
     cta: 'Get it on GitHub',
     hero: {
       title: 'Fills the form. You press send.',
-      lede: 'izipply fills German and English application forms from details you save once, and keeps every application on one board. It never submits for you.',
-      secondary: 'See how it works',
-      demo: 'Try the demo',
-      note: 'Free and open source. For now you build the extension yourself and load it unpacked in Chrome, Edge or Brave.',
-    },
-    demo: {
-      head: { title: 'Try it here.', rest: 'The real Home screen.' },
-      text: 'Accept a reply, ignore one or undo it right on this page. Nothing is sent and nothing leaves your browser. Open the live demo for the full app.',
-      cta: 'Open the live demo',
-      figure: 'The Home screen: two replies to check and the schedule.',
     },
     howPage: {
       meta: {
@@ -176,43 +131,6 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       heading: 'How izipply works.',
       intro: 'Three diagrams: filling a form, replies from Gmail, and where your data lives.',
       back: 'Back to the overview',
-    },
-    homeCopy: {
-      howText: 'Fill a form, track it on your board, and let Gmail replies suggest the next status.',
-      howLink: 'See how it works',
-      formsText: 'German and English labels, every field with its source. You press send.',
-      boardText: 'Every application and its status, in one place.',
-      privacyText: 'Local first. Sync only what you choose, to a server you run.',
-      privacyFigure: 'Privacy: your profile stays in your browser; job details go only to your server.',
-      agentsText: 'Agent changes wait for your approval.',
-      selfHostText: 'One Docker command on a VPS or a 64-bit Raspberry Pi. The extension needs no server.',
-    },
-    overview: {
-      title: 'How izipply works',
-      subtitle: 'Your details stay local. Replies suggest; you decide.',
-      caption: 'Overview: the extension fills forms and keeps your details in the browser; the board tracks applications; Gmail replies suggest status changes.',
-      steps: [
-        { name: 'Browser extension', text: 'Fills German and English forms from details you save once. Never submits.' },
-        { name: 'Your board', text: 'Every application and its status, on your own server or on your device.' },
-        { name: 'Replies from Gmail', text: 'Read-only. Suggests status changes; you accept or ignore each one.' },
-      ],
-      loopBack: 'You stay in control',
-      loop: 'Replies only suggest, and nothing moves until you accept.',
-    },
-    loops: {
-      autofill: {
-        label: 'Gehaltsvorstellung',
-        value: '75.000 € brutto/Jahr',
-        source: 'Profile',
-        figure: 'Autofill: a required salary field fills in and a Profile source chip appears beside it.',
-      },
-      board: {
-        applied: 'Applied',
-        interviewing: 'Interviewing',
-        role: 'Frontend Developer',
-        company: 'Nordlicht Software',
-        figure: 'A job card moves from Applied to Interviewing on the board.',
-      },
     },
     exampleData: 'Example data.',
     loop: {
@@ -345,24 +263,10 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       text: 'Whatever a client connected to your server adds, edits or deletes waits on Home as a suggestion, and nothing reaches your board until you accept it. Run locally, the MCP server asks you in the client before each change.',
       figure: 'Two agent suggestions waiting on Home, each with Accept and Dismiss.',
     },
-    selfHost: {
-      head: { title: 'Open source. Run it yourself.', rest: 'The extension needs no server.' },
-      text: 'Add one for the web board, Gmail suggestions and analytics. It runs with Docker on a VPS or a 64-bit Raspberry Pi. izipply is licensed under the AGPL-3.0. Gmail needs a Google Cloud project of your own, and the guide walks you through it.',
-      terminal: 'Terminal',
-      comment: '# add your address and Google credentials to .env',
-      guide: 'Read the deployment guide',
-      source: 'Browse the source',
-      install: {
-        title: 'Install the extension',
-        steps: ['Clone the repository, run `pnpm install`, then `pnpm build`.', 'Open `chrome://extensions` and turn on Developer mode.', 'Click Load unpacked and pick `dist/chrome-mv3`.'],
-        note: 'There is no store listing yet. Firefox loads it as a temporary add-on that unloads when Firefox closes.',
-      },
-      cloud: {
-        summary: 'Rather not run a server?',
-        text: 'izipply Cloud, the same web app hosted for you, is planned as a paid service. It isn’t available yet. Leave your email and we’ll tell you when it opens.',
-      },
+    cloud: {
+      summary: 'Rather not run a server?',
+      text: 'izipply Cloud, the same web app hosted for you, is planned as a paid service. It isn’t available yet. Leave your email and we’ll tell you when it opens.',
     },
-    close: { title: 'Your job search stays yours.' },
     footer: { label: 'Footer', licence: 'AGPL-3.0', imprint: 'Imprint', privacy: 'Privacy', source: 'Source on GitHub' },
     form: {
       heading: 'Join the izipply Cloud waitlist',
@@ -400,23 +304,13 @@ export const COPY: Record<WaitlistLocale, Copy> = {
         'izipply füllt deutsche und englische Bewerbungsformulare mit Angaben aus, die du einmal speicherst, führt jede Bewerbung auf einem Board und schlägt Statusänderungen aus deinen Gmail-Antworten vor. Ohne dich wird nichts abgeschickt oder geändert. Open Source und selbst hostbar.',
       ogAlt: 'izipply: Ausgefüllt wird automatisch. Abgeschickt von dir.',
     },
-    other: { locale: 'en', name: 'English', label: 'This page in English' },
+    other: { locale: 'en', name: 'English', short: 'EN', label: 'This page in English' },
     home: 'izipply Startseite',
     skip: 'Zum Inhalt springen',
-    nav: { label: 'Hauptmenü', how: 'So funktioniert’s', selfHost: 'Selbst hosten', demo: 'Demo', github: 'GitHub' },
-    cta: 'Auf GitHub holen',
+    nav: { label: 'Hauptmenü', dashboard: 'Dashboard', how: 'So funktioniert’s', privacy: 'Datenschutz', selfHost: 'Selbst hosten', install: 'Installation' },
+    cta: 'Auf GitHub',
     hero: {
       title: 'Ausgefüllt wird automatisch. Abgeschickt von dir.',
-      lede: 'izipply füllt deutsche und englische Bewerbungsformulare mit Angaben aus, die du einmal speicherst, und führt jede Bewerbung auf einem Board. Abgeschickt wird nichts ohne dich.',
-      secondary: 'So funktioniert’s',
-      demo: 'Demo ausprobieren',
-      note: 'Kostenlos und Open Source. Die Erweiterung baust du vorerst selbst und lädst sie entpackt in Chrome, Edge oder Brave.',
-    },
-    demo: {
-      head: { title: 'Probier es aus.', rest: 'Die echte Startansicht.' },
-      text: 'Nimm eine Antwort an, ignoriere sie oder mach es rückgängig, direkt auf dieser Seite. Nichts wird gesendet.',
-      cta: 'Live-Demo öffnen',
-      figure: 'Die Ansicht „Start“: zwei Antworten zum Prüfen und Termine.',
     },
     howPage: {
       meta: {
@@ -426,43 +320,6 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       heading: 'So funktioniert izipply.',
       intro: 'Drei Diagramme: ein Formular ausfüllen, Antworten aus Gmail und wo deine Daten liegen.',
       back: 'Zurück zur Übersicht',
-    },
-    homeCopy: {
-      howText: 'Formular ausfüllen, auf dem Board verfolgen, und Gmail-Antworten schlagen den nächsten Status vor.',
-      howLink: 'So funktioniert’s',
-      formsText: 'Deutsche und englische Beschriftungen, jedes Feld mit seiner Quelle. Abschicken tust du.',
-      boardText: 'Jede Bewerbung und ihr Status, an einem Ort.',
-      privacyText: 'Lokal zuerst. Synchronisiere nur, was du willst, zu einem Server, den du betreibst.',
-      privacyFigure: 'Datenschutz: Dein Profil bleibt im Browser; Jobdaten gehen nur an deinen Server.',
-      agentsText: 'Änderungen von Agenten warten auf deine Zustimmung.',
-      selfHostText: 'Ein Docker-Befehl auf einem VPS oder einem 64-Bit-Raspberry-Pi. Die Erweiterung braucht keinen Server.',
-    },
-    overview: {
-      title: 'So funktioniert izipply',
-      subtitle: 'Deine Angaben bleiben lokal. Antworten schlagen vor; du entscheidest.',
-      caption: 'Überblick: Die Erweiterung füllt Formulare und behält deine Angaben im Browser; das Board verfolgt Bewerbungen; Gmail-Antworten schlagen Statusänderungen vor.',
-      steps: [
-        { name: 'Browser-Erweiterung', text: 'Füllt deutsche und englische Formulare mit Angaben aus, die du einmal speicherst. Schickt nie ab.' },
-        { name: 'Dein Board', text: 'Jede Bewerbung und ihr Status, auf deinem Server oder auf deinem Gerät.' },
-        { name: 'Antworten aus Gmail', text: 'Nur lesend. Schlägt Statusänderungen vor; du übernimmst oder ignorierst jede.' },
-      ],
-      loopBack: 'Du behältst die Kontrolle',
-      loop: 'Antworten schlagen nur vor, und nichts bewegt sich, bevor du zustimmst.',
-    },
-    loops: {
-      autofill: {
-        label: 'Gehaltsvorstellung',
-        value: '75.000 € brutto/Jahr',
-        source: 'Profil',
-        figure: 'Ausfüllen: Das Feld Gehaltsvorstellung wird ausgefüllt und daneben erscheint die Quelle „Profil“.',
-      },
-      board: {
-        applied: 'Beworben',
-        interviewing: 'Im Gespräch',
-        role: 'Frontend-Entwicklerin',
-        company: 'Nordlicht Software',
-        figure: 'Eine Jobkarte wechselt auf dem Board von „Beworben“ zu „Im Gespräch“.',
-      },
     },
     exampleData: 'Beispieldaten.',
     loop: {
@@ -595,24 +452,10 @@ export const COPY: Record<WaitlistLocale, Copy> = {
       text: 'Was ein Client über deinen Server hinzufügt, ändert oder löscht, wartet auf „Start“ als Vorschlag, und auf dein Board kommt nichts, bevor du es übernimmst. Lokal fragt dich der MCP-Server vor jeder Änderung im Client.',
       figure: 'Zwei Vorschläge eines Agenten warten auf „Start“, jeder mit Übernehmen und Verwerfen.',
     },
-    selfHost: {
-      head: { title: 'Open Source. Selbst betrieben.', rest: 'Die Erweiterung braucht keinen Server.' },
-      text: 'Mit einem bekommst du Web-Board, Gmail-Vorschläge und Auswertung. Er läuft mit Docker auf einem VPS oder einem 64-Bit-Raspberry-Pi. izipply steht unter der AGPL-3.0. Für Gmail brauchst du ein eigenes Google-Cloud-Projekt, die Anleitung führt dich durch.',
-      terminal: 'Terminal',
-      comment: '# Adresse und Google-Zugangsdaten in .env eintragen',
-      guide: 'Zur Installationsanleitung',
-      source: 'Quellcode ansehen',
-      install: {
-        title: 'Die Erweiterung installieren',
-        steps: ['Klone das Repository und führe `pnpm install` und dann `pnpm build` aus.', 'Öffne `chrome://extensions` und schalte den Entwicklermodus ein.', 'Klicke auf „Entpackte Erweiterung laden“ und wähle `dist/chrome-mv3`.'],
-        note: 'Im Store gibt es sie noch nicht. Firefox lädt sie als temporäres Add-on, das beim Schließen wieder verschwindet.',
-      },
-      cloud: {
-        summary: 'Lieber keinen Server betreiben?',
-        text: 'izipply Cloud, dieselbe Web-App von uns gehostet, ist als kostenpflichtiger Dienst geplant. Noch gibt es sie nicht. Hinterlass deine E-Mail-Adresse, dann sagen wir dir Bescheid, sobald sie startet.',
-      },
+    cloud: {
+      summary: 'Lieber keinen Server betreiben?',
+      text: 'izipply Cloud, dieselbe Web-App von uns gehostet, ist als kostenpflichtiger Dienst geplant. Noch gibt es sie nicht. Hinterlass deine E-Mail-Adresse, dann sagen wir dir Bescheid, sobald sie startet.',
     },
-    close: { title: 'Deine Jobsuche gehört dir.' },
     footer: { label: 'Fußzeile', licence: 'AGPL-3.0', imprint: 'Impressum', privacy: 'Datenschutz', source: 'Quellcode auf GitHub' },
     form: {
       heading: 'Auf die Warteliste für izipply Cloud',

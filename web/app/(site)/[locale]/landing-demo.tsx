@@ -1,0 +1,374 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Lockup } from '@shared-ui/brand';
+import { DEMO_URL } from '@/lib/site';
+import type { LandingCopy, SampleStatus } from './landing-copy';
+
+/** What the visitor did with a sample reply. Nothing here leaves the page. */
+export type ReplyState = 'pending' | 'marked' | 'ignored';
+
+/** How long each dashboard view stays before the tour moves on. */
+export const TOUR_STEP_MS = 7000;
+/** The board tab, where Open in izipply lands. */
+const BOARD_TAB = 2;
+
+interface Demo {
+  copy: LandingCopy;
+  replies: [ReplyState, ReplyState];
+  setReply: (index: number, state: ReplyState) => void;
+  reset: () => void;
+  tab: number;
+  /** Shows a view and stops the tour: the visitor has taken over. */
+  choose: (tab: number) => void;
+  /** Shows a view without stopping the tour. */
+  advance: () => void;
+  paused: boolean;
+  setPaused: (paused: boolean) => void;
+  /** Asks the board to focus the job Open in izipply points at. */
+  focusJob: number;
+  openJob: () => void;
+}
+
+const DemoContext = createContext<Demo | null>(null);
+
+function useDemo(): Demo {
+  const demo = useContext(DemoContext);
+  if (!demo) throw new Error('Landing demo widgets must sit inside <LandingDemo>.');
+  return demo;
+}
+
+const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The sample data shared by the hero picture, the dashboard tour and the LinkedIn highlights:
+ * confirming a reply in the tour updates the hero's counts and moves the job on the board.
+ */
+export function LandingDemo({ copy, children }: { copy: LandingCopy; children: ReactNode }) {
+  const [replies, setReplies] = useState<[ReplyState, ReplyState]>(['pending', 'pending']);
+  const [tab, setTab] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [focusJob, setFocusJob] = useState(0);
+
+  // Without motion the tour never turns on its own; the visitor picks each view.
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (motion.matches) setPaused(true);
+    const stop = () => setPaused(true);
+    motion.addEventListener('change', stop);
+    return () => motion.removeEventListener('change', stop);
+  }, []);
+
+  const demo = useMemo<Demo>(() => ({
+    copy,
+    replies,
+    setReply: (index, state) => setReplies((current) => {
+      const next: [ReplyState, ReplyState] = [...current];
+      next[index] = state;
+      return next;
+    }),
+    reset: () => setReplies(['pending', 'pending']),
+    tab,
+    choose: (next) => { setPaused(true); setTab(next); },
+    advance: () => setTab((current) => (current + 1) % 4),
+    paused,
+    setPaused,
+    focusJob,
+    openJob: () => { setPaused(true); setTab(BOARD_TAB); setFocusJob((n) => n + 1); },
+  }), [copy, replies, tab, paused, focusJob]);
+
+  return <DemoContext.Provider value={demo}>{children}</DemoContext.Provider>;
+}
+
+function Chip({ status, label }: { status: SampleStatus; label: string }) {
+  return <span className={`status s-${status}`}>{label}</span>;
+}
+
+/** The tilted dashboard in the hero. It mirrors the tour's sample replies and links to the live demo. */
+export function HeroPreview() {
+  const { copy, replies } = useDemo();
+  const rows = copy.tour.rows;
+  const left = replies.filter((state) => state === 'pending').length;
+  const marked = replies.filter((state) => state === 'marked').length;
+  const stats = [8 - marked, 3 + Number(replies[0] === 'marked'), 1, 5];
+
+  return (
+    <div className="ln-preview">
+      <div className="ln-preview-window">
+        <div className="ln-preview-bar" aria-hidden="true"><i /><i /><i /><span>demo.izipply.com</span></div>
+        <div className="ln-preview-app" aria-hidden="true" inert>
+          <div className="ln-preview-side">
+            <Lockup className="ln-preview-lockup" />
+            {copy.preview.nav.map((item, i) => <span key={item} className={i === 0 ? 'ln-preview-nav is-current' : 'ln-preview-nav'}>{item}</span>)}
+            <div className="ln-preview-links">
+              {copy.preview.extension}
+              <span>● {copy.preview.connected}</span>
+              {copy.preview.gmail}
+              <span>● {copy.preview.connected}</span>
+            </div>
+          </div>
+          <div className="ln-preview-main">
+            <div className="ln-preview-head"><b>{copy.preview.title}</b><span>{copy.preview.date}</span></div>
+            <div className="ln-preview-stats">
+              {copy.preview.stats.map((label, i) => (
+                <div key={label}><span>{label}</span><b className={i === 2 ? 'is-offer' : undefined}>{stats[i]}</b></div>
+              ))}
+            </div>
+            <div className="ln-preview-card">
+              <div className="ln-preview-title"><span>{copy.tour.replies} <em>{left}</em></span><small>{copy.preview.newest} ↓</small></div>
+              {rows.map((row, i) => (
+                <div key={row.company} className="ln-preview-reply">
+                  <div><b>{row.short.subject}</b><small>{row.short.meta}</small></div>
+                  <div className="ln-preview-change">
+                    {replies[i] === 'pending' && <><Chip status="applied" label={copy.statuses.applied} /> → <Chip status={row.to} label={copy.statuses[row.to]} /></>}
+                    {replies[i] === 'marked' && <Chip status={row.to} label={copy.statuses[row.to]} />}
+                    {replies[i] === 'ignored' && copy.preview.ignored}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="ln-preview-pair">
+              <div className="ln-preview-card">
+                <div className="ln-preview-title">{copy.tour.comingUp}</div>
+                {copy.tour.agenda.map((item) => (
+                  <div key={item.who} className={item.urgent ? 'ln-preview-agenda is-urgent' : 'ln-preview-agenda'}>
+                    <div>{item.what}<small>{item.who}</small></div>
+                    <span>{item.urgent ? copy.preview.overdue : copy.preview.thursday}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="ln-preview-card">
+                <div className="ln-preview-title">{copy.tour.waiting}</div>
+                {copy.tour.waits.map((wait) => (
+                  <div key={wait.company} className={wait.late ? 'ln-preview-wait is-late' : 'ln-preview-wait'}>
+                    <div>{wait.short}<span>{wait.days}</span></div>
+                    <i><b style={{ width: `${wait.share}%` }} /></i>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+        <a className="ln-preview-link" href={DEMO_URL} target="_blank" rel="noopener noreferrer" aria-label={copy.hero.open} />
+      </div>
+    </div>
+  );
+}
+
+/** The board's sample jobs; the first two are the tour's replies. Their dates are in the copy. */
+const JOBS: { company: string; role: string; status: SampleStatus }[] = [
+  { company: 'Nordlicht Software', role: 'Frontend Developer', status: 'applied' },
+  { company: 'Kranich Logistik', role: 'Product Designer', status: 'applied' },
+  { company: 'Fjord Studio', role: 'UI Engineer', status: 'applied' },
+  { company: 'Kestrel Health', role: 'Product Engineer', status: 'interviewing' },
+  { company: 'Solstice Labs', role: 'Design Engineer', status: 'rejected' },
+];
+/** The board job Open in izipply points at: the earlier Fjord Studio application. */
+const LINKED_JOB = 2;
+const COLUMNS = ['applied', 'interviewing', 'rejected'] as const;
+
+/** "What needs me today?": the dashboard's views in turn, with sample replies to confirm, ignore and undo. */
+export function DashboardTour() {
+  const { copy, replies, setReply, reset, tab, choose, advance, paused, setPaused, focusJob } = useDemo();
+  const tour = copy.tour;
+  const section = useRef<HTMLDivElement>(null);
+  const views = useRef<HTMLDivElement>(null);
+  const linkedJob = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [engaged, setEngaged] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  // Where focus goes after an action: the control that replaced the one just pressed.
+  const pendingFocus = useRef<string | null>(null);
+
+  useEffect(() => {
+    const target = views.current;
+    if (!target) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible((entry?.intersectionRatio ?? 0) >= 0.5), { threshold: 0.5 });
+    observer.observe(target);
+    const onVisibility = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', onVisibility); };
+  }, []);
+
+  // The tour turns only while it is on screen and the visitor is not pointing at or typing in it.
+  useEffect(() => {
+    if (paused || !visible || hidden || engaged) return;
+    const timer = window.setTimeout(advance, TOUR_STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [paused, visible, hidden, engaged, tab, advance]);
+
+  useEffect(() => {
+    if (!focusJob || !linkedJob.current) return;
+    linkedJob.current.focus({ preventScroll: true });
+    linkedJob.current.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [focusJob]);
+
+  useEffect(() => {
+    const id = pendingFocus.current;
+    pendingFocus.current = null;
+    if (id) section.current?.querySelector<HTMLElement>(`[data-focus="${id}"]`)?.focus({ preventScroll: true });
+  }, [replies]);
+
+  const act = (index: number, state: ReplyState) => {
+    pendingFocus.current = state === 'pending' ? `mark-${index}` : `undo-${index}`;
+    setReply(index, state);
+  };
+
+  const engage = useCallback(() => {
+    const node = section.current;
+    // Read after the event settles, so focus moving between two controls inside stays engaged.
+    queueMicrotask(() => setEngaged(!!node?.matches(':hover, :focus-within')));
+  }, []);
+
+  const statusOf = (job: number): SampleStatus => (job < 2 && replies[job] === 'marked' ? tour.rows[job]!.to : JOBS[job]!.status);
+  const column = (name: (typeof COLUMNS)[number]) => {
+    const jobs = JOBS.map((_, i) => i).filter((i) => statusOf(i) === name);
+    // A job a reply just moved lands at the top of its new column.
+    return [...jobs.filter((i) => i < 2 && replies[i] === 'marked'), ...jobs.filter((i) => !(i < 2 && replies[i] === 'marked'))];
+  };
+  const left = replies.filter((state) => state === 'pending').length;
+
+  return (
+    <div ref={section} onPointerEnter={engage} onPointerLeave={engage} onFocus={engage} onBlur={engage}>
+      <div className="ln-tabs ln-tour-tabs" role="group" aria-label={tour.tabsLabel}>
+        {tour.tabs.map((label, i) => (
+          <button key={label} type="button" aria-pressed={tab === i} onClick={() => choose(i)}>{label}</button>
+        ))}
+        <button type="button" className="ln-tour-toggle" onClick={() => setPaused(!paused)}>
+          <span aria-hidden="true">{paused ? '▷' : 'Ⅱ'}</span> {paused ? tour.play : tour.pause}
+        </button>
+      </div>
+      <div className="ln-views" ref={views} onClick={() => setPaused(true)}>
+        {tab <= 1 && (
+          <div className={tab === 1 ? 'ln-inbox is-single' : 'ln-inbox'}>
+            <div className="ln-panel">
+              <div className="ln-panel-head">
+                <h3>{tour.replies} <span className="ln-count" aria-live="polite">{left}</span></h3>
+                <button type="button" className="btn quiet" onClick={() => { pendingFocus.current = null; reset(); }}>{tour.reset}</button>
+              </div>
+              {tour.rows.map((row, i) => {
+                const state = replies[i]!;
+                return (
+                  <article key={row.company} className="ln-reply">
+                    <div className="ln-reply-head">
+                      <div><b>{row.company}</b> <span>· {row.role}</span></div>
+                      <span>{row.when}</span>
+                    </div>
+                    <div className="ln-reply-subject">{row.subject}</div>
+                    <p>{row.body}</p>
+                    <div className="ln-reply-foot">
+                      {state === 'marked' ? <Chip status={row.to} label={copy.statuses[row.to]} /> : <Chip status="applied" label={copy.statuses.applied} />}
+                      <span className="ln-reply-notice" aria-live="polite">{state === 'marked' ? row.moved : state === 'ignored' ? tour.ignored : ''}</span>
+                      {state === 'pending' ? (
+                        <div className="ln-reply-actions">
+                          <button type="button" className="btn quiet" onClick={() => act(i, 'ignored')}>{tour.ignore}</button>
+                          <button type="button" className={i === 0 ? 'btn primary' : 'btn'} data-focus={`mark-${i}`} onClick={() => act(i, 'marked')}>{row.mark}</button>
+                        </div>
+                      ) : (
+                        <button type="button" className="btn" data-focus={`undo-${i}`} onClick={() => act(i, 'pending')}>{tour.undo}</button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            {tab === 0 && (
+              <div className="ln-inbox-side">
+                <div className="ln-panel">
+                  <h3>{tour.comingUp}</h3>
+                  {tour.agenda.map((item) => (
+                    <div key={item.who} className="ln-agenda">
+                      <div>{item.what}<p>{item.who}</p></div>
+                      <span className={item.urgent ? 'is-urgent' : undefined}>{item.when}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="ln-panel">
+                  <h3>{tour.waiting}</h3>
+                  {tour.waits.map((wait) => (
+                    <div key={wait.company} className={wait.late ? 'ln-wait is-late' : 'ln-wait'}>
+                      <div>{wait.company}<span>{wait.days}</span></div>
+                      <i><b style={{ width: `${wait.share}%` }} /></i>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {tab <= 1 && <p className="ln-small ln-tour-note">{tour.note}</p>}
+        {tab === 2 && (
+          <div>
+            <div className="ln-board">
+              {COLUMNS.map((name) => (
+                <div key={name} className={`ln-column s-${name}`}>
+                  <h3>{tour.columns[name]}</h3>
+                  <div className="ln-column-jobs">
+                    {column(name).map((i) => {
+                      const job = JOBS[i]!;
+                      const status = statusOf(i);
+                      return (
+                        <div key={job.company} className="ln-job-slot" ref={i === LINKED_JOB ? linkedJob : undefined} tabIndex={i === LINKED_JOB ? -1 : undefined}>
+                          <article className="ln-job">
+                            <div className="ln-job-info"><strong>{job.company}</strong><span>{job.role}</span></div>
+                            <div className="ln-job-foot"><Chip status={status} label={copy.statuses[status]} /><span>{tour.dates[i]}</span></div>
+                          </article>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="ln-tour-note">{tour.boardNote}</p>
+          </div>
+        )}
+        {tab === 3 && (
+          <div>
+            <h3 className="ln-week">{tour.week}</h3>
+            <div className="ln-calendar">
+              {tour.days.map((day) => (
+                <div key={day.day} className="ln-day">
+                  {day.day}
+                  <div className={`ln-event is-${day.tone}`} style={{ marginTop: day.offset }}>{day.what}<p>{day.who}</p></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A LinkedIn Jobs list with izipply's marks, which the visitor can turn off to compare. */
+export function Highlights() {
+  const { copy: { highlights: copy }, openJob } = useDemo();
+  const [on, setOn] = useState(true);
+  return (
+    <div className={on ? 'ln-listings' : 'ln-listings is-plain'}>
+      <div className="ln-listings-head">
+        {copy.site}
+        <button type="button" className="ln-switch" aria-pressed={on} onClick={() => setOn(!on)}>
+          {copy.toggle}
+          <span aria-hidden="true"><i /></span>
+        </button>
+      </div>
+      {copy.listings.map((listing, i) => (
+        <div key={listing.place} className={`ln-listing is-${listing.tone}`}>
+          <strong>{listing.role}</strong>
+          <p>{listing.place}</p>
+          <div className="ln-listing-mark">
+            <span aria-hidden="true">{listing.tone === 'other' ? '○' : '●'}</span> {listing.mark}
+            {i === 0 && (
+              <>
+                {' · '}
+                <a href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}>{copy.open} ↗</a>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

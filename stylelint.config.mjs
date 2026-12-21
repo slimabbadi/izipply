@@ -37,6 +37,14 @@ export default {
       files: ['web/app/**/site.css'],
       rules: { 'izipply/font-size-scale': { sizes: SITE_SIZES, fluid: true } },
     },
+    {
+      // The landing page follows its Doop design (frames C.1) and sets its own display sizes. Its off-scale corners
+      // and shadows stay disabled where they are written.
+      files: ['web/app/**/landing.css'],
+      rules: {
+        'izipply/font-size-scale': { sizes: [...SITE_SIZES, 18, 21, 23, 25, 26, 29, 35, 40, 50], fluid: true },
+      },
+    },
   ],
   // design-kit/ is the reference the product was drawn from; no product code reads it.
   ignoreFiles: ['**/node_modules/**', '**/.output/**', '**/.wxt/**', '**/.next*/**', '**/dist/**', '**/.wrangler/**', 'design-kit/**', 'e2e/output/**'],

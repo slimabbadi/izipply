@@ -1,82 +1,36 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DashboardTour, HeroPreview, Highlights, LandingDemo, TOUR_STEP_MS } from '@/app/(site)/[locale]/landing-demo';
+import { LANDING } from '@/app/(site)/[locale]/landing-copy';
+import { AgentSuggestions, INSTALL_COMMANDS, InstallGuide, Story } from '@/app/(site)/[locale]/landing-widgets';
+import { buttons, click, mount } from './fixtures/dom';
 
-const spies = vi.hoisted(() => ({
-  acceptEmailAction: vi.fn(),
-  markNoResponseAction: vi.fn(),
-  reopenNoResponseAction: vi.fn(),
-  addInvitationAction: vi.fn(),
-  updateInvitationAction: vi.fn(),
-  removeInvitationAction: vi.fn(),
-  dismissInvitationAction: vi.fn(),
-  bulkAcceptRepliesAction: vi.fn(),
-  bulkUndoAcceptedRepliesAction: vi.fn(),
-  bulkIgnoreEmailsAction: vi.fn(),
-  bulkRestoreIgnoredAction: vi.fn(),
-  bulkMarkNoResponseAction: vi.fn(),
-  bulkReopenNoResponseAction: vi.fn(),
-  bulkUndoNoResponseAction: vi.fn(),
-  bulkMoveJobsAction: vi.fn(),
-  bulkRevertMovesAction: vi.fn(),
-  bulkDeleteJobsAction: vi.fn(),
-  bulkRestoreJobsAction: vi.fn(),
-  bulkAddFoundAction: vi.fn(),
-  bulkUndoAddedFoundAction: vi.fn(),
-}));
-
-vi.mock('@/lib/actions', () => ({
-  acceptEmailAction: spies.acceptEmailAction,
-  markNoResponseAction: spies.markNoResponseAction,
-  reopenNoResponseAction: spies.reopenNoResponseAction,
-  addInvitationAction: spies.addInvitationAction,
-  updateInvitationAction: spies.updateInvitationAction,
-  removeInvitationAction: spies.removeInvitationAction,
-  dismissInvitationAction: spies.dismissInvitationAction,
-}));
-vi.mock('@/lib/bulk-actions', () => ({
-  bulkAcceptRepliesAction: spies.bulkAcceptRepliesAction,
-  bulkUndoAcceptedRepliesAction: spies.bulkUndoAcceptedRepliesAction,
-  bulkIgnoreEmailsAction: spies.bulkIgnoreEmailsAction,
-  bulkRestoreIgnoredAction: spies.bulkRestoreIgnoredAction,
-  bulkMarkNoResponseAction: spies.bulkMarkNoResponseAction,
-  bulkReopenNoResponseAction: spies.bulkReopenNoResponseAction,
-  bulkUndoNoResponseAction: spies.bulkUndoNoResponseAction,
-  bulkMoveJobsAction: spies.bulkMoveJobsAction,
-  bulkRevertMovesAction: spies.bulkRevertMovesAction,
-  bulkDeleteJobsAction: spies.bulkDeleteJobsAction,
-  bulkRestoreJobsAction: spies.bulkRestoreJobsAction,
-  bulkAddFoundAction: spies.bulkAddFoundAction,
-  bulkUndoAddedFoundAction: spies.bulkUndoAddedFoundAction,
-}));
-vi.mock('next/navigation', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next/navigation')>();
-  return {
-    ...actual,
-    useSearchParams: () => new URLSearchParams(),
-    usePathname: () => '/en',
-    useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
-  };
-});
-
-import { NoticeProvider } from '@/components/notice';
-import { ReplyList } from '@/components/reply-list';
-import { HeroHome } from '@/app/(site)/[locale]/hero-home';
-import { HERO_FIXTURES } from '@/app/(site)/[locale]/hero-fixtures';
-import { buttons, click, mount, settle } from './fixtures/dom';
-
-class StubObserver {
-  observe() {}
-  disconnect() {}
-}
-const fonts = new EventTarget();
+/** Every IntersectionObserver the page makes, so a test can say what is on screen. */
+let observers: { callback: IntersectionObserverCallback; targets: Element[] }[] = [];
+let reducedMotion = false;
 let fetchSpy: ReturnType<typeof vi.fn>;
 let beaconSpy: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
-  vi.stubGlobal('ResizeObserver', StubObserver);
+  observers = [];
+  reducedMotion = false;
+  vi.stubGlobal('IntersectionObserver', class {
+    entry: { callback: IntersectionObserverCallback; targets: Element[] };
+    constructor(callback: IntersectionObserverCallback) {
+      this.entry = { callback, targets: [] };
+      observers.push(this.entry);
+    }
+    observe(target: Element) { this.entry.targets.push(target); }
+    disconnect() { this.entry.targets = []; }
+    unobserve() {}
+    takeRecords() { return []; }
+  });
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (media: string) => ({ matches: reducedMotion && media.includes('reduce'), media, addEventListener: () => undefined, removeEventListener: () => undefined }),
+  });
+  Element.prototype.scrollIntoView = vi.fn();
   fetchSpy = vi.fn();
   beaconSpy = vi.fn();
   vi.stubGlobal('fetch', fetchSpy);
@@ -84,112 +38,227 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
-const byText = (scope: ParentNode, text: string) => buttons(scope).find((button) => button.textContent?.trim() === text);
-const replyFor = (container: ParentNode, company: string) =>
-  [...container.querySelectorAll('.reply')].find((reply) => reply.querySelector('.job-basics-name')?.textContent?.includes(company));
-
-describe('reply actions', () => {
-  it('keeps the app path on the real server actions by default', async () => {
-    const fixtures = HERO_FIXTURES.en;
-    spies.acceptEmailAction.mockResolvedValue(undefined);
-    const view = await mount(createElement(NoticeProvider, null, createElement(ReplyList, {
-      emails: fixtures.emails,
-      jobs: fixtures.jobs,
-      timeZone: 'UTC',
-      mailbox: '',
-    })));
-    const nordlicht = replyFor(view.container, 'Nordlicht Software')!;
-    await click(byText(nordlicht, 'Mark as interviewing')!);
-    await settle();
-    expect(spies.acceptEmailAction).toHaveBeenCalledWith('founder-reply-1', 'job-nordlicht', 'interviewing');
-    await view.unmount();
-
-    spies.bulkIgnoreEmailsAction.mockResolvedValue({ ignored: ['founder-reply-1'] });
-    const second = await mount(createElement(NoticeProvider, null, createElement(ReplyList, {
-      emails: fixtures.emails,
-      jobs: fixtures.jobs,
-      timeZone: 'UTC',
-      mailbox: '',
-    })));
-    await click(byText(replyFor(second.container, 'Nordlicht Software')!, 'Ignore')!);
-    await settle();
-    expect(spies.bulkIgnoreEmailsAction).toHaveBeenCalledWith(['founder-reply-1'], 'pending');
-    await second.unmount();
-  });
-
-  it('runs the hero’s Mark as interviewing locally, removes the reply and shows the notice', async () => {
-    const view = await mount(createElement(HeroHome, { locale: 'en' }));
-    expect(view.container.querySelectorAll('.reply')).toHaveLength(2);
-    await click(byText(replyFor(view.container, 'Nordlicht Software')!, 'Mark as interviewing')!);
-    await settle();
-    expect(replyFor(view.container, 'Nordlicht Software')).toBeUndefined();
-    expect(view.container.querySelectorAll('.reply')).toHaveLength(1);
-    expect(view.container.querySelector('.toast')?.textContent).toContain('1 reply accepted, 1 status changed.');
-    expect(spies.acceptEmailAction).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(beaconSpy).not.toHaveBeenCalled();
-    expect(document.cookie).toBe('');
-    await view.unmount();
-  });
-
-  it('runs Ignore, Undo and bulk Accept locally without calling fetch or any server action', async () => {
-    const view = await mount(createElement(HeroHome, { locale: 'en' }));
-    await click(byText(replyFor(view.container, 'Nordlicht Software')!, 'Ignore')!);
-    await settle();
-    expect(replyFor(view.container, 'Nordlicht Software')).toBeUndefined();
-    expect(view.container.querySelector('.toast')?.textContent).toContain('1 reply ignored.');
-    expect(spies.bulkIgnoreEmailsAction).not.toHaveBeenCalled();
-
-    // Undo puts the ignored reply back, still without a server call.
-    await click(byText(view.container.querySelector('.toast')!, 'Undo')!);
-    await settle();
-    expect(replyFor(view.container, 'Nordlicht Software')).toBeDefined();
-    expect(spies.bulkRestoreIgnoredAction).not.toHaveBeenCalled();
-    await view.unmount();
-
-    const bulk = await mount(createElement(HeroHome, { locale: 'en' }));
-    await click(byText(bulk.container, 'Select all')!);
-    await click(byText(bulk.container, 'Accept 2')!);
-    await settle();
-    expect(bulk.container.querySelectorAll('.reply')).toHaveLength(0);
-    expect(bulk.container.querySelector('.toast')?.textContent).toContain('2 replies accepted, 2 statuses changed.');
-    for (const spy of Object.values(spies)) expect(spy).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(beaconSpy).not.toHaveBeenCalled();
-    await bulk.unmount();
-  });
-
-  it('keeps external links inside the mini-demo while site CTAs and internal routes still navigate', async () => {
-    const view = await mount(createElement('div', null,
-      createElement('a', { id: 'github', href: 'https://github.com/slimabbadi/izipply' }, 'GitHub'),
-      createElement('a', { id: 'demo', href: 'https://demo.izipply.com' }, 'Try the demo'),
-      createElement('a', { id: 'how', href: '/en/how-it-works' }, 'How it works'),
-      createElement('a', { id: 'board', href: '/board' }, 'Board'),
-      createElement(HeroHome, { locale: 'en' }),
-    ));
-    const fire = async (element: Element, init: MouseEventInit = {}) => {
-      const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
-      await act(async () => { element.dispatchEvent(event); });
-      return event;
-    };
-
-    for (const id of ['github', 'demo', 'how', 'board']) {
-      const event = await fire(view.container.querySelector(`#${id}`)!);
-      expect(event.defaultPrevented, id).toBe(false);
+/** Reports `target` (or everything observed) as on screen. */
+async function show(target?: Element) {
+  await act(async () => {
+    for (const { callback, targets } of observers) {
+      for (const node of targets.filter((t) => !target || t === target)) {
+        callback([{ isIntersecting: true, intersectionRatio: 1, target: node } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+      }
     }
-    const status = () => view.container.querySelector('[role="status"][aria-atomic="true"]');
-    expect(status()?.textContent).toBe('');
+  });
+}
 
-    const gmail = view.container.querySelector<HTMLAnchorElement>('.lp-real-home a[href^="https://mail.google.com"]')!;
-    const event = await fire(gmail, { clientX: 120, clientY: 80 });
-    expect(event.defaultPrevented).toBe(true);
-    expect(status()?.textContent).toContain('mail.google.com');
-    expect(status()?.textContent).toContain('(demo)');
-    await view.unmount();
+const button = (scope: ParentNode, text: string) => {
+  const found = buttons(scope).find((b) => b.textContent?.trim() === text);
+  if (!found) throw new Error(`No button "${text}" in: ${buttons(scope).map((b) => b.textContent?.trim()).join(', ')}`);
+  return found;
+};
+const text = (scope: ParentNode, selector: string) => scope.querySelector(selector)?.textContent?.trim();
+const columns = (scope: ParentNode) =>
+  Object.fromEntries([...scope.querySelectorAll('.ln-column')].map((column) => [
+    column.querySelector('h3')!.textContent,
+    [...column.querySelectorAll('.ln-job-info strong')].map((name) => name.textContent),
+  ]));
+
+const demo = (locale: 'en' | 'de' = 'en') => mount(createElement(LandingDemo, {
+  copy: LANDING[locale],
+  children: createElement(Fragment, null,
+    createElement(HeroPreview),
+    createElement(DashboardTour),
+    createElement(Highlights),
+  ),
+}));
+
+describe('the landing dashboard demo', () => {
+  it('confirms a reply in the tour, updates the hero picture and the board, and Undo puts everything back', async () => {
+    const { container } = await demo();
+    const stats = () => [...container.querySelectorAll('.ln-preview-stats b')].map((b) => b.textContent);
+    expect(stats()).toEqual(['8', '3', '1', '5']);
+
+    await click(button(container, 'Mark as interviewing'));
+    expect(text(container, '.ln-count')).toBe('1');
+    expect(text(container, '.ln-preview-title em')).toBe('1');
+    expect(stats()).toEqual(['7', '4', '1', '5']);
+    expect(text(container, '.ln-reply-notice')).toBe('Moved to Interviewing');
+    expect(document.activeElement?.textContent).toBe('Undo');
+
+    await click(button(container, 'Applications'));
+    expect(columns(container)).toEqual({
+      Applied: ['Kranich Logistik', 'Fjord Studio'],
+      Interviewing: ['Nordlicht Software', 'Kestrel Health'],
+      Rejected: ['Solstice Labs'],
+    });
+
+    await click(button(container, 'Overview'));
+    await click(button(container, 'Undo'));
+    expect(stats()).toEqual(['8', '3', '1', '5']);
+    expect(document.activeElement?.textContent).toBe('Mark as interviewing');
+    await click(button(container, 'Applications'));
+    expect(columns(container)).toEqual({
+      Applied: ['Nordlicht Software', 'Kranich Logistik', 'Fjord Studio'],
+      Interviewing: ['Kestrel Health'],
+      Rejected: ['Solstice Labs'],
+    });
+  });
+
+  it('ignores a reply without moving its job or changing the counts', async () => {
+    const { container } = await demo();
+    const second = container.querySelectorAll('.ln-reply')[1]!;
+    await click(button(second, 'Ignore'));
+    expect(text(container, '.ln-count')).toBe('1');
+    expect(text(second, '.ln-reply-notice')).toBe('Reply ignored');
+    expect(container.querySelectorAll('.ln-preview-change')[1]!.textContent).toBe('Ignored');
+    expect([...container.querySelectorAll('.ln-preview-stats b')].map((b) => b.textContent)).toEqual(['8', '3', '1', '5']);
+    await click(button(container, 'Applications'));
+    expect(columns(container).Rejected).toEqual(['Solstice Labs']);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(beaconSpy).not.toHaveBeenCalled();
+  });
+
+  it('turns to the next view only while it is on screen, and stops for good once the visitor picks one', async () => {
+    vi.useFakeTimers();
+    const { container } = await demo();
+    const pressed = () => text(container, '.ln-tour-tabs button[aria-pressed="true"]');
+
+    await act(async () => { vi.advanceTimersByTime(TOUR_STEP_MS * 2); });
+    expect(pressed(), 'off screen, the tour waits').toBe('Overview');
+
+    await show(container.querySelector('.ln-views')!);
+    await act(async () => { vi.advanceTimersByTime(TOUR_STEP_MS); });
+    expect(pressed()).toBe('Replies');
+
+    await click(button(container, 'Calendar'));
+    expect(text(container, '.ln-tour-toggle')).toContain('Play tour');
+    await act(async () => { vi.advanceTimersByTime(TOUR_STEP_MS * 3); });
+    expect(pressed()).toBe('Calendar');
+  });
+
+  it('never turns on its own under reduced motion', async () => {
+    reducedMotion = true;
+    vi.useFakeTimers();
+    const { container } = await demo();
+    await show(container.querySelector('.ln-views')!);
+    await act(async () => { vi.advanceTimersByTime(TOUR_STEP_MS * 3); });
+    expect(text(container, '.ln-tour-tabs button[aria-pressed="true"]')).toBe('Overview');
+    expect(text(container, '.ln-tour-toggle')).toContain('Play tour');
+  });
+
+  it('opens the earlier Fjord Studio application on the board from the LinkedIn highlight', async () => {
+    const { container } = await demo();
+    const open = [...container.querySelectorAll('.ln-listing a')].find((a) => a.textContent?.startsWith('Open in izipply'))!;
+    await click(open);
+    expect(text(container, '.ln-tour-tabs button[aria-pressed="true"]')).toBe('Applications');
+    expect(document.activeElement?.querySelector('strong')?.textContent).toBe('Fjord Studio');
+    expect(document.activeElement?.querySelector('.ln-job-info span')?.textContent).toBe('UI Engineer');
+    expect(text(container, '.ln-tour-toggle')).toContain('Play tour');
+  });
+
+  it('hides the highlights when they are switched off', async () => {
+    const { container } = await demo();
+    const toggle = container.querySelector<HTMLButtonElement>('.ln-switch')!;
+    await click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('.ln-listings')!.classList.contains('is-plain')).toBe(true);
+    await click(toggle);
+    expect(container.querySelector('.ln-listings')!.classList.contains('is-plain')).toBe(false);
+  });
+
+  it('speaks German on the German page', async () => {
+    const { container } = await demo('de');
+    await click(button(container.querySelectorAll('.ln-reply')[1]!, 'Absage'));
+    expect(text(container.querySelectorAll('.ln-reply')[1]!, '.ln-reply-notice')).toBe('Absage erfasst');
+    await click(button(container, 'Bewerbungen'));
+    expect(columns(container).Absage).toEqual(['Kranich Logistik', 'Solstice Labs']);
+  });
+});
+
+describe('Alex’s application story', () => {
+  it('fills the form, holds the submit until the required question is answered, and walks to the offer', async () => {
+    const { container } = await mount(createElement(Story, { copy: LANDING.en.story, statuses: LANDING.en.statuses }));
+    const action = () => container.querySelector<HTMLButtonElement>('.ln-step button')!;
+    const hint = () => text(container, '.ln-sheet-foot .ln-small');
+    expect(container.querySelectorAll('.ln-field b')).toHaveLength(0);
+
+    await click(action());
+    expect([...container.querySelectorAll('.ln-field b')].map((b) => b.textContent)).toEqual(['75.000 € / Jahr', '01.03.2027', '3 Monate', 'Ja']);
+    expect(hint()).toBe('1 Pflichtfeld');
+
+    await click(action());
+    expect(text(container, '.ln-cue'), 'an unanswered required field keeps Alex on the form').toBe('You press send.');
+    expect(document.activeElement?.id).toBe('ln-work-mode');
+    expect(hint()).toBe('Arbeitsort auswählen');
+
+    await click(button(container, 'English'));
+    expect([...container.querySelectorAll('.ln-field b')].map((b) => b.textContent)).toEqual(['€75,000 / year', '1 Mar 2027', '3 months', 'Yes']);
+    const select = container.querySelector<HTMLSelectElement>('#ln-work-mode')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, 'hybrid');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(hint()).toBe('Ready for review');
+
+    const cues = [];
+    for (let i = 0; i < 5; i++) {
+      await click(action());
+      cues.push(text(container, '.ln-cue'));
+    }
+    expect(cues).toEqual(['Who’s gone quiet?', 'A reply just landed.', 'What should I bring?', 'It’s on the calendar.', 'The whole story, in one place.']);
+    expect(action().textContent).toBe('Replay the story');
+
+    await click(action());
+    expect(text(container, '.ln-cue')).toBe('Still retyping your details?');
+    await click(action());
+    expect(container.querySelector<HTMLSelectElement>('#ln-work-mode')!.value, 'a replay starts with the question unanswered').toBe('');
+  });
+});
+
+describe('agent suggestions', () => {
+  it('accepts, dismisses and undoes each suggestion, and Reset brings both back', async () => {
+    const { container } = await mount(createElement(AgentSuggestions, { copy: LANDING.en.agents }));
+    const [first, second] = [...container.querySelectorAll('.ln-suggestion')];
+    await click(button(first!, 'Accept'));
+    expect(text(first!, '.ln-suggestion-done')).toBe('Data Engineer added to Saved');
+    expect(document.activeElement?.textContent).toBe('Undo');
+    await click(button(second!, 'Dismiss'));
+    expect(text(second!, '.ln-suggestion-done')).toBe('Dismissed');
+    await click(button(container, 'Reset'));
+    expect([...container.querySelectorAll('.ln-suggestion-done')].map((done) => done.textContent)).toEqual(['', '']);
+    expect(buttons(container).filter((b) => b.textContent === 'Accept')).toHaveLength(2);
+  });
+});
+
+describe('the install guide', () => {
+  it('copies the build commands, and selects them when the clipboard refuses', async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.en.install, agentHref: '#' }));
+
+    await click(button(container, 'Copy commands'));
+    expect(writeText).toHaveBeenCalledWith(INSTALL_COMMANDS);
+    expect(text(container, '.ln-code-foot .ln-small')).toBe('Copied');
+
+    await click(button(container, 'Copy commands'));
+    expect(text(container, '.ln-code-foot .ln-small')).toBe('Selected · Press Ctrl+C or ⌘C');
+    expect(window.getSelection()?.toString()).toBe(INSTALL_COMMANDS);
+
+    await click(button(container, 'Coding agent'));
+    expect(text(container, '.ln-code pre')).toMatch(/^Set up izipply for me/);
+    expect(button(container, 'Copy prompt')).toBeTruthy();
+  });
+
+  it('selects the prompt where the browser has no Clipboard API, as on plain http', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.de.install, agentHref: '#' }));
+    await click(button(container, 'Mit Coding-Agent'));
+    await click(button(container, 'Anweisung kopieren'));
+    expect(text(container, '.ln-code-foot .ln-small')).toBe('Markiert · Strg+C oder ⌘C');
+    expect(window.getSelection()?.toString()).toBe(LANDING.de.install.agent.prompt);
   });
 });

@@ -1,17 +1,14 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Fragment } from 'react';
 import { absoluteSiteUrl, DEMO_URL, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
-import { GithubCta, SiteFooter, SiteHeader } from './chrome';
-import { COPY, isLocale, type Head } from './copy';
-import { OverviewDiagram, PrivacySummary } from './diagrams';
-import { AgentFragment, Shot } from './fragments';
-import { HeroHome } from './hero-home';
-import { AutofillLoop, BoardMoveLoop } from './loops';
-import { ReplyLoop } from './reply-loop';
+import { SiteFooter, SiteHeader } from './chrome';
+import { COPY, isLocale } from './copy';
+import { LANDING } from './landing-copy';
+import { DashboardTour, HeroPreview, Highlights, LandingDemo } from './landing-demo';
+import { AgentSuggestions, InstallGuide, OnVisible, Story } from './landing-widgets';
 import { WaitlistForm } from './waitlist-form';
+import './landing.css';
 
 export async function generateMetadata({ params }: PageProps<'/[locale]'>): Promise<Metadata> {
   const { locale } = await params;
@@ -72,36 +69,50 @@ function structuredData(locale: WaitlistLocale): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-/** The section heading: a statement in white, then the sentence that explains it in grey. */
-function Heading({ id, head, level = 2 }: { id: string; head: Head; level?: 2 | 3 }) {
-  const Tag = level === 2 ? 'h2' : 'h3';
+/** The hero's route: the application's path from filled form to interview, drawn as fading parallel lines. */
+function Route() {
+  const lines = Array.from({ length: 13 }, (_, i) => i);
   return (
-    <Tag id={id} className={level === 2 ? 'lp-h2' : 'lp-h3'}>
-      {head.title} <span>{head.rest}</span>
-    </Tag>
+    <svg className="ln-route" aria-hidden="true" viewBox="0 0 1450 235" preserveAspectRatio="none" fill="none">
+      <defs>
+        <linearGradient id="ln-route">
+          <stop stopColor="var(--s-filled)" />
+          <stop offset=".24" stopColor="var(--s-applied)" />
+          <stop offset=".45" stopColor="var(--accent)" />
+          <stop offset=".9" stopColor="var(--s-offer)" />
+        </linearGradient>
+      </defs>
+      {lines.map((i) => {
+        const d = i * 4;
+        const e = i * 3;
+        return (
+          <path
+            key={i}
+            d={`M-20 ${80 + d} C 170 ${80 + d} 160 ${166 + e} 340 ${166 + e} S 520 ${38 + d} 720 ${38 + d} H1450`}
+            stroke="url(#ln-route)"
+            strokeWidth={i ? 1 : 1.6}
+            opacity={i ? 0.22 - i * 0.014 : 0.85}
+          />
+        );
+      })}
+      {([[95, 93, 'filled'], [340, 166, 'applied'], [579, 65, 'interviewing']] as const).map(([cx, cy, status]) => (
+        <g key={status}>
+          <circle cx={cx} cy={cy} r="8" fill="var(--bg)" stroke={`var(--s-${status})`} strokeWidth="2" />
+          <circle cx={cx} cy={cy} r="3" fill={`var(--s-${status})`} />
+        </g>
+      ))}
+    </svg>
   );
 }
 
-/** A section's mark: one of the glass tiles. Decorative, so it has no text alternative. */
-function Tile({ name }: { name: 'autofill' | 'board' | 'inbox' | 'agent' | 'privacy' }) {
-  return <img className="lp-tile" src={`/site/tile-${name}.webp`} width={88} height={88} alt="" loading="lazy" decoding="async" />;
-}
-
-/** Text with `code` in backticks. */
-function WithCode({ text }: { text: string }) {
-  return text.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : <Fragment key={i}>{part}</Fragment>));
-}
-
-const HERO_SRCSET = '/site/hero-object-720.webp 720w, /site/hero-object-1440.webp 1440w';
-const HERO_SIZES = '(min-width: 1200px) 520px, 42vw';
-const HERO_MEDIA = '(min-width: 960px)';
-/** A transparent pixel: phones get the Home components instead of the hero picture and download nothing for it. */
-const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+/** The data-flow diagram's icons: a browser window, a server, a letter. */
+const NODE_ICONS = ['M3 4h26v19H3z M3 10h26 M7 7h1 M11 7h1', 'M4 3h24v10H4z M4 17h24v10H4z M8 8h2 M8 22h2', 'M2 5h28v21H2z M2 6l14 11L30 6'];
 
 export default async function Landing({ params }: PageProps<'/[locale]'>) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const copy = COPY[locale];
+  const page = LANDING[locale];
   const other = copy.other.locale;
   const analyticsToken = webAnalyticsToken();
 
@@ -112,170 +123,132 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
         <script defer src="https://static.cloudflareinsights.com/beacon.min.js"
           data-cf-beacon={JSON.stringify({ token: analyticsToken })} />
       )}
-      {/* React hoists this into <head>. Only wide screens show the picture, so only they fetch it. */}
-      <link rel="preload" as="image" imageSrcSet={HERO_SRCSET} imageSizes={HERO_SIZES} media={HERO_MEDIA} fetchPriority="high" />
-      {/* The hero's backdrop (9 KB) is its largest paint, and CSS alone would find it late. */}
-      <link rel="preload" as="image" href="/site/hero-backdrop.webp" type="image/webp" fetchPriority="high" />
       <SiteHeader locale={locale} otherHref={`/${other}`} sections />
 
-      <main id="content">
-        <section className="lp-hero" aria-labelledby="hero-title">
-          <div className="lp-wrap lp-hero-grid">
-            <div className="lp-hero-text">
-              <h1 id="hero-title">
-                {/* Each sentence starts its own line; long ones still wrap on phones. */}
-                {copy.hero.title.split(/(?<=\.)\s+/).map((sentence, i) => (
-                  <Fragment key={sentence}>
-                    {i > 0 && ' '}
-                    <span className="lp-line">{sentence}</span>
-                  </Fragment>
-                ))}
-              </h1>
-              <p className="lp-lede">{copy.hero.lede}</p>
-              <div className="lp-actions">
-                <GithubCta locale={locale} />
-                <a className="lp-ghost" href={DEMO_URL}>{copy.hero.demo}</a>
-                <Link className="lp-ghost" href={`/${locale}/how-it-works`}>{copy.hero.secondary}</Link>
+      <main id="content" tabIndex={-1}>
+        <LandingDemo copy={page}>
+          <section className="ln-hero" aria-labelledby="hero-title">
+            <Route />
+            <div className="ln-hero-grid">
+              <div className="ln-hero-text">
+                <h1 id="hero-title">{page.hero.title[0]}<br />{page.hero.title[1]}</h1>
+                <p className="ln-hero-lede">{page.hero.lede}</p>
+                <div className="ln-actions">
+                  <a className="btn primary ln-cta" href={REPO_URL}>{copy.cta}</a>
+                  <a className="btn ln-cta" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.hero.demo} ↗</a>
+                </div>
+                <p className="ln-hero-note">
+                  {page.hero.note}<br />
+                  <a href="#install">{page.hero.build}</a> {page.hero.browsers}
+                </p>
               </div>
-              <p className="lp-note">{copy.hero.note}</p>
+              <HeroPreview />
             </div>
-            <picture className="lp-hero-art">
-              <source media={HERO_MEDIA} srcSet={HERO_SRCSET} sizes={HERO_SIZES} />
-              <img src={BLANK} width={720} height={540} alt="" fetchPriority="high" decoding="async" />
-            </picture>
-          </div>
+          </section>
+
+          <section id="try" className="ln-section" aria-labelledby="try-title">
+            <div className="ln-section-head">
+              <div>
+                <h2 id="try-title" className="ln-title">{page.tour.title}</h2>
+                <p className="ln-lede">{page.tour.text}</p>
+              </div>
+              <a className="ln-link" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.tour.full} ↗</a>
+            </div>
+            <DashboardTour />
+          </section>
+
+          <section id="discover" className="ln-band" aria-labelledby="discover-title">
+            <div className="ln-discover">
+              <Highlights />
+              <div>
+                <h2 id="discover-title" className="ln-title ln-title--m">{page.highlights.title[0]}<br />{page.highlights.title[1]}</h2>
+                <p className="ln-lede ln-discover-lede">{page.highlights.lede}</p>
+                <p className="ln-discover-text">{page.highlights.similar}</p>
+                <p className="ln-small ln-discover-compare">{page.highlights.compare}</p>
+                <a className="ln-link" href="#story">{page.highlights.try} ↓</a>
+              </div>
+            </div>
+          </section>
+        </LandingDemo>
+
+        <section id="story" className="ln-section ln-story-section" aria-labelledby="story-title">
+          <h2 id="story-title" className="ln-title">{page.story.title}</h2>
+          <p className="ln-lede ln-story-lede">{page.story.text}</p>
+          <Story copy={page.story} statuses={page.statuses} />
         </section>
 
-        <section id="demo-preview" className="lp-section lp-demo-section" aria-labelledby="demo-preview-title">
-          <div className="lp-wrap">
-            <div className="lp-demo-head">
-              <Heading id="demo-preview-title" head={copy.demo.head} />
-              <p className="lp-body">{copy.demo.text}</p>
-            </div>
-            <div className="lp-media-stage">
-              <Shot interactive label={copy.demo.figure} caption={copy.exampleData} className="lp-shot--hero">
-                <HeroHome locale={locale} />
-              </Shot>
-            </div>
-            <p className="lp-demo-cta">
-              <a className="lp-ghost" href={DEMO_URL}>{copy.demo.cta}</a>
-            </p>
-          </div>
-        </section>
-
-        <section id="how" className="lp-section" aria-labelledby="how-title">
-          <div className="lp-wrap">
-            <div className="lp-split">
-              <div className="lp-copy">
-                <Tile name="inbox" />
-                <Heading id="how-title" head={copy.loop.head} />
-                <p className="lp-body">{copy.homeCopy.howText}</p>
-              </div>
-              <ReplyLoop locale={locale} />
-            </div>
-            <div className="lp-dgm-stack">
-              <OverviewDiagram locale={locale} />
-            </div>
-            <p className="lp-more">
-              <Link href={`/${locale}/how-it-works`}>{copy.homeCopy.howLink}</Link>
-            </p>
-          </div>
-        </section>
-
-        <section id="forms" className="lp-section" aria-labelledby="forms-title">
-          <div className="lp-wrap">
-            <div className="lp-split lp-media-split">
-              <div className="lp-copy">
-                <Tile name="autofill" />
-                <Heading id="forms-title" head={copy.forms.head} />
-                <p className="lp-body">{copy.homeCopy.formsText}</p>
-              </div>
-              <AutofillLoop locale={locale} />
-            </div>
-          </div>
-        </section>
-
-        <section id="board" className="lp-section" aria-labelledby="board-title">
-          <div className="lp-wrap">
-            <div className="lp-split lp-media-split">
-              <div className="lp-copy">
-                <Tile name="board" />
-                <Heading id="board-title" head={copy.board.head} />
-                <p className="lp-body">{copy.homeCopy.boardText}</p>
-              </div>
-              <BoardMoveLoop locale={locale} />
+        <section id="privacy" className="ln-band" aria-labelledby="privacy-title">
+          <div className="ln-band-inner">
+            <h2 id="privacy-title" className="ln-title ln-title--s ln-center">{page.data.title}</h2>
+            <OnVisible className="ln-flow">
+              {page.data.nodes.map((node, i) => (
+                <div key={node.name} className="ln-flow-step">
+                  {i > 0 && (
+                    <div className="ln-flow-edge">
+                      <svg aria-hidden="true" viewBox="0 0 130 22" fill="none" strokeWidth="1.6">
+                        <path className="ln-flow-dash" d={i === 1 ? 'M6 11H124' : 'M124 11H6'} />
+                        <path d={i === 1 ? 'M14 4l-8 7 8 7 M116 4l8 7-8 7' : 'M14 4l-8 7 8 7'} />
+                      </svg>
+                      {i === 1 ? page.data.sync : page.data.readOnly}
+                    </div>
+                  )}
+                  <div className="ln-flow-node">
+                    <svg aria-hidden="true" viewBox="0 0 32 32" width="38" height="38" fill="none" strokeWidth="1.7" strokeLinejoin="round">
+                      <path d={NODE_ICONS[i]} />
+                    </svg>
+                    <h3>{node.name}</h3>
+                    <p>{node.text}</p>
+                  </div>
+                </div>
+              ))}
+            </OnVisible>
+            <div className="ln-flow-foot">
+              <p>{page.data.note}</p>
+              <a className="ln-link" href={repoFile('PRIVACY.md')}>{page.data.policy} ↗</a>
             </div>
           </div>
         </section>
 
-        <section id="privacy" className="lp-section" aria-labelledby="privacy-title">
-          <div className="lp-wrap">
-            <div className="lp-split lp-media-split">
-              <div className="lp-copy">
-                <Tile name="privacy" />
-                <Heading id="privacy-title" head={copy.privacy.head} />
-                <p className="lp-body">{copy.homeCopy.privacyText}</p>
-                <p className="lp-more"><a href={repoFile('PRIVACY.md')}>{copy.privacy.source}</a></p>
+        <section id="hosting" className="ln-section" aria-labelledby="hosting-title">
+          <h2 id="hosting-title" className="ln-title ln-title--s">{page.hosting.title}</h2>
+          <div className="ln-plans">
+            {page.hosting.plans.map((plan, i) => (
+              <div key={plan.title} className="ln-plan">
+                <h3>{plan.title}</h3>
+                <p>{plan.text}</p>
+                <ul>
+                  {plan.items.map((item) => <li key={item}><span aria-hidden="true">✓</span>{item}</li>)}
+                </ul>
+                {i === 0
+                  ? <a className="ln-link" href="#install">{plan.link} ↓</a>
+                  : <a className="ln-link" href={repoFile('web/DEPLOY.md')}>{plan.link} ↗</a>}
               </div>
-              <PrivacySummary locale={locale} />
-            </div>
-
-            <div className="lp-split lp-media-split lp-agents-block">
-              <div className="lp-copy">
-                <Tile name="agent" />
-                <Heading id="agents-title" head={copy.agents.head} level={3} />
-                <p className="lp-body">{copy.homeCopy.agentsText}</p>
-              </div>
-              <Shot label={copy.agents.figure} caption={copy.exampleData} className="lp-shot--agents">
-                <AgentFragment locale={locale} />
-              </Shot>
-            </div>
+            ))}
           </div>
-        </section>
-
-        <section id="self-host" className="lp-section" aria-labelledby="self-host-title">
-          <div className="lp-wrap lp-split">
-            <div className="lp-copy">
-              <Heading id="self-host-title" head={copy.selfHost.head} />
-              <p className="lp-body">{copy.homeCopy.selfHostText}</p>
-              <p className="lp-links">
-                <a href={repoFile('web/DEPLOY.md')}>{copy.selfHost.guide}</a>
-                <a href={REPO_URL}>{copy.selfHost.source}</a>
-              </p>
-            </div>
-            <div className="lp-terminal" role="group" aria-label={copy.selfHost.terminal}>
-              <div className="lp-terminal-bar" aria-hidden="true"><i /><i /><i /></div>
-              <pre tabIndex={0}><code>
-                <span className="lp-cmd">git clone {REPO_URL}.git</span>
-                <span className="lp-cmd">cd izipply</span>
-                <span className="lp-cmd">install -m 600 web/.env.example .env</span>
-                <span className="lp-comment">{copy.selfHost.comment}</span>
-                <span className="lp-cmd">docker compose -f docker-compose.prod.yml up -d</span>
-              </code></pre>
-            </div>
-          </div>
-          <div className="lp-wrap lp-split lp-install">
+          <div className="ln-agent-band">
             <div>
-              <h3 className="lp-h3">{copy.selfHost.install.title}</h3>
-              <ol className="lp-steps">
-                {copy.selfHost.install.steps.map((step) => <li key={step}><span><WithCode text={step} /></span></li>)}
-              </ol>
-              <p className="lp-note">{copy.selfHost.install.note}</p>
+              <h3>{page.agents.title[0]}<br />{page.agents.title[1]}</h3>
+              <p>{page.agents.text}</p>
             </div>
+            <AgentSuggestions copy={page.agents} />
+          </div>
+        </section>
+
+        <section id="install" className="ln-band" aria-labelledby="install-title">
+          <div className="ln-band-inner">
+            <div className="ln-section-head ln-install-head">
+              <h2 id="install-title" className="ln-title ln-title--s">{page.install.title}</h2>
+              <a className="btn ln-cta" href={REPO_URL}>{copy.cta}</a>
+            </div>
+            <p className="ln-lede ln-install-lede">{page.install.text}</p>
+            <InstallGuide copy={page.install} agentHref={repoFile('SETUP-AGENT.md')} />
             {!isLandingOnly() && (
               <details className="lp-cloud">
-                <summary>{copy.selfHost.cloud.summary}</summary>
-                <p>{copy.selfHost.cloud.text}</p>
+                <summary>{copy.cloud.summary}</summary>
+                <p>{copy.cloud.text}</p>
                 <WaitlistForm locale={locale} copy={copy.form} />
               </details>
             )}
-          </div>
-        </section>
-
-        <section className="lp-close" aria-labelledby="close-title">
-          <div className="lp-wrap">
-            <h2 id="close-title">{copy.close.title}</h2>
-            <GithubCta locale={locale} />
           </div>
         </section>
       </main>
