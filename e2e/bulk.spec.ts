@@ -547,6 +547,7 @@ test('marking a long column rejected moves every job in it, not just the preview
     await expect(page.getByText('10 selected')).toBeVisible();
 
     await page.getByRole('button', { name: 'Mark rejected' }).click();
+    await page.getByRole('button', { name: 'Today' }).click();
     await expect(page.getByText('10 jobs moved to Rejected.')).toBeVisible();
     await expect.poll(() => statuses(ids)).toEqual(Object.fromEntries(ids.map((id) => [id, 'rejected'])));
     await expect(stageCount(page, 'Interviewing')).toHaveText('0');
@@ -1292,6 +1293,7 @@ test('picking in the list follows its rows top to bottom, across stages', async 
     await page.getByLabel('Select Orderco 4').click({ modifiers: ['Shift'] });
     await expect(page.getByText('3 selected')).toBeVisible();
     await page.getByRole('button', { name: 'Mark rejected' }).click();
+    await page.getByRole('button', { name: 'Today' }).click();
     await expect(page.getByText('3 jobs moved to Rejected.')).toBeVisible();
     await expect.poll(() => statuses(ids)).toEqual({
       'layout-order-0': 'applied', 'layout-order-1': 'rejected', 'layout-order-2': 'rejected',
