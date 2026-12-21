@@ -7,7 +7,9 @@ import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confi
 import { launch } from '@/lib/tasks';
 import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 import { onRequest, sendToExtension } from '@/lib/messaging';
-import { extractJob, looksLikeConfirmation } from '@/lib/job';
+import { extractJob, isConfirmationText, isSurveyPage, looksLikeConfirmation } from '@/lib/job';
+import { linkedInJobId } from '@/lib/linkedin-match';
+import { queryAll, textAll } from '@/lib/shadow-dom';
 import {
   findApplication,
   getAll,
@@ -21,13 +23,16 @@ import {
   updateApplication,
 } from '@/lib/store';
 import { isTombstone } from '@/lib/variants';
-import type { FillReport, FormInfo, Message, PageInfo, Resume, ResumeVariant } from '@/lib/types';
+import type { FillReport, FormInfo, JobInfo, Message, PageInfo, Resume, ResumeVariant, Settings } from '@/lib/types';
 import { relativeDay } from '@/lib/dates';
 import { norm } from '@/lib/text';
 
 /** Final submit buttons, in English and German (matched after norm(), so "Bewerbung absenden"). */
 const SUBMIT_TEXT =
   /^(submit|send|apply|apply now|finish|complete)( (my |your )?application)?$|^submit\b|^(jetzt )?(bewerbung )?(jetzt )?(absenden|abschicken|senden|versenden|einreichen|uebermitteln)( bewerbung)?$|^(jetzt )?bewerben$/;
+const EASY_APPLY = /^(easy apply|einfach bewerben)( |$)/;
+const EASY_SUBMIT = /^(submit application|bewerbung (senden|absenden))$/;
+const EASY_HINT = /easy apply|einfach bewerben|submit application|bewerbung (senden|absenden)/;
 
 /**
  * The form filler for one page. `flow` is the site's own application flow (Workday), when this
@@ -39,7 +44,18 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   let filledHere = false;
   /** The variant the last fill attached, `null` for the single saved résumé, `undefined` before any fill. */
   let usedVariantId: string | null | undefined;
-  let lastSubmitAt = 0;
+  let lastSubmit: { key: string; at: number } | null = null;
+  /** The job read while an application form was open in this tab, remembered in page memory only. */
+  let remembered: { info: JobInfo; href: string } | null = null;
+  /** A LinkedIn Easy Apply dialog the owner opened, with the posting remembered from that moment. */
+  let easyApply: {
+    info: JobInfo;
+    identity: string;
+    submitted?: { at: number; text: string; alerts: number; invalid: number };
+    blocked?: boolean;
+    dialogSeen?: boolean;
+  } | null = null;
+  let sawConfirmation = looksLikeConfirmation(document);
   const ui = createUi();
   /** Rejects when the background couldn't open the tab, so the control that asked can say so. */
   const openDashboard = (tab?: string) => sendToExtension({ type: 'open-dashboard', tab });
@@ -68,9 +84,96 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
   const job = (settings?: { savePostingText?: boolean }) => extractJob(document, location.href, settings?.savePostingText);
 
+  const isLinkedIn = () => /(^|\.)linkedin\.com$/i.test(location.hostname);
+  const eventElement = (e: Event): Element | null => {
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    const first = path.find((node) => node instanceof Element);
+    return first ?? (e.target instanceof Element ? e.target : null);
+  };
+  const controlText = (el: Element) => ({
+    label: norm(el.getAttribute('aria-label') ?? ''),
+    text: norm((el as HTMLInputElement).value || el.textContent || ''),
+  });
+  const isEasyApplyButton = (el: Element) => {
+    const { label, text } = controlText(el);
+    return EASY_APPLY.test(label) || EASY_APPLY.test(text);
+  };
+  const isEasySubmitButton = (el: Element) => {
+    const { label, text } = controlText(el);
+    return EASY_SUBMIT.test(label) || EASY_SUBMIT.test(text);
+  };
+  const hasEasyApplyButton = () => queryAll(document, 'button, [role="button"], input[type="submit"], a').some((el) =>
+    !el.closest('[data-jobfill-ui]') && isEasyApplyButton(el));
+  function findEasyApplyDialog(): Element | undefined {
+    return queryAll(document, '[role="dialog"], dialog[open]').find((dialog) => {
+      const label = norm(dialog.getAttribute('aria-label') ?? '');
+      const text = norm(textAll(dialog));
+      if (EASY_HINT.test(label) || EASY_HINT.test(text)) return true;
+      return queryAll(dialog, 'input, select, textarea').length > 0 && /application|bewerbung|apply|bewerben/.test(`${label} ${text}`);
+    });
+  }
+  const findEasySubmit = (dialog: Element) =>
+    queryAll(dialog, 'button, [role="button"], input[type="submit"]').find(isEasySubmitButton);
+  const submitSnapshot = (dialog: Element) => ({
+    at: Date.now(),
+    text: norm(textAll(dialog)),
+    alerts: queryAll(dialog, '[role="alert"], [aria-live="assertive"]').length,
+    invalid: queryAll(dialog, '[aria-invalid="true"]').length,
+  });
+  const hasValidationError = (dialog: Element, snapshot: { text: string; alerts: number; invalid: number }) => {
+    if (queryAll(dialog, '[role="alert"], [aria-live="assertive"]').length > snapshot.alerts) return true;
+    if (queryAll(dialog, '[aria-invalid="true"]').length > snapshot.invalid) return true;
+    const text = norm(textAll(dialog));
+    return text !== snapshot.text
+      && /(?:^| )(?:required|is required|please enter|please select|please choose|invalid|error|fehler|erforderlich|pflichtfeld|ungueltig|nicht gueltig|bitte (?:geben|waehlen|ausfuellen|fuellen))(?: |$)/.test(text);
+  };
+  const postingPath = (href: string) => {
+    try {
+      const url = new URL(href);
+      return `${url.hostname}${url.pathname.replace(/\/(apply|application|applymanually|form|review|step|steps|questions|details|confirmation|thank-?you|thanks|submitted|success)(\/.*)?$/i, '').replace(/\/+$/, '').toLowerCase()}`;
+    } catch {
+      return href;
+    }
+  };
+  const postingName = (info: JobInfo) => `${norm(info.company)}\0${norm(info.title)}`;
+  const samePosting = (a: JobInfo, b: JobInfo) => {
+    const aId = linkedInJobId(a.url);
+    const bId = linkedInJobId(b.url);
+    if (aId || bId) return aId === bId;
+    if (postingPath(a.url) === postingPath(b.url)) return true;
+    return !!norm(a.company) && !!norm(a.title) && postingName(a) === postingName(b);
+  };
+  const postingIdentity = (info: JobInfo) => {
+    const id = linkedInJobId(info.url);
+    return id ? `in:${id}` : `${postingPath(info.url)}\0${postingName(info)}`;
+  };
+  const easyApplyDialogOpen = () => !!easyApply && !!findEasyApplyDialog();
+  const confirmationOnPage = () => looksLikeConfirmation(document)
+    || (!!easyApply && isConfirmationText(textAll(document)));
+  const looksLikeForm = () => !isSurveyPage(document, location.href)
+    && looksLikeApplication(document)
+    && !easyApplyDialogOpen();
+
+  function rememberFormJob() {
+    if (isSurveyPage(document, location.href) || easyApply) return;
+    if (!looksLikeApplication(document)) return;
+    if (remembered && remembered.href === location.href) return;
+    const info = job();
+    if (remembered && samePosting(remembered.info, info)) {
+      remembered.href = location.href;
+      return;
+    }
+    if (remembered && !info.company && !info.title) {
+      remembered.href = location.href;
+      return;
+    }
+    sawConfirmation = confirmationOnPage();
+    remembered = { info, href: location.href };
+  }
+
   async function refresh() {
     const settings = await getSettings();
-    hasForm = settings.enabled && looksLikeApplication(document);
+    hasForm = settings.enabled && looksLikeForm();
     // Also puts the UI back, with its Undo and kept messages, after a site re-renders the page.
     if (hasForm) ui.mount();
     panel?.setVisible(settings.enabled);
@@ -142,6 +245,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   }
 
   async function fillCurrentStep(variantId?: string | null): Promise<FillReport> {
+    if (isSurveyPage(document, location.href) || easyApplyDialogOpen()) return { filled: 0, needsYou: 0, fields: [] };
     // The control that started the fill gets focus back when a confirmation closes.
     const returnFocus = ui.focusedControl();
     // A new fill replaces the previous undo. One that outlives its route, a submit or the script installs none.
@@ -188,7 +292,12 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     if (report.filled) {
       usedVariantId = attachedId;
       try {
-        await recordJob(job(data.settings), 'filled', attachedId);
+        const info = job(data.settings);
+        if (!isSurveyPage(document, location.href) && !easyApplyDialogOpen()) {
+          sawConfirmation = confirmationOnPage();
+          remembered = { info, href: location.href };
+        }
+        await recordJob(info, 'filled', attachedId);
       } catch (error) {
         console.error('izipply: could not track the filled job:', error);
         untracked = ' Couldn’t add this job to your tracker.';
@@ -218,17 +327,17 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     return report;
   }
 
-  /** Called when the applicant submits, or says they did. */
-  async function submitted(manual = false) {
+  async function logApplied(info: JobInfo, settings: Settings, manual = false): Promise<boolean> {
     // Submitting ends the fill: the values on the page are the applicant's act now.
     clearUndo();
-    if (Date.now() - lastSubmitAt < 10_000) return;
-    lastSubmitAt = Date.now();
-    const settings = await getSettings();
-    if (!settings.enabled) return;
+    if (isSurveyPage(document, location.href)) return false;
+    const key = postingIdentity(info);
+    const now = Date.now();
+    if (lastSubmit && lastSubmit.key === key && now - lastSubmit.at < 10_000) return false;
+    lastSubmit = { key, at: now };
+    if (!settings.enabled) return false;
     // Read answers now; the page may navigate away as soon as the submit goes through.
     const answers = settings.learnAnswers ? captureAnswers(document) : [];
-    const info = job(settings);
     const app = await recordJob(info, 'applied', filledHere ? usedVariantId : undefined);
     // The job is logged by now: a failure to save answers must not say otherwise.
     let extra = '';
@@ -240,24 +349,100 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       extra = ' Couldn’t save your new answers.';
     }
     ui.toast(`${manual ? 'Marked' : 'Logged'} as applied: ${app.title || 'this job'} at ${app.company}.${extra}`);
+    return true;
+  }
+
+  /** Called when the applicant submits, or says they did. */
+  async function submitted(manual = false) {
+    const settings = await getSettings();
+    if (!settings.enabled || isSurveyPage(document, location.href)) return;
+    const info = job(settings);
+    if (await logApplied(info, settings, manual)) remembered = null;
   }
 
   /** The applicant submitted the form. A failure here would leave the job unlogged, so say so. */
   function logSubmission() {
+    if (isSurveyPage(document, location.href) || easyApplyDialogOpen()) return;
     submitted().catch((error) => {
       console.error('izipply: could not log the application:', error);
       ui.toast('Couldn’t log this application. Mark it as applied from the izipply popup.');
     });
   }
 
-  async function checkConfirmation() {
-    if (!(await getSettings()).enabled || !looksLikeConfirmation(document)) return;
-    const apps = await getApplications();
-    const app = findApplication(apps, job({ savePostingText: false }));
-    if (app?.status === 'filled') {
-      await updateApplication(app.id, { status: 'applied' });
-      ui.toast(`Logged as applied: ${app.title} at ${app.company}.`);
+  async function updateEasyApply(identity: string, settings: Settings) {
+    if (!easyApply) return;
+    if (easyApply.identity !== identity) {
+      easyApply = null;
+      return;
     }
+    const dialog = findEasyApplyDialog();
+    if (dialog) {
+      easyApply.dialogSeen = true;
+      if (easyApply.submitted) {
+        if (hasValidationError(dialog, easyApply.submitted)) {
+          easyApply.blocked = true;
+        } else if (!easyApply.blocked && !findEasySubmit(dialog)) {
+          const info = easyApply.info;
+          easyApply = null;
+          remembered = null;
+          await logApplied(info, settings);
+        }
+      }
+      return;
+    }
+    if (!easyApply.dialogSeen) return;
+    if (easyApply.submitted && !easyApply.blocked) {
+      const info = easyApply.info;
+      easyApply = null;
+      remembered = null;
+      await logApplied(info, settings);
+      return;
+    }
+    // Closed or discarded without a trusted submit click (or after a validation error).
+    easyApply = null;
+  }
+
+  async function checkSubmission() {
+    const settings = await getSettings();
+    if (!settings.enabled) return;
+    if (isSurveyPage(document, location.href)) {
+      remembered = null;
+      easyApply = null;
+      return;
+    }
+    const present = confirmationOnPage();
+    if (present && !sawConfirmation) {
+      sawConfirmation = true;
+      const pending = easyApply ?? remembered;
+      const info = pending?.info;
+      if (info) {
+        // A permanent "Application submitted" on a different LinkedIn posting is not this confirmation.
+        const currentId = linkedInJobId(job({ savePostingText: false }).url);
+        const pendingId = linkedInJobId(info.url);
+        if (currentId && currentId !== pendingId) {
+          easyApply = null;
+          remembered = null;
+          return;
+        }
+      }
+      easyApply = null;
+      remembered = null;
+      if (info) await logApplied(info, settings);
+      return;
+    }
+    sawConfirmation = present;
+    if (present && !easyApply && !remembered && !isLinkedIn()) {
+      // Keep upgrading an earlier filled job on other sites, without treating LinkedIn's permanent status as fresh.
+      const app = findApplication(await getApplications(), job({ savePostingText: false }));
+      if (app?.status === 'filled') {
+        await updateApplication(app.id, { status: 'applied' });
+        ui.toast(`Logged as applied: ${app.title} at ${app.company}.`);
+      }
+    }
+    if (!remembered && !easyApply) return;
+    const current = job({ savePostingText: false });
+    if (remembered && !samePosting(remembered.info, current)) remembered = null;
+    if (easyApply) await updateEasyApply(postingIdentity(current), settings);
   }
 
   async function warnIfApplied() {
@@ -271,12 +456,39 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   // Only real user actions count: pages fire synthetic clicks and submits of their own.
   function onClick(e: Event) {
     if (!e.isTrusted) return;
-    const target = (e.target as Element | null)?.closest('button, [role="button"], input[type="submit"], a');
+    const origin = eventElement(e);
+    if (!origin) return;
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    const target = origin.closest('button, [role="button"], input[type="submit"], a');
     if (!target || target.closest('[data-jobfill-ui]')) return;
+    if (isEasyApplyButton(target)) {
+      if (isLinkedIn() && !confirmationOnPage()) {
+        const info = job();
+        const id = linkedInJobId(info.url);
+        if (id) {
+          sawConfirmation = false;
+          easyApply = { info, identity: postingIdentity(info) };
+          remembered = null;
+          observeHosts(document);
+          scheduleCheck();
+        }
+      }
+      return;
+    }
+    const dialog = easyApply ? findEasyApplyDialog() : undefined;
+    if (easyApply && dialog && (dialog.contains(target) || path.includes(dialog))) {
+      easyApply.dialogSeen = true;
+      if (isEasySubmitButton(target)) {
+        easyApply.submitted = submitSnapshot(dialog);
+        easyApply.blocked = false;
+        scheduleCheck();
+      }
+      return;
+    }
     const text = norm((target as HTMLInputElement).value || target.textContent || '');
     if (!SUBMIT_TEXT.test(text)) return;
     // "Apply" on a job description just opens the form; only count it where a form is.
-    if (filledHere || looksLikeApplication(document)) logSubmission();
+    if (filledHere || looksLikeForm()) logSubmission();
   }
 
   function onSubmit(e: Event) {
@@ -284,38 +496,86 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     if (!e.isTrusted || !(form instanceof HTMLFormElement)) return;
     // Workday also submits forms to move between steps. Its final click or confirmation logs the job.
     if (flow?.root(document)) return;
+    if (isSurveyPage(document, location.href)) return;
+    if (easyApply && findEasyApplyDialog()) return;
     // A search box or newsletter signup elsewhere on the page is a form too.
     if (form.querySelectorAll('input, select, textarea').length < 3) return;
-    if (filledHere || looksLikeApplication(document)) logSubmission();
+    if (filledHere || looksLikeForm()) logSubmission();
+  }
+
+  function onInput(e: Event) {
+    if (!e.isTrusted) return;
+    const origin = eventElement(e);
+    if (!origin || origin.closest('[data-jobfill-ui]')) return;
+    if (isSurveyPage(document, location.href) || easyApply) return;
+    if (!origin.closest('input, select, textarea, [contenteditable="true"], [contenteditable=""]')) return;
+    if (!looksLikeApplication(document)) return;
+    rememberFormJob();
   }
 
   document.addEventListener('click', onClick, true);
   document.addEventListener('submit', onSubmit, true);
+  document.addEventListener('input', onInput, true);
+  document.addEventListener('change', onInput, true);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  function runChecks() {
+    if (easyApply) observeHosts(document);
+    launch('refreshing the page state', refresh);
+    launch('checking for a confirmation', checkSubmission);
+  }
+  function scheduleCheck() {
+    clearTimeout(timer);
+    timer = setTimeout(runChecks, 700);
+  }
+  const observedRoots = new WeakSet<Node>();
+  const observerOptions: MutationObserverInit = {
+    childList: true,
+    subtree: true,
+    ...(flow && { attributeFilter: ['hidden', 'inert', 'aria-hidden', 'class', 'style'] }),
+  };
   const observer = new MutationObserver((changes) => {
+    for (const change of changes) {
+      for (const node of Array.from(change.addedNodes ?? [])) {
+        if (node instanceof Element && node.shadowRoot) {
+          observeRoot(node.shadowRoot);
+          observeHosts(node.shadowRoot);
+        }
+      }
+    }
     if (!changes.some(({ target, type }) => {
       if (target instanceof Element && target.closest('[data-jobfill-ui]')) return false;
       if (type === 'childList') return true;
       return target instanceof HTMLElement && !target.matches('input, button, select, textarea');
     })) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      launch('refreshing the page state', refresh);
-      launch('checking for a confirmation', checkConfirmation);
-    }, 700);
+    scheduleCheck();
   });
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    ...(flow && { attributeFilter: ['hidden', 'inert', 'aria-hidden', 'class', 'style'] }),
-  });
+  function observeRoot(root: Node) {
+    if (observedRoots.has(root)) return;
+    observedRoots.add(root);
+    observer.observe(root, observerOptions);
+  }
+  function observeHosts(root: ParentNode) {
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      if (!el.shadowRoot || observedRoots.has(el.shadowRoot)) continue;
+      observeRoot(el.shadowRoot);
+      observeHosts(el.shadowRoot);
+    }
+  }
+  observer.observe(document.documentElement, observerOptions);
+  const onRouteChange = () => {
+    if (remembered || easyApply) scheduleCheck();
+  };
+  navigation?.addEventListener('currententrychange', onRouteChange);
   ctx.onInvalidated(() => {
     clearTimeout(timer);
     observer.disconnect();
+    navigation?.removeEventListener('currententrychange', onRouteChange);
     clearUndo();
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('submit', onSubmit, true);
+    document.removeEventListener('input', onInput, true);
+    document.removeEventListener('change', onInput, true);
     dismissUploadConfirmation();
     ui.destroy();
     panel?.destroy();
@@ -324,7 +584,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   ctx.onInvalidated(stopWatching);
 
   launch('refreshing the page state', refresh);
-  launch('checking for a confirmation', checkConfirmation);
+  launch('checking for a confirmation', checkSubmission);
   launch('checking for an earlier application', warnIfApplied);
 
   onRequest((raw) => {
@@ -335,11 +595,11 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         // Every frame gets the message; only frames with a form answer, so the popup
         // hears from the one that did the work. Field labels and sources stay in this
         // page: the popup only needs the counts.
-        hasForm = looksLikeApplication(document);
+        hasForm = looksLikeForm();
         return hasForm ? fill(msg.variantId).then(({ filled, needsYou }) => ({ filled, needsYou })) : undefined;
       case 'form-info':
         // Like fill: every frame gets it and only one with a form answers.
-        if (!looksLikeApplication(document)) return undefined;
+        if (!looksLikeForm()) return undefined;
         return getAll().then((data): FormInfo => {
           const rows = describe(data);
           return { fields: rows.length, ready: rows.filter((r) => r.status === 'ready' || r.status === 'confirm').length };
@@ -348,10 +608,12 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         if (!isTop) return undefined;
         return getApplications().then((apps): PageInfo => {
           const info = job();
+          const easy = info.source === 'LinkedIn' && linkedInJobId(info.url) !== undefined && hasEasyApplyButton();
           return {
             job: info,
-            hasForm: looksLikeApplication(document),
+            hasForm: looksLikeForm(),
             existing: findApplication(apps, info),
+            ...(easy && { easyApply: true }),
             // Same attribute as LINKEDIN_MISMATCH_ATTRIBUTE in @/lib/linkedin-health, inlined to keep the content-script budget.
             highlighterMismatch: document.documentElement.hasAttribute('data-jobfill-mismatch'),
             highlighterCount: document.querySelectorAll('[data-jobfill-linkedin-badge]').length,
@@ -360,7 +622,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       }
       case 'mark-applied':
         if (!isTop) return undefined;
-        lastSubmitAt = 0;
+        lastSubmit = null;
         return submitted(true).then(() => true);
       case 'save-job':
         if (!isTop) return undefined;

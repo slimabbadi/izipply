@@ -395,8 +395,17 @@ export function onChange(fn: () => void): () => void {
   return () => browser.storage.onChanged.removeListener(listener);
 }
 
+/** LinkedIn posting ID from a URL or urlKey, including legacy currentJobId keys; inlined to keep bundles small. */
+function linkedInKeyId(value: string): string | undefined {
+  const match = /(?:^|[./])linkedin\.com\/(?:(?:comm\/)?jobs\/view\/(?:[^/]*-)?(\d+)|[^#]*currentJobId=(\d+))/.exec(value);
+  return match?.[1] ?? match?.[2];
+}
+
 function sameJob(a: Application, job: Pick<JobInfo, 'urlKey' | 'company' | 'title'>): boolean {
   if (job.urlKey && a.urlKey === job.urlKey) return true;
+  // A LinkedIn posting stored before canonical URLs may carry its ID in currentJobId instead.
+  const linked = linkedInKeyId(a.url) ?? linkedInKeyId(a.urlKey);
+  if (linked && linkedInKeyId(job.urlKey) === linked) return true;
   return !!job.company && !!job.title && norm(a.company) === norm(job.company) && norm(a.title) === norm(job.title);
 }
 

@@ -2,6 +2,7 @@ import type { CompanyMeta, JobInfo, PostingDetails } from './types';
 import { sanitizeCompanyMeta, sanitizeItems } from './job-details';
 import { listItems, parsePostingSections, textCues } from './posting-sections';
 import { cleanLabel, norm } from './text';
+import { isLinkedInJobsPage, linkedInJobId } from './linkedin-match';
 
 export { parsePostingSections } from './posting-sections';
 
@@ -44,6 +45,7 @@ const ATS: AtsRow[] = [
   ['JOIN', /(^|\.)join\.com$/, /(^|\.)join\.com$/, (u) => u.pathname.split('/').filter(Boolean)[1] ?? ''],
   ['Recruitee', /recruitee\.com$/, /recruitee(cdn)?\.com$/, subdomain],
   ['Teamtailor', /teamtailor\.com$/, /teamtailor(-cdn)?\.com$/, subdomain],
+  ['Revolut People', /(^|\.)revolutpeople\.com$/, 0, firstSegment],
   ['onlyfy', /onlyfy\.(jobs|com)$|prescreenapp\.io$/, /onlyfy|prescreen/, subdomain],
   ['d.vinci', /dvinci(-hr)?\.(com|de)$|dvinci-easy\.com$/, /dvinci/],
   ['rexx', /rexx-systems\.com$|rexx-recruitment\./, /rexx/],
@@ -393,12 +395,63 @@ function postingDetails(doc: Document, url: URL, job: Json | undefined, title: s
 
 /** Titles like "Job Application for Backend Engineer at Stripe", "Stripe - Backend Engineer" or "Entwickler bei DEMV". */
 function fromDocumentTitle(title: string): Partial<JobInfo> {
-  const t = cleanLabel(title);
+  const t = cleanLabel(title.replace(CAREERS_SUFFIX, ''));
   let m = t.match(/^(?:job application for |bewerbung als )?(.+?) (?:at|@|bei) (.+?)(?: [|-] .*)?$/i);
   if (m) return { title: m[1], company: m[2] };
   m = t.match(/^(.+?) [-–|] (.+?)(?: [-–|] .*)?$/);
   if (m) return { company: m[1], title: m[2] };
   return {};
+}
+
+const CARD_SELECTOR = 'li, [componentkey^="job-card-component-ref-"], [data-job-id], [data-occludable-job-id], [data-view-name="job-card"]';
+const CARD_LINK_EXCLUDE = `${CARD_SELECTOR}, [role="button"]`;
+
+function linkedInCompany(link: Element): string {
+  const label = cleanLabel(link.getAttribute('aria-label') ?? '');
+  const labelled = label.match(/^(?:company|unternehmen)\s*,\s*(.+)$/i);
+  if (labelled) return cleanLabel(labelled[1]!.replace(/\.$/, ''));
+  return cleanLabel(link.textContent ?? '').replace(/\s*\d[\d,]*\s*followers?$/i, '');
+}
+
+/** The visible posting header for `id`: its title link and the company link beside it. */
+function linkedInHeader(doc: Document, pageUrl: URL, id: string): { title?: string; company?: string } {
+  const anchors = Array.from(doc.querySelectorAll('a[href*="/jobs/view/"]')).filter((anchor) => {
+    const raw = anchor.getAttribute('href');
+    if (!raw) return false;
+    try {
+      return linkedInJobId(new URL(raw, pageUrl).href) === id;
+    } catch {
+      return false;
+    }
+  });
+  for (const anchor of anchors) {
+    if (anchor.closest(CARD_LINK_EXCLUDE)) continue;
+    for (let block = anchor.parentElement; block && block !== doc.body && block !== doc.documentElement; block = block.parentElement) {
+      if (block.matches(CARD_SELECTOR) || block.querySelector(CARD_SELECTOR)) break;
+      const companyLink = Array.from(block.querySelectorAll('a[href*="/company/"]')).find((link) => linkedInCompany(link));
+      if (!companyLink) continue;
+      const title = cleanLabel(anchor.getAttribute('aria-label') || anchor.textContent || '');
+      const company = linkedInCompany(companyLink);
+      if (title || company) return { ...(title && { title: cleanTitle(title) }), ...(company && { company }) };
+    }
+  }
+  return {};
+}
+
+function linkedInFromTitle(title: string): Partial<JobInfo> {
+  const t = cleanLabel(title).replace(/^\(\d+\)\s*/, '');
+  const m = t.match(/^(.+)\s*\|\s*([^|]+?)\s*\|\s*LinkedIn$/i);
+  if (m) return { title: cleanTitle(m[1]!), company: cleanLabel(m[2]!) };
+  return {};
+}
+
+function linkedInPosting(doc: Document, pageUrl: URL, id: string): { title: string; company: string } {
+  const header = linkedInHeader(doc, pageUrl, id);
+  const fromTitle = linkedInFromTitle(doc.title);
+  return {
+    title: header.title || fromTitle.title || '',
+    company: header.company || fromTitle.company || '',
+  };
 }
 
 function prettySlug(slug: string): string {
@@ -421,13 +474,46 @@ function firstText(doc: Document, selectors: string): string {
   return '';
 }
 
+/** A trailing "| Careers", "- Careers" or "| Karriere" is site chrome, not part of the role. */
+const CAREERS_SUFFIX = /\s*(?:\||[-–—])\s*(?:careers?|karriere)\s*$/i;
+
 /** "Full Stack Developer (m/w/d)" -> "Full Stack Developer": German postings must carry the gender marker. */
 export function cleanTitle(title: string): string {
   return title
     .replace(/\s*[([]\s*(?:[mwfdxi*]\s*[/|,]\s*){1,3}[mwfdxi*]\s*[)\]]/gi, '')
     .replace(/\s*\((?:all genders?|alle geschlechter|gn)\)/gi, '')
+    .replace(CAREERS_SUFFIX, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function cleanLocation(location: string): string {
+  return cleanLabel(location).replace(/^office\s*:\s*/i, '');
+}
+
+const SURVEY_SEGMENT = /^surveys?$/i;
+const SURVEY_TOPIC = /\b(equal\s+opportunit(?:y|ies)|diversity|inclusion|candidate|application|feedback|experience|recruitment|hiring|post[- ]application|follow[- ]up|satisfaction|onboarding)\b[^|]{0,60}\b(survey|umfrage|fragebogen|befragung)\s*$/i;
+const SURVEY_ALONE = /^(?:survey|umfrage|fragebogen|befragung|[a-z-]*(?:umfrage|befragung))\s*$/i;
+
+function surveyTitle(text: string): boolean {
+  const parts = cleanLabel(text)
+    .split(/\s*[|–—]\s*|\s+-\s+/)
+    .map((part) => cleanLabel(part))
+    .filter(Boolean);
+  return parts.some((part, index) => SURVEY_TOPIC.test(part) || (index === 0 && SURVEY_ALONE.test(part)));
+}
+
+/** A follow-up survey page after an application, never an application itself. */
+export function isSurveyPage(doc: Document, href: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return false;
+  }
+  if (detectAts(url)?.byHost && url.pathname.split('/').some((segment) => SURVEY_SEGMENT.test(segment))) return true;
+  const heading = doc.querySelector('h1')?.textContent ?? '';
+  return [doc.title, meta(doc, 'og:title'), heading].some((text) => !!text && surveyTitle(text));
 }
 
 export function extractJob(doc: Document, href: string, savePostingText = true): JobInfo {
@@ -437,42 +523,57 @@ export function extractJob(doc: Document, href: string, savePostingText = true):
   const posting = jsonLdPosting(doc);
   const ld = fromJsonLd(posting);
   const fromTitle = fromDocumentTitle(doc.title);
+  const linkedIn = /(^|\.)linkedin\.com$/i.test(url.hostname) && (isLinkedInJobsPage(url) || linkedInJobId(href) !== undefined);
+  const linkedInId = linkedIn ? linkedInJobId(href) : undefined;
+  const linked = linkedIn ? (linkedInId ? linkedInPosting(doc, url, linkedInId) : { title: '', company: '' }) : undefined;
   // On a company's own domain the URL says nothing about the ATS's slug scheme.
   const slug = detected?.byHost ? (ats?.company?.(url) ?? '') : '';
 
   const title = cleanTitle(
-    ld.title ||
-    firstText(doc, '[data-automation-id="jobPostingHeader"], .posting-headline h2, h1') ||
-    fromTitle.title ||
-    meta(doc, 'og:title') ||
-    cleanLabel(doc.title),
+    linkedIn
+      ? linked.title
+      : ld.title ||
+        firstText(doc, '[data-automation-id="jobPostingHeader"], .posting-headline h2, h1') ||
+        fromTitle.title ||
+        meta(doc, 'og:title') ||
+        cleanLabel(doc.title),
   );
 
   // On an ATS host, og:site_name is often the ATS itself, so the URL slug is trusted more.
   const hostCompany = prettySlug(url.hostname.replace(/^(www|careers|jobs|boards)\./, '').split('.')[0] ?? '');
-  const company = ats
-    ? ld.company || fromTitle.company || (slug ? prettySlug(slug) : '') || meta(doc, 'og:site_name') || hostCompany
-    : ld.company || meta(doc, 'og:site_name') || hostCompany;
+  const company = linkedIn
+    ? cleanLabel(linked.company)
+    : ats
+      ? ld.company || fromTitle.company || (slug ? prettySlug(slug) : '') || meta(doc, 'og:site_name') || hostCompany
+      : ld.company || meta(doc, 'og:site_name') || hostCompany;
 
-  const location =
-    ld.location ||
-    firstText(doc, '[data-automation-id="locations"] dd, .posting-categories .location, .job__location, [class*="location" i]');
+  const location = cleanLocation(
+    linkedIn && !linkedInId
+      ? ''
+      : ld.location ||
+        firstText(doc, '[data-automation-id="locations"] dd, .posting-categories .location, .job__location, [class*="location" i]'),
+  );
+  const jobUrl = linkedIn && linkedInId ? `https://www.linkedin.com/jobs/view/${linkedInId}/` : href;
 
   return {
     title,
     company,
     location,
-    url: href,
-    urlKey: urlKey(href),
+    url: jobUrl,
+    urlKey: urlKey(jobUrl),
     source: ats?.name ?? url.hostname.replace(/^www\./, ''),
-    ...postingDetails(doc, url, posting, title, location, savePostingText),
+    ...(linkedIn && !linkedInId ? {} : postingDetails(doc, url, posting, title, location, savePostingText)),
   };
 }
 
 /** Matched against normalised text, so umlauts are spelled out and punctuation is gone. */
 const CONFIRMATION =
-  /thank you for (applying|your application|your interest)|application (has been )?(successfully )?(submitted|received|sent)|we ?(ve| have) received your application|successfully (applied|submitted)|(vielen )?dank fuer (ihre|deine) bewerbung|bewerbung (ist |wurde )?(erfolgreich )?(versendet|verschickt|uebermittelt|eingegangen|abgeschickt|eingereicht|gesendet)|wir haben (ihre|deine) bewerbung (erhalten|bekommen)/;
+  /thank you for (applying|your application|your interest)|application (has been )?(successfully )?(submitted|received|sent)|we ?(ve| have) received your application|successfully (applied|submitted)|(vielen )?dank fuer (ihre|deine) bewerbung|bewerbung (ist |wurde )?(erfolgreich )?(versendet|verschickt|uebermittelt|eingegangen|abgeschickt|eingereicht|gesendet)|wir haben (ihre|deine) bewerbung (erhalten|bekommen)|your application was sent to [a-z0-9 ]{1,120}|(?:ihre|deine) bewerbung wurde an (?![a-z0-9 ]{0,120} nicht )[a-z0-9 ]{1,120} gesendet/;
+
+export function isConfirmationText(text: string): boolean {
+  return CONFIRMATION.test(norm(text.slice(0, 20000)));
+}
 
 export function looksLikeConfirmation(doc: Document): boolean {
-  return CONFIRMATION.test(norm(doc.body?.textContent?.slice(0, 20000) ?? ''));
+  return isConfirmationText(doc.body?.textContent ?? '');
 }

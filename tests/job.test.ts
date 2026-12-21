@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectAts, extractJob, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
+import { detectAts, extractJob, isSurveyPage, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
 import { DETAIL_LIMITS } from '../src/lib/job-details';
 import { syncApplication } from '../src/lib/sync-protocol';
 import { WORKDAY_MATCHES } from '../src/lib/workday-hosts';
@@ -78,6 +78,124 @@ describe('looksLikeConfirmation', () => {
   it('spots thank-you pages', () => {
     expect(looksLikeConfirmation(doc('<h2>Thank you for applying!</h2>'))).toBe(true);
     expect(looksLikeConfirmation(doc('<h2>Apply for this job</h2>'))).toBe(false);
+  });
+
+  it('spots LinkedIn sent confirmations in English and German', () => {
+    expect(looksLikeConfirmation(doc('<p>Your application was sent to Nordlicht Systems GmbH!</p>'))).toBe(true);
+    expect(looksLikeConfirmation(doc('<p>Ihre Bewerbung wurde an Nordlicht Systems GmbH gesendet!</p>'))).toBe(true);
+    expect(looksLikeConfirmation(doc('<p>Deine Bewerbung wurde an Beispielwerk gesendet.</p>'))).toBe(true);
+  });
+
+  it('does not match near misses like a failed send or an application deadline', () => {
+    for (const text of [
+      'Your application was not sent',
+      'Application deadline: 1 January',
+      'Ihre Bewerbung wurde nicht gesendet',
+      'Deine Bewerbung wurde an Beispielwerk nicht gesendet',
+      'Your application was sent back for review',
+    ]) {
+      expect(looksLikeConfirmation(doc(`<p>${text}</p>`)), text).toBe(false);
+    }
+  });
+});
+
+describe('LinkedIn job pages', () => {
+  const origin = 'https://www.linkedin.com';
+  const header = (id: string, role: string, company: string) => `
+    <div>
+      <a href="${origin}/jobs/view/${id}/?trk=header">${role}</a>
+      <a href="${origin}/company/nordlicht/life/" aria-label="Company, ${company}.">${company}</a>
+      <a href="${origin}/company/nordlicht/life/">${company}302 followers</a>
+    </div>`;
+
+  it('reads company and role from the posting header and stores a canonical URL', () => {
+    const d = doc(`<main>${header('123', 'Software Developer (m/w/d)', 'Nordlicht Systems GmbH')}</main>`, 'Software Developer (m/w/d) | Nordlicht Systems GmbH | LinkedIn');
+    const job = extractJob(d, `${origin}/jobs/view/123/?trk=abc`);
+    expect(job).toMatchObject({
+      title: 'Software Developer',
+      company: 'Nordlicht Systems GmbH',
+      url: `${origin}/jobs/view/123/`,
+      urlKey: 'linkedin.com/jobs/view/123',
+      source: 'LinkedIn',
+    });
+  });
+
+  it('prefers the visible posting header for the selected id over a lagging title', () => {
+    const d = doc(
+      `<main>
+        <ul><li><a href="${origin}/jobs/view/999/">Old Role</a><a href="${origin}/company/old/">Old Co</a></li></ul>
+        ${header('123', 'Fullstack Developer (m/w/d)', 'Nordlicht Systems GmbH')}
+      </main>`,
+      '(3) Old Role | Old Company | LinkedIn',
+    );
+    expect(extractJob(d, `${origin}/jobs/search-results/?currentJobId=123`)).toMatchObject({
+      title: 'Fullstack Developer',
+      company: 'Nordlicht Systems GmbH',
+      url: `${origin}/jobs/view/123/`,
+    });
+  });
+
+  it('falls back to the title as Role | Company | LinkedIn, with a notification count prefix', () => {
+    const d = doc('', '(3) Software Developer (w/m/d) | Nordlicht Systems GmbH | LinkedIn');
+    expect(extractJob(d, `${origin}/jobs/view/123/`)).toMatchObject({
+      title: 'Software Developer',
+      company: 'Nordlicht Systems GmbH',
+    });
+  });
+
+  it('returns an empty company and role when no posting is selected', () => {
+    for (const title of ['Jobs | LinkedIn', '(3) fullstack Jobs in Munich | LinkedIn']) {
+      const d = doc('<main><ul><li><a href="/jobs/view/999/">Fullstack Developer</a><p>Nordlicht Systems</p></li></ul></main>', title);
+      const job = extractJob(d, `${origin}/jobs/search-results/?keywords=fullstack`);
+      expect(job).toMatchObject({ title: '', company: '', source: 'LinkedIn' });
+      expect(job).not.toHaveProperty('postingText');
+    }
+  });
+});
+
+describe('Revolut People and role/location cleanup', () => {
+  it('reads the tenant from a Revolut People application URL and drops a careers suffix', () => {
+    const d = doc('<h1>Backend Engineer | Careers</h1>', 'Backend Engineer | Careers');
+    const job = extractJob(d, 'https://careers.revolutpeople.com/procureai/public/careers/apply/7c1a-uuid');
+    expect(job).toMatchObject({ source: 'Revolut People', company: 'Procureai', title: 'Backend Engineer' });
+    const titleOnly = doc('', 'Backend Engineer - Careers');
+    expect(extractJob(titleOnly, 'https://careers.revolutpeople.com/procureai/public/careers/apply/7c1a-uuid'))
+      .toMatchObject({ source: 'Revolut People', company: 'Procureai', title: 'Backend Engineer' });
+  });
+
+  it.each([
+    ['Backend Engineer | Careers', 'Backend Engineer'],
+    ['Backend Engineer - Careers', 'Backend Engineer'],
+    ['Backend Engineer | Karriere', 'Backend Engineer'],
+  ])('drops the trailing careers suffix from %s', (title, expected) => {
+    expect(extractJob(doc(`<h1>${title}</h1>`), ACME).title).toBe(expected);
+  });
+
+  it('drops only a trivial Office: prefix from a location', () => {
+    const d = doc(`${ldScript({
+      '@type': 'JobPosting', title: 'Backend Engineer', hiringOrganization: { name: 'Nordlicht Systems' },
+      jobLocation: { address: { addressLocality: 'Office:Germany - office|UK - Office' } },
+    })}`);
+    expect(extractJob(d, 'https://careers.revolutpeople.com/procureai/public/careers/apply/1').location)
+      .toBe('Germany - office|UK - Office');
+  });
+});
+
+describe('survey pages', () => {
+  it('recognises survey path segments on an ATS host', () => {
+    expect(isSurveyPage(doc(''), 'https://nordlicht.teamtailor.com/jobs/123/survey')).toBe(true);
+    expect(isSurveyPage(doc(''), 'https://nordlicht.teamtailor.com/surveys/abc')).toBe(true);
+    expect(isSurveyPage(doc(''), 'https://nordlicht.teamtailor.com/jobs/123/apply')).toBe(false);
+    expect(isSurveyPage(doc(''), 'https://example.com/survey/abc')).toBe(false);
+  });
+
+  it('recognises a survey page by its title or h1 without flagging a real application form', () => {
+    expect(isSurveyPage(doc('<h1>Equal Opportunities Survey</h1>', 'Equal Opportunities Survey'), ACME)).toBe(true);
+    expect(isSurveyPage(doc('<h1>Equal Opportunities Survey</h1>', 'Careers | Nordlicht'), ACME)).toBe(true);
+    expect(isSurveyPage(doc('<h1>Survey</h1>', 'Survey | Nordlicht'), ACME)).toBe(true);
+    expect(isSurveyPage(doc('<h1>Survey Technician</h1>', 'Survey Technician | Nordlicht'), ACME)).toBe(false);
+    const form = doc('<h1>Backend Engineer</h1><form><h2>Equal Opportunities Survey</h2><label>Gender<select><option>Female</option></select></label></form>', 'Backend Engineer | Nordlicht');
+    expect(isSurveyPage(form, 'https://nordlicht.teamtailor.com/jobs/123/apply')).toBe(false);
   });
 });
 
