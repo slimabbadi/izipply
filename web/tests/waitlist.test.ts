@@ -20,6 +20,9 @@ import { DEMO_URL, PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 import { freshDb } from './pglite';
 
+/** Literal text inside a RegExp: a URL's dots and the copy's punctuation match only themselves. */
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
   getDb: vi.fn(),
   getHeaders: vi.fn(),
@@ -204,7 +207,7 @@ it.each(['en', 'de'] as const)(
     expect(html).toMatch(new RegExp(`<footer[\\s\\S]*?href="/${locale}/how-it-works"`));
     expect(html).toContain(`<nav class="lp-nav" aria-label="${copy.nav.label}"`);
     // The demo opens at its own address in a new tab, from the hero, its picture and the dashboard section.
-    expect(html).toMatch(new RegExp(`<div class="ln-actions">[\\s\\S]*?<a class="btn ln-cta" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer">${LANDING[locale].hero.demo}<svg[^>]*lucide-arrow-up-right[^>]*>[\\s\\S]*?</svg></a>`));
+    expect(html).toMatch(new RegExp(`<div class="ln-actions">[\\s\\S]*?${escapeRegExp(`<a class="btn ln-cta" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer">${LANDING[locale].hero.demo}`)}<svg[^>]*lucide-arrow-up-right[^>]*>[\\s\\S]*?</svg></a>`));
     expect(html).toContain(`<a class="ln-preview-link" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer" aria-label="${LANDING[locale].hero.open}">`);
     expect(html).not.toContain(`href="/${locale}/demo"`);
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
