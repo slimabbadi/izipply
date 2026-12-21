@@ -525,7 +525,8 @@ export function extractJob(doc: Document, href: string, savePostingText = true):
   const fromTitle = fromDocumentTitle(doc.title);
   const linkedIn = /(^|\.)linkedin\.com$/i.test(url.hostname) && (isLinkedInJobsPage(url) || linkedInJobId(href) !== undefined);
   const linkedInId = linkedIn ? linkedInJobId(href) : undefined;
-  const linked = linkedIn ? (linkedInId ? linkedInPosting(doc, url, linkedInId) : { title: '', company: '' }) : undefined;
+  // An unselected results page names no posting: an empty one, rather than the page's own title.
+  const linked = linkedIn && linkedInId ? linkedInPosting(doc, url, linkedInId) : { title: '', company: '' };
   // On a company's own domain the URL says nothing about the ATS's slug scheme.
   const slug = detected?.byHost ? (ats?.company?.(url) ?? '') : '';
 
