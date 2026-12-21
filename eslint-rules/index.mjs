@@ -1,4 +1,5 @@
 import fetchChecksOk from './fetch-checks-ok.mjs';
+import formHasSubmit from './form-has-submit.mjs';
 import noDayTimestampString from './no-day-timestamp-string.mjs';
 import noDirectStorage from './no-direct-storage.mjs';
 import noLiteralColourInStyle from './no-literal-colour-in-style.mjs';
@@ -11,6 +12,7 @@ import statusEventOrder from './status-event-order.mjs';
 export default {
   rules: {
     'fetch-checks-ok': fetchChecksOk,
+    'form-has-submit': formHasSubmit,
     'no-day-timestamp-string': noDayTimestampString,
     'no-direct-storage': noDirectStorage,
     'no-job-hard-delete': noJobHardDelete,
