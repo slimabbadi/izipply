@@ -261,7 +261,7 @@ export async function importCalendarEntriesParsed(
       .values(batch.map(({ id, title, day, time, notes, createdAt, updatedAt }) => ({
         id, title, day, time, notes, createdAt, updatedAt,
       })))
-      .onConflictDoNothing({ target: calendarEntries.id })
+      .onConflictDoNothing({ target: [calendarEntries.userId, calendarEntries.id] })
       .returning({ id: calendarEntries.id });
     added += inserted.length;
   }

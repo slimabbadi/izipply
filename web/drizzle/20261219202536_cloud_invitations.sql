@@ -1,0 +1,1 @@
+ALTER TABLE "waitlist_signups" ADD COLUMN "invited_at" timestamp with time zone;

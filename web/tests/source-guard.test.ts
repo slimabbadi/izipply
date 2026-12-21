@@ -73,6 +73,10 @@ describe('the API routes', () => {
   const OWNER = /await viewer\(\)|viewer\(\) ===|requireOwner|canSync|signedIn/;
   const WAYS_IN: Record<string, { how: string; shows: RegExp }> = {
     'api/auth/[...all]/route.ts': { how: 'the sign-in library’s own handlers', shows: /toNextJsHandler|getAuth/ },
+    'api/billing/webhook/route.ts': {
+      how: 'Cloud only, with the Paddle signature verified in handleWebhook',
+      shows: /deploymentMode\(\) !== 'cloud'[\s\S]*await handleWebhook\(body, request\.headers,/,
+    },
     'api/calendar/[token]/route.ts': { how: 'a private calendar token in the path, checked in createCalendarFeedHandler', shows: /createCalendarFeedHandler/ },
     'api/events/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/export/route.ts': { how: 'the owner’s session', shows: OWNER },

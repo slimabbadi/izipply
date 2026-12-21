@@ -195,7 +195,7 @@ export async function importEffortEntriesParsed(
       .values(batch.map(({ id, day, employer, position, kind, result, createdAt, updatedAt }) => ({
         id, day, employer, position, kind, result, createdAt, updatedAt,
       })))
-      .onConflictDoNothing({ target: effortEntries.id })
+      .onConflictDoNothing({ target: [effortEntries.userId, effortEntries.id] })
       .returning({ id: effortEntries.id });
     added += inserted.length;
   }

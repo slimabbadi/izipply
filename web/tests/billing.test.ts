@@ -1,5 +1,10 @@
+import { databaseBillingStore, readBillingRecord } from '@/lib/billing/database';
+import { waitlistSignups } from '@/lib/db/schema';
+import { resolveCloudAccount } from '@/lib/waitlist';
+import { freshDb } from './pglite';
+import { hasPlanAccess } from '@/lib/billing/access';
 import { createHmac } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyEvent, emptyRecord, entitlementFor, passEnd, PAST_DUE_GRACE_DAYS, RENEWAL_LEEWAY_DAYS, type BillingRecord } from '@/lib/billing/entitlements';
 import { parseEvent, type BillingEvent } from '@/lib/billing/events';
 import { PLANS, planForPriceId } from '@/lib/billing/plans';
@@ -1071,4 +1076,116 @@ describe('handleWebhook', () => {
       expect(await send(store, refund)).toEqual({ status: 200, outcome: 'unchanged' });
     });
   });
+});
+
+describe('deployment plan access', () => {
+  const cloud = apply(fresh(), subscriptionBody({ type: 'subscription.created', at: T0 }));
+  const ai = apply(fresh(), transactionBody({ at: T0, prices: ['pri_ai_pass'] }));
+
+  it('keeps self-hosted features available without Paddle', () => {
+    vi.stubEnv('DEPLOYMENT_MODE', undefined);
+    try {
+      expect(hasPlanAccess('owner', null, 'ai', T0)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('checks the account, tier and expiry even with OWNER_EMAIL configured in Cloud', () => {
+    vi.stubEnv('DEPLOYMENT_MODE', 'cloud');
+    vi.stubEnv('OWNER_EMAIL', 'owner@example.org');
+    try {
+      expect(hasPlanAccess('user_1', null, 'cloud', T0)).toBe(false);
+      expect(hasPlanAccess('user_2', ai, 'cloud', T0)).toBe(false);
+      expect(hasPlanAccess('user_1', cloud, 'cloud', T0)).toBe(true);
+      expect(hasPlanAccess('user_1', cloud, 'ai', T0)).toBe(false);
+      expect(hasPlanAccess('user_1', ai, 'cloud', T0)).toBe(true);
+      expect(hasPlanAccess('user_1', ai, 'ai', T0)).toBe(true);
+      expect(hasPlanAccess('user_1', ai, 'cloud', at(90))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+it('isolates purchases, rejects reassignment and routes signed refunds after a database round trip', async () => {
+  const { db, memory } = freshDb();
+  try {
+    const account = async (sub: string) => {
+      const email = sub + '@example.org';
+      await db.insert(waitlistSignups).values({ email, locale: 'de', consentVersion: '1', invitedAt: T0 });
+      const id = await resolveCloudAccount(db, { sub, email, emailVerified: true });
+      if (!id) throw new Error('Expected an invited account');
+      return id;
+    };
+    const a = await account('first');
+    const b = await account('second');
+    await expect(readBillingRecord(db, a)).rejects.toThrow('active row security');
+    await memory.exec(`
+      CREATE ROLE billing_runtime;
+      GRANT SELECT, INSERT, UPDATE ON billing_records TO billing_runtime;
+      GRANT SELECT, INSERT ON billing_references TO billing_runtime;
+      SET ROLE billing_runtime;
+    `);
+    const store = databaseBillingStore(db);
+    const send = (body: string) => handleWebhook(body, new Headers({ 'Paddle-Signature': sign(body, T0) }), store, T0, CONFIG);
+    const pass = (userId: string) => transactionBody({ at: T0, txn: 'txn_p1', userId, prices: ['pri_cloud_pass'] });
+    const payment = pass(a);
+    expect(await send(payment)).toEqual({ status: 200, outcome: 'applied' });
+    expect(await send(payment)).toEqual({ status: 200, outcome: 'unchanged' });
+    expect(await send(pass(b))).toMatchObject({ status: 500, outcome: 'store_failed' });
+    expect(await readBillingRecord(db, b)).toBeNull();
+    expect(await send(subscriptionBody({ userId: b, type: 'subscription.created', at: T0 }))).toMatchObject({ status: 200 });
+    expect(entitlementFor(await readBillingRecord(db, b), at(1)).tier).toBe('cloud');
+    expect((await memory.query('SELECT user_id FROM billing_records')).rows).toEqual([]);
+    await memory.query("SELECT set_config('app.user_id', $1, false)", [b]);
+    expect((await memory.query('SELECT user_id FROM billing_records')).rows).toEqual([{ user_id: b }]);
+    expect((await memory.query('UPDATE billing_records SET record = $1 WHERE user_id = $2 RETURNING user_id', ['{}', a])).rows).toEqual([]);
+    expect(entitlementFor(await readBillingRecord(db, a), at(1)).tier).toBe('cloud');
+    expect(await send(adjustmentBody({ at: at(1), txn: 'txn_p1' }))).toMatchObject({ status: 200 });
+    expect(entitlementFor(await readBillingRecord(db, a), at(2)).tier).toBe('free');
+    expect(entitlementFor(await readBillingRecord(db, b), at(2)).tier).toBe('cloud');
+  } finally {
+    await memory.close();
+  }
+});
+
+it('accepts only signed Cloud webhook bytes and stores the purchase once', async () => {
+  const { db, memory } = freshDb();
+  vi.doMock('@/lib/db', () => ({ accountDb: db }));
+  try {
+    const { POST } = await import('@/app/api/billing/webhook/route');
+    const email = 'buyer@example.org';
+    await db.insert(waitlistSignups).values({ email, locale: 'en', consentVersion: '1', invitedAt: T0 });
+    const userId = await resolveCloudAccount(db, { sub: 'buyer', email, emailVerified: true });
+    if (!userId) throw new Error('Expected an invited account');
+    await memory.exec(`
+      CREATE ROLE webhook_runtime;
+      GRANT SELECT, INSERT, UPDATE ON billing_records TO webhook_runtime;
+      GRANT SELECT, INSERT ON billing_references TO webhook_runtime;
+      SET ROLE webhook_runtime;
+    `);
+    vi.stubEnv('PADDLE_WEBHOOK_SECRET', SECRET);
+    vi.stubEnv('PADDLE_PRICE_CLOUD_PASS', ENV.PADDLE_PRICE_CLOUD_PASS);
+    const body = transactionBody({ at: T0, userId, prices: ['pri_cloud_pass'] });
+    const signature = sign(body, new Date());
+    const send = (payload: string | Uint8Array<ArrayBuffer>) => POST(new Request('https://example.org/api/billing/webhook', {
+      method: 'POST', headers: { 'Paddle-Signature': signature }, body: payload,
+    }));
+    vi.stubEnv('DEPLOYMENT_MODE', 'self-hosted');
+    expect((await send(body)).status).toBe(404);
+    vi.stubEnv('DEPLOYMENT_MODE', 'cloud');
+    expect((await send(' ' + body)).status).toBe(400);
+    expect((await send('\uFEFF' + body)).status).toBe(400);
+    expect((await send(new Uint8Array([255]))).status).toBe(400);
+    expect((await send('x'.repeat(1024 * 1024 + 1))).status).toBe(413);
+    expect(await readBillingRecord(db, userId)).toBeNull();
+    expect((await send(body)).status).toBe(200);
+    expect((await send(body)).status).toBe(200);
+    expect((await readBillingRecord(db, userId))?.passes).toHaveLength(1);
+  } finally {
+    vi.doUnmock('@/lib/db');
+    vi.unstubAllEnvs();
+    await memory.close();
+  }
 });

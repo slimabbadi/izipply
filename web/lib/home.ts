@@ -28,7 +28,7 @@ export async function saveHomeLayout(db: Db, input: unknown): Promise<HomeLayout
   const layout = parseHomeLayout(input);
   await db.insert(appSettings)
     .values({ id: 'app', homeLayout: layout })
-    .onConflictDoUpdate({ target: appSettings.id, set: { homeLayout: layout } });
+    .onConflictDoUpdate({ target: [appSettings.userId, appSettings.id], set: { homeLayout: layout } });
   return { ok: true, layout };
 }
 
@@ -36,7 +36,7 @@ export async function saveHomeLayout(db: Db, input: unknown): Promise<HomeLayout
 export async function resetHomeLayout(db: Db): Promise<HomeLayoutSaveResult> {
   await db.insert(appSettings)
     .values({ id: 'app', homeLayout: null })
-    .onConflictDoUpdate({ target: appSettings.id, set: { homeLayout: null } });
+    .onConflictDoUpdate({ target: [appSettings.userId, appSettings.id], set: { homeLayout: null } });
   return { ok: true, layout: defaultHomeLayout() };
 }
 

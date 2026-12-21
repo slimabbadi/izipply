@@ -1,7 +1,7 @@
 'use server';
 
 import { headers } from 'next/headers';
-import { db } from '@/lib/db';
+import { accountDb as db } from '@/lib/db';
 import { clientKey } from '@/lib/rate-limit';
 import { joinWaitlist, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 

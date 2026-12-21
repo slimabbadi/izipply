@@ -211,7 +211,7 @@ export async function currentJudge(db: Db): Promise<Judge> {
 export async function chooseJudge(db: Db, judge: JudgeName): Promise<void> {
   // Without a model, word matching is what sorts.
   const set = { judge, ...(judge === 'words' && { wordMatchingEnabled: true }) };
-  await db.insert(appSettings).values({ id: 'app', ...set }).onConflictDoUpdate({ target: appSettings.id, set });
+  await db.insert(appSettings).values({ id: 'app', ...set }).onConflictDoUpdate({ target: [appSettings.userId, appSettings.id], set });
 }
 
 const sortingInput = z.object({
@@ -243,6 +243,6 @@ export async function storeSortingSettings(
   const issues = ruleIssues(wordRules);
   if (Object.keys(issues).length) return { ok: false, message: 'Fix the lists marked below, then save again.', issues };
   const value = { judge, wordMatchingEnabled, wordRules: sanitizeWordRules(wordRules) };
-  await db.insert(appSettings).values({ id: 'app', ...value }).onConflictDoUpdate({ target: appSettings.id, set: value });
+  await db.insert(appSettings).values({ id: 'app', ...value }).onConflictDoUpdate({ target: [appSettings.userId, appSettings.id], set: value });
   return { ok: true, value };
 }

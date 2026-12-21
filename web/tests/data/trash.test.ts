@@ -121,7 +121,7 @@ describe('trash', () => {
 
     expect((await everything()).toLowerCase()).not.toMatch(/zebra |quagga/);
     expect(await row(zebra.id)).toEqual({
-      id: zebra.id, company: '', title: '', location: '', url: '', urlKey: '', source: '', status: 'saved', notes: '',
+      userId: before.userId, id: zebra.id, company: '', title: '', location: '', url: '', urlKey: '', source: '', status: 'saved', notes: '',
       salary: '', arrangement: null, tags: [], favourite: false,
       postingText: null, companyMeta: null, requirements: null, tasks: null, appliedAt: null, noResponseAt: null,
       createdAt: before.deletedAt, updatedAt: before.updatedAt, deletedAt: before.deletedAt, trashedAt: before.trashedAt, purgedAt: now,

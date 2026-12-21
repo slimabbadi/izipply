@@ -233,7 +233,7 @@ const T0 = 1_800_000_000_000;
 function seedOneSetting(accent: 'teal' | 'yellow' | 'rose' = 'teal') {
   return async (db: Db, now: Date) => {
     await db.insert(appSettings).values({ id: 'app', accent, accentUpdatedAt: now }).onConflictDoUpdate({
-      target: appSettings.id,
+      target: [appSettings.userId, appSettings.id],
       set: { accent, accentUpdatedAt: now },
     });
   };
@@ -593,6 +593,8 @@ describe('the API route list in demo mode', () => {
     const post = (url: string) => new Request(url, { method: 'POST' });
     const { GET: auth } = await import('@/app/api/auth/[...all]/route');
     blocked.push(['auth', auth]);
+    const { POST: billing } = await import('@/app/api/billing/webhook/route');
+    blocked.push(['billing', billing, post('https://example.com/api/billing/webhook')]);
     const { GET: calendar } = await import('@/app/api/calendar/[token]/route');
     blocked.push(['calendar', (request) => calendar(request, { params: Promise.resolve({ token: 'x'.repeat(43) + '.ics' }) })]);
     const { GET: gmailCallback } = await import('@/app/api/gmail/callback/route');

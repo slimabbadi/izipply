@@ -291,11 +291,11 @@ describe('calendar entry mutating paths', () => {
       .from(sql`pg_indexes`)
       .where(sql`indexname IN ('calendar_entries_day', 'jobs_applied_at', 'job_activities_day', 'status_events_at', 'emails_interview_received')`);
     const byName = new Map(rows.map((row) => [row.name, row.definition]));
-    expect(byName.get('calendar_entries_day')).toMatch(/\(day\)$/);
-    expect(byName.get('job_activities_day')).toMatch(/\(day\)$/);
-    expect(byName.get('jobs_applied_at')).toMatch(/\(applied_at\).*WHERE.*applied_at IS NOT NULL.*deleted_at IS NULL/);
-    expect(byName.get('status_events_at')).toMatch(/\(at\).*WHERE.*interviewing.*offer.*rejected.*withdrawn/);
-    expect(byName.get('emails_interview_received')).toMatch(/\(received_at\).*WHERE.*kind.*interview.*state.*ignored/);
+    expect(byName.get('calendar_entries_day')).toMatch(/\(user_id, day\)$/);
+    expect(byName.get('job_activities_day')).toMatch(/\(user_id, day\)$/);
+    expect(byName.get('jobs_applied_at')).toMatch(/\(user_id, applied_at\).*WHERE.*applied_at IS NOT NULL.*deleted_at IS NULL/);
+    expect(byName.get('status_events_at')).toMatch(/\(user_id, at\).*WHERE.*interviewing.*offer.*rejected.*withdrawn/);
+    expect(byName.get('emails_interview_received')).toMatch(/\(user_id, received_at\).*WHERE.*kind.*interview.*state.*ignored/);
   });
 
   it('never changes a job’s status and never reaches extension sync', async () => {

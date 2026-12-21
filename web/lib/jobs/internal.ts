@@ -5,7 +5,7 @@ import { jobAliases } from '../db/schema';
 export const newId = () => crypto.randomUUID();
 
 /**
- * Runs a write that touches jobs. The advisory lock is held to commit, so these writes run one at a time.
+ * Runs a write that touches jobs. The advisory lock is held to commit, so writes for the same account run one at a time.
  *
  * Lock order: this lock, then the Gmail connection (whileConnected), then job rows, then downloaded mail
  * (gmail_messages), then emails, then the tables that hang off a job.
@@ -17,7 +17,7 @@ export const newId = () => crypto.randomUUID();
 export function writeJobs<T>(db: Db, write: (tx: Db) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     // Keep revision order equal to commit order, so a pull cannot skip an uncommitted write.
-    await tx.execute(sql`select pg_advisory_xact_lock(45121, 1)`);
+    await tx.execute(sql`select pg_advisory_xact_lock(45121, hashtext(coalesce(nullif(current_setting('app.user_id', true), ''), '00000000-0000-0000-0000-000000000000')))`);
     return write(tx);
   });
 }

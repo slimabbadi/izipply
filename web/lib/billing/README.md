@@ -1,8 +1,8 @@
 # Billing core
 
-Paddle Billing (merchant of record, so Paddle collects EU VAT) is the only payment provider. These modules
-are standalone and pure: nothing here touches the database, auth or the UI. They are wired up after the
-multi-user work lands (see "Integration steps").
+Paddle Billing is the payment provider. The Cloud webhook and database store can be exercised
+locally with signed fixtures. The web app blocks Cloud requests while the board serves one owner.
+Self-hosted and demo installations reject payment notifications.
 
 | File | Job |
 | --- | --- |
@@ -12,6 +12,8 @@ multi-user work lands (see "Integration steps").
 | `events.ts` | zod parsing of the events we use: `transaction.completed`, every `subscription.*`, `adjustment.created`/`updated` |
 | `entitlements.ts` | `applyEvent` (idempotent, order-safe) and `entitlementFor` |
 | `store.ts` | `BillingStore` interface and `handleWebhook` |
+| `database.ts` | Transactional storage and lookup by subscription or pass transaction |
+| `access.ts` | Tier checks after authentication and resource authorization |
 
 ## Plans
 
@@ -81,7 +83,9 @@ Do this in the sandbox first.
 3. **Notification destination** (Developer tools → Notifications): URL `https://<host>/api/billing/webhook`,
    type webhook. Copy its secret into `PADDLE_WEBHOOK_SECRET`. Subscribe to:
    `transaction.completed`, `subscription.created`, `subscription.updated`, `subscription.canceled`,
-   `subscription.past_due`. Other events are acknowledged and ignored, so subscribing to more is harmless.
+   `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.activated`,
+   `subscription.trialing`, `adjustment.created` and `adjustment.updated`. Both adjustment events are needed
+   for refunds, chargebacks and reversals.
 4. **Checkout** (Checkout settings): set the default payment link / approved domain to the web app's host.
 5. **Customer portal**: enable it, so customers can cancel, update their card and download invoices.
 
@@ -107,7 +111,7 @@ Do this in the sandbox first.
   the store skips the write.
 - **Paddle retries every non-200 answer**, 400 included: on live accounts up to 60 attempts over about two
   days, in the sandbox 3 attempts in about two minutes. 400 means "retrying won't help", not "don't resend".
-  Log `outcome` and `detail` for every non-200 and for `unknown_status`.
+  Avoid logging `detail` because it can include database values.
 - A refund or chargeback has no `custom_data`, so the user is found with `store.findUserId` from the
   transaction or subscription id. When nothing matches yet (the adjustment beat its transaction) the answer is
   500 `unresolved` and Paddle retries; by then the transaction has normally landed. This is thin in the
@@ -116,23 +120,26 @@ Do this in the sandbox first.
   If retries reuse the original `Paddle-Signature`, a retry later than the 5-minute tolerance fails with
   `expired`, and the tolerance has to widen or the check has to drop the timestamp for known-event replays.
 
-## Integration steps (after the multi-user task)
+## Storage and HTTP delivery
 
-1. **Table.** One row per user: `user_id` (unique, FK), `paddle_customer_id`, `subscriptions` (jsonb object
-   keyed by subscription id, each a `SubscriptionState`), `passes` (jsonb array of `PassGrant`),
-   `adjustments` (jsonb object keyed by adjustment id), `last_event_id`, `last_event_at`. Dates inside the jsonb
-   are ISO strings on disk; revive them on load. Index `paddle_customer_id` **non-uniquely**: two izipply
-   accounts with the same email can share one Paddle customer, so a unique index would make the second
-   account's webhooks fail. For `findUserId`, look up by transaction id and subscription id (a GIN index on the
-   jsonb, or a small side table keyed by id, once the table grows). Generate the migration with Drizzle.
-2. **`BillingStore` over Drizzle.** `update(userId, fn)` runs in one transaction: insert an empty row
-   `ON CONFLICT DO NOTHING`, `SELECT … FOR UPDATE` it, call `fn`, and write back only when `fn` returned a
-   different object (see "Concurrency"). `findUserId` answers adjustment lookups.
-3. **Route `app/api/billing/webhook/route.ts`.** `POST` only, no auth, not behind the session middleware. Read the
-   body with `await request.text()` (never `request.json()`), call `handleWebhook(text, request.headers,
-   store, new Date())`, log `outcome`/`detail` for any non-200, and return `new Response(null, { status })`.
-   Paddle expects an answer within 5 seconds, so keep the work small.
-4. **Checkout.** Create the checkout **server-side** as a Paddle transaction (`POST /transactions`) with
+Invited accounts have stable UUIDs bound to the Google subject and waitlist entry. Existing signups
+start without invitations. Existing owner data is unchanged. Account and billing tables are server-only
+and excluded from extension sync and job backup import and export.
+
+`billing_records` stores one JSONB record per account. Each transaction sets `app.user_id` locally.
+Use a dedicated runtime role without superuser or BYPASSRLS privileges. The store checks that row
+security is active before reading or writing a record. Give the webhook role SELECT, INSERT and UPDATE
+on `billing_records` and SELECT and INSERT on `billing_references`. The latter is a routing directory
+shared across accounts. Only the server should be able to query it. Unique Paddle IDs prevent a
+subscription or pass from being assigned to two accounts. No customer ID is used to authorize access.
+
+`POST /api/billing/webhook` accepts up to 1 MiB and verifies the signed UTF-8 body before applying
+events. Logs contain only outcome and status. Run `pnpm e2e e2e/lock-order.spec.ts` to exercise
+concurrent first payments with separate PostgreSQL connections.
+
+## Remaining integration steps
+
+1. **Checkout.** Create the checkout **server-side** as a Paddle transaction (`POST /transactions`) with
    `items: [{ price_id, quantity: 1 }]` and `custom_data: { user_id }`, where `user_id` comes from the signed-in
    session. The browser then only opens Paddle.js with that transaction:
    `Paddle.Checkout.open({ transactionId })`, using `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`. Never pass
@@ -142,9 +149,9 @@ Do this in the sandbox first.
    **Owner policy, enforced when the transaction is created:** refuse to sell a pass while the user has an
    active subscription of the same or a higher tier (a Cloud pass during any subscription, an AI pass during an
    AI subscription). The webhook still accepts such a purchase if it happens, since the money was taken.
-5. **Customer portal.** Create a portal session server-side with the Paddle API using the stored
+2. **Customer portal.** Create a portal session server-side with the Paddle API using the stored
    `paddle_customer_id`, and link to it from Settings.
-6. **Enforce server-side.** Call `entitlementFor(record, new Date())` in the server code that gates Cloud
+3. **Enforce server-side.** Call `entitlementFor(record, new Date())` in the server code that gates Cloud
    features (sync, Gmail worker) and AI features, never in UI-only checks. The worker needs the same check.
 
 ## Concurrency
@@ -155,10 +162,10 @@ wins, losing the first. So the store interface is `update(userId, fn)`, and the 
 
 ```sql
 BEGIN;
-INSERT INTO billing (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING;
-SELECT * FROM billing WHERE user_id = $1 FOR UPDATE;
+INSERT INTO billing_records (user_id, record) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING;
+SELECT * FROM billing_records WHERE user_id = $1 FOR UPDATE;
 -- run fn(record) in application code, then, only if it returned a different record:
-UPDATE billing SET … WHERE user_id = $1;
+UPDATE billing_records SET record = $2 WHERE user_id = $1;
 COMMIT;
 ```
 

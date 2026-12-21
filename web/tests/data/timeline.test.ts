@@ -244,7 +244,7 @@ describe('jobs', () => {
       .where(sql`tablename = 'superseded_status_events'`);
 
     expect(indexes.map(({ definition }) => definition)).toEqual([
-      expect.stringMatching(/UNIQUE INDEX superseded_status_events_job_id_status_at_pk .*\(job_id, status, at\)$/),
+      expect.stringMatching(/UNIQUE INDEX superseded_status_events_user_id_job_id_status_at_pk .*\(user_id, job_id, status, at\)$/),
     ]);
   });
 
