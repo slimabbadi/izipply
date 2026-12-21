@@ -24,9 +24,11 @@ import { Button } from '@/components/ui/button';
 
 interface Event {
   id: string;
-  /** Calendar day in the owner's time zone, for editing a response date. */
+  /** Calendar day in the owner's time zone, for editing a response date. Absent when undated. */
   day?: string;
   when: string;
+  /** True when the date of this status is unknown: shown without a date. */
+  undated?: boolean;
   updatedAt: number;
   receivedAt?: number;
   subject?: string;
@@ -154,7 +156,9 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
               <strong>{event.status && <Highlight text={STATUS_LABEL[event.status]} query={view.query} />}</strong>
             )}
             <span className="event-meta">
-              <time dateTime={new Date(event.updatedAt).toISOString()}>{event.when}</time>
+              {event.undated
+                ? <span className="when">no date</span>
+                : <time dateTime={new Date(event.updatedAt).toISOString()}>{event.when}</time>}
               {event.waiting && <Button variant="quiet" asChild className={DATE_EDIT}><a href="/#replies">Waiting for your check</a></Button>}
               {event.status && RESPONSE_STATUSES.has(event.status) && (
                 editing === event.id ? (
@@ -162,7 +166,7 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
                     submit.preventDefault();
                     retime(event, String(new FormData(submit.currentTarget).get('day')));
                   }}>
-                    <input type="date" name="day" defaultValue={event.day} aria-label={`Date of ${STATUS_LABEL[event.status]}`} required />
+                    <input type="date" name="day" defaultValue={event.day ?? ''} aria-label={`Date of ${STATUS_LABEL[event.status]}`} required />
                     <Button type="submit" size="sm" disabled={saving}>Save</Button>
                     <Button variant="quiet" className={DATE_EDIT} disabled={saving} onClick={() => setEditing(null)}>Cancel</Button>
                   </form>

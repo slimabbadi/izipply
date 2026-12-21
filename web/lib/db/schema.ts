@@ -264,6 +264,8 @@ export const statusEvents = pgTable(
     jobId: text('job_id').notNull().references(() => jobs.id, { onDelete: 'cascade' }),
     status: text('status', { enum: STATUSES }).notNull(),
     at: at('at').notNull(),
+    /** True when the date of a response status is unknown: never shown or counted as a date. */
+    undated: boolean('undated').notNull().default(false),
   },
   (t) => [
     // Covers per-job history reads and the ordered window behind time-in-stage.
@@ -271,6 +273,8 @@ export const statusEvents = pgTable(
     // Status changes shown on the Calendar page are read by day across every live job.
     index('status_events_at').on(t.at)
       .where(sql`${t.status} IN ('interviewing', 'offer', 'rejected', 'withdrawn')`),
+    // Only a response status can have an unknown date.
+    check('status_events_undated_response', sql`not ${t.undated} or ${t.status} in ('interviewing', 'offer', 'rejected')`),
   ],
 );
 

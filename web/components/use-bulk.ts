@@ -187,11 +187,11 @@ export function useJobBulk(picks: Selection, optimistic: Optimistic) {
     });
   };
 
-  const moveSelected = (to: Status) => {
+  const moveSelected = (to: Status, undated = false) => {
     const ids = picks.ids;
     return run(async () => {
       optimistic({ ids, status: to });
-      const { moved } = await bulkMoveJobsAction(ids, to);
+      const { moved } = await bulkMoveJobsAction(ids, to, undated);
       picks.clear();
       if (!moved.length) return show(`Nothing moved: ${ids.length === 1 ? 'it is' : 'they are'} already in ${STATUS_LABEL[to]}, or deleted.`);
       const skipped = ids.length - moved.length;

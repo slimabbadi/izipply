@@ -1,0 +1,2 @@
+ALTER TABLE "status_events" ADD COLUMN "undated" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "status_events" ADD CONSTRAINT "status_events_undated_response" CHECK (not "status_events"."undated" or "status_events"."status" in ('interviewing', 'offer', 'rejected'));

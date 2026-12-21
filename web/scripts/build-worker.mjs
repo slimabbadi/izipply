@@ -8,7 +8,10 @@
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: { worker: 'worker/index.ts', migrate: 'scripts/migrate.ts', 'refile-mail': 'scripts/refile-mail.ts' },
+  entryPoints: {
+    worker: 'worker/index.ts', migrate: 'scripts/migrate.ts', 'refile-mail': 'scripts/refile-mail.ts',
+    'undate-rejections': 'scripts/undate-rejections.ts',
+  },
   outdir: 'dist',
   outExtension: { '.js': '.mjs' },
   bundle: true,

@@ -219,7 +219,8 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
     heard: reached('interviewing', 'offer', 'rejected').as('heard'),
     interviewing: reached('interviewing', 'offer').as('interviewing'),
     offers: reached('offer').as('offers'),
-    repliedAt: sql<Date>`min(${statusEvents.at}) filter (where ${among('interviewing', 'offer', 'rejected')})`
+    // An undated response has no known instant, so it is left out of the wait to first response.
+    repliedAt: sql<Date>`min(${statusEvents.at}) filter (where ${among('interviewing', 'offer', 'rejected')} and ${statusEvents.undated} = false)`
       .as('replied_at'),
   })
     .from(statusEvents)
@@ -244,9 +245,13 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
   const spans = db.select({
     status: statusEvents.status,
     at: statusEvents.at,
+    undated: statusEvents.undated,
     next: sql<Date | null>`lead(${statusEvents.at}) over (
       partition by ${statusEvents.jobId} order by ${statusEvents.at}, ${statusEventRank(statusEvents.status)}, ${statusEvents.id}
     )`.as('next_at'),
+    nextUndated: sql<boolean | null>`lead(${statusEvents.undated}) over (
+      partition by ${statusEvents.jobId} order by ${statusEvents.at}, ${statusEventRank(statusEvents.status)}, ${statusEvents.id}
+    )`.as('next_undated'),
   })
     .from(statusEvents)
     .innerJoin(jobs, eq(jobs.id, statusEvents.jobId))
@@ -285,7 +290,7 @@ export async function analytics(db: Db, range: AnalyticsRange, zone = timeZone):
       spans: sql<number>`count(*)::int`,
     })
       .from(spans)
-      .where(sql`${spans.next} is not null`)
+      .where(sql`${spans.next} is not null and ${spans.undated} = false and ${spans.nextUndated} = false`)
       .groupBy(spans.status),
   ]);
 
@@ -380,17 +385,19 @@ export interface StageSpan {
   days: number;
 }
 
-/** The spans between consecutive status changes, oldest first. The current stage has no span yet. */
-export function stageSpans(events: { status: Status; at: Date; id?: string }[]): StageSpan[] {
+/** The spans between consecutive status changes, oldest first. The current stage has no span yet. A span that starts or ends on an undated event is left out. */
+export function stageSpans(events: { status: Status; at: Date; id?: string; undated?: boolean }[]): StageSpan[] {
   const ordered = [...events].sort(compareStatusEvents);
-  return ordered.slice(0, -1).map((event, index) => {
-    const to = ordered[index + 1].at;
-    return { status: event.status, from: event.at, to, days: (to.getTime() - event.at.getTime()) / DAY };
+  return ordered.slice(0, -1).flatMap((event, index): StageSpan[] => {
+    const next = ordered[index + 1]!;
+    if (event.undated || next.undated) return [];
+    const to = next.at;
+    return [{ status: event.status, from: event.at, to, days: (to.getTime() - event.at.getTime()) / DAY }];
   });
 }
 
 /** Time in each stage on one job, averaged when a status was entered more than once. */
-export function stageDurations(events: { status: Status; at: Date; id?: string }[]): StageAverage[] {
+export function stageDurations(events: { status: Status; at: Date; id?: string; undated?: boolean }[]): StageAverage[] {
   const grouped = new Map<Status, { total: number; spans: number }>();
   for (const span of stageSpans(events)) {
     const seen = grouped.get(span.status) ?? { total: 0, spans: 0 };

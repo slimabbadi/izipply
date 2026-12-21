@@ -81,7 +81,11 @@ export default async function JobPage({ params, searchParams }: {
   const today = dayOf(now);
   const noResponse = isNoResponse(job);
   const timeline = [
-    ...events.map((e) => ({ id: e.id, updatedAt: e.at.getTime(), day: dayOf(e.at), when: shortDate(e.at), status: e.status, email: null, source: 'Status change' })),
+    ...events.map((e) => ({
+      id: e.id, updatedAt: e.at.getTime(), day: e.undated ? undefined : dayOf(e.at),
+      when: e.undated ? '' : shortDate(e.at), undated: e.undated,
+      status: e.status, email: null, source: 'Status change',
+    })),
     ...(job.noResponseAt
       ? [{ id: 'no-response', updatedAt: job.noResponseAt.getTime(), day: dayOf(job.noResponseAt), when: shortDate(job.noResponseAt), status: null, noResponse: true, email: null, source: 'No response' }]
       : []),
