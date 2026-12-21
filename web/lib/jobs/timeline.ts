@@ -318,7 +318,68 @@ export function repairLateAppliedEvent(
  * neighbouring events is refused, and the old moment is forgotten so a stale sync push cannot put
  * it back. The job is touched so the extension pulls the history too.
  */
-export async function retimeResponseEvent(
+export async function retimeResponseEventIn(
+  tx: Db,
+  jobId: string,
+  eventId: string,
+  from: Date,
+  to: Date,
+  now = new Date(),
+): Promise<boolean> {
+  const [job] = await tx.select({ id: jobs.id, appliedAt: jobs.appliedAt }).from(jobs)
+    .where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
+  if (!job) return false;
+  const day = dayOf(to);
+  if (dayOf(dayMoment(day, now)) !== day) return false;
+  if (day > dayOf(now)) return false;
+  if (job.appliedAt && day < dayOf(job.appliedAt)) return false;
+  const events = await tx
+    .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at, undated: statusEvents.undated })
+    .from(statusEvents)
+    .where(eq(statusEvents.jobId, jobId))
+    .orderBy(...statusEventOrder('asc'));
+  const target = events.find((event) => event.id === eventId
+    && RESPONSE_STATUSES.includes(event.status)
+    && event.at.getTime() === from.getTime());
+  if (!target) return false;
+  const at = placeResponse(events, eventId, day, now);
+  if (!at) return false;
+  const touch = () => tx.update(jobs)
+    .set({ updatedAt: sql`greatest(clock_timestamp(), ${jobs.updatedAt} + interval '1 millisecond')` })
+    .where(eq(jobs.id, jobId));
+  if (at.getTime() === target.at.getTime()) {
+    if (!target.undated) return true;
+    const cleared = await tx.update(statusEvents)
+      .set({ undated: false })
+      .where(and(
+        eq(statusEvents.id, eventId),
+        eq(statusEvents.jobId, jobId),
+        eq(statusEvents.at, from),
+        inArray(statusEvents.status, RESPONSE_STATUSES),
+        eq(statusEvents.undated, true),
+      ))
+      .returning({ id: statusEvents.id });
+    if (!cleared.length) return false;
+    await touch();
+    return true;
+  }
+  const timeline = new Timeline(tx, jobId);
+  await timeline.remember([{ status: target.status, at: target.at }], 'corrected');
+  const moved = await tx.update(statusEvents)
+    .set({ at, undated: false })
+    .where(and(
+      eq(statusEvents.id, eventId),
+      eq(statusEvents.jobId, jobId),
+      eq(statusEvents.at, from),
+      inArray(statusEvents.status, RESPONSE_STATUSES),
+    ))
+    .returning({ id: statusEvents.id });
+  if (!moved.length) return false;
+  await touch();
+  return true;
+}
+
+export function retimeResponseEvent(
   db: Db,
   jobId: string,
   eventId: string,
@@ -326,41 +387,5 @@ export async function retimeResponseEvent(
   to: Date,
   now = new Date(),
 ): Promise<boolean> {
-  return writeJobs(db, async (tx) => {
-    const [job] = await tx.select({ id: jobs.id, appliedAt: jobs.appliedAt }).from(jobs)
-      .where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
-    if (!job) return false;
-    const day = dayOf(to);
-    if (dayOf(dayMoment(day, now)) !== day) return false;
-    if (day > dayOf(now)) return false;
-    if (job.appliedAt && day < dayOf(job.appliedAt)) return false;
-    const events = await tx
-      .select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at })
-      .from(statusEvents)
-      .where(eq(statusEvents.jobId, jobId))
-      .orderBy(...statusEventOrder('asc'));
-    const target = events.find((event) => event.id === eventId
-      && RESPONSE_STATUSES.includes(event.status)
-      && event.at.getTime() === from.getTime());
-    if (!target) return false;
-    const at = placeResponse(events, eventId, day, now);
-    if (!at) return false;
-    if (at.getTime() === target.at.getTime()) return true;
-    const timeline = new Timeline(tx, jobId);
-    await timeline.remember([{ status: target.status, at: target.at }], 'corrected');
-    const moved = await tx.update(statusEvents)
-      .set({ at })
-      .where(and(
-        eq(statusEvents.id, eventId),
-        eq(statusEvents.jobId, jobId),
-        eq(statusEvents.at, from),
-        inArray(statusEvents.status, RESPONSE_STATUSES),
-      ))
-      .returning({ id: statusEvents.id });
-    if (!moved.length) return false;
-    await tx.update(jobs)
-      .set({ updatedAt: sql`greatest(clock_timestamp(), ${jobs.updatedAt} + interval '1 millisecond')` })
-      .where(eq(jobs.id, jobId));
-    return true;
-  });
+  return writeJobs(db, (tx) => retimeResponseEventIn(tx, jobId, eventId, from, to, now));
 }

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { ATS_HOSTS } from '@shared/job';
 import { addJob, deleteJob, getJob, markNoResponses, setStatus } from '@/lib/jobs';
@@ -278,6 +278,27 @@ describe('analytics data', () => {
     ]);
   });
 
+  it('leaves undated response events out of response-time figures and stage spans, while counting their status', async () => {
+    const noDate = await add('Undated response', new Date('2026-12-01T09:00:00Z'));
+    await setStatus(db, noDate, 'rejected', new Date('2026-12-10T09:00:00Z'));
+    await db.update(schema.statusEvents).set({ undated: true })
+      .where(and(eq(schema.statusEvents.jobId, noDate), eq(schema.statusEvents.status, 'rejected')));
+    const dated = await add('Dated response', new Date('2026-12-02T09:00:00Z'));
+    await setStatus(db, dated, 'rejected', new Date('2026-12-05T09:00:00Z'));
+    // A span that starts on an undated event is left out too, and the middle event in the middle breaks both neighbours.
+    const middle = await add('Middle undated', new Date('2026-12-01T09:00:00Z'));
+    await setStatus(db, middle, 'interviewing', new Date('2026-12-03T09:00:00Z'));
+    await setStatus(db, middle, 'offer', new Date('2026-12-06T09:00:00Z'));
+    await db.update(schema.statusEvents).set({ undated: true })
+      .where(and(eq(schema.statusEvents.jobId, middle), eq(schema.statusEvents.status, 'interviewing')));
+
+    const result = await analytics(db, december);
+    expect(result).toMatchObject({ sent: 3, heard: 3, interviewing: 1, offers: 1 });
+    expect(result.outcomes).toMatchObject({ rejected: 2, offer: 1 });
+    expect(result.firstResponse).toEqual({ count: 2, medianDays: 4, averageDays: 4 });
+    expect(result.stages).toEqual([{ status: 'applied', days: 3, spans: 1 }]);
+  });
+
   it('orders stages by the pipeline, not alphabetically', async () => {
     const id = (await addJob(db, {
       ...blank, company: 'Pipeline', appliedAt: null,
@@ -309,6 +330,21 @@ describe('analytics data', () => {
     ]);
     expect([durationLabel(0.25), durationLabel(1), durationLabel(1.44), durationLabel(12.6), durationLabel(23)])
       .toEqual(['6 hours', '1 day', '1.4 days', '13 days', '23 days']);
+  });
+
+  it('drops a stage span that starts or ends on an undated event on the job timeline', () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day, 9));
+    const events = [
+      { id: 'a', status: 'applied' as const, at: at(1) },
+      { id: 'b', status: 'interviewing' as const, at: at(3), undated: true },
+      { id: 'c', status: 'offer' as const, at: at(5) },
+    ];
+    expect(stageSpans(events)).toEqual([]);
+    expect(stageDurations(events)).toEqual([]);
+    expect(stageSpans([
+      { id: 'a', status: 'applied' as const, at: at(1) },
+      { id: 'b', status: 'rejected' as const, at: at(4), undated: true },
+    ])).toEqual([]);
   });
 
   it.each([

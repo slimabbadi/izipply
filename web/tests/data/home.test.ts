@@ -129,6 +129,22 @@ describe('home layout and recent events', () => {
     });
   });
 
+  it('leaves undated status events out of recent activity while dated ones still show', async () => {
+    const now = new Date('2026-12-17T09:00:00Z');
+    await db.insert(schema.jobs).values({
+      id: 'undated-recent', company: 'Undated Co', title: 'Developer', location: '', url: '', urlKey: '', source: '',
+      status: 'rejected', notes: '', createdAt: new Date('2026-12-10T08:00:00Z'), updatedAt: new Date('2026-12-16T10:00:00Z'),
+    });
+    await db.insert(schema.statusEvents).values([
+      { id: 'dated-change', jobId: 'undated-recent', status: 'interviewing', at: new Date('2026-12-16T09:00:00Z') },
+      { id: 'undated-change', jobId: 'undated-recent', status: 'rejected', at: new Date('2026-12-16T10:00:00Z'), undated: true },
+    ]);
+    const events = await recentEvents(db, 3, now);
+    const keys = events.map((event) => event.key);
+    expect(keys).toContain('status:dated-change');
+    expect(keys).not.toContain('status:undated-change');
+  });
+
   it('keeps the web email kinds and the shared notification kinds the same list', () => {
     expect(schema.EMAIL_KINDS).toEqual(NOTIFICATION_KINDS);
   });

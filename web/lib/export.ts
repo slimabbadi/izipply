@@ -1,6 +1,6 @@
 import { asc, eq, isNull } from 'drizzle-orm';
 import { applicationsCsv } from '@shared/csv';
-import type { Application, Arrangement } from '@shared/types';
+import type { Application, Arrangement, Status } from '@shared/types';
 import type { Db } from './db';
 import { jobs, jobActivities, jobPrepNotes, jobReferences, statusEvents } from './db/schema';
 import { statusEventOrder } from './status-event-order';
@@ -45,7 +45,11 @@ export interface ExportedPrepNote {
  * Salary, arrangement, tags and favourite are web-only too, so they travel in the file but never
  * in a sync change.
  */
-export type ExportedApplication = Application & {
+/** One status event as the export carries it: `undated` is true only when the date is unknown. */
+export type ExportedHistoryEvent = { status: Status; at: number; undated?: true };
+
+export type ExportedApplication = Omit<Application, 'history'> & {
+  history: ExportedHistoryEvent[];
   salary: string;
   arrangement: Arrangement | null;
   tags: string[];
@@ -86,7 +90,9 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
       createdAt: jobs.createdAt,
       updatedAt: jobs.updatedAt,
     }).from(jobs).where(isNull(jobs.deletedAt)).orderBy(asc(jobs.createdAt), asc(jobs.id));
-    const events = await tx.select({ jobId: statusEvents.jobId, status: statusEvents.status, at: statusEvents.at })
+    const events = await tx.select({
+      jobId: statusEvents.jobId, status: statusEvents.status, at: statusEvents.at, undated: statusEvents.undated,
+    })
       .from(statusEvents)
       .innerJoin(jobs, eq(jobs.id, statusEvents.jobId))
       .where(isNull(jobs.deletedAt))
@@ -126,7 +132,9 @@ export function exportJobs(db: Db): Promise<ExportedApplication[]> {
       ...(noResponseAt && { noResponseAt: noResponseAt.getTime() }),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),
-      history: (byJob.get(job.id) ?? []).map(({ status, at }) => ({ status, at: at.getTime() })),
+      history: (byJob.get(job.id) ?? []).map(({ status, at, undated }) => ({
+        status, at: at.getTime(), ...(undated && { undated: true as const }),
+      })),
       ...(byJobReference.has(job.id) && {
         reference: {
           description: byJobReference.get(job.id)!.description,

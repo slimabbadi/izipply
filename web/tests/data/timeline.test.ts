@@ -13,6 +13,7 @@ import { acceptEmail, fileEmail } from '@/lib/emails';
 import { dayMoment, dayOf } from '@/lib/dates';
 import { addJob, backupJobs, correctImportedAppliedDate, getJob, importJobs, importedAppliedEvent, latestStatusChange, retimeResponseEvent, setStatus, undoStatusChange, updateJob } from '@/lib/jobs';
 import { loadJobTimeline } from '@/lib/jobs/timeline';
+import { moveJobs } from '@/lib/bulk';
 import { readJob } from '@/lib/mcp/jobs';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
 import type { Application, Status } from '@shared/types';
@@ -156,6 +157,49 @@ describe('jobs', () => {
     // A second edit drawn from the old date cannot overwrite the new one.
     expect(await retimeResponseEvent(db, id, rejected.id, rejected.at, dayMoment('2026-12-08', now), now)).toBe(false);
     expect((await getJob(db, id))!.events).toContainEqual(expect.objectContaining({ id: rejected.id, at: corrected }));
+  });
+
+  it('clears undated when the owner sets a date, including when that day keeps the stored moment', async () => {
+    const now = new Date('2026-12-12T10:00:00Z');
+    const id = (await addJob(db, {
+      ...blank, company: 'Kake', appliedAt: new Date('2026-12-01T09:00:00Z'),
+    }, 'applied', now)).id;
+    await moveJobs(db, [id], 'rejected', true);
+    const rejected = (await getJob(db, id))!.events.find((event) => event.status === 'rejected')!;
+    expect(rejected.undated).toBe(true);
+    const corrected = dayMoment('2026-12-09', now);
+    expect(await retimeResponseEvent(db, id, rejected.id, rejected.at, corrected, now)).toBe(true);
+    const after = (await getJob(db, id))!;
+    expect(after.events.find((event) => event.id === rejected.id)).toMatchObject({ at: corrected, undated: false });
+    expect(after.job.status).toBe('rejected');
+    expect(await db.select().from(schema.supersededStatusEvents)).toContainEqual(
+      expect.objectContaining({ jobId: id, status: 'rejected', at: rejected.at, reason: 'corrected' }),
+    );
+
+    // A correction that lands on the stored instant still clears the flag and bumps the revision.
+    const sameAt = dayMoment('2026-12-09', now);
+    await db.update(schema.statusEvents).set({ undated: true }).where(eq(schema.statusEvents.id, rejected.id));
+    const [before] = await db.select({ revision: schema.jobs.revision }).from(schema.jobs).where(eq(schema.jobs.id, id));
+    expect(await retimeResponseEvent(db, id, rejected.id, sameAt, sameAt, now)).toBe(true);
+    const [afterRevision] = await db.select({ revision: schema.jobs.revision }).from(schema.jobs).where(eq(schema.jobs.id, id));
+    expect((await getJob(db, id))!.events.find((event) => event.id === rejected.id)!.undated).toBe(false);
+    expect(afterRevision!.revision).toBeGreaterThan(before!.revision);
+  });
+
+  it('still offers Undo for an undated latest status and takes it back', async () => {
+    const now = new Date('2026-12-12T10:00:00Z');
+    const id = (await addJob(db, {
+      ...blank, company: 'Undate Undo', appliedAt: new Date('2026-12-01T09:00:00Z'),
+    }, 'applied', now)).id;
+    await moveJobs(db, [id], 'rejected', true);
+    const before = (await getJob(db, id))!;
+    expect(latestStatusChange(before.job, before.events)).toMatchObject({ from: 'applied', to: 'rejected' });
+    expect(before.undo).toMatchObject({ from: 'applied', to: 'rejected' });
+    expect(await undoStatusChange(db, id, 'rejected')).toBe('applied');
+    expect((await getJob(db, id))!).toMatchObject({
+      job: { status: 'applied' },
+      events: [expect.objectContaining({ status: 'applied' })],
+    });
   });
 
   it('refuses a reply dated before the application, after today, or out of order', async () => {
@@ -544,8 +588,9 @@ describe('status timeline', () => {
     const jobs = await old.select().from(schema.jobs).orderBy(schema.jobs.id);
     const events = await old.select({
       id: schema.statusEvents.id, jobId: schema.statusEvents.jobId,
-      status: schema.statusEvents.status, at: schema.statusEvents.at,
+      status: schema.statusEvents.status, at: schema.statusEvents.at, undated: schema.statusEvents.undated,
     }).from(schema.statusEvents).orderBy(schema.statusEvents.id);
+    expect(events.every((event) => event.undated === false)).toBe(true);
     const at = (id: string) => events.find((event) => event.id === id)?.at;
     expect((await memory.query('select id, status from jobs order by id')).rows).toEqual(statusBefore);
     expect(jobs.map((job) => [job.id, job.updatedAt])).toEqual([

@@ -52,14 +52,14 @@ export async function undoJobsNoResponse(db: Db, marks: NoResponseMark[]): Promi
 }
 
 /** Moves jobs to one status. Jobs already there, or deleted since, are left alone. */
-export function moveJobs(db: Db, ids: string[], to: Status): Promise<{ moved: MovedJob[] }> {
+export function moveJobs(db: Db, ids: string[], to: Status, undated = false): Promise<{ moved: MovedJob[] }> {
   return writeJobs(db, async (tx) => {
     const rows = await tx.select().from(jobs).where(and(inArray(jobs.id, ids), isNull(jobs.deletedAt)));
     const moved: MovedJob[] = [];
     for (const job of rows) {
       if (job.status === to) continue;
       const now = new Date();
-      const { job: changed, event } = await changeStatusEvent(tx, job, to, bump(job, now), now);
+      const { job: changed, event } = await changeStatusEvent(tx, job, to, bump(job, now), now, undated);
       moved.push({
         id: job.id, from: job.status, to, appliedAt: job.appliedAt?.getTime() ?? null,
         eventId: event.id, updatedAt: changed.updatedAt.getTime(),

@@ -48,6 +48,7 @@ export async function calendarItems(db: Db, range: CalendarRange, now = new Date
       .where(and(
         isNull(jobs.deletedAt),
         sql`${statusEvents.status} in (${sql.join(STATUS_EVENT_KINDS.map((status) => sql`${status}`), sql`, `)})`,
+        eq(statusEvents.undated, false),
         inInstantRange(statusEvents.at),
       )),
     db.select({

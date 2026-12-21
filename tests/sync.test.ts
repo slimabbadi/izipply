@@ -492,6 +492,26 @@ describe('protocol validation', () => {
     expect(syncMutation.safeParse(null).success).toBe(false);
   });
 
+  it('accepts undated only as true on a history event and omits it when absent', () => {
+    const history = (event: object) => syncApplication.safeParse({ ...job, history: [event] });
+    for (const [event, ok] of [
+      [{ status: 'rejected', at: 1, undated: true }, true],
+      [{ status: 'applied', at: 1, undated: true }, true],
+      [{ status: 'rejected', at: 1 }, true],
+      [{ status: 'rejected', at: 1, undated: false }, false],
+      [{ status: 'rejected', at: 1, undated: 'true' }, false],
+      [{ status: 'rejected', at: 1, undated: 1 }, false],
+      [{ status: 'rejected', at: 1, undated: null }, false],
+    ] as const) {
+      expect(history(event).success, JSON.stringify(event)).toBe(ok);
+    }
+    const absent = history({ status: 'rejected', at: 1 });
+    expect(absent.success && absent.data.history[0]).toEqual({ status: 'rejected', at: 1 });
+    expect(absent.success && absent.data.history[0]).not.toHaveProperty('undated');
+    const present = history({ status: 'rejected', at: 1, undated: true });
+    expect(present.success && present.data.history[0]).toEqual({ status: 'rejected', at: 1, undated: true });
+  });
+
   it('accepts only RFC 9562 UUIDs for the epoch, including nil and max', () => {
     const pull = (epoch: unknown) => syncPull.safeParse({ changes: [], cursor: 0, more: false, epoch }).success;
     expect(pull('c0c0259c-cffe-412b-8a35-582c21a7b037')).toBe(true);
@@ -560,9 +580,68 @@ it('sends only the pinned keys over the wire, for a saved job, a status change a
     // one recorded without posting details none of those.
     const optional = ['appliedAt', 'postingText', 'companyMeta', 'requirements', 'tasks', 'undid'];
     expect(keysOf(body.job)).toEqual(SYNC_JOB_KEYS.filter((key) => !optional.includes(key) || key in body.job));
-    for (const event of body.job.history) expect(keysOf(event)).toEqual(SYNC_HISTORY_KEYS);
+    for (const event of body.job.history) {
+      expect(keysOf(event)).toEqual(SYNC_HISTORY_KEYS.filter((key) => key !== 'undated' || key in event));
+    }
   }
   expect(bodies[1]!.job.postingText).toBe('Pasted posting');
+});
+
+it('keeps an undated response event from a pull through a local edit and sends it back unchanged', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const pulled: Application = {
+    id: 'server-job', ...job, status: 'rejected', appliedAt: 1_000, createdAt: 1_000, updatedAt: 5_000, notes: '',
+    history: [
+      { status: 'applied', at: 1_000 },
+      { status: 'rejected', at: 5_000, undated: true },
+    ],
+  };
+  const pushed: SyncMutation[] = [];
+  let pulls = 0;
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const sent: SyncMutation = JSON.parse(String(init.body));
+      pushed.push(sent);
+      return Response.json(sent);
+    }
+    return Response.json({ changes: pulls++ ? [] : [{ kind: 'upsert', job: pulled }], cursor: 1, more: false });
+  });
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+
+  const stored = storage.get('applications') as Application[];
+  expect(stored).toEqual([pulled]);
+  expect(stored[0]!.history[0]).not.toHaveProperty('undated');
+  expect(stored[0]!.history[1]).toEqual({ status: 'rejected', at: 5_000, undated: true });
+
+  await engine.editLocalApplication({ kind: 'update', id: pulled.id, patch: { notes: 'Kept' } });
+  await engine.kickSync();
+  expect(pushed).toHaveLength(1);
+  const sent = pushed[0]!;
+  if (sent.kind !== 'upsert') throw new Error('Expected an upsert');
+  expect(sent.job.notes).toBe('Kept');
+  expect(sent.job.history).toEqual([
+    { status: 'applied', at: 1_000 },
+    { status: 'rejected', at: 5_000, undated: true },
+  ]);
+  expect(sent.job.history[0]).not.toHaveProperty('undated');
+});
+
+it('strips undated from a pulled event outside the allowed response statuses', async () => {
+  const engine = await import('../src/lib/sync-client');
+  const pulled: Application = {
+    id: 'server-job', ...job, status: 'applied', appliedAt: 1_000, createdAt: 1_000, updatedAt: 5_000, notes: '',
+    history: [{ status: 'applied', at: 1_000, undated: true }],
+  };
+  fetchServer.mockImplementation(async (_url: URL, init: RequestInit) => {
+    if (init.method === 'POST') return Response.json(JSON.parse(String(init.body)));
+    return Response.json({ changes: [{ kind: 'upsert', job: pulled }], cursor: 1, more: false });
+  });
+  await engine.configureSync(server, token);
+  await engine.kickSync();
+  const [stored] = storage.get('applications') as Application[];
+  expect(stored?.history).toEqual([{ status: 'applied', at: 1_000 }]);
+  expect(stored?.history[0]).not.toHaveProperty('undated');
 });
 
 it('keeps scheduling and attempting automatic sync after many consecutive failures, with the backoff capped', async () => {

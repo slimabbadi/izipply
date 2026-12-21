@@ -124,7 +124,7 @@ export async function recentEvents(
       ${statusEventRank(sql.raw('se.status'))} as status_rank
     from status_events se
     inner join jobs j on j.id = se.job_id
-    where j.deleted_at is null and se.at >= ${start} and se.at < ${end}
+    where j.deleted_at is null and se.undated = false and se.at >= ${start} and se.at < ${end}
     union all
     select 'job', j.id, j.created_at, j.id, j.company, j.title, null::text, null::text, null::int
     from jobs j
