@@ -1,49 +1,33 @@
 import { lazy, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
 import { browser } from 'wxt/browser';
 import { launch } from '@/lib/tasks';
+import { findApplication } from '@/lib/store';
+import { pageContext } from '@/lib/next-step';
+import { lastVariant, liveVariants } from '@/lib/variants';
 import { LazyBoundary } from '@/ui/LazyBoundary';
-import { PopupView } from '../popup/Popup';
+import { NextStepView } from '@/ui/NextStepView';
+import { useStore } from '@/ui/useStore';
+import { useSyncStatus } from '@/ui/useSyncStatus';
+import { useWaitingNotifications } from '@/ui/useNotifications';
+import { usePageSnapshot } from '@/ui/usePageSnapshot';
 
 const SidePanelFields = lazy(() => import('./SidePanelFields').then((module) => ({ default: module.SidePanelFields })));
-
-type View = 'page' | 'fields';
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'page', label: 'Page' },
-  { id: 'fields', label: 'Fields' },
-];
+const SidePanelToday = lazy(() => import('./SidePanelToday').then((module) => ({ default: module.SidePanelToday })));
 
 export function SidePanel() {
-  const [view, setView] = useState<View>('page');
-  const [fieldsOpened, setFieldsOpened] = useState(false);
+  const data = useStore();
+  const sync = useSyncStatus();
+  const waiting = useWaitingNotifications();
   const [windowId, setWindowId] = useState<number | null>(null);
   const [activeTabId, setActiveTabId] = useState<number | null | undefined>(undefined);
   const [tabRevision, setTabRevision] = useState(0);
   const [storeRevision, setStoreRevision] = useState(0);
+  const [fieldsRefresh, setFieldsRefresh] = useState(0);
+  const [chosenVariantId, setChosenVariantId] = useState<string | null | undefined>(undefined);
   const windowIdRef = useRef<number | null>(null);
   const activeTabRef = useRef<number | null | undefined>(undefined);
   const queryGen = useRef(0);
-  const pageTabRef = useRef<HTMLButtonElement>(null);
-  const fieldsTabRef = useRef<HTMLButtonElement>(null);
   activeTabRef.current = activeTabId;
-
-  const selectView = (next: View, focus = false) => {
-    setView(next);
-    if (next === 'fields') setFieldsOpened(true);
-    if (focus) (next === 'page' ? pageTabRef : fieldsTabRef).current?.focus();
-  };
-
-  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, current: View) {
-    const order: View[] = ['page', 'fields'];
-    let index = order.indexOf(current);
-    if (event.key === 'ArrowRight') index = (index + 1) % order.length;
-    else if (event.key === 'ArrowLeft') index = (index - 1 + order.length) % order.length;
-    else if (event.key === 'Home') index = 0;
-    else if (event.key === 'End') index = order.length - 1;
-    else return;
-    event.preventDefault();
-    selectView(order[index]!, true);
-  }
 
   // Capture the window this side panel belongs to once, then follow that window's active tab.
   useEffect(() => {
@@ -66,7 +50,7 @@ export function SidePanel() {
     });
     return () => {
       alive = false;
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- invalidate the initial active-tab query on unmount
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- invalidate this read when the side panel unmounts
       if (queryGen.current === gen) queryGen.current++;
     };
   }, []);
@@ -124,70 +108,69 @@ export function SidePanel() {
     };
   }, []);
 
+  useEffect(() => {
+    setChosenVariantId(undefined);
+  }, [activeTabId, tabRevision]);
+
+  const snapshot = usePageSnapshot({ mode: 'sidepanel', tabId: activeTabId, revision: tabRevision });
+  const context = snapshot.page ? pageContext(snapshot.page, snapshot.form) : undefined;
+  const hasForm = context?.hasForm ?? false;
+  const posting = context?.posting ?? false;
+
+  const apps = data?.applications ?? [];
+  const variants = data?.variants ?? [];
+  const live = liveVariants(variants);
+  const defaultVariant = data ? lastVariant(variants, data.variantLinks ?? {}) : undefined;
+  const selectedVariant = chosenVariantId === null
+    ? undefined
+    : typeof chosenVariantId === 'string'
+      ? live.find((variant) => variant.id === chosenVariantId) ?? defaultVariant
+      : defaultVariant;
+  const variantId = selectedVariant?.id ?? null;
+
+  const page = snapshot.page;
+  const tracked = page && data ? findApplication(apps, page.job) ?? apps.find((app) => app.id === page.existing?.id) : page?.existing;
+  const title = page?.job.title || tracked?.title;
+  const requirements = tracked?.requirements ?? page?.job.requirements;
+  const tasks = tracked?.tasks ?? page?.job.tasks;
+  const postingText = tracked?.postingText;
+
   return (
     <div className="sidepanel">
-      <div className="sidepanel-tabs" role="tablist" aria-label="Side panel">
-        {VIEWS.map((item) => {
-          const selected = view === item.id;
-          return (
-            <button
-              key={item.id}
-              ref={item.id === 'page' ? pageTabRef : fieldsTabRef}
-              className="sidepanel-tab"
-              id={`sidepanel-tab-${item.id}`}
-              role="tab"
-              type="button"
-              aria-selected={selected}
-              aria-controls={`sidepanel-panel-${item.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => selectView(item.id)}
-              onKeyDown={(event) => onTabKeyDown(event, item.id)}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-      <div
-        className="sidepanel-panel"
-        id="sidepanel-panel-page"
-        role="tabpanel"
-        aria-labelledby="sidepanel-tab-page"
-        hidden={view !== 'page'}
-      >
-        {activeTabId === undefined ? (
-          <p className="muted" role="status">Looking at this page…</p>
-        ) : activeTabId === null ? (
-          <div className="empty" role="status">
-            <p><strong>Can’t read this page</strong></p>
-            <p className="muted">
-              Browser pages and the Chrome Web Store are off-limits, so the panel can’t open here. Pages opened before
-              installing izipply need a reload.
-            </p>
-          </div>
-        ) : (
-          <PopupView
-            mode="sidepanel"
+      <NextStepView
+        mode="sidepanel"
+        snapshot={snapshot}
+        tabId={activeTabId ?? undefined}
+        windowId={windowId}
+        variantId={variantId}
+        hasResume={!!selectedVariant || !!data?.resume}
+        onFieldsChanged={() => setFieldsRefresh((value) => value + 1)}
+      />
+      {hasForm && (
+        <LazyBoundary>
+          <SidePanelFields
             tabId={activeTabId}
-            windowId={windowId ?? undefined}
-            revision={tabRevision}
-            onOpenFields={() => selectView('fields')}
+            tabRevision={tabRevision}
+            storeRevision={storeRevision + fieldsRefresh}
+            chosenVariantId={chosenVariantId}
+            onChooseVariant={setChosenVariantId}
           />
-        )}
-      </div>
-      <div
-        className="sidepanel-panel"
-        id="sidepanel-panel-fields"
-        role="tabpanel"
-        aria-labelledby="sidepanel-tab-fields"
-        hidden={view !== 'fields'}
-      >
-        {fieldsOpened ? (
-          <LazyBoundary>
-            <SidePanelFields tabId={activeTabId} tabRevision={tabRevision} storeRevision={storeRevision} />
-          </LazyBoundary>
-        ) : null}
-      </div>
+        </LazyBoundary>
+      )}
+      <LazyBoundary fallback={null}>
+        <SidePanelToday
+          applications={apps}
+          sync={sync}
+          waiting={waiting}
+          fit={posting && page ? {
+            resumeText: data?.resumeText ?? '',
+            title,
+            postingText,
+            requirements,
+            tasks,
+          } : undefined}
+        />
+      </LazyBoundary>
     </div>
   );
 }

@@ -17,7 +17,7 @@ const ENTRY_PAGES = ['dashboard.html', 'popup.html', 'sidepanel.html'];
 const FIRST_PAINT_BUDGET = 'Dashboard and popup';
 const ALL_CHUNKS_BUDGET = 'Dashboard and popup (all chunks)';
 /** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
-export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'PopupFit', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage'];
+export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage'];
 
 /** Module scripts and modulepreload links a page loads before first paint. */
 export function entryScripts(html) {

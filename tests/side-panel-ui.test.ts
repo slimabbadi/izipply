@@ -4,7 +4,7 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelFieldRow, PanelState } from '../src/content/panel-state';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
-import type { JobInfo } from '../src/lib/types';
+import type { Application, JobInfo } from '../src/lib/types';
 
 interface FakePort {
   name: string;
@@ -75,7 +75,9 @@ const h = vi.hoisted(() => {
     permission: true,
     permissionListeners: new Set<() => void>(),
     createTab: vi.fn(async (_details: { url: string }) => undefined),
+    setBadge: vi.fn(async (_details: { text: string }) => undefined),
     executeScript: vi.fn(async (_details: unknown): Promise<unknown> => []),
+    failEdit: false,
     write: async (items: Record<string, unknown>) => {
       const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
       for (const [key, value] of Object.entries(items)) {
@@ -129,6 +131,19 @@ const h = vi.hoisted(() => {
         }
         return 1;
       }
+      if (msg.type === 'edit-application') {
+        if (state.failEdit) throw new Error('storage full');
+        const edit = msg.edit as { kind: string; id?: string; patch?: Partial<Application> };
+        const current = (storage.get('applications') as Application[] | undefined) ?? [];
+        if (edit.kind === 'update' && edit.id) {
+          await state.write({
+            applications: current.map((app) => app.id === edit.id
+              ? { ...app, ...edit.patch, updatedAt: Date.now() }
+              : app),
+          });
+        }
+        return undefined;
+      }
       if (msg.type === 'open-dashboard') return true;
       return undefined;
     }),
@@ -176,7 +191,7 @@ vi.mock('wxt/browser', () => ({
       sendMessage: h.runtimeSendMessage,
     },
     alarms: { create: async () => {}, get: async () => undefined, clear: async () => true },
-    action: { setBadgeText: async () => undefined },
+    action: { setBadgeText: h.setBadge },
     scripting: { executeScript: h.executeScript },
     permissions: {
       contains: async () => h.permission,
@@ -198,13 +213,19 @@ vi.mock('wxt/browser', () => ({
 
 import { SidePanel } from '../src/entrypoints/sidepanel/SidePanel';
 import { SidePanelFields } from '../src/entrypoints/sidepanel/SidePanelFields';
-import { Popup, PopupView } from '../src/entrypoints/popup/Popup';
+import { Popup } from '../src/entrypoints/popup/Popup';
 import { SettingsPage } from '../src/entrypoints/dashboard/SettingsPage';
 import type { StoreData } from '../src/ui/useStore';
 
 const job: JobInfo = {
   company: 'Acme', title: 'Backend Engineer', location: 'Berlin', url: 'https://jobs.acme.test/1',
   urlKey: 'jobs.acme.test/1', source: 'Greenhouse',
+};
+
+const appBase: Application = {
+  id: 'app-1', company: 'Acme', title: 'Backend Engineer', location: 'Berlin', url: 'https://jobs.acme.test/1',
+  urlKey: 'jobs.acme.test/1', source: 'Greenhouse', status: 'applied', appliedAt: Date.now(),
+  createdAt: 1, updatedAt: 1, notes: '', history: [{ status: 'applied', at: 1 }],
 };
 
 function makeRow(question: string, patch: Partial<PanelFieldRow> = {}): PanelFieldRow {
@@ -275,9 +296,14 @@ async function settle(check: () => void) {
 
 const text = () => container.textContent ?? '';
 const button = (label: string) => [...container.querySelectorAll('button')].find((el) => el.textContent === label);
+const byLabel = (label: string) => container.querySelector<HTMLElement>(`button[aria-label="${label}"]`);
 const click = (label: string) => act(async () => {
   const el = button(label);
   if (!el) throw new Error(`no button "${label}"`);
+  el.click();
+});
+const clickEl = (el: HTMLElement | null) => act(async () => {
+  if (!el) throw new Error('no element to click');
   el.click();
 });
 
@@ -291,12 +317,30 @@ async function blur(el: Element, value: string) {
   });
 }
 
+async function type(el: Element, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function choose(el: HTMLSelectElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
 function settingsData(patch: Partial<StoreData['settings']> = {}): StoreData {
   return {
     profile: {}, experience: [], education: [], resume: null, coverLetter: null,
     variants: [], variantLinks: {}, resumeText: '', answers: [], applications: [],
-    settings: { ...DEFAULT_SETTINGS, dailyGoalPrompt: false, ...patch },
+    settings: { ...DEFAULT_SETTINGS, ...patch },
   };
+}
+
+function openMenu() {
+  return clickEl(byLabel('Menu'));
 }
 
 beforeEach(() => {
@@ -316,14 +360,16 @@ beforeEach(() => {
   h.panelState = undefined;
   h.sidePanel = undefined;
   h.permission = true;
+  h.failEdit = false;
   h.permissionListeners.clear();
   h.createTab.mockClear();
+  h.setBadge.mockClear();
   h.executeScript.mockReset().mockResolvedValue([]);
   h.tabsSendMessage.mockClear();
   h.tabsConnect.mockClear();
   h.runtimeSendMessage.mockClear();
   h.onTabMessage = defaultTabMessage;
-  h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false });
+  h.storage.set('settings', { ...DEFAULT_SETTINGS });
   h.storage.set('profile', { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' });
   vi.spyOn(window, 'close').mockImplementation(() => {});
 });
@@ -341,53 +387,54 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('SidePanel tabs', () => {
-  it('switches between Page and Fields with the keyboard and lazy-loads Fields only when opened', async () => {
+describe('SidePanel one scroll', () => {
+  it('has no tabs and shows the next step, fields, fit, sent today and new mail in one scroll', async () => {
+    h.storage.set('applications', [{ ...appBase, id: 'other-app', company: 'Other Co', title: 'Other Role', url: 'https://other.test/1', urlKey: 'other.test/1' }]);
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.storage.set('waitingNotifications', {
+      url: 'https://jobs.example.com', generation: 'g', total: 1,
+      events: [{ id: 'e1', type: 'reply', kind: 'interview', company: 'Acme', title: 'Engineer', jobId: 'app-1', at: Date.now() }],
+    });
+    h.storage.set('resumeText', 'TypeScript and Kubernetes');
+    h.pageInfo = { job: { ...job, requirements: ['TypeScript'] }, hasForm: true };
+    h.panelState = () => makeState([makeRow('Email address', { status: 'missing' })]);
     await render(createElement(SidePanel));
-    await settle(() => expect(text()).toContain('Acme'));
-    const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const panel = (id: string) => container.querySelector<HTMLElement>(`#sidepanel-panel-${id}`)!;
-    expect(container.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Side panel');
-    expect(tabs().map((tab) => tab.textContent)).toEqual(['Page', 'Fields']);
-    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-    expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1]);
-    expect(panel('page').hidden).toBe(false);
-    expect(panel('fields').hidden).toBe(true);
-    expect(h.tabsSendMessage.mock.calls.some(([, message]) => (message as { type: string }).type === 'panel-state')).toBe(false);
-
-    await click('Fields');
-    await settle(() => expect(text()).toContain('No form fields on this page.'));
-    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
-    expect(panel('page').hidden).toBe(true);
-    expect(panel('fields').hidden).toBe(false);
-    expect(h.tabsSendMessage.mock.calls.some(([tabId, message, options]) =>
-      tabId === 1
-      && (message as { type: string }).type === 'panel-state'
+    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('Needs you'));
+    await settle(() => expect(text()).toContain('Sent today'));
+    await settle(() => expect(container.querySelector('.side-new')).not.toBeNull());
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(container.querySelector('[role="tab"]')).toBeNull();
+    expect(h.tabsSendMessage.mock.calls.some(([, message, options]) =>
+      (message as { type: string }).type === 'panel-state'
       && (options as { frameId?: number }).frameId === 0)).toBe(true);
+    const order = [...container.querySelector('.sidepanel')!.children].map((el) => el.className);
+    expect(order).toEqual(['next-step', 'sidepanel-fields', 'side-fit', 'sent-today', 'side-new']);
+    expect(h.setBadge).toHaveBeenCalledWith({ text: '' });
+  });
 
-    const [pageTab, fieldsTab] = tabs();
-    fieldsTab!.focus();
-    await act(async () => {
-      fieldsTab!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    });
-    expect(pageTab!.getAttribute('aria-selected')).toBe('true');
-    expect(document.activeElement).toBe(pageTab);
+  it('loads fields lazily only when the page has a form', async () => {
+    h.pageInfo = { job: { ...job, source: '' }, hasForm: false };
+    h.formInfo = undefined;
+    await render(createElement(SidePanel));
+    await settle(() => expect(text()).toContain('No job on this page'));
+    expect(container.querySelector('.sidepanel-fields')).toBeNull();
+    expect(container.querySelector('.side-new')).toBeNull();
+    expect(h.tabsSendMessage.mock.calls.some(([, message]) => (message as { type: string }).type === 'panel-state')).toBe(false);
+    expect(container.querySelector('.side-fit')).toBeNull();
+  });
 
-    await act(async () => {
-      pageTab!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    });
-    expect(fieldsTab!.getAttribute('aria-selected')).toBe('true');
-    expect(document.activeElement).toBe(fieldsTab);
-
-    await act(async () => {
-      fieldsTab!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
-    });
-    expect(pageTab!.getAttribute('aria-selected')).toBe('true');
-
-    await act(async () => {
-      pageTab!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    });
-    expect(fieldsTab!.getAttribute('aria-selected')).toBe('true');
+  it('keeps loading the layout stable and reads the form only after the page has a form', async () => {
+    let finish: (info: unknown) => void = () => {};
+    h.pageInfo = new Promise((resolve) => { finish = resolve; });
+    await render(createElement(SidePanel));
+    expect(text()).toContain('Looking at this page…');
+    expect(container.querySelector('.next-step')?.getAttribute('data-state')).toBe('loading');
+    expect(button('Fill 2 fields')).toBeUndefined();
+    expect(h.tabsSendMessage.mock.calls.some(([, message]) => (message as { type: string }).type === 'panel-state')).toBe(false);
+    await act(async () => { finish({ job, hasForm: true }); });
+    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    expect(container.querySelector('.sidepanel-fields')).not.toBeNull();
   });
 
   it('follows the host window’s active tab across activation, navigation and removal, and cleans up listeners', async () => {
@@ -395,9 +442,8 @@ describe('SidePanel tabs', () => {
     h.onTabMessage = async (tabId, message) => {
       if (message.type === 'page-info') {
         const company = tabId === 1 ? 'First Co' : tabId === 2 && ++tab2PageReads === 1 ? 'Second Co' : 'Third Co';
-        return { job: { ...job, company }, hasForm: true };
+        return { job: { ...job, company, source: 'Greenhouse' }, hasForm: false };
       }
-      if (message.type === 'form-info') return { fields: 1, ready: 1 };
       return defaultTabMessage(tabId, message);
     };
     await render(createElement(SidePanel));
@@ -418,7 +464,6 @@ describe('SidePanel tabs', () => {
     });
     await settle(() => expect(text()).toContain('Third Co'));
 
-    // Another window's activation does not move this side panel.
     const callsBefore = h.tabsSendMessage.mock.calls.length;
     await act(async () => {
       for (const listener of h.tabActivated) listener({ tabId: 99, windowId: 8 });
@@ -440,6 +485,100 @@ describe('SidePanel tabs', () => {
     expect(h.tabUpdated.size).toBe(0);
     expect(h.tabRemoved.size).toBe(0);
     expect(h.storageListeners.size).toBe(0);
+  });
+
+  it('clears the badge again when new mail arrives while the side panel stays open', async () => {
+    h.storage.set('waitingNotifications', {
+      url: 'https://jobs.example.com', generation: 'g', total: 1,
+      events: [{ id: 'e1', type: 'reply', kind: 'interview', company: 'Acme', title: 'Engineer', at: Date.now() }],
+    });
+    await render(createElement(SidePanel));
+    await settle(() => expect(text()).toContain('Acme'));
+    h.setBadge.mockClear();
+    await act(async () => {
+      await h.write({
+        waitingNotifications: {
+          url: 'https://jobs.example.com', generation: 'g', total: 2,
+          events: [
+            { id: 'e2', type: 'reply', kind: 'offer', company: 'Newco', title: 'Lead', at: Date.now() },
+            { id: 'e1', type: 'reply', kind: 'interview', company: 'Acme', title: 'Engineer', at: Date.now() - 1000 },
+          ],
+        },
+      });
+    });
+    await settle(() => expect(text()).toContain('Newco'));
+    await settle(() => expect(h.setBadge).toHaveBeenCalledWith({ text: '' }));
+    expect(h.storage.get('notificationSeen')).toEqual(expect.arrayContaining(['e1', 'e2']));
+  });
+
+  it('groups fields into open Needs you and closed Ready and Already filled with counts', async () => {
+    h.pageInfo = { job, hasForm: true };
+    h.formInfo = { fields: 5, ready: 1 };
+    h.panelState = () => makeState([
+      makeRow('Resume/CV', { ref: 'r1', kind: 'file', document: 'resume', status: 'confirm' }),
+      makeRow('Phone', { ref: 'r2', status: 'missing' }),
+      makeRow('Notice period', { ref: 'r3', status: 'unknown' }),
+      makeRow('Email address', { ref: 'r4', key: 'email', value: 'ada@example.com', status: 'ready', source: 'Profile: Email' }),
+      makeRow('City', { ref: 'r5', status: 'onPage', pageValue: 'Hamburg', source: 'Profile: City' }),
+    ]);
+    await render(createElement(SidePanel));
+    await settle(() => expect(container.querySelector('.side-needs')).not.toBeNull());
+    const needs = container.querySelector('.side-needs')!;
+    expect(needs.textContent).toContain('Needs you');
+    expect(needs.textContent).toContain('3 fields');
+    for (const word of ['Resume/CV', 'Phone', 'Notice period']) expect(needs.textContent).toContain(word);
+    const folds = [...container.querySelectorAll<HTMLDetailsElement>('details.side-fold')];
+    expect(folds).toHaveLength(2);
+    expect(folds[0]!.open).toBe(false);
+    expect(folds[0]!.querySelector('summary')?.textContent).toBe('Ready1 field');
+    expect(folds[0]!.textContent).toContain('Email address');
+    expect(folds[1]!.open).toBe(false);
+    expect(folds[1]!.querySelector('summary')?.textContent).toBe('Already filled1 field');
+    expect(folds[1]!.textContent).toContain('City');
+  });
+
+  it('fills with the variant picked near the top of the fields from the main Fill button', async () => {
+    h.storage.set('variants', [
+      { id: 'v1', name: 'Backend', fileName: 'backend.pdf', type: 'application/pdf', size: 1, createdAt: 1, updatedAt: 1 },
+      { id: 'v2', name: 'Frontend', fileName: 'frontend.pdf', type: 'application/pdf', size: 1, createdAt: 2, updatedAt: 2 },
+    ]);
+    h.panelState = () => makeState([makeRow('Email address', { ref: 'r1', key: 'email', value: 'ada@example.com', status: 'ready' })]);
+    await render(createElement(SidePanel));
+    await settle(() => expect(button('Fill 2 fields')).toBeDefined());
+    const picker = container.querySelector<HTMLSelectElement>('#sidepanel-variant')!;
+    expect(picker).not.toBeNull();
+    await choose(picker, 'v2');
+    await settle(() => expect(h.tabsSendMessage.mock.calls.some(([, message]) =>
+      (message as { type: string; variantId?: string | null }).type === 'panel-state'
+      && (message as { variantId?: string | null }).variantId === 'v2')).toBe(true));
+    await click('Fill 2 fields');
+    await settle(() => expect(h.tabsSendMessage.mock.calls.some(([tabId, message]) =>
+      tabId === 1
+      && (message as { type: string; variantId?: string | null }).type === 'fill'
+      && (message as { variantId?: string | null }).variantId === 'v2')).toBe(true));
+    await settle(() => expect(text()).toContain('Filled 1 field.'));
+  });
+
+  it('shows Resume fit as a closed section under the fields when there is a posting', async () => {
+    h.storage.set('resumeText', 'TypeScript developer');
+    h.pageInfo = { job: { ...job, requirements: ['TypeScript', 'Kubernetes'] }, hasForm: false };
+    h.panelState = () => makeState([]);
+    await render(createElement(SidePanel));
+    await settle(() => expect(container.querySelector('details.side-fit')).not.toBeNull());
+    const fit = container.querySelector<HTMLDetailsElement>('details.side-fit')!;
+    expect(fit.open).toBe(false);
+    expect(fit.querySelector('summary')?.textContent).toContain('Resume fit');
+    expect(fit.textContent).toContain('Kubernetes');
+    expect(fit.textContent).not.toContain('TypeScript');
+  });
+
+  it('asks for resume text in the closed fit section and opens the profile', async () => {
+    h.pageInfo = { job: { ...job, requirements: ['TypeScript'] }, hasForm: false };
+    await render(createElement(SidePanel));
+    await settle(() => expect(container.querySelector('details.side-fit')).not.toBeNull());
+    expect(container.querySelector('details.side-fit')!.textContent).toContain('Needs your resume text');
+    await click('Add text');
+    expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#profile' });
   });
 });
 
@@ -541,7 +680,7 @@ describe('SidePanelFields', () => {
     expect(h.ports).toHaveLength(1);
   });
 
-  it('fills with the picked variant, reveals, copies, previews an unsupported report, and edits inline', async () => {
+  it('reveals, copies and edits inline, with the picked variant in the panel state request', async () => {
     const copy = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
     h.storage.set('variants', [
@@ -565,7 +704,6 @@ describe('SidePanelFields', () => {
         ]);
       }
       if (message.type === 'panel-reveal') return true;
-      if (message.type === 'fill') return { filled: 1, needsYou: 0 };
       return defaultTabMessage(tabId, message);
     };
     await render(createElement(SidePanelFields, { tabId: 1, tabRevision: 0, storeRevision: 0 }));
@@ -575,20 +713,10 @@ describe('SidePanelFields', () => {
       && (message as { variantId?: string }).variantId === 'v1')).toBe(true);
 
     const picker = container.querySelector<HTMLSelectElement>('#sidepanel-variant')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(picker, 'v2');
-      picker.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await choose(picker, 'v2');
     await settle(() => expect(h.tabsSendMessage.mock.calls.some(([, message]) =>
       (message as { type: string; variantId?: string }).type === 'panel-state'
       && (message as { variantId?: string }).variantId === 'v2')).toBe(true));
-
-    await click('Fill empty fields');
-    await settle(() => expect(h.tabsSendMessage.mock.calls.some(([tabId, message]) =>
-      tabId === 1
-      && (message as { type: string; variantId?: string }).type === 'fill'
-      && (message as { variantId?: string }).variantId === 'v2')).toBe(true));
-    await settle(() => expect(text()).toContain('Filled 1 fields.'));
 
     const emailFieldRow = [...container.querySelectorAll('li')].find((row) => row.textContent?.includes('Email address'))!;
     await act(async () => {
@@ -604,7 +732,6 @@ describe('SidePanelFields', () => {
     await settle(() => expect(copy).toHaveBeenCalledWith('ada@example.com'));
     await settle(() => expect(text()).toContain('Copied Email address'));
 
-    // Inline profile and saved-answer edits use the same store messages as the dashboard.
     const profileInput = container.querySelector<HTMLInputElement>('input[aria-label="Your answer for Email address"]')!;
     await blur(profileInput, 'new@example.com');
     await settle(() => expect(h.sentToBackground).toContainEqual({
@@ -650,17 +777,180 @@ describe('SidePanelFields', () => {
   });
 });
 
-describe('Popup side panel button', () => {
-  it('opens the side panel straight from the click and closes the popup only after it resolves', async () => {
+describe('Sent today and name fixes', () => {
+  const localToday = (hour: number, minute = 0) => new Date(
+    new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), hour, minute,
+  ).getTime();
+
+  it('lists today’s applications newest first and opens the job on the server, else the dashboard', async () => {
+    const early = { ...appBase, id: 'early', company: 'Early Co', title: 'Developer', appliedAt: localToday(7, 33), updatedAt: 1 };
+    const late = { ...appBase, id: 'late', company: 'Late Co', title: 'Engineer', appliedAt: localToday(9, 5), updatedAt: 1 };
+    const yesterday = { ...appBase, id: 'old', company: 'Old Co', title: 'Engineer', appliedAt: localToday(9) - 86_400_000, updatedAt: 1 };
+    h.storage.set('applications', [early, yesterday, late]);
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.pageInfo = { job: { ...job, source: '' }, hasForm: false };
+    await render(createElement(SidePanel));
+    await settle(() => expect(text()).toContain('Sent today'));
+    const rows = [...container.querySelectorAll('.sent-item')];
+    expect(rows.map((row) => row.querySelector('.sent-company')?.textContent)).toEqual(['Late Co', 'Early Co']);
+    expect(rows[0]!.textContent).toContain('Engineer');
+    expect(rows[0]!.querySelector('.sent-time')?.textContent).toMatch(/09:05|9:05/);
+    expect(text()).not.toContain('Old Co');
+
+    await act(async () => {
+      (rows[0]!.querySelector('.sent-open') as HTMLButtonElement).click();
+    });
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/jobs/late' });
+
+    await act(async () => { await h.write({ syncState: { ...(h.storage.get('syncState') as object), token: undefined, url: '' } }); });
+    await act(async () => {
+      (container.querySelectorAll('.sent-open')[0] as HTMLButtonElement).click();
+    });
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
+  });
+
+  it('flags Check name, validates the fix, and saves only company and role so newer edits elsewhere stay', async () => {
+    const wrong = {
+      ...appBase, id: 'wrong', company: 'Südvolt', title: 'Software Engineer GmbH',
+      appliedAt: localToday(9), updatedAt: 1, notes: 'Old note',
+    };
+    h.storage.set('applications', [wrong]);
+    h.pageInfo = { job: { ...job, source: '' }, hasForm: false };
+    await render(createElement(SidePanel));
+    await settle(() => expect(container.querySelector('.sent-item[data-check]')).not.toBeNull());
+    const row = () => container.querySelector('.sent-item')!;
+    expect(row().textContent).toContain('Check name');
+
+    await click('Check name');
+    expect(row().textContent).toContain('Company');
+    const companyInput = () => row().querySelector<HTMLInputElement>('input')!;
+    await type(companyInput(), '');
+    await click('Save');
+    await settle(() => expect(row().querySelector('[role="alert"]')?.textContent).toBe('Enter a company.'));
+    expect((h.storage.get('applications') as Application[])[0]!.company).toBe('Südvolt');
+
+    // Another page edits notes and status meanwhile; this fix must not overwrite them.
+    await act(async () => {
+      await h.write({
+        applications: [{ ...wrong, notes: 'Newer note', status: 'interviewing', updatedAt: 500 }],
+      });
+    });
+    await type(companyInput(), 'Südvolt GmbH');
+    await click('Save');
+    await settle(() => expect(container.querySelector('.sent-item[data-check]')).toBeNull());
+    const saved = (h.storage.get('applications') as Application[])[0]!;
+    expect(saved).toMatchObject({
+      company: 'Südvolt GmbH', title: 'Software Engineer GmbH', notes: 'Newer note', status: 'interviewing',
+    });
+    expect(row().querySelector('input')).toBeNull();
+  });
+
+  it('cancels a name fix and shows a save failure beside the form', async () => {
+    const wrong = { ...appBase, id: 'wrong', company: '', title: '', appliedAt: localToday(9), updatedAt: 1 };
+    h.storage.set('applications', [wrong]);
+    h.pageInfo = { job: { ...job, source: '' }, hasForm: false };
+    await render(createElement(SidePanel));
+    await settle(() => expect(button('Check name')).toBeDefined());
+    await click('Check name');
+    await click('Cancel');
+    expect(container.querySelector('.sent-item .fix-form')).toBeNull();
+    await click('Check name');
+    const inputs = container.querySelectorAll<HTMLInputElement>('.sent-item .fix-form input');
+    await type(inputs[0]!, 'Acme GmbH');
+    await type(inputs[1]!, 'Engineer');
+    h.failEdit = true;
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await click('Save');
+    await settle(() => expect(container.querySelector('.sent-item .fix-error')?.textContent)
+      .toBe('Couldn’t save the details. Try again.'));
+    expect(logged).toHaveBeenCalled();
+  });
+
+  it('opens Fix details and Change status from the next-step view and updates only what it should', async () => {
+    const tracked: Application = {
+      ...appBase, id: 'job-1', company: 'Acme', title: 'Backend Engineer', notes: 'keep me',
+      status: 'applied', appliedAt: localToday(8), updatedAt: 1,
+    };
+    h.storage.set('applications', [tracked]);
+    h.pageInfo = { job, hasForm: false, existing: tracked };
+    await render(createElement(SidePanel));
+    await settle(() => expect(text()).toContain('You’ve applied here'));
+
+    await click('Fix details');
+    const inputs = container.querySelectorAll<HTMLInputElement>('.next-step .fix-form input');
+    expect(inputs[0]!.value).toBe('Acme');
+    expect(inputs[1]!.value).toBe('Backend Engineer');
+    await act(async () => {
+      await h.write({ applications: [{ ...tracked, notes: 'newer note', updatedAt: 50 }] });
+    });
+    await type(inputs[0]!, 'Acme GmbH');
+    await click('Save');
+    await settle(() => expect(text()).toContain('Details saved.'));
+    expect((h.storage.get('applications') as Application[])[0]).toMatchObject({
+      company: 'Acme GmbH', title: 'Backend Engineer', notes: 'newer note',
+    });
+
+    await click('Change status');
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!;
+    expect(select).not.toBeNull();
+    await choose(select, 'interviewing');
+    await settle(() => expect((h.storage.get('applications') as Application[])[0]!.status).toBe('interviewing'));
+    await settle(() => expect(text()).toContain('You’re interviewing here'));
+  });
+});
+
+describe('Side panel New mail section', () => {
+  const events = [
+    { id: 'e1', type: 'reply', kind: 'rejected', company: 'Acme', title: 'Developer', jobId: 'job-1', at: Date.now() },
+    { id: 'e2', type: 'found', kind: 'offer', company: 'Foundco', title: 'Analyst', at: Date.now() },
+    { id: 'e3', type: 'reply', kind: 'interview', company: 'Thirdco', title: 'Engineer', jobId: 'job-3', at: Date.now() },
+    { id: 'e4', type: 'reply', kind: 'received', company: 'Fourthco', title: 'Lead', at: Date.now() },
+  ];
+
+  it('shows the newest three waiting events with kind chips and “and N more”', async () => {
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.storage.set('waitingNotifications', { url: 'https://jobs.example.com', generation: 'g', events, total: 5 });
+    await render(createElement(SidePanel));
+    await settle(() => expect(container.querySelector('.side-new')).not.toBeNull());
+    const rows = [...container.querySelectorAll<HTMLButtonElement>('.side-new-row')];
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.textContent).toContain('Acme');
+    expect(rows[0]!.textContent).toContain('Developer');
+    expect(rows[0]!.querySelector('.status.s-rejected')?.textContent).toBe('Rejection');
+    expect(rows[0]!.textContent).toContain('Today');
+    expect(rows[1]!.querySelector('.status.s-offer')?.textContent).toBe('Job offer');
+    expect(rows[2]!.querySelector('.status.s-interviewing')?.textContent).toBe('Interview invitation');
+    expect(container.querySelector('.side-new-more')?.textContent).toBe('and 2 more');
+    await act(async () => rows[0]!.click());
+    expect(h.createTab).toHaveBeenCalledWith({ url: 'https://jobs.example.com/jobs/job-1' });
+    await act(async () => rows[1]!.click());
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/' });
+  });
+
+  it('names a reply with no known job Unknown company without repeating its kind', async () => {
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.storage.set('waitingNotifications', {
+      url: 'https://jobs.example.com', generation: 'g', total: 1,
+      events: [{ id: 'no-job', type: 'reply', kind: 'unsorted', at: Date.now() }],
+    });
+    await render(createElement(SidePanel));
+    await settle(() => expect(container.querySelector('.side-new-row')).not.toBeNull());
+    const row = container.querySelector('.side-new-row')!;
+    expect(row.querySelector('.side-new-company')?.textContent).toBe('Unknown company');
+    expect(row.querySelector('.status.s-saved')?.textContent).toBe('New email');
+  });
+});
+
+describe('Popup header and menu', () => {
+  it('opens the side panel straight from the header click and closes the popup only after it resolves', async () => {
     let release: () => void = () => {};
     const open = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
     h.sidePanel = { open };
     await render(createElement(Popup));
-    await settle(() => expect(button('Open in side panel')).toBeDefined());
-    expect(button('Open field panel')).toBeDefined();
+    await settle(() => expect(byLabel('Open in side panel')).toBeDefined());
     await settle(() => expect(h.tabsSendMessage).toHaveBeenCalled());
 
-    await act(async () => { button('Open in side panel')!.click(); });
+    await clickEl(byLabel('Open in side panel'));
     expect(open).toHaveBeenCalledExactlyOnceWith({ windowId: 7 });
     expect(window.close).not.toHaveBeenCalled();
     await act(async () => { release(); await Promise.resolve(); });
@@ -671,48 +961,172 @@ describe('Popup side panel button', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     h.sidePanel = { open: vi.fn(async () => { throw new Error('no gesture'); }) };
     await render(createElement(Popup));
-    await settle(() => expect(button('Open in side panel')).toBeDefined());
-    await click('Open in side panel');
+    await settle(() => expect(byLabel('Open in side panel')).toBeDefined());
+    await clickEl(byLabel('Open in side panel'));
     await settle(() => expect(text()).toContain('Couldn’t open the side panel. Try again.'));
     expect(window.close).not.toHaveBeenCalled();
     expect(logged).toHaveBeenCalled();
   });
 
-  it('hides the button when the sidePanel API is absent, and never shows it in the side panel view', async () => {
-    h.sidePanel = undefined;
+  it('hides the side panel button without the API and never shows it in the side panel view', async () => {
     await render(createElement(Popup));
-    await settle(() => expect(button('Open field panel')).toBeDefined());
-    expect(button('Open in side panel')).toBeUndefined();
+    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    expect(byLabel('Open in side panel')).toBeNull();
+    expect(byLabel('Menu')).not.toBeNull();
 
-    h.sidePanel = { open: vi.fn(async () => {}) };
-    await rerender(createElement(PopupView, { mode: 'sidepanel', tabId: 1, windowId: 7, revision: 0 }));
-    await settle(() => expect(text()).toContain('Acme'));
-    expect(button('Open in side panel')).toBeUndefined();
-    await click('Open dashboard');
-    expect(window.close).not.toHaveBeenCalled();
-    expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    await render(createElement(SidePanel));
+    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    expect(byLabel('Open in side panel')).toBeNull();
+    expect(byLabel('Menu')).not.toBeNull();
+  });
+
+  it('opens an accessible menu with switches, arrows, Escape, outside click and focus return', async () => {
+    h.sidePanel = { open: vi.fn(async () => {}), setPanelBehavior: vi.fn(async () => {}) };
+    await render(createElement(Popup));
+    await settle(() => expect(byLabel('Menu')).not.toBeNull());
+    const trigger = byLabel('Menu')!;
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    await clickEl(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const menu = container.querySelector<HTMLElement>('#next-menu')!;
+    expect(menu).not.toBeNull();
+    await settle(() => expect(document.activeElement).toBe(menu.querySelector('input[role="switch"]')));
+    const items = () => [...menu.querySelectorAll<HTMLElement>('button, input')]
+      .filter((el) => !el.hasAttribute('disabled'));
+    await act(async () => {
+      menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    expect(document.activeElement).toBe(items()[1]);
+    await act(async () => {
+      menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('#next-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    await clickEl(trigger);
+    expect(container.querySelector('#next-menu')).not.toBeNull();
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(container.querySelector('#next-menu')).toBeNull();
+  });
+
+  it('keeps an explicit highlighter off and turns it back on from the menu', async () => {
+    h.sidePanel = { open: vi.fn(async () => {}), setPanelBehavior: vi.fn(async () => {}) };
+    h.storage.set('tool:linkedin-highlighter', false);
+    await render(createElement(Popup));
+    await settle(() => expect(byLabel('Menu')).not.toBeNull());
+    await openMenu();
+    const toggle = () => container.querySelector<HTMLInputElement>('#next-menu input[aria-label="LinkedIn highlighter"]')!;
+    await settle(() => expect(toggle().checked).toBe(false));
+    await act(async () => { toggle().click(); });
+    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(true));
+    await settle(() => expect(toggle().checked).toBe(true));
+  });
+
+  it('keeps the switches, sync state, goal line and links in the menu', async () => {
+    h.sidePanel = { open: vi.fn(async () => {}), setPanelBehavior: vi.fn(async () => {}) };
+    const now = new Date();
+    const dayAt = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12).getTime();
+    h.storage.set('applications', [
+      { ...appBase, id: 's1', status: 'applied', appliedAt: dayAt(1) },
+      { ...appBase, id: 's2', status: 'interviewing', appliedAt: dayAt(2) },
+    ]);
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    await render(createElement(Popup));
+    await settle(() => expect(byLabel('Menu')).not.toBeNull());
+    await openMenu();
+    const menu = () => container.querySelector<HTMLElement>('#next-menu')!;
+    const highlighter = menu().querySelector<HTMLInputElement>('input[aria-label="LinkedIn highlighter"]')!;
+    await settle(() => expect(highlighter.checked).toBe(true));
+    await act(async () => { highlighter.click(); });
+    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(false));
+    const enabled = menu().querySelector<HTMLInputElement>('input[aria-label="Fill and track on all sites"]')!;
+    expect(enabled.checked).toBe(true);
+    await act(async () => { enabled.click(); });
+    await settle(() => expect((h.storage.get('settings') as { enabled: boolean }).enabled).toBe(false));
+    expect(menu().querySelector('.sync-pill')?.textContent).toBe('Connected');
+    expect(menu().textContent).toContain('2 days, send one today to keep it');
+    expect(menu().textContent).toContain('of 5 sent today');
+    const toolbar = menu().querySelector<HTMLInputElement>('input[aria-label="Open the side panel from the toolbar"]')!;
+    expect(toolbar.checked).toBe(true);
+    await act(async () => { toolbar.click(); });
+    await settle(() => expect(h.storage.get('settings')).toMatchObject({ toolbarOpens: 'popup' }));
+    await settle(() => expect(toolbar.disabled).toBe(false));
+    await click('Open jobs board');
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/board' });
+    await openMenu();
+    await click('Edit profile');
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#profile' });
+  });
+
+  it('shows Save for later and Mark as applied in the menu when they apply but are not shown', async () => {
+    h.sidePanel = { open: vi.fn(async () => {}), setPanelBehavior: vi.fn(async () => {}) };
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await openMenu();
+    const menu = container.querySelector<HTMLElement>('#next-menu')!;
+    const menuLabels = () => [...menu.querySelectorAll('button')].map((el) => el.textContent);
+    expect(menuLabels()).toContain('Save for later');
+    expect(menuLabels()).not.toContain('Mark as applied');
+    await click('Save for later');
+    await settle(() => expect(h.tabsSendMessage.mock.calls.some(([tabId, message]) =>
+      tabId === 1 && (message as { type: string }).type === 'save-job')).toBe(true));
+    await settle(() => expect(text()).toContain('Saved for later.'));
+  });
+
+  it('shows one line outside the menu only for a sync problem or highlighter mismatch', async () => {
+    h.storage.set('syncState', {
+      url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [], error: 'Couldn’t reach the server. Check the address and your connection.',
+    });
+    h.pageInfo = {
+      job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
+      hasForm: false, highlighterMismatch: true, highlighterCount: 0,
+    };
+    h.formInfo = undefined;
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('.next-alert-row .sync-pill')).not.toBeNull());
+    expect(container.querySelector('.next-alert-row .sync-pill')?.textContent).toBe('Can’t reach server');
+    await settle(() => expect(container.querySelector('.next-alert')?.textContent)
+      .toBe('Highlighter can’t find jobs on this page. LinkedIn may have changed its layout.'));
+    expect(container.querySelector('.next-step')?.getAttribute('data-state')).toBe('results');
+    await openMenu();
+    await act(async () => { container.querySelector('.next-alert-row .sync-pill')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#settings' });
   });
 });
 
-describe('Settings side panel toggle', () => {
-  it('is hidden when the sidePanel API is absent, and saves the local setting when present', async () => {
+describe('Settings toolbar setting', () => {
+  it('is hidden when the browser cannot configure the toolbar and saves sidepanel or popup locally', async () => {
     h.sidePanel = undefined;
     await render(createElement(SettingsPage, { data: settingsData() }));
     await settle(() => expect(text()).toContain('Filling forms'));
-    expect(container.querySelector('input[type="checkbox"]')).toBeDefined();
-    expect(text()).not.toContain('Open the side panel when clicking the toolbar icon');
-    expect(text()).not.toContain('opens the side panel');
+    expect(text()).not.toContain('Open the side panel from the toolbar');
+
+    h.sidePanel = { open: vi.fn(async () => {}) };
+    await rerender(createElement(SettingsPage, { data: settingsData() }));
+    expect(text()).not.toContain('Open the side panel from the toolbar');
 
     h.sidePanel = { open: vi.fn(async () => {}), setPanelBehavior: vi.fn(async () => {}) };
-    await rerender(createElement(SettingsPage, { data: settingsData({ openSidePanelOnClick: false }) }));
-    await settle(() => expect(text()).toContain('Open the side panel when clicking the toolbar icon'));
-    const toggle = [...container.querySelectorAll('label')]
-      .find((label) => label.textContent?.includes('Open the side panel when clicking the toolbar icon'))!
+    await rerender(createElement(SettingsPage, { data: settingsData({ toolbarOpens: 'sidepanel' }) }));
+    await settle(() => expect(text()).toContain('Open the side panel from the toolbar'));
+    const toggle = () => [...container.querySelectorAll('label')]
+      .find((label) => label.textContent?.includes('Open the side panel from the toolbar'))!
       .querySelector('input')!;
-    expect(toggle.checked).toBe(false);
-    await act(async () => { toggle.click(); });
+    expect(toggle().checked).toBe(true);
+    await act(async () => { toggle().click(); });
     await settle(() => expect(h.sentToBackground).toContainEqual({
-      type: 'update-settings', patch: { openSidePanelOnClick: true },
+      type: 'update-settings', patch: { toolbarOpens: 'popup' },
+    }));
+    await rerender(createElement(SettingsPage, { data: settingsData({ toolbarOpens: 'popup' }) }));
+    await settle(() => expect(toggle().checked).toBe(false));
+    await act(async () => { toggle().click(); });
+    await settle(() => expect(h.sentToBackground).toContainEqual({
+      type: 'update-settings', patch: { toolbarOpens: 'sidepanel' },
     }));
   });
 });

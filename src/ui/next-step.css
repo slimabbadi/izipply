@@ -1,0 +1,361 @@
+/* The one next-step view shared by the toolbar popup and the side panel. */
+.next-step {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.next-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 10px 0 18px;
+}
+
+.next-mark {
+  display: inline-flex;
+  align-items: center;
+  margin-right: auto;
+  color: var(--accent);
+}
+
+.next-mark .mark {
+  width: 18px;
+  height: 18px;
+}
+
+.next-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.next-icon-btn {
+  display: inline-grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+
+@media (hover: hover) {
+  .next-icon-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+}
+
+.next-menu-wrap {
+  display: flex;
+}
+
+.next-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(280px, calc(100% - 28px));
+  margin: 8px 10px 0 auto;
+  padding: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+
+.next-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.next-menu-row > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.next-menu-row:has(input:disabled) {
+  cursor: default;
+}
+
+.next-menu-sync {
+  cursor: default;
+}
+
+.next-menu-sync .sync-pill {
+  flex: none;
+}
+
+.next-menu-sep {
+  margin: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.next-menu .next-menu-item {
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: 5px 8px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: normal;
+}
+
+.next-menu-line {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.next-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.next-switch input[role='switch'] {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: var(--bg-active);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 160ms;
+}
+
+.next-switch input[role='switch']::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms;
+}
+
+.next-switch input[role='switch']:checked {
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.next-switch input[role='switch']:checked::after {
+  background: var(--on-accent);
+  transform: translateX(12px);
+}
+
+.next-switch input[role='switch']:disabled {
+  cursor: default;
+}
+
+.next-alert-row {
+  display: flex;
+  padding: 8px 18px 0;
+}
+
+.next-alert {
+  margin: 8px 18px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.next-content {
+  min-width: 0;
+  padding: 10px 18px 18px;
+}
+
+.next-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Keep the height of a typical state while the page is being read, so nothing jumps. */
+.next-step[data-state='loading'] .next-body {
+  min-height: 162px;
+}
+
+.next-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  color: color-mix(in srgb, var(--s) 65%, var(--text));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.next-status .dot {
+  width: 7px;
+  height: 7px;
+  background: var(--s);
+}
+
+.next-say {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.next-sub {
+  max-width: 62ch;
+  margin: 0 0 16px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.next-actions {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.next-actions .next-primary {
+  width: 100%;
+  height: 42px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.next-alts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 9px -8px 0;
+}
+
+.next-alts .next-alt {
+  height: 28px;
+  padding: 0 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .next-alts .next-alt:hover {
+    color: var(--text);
+  }
+}
+
+.next-status-edit {
+  margin-top: 12px;
+}
+
+.next-status-edit label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.next-notice {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg-hover);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.next-notice[role='alert'] {
+  border-color: transparent;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.fix-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+}
+
+.fix-form .field {
+  gap: 4px;
+}
+
+.fix-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.fix-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.fix-actions .btn {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (pointer: coarse) {
+  .next-head {
+    padding-top: 4px;
+  }
+
+  .next-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .next-menu-row {
+    min-height: 44px;
+  }
+
+  .next-menu .next-menu-item {
+    min-height: 44px;
+  }
+
+  .next-alts .next-alt {
+    min-height: 44px;
+  }
+}

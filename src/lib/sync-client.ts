@@ -10,7 +10,7 @@ import {
   saveSettings, splitStoredDocument, storeAccent, variantFileKey, wireApplication,
 } from './store';
 import type { AnswerEdit, ApplicationEdit, Backup, RestoreMessage, RestorePart, RestoreReply, VariantEdit } from './store';
-import { compareStatusEvents } from './types';
+import { cleanSettings, compareStatusEvents } from './types';
 import type { Application, Resume, ResumeVariant, Settings, VariantLink } from './types';
 import { logSyncFailure, SyncProblem, syncProblem, UNEXPECTED_SYNC } from './sync-error';
 import { DOWN, jobId, readState, serverOrigin, UNREACHABLE } from './sync-status';
@@ -403,7 +403,7 @@ const fields = (value: unknown): object =>
 
 /** A switch saved on the Settings page and a finished backup change different settings, so both are kept. */
 export const updateLocalSettings = (patch: Partial<Settings>) =>
-  write(async () => saveSettings({ ...(await getSettings()), ...fields(patch) }));
+  write(async () => saveSettings(cleanSettings({ ...(await getSettings()), ...fields(patch) })));
 
 /**
  * The owner's accent choice from the dashboard or popup. The time is the choice's own, always later than the last one
@@ -513,8 +513,13 @@ async function commitBackup(backup: Backup, staged: string[], restoreId: string)
   const { jobs, variants: restored, files } = checked;
 
   const { lastBackupAt, ...kept } = await getSettings();
-  // The backup's settings win, but when this browser last saved a backup stays this browser's.
-  const settings: Settings = { ...kept, ...fields(backup.settings), lastBackupAt };
+  // The backup's settings win, but when this browser last saved a backup stays this browser's. An old backup's
+  // `openSidePanelOnClick` is ignored and its missing toolbar setting takes the side-panel default.
+  const restoredSettings = fields(backup.settings) as Record<string, unknown>;
+  const toolbarOpens = restoredSettings.toolbarOpens === 'popup' || restoredSettings.toolbarOpens === 'sidepanel'
+    ? restoredSettings.toolbarOpens
+    : 'sidepanel';
+  const settings: Settings = cleanSettings({ ...kept, ...restoredSettings, toolbarOpens, lastBackupAt });
   const state = await readState();
   const local = await getVariants();
   let restoredVariants = restored;

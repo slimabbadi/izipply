@@ -82,7 +82,7 @@ beforeEach(() => {
   h.storage.clear();
   h.create.mockReset();
   h.onMessage = undefined;
-  h.page = { job: { company: 'Acme', title: 'Developer', source: 'Greenhouse' }, hasForm: true, existing: app };
+  h.page = { job: { company: 'Acme', title: 'Developer', source: 'Greenhouse' }, hasForm: false, existing: app };
   h.storage.set('applications', [app]);
   h.storage.set('settings', { ...DEFAULT_SETTINGS, enabled: true });
   vi.spyOn(window, 'close').mockImplementation(() => {});
@@ -94,13 +94,19 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+const openMenu = () => act(async () => {
+  container.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click();
+});
+
 it('popup, sync on: opens the board and the saved job on the server', async () => {
   syncOn();
   const { Popup } = await import('../src/entrypoints/popup/Popup');
   await render(createElement(Popup));
-  expect(button('Open dashboard')).toBeUndefined();
-  await click('Open on your server');
+  await settle(() => expect(button('Open the job')).toBeDefined());
+  await click('Open the job');
   expect(h.create).toHaveBeenLastCalledWith({ url: `${server}/jobs/job-1` });
+  await openMenu();
+  expect(button('Open dashboard')).toBeUndefined();
   await click('Open jobs board');
   expect(h.create).toHaveBeenLastCalledWith({ url: `${server}/board` });
 });
@@ -109,15 +115,18 @@ it('popup, sync on: no job link while the job still has a change waiting, but th
   syncOn([{ kind: 'status', id: 'job-1', status: 'applied', updatedAt: 2 }]);
   const { Popup } = await import('../src/entrypoints/popup/Popup');
   await render(createElement(Popup));
-  expect(button('Open on your server')).toBeUndefined();
+  await settle(() => expect(button('Open the job')).toBeDefined());
+  await click('Open the job');
+  expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
+  await openMenu();
   expect(button('Open jobs board')).toBeDefined();
 });
 
 it('popup, sync off: keeps the extension dashboard and shows no server links', async () => {
   const { Popup } = await import('../src/entrypoints/popup/Popup');
   await render(createElement(Popup));
+  await openMenu();
   expect(button('Open jobs board')).toBeUndefined();
-  expect(button('Open on your server')).toBeUndefined();
   await click('Open dashboard');
   expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
 });
@@ -126,6 +135,7 @@ it('popup, sync paused: keeps the extension dashboard', async () => {
   h.storage.set('syncState', { url: server, generation: 'g', cursor: 0, queue: [] });
   const { Popup } = await import('../src/entrypoints/popup/Popup');
   await render(createElement(Popup));
+  await openMenu();
   expect(button('Open jobs board')).toBeUndefined();
   expect(button('Open dashboard')).toBeDefined();
 });
@@ -227,13 +237,15 @@ it('background: Dashboard actions open the extension dashboard with sync off', a
   expect(h.create).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
 });
 
-const pill = () => container.querySelector<HTMLElement>('.popup-head .sync-pill');
+const pill = () => container.querySelector<HTMLElement>('.next-menu .sync-pill');
 
-it('popup header: the pill follows the sync state, and a click opens the sync settings', async () => {
+it('popup menu: the pill follows the sync state, and a click opens the sync settings', async () => {
   const { Popup } = await import('../src/entrypoints/popup/Popup');
   const show = async () => {
     await act(async () => root?.unmount());
     await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('button[aria-label="Menu"]')).toBeDefined());
+    await openMenu();
   };
   await show();
   expect(pill()?.textContent).toBe('Off');

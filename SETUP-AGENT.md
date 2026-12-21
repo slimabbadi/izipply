@@ -304,12 +304,14 @@ Expected and verification:
 1. On first install the extension opens the dashboard welcome page "Welcome to izipply".
 2. The person clicks **Use locally**. For an extension-only install this is the right choice; no
    account is created and nothing leaves the browser.
-3. The Profile page opens (or click the izipply toolbar icon → the dashboard). Fill a few details
+3. The Profile page opens (or open the dashboard from the extension's corner menu → **Open dashboard**). Fill a few details
    such as first name, last name and email, and click **Save** / wait for **Saved**. Add a resume if
    they want Resume fit.
 4. Pin the extension if the toolbar icon is hidden behind the puzzle-piece menu.
-5. On a real application form, the popup should say the form is found and **Fill this form** should
-   work. It never submits for them. Reload tabs that were open before installing.
+5. On a real application form, the side panel (or popup) should say **Ready to fill this form** and
+   its **Fill N fields** button should work. It never submits for them. Reload tabs that were open
+   before installing. In Chrome the toolbar icon opens the side panel by default; the corner menu or
+   Settings → Filling forms can use the popup instead.
 
 When it fails:
 
@@ -322,8 +324,8 @@ When it fails:
 - Extension changed after a rebuild → click the reload icon on izipply's card on the extensions page,
   then reload the application form tab.
 - Toolbar icon missing → use the extensions/puzzle-piece menu to pin izipply.
-- Popup says "No application form found on this page" → reload the tab; the page may be a browser
-  page or a form in an embedded frame. Try a normal application page.
+- Extension says "Can’t read this page" or the fill button reports no form → reload the tab; the
+  page may be a browser page or a form in an embedded frame. Try a normal application page.
 
 ### Path 2: Web app locally on this computer
 
@@ -1000,7 +1002,8 @@ Give the person the checks for the path they chose; do not claim a check passed 
   - `pnpm build` (or `pnpm build:firefox`) exited 0 and the manifest exists.
   - The extension is loaded in their browser, opens the dashboard, **Use locally** was chosen, and a
     profile field saves.
-  - The popup opens on an application page and shows the form readiness; it never submits.
+  - The side panel or popup opens on an application page and shows the one next step, such as
+    **Ready to fill this form**; it never submits.
   - An **Export backup** produces a JSON file; keep it somewhere safe.
 - **Path 2 (local web app):**
   - `curl http://127.0.0.1:<web-port>/api/health` returns `204`.

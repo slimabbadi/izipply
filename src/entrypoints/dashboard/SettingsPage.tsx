@@ -14,7 +14,7 @@ import { useBackupExport } from './useBackupExport';
 import { SyncSettings } from './SyncSettings';
 import { SectionGroup } from './SectionGroup';
 import { NAV_SETTINGS } from '@/lib/vocab';
-import { sidePanelAvailable } from '@/lib/side-panel';
+import { canConfigureSidePanel, sidePanelAvailable } from '@/lib/side-panel';
 
 interface PermissionsApi {
   contains?: (details: { permissions: string[] }) => Promise<boolean>;
@@ -175,6 +175,7 @@ export function SettingsPage({ data }: { data: StoreData }) {
 
   const last = settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null;
   const canUseSidePanel = sidePanelAvailable();
+  const canSetToolbarBehavior = canConfigureSidePanel();
 
   return (
     <>
@@ -311,19 +312,16 @@ export function SettingsPage({ data }: { data: StoreData }) {
               />
             </label>
           </div>
-          <Check checked={settings.dailyGoalPrompt} title="Show today’s goal once a day"
-            onChange={(e) => set(setFormsMessage, { dailyGoalPrompt: e.target.checked })}>
-            Appears in the toolbar popup once per local day. Turn it off here any time.
-          </Check>
           <Check checked={settings.reportUnsupportedForms} title="Preview reports for forms izipply can’t fill"
             onChange={(e) => set(setFormsMessage, { reportUnsupportedForms: e.target.checked })}>
             Off by default. The side panel shows the site’s domain, page language and field count a report would hold,
             never what you type. Sending isn’t available yet.
           </Check>
-          {canUseSidePanel && (
-            <Check checked={settings.openSidePanelOnClick} title="Open the side panel when clicking the toolbar icon"
-              onChange={(e) => set(setFormsMessage, { openSidePanelOnClick: e.target.checked })}>
-              Off by default. When on, clicking the toolbar icon opens the side panel instead of the popup.
+          {canSetToolbarBehavior && (
+            <Check checked={settings.toolbarOpens === 'sidepanel'} title="Open the side panel from the toolbar"
+              onChange={(e) => set(setFormsMessage, { toolbarOpens: e.target.checked ? 'sidepanel' : 'popup' })}>
+              On by default in Chrome. When off, clicking the toolbar icon opens the popup instead. Firefox always opens
+              the popup.
             </Check>
           )}
           <p className="small">

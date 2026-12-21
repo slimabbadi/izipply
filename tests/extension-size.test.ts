@@ -150,7 +150,7 @@ it('keeps the secondary pages and popup fit behind dynamic imports in source', (
   expect(readFileSync('src/entrypoints/dashboard/Applications.tsx', 'utf8')).toContain("lazy(() => import('./LocalBoard')");
   expect(readFileSync('src/entrypoints/dashboard/Applications.tsx', 'utf8')).toContain("lazy(() => import('./AppDrawer')");
   expect(readFileSync('src/entrypoints/dashboard/AppDrawer.tsx', 'utf8')).toContain("lazy(() => import('./AtsFitView')");
-  expect(readFileSync('src/entrypoints/popup/Popup.tsx', 'utf8')).toContain("lazy(() => import('./PopupFit')");
+  expect(readFileSync('src/entrypoints/sidepanel/SidePanel.tsx', 'utf8')).toContain("lazy(() => import('./SidePanelToday')");
   expect(readFileSync('src/entrypoints/sidepanel/SidePanel.tsx', 'utf8')).toContain("lazy(() => import('./SidePanelFields')");
 });
 

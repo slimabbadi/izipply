@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   listeners: new Set<(changes: Record<string, unknown>, area: string) => void>(),
   /** Replies of the page's content script, by message type */
   page: {} as Record<string, unknown>,
+  tabsSendMessage: vi.fn(),
   /** Makes the content script look unreachable, as on a browser page. */
   failPage: false,
   background: {} as Record<string, (message: Record<string, unknown>) => Promise<unknown>>,
@@ -48,10 +49,7 @@ vi.mock('wxt/browser', () => ({
     tabs: {
       create: h.createTab,
       query: async () => [{ id: 1 }],
-      sendMessage: async (_tab: number, message: { type: string }) => {
-        if (h.failPage) throw new Error('Receiving end does not exist');
-        return h.page[message.type];
-      },
+      sendMessage: h.tabsSendMessage,
     },
     runtime: {
       getURL: (path: string) => `chrome-extension://abc${path}`,
@@ -70,7 +68,6 @@ vi.mock('wxt/browser', () => ({
 
 import { correctVariantLink, editLocalAnswer, editLocalVariant, replyToApplicationEdit, updateLocalSettings } from '../src/lib/sync-client';
 import type { AnswerEdit, ApplicationEdit, VariantEdit } from '../src/lib/store';
-import { startOfDay } from '../src/lib/dates';
 import { useStore } from '../src/ui/useStore';
 import { Popup } from '../src/entrypoints/popup/Popup';
 import { AppDrawer } from '../src/entrypoints/dashboard/AppDrawer';
@@ -148,9 +145,14 @@ const enter = (el: Element, value: string) => act(async () => {
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   h.storage.clear();
-  h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false });
+  h.storage.set('settings', { ...DEFAULT_SETTINGS });
   h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 } satisfies FormInfo };
   h.failPage = false;
+  h.tabsSendMessage.mockReset();
+  h.tabsSendMessage.mockImplementation(async (_tab: number, message: { type: string }) => {
+    if (h.failPage) throw new Error('Receiving end does not exist');
+    return h.page[message.type];
+  });
   h.setBadge.mockClear();
   h.createTab.mockClear();
   h.permission = true;
@@ -168,163 +170,209 @@ afterEach(async () => {
 });
 
 describe('popup', () => {
-  it('shows the terms, the form readiness and the resume fit with its missing keywords', async () => {
-    h.storage.set('resumeText', 'Five years of TypeScript');
-    h.storage.set('resume', { name: 'cv.pdf', type: 'application/pdf', size: 1, dataUrl: 'data:application/pdf;base64,' });
+  it('shows one next step with a filled Fill button and quiet alternatives on a ready form', async () => {
+    h.storage.set('resume', { name: 'cv.pdf', type: 'application/pdf', size: 1 });
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('5 of 8 fields ready to fill'));
-    await settle(() => expect(container.querySelector('.popup-fit')).not.toBeNull());
-    expect(Array.from(container.querySelectorAll('.popup-chips li'), (li) => li.textContent)).toEqual(['Remote', 'Full-time', '€70k']);
-    expect(text()).toContain('cv.pdf');
-    expect(text()).not.toContain('Kubernetes');
-    expect(container.querySelector('.popup-streak')).toBeNull();
-    const fit = container.querySelector<HTMLButtonElement>('.popup-fit')!;
-    expect(fit.textContent).toMatch(/\d+ matched, \d+ missing/);
-    await act(async () => fit.click());
-    const missing = container.querySelector('[aria-label="Missing keywords"]')?.textContent;
-    expect(missing).toContain('Kubernetes');
-    expect(missing).not.toContain('TypeScript');
-  });
-
-  it('asks for resume text instead of scoring without it', async () => {
-    await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Needs your resume text'));
+    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    expect(container.querySelectorAll('h1')).toHaveLength(1);
+    expect(container.querySelector('h1')?.textContent).toBe('Ready to fill this form');
+    expect(text()).toContain('Backend Engineer at Acme. 5 of 8 fields, with your resume attached.');
+    const fill = button('Fill 5 fields')!;
+    expect(fill.className).toContain('primary');
+    expect(button('Review fields')).toBeDefined();
+    expect(button('Mark as applied')).toBeDefined();
+    expect(container.querySelectorAll('.next-primary')).toHaveLength(1);
     expect(container.querySelector('.popup-fit')).toBeNull();
-    expect(text()).toContain('Not added');
-  });
-
-  it('gives no fit row for a page without requirements, and says when no frame has a form', async () => {
-    h.storage.set('resumeText', 'TypeScript');
-    h.page = { 'page-info': { job: { ...job, requirements: undefined }, hasForm: false } };
-    await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('No application form found'));
-    expect(text()).not.toContain('ATS fit');
-  });
-
-  it('changes a tracked job’s status from the popup', async () => {
-    h.storage.set('applications', [app]);
-    h.page['page-info'] = { job, hasForm: true, existing: app };
-    await render(createElement(Popup));
-    await settle(() => expect(control('Status')).toBeDefined());
-    await enter(control<HTMLSelectElement>('Status'), 'applied');
-    await settle(() => expect(stored().status).toBe('applied'));
-    expect(stored().appliedAt).toBeGreaterThan(1);
-    expect(button('Save for later')?.disabled).toBe(true);
-  });
-
-  it('shows progress towards the daily goal', async () => {
-    h.storage.set('applications', [{ ...app, status: 'applied', appliedAt: Date.now() }]);
-    await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('1 of 5'));
-  });
-
-  it('shows the streak in the header next to the daily goal and says when today has none yet', async () => {
-    const now = new Date();
-    const dayAt = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12).getTime();
-    h.storage.set('applications', [
-      { ...app, id: 'streak-yesterday', status: 'applied', appliedAt: dayAt(1) },
-      { ...app, id: 'streak-before', status: 'interviewing', appliedAt: dayAt(2) },
-    ]);
-    await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('.popup-streak')?.textContent).toBe('2 days, send one today to keep it'));
-    expect(container.querySelector('.popup-streak .icon')).not.toBeNull();
-  });
-
-  it('shows the daily goal once per local day and respects a dismissal', async () => {
-    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: true });
-    h.storage.set('applications', [{ ...app, status: 'applied', appliedAt: Date.now() }]);
-    await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('.popup-goal')).not.toBeNull());
-    expect(container.querySelector('.popup-goal')?.textContent).toContain('1 of 5 today.');
-    await click('Dismiss');
+    expect(container.querySelector('.popup-ready')).toBeNull();
+    expect(container.querySelector('.popup-chips')).toBeNull();
+    expect(container.querySelector('.popup-streak')).toBeNull();
     expect(container.querySelector('.popup-goal')).toBeNull();
-    await settle(() => expect((h.storage.get('settings') as { lastGoalSeen?: number }).lastGoalSeen).toBe(startOfDay()));
+  });
+
+  it('says honestly when no resume is saved and when no field is ready', async () => {
+    await render(createElement(Popup));
+    await settle(() => expect(text()).toContain('no resume saved yet.'));
+    expect(button('Fill 5 fields')).toBeDefined();
 
     await act(async () => root?.unmount());
     root = undefined;
     container.remove();
+    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 0 } };
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Fill this form'));
-    expect(container.querySelector('.popup-goal')).toBeNull();
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('This form needs your details'));
+    expect(text()).toContain('0 of 8 fields, no resume saved yet.');
+    await click('Add your details');
+    expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#profile' });
+    expect(window.close).toHaveBeenCalled();
   });
 
-  it('says the posting text was saved from the posting', async () => {
-    h.storage.set('applications', [{ ...app, postingText: 'Build reliable APIs.' }]);
+  it('fills the form from the main button and reports singular and plural counts', async () => {
+    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 }, fill: { filled: 1, needsYou: 1 } };
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Posting text saved from the posting.'));
-  });
-
-  it('shows the LinkedIn highlighter on by default, keeps an explicit off, and flips the stored tool setting', async () => {
-    const toggle = () => container.querySelector<HTMLInputElement>('input[role="switch"][aria-label="LinkedIn job highlighter"]')!;
-    await render(createElement(Popup));
-    await settle(() => expect(toggle().checked).toBe(true));
-    expect(text()).toContain('Highlighter');
-    expect(text()).toContain('On');
-    await act(async () => { toggle().click(); });
-    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(false));
-    await settle(() => expect(toggle().checked).toBe(false));
-    expect(text()).toContain('Off');
-    await act(async () => { toggle().click(); });
-    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(true));
-    await settle(() => expect(toggle().checked).toBe(true));
+    await settle(() => expect(button('Fill 5 fields')).toBeDefined());
+    await click('Fill 5 fields');
+    await settle(() => expect(text()).toContain('Filled 1 field. 1 required one needs you.'));
+    expect(h.tabsSendMessage.mock.calls.some(([, message]) => (message as { type: string }).type === 'fill')).toBe(true);
 
     await act(async () => root?.unmount());
     root = undefined;
     container.remove();
-    h.storage.set('tool:linkedin-highlighter', false);
+    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 }, fill: { filled: 3, needsYou: 2 } };
     await render(createElement(Popup));
-    await settle(() => expect(toggle().checked).toBe(false));
-    expect(text()).toContain('Off');
+    await settle(() => expect(button('Fill 5 fields')).toBeDefined());
+    await click('Fill 5 fields');
+    await settle(() => expect(text()).toContain('Filled 3 fields. 2 required ones need you.'));
   });
 
-  it('shows a full-width mismatch alert under the header and no job block on a LinkedIn search list', async () => {
+  it('opens the in-page field panel from Review fields when there is no side panel API', async () => {
+    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 }, 'open-panel': true };
+    await render(createElement(Popup));
+    await settle(() => expect(button('Review fields')).toBeDefined());
+    await click('Review fields');
+    await settle(() => expect(h.tabsSendMessage.mock.calls.some(([, message]) =>
+      (message as { type: string }).type === 'open-panel')).toBe(true));
+    expect(window.close).toHaveBeenCalled();
+  });
+
+  it('shows an applied job with its status line, role, Open the job, Fix details and Change status', async () => {
+    const today = Date.now();
+    const applied = { ...app, status: 'applied' as const, appliedAt: today, history: [{ status: 'applied' as const, at: today }] };
+    h.storage.set('applications', [applied]);
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’ve applied here'));
+    expect(container.querySelector('.next-status')?.textContent).toBe('Applied today');
+    expect(text()).toContain('Backend Engineer at Acme.');
+    const open = button('Open the job')!;
+    expect(open.classList.contains('primary')).toBe(false);
+    expect(button('Fix details')).toBeDefined();
+    expect(button('Change status')).toBeDefined();
+    await click('Open the job');
+    expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
+
+    await click('Change status');
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!;
+    expect(select).not.toBeNull();
+    await enter(select, 'interviewing');
+    await settle(() => expect(stored().status).toBe('interviewing'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’re interviewing here'));
+
+    await click('Fix details');
+    const inputs = container.querySelectorAll<HTMLInputElement>('.next-step .fix-form input');
+    expect(inputs[0]!.value).toBe('Acme');
+    expect(inputs[1]!.value).toBe('Backend Engineer');
+  });
+
+  it('saves Fix details through the write queue without overwriting a newer edit to other fields', async () => {
+    const today = Date.now();
+    const applied = {
+      ...app, status: 'applied' as const, appliedAt: today, updatedAt: today, notes: 'old note',
+      history: [{ status: 'applied' as const, at: today }],
+    };
+    h.storage.set('applications', [applied]);
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’ve applied here'));
+    await click('Fix details');
+    const inputs = container.querySelectorAll<HTMLInputElement>('.next-step .fix-form input');
+    await enter(inputs[0]!, 'Acme GmbH');
+    // Another page edits notes and status while this form is open.
+    const newer = { ...applied, notes: 'newer note', status: 'interviewing' as const, updatedAt: today + 1000 };
+    h.storage.set('applications', [newer]);
+    await click('Save');
+    await settle(() => expect(text()).toContain('Details saved.'));
+    expect(stored()).toMatchObject({
+      company: 'Acme GmbH', title: 'Backend Engineer', notes: 'newer note', status: 'interviewing',
+    });
+  });
+
+  it('keeps an applied state on a page with a form and keeps Fill reachable from the menu', async () => {
+    const today = Date.now();
+    h.storage.set('applications', [{ ...app, status: 'applied', appliedAt: today, history: [{ status: 'applied', at: today }] }]);
+    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 }, fill: { filled: 5, needsYou: 0 } };
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’ve applied here'));
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click(); });
+    const menu = container.querySelector<HTMLElement>('#next-menu')!;
+    const fillItem = [...menu.querySelectorAll('button')].find((el) => el.textContent === 'Fill this form')!;
+    expect(fillItem).toBeDefined();
+    await act(async () => { (fillItem as HTMLButtonElement).click(); });
+    await settle(() => expect(text()).toContain('Filled 5 fields.'));
+  });
+
+  it('offers Save this job on an untracked posting and Save, fix and open on a saved one', async () => {
+    h.page = {
+      'page-info': { job: { ...job, requirements: ['TypeScript'] }, hasForm: false },
+      fill: undefined, 'save-job': true, 'mark-applied': true,
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Not on your board yet'));
+    expect(text()).toContain('Backend Engineer at Acme, Berlin.');
+    expect(button('Save this job')).toBeDefined();
+    expect(button('Mark as applied')).toBeDefined();
+    await click('Save this job');
+    await settle(() => expect(text()).toContain('Saved for later.'));
+    expect(h.tabsSendMessage.mock.calls.some(([, message]) => (message as { type: string }).type === 'save-job')).toBe(true);
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.storage.set('applications', [{ ...app, status: 'saved', appliedAt: undefined, history: [{ status: 'saved', at: 1 }] }]);
+    h.page = {
+      'page-info': { job: { ...job, requirements: ['TypeScript'] }, hasForm: false, existing: { ...app, status: 'saved' } },
+      'mark-applied': true,
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Saved, not sent yet'));
+    expect(button('Mark as applied')).toBeDefined();
+    expect(button('Fix details')).toBeDefined();
+    expect(button('Open the job')).toBeDefined();
+    await click('Mark as applied');
+    await settle(() => expect(text()).toContain('Marked as applied.'));
+  });
+
+  it('uses the LinkedIn Easy Apply wording with quiet Mark as applied and Save for later', async () => {
+    const linked = { ...job, url: 'https://www.linkedin.com/jobs/view/123', urlKey: 'www.linkedin.com/jobs/view/123', source: 'LinkedIn' };
+    h.page = { 'page-info': { job: linked, hasForm: false, easyApply: true }, 'mark-applied': true };
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Apply on LinkedIn, we’ll log it'));
+    expect(text()).toContain('Backend Engineer at Acme. It goes on your board when LinkedIn confirms it was sent.');
+    const mark = button('Mark as applied')!;
+    expect(mark.classList.contains('primary')).toBe(false);
+    expect(button('Save for later')).toBeDefined();
+  });
+
+  it('shows N jobs highlighted on a LinkedIn search list, or the mismatch sentence and alert', async () => {
     h.page = {
       'page-info': {
         job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
-        hasForm: false,
-        highlighterMismatch: true,
-        highlighterCount: 0,
+        hasForm: false, highlighterMismatch: false, highlighterCount: 3,
       },
       'form-info': { fields: 0, ready: 0 },
     };
     await render(createElement(Popup));
-    const alert = () => container.querySelector('.popup-alert');
-    await settle(() => expect(alert()?.textContent).toBe("Highlighter can't find jobs on this page. LinkedIn may have changed its layout."));
-    expect(alert()?.getAttribute('role')).toBe('status');
-    expect(alert()?.previousElementSibling?.classList.contains('popup-head')).toBe(true);
-    expect(container.querySelector('.popup-highlighter-state')?.textContent).toBe('On');
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="LinkedIn job highlighter"]')?.checked).toBe(true);
-    expect(container.querySelector('.popup-job')).toBeNull();
-    expect(text()).not.toContain('Not tracked yet');
-    expect(text()).not.toContain('jobs highlighted');
-  });
-
-  it('shows the highlighted job count on a LinkedIn search list instead of a job block', async () => {
-    h.page = {
-      'page-info': {
-        job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
-        hasForm: false,
-        highlighterMismatch: false,
-        highlighterCount: 3,
-      },
-      'form-info': { fields: 0, ready: 0 },
-    };
-    await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Job search list: 3 jobs highlighted'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('3 jobs highlighted here'));
+    expect(text()).toContain('Open a posting to save or track it.');
     expect(container.querySelector('.popup-alert')).toBeNull();
-    expect(container.querySelector('.popup-job')).toBeNull();
-    expect(text()).not.toContain('Not tracked yet');
-  });
-
-  it('says what izipply sees on the page and shows eyes on a non-job page', async () => {
-    await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Job posting'));
-    expect(text()).toContain('Application form, 8 fields');
-    expect(container.querySelector('.popup-eyes')).toBeNull();
+    await click('Open the board');
+    expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#' });
 
     await act(async () => root?.unmount());
     root = undefined;
     container.remove();
+    h.page = {
+      'page-info': {
+        job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
+        hasForm: false, highlighterMismatch: true, highlighterCount: 0,
+      },
+    };
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent)
+      .toBe('Highlighter can’t find jobs on this page. LinkedIn may have changed its layout.'));
+    expect(container.querySelector('.next-alert')?.textContent)
+      .toBe('Highlighter can’t find jobs on this page. LinkedIn may have changed its layout.');
+    expect(container.querySelector('.next-alert')?.getAttribute('role')).toBe('status');
+  });
+
+  it('shows waiting mail or the plain no-job state without googly eyes', async () => {
     h.page = {
       'page-info': {
         job: {
@@ -335,144 +383,87 @@ describe('popup', () => {
         hasForm: false,
       },
     };
+    h.storage.set('applications', [
+      { ...app, id: 'today-1', status: 'applied', appliedAt: Date.now() },
+      { ...app, id: 'today-2', status: 'applied', appliedAt: Date.now() },
+    ]);
     await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('.popup-eyes')).not.toBeNull());
-    const eyes = container.querySelector('.popup-eyes')!;
-    expect(eyes.querySelector('.popup-eyes-pair')?.getAttribute('aria-hidden')).toBe('true');
-    expect(eyes.textContent).toContain('No job here');
-    expect(text()).not.toContain('Not tracked yet');
-    expect(button('Open field panel')?.disabled).toBe(false);
-    const fill = container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')!;
-    const mark = button('Mark as applied')!;
-    const save = button('Save for later')!;
-    for (const [label, el] of [['Fill this form', fill], ['Mark as applied', mark], ['Save for later', save]] as const) {
-      expect(el.disabled, label).toBe(true);
-      const id = el.getAttribute('aria-describedby');
-      expect(id, label).toBeTruthy();
-      expect(document.getElementById(id!)?.textContent?.length, label).toBeGreaterThan(0);
-    }
-  });
-
-  it('shows eyes on a non-LinkedIn page that only has site metadata', async () => {
-    h.page = {
-      'page-info': {
-        job: {
-          ...job, company: 'Example', title: 'Example Domain', location: '', url: 'https://example.com/',
-          urlKey: 'example.com', source: 'example.com', companyMeta: { description: 'Illustrative examples' },
-          requirements: undefined, tasks: undefined,
-        },
-        hasForm: false,
-      },
-    };
-    await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('.popup-eyes')).not.toBeNull());
-    expect(text()).toContain('No job here');
-  });
-
-  it('shows a job search list without eyes and disables the posting actions', async () => {
-    h.page = {
-      'page-info': {
-        job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' },
-        hasForm: false,
-      },
-    };
-    await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Job search list'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('No job on this page'));
+    expect(text()).toContain('Open a job posting or an application form. You’ve sent 2 applications today.');
     expect(container.querySelector('.popup-eyes')).toBeNull();
-    expect(container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')?.disabled).toBe(true);
-    expect(button('Mark as applied')?.disabled).toBe(true);
-    expect(button('Save for later')?.disabled).toBe(true);
-    expect(button('Open field panel')?.disabled).toBe(false);
+    expect(button('Open the board')).toBeDefined();
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.storage.set('waitingNotifications', {
+      url: 'https://jobs.example.com', generation: 'g', total: 3,
+      events: [{ id: 'e1', type: 'reply', kind: 'interview', company: 'Acme', title: 'Engineer', jobId: 'job-1', at: Date.now() }],
+    });
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('3 replies to check'));
+    expect(text()).toContain('No job on this page. You’ve sent 2 applications today.');
+    expect(container.querySelector('.side-new')).toBeNull();
+    expect(container.querySelector('.popup-new')).toBeNull();
+    expect(h.setBadge).toHaveBeenCalledWith({ text: '' });
+    await click('Review replies');
+    expect(h.createTab).toHaveBeenCalledWith({ url: 'https://jobs.example.com/' });
   });
 
-  it('shows no eyes while loading or on an unreachable page', async () => {
+  it('shows the loading state without buttons and the unreachable state with a quiet Open the board', async () => {
     let finish: (info: unknown) => void = () => {};
     h.page = { 'page-info': new Promise((resolve) => { finish = resolve; }) };
     await render(createElement(Popup));
-    expect(text()).toContain('Looking at this page…');
-    expect(container.querySelector('.popup-eyes')).toBeNull();
+    expect(container.querySelector('h1')?.textContent).toBe('Looking at this page…');
+    expect(container.querySelector('.next-primary')).toBeNull();
+    expect(container.querySelector('.next-alt')).toBeNull();
     await act(async () => {
       finish({
-        job: {
-          ...job, company: 'LinkedIn', title: 'Notifications', location: '',
-          url: 'https://www.linkedin.com/notifications/', source: 'LinkedIn',
-        },
+        job: { ...job, company: 'LinkedIn', title: 'Notifications', location: '', url: 'https://www.linkedin.com/notifications/', source: 'LinkedIn' },
         hasForm: false,
       });
     });
-    await settle(() => expect(container.querySelector('.popup-eyes')).not.toBeNull());
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('No job on this page'));
 
     await act(async () => root?.unmount());
     root = undefined;
     container.remove();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     h.failPage = true;
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Can’t read this page'));
-    expect(container.querySelector('.popup-eyes')).toBeNull();
-    expect(container.querySelector('input[aria-label="LinkedIn job highlighter"]')).not.toBeNull();
-    expect(container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')?.getAttribute('aria-describedby'))
-      .toBe('popup-unreachable-note');
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Can’t read this page'));
+    expect(text()).toContain('Browser pages and the Web Store are off-limits. Pages opened before installing need a reload.');
+    const open = button('Open the board')!;
+    expect(open.classList.contains('primary')).toBe(false);
+    expect(container.querySelector('.next-alert')).toBeNull();
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click(); });
+    expect(container.querySelector('#next-menu input[aria-label="LinkedIn highlighter"]')).not.toBeNull();
   });
 
-  it('keeps Mark as applied and Save for later on an application form that is not a posting', async () => {
-    h.page = {
-      'page-info': {
-        job: {
-          ...job, company: '', title: 'Apply', location: '', url: 'https://apply.example.com/form',
-          urlKey: 'apply.example.com/form', source: 'apply.example.com', companyMeta: {}, requirements: undefined, tasks: undefined,
-        },
-        hasForm: true,
-      },
-      'form-info': { fields: 7, ready: 5 } satisfies FormInfo,
-    };
+  it('shows the paused state outside the menu and turns izipply back on', async () => {
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, enabled: false });
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Application form, 7 fields'));
-    expect(text()).not.toContain('Job posting');
-    expect(container.querySelector('.popup-eyes')).toBeNull();
-    expect(button('Mark as applied')?.disabled).toBe(false);
-    expect(button('Save for later')?.disabled).toBe(false);
-    expect(button('Mark as applied')?.getAttribute('aria-describedby')).toBeNull();
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('izipply is paused'));
+    expect(text()).toContain('Filling and tracking are off on every site.');
+    await click('Turn on');
+    await settle(() => expect((h.storage.get('settings') as { enabled: boolean }).enabled).toBe(true));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Ready to fill this form'));
   });
 
-  it('disables Fill with a visible reason when the page has no fillable form fields', async () => {
-    h.page = { 'page-info': { job, hasForm: false } };
+  it('shows the daily goal and streak as one line in the menu, not a banner', async () => {
+    const now = new Date();
+    const dayAt = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12).getTime();
+    h.storage.set('applications', [
+      { ...app, id: 'streak-today', company: 'Other', title: 'Other', urlKey: 'other-1', status: 'applied', appliedAt: dayAt(0) },
+      { ...app, id: 'streak-yesterday', company: 'Other', title: 'Other', urlKey: 'other-2', status: 'interviewing', appliedAt: dayAt(1) },
+    ]);
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Job posting'));
-    const fill = () => container.querySelector<HTMLButtonElement>('.popup-actions .btn.primary')!;
-    expect(fill().disabled).toBe(true);
-    expect(fill().getAttribute('aria-describedby')).toBe('popup-fill-reason');
-    expect(document.getElementById('popup-fill-reason')?.textContent).toContain('No form fields on this page.');
-    expect(button('Open field panel')?.disabled).toBe(false);
-
-    await act(async () => root?.unmount());
-    root = undefined;
-    container.remove();
-    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 0, ready: 0 } satisfies FormInfo };
-    await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Application form, 0 fields'));
-    expect(fill().disabled).toBe(true);
-    expect(fill().getAttribute('aria-describedby')).toBe('popup-fill-reason');
-  });
-
-  it('animates the googly eyes only when reduced motion is not requested', () => {
-    const css = readFileSync(join(process.cwd(), 'src/entrypoints/popup/popup.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const start = css.indexOf('@media (prefers-reduced-motion: no-preference)');
-    expect(start).toBeGreaterThan(-1);
-    expect(css.slice(0, start)).not.toMatch(/\.popup-(?:pupil|eye)[^{]*\{[^}]*animation/);
-    const open = css.indexOf('{', start);
-    let depth = 0;
-    let end = open;
-    for (; end < css.length; end++) {
-      if (css[end] === '{') depth++;
-      else if (css[end] === '}') {
-        depth--;
-        if (depth === 0) break;
-      }
-    }
-    const block = css.slice(open, end + 1);
-    expect(block).toContain('.popup-pupil');
-    expect(block).toContain('animation: popup-look-around');
+    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    expect(container.querySelector('.popup-goal')).toBeNull();
+    expect(container.querySelector('.popup-streak')).toBeNull();
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click(); });
+    const line = container.querySelector('.next-menu-line');
+    expect(line?.textContent).toBe('1 of 5 sent today, 2 days in a row');
   });
 });
 
@@ -579,7 +570,7 @@ describe('drawer', () => {
   });
 
   it('saves no posting text from the link when the setting is off', async () => {
-    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false, savePostingText: false });
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, savePostingText: false });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(ldPage('<p>New text from the page.</p>'))));
     await openDrawer({ url: 'https://jobs.acme.test/1' });
     await click('Read details');
@@ -1129,60 +1120,6 @@ describe('extension page loading skeleton', () => {
   });
 });
 
-describe('popup notification section', () => {
-  const events = [
-    { id: 'e1', type: 'reply', kind: 'rejected', company: 'Acme', title: 'Developer', jobId: 'job-1', at: Date.now() },
-    { id: 'e2', type: 'found', kind: 'offer', company: 'Foundco', title: 'Analyst', at: Date.now() },
-    { id: 'e3', type: 'reply', kind: 'interview', company: 'Thirdco', title: 'Engineer', jobId: 'job-3', at: Date.now() },
-    { id: 'e4', type: 'reply', kind: 'received', company: 'Fourthco', title: 'Lead', at: Date.now() },
-  ];
-
-  it('shows the newest three waiting events with kind chips and “and N more”, and clears the badge', async () => {
-    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
-    h.storage.set('waitingNotifications', {
-      url: 'https://jobs.example.com', generation: 'g', events, total: 5,
-    });
-    await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('.popup-new')).not.toBeNull());
-
-    expect(container.querySelector('.popup-new h2')?.textContent).toBe('New');
-    const rows = [...container.querySelectorAll<HTMLButtonElement>('.popup-new-row')];
-    expect(rows).toHaveLength(3);
-    expect(rows[0]!.textContent).toContain('Acme');
-    expect(rows[0]!.textContent).toContain('Developer');
-    expect(rows[0]!.querySelector('.status.s-rejected')?.textContent).toBe('Rejection');
-    expect(rows[0]!.textContent).toContain('Today');
-    expect(rows[1]!.querySelector('.status.s-offer')?.textContent).toBe('Job offer');
-    expect(rows[2]!.querySelector('.status.s-interviewing')?.textContent).toBe('Interview invitation');
-    expect(container.querySelector('.popup-new-more')?.textContent).toBe('and 2 more');
-    expect(h.setBadge).toHaveBeenCalledWith({ text: '' });
-
-    await act(async () => rows[0]!.click());
-    expect(h.createTab).toHaveBeenCalledWith({ url: 'https://jobs.example.com/jobs/job-1' });
-    await act(async () => rows[1]!.click());
-    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/' });
-  });
-
-  it('shows no New section when nothing is waiting', async () => {
-    await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Fill this form'));
-    expect(container.querySelector('.popup-new')).toBeNull();
-  });
-
-  it('names a reply with no known job Unknown company without repeating its kind', async () => {
-    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
-    h.storage.set('waitingNotifications', {
-      url: 'https://jobs.example.com', generation: 'g', total: 1,
-      events: [{ id: 'no-job', type: 'reply', kind: 'unsorted', at: Date.now() }],
-    });
-    await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('.popup-new-row')).not.toBeNull());
-    const row = container.querySelector('.popup-new-row')!;
-    expect(row.querySelector('.popup-new-company')?.textContent).toBe('Unknown company');
-    expect(row.querySelector('.status.s-saved')?.textContent).toBe('New email');
-  });
-});
-
 function Settings() {
   const data = useStore();
   return data ? createElement(SettingsPage, { data }) : null;
@@ -1204,7 +1141,7 @@ describe('extension desktop notifications switch', () => {
   });
 
   it('reads off after the permission is removed, and baselines when turned on', async () => {
-    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: false, desktopNotifications: true });
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, desktopNotifications: true });
     await render(createElement(Settings));
     await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Settings'));
     const switchInput = [...container.querySelectorAll('label')]
@@ -1221,19 +1158,6 @@ describe('extension desktop notifications switch', () => {
     await settle(() => expect(switchInput.checked).toBe(true));
     expect(h.requestPermission).toHaveBeenCalledTimes(1);
     expect(h.storage.get('notificationNotified')).toBeNull();
-  });
-});
-
-describe('extension daily goal setting', () => {
-  it('turns the daily goal prompt off in settings', async () => {
-    h.storage.set('settings', { ...DEFAULT_SETTINGS, dailyGoalPrompt: true });
-    await render(createElement(Settings));
-    await settle(() => expect(container.textContent).toContain('Show today’s goal once a day'));
-    const switchInput = [...container.querySelectorAll('label')]
-      .find((label) => label.textContent?.includes('Show today’s goal once a day'))!.querySelector('input')!;
-    expect(switchInput.checked).toBe(true);
-    await act(async () => switchInput.click());
-    await settle(() => expect((h.storage.get('settings') as { dailyGoalPrompt?: boolean }).dailyGoalPrompt).toBe(false));
   });
 });
 
@@ -1262,14 +1186,16 @@ describe('extension saved answer starters', () => {
   });
 });
 
-describe('extension numerals and readiness labels', () => {
-  /** Rules from a stylesheet, comments removed, including rules nested in @media blocks. */
+describe('extension numerals and wrapping', () => {
   const rulesOf = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .map((match) => ({ selector: match[1]!.trim(), body: match[2]! }));
   const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
 
-  it('sets counts and stats in the UI font with tabular numerals, leaving mono to key hints', () => {
-    for (const file of ['src/entrypoints/dashboard/dashboard.css', 'src/entrypoints/popup/popup.css', 'src/ui/sidebar.css']) {
+  it('sets counts, times and stats in the UI font with tabular numerals, leaving mono to key hints', () => {
+    for (const file of [
+      'src/entrypoints/dashboard/dashboard.css', 'src/entrypoints/popup/popup.css',
+      'src/ui/next-step.css', 'src/ui/sidebar.css',
+    ]) {
       for (const rule of rulesOf(read(file))) {
         if (rule.body.includes('var(--mono)')) expect(rule.selector, `${file} ${rule.selector}`).toContain('kbd');
       }
@@ -1278,8 +1204,8 @@ describe('extension numerals and readiness labels', () => {
       ['src/entrypoints/dashboard/dashboard.css', '.column-head .count'],
       ['src/entrypoints/dashboard/dashboard.css', '.drawer-section .count'],
       ['src/entrypoints/dashboard/dashboard.css', '.fit-score strong'],
-      ['src/entrypoints/popup/popup.css', '.popup-meter-count'],
-      ['src/entrypoints/popup/popup.css', '.popup-score'],
+      ['src/entrypoints/sidepanel/sidepanel.css', '.sent-time'],
+      ['src/ui/next-step.css', '.next-menu-line'],
       ['src/ui/sidebar.css', '.sidebar .count'],
       ['src/ui/sidebar.css', '.badge'],
     ];
@@ -1291,18 +1217,19 @@ describe('extension numerals and readiness labels', () => {
     }
   });
 
-  it('gives the readiness labels enough room for “Resume fit” on one line', () => {
-    const label = rulesOf(read('src/entrypoints/popup/popup.css')).find((rule) => rule.selector === '.popup-ready-label');
-    expect(label).toBeDefined();
-    expect(label!.body).toContain('white-space: nowrap');
-    expect(label!.body).toContain('overflow: hidden');
-    expect(label!.body).toContain('text-overflow: ellipsis');
-    const width = /width:\s*(\d+(?:\.\d+)?)px/.exec(label!.body)?.[1];
-    expect(Number(width)).toBeGreaterThanOrEqual(64);
-    expect(read('src/entrypoints/popup/popup.css')).not.toContain('.popup-fit .popup-ready-label');
-  });
-
-  it('lets long names wrap inside the dashboard instead of widening the page', () => {
+  it('lets long German names wrap in the next step, fields and sent today rows', () => {
+    for (const [file, selector] of [
+      ['src/ui/next-step.css', '.next-say'],
+      ['src/ui/next-step.css', '.next-sub'],
+      ['src/entrypoints/sidepanel/sidepanel.css', '.sent-company'],
+      ['src/entrypoints/sidepanel/sidepanel.css', '.sent-role'],
+      ['src/entrypoints/sidepanel/sidepanel.css', ".sidepanel-fields [data-part='question']"],
+      ['src/entrypoints/sidepanel/sidepanel.css', ".sidepanel-fields [data-part='value']"],
+    ] as const) {
+      const rule = rulesOf(read(file)).find((candidate) => candidate.selector === selector);
+      expect(rule, `${file} ${selector}`).toBeDefined();
+      expect(rule!.body, `${file} ${selector}`).toContain('overflow-wrap: anywhere');
+    }
     const dashboard = read('src/entrypoints/dashboard/dashboard.css');
     const nav = rulesOf(dashboard).find((rule) => rule.selector === '.ext-sidebar nav');
     expect(nav).toBeDefined();
@@ -1315,7 +1242,7 @@ describe('extension numerals and readiness labels', () => {
     expect(drawerHead?.body).toContain('flex-wrap: wrap');
   });
 
-  it('keeps fields, disclosures and row actions at 44px on coarse pointers', () => {
+  it('keeps fields, disclosures, menu rows and row actions at 44px on coarse pointers', () => {
     const base = read('src/ui/base.css');
     expect(rulesOf(base).some((rule) => rule.selector.includes('input:not(') && rule.body.includes('min-height: 44px'))).toBe(true);
     expect(rulesOf(base).some((rule) => rule.selector === '.check' && rule.body.includes('min-height: 44px'))).toBe(true);
@@ -1323,8 +1250,12 @@ describe('extension numerals and readiness labels', () => {
     expect(rulesOf(sidebar).some((rule) => rule.selector === '.sidebar nav a' && rule.body.includes('min-height: 44px'))).toBe(true);
     const pill = read('src/ui/sync-pill.css');
     expect(rulesOf(pill).some((rule) => rule.selector === '.sync-pill' && rule.body.includes('min-height: 44px'))).toBe(true);
-    const popup = read('src/entrypoints/popup/popup.css');
-    expect(rulesOf(popup).some((rule) => rule.selector === '.popup-toggle' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const next = read('src/ui/next-step.css');
+    expect(rulesOf(next).some((rule) => rule.selector === '.next-icon-btn' && rule.body.includes('width: 44px'))).toBe(true);
+    expect(rulesOf(next).some((rule) => rule.selector === '.next-menu-row' && rule.body.includes('min-height: 44px'))).toBe(true);
+    const side = read('src/entrypoints/sidepanel/sidepanel.css');
+    expect(rulesOf(side).some((rule) => rule.selector.includes('.side-fold summary') && rule.body.includes('min-height: 44px'))).toBe(true);
+    expect(rulesOf(side).some((rule) => rule.selector.includes('.sent-flag') && rule.body.includes('min-height: 44px'))).toBe(true);
     const dashboard = read('src/entrypoints/dashboard/dashboard.css');
     for (const selector of ['.drawer-tabs button, .fold-toggle, .toast button', '.row-actions > *']) {
       expect(rulesOf(dashboard).some((rule) => rule.selector === selector), selector).toBe(true);

@@ -26,9 +26,21 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 
 ## Operating Context
 
-- Extension: popup on the current tab (fill, open the field panel, mark applied, save for
-  later), a field-by-field panel injected into the job page and opened on request from the popup
-  or the fill message, and a dashboard page (Jobs, Profile, Saved answers, Tools, Settings, which
+- Extension: one next-step view shared by the toolbar popup and Chrome's side panel, the side panel
+  as the default toolbar click (a setting and menu item switch the popup; Firefox keeps the popup).
+  The view shows one headline, one short line, one main button and up to two quiet alternatives for
+  the page (paused, unreachable, loading, already sent, fillable form, LinkedIn Easy Apply, saved
+  posting, untracked posting, LinkedIn results, waiting mail, no job). A corner menu holds the
+  on/off switch, LinkedIn highlighter, field panel, Fill this form, Save for later and Mark as
+  applied when not shown, the board or dashboard, Edit profile, sync state, goal and streak, and
+  the toolbar switch where Chrome allows it; a sync problem or paused state stays visible outside
+  it. The side panel has no tabs: one scroll holds the view, the page's fields when it has a form
+  (Needs you open, Ready and Already filled closed with counts, résumé variant picker at their top
+  feeding the main Fill button), a closed Resume fit section for a posting, Sent today and New
+  waiting mail. Sent today lists the browser's jobs applied to today newest first and flags a
+  missing or wrong company or role (Check name), opening a small inline Company and Role form
+  whose save patches only those two fields. A field-by-field panel is injected into the job page
+  on request, and a dashboard page holds Jobs, Profile, Saved answers, Tools and Settings (which
   includes backup). Profile holds the flat profile fields, local work experience and education
   history, resume text and documents. Jobs is a board with the web app's five columns (To send, Applied, Interviewing,
   Offer, Rejected) and a collapsible Withdrawn section, or a table. With sync on and the server
@@ -81,7 +93,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 ## Capabilities and Constraints
 
 - Each half shows whether the other is connected, in the same words (`src/lib/connection-copy.ts`). The extension's
-  popup header and dashboard sidebar carry a sync pill: Connected, N waiting, Can’t reach server, Sync problem or Off.
+  dashboard sidebar and its popup and side panel menu carry a sync pill: Connected, N waiting, Can’t reach server, Sync problem or Off. A sync problem stays on its own line outside the menu.
   The web app's sidebar footer and Settings header show a Browser extension row from the newest time a `sync` device
   token was used: "Last sync 2 min ago", turning stale after a day, or "No browser connected yet" with a link to
   Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
@@ -177,9 +189,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   are hidden while a job is in Trash and removed with the mail on disconnect, 12-month retention or erasing a
   job. Mail cached before this existed is not backfilled because it did not keep invitations.
 - Mail notifications: when new job mail waits to be reviewed (a reply to check, or an application found in
-  email), the owner can see it in the extension's toolbar badge and popup "New" section, and, if they turn on
+  email), the owner can see it in the extension's toolbar badge and side panel "New" section, and, if they turn on
   the switch, through desktop notifications; the web app has its own per-browser desktop notifications switch
-  for while a tab is open and hidden. The owner approved sending these events from their own server to their
+  for while a tab is open and hidden. Opening the popup or the side panel clears the badge, and new mail that
+  arrives while either stays open is marked seen too. The owner approved sending these events from their own server to their
   own extension: `GET /api/notifications` uses the same sync device token or owner session as `/api/sync`,
   is read-only and answers the waiting events newest first, capped at 50 with a total. Each event carries
   only: `id` (a one-way hash of the email id, never the Gmail id), `type` (`reply` or `found`), `kind` (the
@@ -208,7 +221,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   page, board cards and list rows; tags are searchable and filterable, and favourite has its own
   filter. They stay in the web app, travel in the JSON export and import, and are erased with the
   job in Trash. Company input on Add job and the job page suggests companies already on the board.
-- Daily streak: Home and the extension's popup and Jobs header show the number of consecutive local
+- Daily streak: Home, the extension's corner menu and its Jobs header show the number of consecutive local
   calendar days, ending today or yesterday until today has an application, with at least one sent
   application on a live job; it shows nothing at zero, reads existing applied dates, and stores or
   syncs nothing new.
@@ -242,9 +255,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   posting is kept. Details are matched from the page's own wording, so they can be incomplete or wrong.
   The owner can correct them on the job page, or parse requirements and tasks from the saved posting
   text there. The extension’s job drawer does the same, and its Read details button also fills missing
-  details and an absent posting text from the linked posting. The popup reads the current page to show
-  the job; that alone stores nothing.
-- Resume fit (on the web job page, and in the extension’s popup and job drawer) is keyword matching done in
+  details and an absent posting text from the linked posting. The extension reads the current page to choose
+  the next step; that alone stores nothing.
+- Resume fit (on the web job page, and in the extension’s side panel and job drawer) is keyword matching done in
   the browser. The web app and the extension each keep their own copy of the resume text in their own
   browser storage; neither sends it to the server.
 - Résumé variants: the extension Profile keeps up to six local résumé files (8 MB each, 30 MB together), each
@@ -292,13 +305,22 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   Pasting a device token stays a way in, for older extensions and as a fallback. Nothing about a job crosses
   this route: no job data, only the code in and the token out.
 - Job lists, on the web and in the extension, open on the newest application; a sort the owner picks still wins. The web Jobs page shows as a board or as a list, kept in that browser's own storage and not synced, exported or sent to the server. Mail lists (replies, found applications) keep their own newest-first order.
+- Next step and Sent today: the popup and side panel decide from page state, in a pure function in
+  `src/lib/next-step.ts`, one sentence and one main action with at most two quiet alternatives. The side panel
+  lists applications applied to today from local storage newest first, flags a name that looks wrong with a pure
+  check in `src/lib/name-check.ts` (empty company or role, a gender marker such as `(m/w/d)`, a legal form at the
+  end of the role that the company lacks, or a company equal to the posting URL's host name), and opens an
+  inline Company and Role form from a flagged row or Fix details. Saving patches only those two fields through
+  `updateApplication`, so a newer edit to other fields is kept. Nothing here adds synced fields or sends new data
+  to the server. The toolbar click setting stays local, defaults to the side panel, ignores the removed
+  `openSidePanelOnClick` key from old storage and restored backups, and leaves Firefox on the popup.
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page
   and drops them when the panel closes; it never holds values and is not stored or synced.
-- The LinkedIn job highlighter is on by default, and the owner can turn it off or back on in Tools or the toolbar
-  popup. It marks jobs on linkedin.com/jobs that were applied to, received an offer for, or were rejected from, with
+- The LinkedIn job highlighter is on by default, and the owner can turn it off or back on in Tools or the extension's
+  corner menu. It marks jobs on linkedin.com/jobs that were applied to, received an offer for, or were rejected from, with
   dates, or possibly so by title or another role at the same company, and can open the job in the web app when sync is on.
-- When LinkedIn's layout stops exposing job cards on a jobs page, the highlighter shows one dismissible on-page notice and the popup shows a full-width alert instead of its job block; a working search list says how many jobs are highlighted, and nothing is stored or sent.
+- When LinkedIn's layout stops exposing job cards on a jobs page, the highlighter shows one dismissible on-page notice, the extension shows the mismatch sentence and a problem line outside the menu, and a working search list says how many jobs are highlighted; nothing is stored or sent.
 - Web app: Next.js, Postgres via Drizzle. Extension: WXT, React. Shared types and UI live in `src/`.
 
 ## What syncs

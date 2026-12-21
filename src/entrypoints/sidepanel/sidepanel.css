@@ -13,121 +13,72 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 0;
-  background: var(--bg);
-}
-
-.sidepanel-tabs {
-  display: flex;
-  flex: none;
-  gap: 4px;
-  padding: 8px 10px;
-  background: var(--bg-sidebar);
-  border-bottom: 1px solid var(--line);
-}
-
-.sidepanel-tab {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  background: none;
-  color: var(--text-2);
-  font: 500 13px/1.4 var(--font);
-  cursor: pointer;
-  transition: background-color 120ms, border-color 120ms, color 120ms;
-}
-
-@media (hover: hover) {
-  .sidepanel-tab:hover {
-    background: var(--bg-hover);
-    color: var(--text);
-  }
-}
-
-.sidepanel-tab[aria-selected='true'] {
-  background: var(--bg-active);
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.sidepanel-panel {
-  flex: 1;
-  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--bg-active) transparent;
+  background: var(--bg);
 }
 
-.sidepanel-panel[hidden] {
-  display: none;
+.sidepanel > * {
+  flex: none;
+  min-width: 0;
 }
 
-/* The popup view keeps its own column layout and fills the panel instead of the fixed popup width. */
-.sidepanel-panel > .popup {
-  min-height: 100%;
+/* Section headings shared by the fields, resume fit, sent today and new mail blocks. */
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.011em;
 }
 
-.sidepanel-panel > .popup > .popup-body {
-  flex: 1;
+.side-head .n,
+.side-fold summary .n,
+.side-fit .side-fit-meta {
+  color: var(--text-3);
+  font: 500 12px var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.sidepanel-panel > .empty,
-.sidepanel-panel > p {
-  margin: 12px;
+.side-empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .sidepanel-fields {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-height: 100%;
-  padding: 12px;
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+
+.sidepanel-fields > p,
+.sidepanel-fields > [data-part='variant'],
+.sidepanel-fields > [role='status'],
+.sidepanel-fields > [role='alert'],
+.sidepanel-fields > [data-part='last-fill'],
+.sidepanel-fields > .empty,
+.sidepanel-fields > section,
+.sidepanel-fields > details {
+  padding: 12px 18px;
 }
 
 .sidepanel-fields > p {
   margin: 0;
 }
 
-.sidepanel-fields header[data-part='job'] {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 8px 10px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow-wrap: anywhere;
-}
-
-.sidepanel-fields header[data-part='job'] p {
-  margin: 0;
-}
-
-.sidepanel-fields [data-part='job-state'] {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  padding-top: 5px;
+.sidepanel-fields > .side-fold,
+.sidepanel-fields > .empty {
   border-top: 1px solid var(--line);
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.sidepanel-fields [data-part='actions'] {
-  display: flex;
-  gap: 8px;
-}
-
-.sidepanel-fields [data-part='actions'] .btn {
-  flex: 1;
-  min-width: 0;
 }
 
 .sidepanel-fields [data-part='variant'] {
@@ -144,15 +95,14 @@ body {
 .sidepanel-fields > [role='status'],
 .sidepanel-fields > [role='alert'] {
   margin: 0;
-  padding: 8px 10px;
   background: var(--bg-hover);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
+  border-block: 1px solid var(--line);
   font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 
-.sidepanel-fields > [data-error] {
+.sidepanel-fields > [role='alert'],
+.sidepanel-fields > [role='status'][data-error] {
   color: var(--danger);
   background: var(--danger-soft);
   border-color: transparent;
@@ -186,6 +136,46 @@ body {
 .sidepanel-fields .hint {
   margin: 0 0 8px;
   color: var(--text-2);
+}
+
+.side-fold summary,
+.side-fit summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.011em;
+  cursor: pointer;
+  list-style: none;
+}
+
+.side-fold summary::-webkit-details-marker,
+.side-fit summary::-webkit-details-marker {
+  display: none;
+}
+
+.side-fold summary .n,
+.side-fit summary .side-fit-meta {
+  margin-left: auto;
+}
+
+.side-fold summary .icon,
+.side-fit summary .icon {
+  color: var(--text-3);
+  transition: transform 160ms;
+}
+
+.side-fold[open] summary .icon,
+.side-fit[open] summary .icon {
+  transform: rotate(90deg);
+}
+
+.side-fold > ul {
+  margin-top: 8px;
 }
 
 .sidepanel-fields .dot {
@@ -222,52 +212,24 @@ body {
 .sidepanel-fields .dot[data-status='rejected'] { background: var(--s-rejected); }
 .sidepanel-fields .dot[data-status='withdrawn'] { background: var(--s-withdrawn); }
 
-.sidepanel-fields [data-part='summary'] {
-  display: grid;
-  gap: 6px;
-  color: var(--text-2);
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-
-.sidepanel-fields [data-part='summary'] p {
-  margin: 0;
-  font-weight: 500;
-}
-
-.sidepanel-fields [data-part='summary'] ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-
-.sidepanel-fields [data-part='summary'] li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.sidepanel-fields [data-part='summary'] .n {
-  color: var(--text);
-  font: 500 12px/1 var(--font);
-  font-variant-numeric: tabular-nums;
-}
-
-.sidepanel-fields section > ul {
+.sidepanel-fields section > ul,
+.sidepanel-fields details > ul {
   overflow: hidden;
   background: var(--bg-input);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
 }
 
-.sidepanel-fields section > ul > li {
+.sidepanel-fields section > ul > li,
+.sidepanel-fields details > ul > li {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px;
 }
 
-.sidepanel-fields section > ul > li + li {
+.sidepanel-fields section > ul > li + li,
+.sidepanel-fields details > ul > li + li {
   border-top: 1px solid var(--line);
 }
 
@@ -319,12 +281,6 @@ body {
 
 .sidepanel-fields label.btn {
   align-self: flex-start;
-}
-
-.sidepanel-fields [data-part='last-fill'] {
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
 }
 
 .sidepanel-fields [data-part='last-fill'] > p {
@@ -420,8 +376,243 @@ body {
   font: 400 12px/1.5 var(--mono);
 }
 
+.side-fit {
+  border-top: 1px solid var(--line);
+  padding: 14px 18px;
+}
+
+.side-fit-body {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.side-fit-body p {
+  margin: 0;
+}
+
+.side-fit-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-fit-keywords li {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.side-fit-body .side-fit-add {
+  justify-self: start;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.sent-today,
+.side-new {
+  border-top: 1px solid var(--line);
+  padding: 14px 18px;
+}
+
+.sent-list,
+.side-new-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sent-item {
+  min-width: 0;
+}
+
+.sent-item[data-check] {
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-s);
+  background: var(--attention-soft);
+}
+
+.sent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 7px 0;
+}
+
+.sent-open {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sent-company {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sent-role {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sent-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.sent-time {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sent-flag {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: color-mix(in srgb, var(--attention) 70%, var(--text));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.sent-item .fix-form {
+  margin: 2px 0 6px;
+}
+
+.side-new-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.side-new-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .side-new-row:hover {
+    background: var(--bg-hover);
+  }
+}
+
+.side-new-row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.side-new-what {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.side-new-company,
+.side-new-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-new-company {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.side-new-role {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.side-new-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.side-new-when {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-new-more {
+  padding: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
 @media (pointer: coarse) {
-  .sidepanel-tab {
+  .side-fold summary,
+  .side-fit summary,
+  .sent-open,
+  .sent-flag {
+    min-height: 44px;
+  }
+
+  .sent-flag {
+    min-width: 44px;
+  }
+
+  .sidepanel-fields [data-part='row-head'] .btn {
+    min-height: 44px;
+  }
+
+  .side-new-row {
     min-height: 44px;
   }
 }
