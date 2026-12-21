@@ -33,10 +33,12 @@ export const DEMO_CHECKS = [
 
 export const CHECKS = [...SITE_CHECKS, ...DEMO_CHECKS];
 
-// The header and hero link to the demo too, so checking the address alone would miss a missing
-// homepage CTA. Look for the link inside the section's lp-demo-cta block instead.
-function hasDemoCta(html) {
-  const cta = /<p\b[^>]*\bclass=("|')[^"']*\blp-demo-cta\b[^"']*\1[^>]*>([\s\S]*?)<\/p>/i.exec(html);
+// The page links to the demo in several places, so checking the address alone would miss a
+// missing hero CTA. Look for the link inside the hero's ln-actions row instead.
+// web/tests/waitlist.test.ts runs this against the rendered page, so a redesign that moves the
+// CTA fails there before it fails a deploy.
+export function hasDemoCta(html) {
+  const cta = /<div\b[^>]*\bclass=("|')[^"']*\bln-actions\b[^"']*\1[^>]*>([\s\S]*?)<\/div>/i.exec(html);
   if (!cta) return false;
   return /<a\b[^>]*\bhref=("|')https:\/\/demo\.izipply\.com\/?\1/i.test(cta[2]);
 }

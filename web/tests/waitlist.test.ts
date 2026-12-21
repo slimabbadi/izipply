@@ -19,6 +19,7 @@ import { createRateLimiter } from '@/lib/rate-limit';
 import { DEMO_URL, PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 import { freshDb } from './pglite';
+import { hasDemoCta } from '../../scripts/site-watch.mjs';
 
 /** Literal text inside a RegExp: a URL's dots and the copy's punctuation match only themselves. */
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -225,6 +226,14 @@ it.each(['en', 'de'] as const)(
     expect(requireOwner).not.toHaveBeenCalled();
   },
 );
+
+it.each(['en', 'de'] as const)('gives /%s the demo call to action the deploy and site watch look for', async (locale) => {
+  const params = Promise.resolve({ locale });
+  const html = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
+  // scripts/site-watch.mjs checks this after every site deploy and rolls back without it (v0.9.11 did).
+  expect(hasDemoCta(html)).toBe(true);
+  expect(hasDemoCta(html.replace(/https:\/\/demo\.izipply\.com/g, 'https://example.com'))).toBe(false);
+});
 
 it.each(['en', 'de'] as const)('lays out /%s in the design’s order and keeps the hero to the copy, actions and dashboard picture', async (locale) => {
   const params = Promise.resolve({ locale });
