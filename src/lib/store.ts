@@ -5,7 +5,7 @@ import type {
   Application, EducationEntry, ExperienceEntry, JobInfo, Profile, Resume, ResumeMeta, ResumeSlot, ResumeVariant,
   SavedAnswer, Settings, Status, VariantLink,
 } from './types';
-import { DEFAULT_SETTINGS, STATUSES, compareStatusEvents } from './types';
+import { DEFAULT_SETTINGS, STATUSES, cleanSettings, compareStatusEvents } from './types';
 import type { SyncMutation } from './sync-protocol';
 import { norm } from './text';
 import { parseAccent, toAccent } from './accent';
@@ -182,7 +182,7 @@ export const saveResumeText = (text: string) => set('resumeText', text);
 export const getAnswers = () => get('answers');
 /** Background only: pages change answers with `editAnswer`, so the write queue can merge them. */
 export const saveAnswers = (a: SavedAnswer[]) => set('answers', a);
-export const getSettings = () => get('settings');
+export const getSettings = async (): Promise<Settings> => cleanSettings((await browser.storage.local.get('settings')).settings);
 /** Background only: pages change settings with `updateSettings`, so the write queue can merge them. */
 export const saveSettings = (s: Settings) => set('settings', s);
 

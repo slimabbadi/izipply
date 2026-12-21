@@ -102,9 +102,10 @@ izipply has three parts, and you can use as many as you want:
 
 ## How it works day to day
 
-- **Fill:** press `Alt+Shift+F` on an application form, or click **Fill this form** in the toolbar
-  popup. Filled fields get a green outline; required fields izipply cannot answer get an amber one.
-  It never submits for you.
+- **Fill:** press `Alt+Shift+F` on an application form, or click the fill button in the popup or
+  side panel (the toolbar icon opens the side panel in Chrome; the corner menu or Settings can use
+  the popup instead). Filled fields get a green outline; required fields izipply cannot answer get
+  an amber one. It never submits for you.
 - **Check what it did:** **Review last fill** shows what changed, what was left alone and why, and
   what waits for your confirmation, without showing your saved values.
 - **Track:** filling a form adds the job as *Filled, not sent*; submitting moves it to *Applied*.

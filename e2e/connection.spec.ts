@@ -34,7 +34,9 @@ test('the extension pill says Off until sync is on, then Connected, and links to
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  await expect(popup.locator('.popup-head .sync-pill')).toHaveText('Connected');
+  await expect(popup.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await popup.getByRole('button', { name: 'Menu' }).click();
+  await expect(popup.locator('.next-menu .sync-pill')).toHaveText('Connected');
 });
 
 test('the web app shows the extension synced, in the sidebar and the Settings header', async ({ page, server }) => {

@@ -19,6 +19,14 @@ export function sentSince(apps: Application[], since: number): number {
   return apps.filter((a) => a.appliedAt != null && a.appliedAt >= since).length;
 }
 
+/** Applications sent on the same local calendar day as `now`, newest first. */
+export function sentToday(apps: Application[], now = new Date()): Application[] {
+  const today = startOfDay(now);
+  return apps
+    .filter((app) => app.appliedAt != null && startOfDay(new Date(app.appliedAt)) === today)
+    .sort((a, b) => b.appliedAt! - a.appliedAt!);
+}
+
 export function relativeDay(t: number, now = Date.now()): string {
   const days = Math.floor((startOfDay(new Date(now)) - startOfDay(new Date(t))) / DAY);
   if (days <= 0) return 'Today';

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { browser } from 'wxt/browser';
 import type { RowStatus } from '@/lib/fill';
-import { isMissingReceiver, sendToExtension, sendToTab } from '@/lib/messaging';
-import { editAnswer, findApplication, id, saveDocumentFile, updateProfile } from '@/lib/store';
+import { isMissingReceiver, sendToTab } from '@/lib/messaging';
+import { editAnswer, id, saveDocumentFile, updateProfile } from '@/lib/store';
 import { launch } from '@/lib/tasks';
-import { STATUS_LABEL } from '@/lib/types';
-import type { FillReport, Resume } from '@/lib/types';
+import type { Resume } from '@/lib/types';
 import { lastVariant, liveVariants } from '@/lib/variants';
 import { useStore } from '@/ui/useStore';
+import { Icon } from '@/ui/icons';
 import { copyText } from '@/content/copy-text';
 import { PANEL_PORT_NAME } from '@/content/panel-protocol';
 import type {
@@ -19,13 +19,7 @@ import type {
   PanelState,
 } from '@/content/panel-state';
 
-const SECTIONS: { status: RowStatus; title: string; short: string; note: string }[] = [
-  { status: 'confirm', title: 'Needs your confirmation', short: 'To confirm', note: 'izipply asks before attaching a saved document here.' },
-  { status: 'missing', title: 'Missing from your profile', short: 'Missing', note: 'izipply knows these fields but has nothing saved for them.' },
-  { status: 'unknown', title: 'No saved answer', short: 'No answer', note: 'Questions your profile doesn’t cover. Answers you add here are reused on later forms.' },
-  { status: 'ready', title: 'Ready to fill', short: 'Ready', note: '' },
-  { status: 'onPage', title: 'Already filled on the page', short: 'Filled', note: '' },
-];
+const NEEDS: RowStatus[] = ['confirm', 'missing', 'unknown'];
 
 const MAX_FILE = 8 * 1024 * 1024;
 
@@ -87,24 +81,33 @@ export interface SidePanelFieldsProps {
   tabRevision: number;
   /** Changes when extension storage changes, so rows and the variant picker stay fresh. */
   storeRevision: number;
+  /** Controlled by the side panel so its main Fill button uses the same picked variant. */
+  chosenVariantId?: string | null | undefined;
+  onChooseVariant?: (value: string | null) => void;
 }
 
-export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanelFieldsProps) {
+export function SidePanelFields({
+  tabId, tabRevision, storeRevision, chosenVariantId: controlledVariantId, onChooseVariant,
+}: SidePanelFieldsProps) {
   const data = useStore();
   const [state, setState] = useState<PanelState | null>(null);
   const [lastFill, setLastFill] = useState<LastFillView | null>(null);
   const [restricted, setRestricted] = useState(false);
   const [loading, setLoading] = useState(tabId !== undefined);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [chosenVariantId, setChosenVariantId] = useState<string | null | undefined>(undefined);
+  const [ownVariantId, setOwnVariantId] = useState<string | null | undefined>(undefined);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [refreshToken, setRefreshToken] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const contextGen = useRef(0);
   const fetchGen = useRef(0);
   const portCleanupRef = useRef<null | (() => void)>(null);
   const copyAttempt = useRef(0);
+
+  const chosenVariantId = onChooseVariant ? controlledVariantId : ownVariantId;
+  const setChosenVariantId = (value: string | null) => {
+    if (onChooseVariant) onChooseVariant(value);
+    else setOwnVariantId(value);
+  };
 
   const dataLoaded = data !== null;
   const variants = data?.variants ?? [];
@@ -169,9 +172,8 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
     setRestricted(false);
     setLoading(tabId !== undefined);
     setNotice(null);
-    setBusy(false);
     setExpanded(new Set());
-    setChosenVariantId(undefined);
+    setOwnVariantId(undefined);
     return () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps -- invalidate port messages from the previous tab
       if (contextGen.current === context) contextGen.current++;
@@ -217,7 +219,7 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
       // eslint-disable-next-line react-hooks/exhaustive-deps -- ignore a late field response for an older tab or store state
       if (fetchGen.current === gen) fetchGen.current++;
     };
-  }, [tabId, tabRevision, storeRevision, variantId, dataLoaded, refreshToken, closePanelPort, connectPanelPort]);
+  }, [tabId, tabRevision, storeRevision, variantId, dataLoaded, closePanelPort, connectPanelPort]);
 
   function attempt(what: string, work: () => Promise<unknown>) {
     launch(`side panel: ${what}`, async () => {
@@ -252,26 +254,6 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
         say("Couldn't reach this field on the page", true);
       }
     });
-  }
-
-  async function fillEmpty() {
-    if (tabId == null || busy) return;
-    const activeTab = tabId;
-    const context = contextGen.current;
-    const pickedVariant = variantId;
-    setBusy(true);
-    say('');
-    try {
-      const report = await sendToTab<FillReport | undefined>(activeTab, { type: 'fill', variantId: pickedVariant });
-      if (contextGen.current !== context) return;
-      if (!report) say('No application form found on this page.');
-      else say(`Filled ${report.filled} fields.${report.needsYou ? ` ${report.needsYou} required ones need you.` : ''}`);
-      setRefreshToken((value) => value + 1);
-    } catch {
-      if (contextGen.current === context) say("Couldn't fill this page. Try again.", true);
-    } finally {
-      if (contextGen.current === context) setBusy(false);
-    }
   }
 
   async function saveProfileValue(key: string, value: string) {
@@ -458,8 +440,11 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
     );
   }
 
-  const tracked = state && data ? findApplication(data.applications ?? [], state.job) : undefined;
-  const count = (status: RowStatus) => state?.rows.filter((row) => row.status === status).length ?? 0;
+  const rowsOf = (statuses: RowStatus[]) => state?.rows.filter((row) => statuses.includes(row.status)) ?? [];
+  const needsRows = rowsOf(NEEDS);
+  const readyRows = rowsOf(['ready']);
+  const filledRows = rowsOf(['onPage']);
+  const fieldCount = (n: number) => `${n} ${n === 1 ? 'field' : 'fields'}`;
 
   return (
     <div className="sidepanel-fields" ref={rootRef}>
@@ -475,37 +460,6 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
         </div>
       ) : state ? (
         <>
-          <header data-part="job">
-            {state.job.company || state.job.title ? (
-              <>
-                <p><strong>{state.job.company || state.job.title}</strong></p>
-                {state.job.company && state.job.title && <p className="muted small">{state.job.title}</p>}
-                <p data-part="job-state">
-                  <span className="dot" data-status={tracked?.status ?? 'untracked'} aria-hidden="true" />
-                  {tracked ? STATUS_LABEL[tracked.status] : 'Not tracked yet'}
-                </p>
-              </>
-            ) : (
-              <p className="muted small">No job details on this page.</p>
-            )}
-          </header>
-          <div data-part="actions">
-            <button
-              className="btn primary"
-              type="button"
-              disabled={busy || count('ready') + count('confirm') === 0}
-              onClick={() => launch('filling from the side panel', fillEmpty)}
-            >
-              {busy ? 'Filling…' : 'Fill empty fields'}
-            </button>
-            <button
-              className="btn"
-              type="button"
-              onClick={() => attempt('open the dashboard', () => sendToExtension({ type: 'open-dashboard' }))}
-            >
-              Dashboard
-            </button>
-          </div>
           {live.length > 0 && (
             <div data-part="variant">
               <label className="field">
@@ -524,7 +478,7 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
               </label>
               <p className="hint">
                 {selectedVariant
-                  ? [selectedVariant.fileName, selectedVariant.note].filter(Boolean).join(' · ')
+                  ? [selectedVariant.fileName, selectedVariant.note].filter(Boolean).join(', ')
                   : 'Uses the single saved résumé.'}
               </p>
             </div>
@@ -577,33 +531,35 @@ export function SidePanelFields({ tabId, tabRevision, storeRevision }: SidePanel
             </div>
           ) : (
             <>
-              <div data-part="summary">
-                <p>{state.rows.length} {state.rows.length === 1 ? 'field' : 'fields'} on this page</p>
-                <ul>
-                  {SECTIONS.filter((section) => count(section.status)).map((section) => (
-                    <li key={section.status}>
-                      <span className="dot" data-status={section.status} aria-hidden="true" />
-                      {section.short}
-                      <span className="n">{count(section.status)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {SECTIONS.map((section) => {
-                const rows = state.rows.filter((row) => row.status === section.status);
-                if (!rows.length) return null;
-                return (
-                  <section key={section.status} aria-labelledby={`sidepanel-section-${section.status}`}>
-                    <h3 id={`sidepanel-section-${section.status}`}>
-                      <span className="dot" data-status={section.status} aria-hidden="true" />
-                      {section.title}
-                      <span className="n">{rows.length}</span>
-                    </h3>
-                    {section.note && <p className="hint">{section.note}</p>}
-                    <ul>{rows.map((row) => renderRow(row))}</ul>
-                  </section>
-                );
-              })}
+              {needsRows.length > 0 && (
+                <section className="side-needs" aria-labelledby="side-needs-h">
+                  <h2 id="side-needs-h" className="side-head">
+                    Needs you
+                    <span className="n">{fieldCount(needsRows.length)}</span>
+                  </h2>
+                  <ul>{needsRows.map((row) => renderRow(row))}</ul>
+                </section>
+              )}
+              {readyRows.length > 0 && (
+                <details className="side-fold">
+                  <summary>
+                    <Icon name="chevron" size={14} />
+                    <span>Ready</span>
+                    <span className="n">{fieldCount(readyRows.length)}</span>
+                  </summary>
+                  <ul>{readyRows.map((row) => renderRow(row))}</ul>
+                </details>
+              )}
+              {filledRows.length > 0 && (
+                <details className="side-fold">
+                  <summary>
+                    <Icon name="chevron" size={14} />
+                    <span>Already filled</span>
+                    <span className="n">{fieldCount(filledRows.length)}</span>
+                  </summary>
+                  <ul>{filledRows.map((row) => renderRow(row))}</ul>
+                </details>
+              )}
             </>
           )}
         </>
