@@ -76,7 +76,7 @@ it('groups outcomes by the latest link, once per job, from status history', () =
   expect(result.hasEnough).toBe(false);
 });
 
-it('leaves undated history events out of heard, interviewed and offers', () => {
+it('counts a status with no date as reached: heard, interviewed and offers', () => {
   const backend = variant({ name: 'Backend' });
   const at = new Date(2026, 11, 15, 9).getTime();
   const apps = [
@@ -100,7 +100,7 @@ it('leaves undated history events out of heard, interviewed and offers', () => {
   });
   expect(result.rows[0]).toEqual({
     key: backend.id, variantId: backend.id, label: 'Backend', recorded: true,
-    sent: 3, heard: 2, interviewed: 1, offers: 1,
+    sent: 3, heard: 3, interviewed: 1, offers: 1,
   });
 });
 
