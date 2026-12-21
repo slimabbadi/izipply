@@ -49,6 +49,7 @@ import {
 } from '../src/lib/sync-client';
 import { profileValue } from '../src/lib/fields';
 import { backupJson, markBackedUp, restoreJson } from '../src/lib/backup';
+import { cleanStatusHistory } from '../src/lib/status-history';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
 import type { AnswerEdit } from '../src/lib/store';
 import {
@@ -158,6 +159,64 @@ it('restores a backup’s jobs and profile', async () => {
   await expect(restoreJson(backupFile([job]))).resolves.toEqual({ applications: 1, answers: 0, variants: 0, links: 0 });
   expect(storage.get('applications')).toEqual([job]);
   expect(storage.get('profile')).toEqual({ firstName: 'Lena' });
+});
+
+it('round-trips an undated response event through a backup and imports an older backup dated', async () => {
+  const undatedJob = {
+    id: 'backup-undated', ...localJob, status: 'rejected', appliedAt: 1_000, createdAt: 1_000, updatedAt: 5_000, notes: '',
+    history: [
+      { status: 'applied', at: 1_000 },
+      { status: 'interviewing', at: 3_000, undated: true },
+      { status: 'rejected', at: 5_000, undated: true },
+    ],
+  };
+  storage.set('applications', [undatedJob]);
+  const text = await backupJson();
+  const exported = JSON.parse(text);
+  expect(exported.applications[0].history).toEqual([
+    { status: 'applied', at: 1_000 },
+    { status: 'interviewing', at: 3_000, undated: true },
+    { status: 'rejected', at: 5_000, undated: true },
+  ]);
+  expect(exported.applications[0].history[0]).not.toHaveProperty('undated');
+
+  storage.clear();
+  await restoreJson(text);
+  expect(storage.get('applications')).toEqual([undatedJob]);
+
+  // A backup from before the field existed imports its history dated.
+  storage.clear();
+  await restoreJson(JSON.stringify({
+    format: 'jobfill-backup', version: 1,
+    applications: [{
+      ...undatedJob,
+      history: [{ status: 'applied', at: 1_000 }, { status: 'rejected', at: 5_000 }],
+    }],
+  }));
+  const restored = (storage.get('applications') as Application[])[0]!;
+  expect(restored.history).toEqual([{ status: 'applied', at: 1_000 }, { status: 'rejected', at: 5_000 }]);
+  expect(restored.history[1]).not.toHaveProperty('undated');
+});
+
+it('sanitizes undated on restore to the allowed response statuses only', async () => {
+  storage.set('applications', []);
+  await restoreJson(JSON.stringify({
+    format: 'jobfill-backup', version: 2,
+    applications: [{
+      id: 'restored-undated', ...localJob, status: 'rejected', appliedAt: 1_000, createdAt: 1_000, updatedAt: 5_000,
+      notes: '',
+      history: [
+        { status: 'applied', at: 1_000, undated: true },
+        { status: 'rejected', at: 5_000, undated: true },
+      ],
+    }],
+    variants: [], variantLinks: {},
+  }));
+  const [restored] = storage.get('applications') as Application[];
+  expect(restored?.history).toEqual([
+    { status: 'applied', at: 1_000 },
+    { status: 'rejected', at: 5_000, undated: true },
+  ]);
 });
 
 const saved = (id: string, question: string, answer: string) => ({ id, question, answer, updatedAt: 1 });
@@ -1304,6 +1363,85 @@ it('enforces the variant caps and rejects damaged files before writing anything'
   await expect(editLocalVariant({
     kind: 'add', name: 'Bad', file: { ...file, size: file.size + 1 },
   })).rejects.toThrow(/damaged/);
+});
+
+it('keeps undated only on response statuses and only when exactly true', () => {
+  const cleaned = cleanStatusHistory([
+    { status: 'applied', at: 1, undated: true },
+    { status: 'saved', at: 2, undated: true },
+    { status: 'rejected', at: 3, undated: true },
+    { status: 'interviewing', at: 4, undated: false },
+    { status: 'offer', at: 5, undated: 'true' },
+    { status: 'rejected', at: 6, undated: 1 },
+    { status: 'rejected', at: 7, undated: null },
+    { status: 'rejected', at: 8, undated: undefined },
+    { status: 'withdrawn', at: 9, undated: true },
+  ]);
+  expect(cleaned).toEqual([
+    { status: 'applied', at: 1 },
+    { status: 'saved', at: 2 },
+    { status: 'rejected', at: 3, undated: true },
+    { status: 'interviewing', at: 4 },
+    { status: 'offer', at: 5 },
+    { status: 'rejected', at: 6 },
+    { status: 'rejected', at: 7 },
+    { status: 'rejected', at: 8 },
+    { status: 'withdrawn', at: 9 },
+  ]);
+  for (const index of [0, 1, 3, 4, 5, 6, 7, 8]) expect(Object.hasOwn(cleaned[index]!, 'undated')).toBe(false);
+});
+
+it('sanitizes history on a local write and keeps undated through undo', async () => {
+  const dirty = (event: object) => event as unknown as Application['history'][number];
+  const saved = await editLocalApplication({
+    kind: 'add',
+    job: {
+      id: 'dirty-history', ...localJob, status: 'rejected', appliedAt: 900, createdAt: 1, updatedAt: 5, notes: '',
+      history: [
+        dirty({ status: 'applied', at: 900, undated: true }),
+        dirty({ status: 'saved', at: 950, undated: true }),
+        dirty({ status: 'interviewing', at: 2_000, undated: true }),
+        dirty({ status: 'offer', at: 3_000, undated: false }),
+        dirty({ status: 'rejected', at: 4_000, undated: true }),
+        dirty({ status: 'withdrawn', at: 4_500, undated: true }),
+        dirty({ status: 'rejected', at: 5_000, undated: 'true' }),
+      ],
+    },
+  });
+  const cleanHistory = [
+    { status: 'applied', at: 900 },
+    { status: 'saved', at: 950 },
+    { status: 'interviewing', at: 2_000, undated: true },
+    { status: 'offer', at: 3_000 },
+    { status: 'rejected', at: 4_000, undated: true },
+    { status: 'withdrawn', at: 4_500 },
+    { status: 'rejected', at: 5_000 },
+  ];
+  expect(saved?.history).toEqual(cleanHistory);
+  expect(storedApplications()[0]?.history).toEqual(cleanHistory);
+
+  await editLocalApplication({
+    kind: 'add',
+    job: {
+      id: 'undo-undated', ...localJob, company: 'Beta', title: 'Designer', status: 'rejected',
+      appliedAt: 1_000, createdAt: 1, updatedAt: 5, notes: '',
+      history: [
+        { status: 'applied', at: 1_000 },
+        { status: 'interviewing', at: 3_000, undated: true },
+        { status: 'rejected', at: 5_000, undated: true },
+      ],
+    },
+  });
+  const undone = await editLocalApplication({ kind: 'undo', id: 'undo-undated', expected: 'rejected' });
+  expect(undone?.status).toBe('interviewing');
+  expect(undone?.history).toEqual([
+    { status: 'applied', at: 1_000 },
+    { status: 'interviewing', at: 3_000, undated: true },
+  ]);
+  expect(storedApplications().find((app) => app.id === 'undo-undated')?.history).toEqual([
+    { status: 'applied', at: 1_000 },
+    { status: 'interviewing', at: 3_000, undated: true },
+  ]);
 });
 
 it('takes back the latest status change in the local job store, without sync', async () => {

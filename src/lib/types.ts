@@ -89,6 +89,14 @@ export interface SavedAnswer {
 export const STATUSES = ['saved', 'filled', 'applied', 'interviewing', 'offer', 'rejected', 'withdrawn'] as const;
 export type Status = (typeof STATUSES)[number];
 
+/** One status change in a job's history. `at` keeps its stored instant even when `undated` is set. */
+export interface StatusEvent {
+  status: Status;
+  at: number;
+  /** The date is unknown: never shown or counted as a date. Only on interviewing, offer or rejected; omitted when false. */
+  undated?: true;
+}
+
 /**
  * Lifecycle rank for two status events at the same instant. Rejected and withdrawn both close a
  * job, so they share the last rank and fall back to the event id; the table order is shared by
@@ -176,7 +184,7 @@ export interface Application extends PostingDetails {
    * the posting again; nothing ever overwrites text that is already there.
    */
   postingText?: string;
-  history: { status: Status; at: number }[];
+  history: StatusEvent[];
   /** Only on a pushed upsert: the status event this push takes back. Never stored. */
   undid?: { status: Status; at: number };
   /** Local only: when the change last undone was taken back, so a second undo is refused. Never synced. */

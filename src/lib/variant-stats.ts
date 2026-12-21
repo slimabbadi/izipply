@@ -57,7 +57,7 @@ export function variantRangeBounds(range: VariantRange, now = new Date()): { fro
 }
 
 const reached = (app: Application, statuses: readonly string[]) =>
-  app.history.some((event) => statuses.includes(event.status));
+  app.history.some((event) => !event.undated && statuses.includes(event.status));
 
 export function variantRate(count: number, total: number): string {
   return `${count} of ${total} · ${Math.round((100 * count) / total)}%`;

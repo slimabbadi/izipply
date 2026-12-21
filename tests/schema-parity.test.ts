@@ -50,7 +50,7 @@ const zApplication = z.object({
   companyMeta: z.optional(zCompanyMeta),
   requirements: zItems,
   tasks: zItems,
-  history: z.array(z.object({ status: zStatus, at: zTime })),
+  history: z.array(z.object({ status: zStatus, at: zTime, undated: z.optional(z.literal(true)) })),
   undid: z.optional(z.object({ status: zStatus, at: zTime })),
 });
 const zMutation = z.discriminatedUnion('kind', [
@@ -378,7 +378,10 @@ const applicationArb = fc.record({
   companyMeta: fc.oneof(fc.constant(undefined), companyMetaArb),
   requirements: fc.oneof(fc.constant(undefined), fc.array(smallString(500), { maxLength: 3 })),
   tasks: fc.oneof(fc.constant(undefined), fc.array(smallString(500), { maxLength: 3 })),
-  history: fc.array(fc.record({ status: statusArb, at: timeArb }), { maxLength: 3 }),
+  history: fc.array(fc.record({
+    status: statusArb, at: timeArb,
+    undated: fc.oneof(fc.constant(undefined), fc.constant(true), fc.constant(false)),
+  }), { maxLength: 3 }),
   undid: fc.oneof(fc.constant(undefined), fc.record({ status: statusArb, at: timeArb })),
 });
 const changeArb = fc.oneof(

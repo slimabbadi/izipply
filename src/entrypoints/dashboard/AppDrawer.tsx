@@ -604,7 +604,9 @@ export function AppDrawer({ app, others = [], resumeText, sync, onClose, variant
                       {[...app.history].sort(compareStatusEvents).reverse().map((h, i) => (
                         <li key={i} style={{ '--s': statusColor(h.status) } as CSSProperties}>
                           <span>{STATUS_LABEL[h.status]}</span>
-                          <time className="muted">{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                          {!h.undated && (
+                            <time className="muted">{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                          )}
                         </li>
                       ))}
                     </ol>
