@@ -11,6 +11,8 @@ export interface SiteCheck {
 export const SITE_CHECKS: SiteCheck[];
 export const DEMO_CHECKS: SiteCheck[];
 export const CHECKS: SiteCheck[];
+/** Whether a homepage's hero action row links to the demo. */
+export function hasDemoCta(html: string): boolean;
 export interface WatchFailure {
   url: string;
   expected: string;

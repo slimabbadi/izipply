@@ -17,9 +17,9 @@ const TAG = 'v1.2.3';
 const RELEASE_SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const OTHER_SHA = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const DEMO_URL = 'https://demo.izipply.com/jobs/demo-applied-today';
-const HOME_HTML = '<p class="lp-demo-cta">'
-  + '<a class="lp-ghost" href="https://demo.izipply.com">Open the live demo</a>'
-  + '</p>';
+const HOME_HTML = '<div class="ln-actions">'
+  + '<a class="btn ln-cta" href="https://demo.izipply.com" target="_blank">Try the demo</a>'
+  + '</div>';
 const DEMO_HTML = '<div role="group" aria-label="Status">'
   + '<button aria-pressed="true">Applied</button>'
   + '<button aria-pressed="false">Interviewing</button>'

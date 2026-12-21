@@ -5,6 +5,8 @@
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { hasDemoCta } from '../src/lib/site-cta.ts';
+
 export const REQUEST_TIMEOUT_MS = 20_000;
 export const RETRY_DELAY_MS = 2 * 60_000;
 
@@ -33,13 +35,8 @@ export const DEMO_CHECKS = [
 
 export const CHECKS = [...SITE_CHECKS, ...DEMO_CHECKS];
 
-// The header and hero link to the demo too, so checking the address alone would miss a missing
-// homepage CTA. Look for the link inside the section's lp-demo-cta block instead.
-function hasDemoCta(html) {
-  const cta = /<p\b[^>]*\bclass=("|')[^"']*\blp-demo-cta\b[^"']*\1[^>]*>([\s\S]*?)<\/p>/i.exec(html);
-  if (!cta) return false;
-  return /<a\b[^>]*\bhref=("|')https:\/\/demo\.izipply\.com\/?\1/i.test(cta[2]);
-}
+// hasDemoCta lives in src/lib so web/tests/waitlist.test.ts can check the rendered page with it.
+export { hasDemoCta };
 
 // Same parser as scripts/demo-smoke.mjs: a page can answer 200 while the app shows an error.
 function statusFromHtml(html) {

@@ -14,9 +14,10 @@ const DEMO_HTML = '<div role="group" aria-label="Status">'
   + '<button aria-pressed="true">Applied</button>'
   + '<button aria-pressed="false">Interviewing</button>'
   + '</div>';
-const HOME_HTML = '<p class="lp-demo-cta">'
-  + '<a class="lp-ghost" href="https://demo.izipply.com">Open the live demo</a>'
-  + '</p>';
+const HOME_HTML = '<div class="ln-actions">'
+  + '<a class="btn primary ln-cta" href="https://github.com/slimabbadi/izipply">Get it on GitHub</a>'
+  + '<a class="btn ln-cta" href="https://demo.izipply.com" target="_blank">Try the demo<svg class="icon"></svg></a>'
+  + '</div>';
 
 type FetchCall = { url: string; init?: RequestInit };
 
