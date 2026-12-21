@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '@/lib/db/schema';
-import { acceptEmail, contradicts, discoverCached, fileEmail, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
+import { acceptEmail, addFound, contradicts, discoverCached, fileEmail, foundApplications, pendingEmailCount, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import type { Judge, Verdict } from '@/lib/judge';
 import { availableJudges, byWords, chooseJudge, chosenJudge, sortingSettings, storeSortingSettings } from '@/lib/judge';
 import { emptyWordRules, ruleIssues, sanitizeWordRules, type WordRules } from '@/lib/word-rules';
 import { findMeaning, isNoise } from '@/lib/keywords';
-import { getJob } from '@/lib/jobs';
-import { dataSuite, rejection } from '../fixtures/data';
+import { addJob, getJob, listJobs, setStatus } from '@/lib/jobs';
+import { blank, dataSuite, rejection } from '../fixtures/data';
 
 const { queries, db, add } = dataSuite();
 
@@ -255,9 +255,9 @@ describe('judging emails with a model', () => {
 
   it('leaves a reply unsorted when the model sorting alone fails, even one only mentioning the company', async () => {
     await aiOnly();
-    await add('Acme');
+    await add('Acme Labs');
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const viaAts = { ...rejection, from: 'noreply@ats.example', text: `Acme: ${rejection.text}` };
+    const viaAts = { ...rejection, from: 'noreply@ats.example', text: `Acme Labs: ${rejection.text}` };
     expect(await fileEmail(db, viaAts, model(new Error('offline')))).toBe('needs_review');
     expect(log).toHaveBeenCalledWith('The AI judge failed, leaving the email unsorted:', 'offline');
     log.mockRestore();
@@ -395,5 +395,312 @@ describe('judging emails with a model', () => {
     // Blank lines and repeats are not worth refusing.
     expect(await save({ wordRules: rules({ excludePhrases: ['', 'Zusage', 'zusage'] }) })).toMatchObject({ ok: true });
     expect((await sortingSettings(db)).wordRules.excludePhrases).toEqual(['Zusage']);
+  });
+});
+
+
+describe('mail matching rules', () => {
+  // eslint-disable-next-line jobfill/no-day-timestamp-string -- a fixture pinned to 09:00 UTC on that day, not a stored day moment
+  const at = (day: string) => new Date(`${day}T09:00:00Z`);
+  const interview: Verdict = { kind: 'interview', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' };
+  const asked = (model: Judge) => {
+    const calls: string[] = [];
+    const judge: Judge = async (email) => {
+      calls.push(email.from);
+      return model(email);
+    };
+    return { calls, judge };
+  };
+  const failingJudge: Judge = async () => {
+    throw new Error('The model must not be called for unrelated mail.');
+  };
+
+  it('does not let a no-reply address, local part or subdomain claim Reply', async () => {
+    await add('Reply');
+    const email = (id: string, from: string, subject = 'Hello', text = 'Shall we talk on Tuesday?') => ({
+      id, from, subject, text, receivedAt: at('2026-11-01'),
+    });
+    expect(await fileEmail(db, email('noreply', 'no-reply@mail.x.com'), failingJudge)).toBe('no_match');
+    expect(await fileEmail(db, email('local', 'do_not_reply@mail.x.com', 'Application update', 'A note.'), failingJudge)).toBe('no_match');
+    expect(await fileEmail(db, email('subdomain', 'no-reply@reply.experteer.de', 'Application update', 'A note.'), failingJudge)).toBe('no_match');
+    expect(await fileEmail(db, email('platform', 'inmail-hit-reply@linkedin.com', 'Application update', 'A note.'), failingJudge)).toBe('no_match');
+    expect(await db.$count(schema.emails)).toBe(0);
+  });
+
+  it('matches the registrable domain label with a trailing suffix or two-part public suffix', async () => {
+    const adesso = await add('Adesso');
+    const acme = await add('Acme');
+    expect(await fileEmail(db, {
+      id: 'suffix', from: 'Adesso Group <jobs@adesso-group.com>', subject: 'Application update',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'couk', from: 'Acme <jobs@acme.co.uk>', subject: 'Application update',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('needs_review');
+    const rows = Object.fromEntries((await db.select().from(schema.emails)).map((email) => [email.id, email.jobId]));
+    expect(rows).toEqual({ suffix: adesso, couk: acme });
+  });
+
+  it('takes Personio-hosted mail for Acme, and names Personio only when the application says so', async () => {
+    const acme = await add('Acme');
+    const personio = await add('Personio');
+    expect(await fileEmail(db, {
+      id: 'hosted', from: 'Example Person <acme-jobs@m.personio.de>', subject: 'Deine Bewerbung',
+      text: 'Vielen Dank für Ihre Bewerbung.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('linked');
+    expect(await fileEmail(db, {
+      id: 'personio', from: 'Personio <jobs@personio.de>', subject: 'Ihre Bewerbung bei Personio',
+      text: 'Vielen Dank für Ihre Bewerbung.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('linked');
+    const rows = Object.fromEntries((await db.select().from(schema.emails)).map((email) => [email.id, email.jobId]));
+    expect(rows).toEqual({ hosted: acme, personio });
+  });
+
+  it('reads Concept Reply from the display name, never Reply, and ignores a person from Stepstone', async () => {
+    const reply = await add('Reply');
+    const concept = await add('Concept Reply');
+    expect(await fileEmail(db, {
+      id: 'team', from: 'Concept Reply GmbH Recruiting Team <no-reply@news.example>', subject: 'Application update',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'person', from: 'Emma Jacobs from Stepstone <emma@stepstone.de>', subject: 'Ihre Bewerbung',
+      text: 'Ein kurzes Update.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('no_match');
+    const rows = Object.fromEntries((await db.select().from(schema.emails)).map((email) => [email.id, email.jobId]));
+    expect(rows).toEqual({ team: concept });
+    expect(rows.team).not.toBe(reply);
+  });
+
+  it('takes the company from an applicant system subdomain slug, not the system', async () => {
+    const iqm = await add('IQM');
+    await add('Teamtailor');
+    expect(await fileEmail(db, {
+      id: 'slug', from: 'Example Person <no-reply@iqm.teamtailor-mail.com>', subject: 'Application update',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ id: 'slug', jobId: iqm });
+  });
+
+  it('lets a stated employer win over the sender and over another company named in the body', async () => {
+    const reply = await add('Reply');
+    const annapurna = await add('Annapurna');
+    const doctario = await add('Doctario GmbH');
+    expect(await fileEmail(db, {
+      id: 'stated', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Alex, your application was sent to Doctario GmbH',
+      text: 'Annapurna has more roles too. We would like to invite you to an interview.',
+      receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ id: 'stated', jobId: doctario });
+    expect(await db.$count(schema.emails, eq(schema.emails.jobId, reply))).toBe(0);
+    expect(await db.$count(schema.emails, eq(schema.emails.jobId, annapurna))).toBe(0);
+  });
+
+  it('discovers a stated employer not on the board instead of matching another employer in the body', async () => {
+    const annapurna = await add('Annapurna');
+    expect(await fileEmail(db, {
+      id: 'found', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Alex, your application was sent to Vinlivt GmbH',
+      text: 'Thank you for applying to Vinlivt GmbH! Annapurna has roles too.',
+      receivedAt: at('2026-11-01'),
+    }, byWords, { discover: true })).toBe('found');
+    const [email] = await db.select().from(schema.emails);
+    expect(email).toMatchObject({ id: 'found', state: 'found', jobId: null, company: 'Vinlivt GmbH' });
+    expect(email!.jobId).not.toBe(annapurna);
+    expect(await foundApplications(db)).toMatchObject([{ company: 'Vinlivt GmbH', ids: ['found'] }]);
+  });
+
+  it('matches names after legal forms, umlauts and spaces, and leading whole words', async () => {
+    const procure = await add('ProcureAI');
+    const titanom = await add('Titanom Solutions');
+    expect(await fileEmail(db, {
+      id: 'procure', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Your application was sent to Procure Ai',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'titanom', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Your application was sent to Titanom',
+      text: 'We would like to invite you to an interview.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('needs_review');
+    const rows = Object.fromEntries((await db.select().from(schema.emails)).map((email) => [email.id, email.jobId]));
+    expect(rows).toEqual({ procure, titanom });
+  });
+
+  it('matches two-word companies in the body, but never one-word companies from running text', async () => {
+    const multi = await add('Titanom Solutions');
+    const acme = await add('Acme');
+    const { calls, judge } = asked(async () => interview);
+    expect(await fileEmail(db, {
+      id: 'multi', from: 'News <news@other.example>', subject: 'Update',
+      text: 'We spoke about Titanom Solutions today.', receivedAt: at('2026-11-01'),
+    }, judge)).toBe('needs_review');
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ id: 'multi', jobId: multi });
+    expect(calls).toHaveLength(1);
+    expect(await fileEmail(db, {
+      id: 'one', from: 'News <news@other.example>', subject: 'Update',
+      text: 'Acme is in the news today.', receivedAt: at('2026-11-02'),
+    }, failingJudge)).toBe('no_match');
+    expect(await db.$count(schema.emails, eq(schema.emails.jobId, acme))).toBe(0);
+  });
+
+  it('matches a one-word company in the subject only as written with a capital, unless it is an ordinary word', async () => {
+    const skalar = await add('Skalar');
+    await add('Reply');
+    const { calls, judge } = asked(async () => interview);
+    expect(await fileEmail(db, {
+      id: 'exact', from: 'News <news@other.example>', subject: 'Skalar update',
+      text: 'A short note.', receivedAt: at('2026-11-01'),
+    }, judge)).toBe('needs_review');
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ id: 'exact', jobId: skalar });
+    expect(calls).toHaveLength(1);
+    expect(await fileEmail(db, {
+      id: 'lower', from: 'News <news@other.example>', subject: 'skalar update',
+      text: 'A short note.', receivedAt: at('2026-11-02'),
+    }, failingJudge)).toBe('no_match');
+    expect(await fileEmail(db, {
+      id: 'ordinary', from: 'News <news@other.example>', subject: 'Reply update',
+      text: 'A short note.', receivedAt: at('2026-11-03'),
+    }, failingJudge)).toBe('no_match');
+    expect(await db.$count(schema.emails)).toBe(1);
+  });
+
+  it('never asks the model about automated mail without job wording, but files a person at the company', async () => {
+    const acme = await add('Acme');
+    const automated = [
+      'no-reply@acme.de', 'noreply@acme.de', 'do_not_reply@acme.de', 'notifications@acme.de',
+      'mailer-daemon@acme.de', 'updates@acme.de', 'digest@acme.de',
+    ];
+    for (const [index, address] of automated.entries()) {
+      expect(await fileEmail(db, {
+        id: `auto-${index}`, from: `Acme <${address}>`, subject: 'Hello',
+        text: 'Shall we talk on Tuesday?', receivedAt: at('2026-11-01'),
+      }, failingJudge)).toBe('no_match');
+    }
+    expect(await db.$count(schema.emails)).toBe(0);
+
+    const { calls, judge } = asked(async () => interview);
+    expect(await fileEmail(db, {
+      id: 'person', from: 'Alex Beispiel <alex@acme.de>', subject: 'Hello',
+      text: 'Shall we talk on Tuesday?', receivedAt: at('2026-11-02'),
+    }, judge)).toBe('needs_review');
+    expect(calls).toEqual(['Alex Beispiel <alex@acme.de>']);
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ id: 'person', jobId: acme });
+    // Automated mail that does carry job wording is still filed.
+    expect(await fileEmail(db, {
+      id: 'job-wording', from: 'Acme <no-reply@acme.de>', subject: 'Your interview',
+      text: 'Can we schedule a call?', receivedAt: at('2026-11-03'),
+    }, byWords)).toBe('needs_review');
+  });
+
+  it('never asks a model again about automated pending mail without job wording', async () => {
+    const acme = await add('Acme');
+    await db.insert(schema.emails).values({
+      id: 'robot', jobId: acme, from: 'no-reply@acme.de', subject: 'Hello',
+      excerpt: 'Shall we talk on Tuesday?', receivedAt: at('2026-11-01'), kind: 'unsorted', phrase: '', state: 'pending',
+    });
+    const { calls, judge } = asked(async () => interview);
+    expect(await rejudgePending(db, judge)).toEqual([]);
+    expect(calls).toEqual([]);
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({
+      id: 'robot', state: 'pending', kind: 'unsorted',
+    });
+  });
+
+  it('turns a receipt after an older application into a new found application, not a quiet reply', async () => {
+    const old = (await addJob(db, {
+      ...blank, company: 'Acme', title: 'Developer', appliedAt: at('2026-09-01'),
+    }, 'applied')).id;
+    await setStatus(db, old, 'rejected', at('2026-10-01'));
+    const before = (await getJob(db, old))!;
+    expect(await fileEmail(db, {
+      id: 'receipt', from: 'HR <jobs@acme.de>', subject: 'Ihre Bewerbung',
+      text: 'Vielen Dank für Ihre Bewerbung.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('found');
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({
+      id: 'receipt', state: 'found', jobId: null, company: 'Acme', kind: 'received',
+    });
+    expect((await getJob(db, old))!.job).toEqual(before.job);
+    expect((await getJob(db, old))!.events).toEqual(before.events);
+  });
+
+  it.each([
+    ['applied 7 days before the receipt', '2026-10-25', 'pending', 'needs_review'],
+    ['saved with no applied date', null, 'saved', 'needs_review'],
+  ])('keeps a receipt for a job %s under that job', async (_, appliedAt, status, outcome) => {
+    const job = (await addJob(db, {
+      ...blank, company: 'Beta', title: 'Developer', appliedAt: appliedAt ? at(appliedAt) : null,
+    }, status as 'applied' | 'saved')).id;
+    expect(await fileEmail(db, {
+      id: 'receipt', from: 'HR <jobs@beta.de>', subject: 'Ihre Bewerbung',
+      text: 'Vielen Dank für Ihre Bewerbung.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe(outcome);
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ state: 'pending', jobId: job });
+  });
+
+  it('does not turn a found receipt into a reply to an old job when rematching cached mail', async () => {
+    const old = (await addJob(db, {
+      ...blank, company: 'Acme', title: 'Developer', appliedAt: at('2026-09-01'),
+    }, 'applied')).id;
+    await db.insert(schema.emails).values({
+      id: 'found-receipt', from: 'HR <jobs@acme.de>', subject: 'Thanks', excerpt: 'Acme',
+      receivedAt: at('2026-11-01'), kind: 'received', phrase: '', company: 'Acme', role: 'Developer', state: 'found',
+    });
+    expect(await rematchCached(db, at('2026-12-02'))).toBe(0);
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ state: 'found', jobId: null });
+    expect((await getJob(db, old))!.job.status).toBe('applied');
+  });
+
+  it('claims only Reply mail when a job at Reply is added to rematching', async () => {
+    const reply = await add('Reply');
+    const receivedAt = at('2026-11-20');
+    await db.insert(schema.gmailMessages).values([
+      {
+        id: 'domain', from: 'Jobs <job@reply.de>', subject: 'Ihre Bewerbung',
+        text: 'Wir haben uns für andere Kandidaten entschieden.', receivedAt, fetchedAt: receivedAt,
+      },
+      { id: 'personal', from: 'no-reply@mail.x.com', subject: 'Hello', text: 'Shall we talk on Tuesday?', receivedAt, fetchedAt: receivedAt },
+      { id: 'subdomain', from: 'no-reply@reply.experteer.de', subject: 'Application update', text: 'A note.', receivedAt, fetchedAt: receivedAt },
+      { id: 'body', from: 'News <news@other.example>', subject: 'Newsletter', text: 'Please reply to this note.', receivedAt, fetchedAt: receivedAt },
+    ]);
+    const { calls, judge } = asked(async (email) => byWords(email));
+    expect(await rematchCached(db, at('2026-12-02'), judge)).toBe(1);
+    const rows = await db.select().from(schema.emails);
+    expect(rows.map((email) => [email.id, email.jobId])).toEqual([['domain', reply]]);
+    expect(calls).toEqual(['Jobs <job@reply.de>']);
+  });
+
+  it('groups two receipts for one new application by company instead of offering two', async () => {
+    await addJob(db, {
+      ...blank, company: 'Doctario', title: 'Developer', appliedAt: at('2026-09-01'),
+    }, 'applied');
+    expect(await fileEmail(db, {
+      id: 'linkedin', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Your application was sent to Doctario GmbH',
+      text: 'Thank you for applying to Doctario GmbH!', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('found');
+    expect(await fileEmail(db, {
+      id: 'workable', from: 'Doctario <no-reply@workablemail.com>',
+      subject: 'Thank you for applying',
+      text: 'We received your application for the Developer role.', receivedAt: at('2026-11-02'),
+    }, byWords)).toBe('found');
+    expect(await foundApplications(db)).toMatchObject([{ company: 'Doctario GmbH', ids: ['linkedin', 'workable'] }]);
+  });
+
+  it('adds a found re-application as a second job at the same company and role', async () => {
+    const old = (await addJob(db, {
+      ...blank, company: 'Acme', title: 'Developer', appliedAt: at('2026-09-01'),
+    }, 'applied')).id;
+    await db.insert(schema.emails).values({
+      id: 'reapp', from: 'HR <jobs@acme.de>', subject: 'Thanks', excerpt: 'Vielen Dank für Ihre Bewerbung.',
+      receivedAt: at('2026-11-01'), kind: 'received', phrase: '', company: 'Acme', role: 'Developer', state: 'found',
+    });
+    const second = await addFound(db, ['reapp'], 'Acme', 'Developer');
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(old);
+    expect((await getJob(db, second!))!.job).toMatchObject({ company: 'Acme', title: 'Developer' });
+    expect(await listJobs(db)).toHaveLength(2);
   });
 });

@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import { guessCompany } from '@/lib/guess';
+import { isAutomatedSender } from '@/lib/keywords';
+import {
+  companyFromDisplay, isNewApplication, matchMail, namesAgree, ORDINARY_COMPANY_WORDS, parseSender,
+  registrableLabel, searchableCompany, type MatchableJob,
+} from '@/lib/mail-match';
+
+const job = (company: string, id = company, title = 'Developer', appliedAt: Date | null = null): MatchableJob =>
+  ({ id, company, title, status: 'applied', appliedAt });
+const companies = (...names: string[]) => names.map((name) => {
+  const entry = job(name);
+  return { job: entry, key: searchableCompany(entry.company, entry.title) };
+});
+const matched = (names: string[], mail: { from: string; subject: string; text: string }, stated = '') =>
+  matchMail(companies(...names), mail, stated).found.map((entry) => entry.company);
+
+describe('sender parsing and domain labels', () => {
+  it('separates display name, local part and domain, and finds the registrable label', () => {
+    expect(parseSender('"Example Person" <Example.Person@Acme.co.uk>')).toEqual({
+      address: 'example.person@acme.co.uk', local: 'example.person', domain: 'acme.co.uk', display: 'Example Person',
+    });
+    expect(registrableLabel('acme.co.uk')).toBe('acme');
+    expect(registrableLabel('reply.de')).toBe('reply');
+    expect(registrableLabel('adesso-group.com')).toBe('adesso-group');
+    expect(registrableLabel('mail.x.com')).toBe('x');
+    expect(registrableLabel('reply.experteer.de')).toBe('experteer');
+    expect(registrableLabel('iqm.teamtailor-mail.com')).toBe('teamtailor-mail');
+  });
+
+  it.each([
+    ['Procure Ai', 'ProcureAI', true],
+    ['Titanom', 'Titanom Solutions', true],
+    ['Müller GmbH', 'Mueller', true],
+    ['Concept Reply GmbH', 'Concept Reply', true],
+    ['Acme', 'Acme GmbH', true],
+    ['Reply', 'Concept Reply', false],
+    ['Reply', 'Reply Group', true],
+  ])('names %s and %s agree: %s', (one, other, agree) => {
+    expect(namesAgree(one, other)).toBe(agree);
+  });
+
+  it('matches a registrable domain label with a trailing group suffix or public suffix, never a local part or subdomain', () => {
+    expect(matched(['Reply'], { from: 'Jobs <job@reply.de>', subject: 'Hi', text: '' })).toEqual(['Reply']);
+    expect(matched(['Adesso'], { from: 'Jobs <jobs@adesso-group.com>', subject: 'Hi', text: '' })).toEqual(['Adesso']);
+    expect(matched(['Acme'], { from: 'Jobs <jobs@acme.co.uk>', subject: 'Hi', text: '' })).toEqual(['Acme']);
+    expect(matched(['Reply'], { from: 'no-reply@mail.x.com', subject: 'Hi', text: '' })).toEqual([]);
+    expect(matched(['Reply'], { from: 'do_not_reply@mail.x.com', subject: 'Hi', text: '' })).toEqual([]);
+    expect(matched(['Reply'], { from: 'no-reply@reply.experteer.de', subject: 'Hi', text: '' })).toEqual([]);
+    expect(matched(['Reply'], { from: 'inmail-hit-reply@linkedin.com', subject: 'Hi', text: '' })).toEqual([]);
+  });
+
+  it('reads a display name with team words removed and rejects person names and platforms', () => {
+    expect(companyFromDisplay('Concept Reply GmbH Recruiting Team')).toBe('Concept Reply GmbH');
+    expect(matched(['Reply', 'Concept Reply'], { from: 'Concept Reply GmbH Recruiting Team <no-reply@news.example>', subject: 'Hi', text: '' }))
+      .toEqual(['Concept Reply']);
+    expect(matched(['Reply'], { from: 'Emma Jacobs from Stepstone <emma@stepstone.de>', subject: 'Hi', text: '' })).toEqual([]);
+    expect(companyFromDisplay('Titanom Group')).toBe('Titanom Group');
+    expect(companyFromDisplay('Skalar')).toBe('Skalar');
+    expect(companyFromDisplay('Procure Ai')).toBe('Procure Ai');
+    expect(companyFromDisplay('Anna Muster')).toBe('');
+    expect(companyFromDisplay('Jobs')).toBe('');
+  });
+
+  it('uses a Personio local slug and a system subdomain slug as the company, never the platform domain', () => {
+    expect(matched(['Personio', 'Acme'], { from: 'Example <acme-jobs@m.personio.de>', subject: 'Hi', text: '' })).toEqual(['Acme']);
+    expect(matched(['Personio'], { from: 'Jobs <jobs@personio.de>', subject: 'Hi', text: '' })).toEqual([]);
+    expect(matched(['IQM', 'Teamtailor'], { from: 'Example <no-reply@iqm.teamtailor-mail.com>', subject: 'Hi', text: '' })).toEqual(['IQM']);
+  });
+});
+
+describe('stated employer and name agreement', () => {
+  it('lets only the stated employer claim the email, never another employer in the body', () => {
+    const mail = {
+      from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Alex, your application was sent to Doctario GmbH',
+      text: 'Annapurna also has roles. Thank you for applying to Doctario GmbH!',
+    };
+    expect(matched(['Annapurna', 'Doctario GmbH'], mail, 'Doctario GmbH')).toEqual(['Doctario GmbH']);
+    const none = matchMail(companies('Annapurna'), mail, 'Vinlivt');
+    expect(none.found).toEqual([]);
+    expect(none.statedNotOnBoard).toBe(true);
+  });
+
+  it('agrees names after legal forms, umlauts and spaces, and leading whole words only', () => {
+    expect(matched(['ProcureAI'], { from: 'LinkedIn <jobs-noreply@linkedin.com>', subject: 'Hi', text: '' }, 'Procure Ai'))
+      .toEqual(['ProcureAI']);
+    expect(matched(['Titanom Solutions'], { from: 'LinkedIn <jobs-noreply@linkedin.com>', subject: 'Hi', text: '' }, 'Titanom'))
+      .toEqual(['Titanom Solutions']);
+    expect(matched(['Concept Reply'], { from: 'LinkedIn <jobs-noreply@linkedin.com>', subject: 'Hi', text: '' }, 'Reply'))
+      .toEqual([]);
+  });
+});
+
+describe('running text and ordinary words', () => {
+  it('keeps two-word companies in the body, but never one-word names from running text', () => {
+    expect(matched(['Titanom Solutions', 'Reply', 'Acme'], {
+      from: 'News <news@other.example>', subject: 'Update', text: 'We spoke about Titanom Solutions and Acme; please reply.',
+    })).toEqual(['Titanom Solutions']);
+  });
+
+  it('matches a one-word company in the subject only in the exact spelling with a capital, unless ordinary', () => {
+    expect(matched(['Skalar'], { from: 'News <news@other.example>', subject: 'Skalar update', text: '' })).toEqual(['Skalar']);
+    expect(matched(['Skalar'], { from: 'News <news@other.example>', subject: 'skalar update', text: '' })).toEqual([]);
+    expect(matched(['Acme'], { from: 'News <news@other.example>', subject: 'ACME update', text: '' })).toEqual([]);
+    expect(matched(['Reply'], { from: 'News <news@other.example>', subject: 'Reply update', text: '' })).toEqual([]);
+    for (const word of ['reply', 'hero', 'staff', 'range', 'monday', 'develop', 'google', 'apple', 'join', 'indeed', 'personio', 'linkedin', 'xing', 'cal', 'hawk', 'kake', 'notion', 'linear', 'stripe']) {
+      expect(ORDINARY_COMPANY_WORDS.has(word)).toBe(true);
+    }
+    expect(matched(['MONDAY'], { from: 'News <news@other.example>', subject: 'MONDAY update', text: '' })).toEqual([]);
+  });
+});
+
+describe('applicant systems and automated senders', () => {
+  it.each([
+    ['Titanom Group <no-reply@workablemail.com>', 'Titanom Group'],
+    ['Skalar <no-reply@teamtailor-mail.com>', 'Skalar'],
+    ['Procure Ai <no-reply@revolut.com>', 'Procure Ai'],
+    ['Initech Hiring Team <no-reply@ashbyhq.com>', 'Initech'],
+    ['Concept Reply <no-reply@workablemail.com>', 'Concept Reply'],
+    ['Concept Reply via LinkedIn <jobs-noreply@linkedin.com>', 'Concept Reply'],
+    ['Anna Muster <no-reply@iqm.teamtailor-mail.com>', 'Iqm'],
+    ['Jobs <no-reply@workablemail.com>', ''],
+    ['Jobs <no-reply@teamtailor-mail.com>', ''],
+    ['Jobs <no-reply@ashbyhq.com>', ''],
+    ['Jobs <no-reply@revolut.com>', ''],
+    ['Anna Muster <no-reply@ashbyhq.com>', ''],
+    ['Emma Jacobs from Stepstone <emma@stepstone.de>', ''],
+  ])('guesses the company for %s as %j', (from, company) => {
+    expect(guessCompany({ from, subject: 'Thanks', text: '' })).toBe(company);
+  });
+
+  it.each([
+    ['no-reply@acme.de', true],
+    ['noreply@acme.de', true],
+    ['do_not_reply@acme.de', true],
+    ['do-not-reply@acme.de', true],
+    ['notifications@acme.de', true],
+    ['notification@acme.de', true],
+    ['mailer-daemon@acme.de', true],
+    ['updates@acme.de', true],
+    ['digest@acme.de', true],
+    ['jobs@acme.de', false],
+    ['hr@acme.de', false],
+    ['anna@acme.de', false],
+    ['inmail-hit-reply@linkedin.com', false],
+  ])('reads %s as automated: %s', (from, automated) => {
+    expect(isAutomatedSender(from)).toBe(automated);
+  });
+});
+
+describe('re-application threshold', () => {
+  const received = new Date('2026-11-01T09:00:00Z');
+  const day = 86_400_000;
+  it('treats a receipt as new only after every matching application is more than 14 days older', () => {
+    expect(isNewApplication('received', received, [{ appliedAt: new Date(received.getTime() - 15 * day) }])).toBe(true);
+    expect(isNewApplication('received', received, [{ appliedAt: new Date(received.getTime() - 14 * day) }])).toBe(false);
+    expect(isNewApplication('received', received, [{ appliedAt: null }])).toBe(false);
+    expect(isNewApplication('interview', received, [{ appliedAt: new Date(received.getTime() - 60 * day) }])).toBe(false);
+    expect(isNewApplication('received', received, [
+      { appliedAt: new Date(received.getTime() - 60 * day) },
+      { appliedAt: new Date(received.getTime() - 2 * day) },
+    ])).toBe(false);
+    expect(isNewApplication('received', received, [
+      { appliedAt: new Date(received.getTime() - 60 * day) },
+      { appliedAt: new Date(received.getTime() - 30 * day) },
+    ])).toBe(true);
+  });
+});
