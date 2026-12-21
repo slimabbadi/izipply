@@ -359,7 +359,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
       tabsLabel: 'Ways to install',
       tabs: ['Manual install', 'Coding agent'],
       copied: 'Copied',
-      selected: 'Selected · Press Ctrl+C or ⌘C',
+      selected: 'Selected · Press Ctrl+C or Cmd+C',
       manual: {
         intro: 'Requires Git, Node 24 or 26 and pnpm 11.11.0.',
         copy: 'Copy commands',
@@ -594,7 +594,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
       tabsLabel: 'Installationswege',
       tabs: ['Manuell', 'Mit Coding-Agent'],
       copied: 'Kopiert',
-      selected: 'Markiert · Strg+C oder ⌘C',
+      selected: 'Markiert · Strg+C oder Cmd+C',
       manual: {
         intro: 'Benötigt Git, Node 24 oder 26 und pnpm 11.11.0.',
         copy: 'Befehle kopieren',

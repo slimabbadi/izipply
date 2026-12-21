@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowRight, ArrowUpRight, Check, RotateCcw } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LandingCopy } from './landing-copy';
 
@@ -81,7 +82,7 @@ export function Story({ copy, statuses }: { copy: LandingCopy['story']; statuses
           <Fragment key={label}>
             {i > 0 && <span className="ln-progress-line" aria-hidden="true" />}
             <button type="button" className={`is-${['accent', 'filled', 'attention', 'applied', 'interviewing', 'offer'][i]}`} aria-pressed={PROGRESS_OF_STEP[step] === i} onClick={() => go(i === 5 ? LAST_STEP : i)}>
-              <span aria-hidden="true">●</span> {label}
+              <i className="ln-dot" aria-hidden="true" /> {label}
             </button>
           </Fragment>
         ))}
@@ -90,7 +91,7 @@ export function Story({ copy, statuses }: { copy: LandingCopy['story']; statuses
         <div>
           <h3 className="ln-cue">{cue}</h3>
           <p className="ln-lede">{context}</p>
-          <button type="button" className="btn quiet" onClick={() => go(0)}><span aria-hidden="true">↺</span> {copy.restart}</button>
+          <button type="button" className="btn quiet" onClick={() => go(0)}><RotateCcw className="icon" size={16} aria-hidden="true" />{copy.restart}</button>
         </div>
         <div className="ln-sheet">
           <div className="ln-sheet-head"><strong>{copy.role}</strong><span>{copy.company}</span></div>
@@ -109,7 +110,7 @@ export function Story({ copy, statuses }: { copy: LandingCopy['story']; statuses
                     <div key={i}>
                       <div>{label}</div>
                       <div className={step ? 'ln-field is-filled' : 'ln-field'}>
-                        {step > 0 && <span className="ln-enter" style={{ animationDelay: `${i * 70}ms` }}><b>{form.values[i]}</b><span aria-hidden="true">✓</span></span>}
+                        {step > 0 && <span className="ln-enter" style={{ animationDelay: `${i * 70}ms` }}><b>{form.values[i]}</b><Check className="icon" size={14} aria-hidden="true" /></span>}
                       </div>
                       <div className="ln-source">{step === 1 ? (i === 3 ? form.sources.saved : form.sources.profile) : ''}</div>
                     </div>
@@ -136,7 +137,7 @@ export function Story({ copy, statuses }: { copy: LandingCopy['story']; statuses
             )}
             {screen === 2 && (
               <div className="ln-screen ln-enter">
-                <div className="ln-screen-row ln-screen-change"><span className="status s-applied">{statuses.applied}</span> → <span className="status s-interviewing">{statuses.interviewing}</span></div>
+                <div className="ln-screen-row ln-screen-change"><span className="status s-applied">{statuses.applied}</span><ArrowRight className="icon" size={14} aria-hidden="true" /><span className="status s-interviewing">{statuses.interviewing}</span></div>
                 <h4 className="ln-mail-title">{copy.reply.title}</h4>
                 <p>{copy.reply.body}</p>
               </div>
@@ -286,7 +287,7 @@ export function InstallGuide({ copy, agentHref }: { copy: LandingCopy['install']
           </div>
           <div>
             <ol className="ln-numbered">{steps(copy.agent.steps)}</ol>
-            <a className="ln-link" href={agentHref}>{copy.agent.link} ↗</a>
+            <a className="ln-link" href={agentHref}>{copy.agent.link}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>
           </div>
         </div>
       )}

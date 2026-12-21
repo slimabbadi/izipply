@@ -1,9 +1,13 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ArrowUpRight, Calendar, ChartColumn, Inbox, Pause, Play, Settings, SquareKanban } from 'lucide-react';
 import { Lockup } from '@shared-ui/brand';
 import { DEMO_URL } from '@/lib/site';
 import type { LandingCopy, SampleStatus } from './landing-copy';
+
+/** The real app's sidebar icons (web/components/nav.tsx), in the preview's nav order: Home, Jobs, Calendar, Analytics, Settings. */
+const PREVIEW_NAV_ICONS = [Inbox, SquareKanban, Calendar, ChartColumn, Settings];
 
 /** What the visitor did with a sample reply. Nothing here leaves the page. */
 export type ReplyState = 'pending' | 'marked' | 'ignored';
@@ -99,12 +103,15 @@ export function HeroPreview() {
         <div className="ln-preview-app" aria-hidden="true" inert>
           <div className="ln-preview-side">
             <Lockup className="ln-preview-lockup" />
-            {copy.preview.nav.map((item, i) => <span key={item} className={i === 0 ? 'ln-preview-nav is-current' : 'ln-preview-nav'}>{item}</span>)}
+            {copy.preview.nav.map((item, i) => {
+              const NavIcon = PREVIEW_NAV_ICONS[i]!;
+              return <span key={item} className={i === 0 ? 'ln-preview-nav is-current' : 'ln-preview-nav'}><NavIcon className="icon" size={16} aria-hidden="true" />{item}</span>;
+            })}
             <div className="ln-preview-links">
               {copy.preview.extension}
-              <span>● {copy.preview.connected}</span>
+              <span><i className="ln-dot" aria-hidden="true" /> {copy.preview.connected}</span>
               {copy.preview.gmail}
-              <span>● {copy.preview.connected}</span>
+              <span><i className="ln-dot" aria-hidden="true" /> {copy.preview.connected}</span>
             </div>
           </div>
           <div className="ln-preview-main">
@@ -120,7 +127,7 @@ export function HeroPreview() {
                 <div key={row.company} className="ln-preview-reply">
                   <div><b>{row.short.subject}</b><small>{row.short.meta}</small></div>
                   <div className="ln-preview-change">
-                    {replies[i] === 'pending' && <><Chip status="applied" label={copy.statuses.applied} /> → <Chip status={row.to} label={copy.statuses[row.to]} /></>}
+                    {replies[i] === 'pending' && <><Chip status="applied" label={copy.statuses.applied} /><ArrowRight className="icon" size={14} aria-hidden="true" /><Chip status={row.to} label={copy.statuses[row.to]} /></>}
                     {replies[i] === 'marked' && <Chip status={row.to} label={copy.statuses[row.to]} />}
                     {replies[i] === 'ignored' && copy.preview.ignored}
                   </div>
@@ -235,7 +242,7 @@ export function DashboardTour() {
           <button key={label} type="button" aria-pressed={tab === i} onClick={() => choose(i)}>{label}</button>
         ))}
         <button type="button" className="ln-tour-toggle" onClick={() => setPaused(!paused)}>
-          <span aria-hidden="true">{paused ? '▷' : 'Ⅱ'}</span> {paused ? tour.play : tour.pause}
+          {paused ? <Play className="icon" size={14} aria-hidden="true" /> : <Pause className="icon" size={14} aria-hidden="true" />}{paused ? tour.play : tour.pause}
         </button>
       </div>
       <div className="ln-views" ref={views} onClick={() => setPaused(true)}>
@@ -359,11 +366,11 @@ export function Highlights() {
           <strong>{listing.role}</strong>
           <p>{listing.place}</p>
           <div className="ln-listing-mark">
-            <span aria-hidden="true">{listing.tone === 'other' ? '○' : '●'}</span> {listing.mark}
+            <i className={listing.tone === 'other' ? 'ln-dot is-hollow' : 'ln-dot'} aria-hidden="true" /> {listing.mark}
             {i === 0 && (
               <>
                 {' · '}
-                <a href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}>{copy.open} ↗</a>
+                <a href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}>{copy.open}<ArrowUpRight className="icon" size={14} aria-hidden="true" /></a>
               </>
             )}
           </div>

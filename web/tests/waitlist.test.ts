@@ -204,7 +204,7 @@ it.each(['en', 'de'] as const)(
     expect(html).toMatch(new RegExp(`<footer[\\s\\S]*?href="/${locale}/how-it-works"`));
     expect(html).toContain(`<nav class="lp-nav" aria-label="${copy.nav.label}"`);
     // The demo opens at its own address in a new tab, from the hero, its picture and the dashboard section.
-    expect(html).toMatch(new RegExp(`<div class="ln-actions">[\\s\\S]*?<a class="btn ln-cta" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer">${LANDING[locale].hero.demo} ↗</a>`));
+    expect(html).toMatch(new RegExp(`<div class="ln-actions">[\\s\\S]*?<a class="btn ln-cta" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer">${LANDING[locale].hero.demo}<svg[^>]*lucide-arrow-up-right[^>]*>[\\s\\S]*?</svg></a>`));
     expect(html).toContain(`<a class="ln-preview-link" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer" aria-label="${LANDING[locale].hero.open}">`);
     expect(html).not.toContain(`href="/${locale}/demo"`);
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);

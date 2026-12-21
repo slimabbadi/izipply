@@ -15,7 +15,10 @@
 
 .ln-small { font-size: 14px; color: var(--text-2); }
 .ln-center { text-align: center; }
-.site .ln-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-text); }
+.site .ln-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--accent-text); }
+/* Dots drawn in CSS, not ● or ○: Geist has neither, and a fallback font renders differently on every machine */
+.ln-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; vertical-align: 0.08em; }
+.ln-dot.is-hollow { background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
 .ln-title { font-size: clamp(42px, 4vw, 60px); letter-spacing: -0.055em !important; }
 .ln-title--m { font-size: 50px; }
 .ln-title--s { font-size: clamp(42px, 3.8vw, 56px); letter-spacing: -0.052em !important; }
@@ -66,8 +69,9 @@
 .ln-preview-side { display: flex; flex-direction: column; gap: 6px; padding: 18px 10px; background: var(--bg-sidebar); border-right: 1px solid var(--line-strong); }
 .ln-preview-lockup { width: 94px; height: auto; margin: 0 6px 21px; color: var(--text); }
 .ln-preview-lockup .brand-lockup-mark { color: var(--accent); }
-.ln-preview-nav { display: flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: var(--radius-s); color: var(--text-2); }
+.ln-preview-nav { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: var(--radius-s); color: var(--text-2); }
 .ln-preview-nav.is-current { background: var(--bg-active); color: var(--text); font-weight: 500; }
+.ln-preview-nav:not(.is-current) .icon { color: var(--text-2); }
 .ln-preview-links { display: grid; margin-top: auto; padding: 6px; color: var(--text-2); font-size: 13px; }
 .ln-preview-links span { margin: 4px 0 15px; color: var(--accent-text); }
 .ln-preview-links span:last-child { margin-bottom: 0; }
@@ -89,6 +93,7 @@
 .ln-preview-reply b { display: block; font-size: 15px; font-weight: 500; }
 .ln-preview-reply small, .ln-preview-agenda small { display: block; margin-top: 4px; color: var(--text-2); font-size: 13px; }
 .ln-preview-change { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.ln-preview-change .icon, .ln-screen-change .icon { color: var(--text-2); }
 .ln-preview-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .ln-preview-agenda { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding-left: 10px; border-left: 3px solid var(--s-interviewing); }
 .ln-preview-agenda > span { font-size: 13px; color: var(--s-interviewing); }
@@ -112,7 +117,7 @@
 /* What needs me today? */
 #try { padding: 76px 0 92px; }
 .ln-tour-tabs { gap: 34px; margin: 23px 0 24px; }
-.site .ln-tour-toggle { margin-left: auto; font-size: 14px; }
+.site .ln-tour-toggle { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 14px; }
 .ln-views { min-height: 530px; }
 .ln-inbox { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; align-items: start; }
 .ln-inbox.is-single { grid-template-columns: 1fr; }
@@ -186,7 +191,8 @@
 .ln-listing strong { font-size: 17px; font-weight: 500; }
 .site .ln-listing p { font-size: 14px; }
 .ln-listing-mark { margin-top: 7px; color: color-mix(in srgb, var(--ink) 60%, var(--text)); font-size: 13px; }
-.ln-listing-mark > span { color: var(--ink); }
+.ln-listing-mark > .ln-dot { color: var(--ink); }
+.ln-listing-mark .icon { vertical-align: -0.15em; margin-left: 2px; }
 .site main .ln-listing-mark a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ln-listings.is-plain .ln-listing { box-shadow: none; }
 .ln-listings.is-plain .ln-listing-mark { visibility: hidden; }
@@ -201,7 +207,7 @@
 .ln-progress button { -webkit-tap-highlight-color: transparent; min-height: 46px; padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: 500 15px var(--font); cursor: pointer; white-space: nowrap; }
 .ln-progress button[aria-pressed='true'] { color: var(--text); border-color: var(--accent); }
 @media (hover: hover) { .ln-progress button:hover { color: var(--accent-text); } }
-.ln-progress button > span { color: var(--dot); }
+.ln-progress button > .ln-dot { color: var(--dot); }
 .ln-progress .is-accent { --dot: var(--accent); }
 .ln-progress .is-filled { --dot: var(--s-filled); }
 .ln-progress .is-attention { --dot: var(--attention); }
@@ -227,9 +233,9 @@
 .ln-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 14px; }
 .ln-field { height: 44px; margin-top: 5px; padding: 10px; border: 1px solid var(--line-control); border-radius: var(--radius-s); background: var(--bg); }
 .ln-field.is-filled { border-color: var(--success); }
-.ln-field > span { display: flex; justify-content: space-between; }
+.ln-field > span { display: flex; align-items: center; justify-content: space-between; }
 .ln-field b { font-weight: 500; }
-.ln-field > span > span { color: var(--accent-text); }
+.ln-field .icon { color: var(--accent-text); }
 .ln-source { min-height: 18px; margin-top: 4px; color: var(--text-2); font-size: 12px; }
 .ln-required { margin-top: 14px; }
 .ln-required label { color: var(--text-2); font-size: 14px; }
@@ -270,8 +276,8 @@
 .ln-plan { padding-top: 24px; border-top: 1px solid var(--line-strong); }
 .ln-plan h3 { font-size: 29px; letter-spacing: -0.035em !important; }
 .site .ln-plan > p { margin: 10px 0 18px; }
-.ln-plan li { padding: 11px 0; border-bottom: 1px solid var(--line); }
-.ln-plan li span { margin-right: 12px; color: var(--text-2); }
+.ln-plan li { display: flex; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.ln-plan li .icon { margin-right: 12px; color: var(--text-2); }
 .ln-plan .ln-link { margin-top: 15px; }
 .ln-agent-band {
   display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 5%; align-items: center; padding: 42px;
@@ -356,5 +362,5 @@
   .ln-reply-foot, .ln-suggestion-row { flex-wrap: wrap; }
   .ln-tour-tabs { flex-wrap: wrap; column-gap: 16px; overflow: visible; }
   .ln-tour-tabs button:not(.ln-tour-toggle) { font-size: 14px; }
-  .site .ln-tour-toggle { order: -1; flex-basis: 100%; margin-left: 0; text-align: left; }
+  .site .ln-tour-toggle { order: -1; flex-basis: 100%; margin-left: 0; }
 }

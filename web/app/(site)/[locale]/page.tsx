@@ -1,3 +1,4 @@
+import { AppWindow, ArrowUpRight, Check, Mail, Server, type LucideIcon } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { absoluteSiteUrl, DEMO_URL, isLandingOnly, REPO_URL, repoFile, SITE_NAME, webAnalyticsToken } from '@/lib/site';
@@ -106,7 +107,9 @@ function Route() {
 }
 
 /** The data-flow diagram's icons: a browser window, a server, a letter. */
-const NODE_ICONS = ['M3 4h26v19H3z M3 10h26 M7 7h1 M11 7h1', 'M4 3h24v10H4z M4 17h24v10H4z M8 8h2 M8 22h2', 'M2 5h28v21H2z M2 6l14 11L30 6'];
+/** Lucide icons for the three places your data can live, drawn at 36px with a 2px rendered stroke to match the 500-weight headings. */
+const NODE_ICONS = [AppWindow, Server, Mail];
+const NodeIcon = ({ icon: Glyph }: { icon: LucideIcon }) => <Glyph className="icon" size={36} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />;
 
 export default async function Landing({ params }: PageProps<'/[locale]'>) {
   const { locale } = await params;
@@ -135,7 +138,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
                 <p className="ln-hero-lede">{page.hero.lede}</p>
                 <div className="ln-actions">
                   <a className="btn primary ln-cta" href={REPO_URL}>{copy.cta}</a>
-                  <a className="btn ln-cta" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.hero.demo} ↗</a>
+                  <a className="btn ln-cta" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.hero.demo}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>
                 </div>
                 <p className="ln-hero-note">
                   {page.hero.note}<br />
@@ -152,7 +155,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
                 <h2 id="try-title" className="ln-title">{page.tour.title}</h2>
                 <p className="ln-lede">{page.tour.text}</p>
               </div>
-              <a className="ln-link" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.tour.full} ↗</a>
+              <a className="ln-link" href={DEMO_URL} target="_blank" rel="noopener noreferrer">{page.tour.full}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>
             </div>
             <DashboardTour />
           </section>
@@ -193,9 +196,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
                     </div>
                   )}
                   <div className="ln-flow-node">
-                    <svg aria-hidden="true" viewBox="0 0 32 32" width="38" height="38" fill="none" strokeWidth="1.7" strokeLinejoin="round">
-                      <path d={NODE_ICONS[i]} />
-                    </svg>
+                    <NodeIcon icon={NODE_ICONS[i]!} />
                     <h3>{node.name}</h3>
                     <p>{node.text}</p>
                   </div>
@@ -204,7 +205,7 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
             </OnVisible>
             <div className="ln-flow-foot">
               <p>{page.data.note}</p>
-              <a className="ln-link" href={repoFile('PRIVACY.md')}>{page.data.policy} ↗</a>
+              <a className="ln-link" href={repoFile('PRIVACY.md')}>{page.data.policy}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>
             </div>
           </div>
         </section>
@@ -217,11 +218,11 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
                 <h3>{plan.title}</h3>
                 <p>{plan.text}</p>
                 <ul>
-                  {plan.items.map((item) => <li key={item}><span aria-hidden="true">✓</span>{item}</li>)}
+                  {plan.items.map((item) => <li key={item}><Check className="icon" size={16} aria-hidden="true" />{item}</li>)}
                 </ul>
                 {i === 0
                   ? <a className="ln-link" href="#install">{plan.link} ↓</a>
-                  : <a className="ln-link" href={repoFile('web/DEPLOY.md')}>{plan.link} ↗</a>}
+                  : <a className="ln-link" href={repoFile('web/DEPLOY.md')}>{plan.link}<ArrowUpRight className="icon" size={16} aria-hidden="true" /></a>}
               </div>
             ))}
           </div>

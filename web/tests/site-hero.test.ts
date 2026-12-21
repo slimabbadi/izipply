@@ -245,7 +245,7 @@ describe('the install guide', () => {
     expect(text(container, '.ln-code-foot .ln-small')).toBe('Copied');
 
     await click(button(container, 'Copy commands'));
-    expect(text(container, '.ln-code-foot .ln-small')).toBe('Selected · Press Ctrl+C or ⌘C');
+    expect(text(container, '.ln-code-foot .ln-small')).toBe('Selected · Press Ctrl+C or Cmd+C');
     expect(window.getSelection()?.toString()).toBe(INSTALL_COMMANDS);
 
     await click(button(container, 'Coding agent'));
@@ -258,7 +258,7 @@ describe('the install guide', () => {
     const { container } = await mount(createElement(InstallGuide, { copy: LANDING.de.install, agentHref: '#' }));
     await click(button(container, 'Mit Coding-Agent'));
     await click(button(container, 'Anweisung kopieren'));
-    expect(text(container, '.ln-code-foot .ln-small')).toBe('Markiert · Strg+C oder ⌘C');
+    expect(text(container, '.ln-code-foot .ln-small')).toBe('Markiert · Strg+C oder Cmd+C');
     expect(window.getSelection()?.toString()).toBe(LANDING.de.install.agent.prompt);
   });
 });
