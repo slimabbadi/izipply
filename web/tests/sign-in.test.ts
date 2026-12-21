@@ -37,6 +37,13 @@ describe('sign-in page', () => {
     expect(buttons).toEqual(['Use another account']);
   });
 
+  it.each(['nobody', 'stranger'] as const)('submits its form when a %s presses the button', async (who) => {
+    viewer.mockResolvedValue(who);
+    const { doc } = await page();
+    // The shared Button defaults to type="button", which leaves the form unsent and the owner locked out.
+    expect(doc.querySelector('form button')!.getAttribute('type')).toBe('submit');
+  });
+
   it('sends the owner straight to Home', async () => {
     viewer.mockResolvedValue('owner');
     await expect(SignIn()).rejects.toThrow('NEXT_REDIRECT:/');
