@@ -25,7 +25,7 @@ interface Seed {
   status: 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected';
   location: string;
   /** Whole days before now the application was sent; the page shows how long it has waited. Never under 7, so what
-   *  "this week" counts does not depend on the weekday the test runs; 15 is past the 14 days that count as quiet. */
+   *  "this week" counts does not depend on the weekday the test runs ("last week" does, so settle() fixes it); 15 is past the 14 days that count as quiet. */
   sentDaysAgo?: number;
   notes?: string;
 }
@@ -113,6 +113,7 @@ const FIXED_TEXT = {
   connection: 'Last sync just now',
   device: 'Created 1 Jan 2026. Last used 1 Jan 2026.',
   dateInput: '2026-01-01',
+  lastWeek: '2 last week',
 };
 
 /** The page is still while webfonts, images and the settled layout are in: nothing animates or loads after this. */
@@ -153,6 +154,10 @@ async function settle(page: Page) {
         for (const extra of rest) if (extra.nodeValue !== '') extra.nodeValue = '';
         const span = dd.querySelector('span');
         if (span && span.textContent !== unit) span.textContent = unit;
+      }
+      // On a Monday the jobs sent 8 and 9 days ago fall before last week, so this count depends on the weekday.
+      for (const note of document.querySelectorAll('dd small, dd span')) {
+        if (/^\d+ last week$/.test(note.textContent ?? '') && note.textContent !== fixed.lastWeek) note.textContent = fixed.lastWeek;
       }
       for (const [index, value] of ['1.0.0', '1h 0m', '1 ms', '1.0 MB', '7', '0', '0'].entries()) {
         const figure = document.querySelectorAll('section[aria-labelledby="health-h"] dd')[index];
