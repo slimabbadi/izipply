@@ -39,6 +39,8 @@ export interface SampleForm {
  */
 export interface LandingCopy {
   hero: { title: [string, string]; lede: string; demo: string; note: string; build: string; browsers: string; open: string };
+  /** Shown on touch devices, where the extension can't be installed. `open` is followed by the page's address. */
+  send: { label: string; copied: string; open: string };
   statuses: Record<SampleStatus, string>;
   preview: {
     nav: [string, string, string, string, string];
@@ -138,9 +140,10 @@ export interface LandingCopy {
     title: string;
     text: string;
     tabsLabel: string;
-    tabs: [string, string];
+    tabs: [string, string, string];
     copied: string;
     selected: string;
+    download: { intro: string; button: string; steps: string[]; update: string; updateText: string };
     manual: { intro: string; copy: string; steps: string[]; firefox: string; firefoxText: string };
     agent: { intro: string; prompt: string; copy: string; steps: string[]; link: string };
   };
@@ -153,10 +156,11 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
       lede: 'Autofill German and English job forms, spot past applications on LinkedIn and track replies. You always press send.',
       demo: 'Try the demo',
       note: 'Free and open source. No account required.',
-      build: 'Build from source',
+      build: 'Download the extension',
       browsers: 'for Chrome, Edge or Brave.',
       open: 'Open the izipply dashboard demo in a new tab',
     },
+    send: { label: 'Send to computer', copied: 'Link copied. Send it to yourself.', open: 'On your computer, open' },
     statuses: { applied: 'Applied', interviewing: 'Interviewing', rejected: 'Rejected', offer: 'Offer' },
     preview: {
       nav: ['Home', 'Jobs', 'Calendar', 'Analytics', 'Settings'],
@@ -355,11 +359,24 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     install: {
       title: 'Install the extension.',
-      text: 'Build the extension on your computer. It’s not in browser stores yet.',
+      text: 'For Chrome, Edge or Brave on a computer. It’s not in browser stores yet.',
       tabsLabel: 'Ways to install',
-      tabs: ['Manual install', 'Coding agent'],
+      tabs: ['Download', 'Build from source', 'Coding agent'],
       copied: 'Copied',
       selected: 'Selected · Press Ctrl+C or Cmd+C',
+      download: {
+        intro: 'The latest release, as a zip file from GitHub.',
+        button: 'Download the extension',
+        steps: [
+          'Unzip the file and keep the folder. Your browser runs izipply from it.',
+          'Open the Extensions page in Chrome, Edge or Brave and enable **Developer mode**.',
+          'Click **Load unpacked** and select the unzipped folder.',
+          'Choose **Use locally**, then add your profile and résumé.',
+        ],
+        update: 'How do I update?',
+        updateText:
+          'Download the new version, replace the files in the same folder and click the reload icon on izipply’s card on the Extensions page. Don’t remove the extension: that deletes the data saved in it.',
+      },
       manual: {
         intro: 'Run in a terminal with Git, Node 24 or 26 and pnpm 11.11.0.',
         copy: 'Copy commands',
@@ -388,10 +405,11 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
       lede: 'Fülle deutsche und englische Formulare aus, erkenne frühere Bewerbungen auf LinkedIn und behalte Antworten im Blick. Du entscheidest, wann du abschickst.',
       demo: 'Demo testen',
       note: 'Kostenlos und quelloffen. Kein Konto nötig.',
-      build: 'Selbst bauen',
+      build: 'Erweiterung herunterladen',
       browsers: 'für Chrome, Edge oder Brave.',
       open: 'Demo in neuem Tab öffnen',
     },
+    send: { label: 'An Computer senden', copied: 'Link kopiert. Schick ihn dir selbst.', open: 'Öffne am Computer' },
     statuses: { applied: 'Beworben', interviewing: 'Im Gespräch', rejected: 'Absage', offer: 'Angebot' },
     preview: {
       nav: ['Start', 'Jobs', 'Kalender', 'Statistik', 'Einstellungen'],
@@ -590,11 +608,24 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     install: {
       title: 'Erweiterung installieren.',
-      text: 'Baue die Erweiterung auf deinem Computer. Sie ist noch nicht im Browser-Store verfügbar.',
+      text: 'Für Chrome, Edge oder Brave am Computer. Sie ist noch nicht im Browser-Store verfügbar.',
       tabsLabel: 'Installationswege',
-      tabs: ['Manuell', 'Mit Coding-Agent'],
+      tabs: ['Herunterladen', 'Selbst bauen', 'Coding-Agent'],
       copied: 'Kopiert',
       selected: 'Markiert · Strg+C oder Cmd+C',
+      download: {
+        intro: 'Die neueste Version als ZIP-Datei von GitHub.',
+        button: 'Erweiterung herunterladen',
+        steps: [
+          'Entpacke die Datei und behalte den Ordner. Dein Browser startet izipply daraus.',
+          'Öffne in Chrome, Edge oder Brave die Erweiterungen und aktiviere den **Entwicklermodus**.',
+          'Klicke auf **Entpackte Erweiterung laden** und wähle den entpackten Ordner.',
+          'Wähle **Use locally** (lokal verwenden) und ergänze dein Profil und deinen Lebenslauf.',
+        ],
+        update: 'Wie aktualisiere ich?',
+        updateText:
+          'Lade die neue Version herunter, ersetze die Dateien im selben Ordner und klicke bei den Erweiterungen auf der Karte von izipply auf das Symbol zum Neuladen. Entferne die Erweiterung nicht: Das löscht die darin gespeicherten Daten.',
+      },
       manual: {
         intro: 'Im Terminal ausführen. Du brauchst Git, Node 24 oder 26 und pnpm 11.11.0.',
         copy: 'Befehle kopieren',

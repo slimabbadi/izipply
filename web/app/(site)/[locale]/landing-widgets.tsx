@@ -1,7 +1,8 @@
 'use client';
 
-import { ArrowRight, ArrowUpRight, Check, RotateCcw } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Download, RotateCcw } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { DOWNLOAD_URL } from '@/lib/site';
 import type { LandingCopy } from './landing-copy';
 
 /** The commands the manual install shows and copies. */
@@ -254,8 +255,39 @@ function CopyBlock({ text, label, copied, selected }: { text: string; label: str
   );
 }
 
-/** Two ways to install: the commands by hand, or a prompt for a coding agent. */
-export function InstallGuide({ copy, agentHref }: { copy: LandingCopy['install']; agentHref: string }) {
+/**
+ * Shares the install section's address, so someone reading on a phone can continue on a computer. Without a share
+ * sheet (some in-app browsers) it copies the link, and without clipboard access it shows the address to open.
+ * CSS shows it only on touch devices.
+ */
+export function SendToComputer({ copy, primary }: { copy: LandingCopy['send']; primary?: boolean }) {
+  const [notice, setNotice] = useState('');
+  const send = async () => {
+    const url = new URL('#install', window.location.href);
+    setNotice('');
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: document.title, url: url.href });
+        return;
+      } catch (error) {
+        // Closing the share sheet is a choice, not a failure.
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    await navigator.clipboard.writeText(url.href);
+    setNotice(copy.copied);
+  };
+  const showAddress = () => setNotice(`${copy.open} ${window.location.host}${window.location.pathname}`);
+  return (
+    <div className="ln-send">
+      <button type="button" className={primary ? 'btn primary ln-cta' : 'btn ln-cta'} onClick={() => { send().catch(showAddress); }}>{copy.label}</button>
+      <p className="ln-small" aria-live="polite">{notice}</p>
+    </div>
+  );
+}
+
+/** Three ways to install: the release download, the build commands, or a prompt for a coding agent. */
+export function InstallGuide({ copy, send, agentHref }: { copy: LandingCopy['install']; send: LandingCopy['send']; agentHref: string }) {
   const [way, setWay] = useState(0);
   const steps = (items: string[]) => items.map((step, i) => (
     <li key={step}><span aria-hidden="true">{i + 1}</span><div><Rich text={step} /></div></li>
@@ -268,12 +300,27 @@ export function InstallGuide({ copy, agentHref }: { copy: LandingCopy['install']
       {way === 0 ? (
         <div className="ln-install">
           <div>
+            <p className="ln-install-intro">{copy.download.intro}</p>
+            <a className="btn primary ln-cta ln-download" href={DOWNLOAD_URL}><Download className="icon" size={16} aria-hidden="true" />{copy.download.button}</a>
+            <SendToComputer copy={send} primary />
+          </div>
+          <div>
+            <ol className="ln-numbered">{steps(copy.download.steps)}</ol>
+            <details className="ln-details ln-more">
+              <summary>{copy.download.update}</summary>
+              <p>{copy.download.updateText}</p>
+            </details>
+          </div>
+        </div>
+      ) : way === 1 ? (
+        <div className="ln-install">
+          <div>
             <p className="ln-install-intro">{copy.manual.intro}</p>
             <CopyBlock key={way} text={INSTALL_COMMANDS} label={copy.manual.copy} copied={copy.copied} selected={copy.selected} />
           </div>
           <div>
             <ol className="ln-numbered">{steps(copy.manual.steps)}</ol>
-            <details className="ln-details ln-firefox">
+            <details className="ln-details ln-more">
               <summary>{copy.manual.firefox}</summary>
               <p><Rich text={copy.manual.firefoxText} /></p>
             </details>

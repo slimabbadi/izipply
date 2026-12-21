@@ -188,8 +188,10 @@ Every row leaves a working install. Stop whenever the person wants; add-ons late
 | **3C. Server + Tailscale** | Same web app, but private to devices on your tailnet; no public domain needed. | Same server and Google setup, Tailscale on server and devices, Google Cloud project. | VPS (or existing Pi); Tailscale personal plan free; no domain. | Medium to hard. |
 
 The server's release images are public on GHCR (`ghcr.io/slimabbadi/jobfill-web` and
-`ghcr.io/slimabbadi/jobfill-worker`, amd64 and arm64). There is **no prebuilt extension** in GitHub
-releases yet: build it from source; Node and pnpm are required even for path 1.
+`ghcr.io/slimabbadi/jobfill-worker`, amd64 and arm64). Each release also has a
+prebuilt Chrome, Edge and Brave extension, `izipply-chrome.zip`: for path 1 the person can unzip it and
+load that folder without Node or pnpm. Firefox needs a build from source, and the steps below build
+from source for every browser.
 
 Optional add-ons after any path:
 

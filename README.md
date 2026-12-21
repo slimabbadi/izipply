@@ -44,10 +44,25 @@ The agent will check what is already installed, ask what you want, and walk you 
 extension, a local web app, or a server. Start with the extension-only path: it needs no account or
 server. The full installer instructions live in [SETUP-AGENT.md](SETUP-AGENT.md).
 
-## Quick manual install
+## Install the extension
 
-Requires git, Node 24 or 26 and pnpm 11.11.0. The extension is built from source; there is no
-prebuilt download in GitHub releases yet.
+Download [izipply-chrome.zip](https://github.com/slimabbadi/izipply/releases/latest/download/izipply-chrome.zip)
+from the latest release for Chrome, Edge or Brave, and unzip it. Keep the folder: the browser runs
+izipply from it. Then:
+
+1. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) and turn on
+   **Developer mode**.
+2. Click **Load unpacked** and pick the unzipped folder.
+3. The dashboard opens on its welcome page. Choose **Use locally**, then fill in your Profile and
+   add your resume.
+
+To update, replace the files in the same folder with the new download and click the reload icon on
+izipply's card on the extensions page. Don't remove the extension or load it from another folder:
+your saved data belongs to that install.
+
+### Build from source
+
+Requires git, Node 24 or 26 and pnpm 11.11.0.
 
 ```sh
 git clone https://github.com/slimabbadi/izipply.git
@@ -56,13 +71,7 @@ pnpm install
 pnpm build
 ```
 
-Then:
-
-1. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) and turn on
-   **Developer mode**.
-2. Click **Load unpacked** and pick the `dist/chrome-mv3` folder.
-3. The dashboard opens on its welcome page. Choose **Use locally**, then fill in your Profile and
-   add your resume.
+Then load the `dist/chrome-mv3` folder with the same three steps.
 
 Firefox has no permanent build: run `pnpm build:firefox`, open `about:debugging#/runtime/this-firefox`,
 choose **Load Temporary Add-on** and pick `dist/firefox-mv2/manifest.json`. It unloads when Firefox

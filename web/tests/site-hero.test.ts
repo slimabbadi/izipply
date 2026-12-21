@@ -3,7 +3,7 @@ import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardTour, HeroPreview, Highlights, LandingDemo, TOUR_STEP_MS } from '@/app/(site)/[locale]/landing-demo';
 import { LANDING } from '@/app/(site)/[locale]/landing-copy';
-import { AgentSuggestions, INSTALL_COMMANDS, InstallGuide, Story } from '@/app/(site)/[locale]/landing-widgets';
+import { AgentSuggestions, INSTALL_COMMANDS, InstallGuide, SendToComputer, Story } from '@/app/(site)/[locale]/landing-widgets';
 import { buttons, click, mount } from './fixtures/dom';
 
 /** Every IntersectionObserver the page makes, so a test can say what is on screen. */
@@ -244,11 +244,18 @@ describe('agent suggestions', () => {
 });
 
 describe('the install guide', () => {
+  it('opens on the download of the latest release', async () => {
+    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.en.install, send: LANDING.en.send, agentHref: '#' }));
+    expect(container.querySelector('a.ln-download')?.getAttribute('href')).toBe('https://github.com/slimabbadi/izipply/releases/latest/download/izipply-chrome.zip');
+    expect(button(container, 'Download').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('copies the build commands, and selects them when the clipboard refuses', async () => {
     const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.en.install, agentHref: '#' }));
+    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.en.install, send: LANDING.en.send, agentHref: '#' }));
 
+    await click(button(container, 'Build from source'));
     await click(button(container, 'Copy commands'));
     expect(writeText).toHaveBeenCalledWith(INSTALL_COMMANDS);
     expect(text(container, '.ln-code-foot .ln-small')).toBe('Copied');
@@ -262,9 +269,11 @@ describe('the install guide', () => {
     expect(button(container, 'Copy prompt')).toBeTruthy();
   });
 
-  it('names the extension’s Use locally button in both manual guides', async () => {
+  it('names the extension’s Use locally button in the download and the build guide', async () => {
     for (const locale of ['de', 'en'] as const) {
-      const { container } = await mount(createElement(InstallGuide, { copy: LANDING[locale].install, agentHref: '#' }));
+      const { container } = await mount(createElement(InstallGuide, { copy: LANDING[locale].install, send: LANDING[locale].send, agentHref: '#' }));
+      expect(text(container, 'ol li:last-child b')).toBe('Use locally');
+      await click(button(container, LANDING[locale].install.tabs[1]));
       expect(text(container, 'ol li:last-child b')).toBe('Use locally');
     }
   });
@@ -272,7 +281,8 @@ describe('the install guide', () => {
   it('does not claim the agent prompt was copied after copying only the commands', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.en.install, agentHref: '#' }));
+    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.en.install, send: LANDING.en.send, agentHref: '#' }));
+    await click(button(container, 'Build from source'));
     await click(button(container, 'Copy commands'));
     expect(text(container, '.ln-code-foot .ln-small')).toBe('Copied');
     await click(button(container, 'Coding agent'));
@@ -282,10 +292,47 @@ describe('the install guide', () => {
 
   it('selects the prompt where the browser has no Clipboard API, as on plain http', async () => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.de.install, agentHref: '#' }));
-    await click(button(container, 'Mit Coding-Agent'));
+    const { container } = await mount(createElement(InstallGuide, { copy: LANDING.de.install, send: LANDING.de.send, agentHref: '#' }));
+    await click(button(container, 'Coding-Agent'));
     await click(button(container, 'Anweisung kopieren'));
     expect(text(container, '.ln-code-foot .ln-small')).toBe('Markiert · Strg+C oder Cmd+C');
     expect(window.getSelection()?.toString()).toBe(LANDING.de.install.agent.prompt);
+  });
+});
+
+describe('sending the page to a computer', () => {
+  const send = async (share: unknown, writeText?: unknown) => {
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: writeText ? { writeText } : undefined, configurable: true });
+    const { container } = await mount(createElement(SendToComputer, { copy: LANDING.en.send }));
+    await click(button(container, 'Send to computer'));
+    return text(container, '[aria-live]');
+  };
+  const link = () => new URL('#install', window.location.href).href;
+
+  it('shares the install section’s address', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    expect(await send(share, vi.fn())).toBe('');
+    expect(share).toHaveBeenCalledExactlyOnceWith({ title: document.title, url: link() });
+  });
+
+  it('does nothing more when the visitor closes the share sheet', async () => {
+    const writeText = vi.fn();
+    expect(await send(vi.fn().mockRejectedValue(new DOMException('closed', 'AbortError')), writeText)).toBe('');
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('copies the link when sharing is missing or refused', async () => {
+    for (const share of [undefined, vi.fn().mockRejectedValue(new DOMException('no', 'NotAllowedError'))]) {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      expect(await send(share, writeText)).toBe('Link copied. Send it to yourself.');
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(link());
+    }
+  });
+
+  it('shows the address when it can neither share nor copy', async () => {
+    const shown = `On your computer, open ${window.location.host}${window.location.pathname}`;
+    expect(await send(undefined)).toBe(shown);
+    expect(await send(undefined, vi.fn().mockRejectedValue(new Error('denied')))).toBe(shown);
   });
 });
