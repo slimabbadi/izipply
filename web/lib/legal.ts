@@ -1,3 +1,4 @@
+import { isDemoMode } from './demo/mode';
 import { isLandingOnly } from './site';
 
 /**
@@ -42,7 +43,7 @@ export const OPERATOR: Operator = {
   phone: '',
   vatId: '',
   contentResponsible: '',
-  hostingProvider: isLandingOnly() ? 'Vercel Inc.' : '',
+  hostingProvider: isLandingOnly() || isDemoMode() ? 'Vercel Inc.' : '',
   errorReporting: '',
 };
 
@@ -60,4 +61,4 @@ export function missingFields(page: LegalPage, operator: Operator = OPERATOR): (
 }
 
 /** When the privacy notice was last changed. Update it with every change to its text. */
-export const PRIVACY_UPDATED = '2026-12-15';
+export const PRIVACY_UPDATED = '2026-12-21';

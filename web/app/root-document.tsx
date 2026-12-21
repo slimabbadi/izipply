@@ -6,6 +6,8 @@ import { AccentCache } from '@/components/accent-cache';
 import { HydrationMark } from '@/components/hydration-mark';
 import { DemoBanner } from '@/lib/demo/banner';
 import { isDemoMode } from '@/lib/demo/mode';
+import { vercelAnalyticsSite } from '@/lib/site';
+import { WebsiteAnalytics } from './website-analytics';
 
 /**
  * The document shared by every root layout. There are several roots because the public site
@@ -23,6 +25,7 @@ export function RootDocument({ lang, ownerAccent = false, accent = null, childre
   accent?: Accent | null;
   children: React.ReactNode;
 }) {
+  const analyticsSite = vercelAnalyticsSite();
   const fromServer = ownerAccent && accent !== null;
   const fromBrowser = ownerAccent && accent === null;
   return (
@@ -37,6 +40,7 @@ export function RootDocument({ lang, ownerAccent = false, accent = null, childre
         {fromServer && <AccentCache accent={accent} />}
         {children}
         <HydrationMark />
+        {analyticsSite && <WebsiteAnalytics site={analyticsSite} />}
       </body>
     </html>
   );

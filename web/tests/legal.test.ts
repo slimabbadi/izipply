@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COPY, TESTED_SYSTEMS } from '@/app/(site)/[locale]/copy';
 import SiteLayout from '@/app/(site)/[locale]/layout';
+import { sanitizePageView } from '@/app/website-analytics';
 import LegalRoute, { generateMetadata as legalMetadata } from '@/app/(site)/[locale]/[legal]/page';
 import { missingFields, OPERATOR, type Operator } from '@/lib/legal';
 
@@ -128,6 +129,22 @@ describe('the legal pages', () => {
     },
   );
 
+  it.each([
+    ['en', 'privacy', 'SITE_LANDING_ONLY'],
+    ['de', 'datenschutz', 'JOBFILL_DEMO'],
+  ])('/%s/%s discloses Vercel analytics for the corresponding hosted production site', async (locale, legal, mode) => {
+    vi.stubEnv(mode, '1');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect(await render(locale, legal)).not.toContain('https://vercel.com/docs/analytics/privacy-policy');
+
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const html = await render(locale, legal);
+    expect(html).toContain('https://vercel.com/docs/analytics/privacy-policy');
+    expect(html).not.toContain('We use no analytics tools');
+    expect(html).not.toContain('Wir verwenden keine Analysewerkzeuge');
+    if (mode === 'JOBFILL_DEMO') expect(html).toContain('bis zu sieben Tagen');
+  });
+
   it('matches the committed operator: noindex exactly while a required field is empty', async () => {
     for (const [locale, legal, page] of PAGES) {
       const complete = missingFields(page, OPERATOR).length === 0;
@@ -143,6 +160,23 @@ describe('the legal pages', () => {
   ])('answers /%s/%s with a 404', async (locale, legal) => {
     await expect(render(locale, legal)).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
     expect(await metadata(locale, legal)).toEqual({});
+  });
+});
+
+describe('website analytics data sent to Vercel', () => {
+  it.each([
+    ['landing', 'https://izipply.com/en?email=private@example.com#secret', 'https://izipply.com/en'],
+    ['demo', 'https://demo.izipply.com/?token=secret#job', 'https://demo.izipply.com/'],
+  ] as const)('strips query parameters and fragments from %s page views', (site, url, expected) => {
+    expect(sanitizePageView({ type: 'pageview', url }, site)).toEqual({ type: 'pageview', url: expected });
+  });
+
+  it.each([
+    ['demo', 'pageview', 'https://demo.izipply.com/jobs/123'],
+    ['demo', 'pageview', 'https://izipply-demo-preview.vercel.app/'],
+    ['landing', 'event', 'https://izipply.com/en'],
+  ] as const)('discards %s %s at %s', (site, type, url) => {
+    expect(sanitizePageView({ type, url }, site)).toBeNull();
   });
 });
 

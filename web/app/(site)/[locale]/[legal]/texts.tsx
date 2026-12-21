@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { formatCalendarDay } from '@shared/calendar-day';
 import { PRIVACY_UPDATED, type LegalPage, type Operator } from '@/lib/legal';
-import { isLandingOnly, REPO_URL, repoFile, webAnalyticsToken } from '@/lib/site';
+import { isDemoMode } from '@/lib/demo/mode';
+import { isLandingOnly, REPO_URL, repoFile, vercelAnalyticsSite, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 
 /**
@@ -109,7 +110,11 @@ function german(page: LegalPage, operator: Operator): LegalText {
         <Contact operator={operator} labels={contact} />
 
         <h2>Cookies und Website-Statistik</h2>
-        <p>Diese Website setzt keine Cookies. Schriften und Bilder werden von dieser Website geladen.</p>
+        <p>
+          {isDemoMode()
+            ? 'Die Demo setzt ein Cookie mit bis zu sieben Tagen Laufzeit, damit deine Änderungen deiner Demo zugeordnet bleiben.'
+            : 'Diese Website setzt keine Cookies. Schriften und Bilder werden von dieser Website geladen.'}
+        </p>
         {webAnalyticsToken() ? (
           <p>
             Auf den Startseiten nutzen wir Cloudflare Web Analytics, um Besuche und Ladezeiten zu messen. Dein Browser lädt dazu
@@ -117,7 +122,16 @@ function german(page: LegalPage, operator: Operator): LegalText {
             Browserspeicher. Wir nutzen die Statistik, um die Website zu verbessern.
             Weitere Informationen findest du in der <a href="https://www.cloudflare.com/privacypolicy/">Datenschutzerklärung von Cloudflare</a>.
           </p>
-        ) : <p>Wir verwenden keine Analysewerkzeuge. Auch Skripte werden von dieser Website geladen.</p>}
+        ) : null}
+        {vercelAnalyticsSite() ? (
+          <p>
+            Wir nutzen Vercel Web Analytics von Vercel Inc. auf den öffentlichen Seiten von izipply.com und auf der Startseite
+            von demo.izipply.com, um Seitenaufrufe und tägliche Besucherzahlen zu messen. Dabei werden unter anderem der
+            Seitenpfad, der Zeitpunkt, die Herkunftsseite und ungefähre Standort- und Geräteinformationen verarbeitet.
+            Für die besuchte Seite übermitteln wir keine URL-Abfrageparameter. Vercel Web Analytics verwendet keine Cookies.
+            Weitere Informationen findest du in den <a href="https://vercel.com/docs/analytics/privacy-policy">Datenschutzhinweisen zu Vercel Web Analytics</a>.
+          </p>
+        ) : !webAnalyticsToken() && <p>Wir verwenden keine Analysewerkzeuge. Auch Skripte werden von dieser Website geladen.</p>}
 
         <h2>Hosting und Server-Protokolle</h2>
         <p>
@@ -225,7 +239,11 @@ function english(page: LegalPage, operator: Operator): LegalText {
         <Contact operator={operator} labels={contact} />
 
         <h2>Cookies and website analytics</h2>
-        <p>This website sets no cookies. It serves fonts and images itself.</p>
+        <p>
+          {isDemoMode()
+            ? 'The demo uses a cookie that lasts up to seven days to keep your changes associated with your demo.'
+            : 'This website sets no cookies. It serves fonts and images itself.'}
+        </p>
         {webAnalyticsToken() ? (
           <p>
             We use Cloudflare Web Analytics on the landing pages to measure visits and page load times. Your browser loads a
@@ -233,7 +251,15 @@ function english(page: LegalPage, operator: Operator): LegalText {
             storage. We use these measurements to improve the site.
             See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a> for more information.
           </p>
-        ) : <p>We use no analytics tools. This website also serves its own scripts.</p>}
+        ) : null}
+        {vercelAnalyticsSite() ? (
+          <p>
+            We use Vercel Web Analytics from Vercel Inc. on the public pages at izipply.com and the homepage at
+            demo.izipply.com to measure page views and daily visitor counts. Vercel processes information such as the page path,
+            visit time, referrer, approximate location and device details. We exclude query parameters from the page URL.
+            Vercel Web Analytics uses no cookies. See the <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics privacy information</a>.
+          </p>
+        ) : !webAnalyticsToken() && <p>We use no analytics tools. This website also serves its own scripts.</p>}
 
         <h2>Hosting and server logs</h2>
         <p>

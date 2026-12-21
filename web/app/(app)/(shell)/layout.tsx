@@ -12,6 +12,7 @@ import { isDemoMode } from '@/lib/demo/mode';
 import { pendingEmailCount } from '@/lib/emails';
 import { browserSync } from '@/lib/extension-connection';
 import { pendingProposalCount } from '@/lib/mcp/proposals';
+import { vercelAnalyticsSite } from '@/lib/site';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await requireOwner();
@@ -33,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <footer className="app-footer">
               <div className="app-footer-inner">
                 <span>izipply</span>
+                {vercelAnalyticsSite() === 'demo' && <a className="underline" href="/en/privacy">Privacy notice</a>}
                 <span className="version">{version}</span>
               </div>
             </footer>

@@ -624,6 +624,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `TodayJobs` | [web/components/today-jobs.tsx](web/components/today-jobs.tsx) | Today's job lists, schedule and arrivals. |
 | `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Today's job lists, schedule and arrivals. |
 | `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
+| `WebsiteAnalytics` | [web/app/website-analytics.tsx](web/app/website-analytics.tsx) | Page-view collection on the hosted site and demo homepage. |
 | `WeeklyActivity` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `WhatsNew` | [web/components/whats-new.tsx](web/components/whats-new.tsx) | Today's job lists, schedule and arrivals. |

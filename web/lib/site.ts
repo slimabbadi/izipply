@@ -23,6 +23,12 @@ export function isLandingOnly(): boolean {
   return process.env.SITE_LANDING_ONLY === '1';
 }
 
+export function vercelAnalyticsSite(): 'landing' | 'demo' | undefined {
+  if (process.env.VERCEL_ENV !== 'production') return undefined;
+  if (isLandingOnly()) return 'landing';
+  if (process.env.JOBFILL_DEMO === '1') return 'demo';
+}
+
 /** The wordmark. Lowercase everywhere, even at the start of a sentence or in a title. */
 export const SITE_NAME = 'izipply';
 
