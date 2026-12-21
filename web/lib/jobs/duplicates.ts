@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { norm } from '@shared/text';
 import type { Db } from '../db';
+import { namesAgree } from '../mail-match';
 import { jobs } from '../db/schema';
 import type { Job } from '../db/schema';
 
@@ -104,5 +105,5 @@ export async function similarJobs(db: Db, company: string, title: string) {
     .select({ id: jobs.id, company: jobs.company, title: jobs.title, status: jobs.status })
     .from(jobs)
     .where(isNull(jobs.deletedAt));
-  return rows.filter((job) => norm(job.company) === wanted.company && norm(job.title) === wanted.title);
+  return rows.filter((job) => namesAgree(job.company, company) && norm(job.title) === wanted.title);
 }

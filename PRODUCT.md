@@ -82,8 +82,12 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   owner may turn that check off and let the model sort alone; one of the two is always on. The owner
   can add watch phrases, excluded phrases and ignored senders or domains. Automated mail recognised by
   sender and subject (job alerts, unfinished-application reminders, codes, consent requests, surveys
-  and job-board nudges), and mail from an ignored sender, is never filed or sent to a model. Rejections found in mail appear in the
-  Rejected column.
+  and job-board nudges), and mail from an ignored sender, is never filed or sent to a model. Mail is
+  matched to a job by the company's registrable sender domain, its display name or an applicant
+  system's company slug, or by an employer named in an application phrase; a one-word company name
+  never matches running text, automated senders without job wording never reach a model, and
+  applicant-system mail takes the employer from the sender's display name, never the system's own
+  domain. Rejections found in mail appear in the Rejected column.
 - The web app and worker can run on a VPS or a 64-bit Raspberry Pi. The browser uses the server’s
   HTTPS address to sync. Setup and releases (Docker Compose, Cloudflare Tunnel, tag-driven
   images on GHCR) are in [web/DEPLOY.md](web/DEPLOY.md). Optional post-production monitoring
@@ -108,7 +112,11 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   be reached for waits unsorted.
 - Only mail that names a company on the list is ever sent to a model. Past applications to companies
   not on the board are found by word matching on the server, with the owner's phrases and exceptions,
-  whichever model is chosen and even with word matching switched off.
+  whichever model is chosen and even with word matching switched off. A stated employer in an
+  application phrase claims the mail for its own jobs only; a receipt for a company whose matching
+  jobs were all applied to more than 14 days before it arrived is a new application in Found, not a
+  reply to the old job. Adding a Found application can create a second job at the same company and
+  role when the application already on the board is more than 14 days older.
 - Trash: deleting a job in the web app moves it to Trash, off the board, Home and Analytics. The owner can
   restore it for 90 days. After that, or at once with Delete forever or Empty Trash, the job is erased: its
   details, notes, status history, posting text, contacts, schedule, preparation, emails and agent suggestions go. A

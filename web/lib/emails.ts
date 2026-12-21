@@ -9,10 +9,11 @@ import type { EmailKind, Job } from './db/schema';
 import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/schema';
 import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
-import { guessCompany, guessRole } from './guess';
-import { addJob, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
+import { guessCompany, guessRole, statedEmployer } from './guess';
+import { addJob, findDuplicate, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
+import { companyGroupKey, isNewApplication, matchMail, namesAgree, searchableCompany } from './mail-match';
 import { clearNoResponse } from './no-response-db';
-import { findMeaning, isNoise } from './keywords';
+import { findMeaning, isAutomatedSender, isNoise, mentionsJob } from './keywords';
 import { errorLabel } from './mcp/errors';
 import type { Judge, JudgedEmail, Sorting, Verdict } from './judge';
 import { byWords, currentJudge, sortingSettings } from './judge';
@@ -26,33 +27,16 @@ export interface IncomingEmail {
   receivedAt: Date;
 }
 
-const LEGAL_FORM = /\b(gmbh|mbh|ag|se|kg|co|ug|ev|inc|ltd|llc|corp|group|holding|gruppe)\b/g;
-const companyKey = (name: string) => norm(name).replace(LEGAL_FORM, '').replace(/\s+/g, ' ').trim();
 const containsWords = (text: string, words: string) => ` ${text} `.includes(` ${words} `);
 
-type MatchableJob = Pick<Job, 'id' | 'company' | 'title' | 'status'>;
+type MatchableJob = Pick<Job, 'id' | 'company' | 'title' | 'status' | 'appliedAt'>;
 type Company = { job: MatchableJob; key: string };
 
-/** Empty when the name is too vague to search for, such as a job title saved as the company. */
-function searchableCompany(job: MatchableJob): string {
-  const key = companyKey(job.company);
-  return key.length > 2 && !containsWords(norm(job.title), key) ? key : '';
-}
-
 async function loadCompanies(db: Db): Promise<Company[]> {
-  const active = await db.select({ id: jobs.id, company: jobs.company, title: jobs.title, status: jobs.status })
-    .from(jobs).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt));
-  return active.map((job) => ({ job, key: searchableCompany(job) })).filter((company) => company.key);
-}
-
-/** Jobs at the company an email is from or about. The sender counts most, then the subject. */
-function jobsMentioned(companies: Company[], email: IncomingEmail): { found: MatchableJob[]; isSender: boolean } {
-  for (const place of [email.from, email.subject, email.text]) {
-    const text = norm(place);
-    const found = companies.filter((c) => containsWords(text, c.key)).map((c) => c.job);
-    if (found.length) return { found, isSender: place === email.from };
-  }
-  return { found: [], isSender: false };
+  const active = await db.select({
+    id: jobs.id, company: jobs.company, title: jobs.title, status: jobs.status, appliedAt: jobs.appliedAt,
+  }).from(jobs).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt));
+  return active.map((job) => ({ job, key: searchableCompany(job.company, job.title) })).filter((company) => company.key);
 }
 
 /** The one job an email is about, or null when several fit equally. */
@@ -207,7 +191,11 @@ async function fileAgainstCompanies(
 ): Promise<Outcome> {
   // Automated noise is neither filed nor judged, so it costs no model call.
   if (isNoise(email, sorting.wordRules)) return 'no_match';
-  const { found, isSender } = jobsMentioned(companies, email);
+  const match = matchMail(companies, email, statedEmployer(email));
+  // Automated senders with no sender match and no job wording are never shown or judged.
+  if (isAutomatedSender(email.from) && !match.senderMatched && !mentionsJob(email, sorting.wordRules)) return 'no_match';
+  const { found, isSender } = match;
+  // A stated employer claims the email only for its own jobs; otherwise discovery handles it.
   if (!found.length) return discover ? discoverApplication(db, email, sorting, origin) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
 
@@ -226,6 +214,28 @@ async function fileAgainstCompanies(
   // Set aside only when word matching agrees there's nothing in it.
   const dismissed = verdict.kind === 'unrelated' && !wordsKind;
   const kind: EmailKind = verdict.kind === 'unrelated' ? 'unsorted' : verdict.kind;
+  // A fresh receipt for a company whose applications were sent more than 14 days ago is a new one.
+  if (kind === 'received' && !contradicts({ kind, wordsKind }) && isNewApplication(kind, email.receivedAt, found)) {
+    const company = match.statedEmployer || named.company || guessCompany(email);
+    const stored = await storeEmail(db, {
+      id: email.id,
+      from: email.from,
+      subject: email.subject,
+      excerpt: email.text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS),
+      receivedAt: email.receivedAt,
+      kind,
+      phrase: words?.phrase ?? '',
+      wordsKind,
+      judgedBy: verdict.judgedBy,
+      confidence: verdict.confidence,
+      reason: verdict.reason,
+      jobId: null,
+      company,
+      role: guessRole(email, company),
+      state: 'found',
+    }, origin);
+    return stored ? 'found' : 'duplicate';
+  }
   const next = suggestedStatus(kind);
   // A receipt or rejection the job's status already covers has nothing to decide, so file it,
   // unless word matching reads it differently.
@@ -304,15 +314,19 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
     // Gone since it was read: a disconnect, so it must not reach the judge.
     if (!receivedAt || !(await isCached(db, message.id))) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: false, cached: true });
-    if (outcome === 'linked' || outcome === 'needs_review') filed++;
+    if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') filed++;
   }
   // Applications found earlier whose company is on the board now become replies to check.
   const jobsNow = await loadCompanies(db);
   for (const email of await db.select().from(emails).where(eq(emails.state, 'found'))) {
     const mail = { ...email, text: `${email.company}\n${email.excerpt}` };
-    const { found } = jobsMentioned(jobsNow, mail);
+    // The company found earlier is the employer read from this email, so a job at it claims the email first.
+    const named = email.company ? jobsNow.filter(({ job }) => namesAgree(job.company, email.company)).map(({ job }) => job) : [];
+    const found = named.length ? named : matchMail(jobsNow, mail, statedEmployer(mail)).found;
     // Noise found before this filter existed stays where it is.
     if (!found.length || isNoise(mail, sorting.wordRules)) continue;
+    // A found receipt after an older application is a new one, never a reply to the old job.
+    if (email.kind === 'received' && isNewApplication(email.kind, email.receivedAt, found)) continue;
     if (await linkFound(db, email.id, pickJob(found, mail)?.id ?? null, now)) filed++;
   }
   return filed;
@@ -369,6 +383,8 @@ export async function rejudgePending(db: Db, judge: Judge) {
     };
     // Mail from a sender the owner now ignores isn't sent to a model again.
     if (isNoise(email, sorting.wordRules)) continue;
+    // Automated mail with no job wording is never sent to a model again either.
+    if (isAutomatedSender(email.from) && !mentionsJob({ subject: email.subject, text: input.text }, sorting.wordRules)) continue;
     const words = await readWords(sorting, judge, input);
     const verdict = judge === byWords && words ? words : await judge(input);
     const kind: EmailKind = verdict.kind === 'unrelated' ? 'unsorted' : verdict.kind;
@@ -536,7 +552,7 @@ export async function ignoredApplications(db: Db): Promise<IgnoredApplication[]>
     .orderBy(asc(emails.receivedAt), asc(emails.id));
   const groups = new Map<string, IgnoredApplication>();
   for (const email of rows) {
-    const key = companyKey(email.company);
+    const key = companyGroupKey(email.company);
     const group = groups.get(key);
     if (!group) {
       groups.set(key, {
@@ -581,7 +597,7 @@ export interface FoundEmailGroup<T extends FoundEmailRow> {
 export function groupFoundEmails<T extends FoundEmailRow>(rows: readonly T[]): FoundEmailGroup<T>[] {
   const groups = new Map<string, FoundEmailGroup<T>>();
   for (const email of rows) {
-    const key = companyKey(email.company) || `email:${email.id}`;
+    const key = companyGroupKey(email.company) || `email:${email.id}`;
     const status = suggestedStatus(email.kind) ?? 'applied';
     const group = groups.get(key);
     if (!group) {
@@ -608,11 +624,14 @@ export function groupFoundEmails<T extends FoundEmailRow>(rows: readonly T[]): F
 
 /** Puts a found application on the board, at the stage its latest email shows, and files its emails there. */
 export async function addFound(db: Db, ids: string[], company: string, role: string): Promise<string | null> {
-  return (await addFoundJob(db, ids, company, role))?.id ?? null;
+  // The owner chose this found application, so it can be a second application at the same company.
+  return (await addFoundJob(db, ids, company, role, true))?.id ?? null;
 }
 
 /** Like addFound, and says whether the job is new or was already on the board. Job and emails commit together. */
-export function addFoundJob(db: Db, ids: string[], company: string, role: string): Promise<{ id: string; created: boolean } | null> {
+export function addFoundJob(
+  db: Db, ids: string[], company: string, role: string, allowDuplicate = false,
+): Promise<{ id: string; created: boolean } | null> {
   return writeJobs(db, async (tx) => {
     const rows = await tx
       .select({ id: emails.id, kind: emails.kind, receivedAt: emails.receivedAt })
@@ -623,10 +642,19 @@ export function addFoundJob(db: Db, ids: string[], company: string, role: string
     if (!rows.length) return null;
     const first = rows[0];
     const last = rows[rows.length - 1];
+    // A second application is a new job only when the one already on the board was sent more than
+    // 14 days before this receipt; otherwise adding it moves an unsent job or joins the same one.
+    let keepSeparate = allowDuplicate;
+    if (allowDuplicate) {
+      const twin = await findDuplicate(tx, '', company, role);
+      keepSeparate = !!twin && isNewApplication('received', first.receivedAt, [twin]);
+    }
     const { id, existed } = await addJob(
       tx,
       { company, title: role, location: '', url: '', notes: '', appliedAt: first.receivedAt },
       'applied',
+      undefined,
+      keepSeparate,
     );
     const status = suggestedStatus(last.kind);
     // A new job is exactly this application; an existing one may be a different one at the same company.

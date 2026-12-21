@@ -380,6 +380,22 @@ describe('recovery and duplicates', () => {
     expect(await listJobs(db)).toHaveLength(1);
   });
 
+  it('uses the mail name agreement for similar jobs and restored ignored mail', async () => {
+    const titanom = await add('Titanom Solutions', 'Developer');
+    await add('Concept Reply', 'Developer');
+    expect((await similarJobs(db, 'Titanom', 'Developer')).map((job) => job.id)).toEqual([titanom]);
+    expect(await similarJobs(db, 'Reply', 'Developer')).toEqual([]);
+
+    const procure = await add('ProcureAI', 'Engineer');
+    await db.insert(schema.emails).values({
+      id: 'ignored-agree', from: 'HR <jobs@procure.example>', subject: 'Your application', excerpt: '',
+      receivedAt: new Date('2026-12-01T09:00:00Z'), kind: 'received', phrase: '', company: 'Procure Ai',
+      role: 'Engineer', state: 'ignored',
+    });
+    expect(await restoreIgnoredFound(db, ['ignored-agree'])).toEqual({ restored: 1, filed: 1, advanced: 0 });
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ state: 'accepted', jobId: procure });
+  });
+
   it('advances the job a restored ignored email points at, and tells open pages', async ({ onTestFinished }) => {
     const id = (await addJob(db, {
       ...blank, company: 'Initech', title: 'Developer', appliedAt: new Date('2026-12-01T09:00:00Z'),

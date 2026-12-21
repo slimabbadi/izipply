@@ -12,7 +12,7 @@ vi.mock('@shared/text', async (importOriginal) => {
   };
 });
 
-import { KEYWORDS, findMeaning, mentionsJob } from '@/lib/keywords';
+import { JOB_WORDS, KEYWORDS, findMeaning, mentionsJob } from '@/lib/keywords';
 import { emptyWordRules, type WordRules } from '@/lib/word-rules';
 
 const rules = (patch: Partial<Omit<WordRules, 'watch'>> & { watch?: Partial<WordRules['watch']> } = {}): WordRules => {
@@ -100,6 +100,12 @@ describe('keyword matcher precompilation', () => {
     normCalls.length = 0;
     expect(findMeaning(text, '', own)).toBeUndefined();
     expect(normCalls).toEqual([text, '']);
+  });
+
+  it('reads beworben and position as local job wording without widening the Gmail query words', () => {
+    expect(mentionsJob({ subject: 'Update', text: 'Wir haben uns für die Stelle beworben.' })).toBe(true);
+    expect(mentionsJob({ subject: 'Update', text: 'Diese Position ist offen.' })).toBe(true);
+    expect(JOB_WORDS.split(' ')).not.toEqual(expect.arrayContaining(['beworben', 'position']));
   });
 
   it('normalizes the email body only once in mentionsJob', () => {
