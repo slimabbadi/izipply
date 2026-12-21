@@ -98,6 +98,11 @@ export const lintConfig = tseslint.config(
     files: ['web/**/*.tsx', 'src/**/*.tsx'],
     rules: { 'jobfill/no-literal-colour-in-style': 'error' },
   },
+  {
+    // The shared Button is type="button" unless told otherwise, so a form with only that Button never submits.
+    files: [WEB],
+    rules: { 'jobfill/form-has-submit': 'error' },
+  },
 );
 
 // The probes are deliberately bad files; tests/lint-probes.test.mjs lints them with lintConfig directly.
