@@ -758,6 +758,37 @@ describe('mail matching rules', () => {
     expect(await db.$count(schema.emails, eq(schema.emails.jobId, ca))).toBe(0);
   });
 
+  it('reads the employer after a role with dots, and never takes a link as the employer', async () => {
+    const brightmoor = await add('brightmoor');
+    const lio = await add('Lumen Io');
+    expect(await fileEmail(db, {
+      id: 'dotted-role', from: 'LinkedIn <jobs-noreply@linkedin.com>',
+      subject: 'Your application to Senior Fullstack Engineer - Node.js/React at brightmoor',
+      text: 'Unfortunately, we will not be moving forward with your application.', receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect(await fileEmail(db, {
+      id: 'link', from: 'Lumen Io Hiring Team <no-reply@ashbyhq.com>',
+      subject: 'We have got your application for Lumen Io!',
+      text: 'Thanks for applying. Track your application at https://jobs.example.com/lumen-io/status.',
+      receivedAt: at('2026-11-02'),
+    }, byWords)).not.toBe('no_match');
+    const rows = Object.fromEntries((await db.select().from(schema.emails)).map((email) => [email.id, email.jobId]));
+    expect(rows).toEqual({ 'dotted-role': brightmoor, link: lio });
+  });
+
+  it('files a rejection from a person signing for a lowercase company on the board', async () => {
+    const brightmoor = await add('brightmoor GmbH');
+    expect(await fileEmail(db, {
+      id: 'signed', from: 'Rowan Example - brightmoor GmbH <rowan.example@brightmoorgmbh.de>',
+      subject: 'Vielen Dank für deine Bewerbung // brightmoor GmbH',
+      text: 'Leider müssen wir dir mitteilen, dass wir uns für andere Kandidaten entschieden haben.',
+      receivedAt: at('2026-11-01'),
+    }, byWords)).toBe('needs_review');
+    expect((await db.select().from(schema.emails).where(eq(schema.emails.id, 'signed')))[0]).toMatchObject(
+      { jobId: brightmoor, kind: 'rejected', state: 'pending' },
+    );
+  });
+
   it('never drops an automated sender that names a company by its display, and reads beworben and position locally', async () => {
     const titanom = await add('Titanom Solutions GmbH');
     const from = '"Titanom Solutions GmbH" <noreply@candidates.workablemail.com>';

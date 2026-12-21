@@ -15,8 +15,8 @@ interface Mail {
   text: string;
 }
 
-/** Any character that doesn't end a sentence; a dot inside a number ("85.000 €") doesn't. */
-const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\d))`;
+/** Any character that doesn't end a sentence; a dot inside a word or number ("Node.js", "85.000 €") doesn't. */
+const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\S))`;
 
 /** "AW: Bewerbung …" is a reply to the owner's own mail, and "AW" isn't a company. */
 const withoutReplyPrefix = (subject: string) => subject.replace(/^(?:(?:re|aw|wg|fwd?|antw)\s*:\s*)+/i, '');
@@ -52,7 +52,7 @@ const ROLE_WORDS = /\b(engineer|developer|entwickler|manager|designer|consultant
 
 /** Company names start with a capital or a digit unless the phrase is one of the explicit ones, and aren't job titles or sentences. */
 const looksLikeName = (name: string, lowercaseOk = false) =>
-  name.length >= 3 && name.length <= 50
+  name.length >= 3 && name.length <= 50 && !/^(?:https?|www)\b|:\/\//i.test(name)
   && (lowercaseOk ? /^[\p{L}\d]/u : /^[\p{Lu}\d]/u).test(name)
   && name.split(/\s+/).length <= 5 && !ROLE_WORDS.test(name);
 

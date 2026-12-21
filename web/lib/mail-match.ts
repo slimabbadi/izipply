@@ -256,6 +256,9 @@ export function companyFromDisplay(display: string, sender?: Sender): string {
   if (!display.trim()) return '';
   let text = plainText(display).trim();
   text = text.replace(/\s+(?:via|from|through|durch)\s+.*$/i, '');
+  // "Sahar Example - Acme GmbH": a person signing for a company names it in the part with a legal form.
+  const signed = text.split(/\s+[-–|]\s+/);
+  if (signed.length > 1) text = signed.find((part) => LEGAL_FORM.test(part)) ?? text;
   const hadTeamWords = new RegExp(SENDER_NOISE.source, 'i').test(text);
   text = text.replace(SENDER_NOISE, ' ');
   const name = cleanCompany(text);

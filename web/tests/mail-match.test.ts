@@ -50,6 +50,11 @@ describe('sender parsing and domain labels', () => {
     expect(matched(['Reply'], { from: 'inmail-hit-reply@linkedin.com', subject: 'Hi', text: '' })).toEqual([]);
   });
 
+  it('reads the company a person signs for after a dash, only when that part has a legal form', () => {
+    expect(companyFromDisplay('Rowan Example - brightmoor GmbH')).toBe('brightmoor GmbH');
+    expect(companyFromDisplay('Rowan Example | Northwind AG')).toBe('Northwind AG');
+  });
+
   it('reads a display name with team words removed and rejects person names and platforms', () => {
     expect(companyFromDisplay('Concept Reply GmbH Recruiting Team')).toBe('Concept Reply GmbH');
     expect(matched(['Reply', 'Concept Reply'], { from: 'Concept Reply GmbH Recruiting Team <no-reply@news.example>', subject: 'Hi', text: '' }))
