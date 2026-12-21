@@ -285,7 +285,7 @@ export async function refileMail(db: Db, options: RefileOptions = {}): Promise<R
     planned: 0,
     changed: 0,
     jobs: {},
-    actions: Object.fromEntries(ACTION_ORDER.map((action) => [action, { count: 0, ids: [] }])) as RefileReport['actions'],
+    actions: Object.fromEntries(ACTION_ORDER.map((action) => [action, { count: 0, ids: [] as string[] }])) as RefileReport['actions'],
   };
   const ids = (await db
     .select({ id: emails.id })

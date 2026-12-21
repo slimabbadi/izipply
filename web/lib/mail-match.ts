@@ -342,7 +342,7 @@ export function subjectMatchesCompany(company: string, subject: string): boolean
   if (ORDINARY_COMPANY_WORDS.has(key)) return false;
   const token = exactCompanyToken(company, key);
   if (!token || !/^\p{Lu}/u.test(token)) return false;
-  return (plainText(subject).match(/[\p{L}\p{N}]+/gu) ?? []).includes(token);
+  return (plainText(subject).match(/[\p{L}\p{N}]+/gu) ?? ([] as string[])).includes(token);
 }
 
 /** Two or more words still match anywhere in the body; a one-word name never does. */
