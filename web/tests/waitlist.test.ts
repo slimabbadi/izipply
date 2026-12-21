@@ -5,6 +5,7 @@ import { metadata as appMetadata, viewport as appViewport } from '@/app/(app)/la
 import { metadata as signInMetadata } from '@/app/(app)/sign-in/page';
 import { joinWaitlistAction } from '@/app/(site)/[locale]/actions';
 import { COPY, TESTED_SYSTEMS } from '@/app/(site)/[locale]/copy';
+import { LANDING } from '@/app/(site)/[locale]/landing-copy';
 import { DataDiagram, FillDiagram, RepliesDiagram } from '@/app/(site)/[locale]/diagrams';
 import HowItWorksPage, { generateMetadata as howMetadata } from '@/app/(site)/[locale]/how-it-works/page';
 import SiteLayout, { generateMetadata as siteMetadata } from '@/app/(site)/[locale]/layout';
@@ -18,6 +19,9 @@ import { createRateLimiter } from '@/lib/rate-limit';
 import { DEMO_URL, PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 import { freshDb } from './pglite';
+
+/** Literal text inside a RegExp: a URL's dots and the copy's punctuation match only themselves. */
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const { getDb, getHeaders, viewer, requireOwner } = vi.hoisted(() => ({
   getDb: vi.fn(),
@@ -174,40 +178,38 @@ it('reports a spent key without counting anything', () => {
   expect(limiter.exhausted('k', 1001)).toBe(false);
 });
 
-it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird automatisch. Abgeschickt von dir.']])(
+it.each(['en', 'de'] as const)(
   'serves /%s without asking who is signed in or touching the database',
-  async (locale, headline) => {
+  async (locale) => {
     getDb.mockImplementation(() => { throw new Error('the waitlist page must not read the database'); });
     const params = Promise.resolve({ locale });
     const html = renderToStaticMarkup(
       await SiteLayout({ params, children: await Landing({ params } as Parameters<typeof Landing>[0]) } as Parameters<typeof SiteLayout>[0]),
     );
+    const copy = COPY[locale];
+    const [first, second] = LANDING[locale].hero.title;
     expect(html).toContain(`lang="${locale}"`);
-    // The headline sets each sentence on its own line.
-    for (const sentence of headline.split(/(?<=\.)\s+/)) expect(html).toContain(`<span class="lp-line">${sentence}</span>`);
+    // The headline breaks where the design does.
+    expect(html).toContain(`<h1 id="hero-title">${first}<br/>${second}</h1>`);
     expect(html).toContain('name="website"');
     expect(html).toContain(`href="/${locale === 'en' ? 'de' : 'en'}"`);
     // The main action goes to the repository, and the footer reaches both legal pages.
     expect(html).toContain('href="https://github.com/slimabbadi/izipply"');
     expect(html).toContain(locale === 'en' ? 'href="/en/imprint"' : 'href="/de/impressum"');
     expect(html).toContain(locale === 'en' ? 'href="/en/privacy"' : 'href="/de/datenschutz"');
-    // How it works is in the header nav and the footer.
-    expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?href="/${locale}/how-it-works"[^>]*>${COPY[locale as 'en' | 'de'].nav.how}</a>`));
+    // How it works is in the header nav and the footer; the other header links are this page's sections.
+    expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?href="/${locale}/how-it-works"[^>]*>${copy.nav.how}</a>`));
+    for (const [id, label] of [['try', copy.nav.dashboard], ['privacy', copy.nav.privacy], ['hosting', copy.nav.selfHost], ['install', copy.nav.install]]) {
+      expect(html).toContain(`<a class="lp-nav-link lp-wide-only" href="#${id}">${label}</a>`);
+      expect(html).toContain(`id="${id}"`);
+    }
     expect(html).toContain(`<footer class="lp-footer"`);
     expect(html).toMatch(new RegExp(`<footer[\\s\\S]*?href="/${locale}/how-it-works"`));
-    // The demo is linked from the header nav and from the hero, in the same tab, at its own address.
-    expect(html).toContain(`<nav class="lp-nav" aria-label="${COPY[locale as 'en' | 'de'].nav.label}"`);
-    expect(html).toMatch(new RegExp(`<nav class="lp-nav"[\\s\\S]*?<a class="lp-nav-link" href="${DEMO_URL}">${COPY[locale as 'en' | 'de'].nav.demo}</a>`));
-    expect(html).toMatch(new RegExp(`<div class="lp-actions">[\\s\\S]*?<a class="lp-ghost" href="${DEMO_URL}">${COPY[locale as 'en' | 'de'].hero.demo}</a>`));
+    expect(html).toContain(`<nav class="lp-nav" aria-label="${copy.nav.label}"`);
+    // The demo opens at its own address in a new tab, from the hero, its picture and the dashboard section.
+    expect(html).toMatch(new RegExp(`<div class="ln-actions">[\\s\\S]*?${escapeRegExp(`<a class="btn ln-cta" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer">${LANDING[locale].hero.demo}`)}<svg[^>]*lucide-arrow-up-right[^>]*>[\\s\\S]*?</svg></a>`));
+    expect(html).toContain(`<a class="ln-preview-link" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer" aria-label="${LANDING[locale].hero.open}">`);
     expect(html).not.toContain(`href="/${locale}/demo"`);
-    // The hero is the real Home widgets from web/components, not the site's demo imitation.
-    expect(html).toContain('class="lp-real-home"');
-    expect(html).toContain('id="replies"');
-    expect(html).toContain('class="reply"');
-    expect(html).toContain('id="schedule"');
-    expect(html).toContain('Replies to check');
-    expect(html).toContain('Schedule');
-    expect(html).not.toContain('lp-today-nav-btn');
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
     const jsonLd = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)?.[1];
     expect(jsonLd).toBeDefined();
@@ -224,43 +226,27 @@ it.each([['en', 'Fills the form. You press send.'], ['de', 'Ausgefüllt wird aut
   },
 );
 
-it.each(['en', 'de'] as const)('keeps the /%s hero to the copy and artwork and puts the mini-demo in the second section', async (locale) => {
+it.each(['en', 'de'] as const)('lays out /%s in the design’s order and keeps the hero to the copy, actions and dashboard picture', async (locale) => {
   const params = Promise.resolve({ locale });
   const html = renderToStaticMarkup(
     await SiteLayout({ params, children: await Landing({ params } as Parameters<typeof Landing>[0]) } as Parameters<typeof SiteLayout>[0]),
   );
-  const copy = COPY[locale];
+  const page = LANDING[locale];
   const main = /<main[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? '';
-  const heroStart = main.indexOf('<section class="lp-hero"');
-  const demoStart = main.indexOf('<section id="demo-preview"');
-  const howStart = main.indexOf('<section id="how"');
-  expect(heroStart).toBeGreaterThan(-1);
-  expect(demoStart).toBeGreaterThan(heroStart);
-  expect(howStart).toBeGreaterThan(demoStart);
-  const hero = main.slice(heroStart, demoStart);
-  const demo = main.slice(demoStart, howStart);
-  // The hero holds only the title, subtitle, actions, note and artwork: no mini-demo.
-  expect(hero).toContain('<h1 id="hero-title">');
-  expect(hero).toContain(`<p class="lp-lede">${copy.hero.lede}</p>`);
-  expect(hero).toContain('class="lp-actions"');
-  expect(hero).toContain(`<p class="lp-note">${copy.hero.note}</p>`);
-  expect(hero).toContain('class="lp-hero-art"');
-  expect(hero).not.toContain('lp-real-home');
-  expect(hero).not.toContain('lp-shot');
-  // The second section carries the heading, intro, interactive media stage and the live demo link.
-  expect(demo).toContain('aria-labelledby="demo-preview-title"');
-  expect(demo).toContain(`<h2 id="demo-preview-title" class="lp-h2">${copy.demo.head.title} <span>${copy.demo.head.rest}</span></h2>`);
-  expect(demo).toContain(`<p class="lp-body">${copy.demo.text}</p>`);
-  expect(demo).toContain('class="lp-media-stage"');
-  expect(demo).toContain('class="lp-shot lp-shot--hero"');
-  expect(demo).toContain(`<span class="lp-sr">${copy.demo.figure} </span>`);
-  expect(demo).toContain(copy.exampleData);
-  expect(demo).toContain('class="lp-real-home"');
-  expect(demo).toContain('id="replies"');
-  expect(demo).toContain('id="schedule"');
-  expect(demo).toContain(`<p class="lp-demo-cta"><a class="lp-ghost" href="${DEMO_URL}">${copy.demo.cta}</a></p>`);
-  // The interactive mini-demo is reachable, not hidden from assistive technology.
-  expect(demo).toContain('class="iz-app lp-shot-frame"');
+  const starts = ['<section class="ln-hero"', 'id="try"', 'id="discover"', 'id="story"', 'id="privacy"', 'id="hosting"', 'id="install"'].map((marker) => main.indexOf(marker));
+  expect(starts.every((start) => start > -1)).toBe(true);
+  expect(starts).toEqual([...starts].sort((a, b) => a - b));
+  const hero = main.slice(starts[0], starts[1]);
+  expect(hero).toContain(`<p class="ln-hero-lede">${page.hero.lede}</p>`);
+  expect(hero).toContain('class="ln-actions"');
+  expect(hero).toContain(page.hero.note);
+  expect(hero).toContain('<a href="#install">');
+  // The picture is decoration with a link on top: its sample app is hidden from assistive technology and inert.
+  expect(hero).toMatch(/<div class="ln-preview-app" aria-hidden="true" inert="">/);
+  expect(hero).not.toContain('<h2');
+  // Each section's heading names it, and the sample replies are reachable in the second.
+  for (const title of [page.tour.title, page.story.title, page.data.title, page.hosting.title, page.install.title]) expect(main).toContain(title);
+  expect(main.slice(starts[1], starts[2])).toContain(page.tour.rows[0].subject);
 });
 
 it.each([
@@ -525,19 +511,10 @@ it.each([
   }
 });
 
-it.each(['en', 'de'] as const)('renders the one-row overview diagram on the home page and leaves the three detailed diagrams on How it works', async (locale) => {
+it.each(['en', 'de'] as const)('leaves the detailed diagrams on How it works and links there from the home page', async (locale) => {
   const params = Promise.resolve({ locale });
   const landing = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
-  const copy = COPY[locale].overview;
-  expect(landing).toContain('class="lp-dgm lp-dgm--overview"');
-  expect(landing).toContain('data-diagram="overview"');
-  for (const id of ['fill', 'replies', 'data']) expect(landing).not.toContain(`data-diagram="${id}"`);
-  expect(landing).toContain(copy.caption);
-  const list = /<ol class="lp-dgm-steps">([\s\S]*?)<\/ol>/.exec(landing)?.[1];
-  const positions = copy.steps.map((step) => list!.indexOf(`<p class="lp-dgm-name">${step.name}`));
-  expect(positions.every((position) => position > -1)).toBe(true);
-  expect(positions).toEqual([...positions].sort((a, b) => a - b));
-  // The home page links to the detailed page.
+  for (const id of ['overview', 'fill', 'replies', 'data']) expect(landing).not.toContain(`data-diagram="${id}"`);
   expect(landing).toContain(`href="/${locale}/how-it-works"`);
 });
 
@@ -574,20 +551,16 @@ it('counts words the way a reader sees them', () => {
 it.each([
   ['en', 1876],
   ['de', 1802],
-])('cuts the /%s home page body copy by at least half', async (locale, before) => {
+])('keeps the /%s home page body copy to at most half of what it was before the redesigns', async (locale, before) => {
   const params = Promise.resolve({ locale });
   const html = renderToStaticMarkup(await Landing({ params } as Parameters<typeof Landing>[0]));
   const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? '';
   const after = wordCount(main);
   expect(after * 2).toBeLessThanOrEqual(before);
-  // The two new looping animations are on the home page.
-  expect(main).toContain('data-loop="autofill"');
-  expect(main).toContain('data-loop="board"');
-  // Every feature section has its tile and a visual: privacy summary and agent suggestions.
-  expect(main).toContain('tile-privacy.webp');
-  expect(main).toContain('data-diagram="privacy"');
-  expect(main).toContain('class="iz-app lp-shot-frame"');
-  expect(main).toContain('iz-card lp-card lp-agents');
+  // Every section keeps its picture: the dashboard, LinkedIn highlights, the story, the data flow and agent suggestions.
+  for (const picture of ['class="ln-preview"', 'class="ln-inbox"', 'class="ln-listings"', 'class="ln-sheet"', 'class="ln-flow"', 'class="ln-agents"']) {
+    expect(main).toContain(picture);
+  }
 });
 
 it.each(['en', 'de'])('keeps width and height on every image on the public pages', async (locale) => {
