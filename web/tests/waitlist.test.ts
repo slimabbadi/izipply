@@ -19,7 +19,7 @@ import { createRateLimiter } from '@/lib/rate-limit';
 import { DEMO_URL, PRIVATE_ROBOTS, SITE_NAME } from '@/lib/site';
 import { CONSENT_VERSION, signupLimiter, waitlistInput, type WaitlistState } from '@/lib/waitlist';
 import { freshDb } from './pglite';
-import { hasDemoCta } from '../../scripts/site-watch.mjs';
+import { hasDemoCta } from '@shared/site-cta';
 
 /** Literal text inside a RegExp: a URL's dots and the copy's punctuation match only themselves. */
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
