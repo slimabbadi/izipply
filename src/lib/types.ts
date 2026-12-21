@@ -297,4 +297,6 @@ export interface PageInfo {
   highlighterMismatch?: boolean;
   /** LinkedIn job cards the highlighter marked on this page. */
   highlighterCount?: number;
+  /** A LinkedIn posting the owner applies to through LinkedIn's own Easy Apply dialog. */
+  easyApply?: boolean;
 }

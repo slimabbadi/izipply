@@ -129,14 +129,18 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
-    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 69_500 },
+    // Issue #241: LinkedIn Easy Apply, generic confirmation recovery, survey exclusion and LinkedIn/Revolut People
+    // parsing add ~7.6 KB after trimming the shared shadow-DOM helper and reusing the button patterns; raised to 77,500.
+    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 77_500 },
     // Earlier raised from 80 KB for Workday work history rows, degrees and the row-shortage note on the experience step,
     // then to 82.5 KB for reading the posting text, after trimming that feature by 1.3 KB.
     // Issue #170: 82,456 -> 78,837 bytes after compacting Workday flow and shared rules. Tightened to 80,500.
-    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 80_500 },
+    // Issue #241: shares the same form-filler additions; raised to 89,000.
+    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_000 },
     // Lazy: the background injects it only when someone opens the panel, never on page load.
     // Issue #170: 40,702 -> 39,747 bytes. Tightened from 45,000 to 43,000 (3,253 bytes headroom).
-    { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 43_000 },
+    // Issue #241: LinkedIn findApplication ID matching in the shared store adds ~200 bytes; raised to 43,300.
+    { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 43_300 },
     // Issue #170: 14,981 -> 14,354 bytes after trimming the sync link path and highlight rendering. Tightened to 14,800.
     { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 14_800 },
   ];
