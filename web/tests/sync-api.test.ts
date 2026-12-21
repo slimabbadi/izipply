@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { GET, POST } from '@/app/api/sync/route';
 import { GET as notificationsGET } from '@/app/api/notifications/route';
 import { createDeviceTokenAction } from '@/lib/actions';
+import { moveJobs } from '@/lib/bulk';
 import { createDeviceToken, listDeviceTokens, revokeDeviceToken, verifyDeviceToken } from '@/lib/device-tokens';
 import * as schema from '@/lib/db/schema';
 import { freshDb } from './pglite';
@@ -155,7 +156,28 @@ it('sends the extension only the pinned sync keys, whatever columns the jobs tab
   const change = pulled.changes.find((item: { job?: { id: string } }) => item.job?.id === 'contract-job');
   expect(keys(change)).toEqual(SYNC_CHANGE_KEYS.upsert);
   expect(keys(change.job)).toEqual(pulledKeys);
-  expect(keys(change.job.history[0])).toEqual(SYNC_HISTORY_KEYS);
+  // `undated` is optional and omitted when false, so a dated event carries the other history keys.
+  expect(keys(change.job.history[0])).toEqual(SYNC_HISTORY_KEYS.filter((key) => key !== 'undated'));
+});
+
+it('pulls the undated flag only on an undated history event', async () => {
+  viewer.mockResolvedValue('owner');
+  const appliedAt = 1_700_000_000_000;
+  const job = {
+    id: 'undated-api-job', company: 'Undated API Co', title: 'Developer', location: '', url: '', urlKey: '', source: '',
+    status: 'applied', appliedAt, createdAt: appliedAt, updatedAt: appliedAt, notes: '',
+    history: [{ status: 'applied', at: appliedAt }],
+  };
+  expect((await send(undefined, { kind: 'upsert', job })).status).toBe(200);
+  await moveJobs(db, [job.id], 'rejected', true);
+
+  const pulled = await (await send()).json() as { changes: { job?: { id: string; history: object[] } }[] };
+  const events = pulled.changes.find((change) => change.job?.id === job.id)!.job!.history;
+  const keys = (value: object) => Object.keys(value).sort();
+  expect(events).toHaveLength(2);
+  expect(keys(events[0]!)).toEqual(['at', 'status']);
+  expect(keys(events[1]!)).toEqual(['at', 'status', 'undated']);
+  expect(events[1]).toMatchObject({ status: 'rejected', undated: true });
 });
 
 it('gives back every synced value it was sent, through the database', async () => {

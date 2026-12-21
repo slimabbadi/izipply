@@ -350,6 +350,26 @@ describe('the rest of the job page', () => {
     );
   });
 
+  it('shows an undated status with no date and still offers the date control', async () => {
+    const view = await open(createElement(JobTimeline, {
+      jobId: 'job-1',
+      unseenThrough: null,
+      basics: { company: 'Acme', title: 'Engineer', status: 'rejected', applied: null, reply: null },
+      timeline: [{
+        id: 'event-1', when: '', undated: true, updatedAt: Date.UTC(2026, 11, 11, 20, 51),
+        status: 'rejected', source: 'Status change', email: null,
+      }],
+      added: '1 Dec 2026',
+      timeZone: 'Europe/Berlin',
+    }));
+    expect(view.container.querySelector('.timeline')!.textContent).toContain('Rejected');
+    expect(view.container.querySelector('.timeline')!.textContent).toContain('no date');
+    expect(view.container.querySelector('.timeline time')).toBeNull();
+    await click(button(view.container, 'Change date'));
+    const input = view.container.querySelector<HTMLInputElement>('input[aria-label="Date of Rejected"]')!;
+    expect(input.value).toBe('');
+  });
+
   it('keeps secondary sections closed until asked and opens them when their action starts an edit', async () => {
     const { container } = await open(createElement(JobPanel, {
       name: 'secondary-test',

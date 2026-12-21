@@ -19,13 +19,26 @@ export async function setStatus(db: Db, id: string, status: Status, at?: Date): 
   });
 }
 
+/** Statuses a reply brings; these alone can have an unknown (undated) date. */
+const UNDATABLE_STATUSES: Status[] = ['interviewing', 'offer', 'rejected'];
+
 /** Writes one status change and returns the timeline entry it added. */
-export async function changeStatusEvent(db: Db, job: typeof jobs.$inferSelect, status: Status, updatedAt: Date, at = updatedAt) {
+export async function changeStatusEvent(
+  db: Db,
+  job: typeof jobs.$inferSelect,
+  status: Status,
+  updatedAt: Date,
+  at = updatedAt,
+  undated = false,
+) {
   const appliedAt = isSent(status) ? (job.appliedAt ?? at) : null;
   // Any real status change ends a no-response closure, whichever path made it.
   const [changed] = await db.update(jobs).set({ status, appliedAt, noResponseAt: null, updatedAt })
     .where(eq(jobs.id, job.id)).returning();
-  const event = { id: newId(), jobId: job.id, status, at };
+  const event = {
+    id: newId(), jobId: job.id, status, at,
+    undated: undated && UNDATABLE_STATUSES.includes(status),
+  };
   await db.insert(statusEvents).values(event);
   return { job: changed, event };
 }

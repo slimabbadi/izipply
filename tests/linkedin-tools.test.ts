@@ -575,6 +575,67 @@ it('shows rejected and offer dates with their applied dates and wraps all match 
   expect(cardEl(211)?.querySelectorAll(`${badge} time`)).toHaveLength(2);
 });
 
+  it('shows an undated rejected or offer status without an outcome date, keeping the applied date', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
+    document.body.innerHTML = [
+      jobCard(221, 'Rejected Role', 'Co A'),
+      jobCard(222, 'Offer Role', 'Co B'),
+      jobCard(223, 'Other Role', 'Co C'),
+      jobCard(224, 'Another Role', 'Co D'),
+      jobCard(225, 'Fallback Rejected Role', 'Co E'),
+    ].join('');
+    const jobs = [
+      application('221', {
+        company: 'Co A', title: 'Rejected Role', status: 'rejected', appliedAt: fixedDay(-8),
+        history: [
+          { status: 'applied', at: fixedDay(-8) },
+          { status: 'rejected', at: fixedDay(-10), undated: true },
+        ],
+      }),
+      application('222', {
+        company: 'Co B', title: 'Offer Role', status: 'offer', appliedAt: fixedDay(-10),
+        history: [
+          { status: 'applied', at: fixedDay(-10) },
+          { status: 'offer', at: fixedDay(-11), undated: true },
+        ],
+      }),
+      application('203', {
+        company: 'Co C', title: 'Original Rejected Role', status: 'rejected', appliedAt: fixedDay(-242),
+        history: [
+          { status: 'applied', at: fixedDay(-242) },
+          { status: 'rejected', at: fixedDay(-10), undated: true },
+        ],
+      }),
+      application('204', {
+        company: 'Co D', title: 'Original Offer Role', status: 'offer', appliedAt: fixedDay(-10),
+        history: [
+          { status: 'applied', at: fixedDay(-10) },
+          { status: 'offer', at: fixedDay(-1), undated: true },
+        ],
+      }),
+      application('225', {
+        company: 'Co E', title: 'Fallback Rejected Role', status: 'rejected', appliedAt: fixedDay(-8),
+        history: [
+          { status: 'applied', at: fixedDay(-8) },
+          { status: 'rejected', at: fixedDay(-5) },
+          { status: 'rejected', at: fixedDay(-2), undated: true },
+        ],
+      }),
+    ];
+    createLinkedInHighlights(document).render(new URL(`${origin}/jobs/search/`), createLinkedInMatcher(jobs));
+
+    expect(cardEl(221)?.querySelector(badge)?.textContent).toBe('Rejected · Applied 8 days ago');
+    expect(cardEl(222)?.querySelector(badge)?.textContent).toBe('Offer · Applied 10 days ago');
+    expect(cardEl(223)?.getAttribute('data-jobfill-linkedin-status')).toBe('company-rejected');
+    expect(cardEl(223)?.querySelector(badge)?.textContent).toBe('Other role rejected · Applied 242 days ago');
+    expect(cardEl(224)?.getAttribute('data-jobfill-linkedin-status')).toBe('company-offer');
+    expect(cardEl(224)?.querySelector(badge)?.textContent).toBe('Offer for another role · Applied 10 days ago');
+    expect(cardEl(225)?.querySelector(badge)?.textContent).toBe('Rejected 5 days ago · Applied 8 days ago');
+    expect(cardEl(221)?.querySelectorAll(`${badge} time`)).toHaveLength(1);
+    expect(cardEl(223)?.querySelectorAll(`${badge} time`)).toHaveLength(1);
+  });
+
 it('keeps card clicks working on time elements while the link stops propagation, and updates dates on rerender', () => {
   vi.useFakeTimers();
   vi.setSystemTime(FIXED_NOW);

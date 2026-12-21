@@ -11,7 +11,7 @@ import { changeStatus, findDuplicate, jobInput, markDeleted, resolveJobId, write
 import { loadJobTimeline, newJobTimeline } from './jobs/timeline';
 import { sanitizePostingText } from './posting-text';
 
-type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at'>;
+type Event = Pick<typeof statusEvents.$inferSelect, 'status' | 'at' | 'undated'>;
 
 function toChange(job: Job, events: Event[]): SyncChange {
   if (job.deletedAt) return { kind: 'delete', id: job.id };
@@ -30,7 +30,9 @@ function toChange(job: Job, events: Event[]): SyncChange {
       appliedAt: appliedAt?.getTime(),
       createdAt: createdAt.getTime(),
       updatedAt: updatedAt.getTime(),
-      history: events.map(({ status, at }) => ({ status, at: at.getTime() })),
+      history: events.map(({ status, at, undated }) => ({
+        status, at: at.getTime(), ...(undated && { undated: true as const }),
+      })),
     },
   };
 }

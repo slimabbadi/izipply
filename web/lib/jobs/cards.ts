@@ -119,7 +119,8 @@ export async function getJob(db: Db, id: string) {
   }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
   if (!job) return undefined;
   const [events, mail, timeline] = await Promise.all([
-    db.select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at }).from(statusEvents)
+    db.select({ id: statusEvents.id, status: statusEvents.status, at: statusEvents.at, undated: statusEvents.undated })
+      .from(statusEvents)
       .where(eq(statusEvents.jobId, id)).orderBy(...statusEventOrder('asc')),
     // The same states the reply marker counts, so a marker never points at mail this page hides.
     db.select({

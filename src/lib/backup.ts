@@ -2,6 +2,7 @@ import { readSnapshot, replaceAll, updateSettings } from './store';
 import type { RestoreCounts } from './store';
 import type { Profile, Resume, ResumeMeta, ResumeVariant } from './types';
 import { cleanWorkHistory } from './work-history';
+import { cleanStatusHistory } from './status-history';
 import { isTombstone } from './variants';
 
 export { applicationsCsv } from './csv';
@@ -32,6 +33,7 @@ export async function backupJson(): Promise<string> {
     version: VERSION,
     exportedAt: exportedAt.toISOString(),
     ...data,
+    applications: data.applications.map((job) => ({ ...job, history: cleanStatusHistory(job.history) })),
     resume: documents.resume,
     coverLetter: documents.coverLetter,
     variants: exportedVariants(data.variants, files, exportedAt.getTime()),

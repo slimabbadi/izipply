@@ -609,6 +609,22 @@ describe('drawer', () => {
     ]);
   });
 
+  it('shows an undated status event without a date in the job timeline', async () => {
+    await openDrawer({
+      status: 'rejected',
+      history: [{ status: 'applied', at: 1_000 }, { status: 'rejected', at: 5_000, undated: true }],
+    });
+    await tab('History');
+    await settle(() => expect(container.querySelectorAll('.history li')).toHaveLength(2));
+    const rows = [...container.querySelectorAll('.history li')];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Rejected'),
+      expect.stringContaining('Applied'),
+    ]);
+    expect(rows[0]!.querySelector('time')).toBeNull();
+    expect(rows[1]!.querySelector('time')).not.toBeNull();
+  });
+
   it('moves between tabs with the arrow keys and offers no history for a new job', async () => {
     await render(createElement(Drawer, {}));
     await settle(() => expect(container.querySelector('[role="dialog"]')).not.toBeNull());

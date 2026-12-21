@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useOptimistic, useState, useTransition } from 'react';
+import { useEffect, useMemo, useOptimistic, useState, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { ARRANGEMENT_LABEL, STATUS_LABEL, STATUSES } from '@shared/types';
 import { JOB_SORT_CHOICES, filterItems, hasFilters, jobListView, jobSort, sortItems, sourceLabel } from '@shared/list-view';
@@ -135,6 +135,20 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
   const mailPicks = useSelection('board-found', mailOrder);
 
   const bulk = useJobBulk(picks, move);
+  const [rejecting, setRejecting] = useState(false);
+  useEffect(() => {
+    if (picks.count === 0) setRejecting(false);
+  }, [picks.count]);
+  // Rejected can be left without a date, so choosing it for the selection asks first.
+  const requestMove = (to: Status) => {
+    if (to === 'rejected') return setRejecting(true);
+    setRejecting(false);
+    bulk.moveSelected(to);
+  };
+  const moveRejected = (undated: boolean) => {
+    setRejecting(false);
+    bulk.moveSelected('rejected', undated);
+  };
   const pickedMail = fromMail.filter((r) => mailPicks.has(r.key));
   const namedMail = pickedMail.filter((r) => r.company);
   const addMail = useAddFound(mailPicks.clear);
@@ -224,7 +238,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
                   const job = shown.find((j) => j.id === e.dataTransfer.getData('text/plain'));
                   if (!job || s.statuses.includes(job.status)) return;
                   // Dragging one of several picked cards takes them all.
-                  if (picks.has(job.id) && picks.count > 1) bulk.moveSelected(s.drop);
+                  if (picks.has(job.id) && picks.count > 1) requestMove(s.drop);
                   else change(job, s.drop);
                 }}
               >
@@ -298,16 +312,27 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
 
       {picks.count > 0 && (
         <SelectionBar label="Selected jobs" count={picks.count} total={jobOrder.length} onSelectAll={picks.selectAll} onClear={picks.clear}>
-          <select aria-label="Move selected jobs to" value="" disabled={bulk.busy} onChange={(e) => bulk.moveSelected(e.target.value as Status)}>
-            <option value="" disabled>Move to…</option>
-            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-          </select>
-          <Button disabled={bulk.busy} onClick={() => bulk.moveSelected('rejected')}>Mark rejected</Button>
-          <Button disabled={bulk.busy} onClick={bulk.markNoResponse}>No response</Button>
-          {shown.some((j) => picks.has(j.id) && isNoResponse(j)) && (
-            <Button disabled={bulk.busy} onClick={bulk.reopenNoResponse}>Reopen</Button>
+          {rejecting ? (
+            <>
+              <span className="bulk-note">Date for Rejected:</span>
+              <Button disabled={bulk.busy} onClick={() => moveRejected(false)}>Today</Button>
+              <Button disabled={bulk.busy} onClick={() => moveRejected(true)}>No date</Button>
+              <Button variant="quiet" disabled={bulk.busy} onClick={() => setRejecting(false)}>Cancel</Button>
+            </>
+          ) : (
+            <>
+              <select aria-label="Move selected jobs to" value="" disabled={bulk.busy} onChange={(e) => requestMove(e.target.value as Status)}>
+                <option value="" disabled>Move to…</option>
+                {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+              </select>
+              <Button disabled={bulk.busy} onClick={() => requestMove('rejected')}>Mark rejected</Button>
+              <Button disabled={bulk.busy} onClick={bulk.markNoResponse}>No response</Button>
+              {shown.some((j) => picks.has(j.id) && isNoResponse(j)) && (
+                <Button disabled={bulk.busy} onClick={bulk.reopenNoResponse}>Reopen</Button>
+              )}
+              <Button variant="danger" disabled={bulk.busy} onClick={bulk.deleteSelected}>Delete {picks.count}</Button>
+            </>
           )}
-          <Button variant="danger" disabled={bulk.busy} onClick={bulk.deleteSelected}>Delete {picks.count}</Button>
         </SelectionBar>
       )}
       {mailPicks.count > 0 && (

@@ -76,6 +76,34 @@ it('groups outcomes by the latest link, once per job, from status history', () =
   expect(result.hasEnough).toBe(false);
 });
 
+it('counts a status with no date as reached: heard, interviewed and offers', () => {
+  const backend = variant({ name: 'Backend' });
+  const at = new Date(2026, 11, 15, 9).getTime();
+  const apps = [
+    app('undated-rejected', at, [{ status: 'applied', at }, { status: 'rejected', at: at + 1, undated: true }]),
+    app('undated-interview', at, [
+      { status: 'applied', at },
+      { status: 'interviewing', at: at + 1, undated: true },
+      { status: 'offer', at: at + 2 },
+    ]),
+    app('dated-rejected', at, [{ status: 'applied', at }, { status: 'rejected', at: at + 1 }]),
+  ];
+  const result = variantStats({
+    applications: apps,
+    variants: [backend],
+    links: {
+      'undated-rejected': link(backend.id, 1),
+      'undated-interview': link(backend.id, 2),
+      'dated-rejected': link(backend.id, 3),
+    },
+    range: '4w', now,
+  });
+  expect(result.rows[0]).toEqual({
+    key: backend.id, variantId: backend.id, label: 'Backend', recorded: true,
+    sent: 3, heard: 3, interviewed: 1, offers: 1,
+  });
+});
+
 it('keeps the no-link bucket and never grades it with a rate', () => {
   const backend = variant({ name: 'Backend' });
   const at = new Date(2026, 11, 15, 9).getTime();

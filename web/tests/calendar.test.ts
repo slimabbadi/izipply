@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { calendarDay } from '@shared/calendar-day';
 import {
   addCalendarEntry, calendarEntriesFile, calendarEntryFile, calendarEntryInput, calendarItems, deleteCalendarEntry,
@@ -114,6 +114,24 @@ describe('calendar items', () => {
       expect.objectContaining({ type: 'mine', title: 'Career fair', day: '2026-12-13', time: '09:15', notes: 'Bring CVs' }),
       expect.objectContaining({ type: 'mine', title: 'Networking call', day: '2026-12-14', time: null }),
     ]));
+  });
+
+  it('leaves an undated response status off the calendar while keeping its applied date', async () => {
+    const job = await add('No date Co', new Date('2026-12-02T10:00:00Z'));
+    await setStatus(db, job, 'rejected', new Date('2026-12-05T10:00:00Z'));
+    await db.update(schema.statusEvents).set({ undated: true }).where(and(
+      eq(schema.statusEvents.jobId, job), eq(schema.statusEvents.status, 'rejected'),
+    ));
+    const dated = await add('Dated Co', new Date('2026-12-02T10:00:00Z'));
+    await setStatus(db, dated, 'interviewing', new Date('2026-12-05T10:00:00Z'));
+
+    const range = { from: '2026-12-02', to: '2026-12-05' };
+    const day = await calendarItems(db, { from: '2026-12-05', to: '2026-12-05' });
+    expect(day.filter((item) => item.jobId === job)).toEqual([]);
+    // The applied entries show on 2 Dec; only the dated interview appears as a status on 5 Dec.
+    const items = await calendarItems(db, range);
+    expect(items.filter((item) => item.jobId === job).map((item) => item.type)).toEqual(['applied']);
+    expect(items.filter((item) => item.jobId === dated).map((item) => item.type).sort()).toEqual(['applied', 'status']);
   });
 
   it('uses the owner’s time zone for late applications and across a DST change, keeping interview times as entered', async () => {
