@@ -138,7 +138,7 @@ describe('only the active locale copy reaches client components', () => {
     .filter((name) => readFileSync(join(siteFolder, name), 'utf8').trimStart().startsWith("'use client'"));
 
   it('has the expected client components', () => {
-    expect(clientFiles.sort()).toEqual(['hero-home-client.tsx', 'reply-loop-client.tsx', 'waitlist-form.tsx']);
+    expect(clientFiles.sort()).toEqual(['landing-demo.tsx', 'landing-widgets.tsx', 'waitlist-form.tsx']);
   });
 
   it.each(readdirSync(siteFolder).filter((name) => name.endsWith('.tsx')))(
@@ -146,19 +146,16 @@ describe('only the active locale copy reaches client components', () => {
     (name) => {
       const source = readFileSync(join(siteFolder, name), 'utf8');
       if (!source.trimStart().startsWith("'use client'")) return;
-      expect(source).not.toMatch(/^\s*import\s+(?!type\b)[^;]*from\s+['"]\.\/(?:copy|picture-data|hero-fixtures)['"]/m);
-      expect(source).not.toMatch(/\b(?:COPY|PICTURE_DATA|HERO_FIXTURES)\b/);
+      expect(source).not.toMatch(/^\s*import\s+(?!type\b)[^;]*from\s+['"]\.\/(?:copy|landing-copy|picture-data)['"]/m);
+      expect(source).not.toMatch(/\b(?:COPY|LANDING|PICTURE_DATA)\b/);
     },
   );
 
-  it('slices the dictionaries in the server wrappers and the page', () => {
+  it('slices the dictionaries in the page', () => {
     const page = readFileSync(join(siteFolder, 'page.tsx'), 'utf8');
-    const replyLoop = readFileSync(join(siteFolder, 'reply-loop.tsx'), 'utf8');
-    const hero = readFileSync(join(siteFolder, 'hero-home.tsx'), 'utf8');
     expect(page).toContain('copy={copy.form}');
-    expect(replyLoop).toContain('COPY[locale]');
-    expect(replyLoop).toMatch(/copy=\{loop\}/);
-    expect(hero).toContain('HERO_FIXTURES[locale]');
-    expect(hero).not.toMatch(/^['"]use client['"]/m);
+    expect(page).toContain('const page = LANDING[locale];');
+    for (const prop of ['<LandingDemo copy={page}>', 'copy={page.story}', 'copy={page.agents}', 'copy={page.install}']) expect(page).toContain(prop);
   });
+
 });

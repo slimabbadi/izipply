@@ -195,28 +195,24 @@ const LEGAL = { en: ['/en/imprint', '/en/privacy'], de: ['/de/impressum', '/de/d
 test('the landing page shows every section and reaches the repository and both legal pages', async ({ page, request }) => {
   for (const locale of ['en', 'de'] as const) {
     await page.goto(`${server()}/${locale}`);
-    for (const id of ['demo-preview', 'how', 'forms', 'board', 'privacy', 'self-host']) {
-      await expect(page.locator(`section#${id} > .lp-wrap h2#${id}-title`), `${locale} #${id}`).toBeVisible();
+    for (const id of ['try', 'discover', 'story', 'privacy', 'hosting', 'install']) {
+      await expect(page.locator(`section#${id} h2#${id}-title`), `${locale} #${id}`).toBeVisible();
     }
     // The brand is the Nest lockup in the header and the footer.
     for (const brand of ['.lp-header .lp-brand', '.lp-footer .lp-brand']) {
       await expect(page.locator(`${brand} svg.lp-lockup`)).toBeVisible();
       await expect(page.locator(`${brand} .brand-lockup-mark`)).toHaveCount(1);
     }
-    // The hero is only its copy, actions and artwork; the real Home widgets live in the second section.
-    await expect(page.locator('.lp-hero .lp-shot')).toHaveCount(0);
-    await expect(page.locator('.lp-hero .lp-real-home')).toHaveCount(0);
-    await expect(page.locator('#demo-preview .lp-media-stage .lp-shot--hero .lp-real-home .reply').first()).toBeVisible();
-    await expect(page.locator('#demo-preview .lp-media-stage .lp-real-home #replies')).toBeVisible();
-    // The main action, in the header, the hero and the close.
-    await expect(page.locator('a.lp-cta[href="https://github.com/slimabbadi/izipply"]')).toHaveCount(3);
-    // The demo links go to the real demo in the same tab, including the demo section's call to action.
-    await expect(page.locator('.lp-header a.lp-nav-link[href="https://demo.izipply.com"]')).toBeVisible();
-    await expect(page.locator('.lp-hero a.lp-ghost[href="https://demo.izipply.com"]')).toBeVisible();
-    await expect(page.locator('#demo-preview .lp-demo-cta a.lp-ghost[href="https://demo.izipply.com"]')).toBeVisible();
-    // How it works is linked from the header, hero and footer.
+    // The main action, in the header, the hero and the install section.
+    await expect(page.locator('a.btn[href="https://github.com/slimabbadi/izipply"]')).toHaveCount(3);
+    // The demo opens in a new tab from the hero, its picture and the dashboard section.
+    for (const demo of ['.ln-actions a', 'a.ln-preview-link', '#try .ln-section-head a']) {
+      await expect(page.locator(`${demo}[href="https://demo.izipply.com"][target="_blank"]`), demo).toHaveCount(1);
+    }
+    // The header's section links land on this page's sections.
+    for (const id of ['try', 'privacy', 'hosting', 'install']) await expect(page.locator(`.lp-header a[href="#${id}"]`)).toBeVisible();
+    // How it works is linked from the header and footer.
     await expect(page.locator(`.lp-header a[href="/${locale}/how-it-works"]`)).toBeVisible();
-    await expect(page.locator(`.lp-hero a[href="/${locale}/how-it-works"]`)).toBeVisible();
     await expect(page.locator(`.lp-footer a[href="/${locale}/how-it-works"]`)).toBeVisible();
 
     const footer = page.locator('footer');
@@ -280,82 +276,57 @@ test('the how-it-works page shows the three detailed diagrams in both languages'
   }
 });
 
-test('the reply loop pauses on the finished frame and loops again', async ({ page }) => {
+test('the dashboard tour turns while it is in view and stops once the visitor picks a view', async ({ page }) => {
   await page.clock.install();
   await page.goto(`${server()}/en`);
-  const loop = page.locator('figure.lp-loop');
-  // Hydrated and waiting below the fold: the reply has not arrived yet.
-  await expect(loop).toHaveAttribute('data-step', '0');
-  await loop.scrollIntoViewIfNeeded();
-  await page.clock.runFor(3_100);
-  await expect(loop).toHaveAttribute('data-step', '4');
-  await expect(loop.locator('.lp-loop-to-slot .lp-job')).toBeVisible();
-  await expect(loop.locator('.lp-loop-done')).toBeVisible();
-  // After the pause it starts its cycle again.
-  await page.clock.runFor(2_500);
-  await expect(loop).not.toHaveAttribute('data-step', '4');
-  await page.clock.runFor(3_100);
-  await expect(loop).toHaveAttribute('data-step', '4');
-  // It can also be restarted at once.
-  await loop.getByRole('button', { name: 'Play again' }).click();
-  await expect(loop).not.toHaveAttribute('data-step', '4');
-  await page.clock.runFor(3_100);
-  await expect(loop).toHaveAttribute('data-step', '4');
+  const tabs = page.getByRole('group', { name: 'Dashboard views' });
+  await page.locator('#try .ln-views').scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  await expect(tabs.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.runFor(7_100);
+  await expect(tabs.getByRole('button', { name: 'Replies' })).toHaveAttribute('aria-pressed', 'true');
+  await tabs.getByRole('button', { name: 'Calendar' }).click();
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(21_000);
+  await expect(tabs.getByRole('button', { name: 'Calendar' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tabs.getByRole('button', { name: /Play tour/ })).toBeVisible();
 });
 
-test('the two small product loops run and stop under reduced motion', async ({ page, browser }) => {
+test('the landing page invites the first story step, and nothing moves under reduced motion', async ({ page, browser }) => {
   await page.goto(`${server()}/en`);
-  await page.locator('[data-loop="autofill"]').scrollIntoViewIfNeeded();
-  for (const loop of ['autofill', 'board']) {
-    const animations = await page.locator(`[data-loop="${loop}"]`).evaluate((element) =>
-      element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running').length);
-    expect(animations, loop).toBeGreaterThan(0);
-  }
+  await page.locator('.ln-step').scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => page.locator('.ln-step').evaluate((element) =>
+    element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running').length)).toBeGreaterThan(0);
 
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   const reduced = await context.newPage();
   try {
     await reduced.goto(`${server()}/de`);
-    const loop = reduced.locator('figure.lp-loop');
-    await expect(loop).toHaveAttribute('data-step', '4');
-    await loop.scrollIntoViewIfNeeded();
-    await expect(loop.locator('.lp-loop-to-slot .lp-job')).toBeVisible();
-    await expect(loop.locator('.lp-loop-done')).toBeVisible();
-    await expect(loop.getByRole('button')).toHaveCount(0);
+    // The tour waits for the visitor instead of turning on its own.
+    await expect(reduced.getByRole('button', { name: /Tour starten/ })).toBeVisible();
+    await reduced.locator('.ln-step button').click();
     // Every animation on the public pages is stopped: the CSS turns them off under reduced motion.
     for (const path of ['/de', '/de/how-it-works']) {
-      await reduced.goto(`${server()}${path}`);
+      if (path !== '/de') await reduced.goto(`${server()}${path}`);
       expect(await reduced.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length), path).toBe(0);
     }
-    await reduced.goto(`${server()}/de`);
-    await expect(reduced.locator('[data-loop="autofill"] .lp-mini-value')).toHaveCSS('animation-name', 'none');
-    // The static final frames are shown instead: the source chip and the card in the destination column.
-    await expect(reduced.locator('[data-loop="autofill"] .lp-mini-source')).toBeVisible();
-    await expect(reduced.locator('[data-loop="board"] .lp-mini-card')).toBeVisible();
   } finally {
     await context.close();
   }
 });
 
-test('the landing hero fills the first desktop view without the mini-demo and the demo section follows below', async ({ page }) => {
+test('the landing hero shows the dashboard picture on a desktop and the dashboard section starts in the first view', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   for (const locale of ['en', 'de'] as const) {
     await page.goto(`${server()}/${locale}`);
-    await expect(page.locator('.lp-hero h1')).toBeVisible();
-    await expect(page.locator('.lp-hero .lp-lede')).toBeVisible();
-    await expect(page.locator('.lp-hero .lp-actions')).toBeVisible();
-    await expect(page.locator('.lp-hero .lp-hero-art')).toBeVisible();
-    await expect(page.locator('.lp-hero .lp-shot')).toHaveCount(0);
-    await expect(page.locator('.lp-hero .lp-real-home')).toHaveCount(0);
-    const hero = await page.locator('.lp-hero').boundingBox();
-    const demo = await page.locator('#demo-preview').boundingBox();
-    expect(hero, `${locale} hero`).not.toBeNull();
-    expect(demo, `${locale} demo`).not.toBeNull();
-    // The hero spans the viewport below the 61px header, and the demo section starts beneath it.
-    expect(hero!.height, `${locale} hero height`).toBeGreaterThanOrEqual(800 - 61 - 1);
-    expect(demo!.y, `${locale} demo top`).toBeGreaterThanOrEqual(799);
-    await expect(page.locator('#demo-preview .lp-media-stage .lp-shot--hero .lp-real-home .reply').first()).toBeVisible();
-    await expect(page.locator('#demo-preview .lp-demo-cta a[href="https://demo.izipply.com"]')).toBeVisible();
+    await expect(page.locator('.ln-hero h1')).toBeVisible();
+    await expect(page.locator('.ln-hero .ln-hero-lede')).toBeVisible();
+    await expect(page.locator('.ln-hero .ln-actions')).toBeVisible();
+    await expect(page.locator('.ln-hero .ln-preview')).toBeVisible();
+    const title = await page.locator('#try-title').boundingBox();
+    expect(title, `${locale} dashboard title`).not.toBeNull();
+    expect(title!.y, `${locale} dashboard title top`).toBeLessThan(800);
   }
 });
 
@@ -368,11 +339,10 @@ test('the public pages fit a 390px phone without sideways scrolling', async ({ b
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, path).toBe(0);
     }
-    // Phones get the real Home components too, and no hero picture download.
+    // Phones skip the tilted hero picture and get the dashboard tour's sample replies instead.
     await page.goto(`${server()}/en`);
-    await expect(page.locator('.lp-shot--hero')).toBeVisible();
-    await expect(page.locator('.lp-real-home .reply').first()).toBeVisible();
-    await expect(page.locator('.lp-hero-art')).toBeHidden();
+    await expect(page.locator('.ln-preview')).toBeHidden();
+    await expect(page.locator('#try .ln-reply').first()).toBeVisible();
   } finally {
     await context.close();
   }
