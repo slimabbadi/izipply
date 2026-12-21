@@ -1,4 +1,5 @@
 import { norm } from '@shared/text';
+import { parseSender } from './mail-match';
 import { phraseKey, type WatchKind, type WordRules } from './word-rules';
 
 /**
@@ -424,6 +425,24 @@ export const JOB_WORDS =
   'bewerbung bewerbungsprozess bewerbungsunterlagen vorstellungsgespräch kandidat kandidaten application applying ' +
   'applied interview candidate candidates candidacy hiring recruiting recruiter';
 const JOB_WORD_LIST = JOB_WORDS.split(' ').map(norm);
+/** Extra words mentionsJob reads locally without widening the Gmail search query. */
+const LOCAL_JOB_WORD_LIST = [...JOB_WORD_LIST, norm('beworben'), norm('position')];
+
+/** Automated mailbox local parts: replies from these without job words are never shown or judged. */
+const AUTOMATED_LOCAL =
+  /^(?:no-?reply|noreply|do-?not-?reply|donotreply|notifications?|notify|mailer(?:-daemon)?|updates?|digest)$/;
+
+/** Whether an email address is an automated mailbox rather than a person writing. */
+export function isAutomatedSender(from: string): boolean {
+  const { local } = parseSender(from);
+  const tokens = local.split(/[^a-z0-9]+/).filter(Boolean);
+  if (!tokens.length) return false;
+  if (tokens.some((token) => AUTOMATED_LOCAL.test(token))) return true;
+  const compact = tokens.join('');
+  return compact.includes('noreply') || compact.includes('donotreply')
+    || (tokens.includes('no') && tokens.includes('reply'))
+    || (tokens.includes('do') && tokens.includes('not') && tokens.includes('reply'));
+}
 
 /** Whether an email is about applying for jobs, judged on this machine. */
 export function mentionsJob(email: { subject: string; text: string }, rules?: WordRules): boolean {
@@ -431,7 +450,7 @@ export function mentionsJob(email: { subject: string; text: string }, rules?: Wo
   const normalized = norm(text);
   const words = ` ${normalized} `;
   return (
-    JOB_WORD_LIST.some((word) => words.includes(` ${word} `)) ||
+    LOCAL_JOB_WORD_LIST.some((word) => words.includes(` ${word} `)) ||
     !!findMeaningIn(normalized, text, email.subject, rules)
   );
 }

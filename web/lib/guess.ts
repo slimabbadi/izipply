@@ -2,6 +2,12 @@
  * Guesses which company and role an application email is about, from the subject, the text and
  * the sender. Only a suggestion: the owner checks it before a job is added.
  */
+import {
+  ARROW, cleanCompany, companyFromDisplay, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, NOT_EMPLOYERS, parseSender,
+  plainText, registrableLabel, systemSlugCompany, tidy, fromSlug,
+} from './mail-match';
+
+export { ARROW, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, plainText };
 
 interface Mail {
   from: string;
@@ -9,136 +15,76 @@ interface Mail {
   text: string;
 }
 
-/** Mail services, job boards and applicant tracking systems: their domain says nothing about the employer. */
-const NOT_EMPLOYERS = new Set([
-  'gmail', 'googlemail', 'outlook', 'hotmail', 'live', 'yahoo', 'icloud', 'gmx', 'web', 't-online', 'posteo', 'proton', 'protonmail',
-  'linkedin', 'stepstone', 'xing', 'indeed', 'glassdoor', 'monster', 'instaffo', 'join', 'wellfound', 'otta', 'welcometothejungle',
-  'personio', 'greenhouse', 'greenhouse-mail', 'lever', 'ashbyhq', 'myworkday', 'workday', 'smartrecruiters', 'recruitee',
-  'softgarden', 'successfactors', 'jobs2web', 'onlyfy', 'teamtailor', 'workable', 'bamboohr', 'jobvite', 'icims', 'rexx-systems',
-  'dvinci', 'concludis', 'umantis', 'taleo', 'avature', 'pinpointhq', 'homerun', 'breezy', 'jazzhr', 'substack', 'mailchimp',
-  'sendgrid', 'mailgun', 'amazonses', 'hubspot',
-]);
-
-/** Words a sender name adds around the company: "Acme Hiring Team", "Careers at Acme". */
-const SENDER_NOISE =
-  /\b(hiring|recruiting|recruitment|recruiter|talent( acquisition)?|careers?|jobs?|people( team)?|hr|human resources|team|karriere|personalabteilung|bewerbermanagement|notifications?|no-?reply|germany|deutschland)\b/gi;
-const LEGAL_FORM = /\b(gmbh|ag|se|kg|kgaa|ug|mbh|inc|ltd|llc|corp|co|b\.?v|s\.?a)\b\.?/i;
-
-const tidy = (name: string) =>
-  name
-    .replace(/["“”]/g, '')
-    .replace(/\s*[(\[].*$/, '')
-    .replace(/[\s!.,:;|–-]+$/, '')
-    .replace(/^the\s+/i, '')
-    .trim();
-
-/** Mail pads words with non-breaking hyphens and narrow or non-breaking spaces, which no pattern expects. */
-export const plainText = (text: string) => text.replace(/[\u2010\u2011]/g, '-').replace(/[\u00a0\u202f]/g, ' ');
-
-/** The rest of a confirmation sentence that a capture ran into: "… has been received", "… and will get back to you". */
-const PROSE_TAIL = new RegExp(
-  `(?:${[
-    String.raw`\s+(?:(?:job|position|role|application)\s+)?(?:has been|have been|was)\s+(?:successfully\s+)?(?:received|submitted|sent)\b`,
-    String.raw`\s+(?:and\s+)?(?:(?:we\s+)?will|we['’]ll)\s+(?:get back|be in touch)\b`,
-    String.raw`\s+and\s+(?:for\s+)?your\s+interest\b`,
-  ].join('|')}).*$`,
-  'i',
-);
-
-/** An arrow from a redirect or a job board: "-> indeed". */
-export const ARROW = /(?:->|=>|[→➔])/;
-/** A job board or applicant tracking system by its bare name, or a scrap of a German sentence ("bei Dir melden"). */
-const NOT_A_COMPANY =
-  /^(?:(?:indeed|stepstone|linkedin|xing|glassdoor|monster|personio|workday|greenhouse|lever|ashby|smartrecruiters|recruitee)(?:[- ]?mail(?:box)?)?|(?:dir|euch|ihnen)(?:\s+melden)?)$/i;
-/** "Deine Bewerbung mgm technology …" and "… AG erhalten" wrap the name in the confirmation's own words. */
-export const CONFIRMATION_LEAD = /^(?:deine|ihre|your)\s+(?:bewerbung|application)\b\s*(?:(?:bei|an|at|to|with)\b)?\s*/i;
-export const CONFIRMATION_END = /(?:\s+(?:wurde|erfolgreich|erhalten|eingegangen|übermittelt|gesendet|versendet))+$/i;
-
-export const isNotCompany = (name: string) => NOT_A_COMPANY.test(name.trim());
-
-/** The company in a captured name, or nothing when only a board, a system or a fragment is left. */
-function cleanCompany(raw: string): string {
-  const parts = raw.split(ARROW).map((part) =>
-    tidy(tidy(part).replace(CONFIRMATION_LEAD, '').replace(PROSE_TAIL, '').replace(CONFIRMATION_END, '')),
-  );
-  return parts.find((part) => part && !isNotCompany(part)) ?? '';
-}
-
-/** Words that say a phrase is a job title and not, say, a company name in "Hawk has been received". */
-const JOB_TITLE =
-  /engineer|developer|entwickler|manager|designer|consultant|analyst|scientist|architect|specialist|executive|assistant|officer|director|owner|berater|ingenieur|werkstudent|praktik|trainee|devops|\b(?:lead|intern)\b/i;
-
-function cleanRole(raw: string): string {
-  const role = raw.replace(PROSE_TAIL, '');
-  return tidy(role === raw || JOB_TITLE.test(role) ? role : '');
-}
-
-/** "buying-labs-gmbh" -> "Buying Labs GmbH" */
-const fromSlug = (slug: string) =>
-  slug
-    .split('-')
-    .filter(Boolean)
-    .map((w) => (LEGAL_FORM.test(w) && w.length <= 5 ? w.replace(/^gmbh$/i, 'GmbH').replace(/^(ag|se|kg|ug)$/i, (m) => m.toUpperCase()) : w[0].toUpperCase() + w.slice(1)))
-    .join(' ');
-
-/** Any character that doesn't end a sentence; a dot inside a number ("85.000 €") doesn't. */
-const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\d))`;
+/** Any character that doesn't end a sentence; a dot inside a word or number ("Node.js", "85.000 €") doesn't. */
+const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\S))`;
 
 /** "AW: Bewerbung …" is a reply to the owner's own mail, and "AW" isn't a company. */
 const withoutReplyPrefix = (subject: string) => subject.replace(/^(?:(?:re|aw|wg|fwd?|antw)\s*:\s*)+/i, '');
 
-const PHRASES: RegExp[] = [
+const PHRASES: { pattern: RegExp; lowercaseOk: boolean }[] = [
   // "Acme | Your application", "Acme: Thank you", "Acme − Bewerbung als …"
-  /^([^:|]{2,40}?)\s*(?:[:|]| l | - | − | – )\s*(?:your application|deine bewerbung|ihre bewerbung|thank you|thanks|application|bewerbung)/i,
-  /your application was sent to (.+)$/i,
-  /deine bewerbung (?:wurde )?an (.+?) (?:gesendet|übermittelt)/i,
+  {
+    pattern: /^([^:|]{2,40}?)\s*(?:[:|]| l | - | − | – )\s*(?:your application|deine bewerbung|ihre bewerbung|thank you|thanks|application|bewerbung)/i,
+    lowercaseOk: false,
+  },
+  { pattern: /your application was sent to (.+)$/i, lowercaseOk: true },
+  { pattern: /deine bewerbung (?:wurde )?an (.+?) (?:gesendet|übermittelt)/i, lowercaseOk: true },
   // "applying to the UI/UX Engineer role at Acme", "Your application to Engineer (m/w/d) | Remote at Acme"
-  new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?${IN_SENTENCE}{2,120}?\s+at\s+(.+?)(?:[.!?\n,|/]| - | – |$)`, 'i'),
-  /\b(?:applying|applied|application|apply)\b[^.!?\n]{0,40}?\b(?:to|at|with)\s+(.+?)(?:[.!?\n|/]| - | – |$)/i,
-  /\b(?:interest in|interest in joining|interesse an)\s+(.+?)(?:[.!?\n,|/]| - |$)/i,
-  /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]| - | – | als | wurde |$)/i,
+  {
+    pattern: new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?${IN_SENTENCE}{2,120}?\s+at\s+(.+?)(?:[.!?\n,|/]| - | – |$)`, 'i'),
+    lowercaseOk: true,
+  },
+  {
+    pattern: /\b(?:applying|applied|application|apply)\b[^.!?\n]{0,40}?\b(?:to|at|with)\s+(.+?)(?:[.!?\n|/]| - | – |$)/i,
+    lowercaseOk: false,
+  },
+  {
+    pattern: /\b(?:interest in|interest in joining|interesse an)\s+(.+?)(?:[.!?\n,|/]| - |$)/i,
+    lowercaseOk: false,
+  },
+  {
+    pattern: /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]| - | – | als | wurde |$)/i,
+    lowercaseOk: true,
+  },
 ];
 
 const ROLE_WORDS = /\b(engineer|developer|entwickler|manager|designer|consultant|position|role|stelle|job|werkstudent|praktikum|intern)\b/i;
 
-/** Company names start with a capital or a digit, and aren't job titles or sentences. */
-const looksLikeName = (name: string) =>
-  name.length >= 2 && name.length <= 50 && /^[\p{Lu}\d]/u.test(name) && name.split(/\s+/).length <= 5 && !ROLE_WORDS.test(name);
+/** Company names start with a capital or a digit unless the phrase is one of the explicit ones, and aren't job titles or sentences. */
+const looksLikeName = (name: string, lowercaseOk = false) =>
+  name.length >= 3 && name.length <= 50 && !/^(?:https?|www)\b|:\/\//i.test(name)
+  && (lowercaseOk ? /^[\p{L}\d]/u : /^[\p{Lu}\d]/u).test(name)
+  && name.split(/\s+/).length <= 5 && !ROLE_WORDS.test(name);
 
 function fromPhrases(mail: Mail): string {
   for (const place of [withoutReplyPrefix(mail.subject), mail.text.slice(0, 1500)]) {
     for (const phrase of PHRASES) {
-      const found = phrase.exec(place)?.[1];
-      const name = found ? cleanCompany(found) : '';
-      if (looksLikeName(name)) return name;
+      const found = phrase.pattern.exec(place)?.[1];
+      const name = found ? cleanCompany(found, { allowPlatform: true }) : '';
+      if (looksLikeName(name, phrase.lowercaseOk)) return name;
     }
   }
   return '';
 }
 
+/**
+ * The employer an application phrase names, from the subject or, failing that, the opening of
+ * the body. Shared with mail matching so a stated employer claims only its own jobs.
+ */
+export function statedEmployer(mail: Mail): string {
+  const plain = plainMail(mail);
+  return fromPhrases(plain);
+}
+
 function fromSender(from: string): string {
-  const address = /<([^>]+)>/.exec(from)?.[1] ?? from.trim();
-  const shown = from.replace(/<[^>]*>/, '');
-  const display = shown.includes('@') ? '' : tidy(shown);
-  const [local = '', domain = ''] = address.toLowerCase().split('@');
-
-  // Personio sends from <company>-jobs@...personio.de, often with a recruiter's name shown.
-  const slug = /^(.+?)(?:-\d+)?-jobs$/.exec(local)?.[1];
-  const fromPersonio = slug && domain.includes('personio') ? cleanCompany(fromSlug(slug)) : '';
-  if (fromPersonio) return fromPersonio;
-
-  // A sender name that is clearly a company: "Acme GmbH", "Acme Hiring Team".
-  if (display && (LEGAL_FORM.test(display) || new RegExp(SENDER_NOISE.source, 'i').test(display))) {
-    const name = cleanCompany(display.replace(/\bvia\b.*$/i, '').replace(/\b(at|bei|from)\b/gi, ' ').replace(SENDER_NOISE, ' ').replace(/\s+/g, ' '));
-    if (name.length >= 2) return name;
-  }
-
-  // The employer's own domain: jobs@acme.de -> Acme.
-  const labels = domain.split('.');
-  const label = labels.length >= 2 ? labels[labels.length - 2] : '';
-  if (label && !NOT_EMPLOYERS.has(label) && !labels.some((l) => NOT_EMPLOYERS.has(l))) {
-    return cleanCompany(label[0].toUpperCase() + label.slice(1));
-  }
+  const sender = parseSender(from);
+  const slug = systemSlugCompany(sender);
+  if (slug) return slug;
+  const display = companyFromDisplay(sender.display, sender);
+  if (display) return display;
+  const label = registrableLabel(sender.domain);
+  // A platform or applicant system's own domain never names the employer.
+  if (label && !NOT_EMPLOYERS.has(label)) return cleanCompany(fromSlug(label));
   return '';
 }
 
@@ -155,6 +101,22 @@ const ROLE: RegExp[] = [
   /\bals (.+?) bei\b/i,
   new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?(${IN_SENTENCE}+?)\s+(?:(?:role|position)\s+)?at\b`, 'i'),
 ];
+
+const JOB_TITLE =
+  /engineer|developer|entwickler|manager|designer|consultant|analyst|scientist|architect|specialist|executive|assistant|officer|director|owner|berater|ingenieur|werkstudent|praktik|trainee|devops|\b(?:lead|intern)\b/i;
+const PROSE_TAIL = new RegExp(
+  `(?:${[
+    String.raw`\s+(?:(?:job|position|role|application)\s+)?(?:has been|have been|was)\s+(?:successfully\s+)?(?:received|submitted|sent)\b`,
+    String.raw`\s+(?:and\s+)?(?:(?:we\s+)?will|we['’]ll)\s+(?:get back|be in touch)\b`,
+    String.raw`\s+and\s+(?:for\s+)?your\s+interest\b`,
+  ].join('|')}).*$`,
+  'i',
+);
+
+function cleanRole(raw: string): string {
+  const role = raw.replace(PROSE_TAIL, '');
+  return tidy(role === raw || JOB_TITLE.test(role) ? role : '');
+}
 
 export function guessRole(mail: Mail, company = ''): string {
   const { subject, text } = plainMail(mail);

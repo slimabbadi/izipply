@@ -9,6 +9,7 @@ import {
 } from './jobs';
 import type { NoResponseMark } from './jobs';
 import { loadDuplicateIndex } from './jobs/duplicates';
+import { namesAgree } from './mail-match';
 import { recordUndoneEvent } from './jobs/timeline';
 import { CHANNEL, notify } from './live';
 
@@ -284,11 +285,10 @@ export function restoreIgnoredFound(db: Db, ids: string[]): Promise<{ restored: 
       .from(jobs).where(isNull(jobs.deletedAt));
     const matched = new Map<string, { job: (typeof live)[number]; ids: string[] }>();
     for (const row of rows) {
-      const company = norm(row.company);
       const role = norm(row.role);
       // The same narrow match adding a job uses: company and role together, nothing wider.
-      const job = company && role
-        ? live.find((candidate) => norm(candidate.company) === company && norm(candidate.title) === role)
+      const job = norm(row.company) && role
+        ? live.find((candidate) => namesAgree(candidate.company, row.company) && norm(candidate.title) === role)
         : undefined;
       if (!job) continue;
       const group = matched.get(job.id);

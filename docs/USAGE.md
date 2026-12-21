@@ -77,6 +77,13 @@ last successful check. When Google no longer accepts the connection, **Reconnect
 same read-only sign-in again and the worker catches up on the job mail that arrived while it couldn't
 check; replies still arrive as suggestions to confirm.
 
+Mail is matched to a job by the company's own sender domain or display name, an applicant-system
+company slug, or an employer named in an application phrase such as "your application was sent to"
+or "Bewerbung bei". Applicant-system mail takes the employer from the sender's display name, never
+the system's domain. A one-word company name is not matched from running text, automated mail with
+no job wording is never sent to a model, and a receipt for a company whose applications were sent
+more than 14 days earlier becomes a new application in **Found** instead of a reply to the old job.
+
 Replies found after you last opened a job show **New reply** on Home and the board. Opening the job
 clears the marker without changing its status or marking any mail as read; a saved history search
 that hides a reply leaves it marked until you clear the search. On **Replies to check**, use the
