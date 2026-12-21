@@ -640,6 +640,16 @@ describe('mail matching rules', () => {
     expect((await db.select().from(schema.emails))[0]).toMatchObject({ state: 'pending', jobId: job });
   });
 
+  it('turns a found application into a reply once a job at its one-word company is added', async () => {
+    await db.insert(schema.emails).values({
+      id: 'found-interview', from: 'HR <jobs@example.de>', subject: 'Interview', excerpt: 'Brightmoor',
+      receivedAt: at('2026-11-01'), kind: 'interview', phrase: '', company: 'Brightmoor', role: 'Developer', state: 'found',
+    });
+    const job = await add('Brightmoor');
+    expect(await rematchCached(db, at('2026-12-02'))).toBe(1);
+    expect((await db.select().from(schema.emails))[0]).toMatchObject({ jobId: job, state: 'pending' });
+  });
+
   it('does not turn a found receipt into a reply to an old job when rematching cached mail', async () => {
     const old = (await addJob(db, {
       ...blank, company: 'Acme', title: 'Developer', appliedAt: at('2026-09-01'),

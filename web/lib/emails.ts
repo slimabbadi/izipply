@@ -11,7 +11,7 @@ import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole, statedEmployer } from './guess';
 import { addJob, findDuplicate, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
-import { companyGroupKey, isNewApplication, matchMail, searchableCompany } from './mail-match';
+import { companyGroupKey, isNewApplication, matchMail, namesAgree, searchableCompany } from './mail-match';
 import { clearNoResponse } from './no-response-db';
 import { findMeaning, isAutomatedSender, isNoise, mentionsJob } from './keywords';
 import { errorLabel } from './mcp/errors';
@@ -320,8 +320,9 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   const jobsNow = await loadCompanies(db);
   for (const email of await db.select().from(emails).where(eq(emails.state, 'found'))) {
     const mail = { ...email, text: `${email.company}\n${email.excerpt}` };
-    const match = matchMail(jobsNow, mail, statedEmployer(mail));
-    const found = match.found;
+    // The company found earlier is the employer read from this email, so a job at it claims the email first.
+    const named = email.company ? jobsNow.filter(({ job }) => namesAgree(job.company, email.company)).map(({ job }) => job) : [];
+    const found = named.length ? named : matchMail(jobsNow, mail, statedEmployer(mail)).found;
     // Noise found before this filter existed stays where it is.
     if (!found.length || isNoise(mail, sorting.wordRules)) continue;
     // A found receipt after an older application is a new one, never a reply to the old job.
