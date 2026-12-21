@@ -5,6 +5,7 @@ import { acceptEmail, fileEmail } from '@/lib/emails';
 import { dayMoment } from '@/lib/dates';
 import { addJob, backupJobs, correctImportedAppliedDate, deleteJob, getJob, importJobs, jobInput, listJobs, retimeResponseEvent, setStatus, undoStatusChange, updateJob } from '@/lib/jobs';
 import { mutateJob, pullChanges } from '@/lib/sync-jobs';
+import { moveJobs } from '@/lib/bulk';
 import { syncMutation } from '@shared/sync-protocol';
 import type { Application } from '@shared/types';
 import { blank, dataSuite, rejection } from '../fixtures/data';
@@ -210,6 +211,72 @@ describe('job sync', () => {
     await upsert(correction);
     expect((await getJob(db, id))!.job).toMatchObject({ status: 'interviewing', appliedAt: new Date(correctedAt) });
     expect(await eventsOf()).toEqual(expected);
+  });
+
+  it('pulls the undated flag on a response event, omits it when dated, and keeps the server authoritative on push', async () => {
+    const id = 'undated-wire';
+    const applied = Date.parse('2026-12-01T09:00:00Z');
+    await mutateJob(db, { kind: 'upsert', job: {
+      ...posting, id, company: 'Wire Co', status: 'applied', appliedAt: applied,
+      createdAt: applied, updatedAt: applied, history: [{ status: 'applied', at: applied }],
+    } });
+    await moveJobs(db, [id], 'rejected', true);
+    const rejectedAt = (await getJob(db, id))!.events.find((event) => event.status === 'rejected')!.at.getTime();
+    const pulled = JSON.parse(JSON.stringify(await pullChanges(db, 0))) as { changes: { kind: string; job?: { id: string; history: Record<string, unknown>[] } }[] };
+    const events = pulled.changes.find((change) => change.kind === 'upsert' && change.job?.id === id)?.job?.history;
+    expect(events).toEqual([
+      { status: 'applied', at: applied },
+      { status: 'rejected', at: rejectedAt, undated: true },
+    ]);
+    expect(events!.find((event) => event.status === 'applied')).not.toHaveProperty('undated');
+    expect((await getJob(db, id))!.events.find((event) => event.status === 'rejected')!.undated).toBe(true);
+
+    // A pushed event equal by status and time is not added again, whatever flag it carries or omits.
+    type RawMutation = Parameters<typeof mutateJob>[1];
+    const push = (history: { status: string; at: number; undated?: boolean }[], updatedAt: number) => mutateJob(db, {
+      kind: 'upsert',
+      job: {
+        ...posting, id, url: '', urlKey: '', company: 'Wire Co', status: 'rejected', appliedAt: applied,
+        createdAt: applied, updatedAt, history,
+      },
+    } as unknown as RawMutation);
+    const same = (extra: { undated?: boolean }) => [
+      { status: 'applied', at: applied },
+      { status: 'rejected', at: rejectedAt, ...extra },
+    ];
+    await push(same({}), rejectedAt + 2_000);
+    expect((await getJob(db, id))!.events).toHaveLength(2);
+    expect((await getJob(db, id))!.events.find((event) => event.status === 'rejected')!.undated).toBe(true);
+    await push(same({ undated: false }), rejectedAt + 3_000);
+    expect((await getJob(db, id))!.events).toHaveLength(2);
+    expect((await getJob(db, id))!.events.find((event) => event.status === 'rejected')!.undated).toBe(true);
+
+    // A pushed undated flag on a stored dated event never changes the row.
+    const datedId = 'dated-wire';
+    await mutateJob(db, { kind: 'upsert', job: {
+      ...posting, id: datedId, url: '', urlKey: '', company: 'Dated Co', status: 'rejected', appliedAt: applied,
+      createdAt: applied, updatedAt: applied,
+      history: [{ status: 'applied', at: applied }, { status: 'rejected', at: applied + 1_000 }],
+    } });
+    await mutateJob(db, {
+      kind: 'upsert',
+      job: {
+        ...posting, id: datedId, url: '', urlKey: '', company: 'Dated Co', status: 'rejected', appliedAt: applied,
+        createdAt: applied, updatedAt: applied + 2_000,
+        history: [{ status: 'applied', at: applied }, { status: 'rejected', at: applied + 1_000, undated: true }],
+      },
+    } as unknown as RawMutation);
+    expect((await getJob(db, datedId))!.events.find((event) => event.status === 'rejected')!.undated).toBe(false);
+    expect((await getJob(db, datedId))!.events).toHaveLength(2);
+
+    // A new pushed event is always dated, whatever flag the device sends.
+    const newAt = rejectedAt + 10_000;
+    await push([
+      { status: 'applied', at: applied },
+      { status: 'rejected', at: newAt, undated: true },
+    ], newAt + 1_000);
+    const added = (await getJob(db, id))!.events.find((event) => event.at.getTime() === newAt)!;
+    expect(added).toMatchObject({ status: 'rejected', undated: false });
   });
 
   it('reads superseded rows once for an existing job and never for a new one', async () => {

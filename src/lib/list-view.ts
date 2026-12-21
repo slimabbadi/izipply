@@ -221,16 +221,18 @@ export function safePostingUrl(value: string | undefined): string | null {
 
 export interface ActivityItem {
   updatedAt?: number;
-  history?: readonly { at: number }[];
+  history?: readonly { at: number; undated?: true }[];
 }
 
 /**
  * The most recent local change to a job: a saved edit or a status change. The extension keeps no
- * email data, so replies recorded on an izipply server never appear here.
+ * email data, so replies recorded on an izipply server never appear here. An undated status event
+ * is skipped so its stored instant is never shown as a date.
  */
 export function lastActivityAt(job: ActivityItem): number | undefined {
   let latest = job.updatedAt;
   for (const change of job.history ?? []) {
+    if (change.undated) continue;
     if (latest == null || change.at > latest) latest = change.at;
   }
   return latest;

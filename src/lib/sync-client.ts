@@ -16,6 +16,7 @@ import { logSyncFailure, SyncProblem, syncProblem, UNEXPECTED_SYNC } from './syn
 import { DOWN, jobId, readState, serverOrigin, UNREACHABLE } from './sync-status';
 import type { SyncState } from './sync-status';
 import { cleanWorkHistory } from './work-history';
+import { cleanStatusHistory } from './status-history';
 import {
   applyLinkCorrection, dataUrlBytes, isTombstone, linkFor, liveVariants, MAX_CORRECTIONS, MAX_VARIANT_BYTES,
   MAX_VARIANT_DATA_URL, variantCapProblem,
@@ -772,7 +773,7 @@ function applyChange(apps: Map<string, Application>, change: SyncChange, moved?:
   const { undid: _wire, ...job } = change.job;
   const local = moved ?? apps.get(job.id);
   const kept = keepOwnFields(job, moved, apps.get(job.id));
-  const sorted = { ...kept, history: [...kept.history].sort(compareStatusEvents) };
+  const sorted = { ...kept, history: cleanStatusHistory([...kept.history].sort(compareStatusEvents)) };
   apps.set(job.id, local?.undoneAt !== undefined ? { ...sorted, undoneAt: local.undoneAt } : sorted);
 }
 

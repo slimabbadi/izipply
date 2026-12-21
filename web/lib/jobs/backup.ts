@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { STATUSES } from '@shared/types';
+import type { Status } from '@shared/types';
 import { urlKey } from '@shared/job';
 import { activityFile, type ActivityFile } from '../activities';
 import type { Db } from '../db';
@@ -17,6 +18,8 @@ import { repairLateAppliedEvent } from './timeline';
 const time = fileTime;
 /** Postgres takes at most 65,535 bound parameters; 500 rows stay well inside that. */
 const INSERT_CHUNK = 500;
+/** Response statuses are the only ones that can carry an unknown (undated) event. */
+const UNDATABLE_STATUSES: readonly Status[] = ['interviewing', 'offer', 'rejected'];
 
 async function insertInChunks<T>(items: T[], insert: (batch: T[]) => Promise<unknown>) {
   for (let start = 0; start < items.length; start += INSERT_CHUNK) {
@@ -62,7 +65,12 @@ const backupJob = z.object({
   // cannot put a NUL into Postgres.
   postingText: z.string().max(POSTING_TEXT_LIMIT).transform(sanitizePostingText).optional(),
   ...details,
-  history: z.array(z.object({ status: z.enum(STATUSES), at: time })).default([]),
+  history: z.array(z.object({
+    status: z.enum(STATUSES),
+    at: time,
+    // Older files have no flag and stay dated; the flag only means the date is unknown.
+    undated: z.boolean().optional(),
+  })).default([]),
   // Version 2 files also carry each job's posting text, contacts and schedule.
   reference: jobReferenceSchema.optional(),
   activities: z.array(activityFile).max(500).default([]),
@@ -246,7 +254,10 @@ export async function importJobsIn(
     existingIds.add(job.id);
     duplicates.add({ id: job.id, urlKey: key, company: job.company, title: job.title, updatedAt: job.updatedAt });
     if (history.length) {
-      pendingEvents.push(...history.map((h) => ({ id: newId(), jobId: job.id, ...h })));
+      pendingEvents.push(...history.map((h) => ({
+        id: newId(), jobId: job.id, status: h.status, at: h.at,
+        undated: h.undated === true && UNDATABLE_STATUSES.includes(h.status),
+      })));
       if (appliedAt && history.some((h) => h.status === 'applied' && h.at.getTime() > appliedAt.getTime())) {
         lateApplied.push({ id: job.id, createdAt: job.createdAt, appliedAt });
       }

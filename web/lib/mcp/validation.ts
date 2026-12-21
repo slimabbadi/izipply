@@ -27,6 +27,7 @@ export interface ValidationJob {
 export interface ValidationEvent {
   status: Status;
   at: Date;
+  undated?: boolean;
 }
 
 export interface ValidationDuplicate {
@@ -120,7 +121,8 @@ export function jobIssues(
       message: `The date sent (${dayOf(job.appliedAt)}) is in the future.`,
     });
   }
-  const futureEvents = history.filter((event) => dayOf(event.at) > today);
+  // An undated event has no known day, so it can never be dated in the future.
+  const futureEvents = history.filter((event) => !event.undated && dayOf(event.at) > today);
   if (futureEvents.length) {
     issues.push({
       code: 'future_status_event',
@@ -129,7 +131,7 @@ export function jobIssues(
     });
   }
 
-  const appliedEvents = history.filter((event) => event.status === 'applied');
+  const appliedEvents = history.filter((event) => event.status === 'applied' && !event.undated);
   const firstApplied = appliedEvents.sort(compareStatusEvents)[0];
   if (job.appliedAt && firstApplied && daysApart(dayOf(job.appliedAt), dayOf(firstApplied.at)) > 1) {
     issues.push({

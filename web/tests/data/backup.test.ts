@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '@/lib/db/schema';
-import { addJob, backupJobs, deleteJob, importJobs, listJobs, setStatus } from '@/lib/jobs';
+import { addJob, backupJobs, deleteJob, getJob, importJobs, listJobs, setStatus } from '@/lib/jobs';
 import { addPrepNote } from '@/lib/prep';
 import { exportJobs, exportJson } from '@/lib/export';
 import { blank, dataSuite } from '../fixtures/data';
@@ -99,6 +99,59 @@ describe('jobs', () => {
     expect(await db.$count(schema.jobPrepNotes, eq(schema.jobPrepNotes.jobId, 'batch-1'))).toBe(1);
     expect(queries.filter((query) => /^insert into "job_activities"/i.test(query))).toHaveLength(1);
     expect(queries.filter((query) => /^insert into "job_prep_notes"/i.test(query))).toHaveLength(1);
+  });
+
+  it('exports and imports the undated flag on history events, and treats an old backup without it as dated', async () => {
+    const old = fileJob('old-backup', {
+      company: 'Alte Firma', title: 'Bäcker', status: 'rejected', appliedAt: 1_000,
+      history: [
+        { status: 'applied', at: 1_000 },
+        { status: 'rejected', at: 2_000 },
+      ],
+    });
+    expect(await importJobs(db, backupJobs.parse([old]))).toEqual({ added: 1, skipped: 0, filled: 0 });
+    const imported = (await getJob(db, 'old-backup'))!;
+    expect(imported.events).toEqual([
+      expect.objectContaining({ status: 'applied', at: new Date(1_000), undated: false }),
+      expect.objectContaining({ status: 'rejected', at: new Date(2_000), undated: false }),
+    ]);
+    // The dated event's wire shape has no undated key.
+    const [datedExport] = await exportJobs(db);
+    expect(datedExport!.history).toEqual([
+      { status: 'applied', at: 1_000 },
+      { status: 'rejected', at: 2_000 },
+    ]);
+
+    const undated = fileJob('undated-backup', {
+      company: 'Neue Firma', title: 'Entwickler', status: 'rejected', appliedAt: 1_000,
+      history: [
+        { status: 'applied', at: 1_000 },
+        { status: 'rejected', at: 2_000, undated: true },
+        // A hand-edited flag on a non-response status cannot store an undated event.
+        { status: 'withdrawn', at: 3_000, undated: true },
+      ],
+    });
+    expect(await importJobs(db, backupJobs.parse([undated]))).toEqual({ added: 1, skipped: 0, filled: 0 });
+    expect((await getJob(db, 'undated-backup'))!.events).toEqual([
+      expect.objectContaining({ status: 'applied', undated: false }),
+      expect.objectContaining({ status: 'rejected', undated: true }),
+      expect.objectContaining({ status: 'withdrawn', undated: false }),
+    ]);
+
+    const exported = await exportJobs(db);
+    const kept = exported.find((job) => job.id === 'undated-backup')!;
+    expect(kept.history).toEqual([
+      { status: 'applied', at: 1_000 },
+      { status: 'rejected', at: 2_000, undated: true },
+      { status: 'withdrawn', at: 3_000 },
+    ]);
+    expect(JSON.stringify(kept.history)).not.toMatch(/"undated":false/);
+
+    // A backup written from that export round-trips the flag.
+    // eslint-disable-next-line jobfill/no-job-hard-delete -- the test empties the table to prove the import restores it; no device syncs here
+    await db.delete(schema.jobs);
+    await importJobs(db, backupJobs.parse(JSON.parse(exportJson(exported, new Date('2026-12-12T10:00:00Z'))).applications));
+    expect((await getJob(db, 'undated-backup'))!.events.find((event) => event.status === 'rejected')!.undated).toBe(true);
   });
 
   it('exports live jobs with notes and history but no email, in a file the import takes back', async () => {

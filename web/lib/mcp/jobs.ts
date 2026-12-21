@@ -37,7 +37,7 @@ export interface JobSummary {
 export interface JobDetail extends JobSummary {
   notes: string;
   createdAt: string;
-  history: { status: Status; on: string; at: string }[];
+  history: { status: Status; on: string | null; at: string | null; undated?: true }[];
   historyTruncated: boolean;
   duplicateCandidates: ValidationDuplicate[];
   issues: JobIssue[];
@@ -132,7 +132,7 @@ export async function readJob(db: Db, id: string): Promise<JobDetail | undefined
   const [row] = await db.select(detailColumns).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
   if (!row) return undefined;
   const events = await db
-    .select({ status: statusEvents.status, at: statusEvents.at })
+    .select({ status: statusEvents.status, at: statusEvents.at, undated: statusEvents.undated })
     .from(statusEvents)
     .where(eq(statusEvents.jobId, id))
     .orderBy(...statusEventOrder('desc'))
@@ -150,7 +150,9 @@ export async function readJob(db: Db, id: string): Promise<JobDetail | undefined
     ...summary(row),
     notes: row.notes,
     createdAt: row.createdAt.toISOString(),
-    history: history.map((event) => ({ status: event.status, on: dayOf(event.at), at: event.at.toISOString() })),
+    history: history.map((event) => (event.undated
+      ? { status: event.status, on: null, at: null, undated: true as const }
+      : { status: event.status, on: dayOf(event.at), at: event.at.toISOString() })),
     historyTruncated: truncated,
     duplicateCandidates: duplicates,
     issues: jobIssues(row, history, duplicates),

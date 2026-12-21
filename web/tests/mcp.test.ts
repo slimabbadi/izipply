@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DrizzleQueryError, eq } from 'drizzle-orm';
+import { DrizzleQueryError, and, eq } from 'drizzle-orm';
 import { Client, type ClientOptions } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sdk/types.js';
 import { testDatabase } from './fixtures/database';
-import { addJob, updateJob } from '@/lib/jobs';
+import { addJob, setStatus, updateJob } from '@/lib/jobs';
 import type { Db } from '@/lib/db';
 import { dayOf } from '@/lib/dates';
 import * as schema from '@/lib/db/schema';
@@ -330,6 +330,23 @@ describe('reading jobs', () => {
     );
     expect(data?.job.duplicateCandidates).toEqual([expect.objectContaining({ id: 'twin', matches: 'link' })]);
     expect(text).not.toContain('SECRET GMAIL');
+  });
+
+  it('reports an undated event with no date and does not flag its stored time as a future date', async () => {
+    const now = new Date();
+    const applied = new Date(now.getTime() - 10 * DAY);
+    const future = new Date(now.getTime() + 5 * DAY);
+    const id = (await addJob(db, { ...blank, company: 'No Date GmbH', title: 'Analyst', appliedAt: applied }, 'applied')).id;
+    await setStatus(db, id, 'rejected', future);
+    await db.update(schema.statusEvents).set({ undated: true })
+      .where(and(eq(schema.statusEvents.jobId, id), eq(schema.statusEvents.status, 'rejected')));
+
+    const { data } = await call('get_job', { id });
+    expect(data?.job.history).toEqual([
+      { status: 'applied', on: dayOf(applied), at: applied.toISOString() },
+      { status: 'rejected', on: null, at: null, undated: true },
+    ]);
+    expect(data?.job.issues.map((issue: { code: string }) => issue.code)).not.toContain('future_status_event');
   });
 
   it('says a job is not on the board instead of pretending to read one', async () => {

@@ -53,9 +53,9 @@ export async function bulkUndoNoResponseAction(changes: unknown) {
   return result;
 }
 
-export async function bulkMoveJobsAction(jobIds: string[], to: string) {
+export async function bulkMoveJobsAction(jobIds: string[], to: string, undated = false) {
   await requireOwner();
-  const result = await bulk.moveJobs(db, ids.parse(jobIds), status.parse(to));
+  const result = await bulk.moveJobs(db, ids.parse(jobIds), status.parse(to), z.boolean().parse(undated));
   refresh();
   return result;
 }

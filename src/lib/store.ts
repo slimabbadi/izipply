@@ -11,6 +11,7 @@ import { norm } from './text';
 import { parseAccent, toAccent } from './accent';
 import type { Accent } from './accent';
 import { cleanWorkHistory } from './work-history';
+import { cleanStatusHistory } from './status-history';
 import { getApplications } from './applications-store';
 import { startOfDay } from './dates';
 import { liveVariants } from './variants';
@@ -450,7 +451,7 @@ export function undoStatus(app: Application): Status | undefined {
 /** What may leave the browser: the stored app without either undo marker. */
 export function wireApplication(app: Application): Application {
   const { undoneAt: _local, undid: _wire, ...wire } = app;
-  return wire;
+  return { ...wire, history: cleanStatusHistory(wire.history) };
 }
 
 /**
@@ -526,14 +527,14 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
     const back = undoStatus(existing);
     const undone = ordered.at(-1);
     if (!back || !undone) return { apps };
-    const history = ordered.slice(0, -1);
+    const history = cleanStatusHistory(ordered.slice(0, -1));
     const previous = history.at(-1);
     const job: Application = {
       ...existing,
       status: back,
       history,
       // A move back to an unsent status drops the date sent; otherwise the application keeps its day.
-      appliedAt: sent(back) ? (existing.appliedAt ?? previous?.at) : undefined,
+      appliedAt: sent(back) ? (existing.appliedAt ?? (previous && !previous.undated ? previous.at : undefined)) : undefined,
       updatedAt: now,
       // Remember that this change is spent, without ever sending that memory.
       undoneAt: undone.at,
@@ -600,7 +601,7 @@ export function editApplications(apps: Application[], edit: ApplicationEdit): {
     return { apps };
   }
   // Stored and pushed within the protocol's limits, whichever page the edit came from.
-  job = withCleanDetails(alignAppliedHistory(job, existing));
+  job = withCleanDetails(alignAppliedHistory({ ...job, history: cleanStatusHistory(job.history) }, existing));
   return {
     apps: existing ? apps.map((item) => item.id === existing.id ? job : item) : [job, ...apps],
     job,

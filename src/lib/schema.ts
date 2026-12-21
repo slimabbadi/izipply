@@ -46,7 +46,7 @@ export interface EnumSchema<V extends string> extends Schema<V> {
   readonly def: { values: readonly V[] };
 }
 
-export interface LiteralSchema<L extends string> extends Schema<L> {
+export interface LiteralSchema<L extends string | number | boolean> extends Schema<L> {
   readonly def: { values: readonly [L] };
 }
 
@@ -122,7 +122,7 @@ export function enumOf<const V extends readonly string[]>(values: V): EnumSchema
   );
 }
 
-export function literal<const L extends string>(value: L): LiteralSchema<L> {
+export function literal<const L extends string | number | boolean>(value: L): LiteralSchema<L> {
   return Object.assign(
     fromCheck<L>((input) => (input === value ? value : INVALID)),
     { def: { values: [value] as const } },

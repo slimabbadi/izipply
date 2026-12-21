@@ -61,6 +61,9 @@ describe('export completeness', () => {
     'job_references.contacts': [{ name: 'Sentinel Contact', role: 'Recruiter', email: 'sentinel@example.de' }],
     'calendar_entries.time': '14:30',
     'status_events.at': new Date('2026-12-01T12:00:00Z'),
+    // The undated flag is only valid on a response status.
+    'status_events.status': 'rejected',
+    'status_events.undated': true,
   };
 
   const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];

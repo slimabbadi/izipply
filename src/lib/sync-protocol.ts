@@ -44,7 +44,7 @@ export const syncApplication = object({
   companyMeta: optional(syncCompanyMeta),
   requirements: items,
   tasks: items,
-  history: array(object({ status, at: time })),
+  history: array(object({ status, at: time, undated: optional(literal(true)) })),
   /**
    * Set only on a push that takes back a status change: the exact event it undid. The server
    * removes that event while it is still the newest one; an older server ignores the field.

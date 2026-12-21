@@ -43,6 +43,23 @@ describe('bulk actions are owner-only and validate what they are sent', () => {
     expect(await statuses()).toEqual({ A: 'offer', B: 'offer' });
   });
 
+  it('moves to rejected dated or undated as chosen, and ignores undated for a non-response target', async () => {
+    const [today, undated, withdrawn, interviewing] = await jobIds('Today Co', 'Undated Co', 'Withdrawn Co', 'Interview Co');
+    await actions.bulkMoveJobsAction([today], 'rejected', false);
+    await actions.bulkMoveJobsAction([undated], 'rejected', true);
+    // Withdrawn is not a response status, so the flag is ignored.
+    await actions.bulkMoveJobsAction([withdrawn], 'withdrawn', true);
+    // Interviewing is a response status, so an explicit flag is kept.
+    await actions.bulkMoveJobsAction([interviewing], 'interviewing', true);
+
+    const eventOf = async (id: string, status: string) =>
+      (await getJob(db, id))!.events.find((event) => event.status === status)!;
+    expect(await eventOf(today, 'rejected')).toMatchObject({ undated: false });
+    expect(await eventOf(undated, 'rejected')).toMatchObject({ undated: true });
+    expect(await eventOf(withdrawn, 'withdrawn')).toMatchObject({ undated: false });
+    expect(await eventOf(interviewing, 'interviewing')).toMatchObject({ undated: true });
+  });
+
   it('undoes a bulk move through its action, restoring the timeline and leaving a changed job alone', async () => {
     const [a, b] = await jobIds('A', 'B');
     const before = (await getJob(db, a))!.events;

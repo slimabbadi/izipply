@@ -113,7 +113,7 @@ const BADGE_LABELS = {
 } as const;
 
 const lastAt = (job: TrackedJob, status: TrackedJob['status']) =>
-  job.history.findLast((event) => event.status === status)?.at;
+  job.history.findLast((event) => event.status === status && !event.undated)?.at;
 
 const dateOf = (at: number | undefined): Date | undefined => {
   const date = new Date(at!);
