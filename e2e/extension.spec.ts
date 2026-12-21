@@ -367,6 +367,8 @@ test('with sync off, the dashboard has no links to a server', async ({ context, 
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.getByRole('button', { name: 'Open the board' })).toBeVisible();
+  await popup.getByRole('button', { name: 'Menu' }).click();
   await expect(popup.getByRole('button', { name: 'Open dashboard' })).toBeVisible();
   await expect(popup.getByRole('button', { name: 'Open jobs board' })).toHaveCount(0);
 });
@@ -404,6 +406,8 @@ test('with sync on, the dashboard and popup open the jobs board on the server', 
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await popup.getByRole('button', { name: 'Menu' }).click();
   const [fromPopup] = await Promise.all([
     context.waitForEvent('page', (page) => page !== fromDashboard),
     popup.getByRole('button', { name: 'Open jobs board' }).click(),
@@ -579,6 +583,7 @@ test('answers and settings saved from different pages at once all keep their cha
 
   await dashboard.getByRole('link', { name: 'Settings', exact: true }).click();
   const weekly = dashboard.getByLabel(/Save a backup every week/);
+  await other.getByRole('button', { name: 'Menu' }).click();
   const enabled = other.getByRole('switch', { name: 'Fill and track on all sites' });
   // Clicked without the pointer: two pointer clicks on one page race to scroll and can miss. The boxes show the
   // stored setting, so they flip once the save lands rather than on the click.
@@ -826,49 +831,51 @@ test('the panel opens from a worker message and no tab is painted on the page', 
   await page.screenshot({ path: 'e2e/output/extension/panel.png', animations: 'disabled' });
 });
 
-test('the real toolbar popup opens the panel on the page and renders at 340px', async ({ context, extensionId }) => {
+test('the real toolbar popup shows one next step, renders at 340px and opens the field panel', async ({ context, extensionId }) => {
   const page = await openForm(context, extensionId, applicationForm, { profile, answers: [savedAnswer], resume });
   const cdp = await context.newCDPSession(page);
   await activateTab(context, extensionId, page);
   const popup = await openActionPopup(context, extensionId);
   try {
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
-      .toContain('Open field panel');
+      .toContain('Ready to fill this form');
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
-      .toContain('Open in side panel');
+      .toMatch(/Fill \d+ fields?/);
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
-      .toContain('apply.jobfill.test');
-    await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
-      .toContain('Not tracked yet');
+      .toContain('Mark as applied');
+    expect(await popup.inspect<boolean>("Boolean(document.querySelector('button[aria-label=\"Open in side panel\"]'))")).toBe(true);
+
     const size = () => popup.inspect<{ width: number; height: number; body: string; scrollHeight: number; clientHeight: number }>(
       '({ width: innerWidth, height: innerHeight, body: getComputedStyle(document.body).width, scrollHeight: document.documentElement.scrollHeight, clientHeight: document.documentElement.clientHeight })',
     );
-    // The goal banner is shown on a fresh profile (dailyGoalPrompt defaults on); the popup must fit with it.
-    await expect.poll(() => popup.inspect<boolean>("Boolean(document.querySelector('.popup-goal'))")).toBe(true);
-    const withGoal = await size();
-    expect(withGoal).toMatchObject({ width: 340, body: '340px' });
-    expect(withGoal.height).toBeGreaterThan(200);
-    expect(withGoal.scrollHeight).toBeLessThanOrEqual(withGoal.clientHeight);
-    const buttonHeights = await popup.inspect<{ actions: number[]; footer: number[] }>(
-      '({ actions: [...document.querySelectorAll(\'.popup-actions .btn\')].map((el) => el.getBoundingClientRect().height), footer: [...document.querySelectorAll(\'.popup-foot .btn\')].map((el) => el.getBoundingClientRect().height) })',
+    const measured = await size();
+    expect(measured).toMatchObject({ width: 340, body: '340px' });
+    expect(measured.height).toBeGreaterThan(180);
+    expect(measured.scrollHeight).toBeLessThanOrEqual(measured.clientHeight);
+    const actions = await popup.inspect<{ main: number; alt: number[] }>(
+      '({ main: document.querySelector(\'.next-primary\').getBoundingClientRect().height, alt: [...document.querySelectorAll(\'.next-alt\')].map((el) => el.getBoundingClientRect().height) })',
     );
-    // Fill, the paired Open field panel / Open in side panel buttons, and Mark as applied / Save for later.
-    expect(buttonHeights.actions).toEqual([36, 36, 36, 36, 36]);
-    expect(buttonHeights.footer).toEqual([28, 28]);
-
-    // Dismissing leaves the default state, which must fit without a scrollbar too.
-    await popup.click('Dismiss');
-    await expect.poll(() => popup.inspect<boolean>("Boolean(document.querySelector('.popup-goal'))")).toBe(false);
-    const withoutGoal = await size();
-    expect(withoutGoal).toMatchObject({ width: 340, body: '340px' });
-    expect(withoutGoal.scrollHeight).toBeLessThanOrEqual(withoutGoal.clientHeight);
+    expect(actions.main).toBe(42);
+    expect(actions.alt).toContain(28);
     await popup.screenshot('e2e/output/extension/popup-340.png');
     // The file itself is 340 wide, so a regression in the popup shell is visible in the pixels.
     const png = await readFile('e2e/output/extension/popup-340.png');
     expect(png.readUInt32BE(16)).toBe(340);
 
-    // The popup asks the page's top frame to open the panel, then closes itself.
-    await popup.click('Open field panel');
+    // The corner menu stays open for its switches and goal line, then opens the panel on the page and closes the popup.
+    await popup.inspect(`(() => {
+      const trigger = document.querySelector('button[aria-label="Menu"]');
+      if (!trigger) throw new Error('No menu button');
+      trigger.click();
+    })()`);
+    await expect.poll(async () => popup.inspect<boolean>("Boolean(document.querySelector('#next-menu'))")).toBe(true);
+    const menuText = await popup.inspect<string>("document.querySelector('#next-menu').innerText");
+    expect(menuText).toContain('Fill and track on all sites');
+    expect(menuText).toContain('LinkedIn highlighter');
+    expect(menuText).toContain('Open field panel on the page');
+    expect(menuText).toContain('sent today');
+    await expect.poll(async () => popup.inspect<boolean>("document.querySelector('button[aria-label=\"Menu\"]').getAttribute('aria-expanded') === 'true'")).toBe(true);
+    await popup.click('Open field panel on the page');
     await expect.poll(() => findUi(cdp, { name: 'Close panel' })).toBeDefined();
     await expect.poll(() => uiText(cdp)).toContain('Email address');
     await expect.poll(() => popup.isOpen()).toBe(false);
@@ -876,6 +883,36 @@ test('the real toolbar popup opens the panel on the page and renders at 340px', 
   } finally {
     await popup.close();
   }
+});
+
+test('the side panel shows the next step, fields, sent today and new mail in one scroll', async ({ context, extensionId }) => {
+  const now = Date.now();
+  const sent = {
+    id: 'side-panel-sent', company: '', title: 'LinkedIn, no company found', location: '', url: '',
+    urlKey: 'linkedin-view', source: 'LinkedIn', status: 'applied', appliedAt: now, createdAt: now, updatedAt: now,
+    notes: '', history: [{ status: 'applied', at: now }],
+  };
+  const page = await openForm(context, extensionId, applicationForm, {
+    profile, answers: [savedAnswer], resume, applications: [sent],
+  });
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 420, height: 860 });
+  await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  // The side panel follows the active tab of its window, not the page it is opened in here.
+  await activateTab(context, extensionId, page);
+  await panel.evaluate(() => location.reload());
+  await expect(panel.getByRole('heading', { level: 1, name: 'Ready to fill this form' })).toBeVisible();
+  await expect(panel.locator('[role="tablist"]')).toHaveCount(0);
+  await expect(panel.getByRole('heading', { name: /Needs you/ })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: /Sent today/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Check name' })).toBeVisible();
+  await expect(panel.locator('.next-primary')).toHaveText(/Fill \d+ fields?/);
+  await panel.getByRole('button', { name: 'Check name' }).click();
+  const form = panel.locator('.sent-today .fix-form');
+  await form.getByLabel('Company').fill('Südvolt GmbH');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.locator('.sent-today .sent-item').first()).toContainText('Südvolt GmbH');
+  await expect(panel.getByRole('button', { name: 'Check name' })).toHaveCount(0);
 });
 
 test('copying a profile value and a saved answer puts the displayed text on the clipboard', async ({ context, extensionId }) => {
@@ -1116,7 +1153,11 @@ test('an accent picked in the dashboard settings reaches the popup, survives a r
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   const radio = (name: string) => dashboard.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
-  const fill = (page: Page) => page.locator('.brand-lockup-mark').first().evaluate((node) => getComputedStyle(node).fill);
+  const fill = (page: Page) => page.locator('.brand-lockup-mark, .next-mark .mark').first().evaluate((node) => (
+    node.classList.contains('next-mark') || node.closest('.next-mark')
+      ? getComputedStyle(node).color
+      : getComputedStyle(node).fill
+  ));
   await expect(radio('Teal')).toBeChecked();
   expect(await fill(dashboard)).toBe('rgb(86, 206, 183)');
   expect(await fill(popup)).toBe('rgb(86, 206, 183)');

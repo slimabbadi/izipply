@@ -78,7 +78,7 @@ describe('one vocabulary for the web app and the extension', () => {
 
   it('shows the resume fit under one name on both sides', () => {
     expect(RESUME_FIT).toBe('Resume fit');
-    for (const file of ['web/components/job-ats-fit.tsx', 'src/entrypoints/popup/Popup.tsx', 'src/entrypoints/dashboard/AppDrawer.tsx']) {
+    for (const file of ['web/components/job-ats-fit.tsx', 'src/entrypoints/sidepanel/SidePanelToday.tsx', 'src/entrypoints/dashboard/AppDrawer.tsx']) {
       expect(read(file)).toContain('RESUME_FIT');
     }
   });

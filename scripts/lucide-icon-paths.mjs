@@ -13,6 +13,7 @@ export const LUCIDE_NAMES = {
   chevron: 'chevron-right', user: 'user', answers: 'message-square-text', tools: 'wrench', send: 'send',
   swap: 'arrow-right-left', chat: 'message-square', mic: 'mic', bell: 'bell', flag: 'flag', note: 'sticky-note',
   check: 'check', close: 'x', undo: 'undo-2', trash: 'trash', grip: 'grip-vertical',
+  panel: 'panel-right', menu: 'ellipsis',
 };
 
 const n = (value) => Number(value ?? 0);
