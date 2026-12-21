@@ -208,7 +208,7 @@ it.each(['en', 'de'] as const)(
     expect(html).toMatch(new RegExp(`<footer[\\s\\S]*?href="/${locale}/how-it-works"`));
     expect(html).toContain(`<nav class="lp-nav" aria-label="${copy.nav.label}"`);
     // The demo opens at its own address in a new tab, from the hero, its picture and the dashboard section.
-    expect(html).toMatch(new RegExp(`<div class="ln-actions">[\\s\\S]*?${escapeRegExp(`<a class="btn ln-cta" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer">${LANDING[locale].hero.demo}`)}<svg[^>]*lucide-arrow-up-right[^>]*>[\\s\\S]*?</svg></a>`));
+    expect(html).toMatch(new RegExp(`<div class="ln-actions">[\\s\\S]*?${escapeRegExp(`<a class="btn primary ln-cta" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer">${LANDING[locale].hero.demo}`)}<svg[^>]*lucide-arrow-up-right[^>]*>[\\s\\S]*?</svg></a>`));
     expect(html).toContain(`<a class="ln-preview-link" href="${DEMO_URL}" target="_blank" rel="noopener noreferrer" aria-label="${LANDING[locale].hero.open}">`);
     expect(html).not.toContain(`href="/${locale}/demo"`);
     expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
@@ -349,6 +349,24 @@ it.each([
       title: COPY[locale as 'en' | 'de'].meta.title,
       description: COPY[locale as 'en' | 'de'].meta.description,
     });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it.each(['en', 'de'] as const)('shares the current /%s headline and image across both public pages', async (locale) => {
+  vi.stubEnv('SITE_URL', 'https://izipply.example');
+  try {
+    const { title, note } = LANDING[locale].hero;
+    const image = {
+      url: `https://izipply.example/${locale}/og?v=2`,
+      width: 1200, height: 630, alt: `izipply. ${title.join(' ')} ${note}`,
+    };
+    const props = { params: Promise.resolve({ locale }), searchParams: Promise.resolve({}) };
+    for (const page of [await landingMetadata(props), await howMetadata(props)]) {
+      expect(page.openGraph).toMatchObject({ images: [image] });
+      expect(page.twitter).toMatchObject({ images: [image] });
+    }
   } finally {
     vi.unstubAllEnvs();
   }

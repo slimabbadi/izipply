@@ -76,8 +76,8 @@ html:has(body > .site) { scroll-padding-top: 12px; }
 .site section { display: block; }
 .site p { max-width: none; }
 /* stylelint-disable-next-line izipply/no-raw-colour -- white at 30%, not --iz-text (#f9f9fa); kept so link underlines render as shipped */
-.site a { color: var(--iz-text); text-decoration-color: rgb(255 255 255 / 0.3); text-underline-offset: 4px; }
-.site a:hover { text-decoration-color: currentColor; }
+.site a:where(:not(.btn)) { color: var(--iz-text); text-decoration-color: rgb(255 255 255 / 0.3); text-underline-offset: 4px; }
+@media (hover: hover) { .site a:hover { text-decoration-color: currentColor; } }
 .site :focus-visible { outline: 2px solid var(--iz-focus); outline-offset: 3px; border-radius: var(--iz-radius-s); }
 .site code { font: 500 0.92em/1 'Geist Mono Variable', ui-monospace, monospace; padding: 2px 5px; border-radius: var(--radius-xxs); background: var(--iz-surface-2); color: var(--iz-text); }
 .lp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -511,6 +511,9 @@ html:has(body > .site) { scroll-padding-top: 12px; }
 }
 /* Keep the lockup, the language link and GitHub on one 390px header row. */
 @media (max-width: 480px) {
+  .lp-header-row { min-height: 68px; }
+  .lp-lang { min-width: 44px; justify-content: center; }
+  .lp-nav { gap: 6px; }
   .lp-lockup { width: 90px; }
   .site .lp-header-cta { padding-inline: 12px; font-size: 14px; }
 }
@@ -518,7 +521,6 @@ html:has(body > .site) { scroll-padding-top: 12px; }
 @media (max-width: 360px) {
   .lp-lockup { width: 80px; }
   .lp-header-row { flex-wrap: wrap; gap: 4px 6px; }
-  .lp-nav { gap: 10px; }
   /* The analytics picture is narrowest here: give its three columns and bar labels room. */
   .lp-analytics { padding: 14px; gap: 14px; }
   .iz-kpis { gap: 10px; }

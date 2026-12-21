@@ -37,9 +37,9 @@ const PROGRESS_OF_STEP = [0, 1, 2, 3, 4, 4, 5];
 const LAST_STEP = 6;
 
 /** Alex's application from the form to the offer, one step per press. Nothing is sent. */
-export function Story({ copy, statuses }: { copy: LandingCopy['story']; statuses: LandingCopy['statuses'] }) {
+export function Story({ copy, statuses, locale }: { copy: LandingCopy['story']; statuses: LandingCopy['statuses']; locale: 'en' | 'de' }) {
   const [step, setStep] = useState(0);
-  const [english, setEnglish] = useState(false);
+  const [english, setEnglish] = useState(locale === 'en');
   const [workMode, setWorkMode] = useState('');
   const [nudge, setNudge] = useState(false);
   const [seen, setSeen] = useState(false);
@@ -269,7 +269,7 @@ export function InstallGuide({ copy, agentHref }: { copy: LandingCopy['install']
         <div className="ln-install">
           <div>
             <p className="ln-install-intro">{copy.manual.intro}</p>
-            <CopyBlock text={INSTALL_COMMANDS} label={copy.manual.copy} copied={copy.copied} selected={copy.selected} />
+            <CopyBlock key={way} text={INSTALL_COMMANDS} label={copy.manual.copy} copied={copy.copied} selected={copy.selected} />
           </div>
           <div>
             <ol className="ln-numbered">{steps(copy.manual.steps)}</ol>
@@ -283,7 +283,7 @@ export function InstallGuide({ copy, agentHref }: { copy: LandingCopy['install']
         <div className="ln-install">
           <div>
             <p className="ln-install-intro">{copy.agent.intro}</p>
-            <CopyBlock text={copy.agent.prompt} label={copy.agent.copy} copied={copy.copied} selected={copy.selected} />
+            <CopyBlock key={way} text={copy.agent.prompt} label={copy.agent.copy} copied={copy.copied} selected={copy.selected} />
           </div>
           <div>
             <ol className="ln-numbered">{steps(copy.agent.steps)}</ol>

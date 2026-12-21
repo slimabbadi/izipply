@@ -10,7 +10,7 @@ export type DiagramStatus = 'filled' | 'applied' | 'interviewing' | 'offer' | 'r
 export interface DiagramStep { name: string; text: string }
 
 export interface Copy {
-  meta: { title: string; description: string; ogAlt: string };
+  meta: { title: string; description: string };
   /** The other language, shown in the header. `name` is written in that language. */
   /** `short` is the header's two-letter switch; `name` the footer's, written in that language. */
   other: { locale: WaitlistLocale; name: string; short: string; label: string };
@@ -18,8 +18,6 @@ export interface Copy {
   skip: string;
   nav: { label: string; dashboard: string; how: string; privacy: string; selfHost: string; install: string };
   cta: string;
-  /** The share image's headline and the meta description's promise; the landing page's own hero is in landing-copy.ts. */
-  hero: { title: string };
   howPage: {
     meta: { title: string; description: string };
     heading: string;
@@ -110,19 +108,15 @@ export interface Copy {
 export const COPY: Record<WaitlistLocale, Copy> = {
   en: {
     meta: {
-      title: 'izipply: open-source autofill and tracker for job applications',
+      title: 'izipply – Autofill and track job applications',
       description:
-        'izipply fills German and English application forms from details you save once, keeps every application on one board and suggests status changes from your Gmail replies. Nothing is sent or changed without you. Open source and self-hostable.',
-      ogAlt: 'izipply: Fills the form. You press send.',
+        'Fill job forms in English or German, see where you’ve already applied on LinkedIn and track replies on one board. Free and open source.',
     },
     other: { locale: 'de', name: 'Deutsch', short: 'DE', label: 'Diese Seite auf Deutsch' },
     home: 'izipply home',
     skip: 'Skip to content',
     nav: { label: 'Main', dashboard: 'Dashboard', how: 'How it works', privacy: 'Privacy', selfHost: 'Self-host', install: 'Installation' },
     cta: 'Get it on GitHub',
-    hero: {
-      title: 'Fills the form. You press send.',
-    },
     howPage: {
       meta: {
         title: 'How izipply works: forms, board and replies',
@@ -299,19 +293,15 @@ export const COPY: Record<WaitlistLocale, Copy> = {
   },
   de: {
     meta: {
-      title: 'izipply: Bewerbungsformulare ausfüllen, Bewerbungen im Blick',
+      title: 'izipply – Bewerbungen ausfüllen und im Blick behalten',
       description:
-        'izipply füllt deutsche und englische Bewerbungsformulare mit Angaben aus, die du einmal speicherst, führt jede Bewerbung auf einem Board und schlägt Statusänderungen aus deinen Gmail-Antworten vor. Ohne dich wird nichts abgeschickt oder geändert. Open Source und selbst hostbar.',
-      ogAlt: 'izipply: Ausgefüllt wird automatisch. Abgeschickt von dir.',
+        'Fülle Bewerbungen auf Deutsch und Englisch aus, erkenne auf LinkedIn, wo du dich schon beworben hast, und behalte Antworten im Blick. Kostenlos und quelloffen.',
     },
     other: { locale: 'en', name: 'English', short: 'EN', label: 'This page in English' },
     home: 'izipply Startseite',
     skip: 'Zum Inhalt springen',
     nav: { label: 'Hauptmenü', dashboard: 'Dashboard', how: 'So funktioniert’s', privacy: 'Datenschutz', selfHost: 'Selbst hosten', install: 'Installation' },
     cta: 'Auf GitHub',
-    hero: {
-      title: 'Ausgefüllt wird automatisch. Abgeschickt von dir.',
-    },
     howPage: {
       meta: {
         title: 'So funktioniert izipply: Formulare, Board und Antworten',

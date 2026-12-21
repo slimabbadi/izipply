@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 import { notFound } from 'next/navigation';
-import { COPY, isLocale } from '../copy';
+import { isLocale } from '../copy';
+import { LANDING } from '../landing-copy';
 
 const SIZE = { width: 1200, height: 630 };
 const TEXT = '#f9f9fa';
@@ -40,7 +41,7 @@ const CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, stale-while-rev
 export async function GET(_request: Request, ctx: RouteContext<'/[locale]/og'>) {
   const { locale } = await ctx.params;
   if (!isLocale(locale)) notFound();
-  const copy = COPY[locale];
+  const { hero } = LANDING[locale];
   const [background, regular, semibold, lockup] = await Promise.all([
     asset('background.jpg'),
     asset('geist-400.ttf'),
@@ -57,15 +58,14 @@ export async function GET(_request: Request, ctx: RouteContext<'/[locale]/og'>) 
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: 600, height: '100%', padding: '64px 0 64px 72px' }}>
           <img src={lockupSrc} width={195} height={44} alt="" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-            {/* One sentence per line, as the headline breaks on the page. */}
-            <div style={{ display: 'flex', flexDirection: 'column', fontSize: locale === 'de' ? 50 : 58, fontWeight: 600, lineHeight: 1.06, letterSpacing: '-0.04em', color: TEXT }}>
-              {copy.hero.title.split(/(?<=\.)\s+/).map((line) => (
+            <div style={{ display: 'flex', flexDirection: 'column', fontSize: 68, fontWeight: 600, lineHeight: 1.06, letterSpacing: '-0.04em', color: TEXT }}>
+              {hero.title.map((line) => (
                 <div key={line}>{line}</div>
               ))}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 24, color: MUTED }}>
               <div style={{ width: 10, height: 10, borderRadius: 5, background: ACCENT }} />
-              {locale === 'de' ? 'Open Source. Deine Daten bleiben bei dir.' : 'Open source. Your data stays where you put it.'}
+              {hero.note}
             </div>
           </div>
         </div>

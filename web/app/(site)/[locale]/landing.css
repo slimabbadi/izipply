@@ -337,7 +337,7 @@
 @media (max-width: 1050px) { .ln-preview { transform: scale(0.61); } }
 
 @media (max-width: 900px) {
-  .ln-hero-grid { grid-template-columns: 1fr; min-height: 0; padding: 56px 0 120px; }
+  .ln-hero-grid { grid-template-columns: 1fr; min-height: 0; padding: 48px 0 54px; }
   .ln-hero-text { padding-bottom: 0; }
   .ln-preview, .ln-route { display: none; }
   .ln-inbox, .ln-discover, .ln-story, .ln-plans, .ln-agent-band, .ln-install { grid-template-columns: 1fr; gap: 32px; }
@@ -346,7 +346,8 @@
   .site .ln-event { margin-top: 12px !important; }
   .ln-column { min-height: 0; }
   .ln-flow { grid-template-columns: 1fr; gap: 24px; }
-  .ln-flow-edge svg { width: 130px; margin: 0 auto; rotate: 90deg; }
+  .ln-flow-edge { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 64px; padding: 0; }
+  .ln-flow-edge svg { width: 60px; margin: 0 -18px; rotate: 90deg; }
   .ln-section-head, .ln-flow-foot { flex-direction: column; align-items: flex-start; }
   .ln-progress { overflow-x: auto; justify-content: flex-start; }
   .ln-progress-line { flex: 0 0 16px; }
@@ -355,12 +356,38 @@
 }
 @media (max-width: 560px) {
   .ln-hero { margin: 0; border-radius: 0; border-inline: 0; }
-  .ln-title--m { font-size: 40px; }
   .ln-cue { font-size: 30px; }
   .ln-sheet { padding: 20px; }
   .ln-form { grid-template-columns: 1fr; }
-  .ln-reply-foot, .ln-suggestion-row { flex-wrap: wrap; }
-  .ln-tour-tabs { flex-wrap: wrap; column-gap: 16px; overflow: visible; }
+  .ln-hero-grid { width: var(--ln-wrap); padding: 38px 0 44px; }
+  .site .ln-hero h1 { font-size: min(13.4vw, 54px); }
+  .site .ln-hero:lang(de) h1 { font-size: min(13vw, 49px); }
+  .site .ln-hero-lede { margin: 20px 0 24px; }
+  .ln-actions { gap: 10px; }
+  .ln-actions .ln-cta { flex: 1; padding-inline: 8px; font-size: 14px; }
+  #try, .ln-section, .ln-discover, .ln-band-inner, #privacy .ln-band-inner { padding-block: 48px; }
+  .ln-title { font-size: clamp(32px, 9.5vw, 40px); }
+  .ln-tour-tabs { flex-wrap: wrap; justify-content: space-between; gap: 0 6px; overflow: visible; margin: 8px 0 16px; }
+  .ln-panel { padding: 16px; }
+  .ln-panel-head { gap: 4px; flex-wrap: wrap; }
+  .ln-panel-head h3 { font-size: 18px; }
+  .ln-count { margin-left: 2px; }
+  .ln-reply-foot, .ln-reply-actions, .ln-suggestion-row, .ln-form-head, .ln-sheet-foot, .ln-code-foot, .ln-agents-head, .ln-screen-row { flex-wrap: wrap; }
+  .ln-agent-band, .ln-agents, .ln-code { padding: 16px; }
+  .ln-agent-band h3 { font-size: 29px; }
+  .ln-switch span { flex: none; }
+  .ln-step, .ln-step .btn { width: 100%; }
+  .ln-sheet-foot { gap: 8px; }
+  .ln-required select { font-size: 16px; }
   .ln-tour-tabs button:not(.ln-tour-toggle) { font-size: 14px; }
   .site .ln-tour-toggle { order: -1; flex-basis: 100%; margin-left: 0; }
+}
+
+@media (max-width: 375px) {
+  .ln-tour-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+  .site .ln-tour-toggle { grid-column: 1 / -1; }
+  .ln-panel-head .btn { margin-left: auto; }
+  .ln-sheet, .ln-agents { padding: 12px; }
+  .ln-listings-head { padding-inline: 12px; }
+  .ln-sheet-head { flex-wrap: wrap; gap: 4px; }
 }
