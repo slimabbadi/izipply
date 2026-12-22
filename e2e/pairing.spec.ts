@@ -55,14 +55,14 @@ test('pairs a browser with a one-time code, shows it on the web, and cannot be r
   await welcome.goto(`chrome-extension://${extensionId}/dashboard.html#welcome`);
   await expect(welcome.getByRole('heading', { level: 1, name: 'Welcome to izipply' })).toBeVisible();
   await expect(welcome.getByRole('heading', { name: 'Use locally' })).toBeVisible();
-  await welcome.getByRole('button', { name: 'Connect your server' }).click();
+  await welcome.getByRole('button', { name: 'Agree and connect' }).click();
   await welcome.getByLabel('Server URL').fill(server);
   // A wrong code first: the answer says nothing about why, and the right one still works after it.
   await welcome.getByLabel('One-time code').fill('ZZZZ-ZZZZ');
-  await welcome.getByRole('button', { name: 'Connect' }).click();
+  await welcome.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(welcome.getByRole('alert')).toContainText('That code didn’t work');
   await welcome.getByLabel('One-time code').fill(code.toLowerCase());
-  await welcome.getByRole('button', { name: 'Connect' }).click();
+  await welcome.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(welcome.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
 
   // The web page notices without a reload, and lists the new device.

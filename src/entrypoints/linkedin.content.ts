@@ -11,6 +11,7 @@ import { serverOrigin } from '@/lib/sync-status';
 import type { SyncState } from '@/lib/sync-status';
 import type { TrackedJob } from '@/lib/linkedin-match';
 import { TOOLS, watchToolEnabled } from '@/lib/tools';
+import { whenAgreed } from '@/lib/consent';
 import '@/content/linkedin-highlights.css';
 
 /**
@@ -274,6 +275,6 @@ export default defineContentScript({
   matches: [`*://*.${LINKEDIN_HOST}/*`],
   runAt: 'document_idle',
   main(ctx) {
-    ctx.onInvalidated(mountLinkedInHighlighter());
+    whenAgreed(() => ctx.onInvalidated(mountLinkedInHighlighter()));
   },
 });

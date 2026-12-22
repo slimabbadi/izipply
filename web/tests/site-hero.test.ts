@@ -269,12 +269,12 @@ describe('the install guide', () => {
     expect(button(container, 'Copy prompt')).toBeTruthy();
   });
 
-  it('names the extension’s Use locally button in the download and the build guide', async () => {
+  it('names the extension’s Agree and use locally button in the download and the build guide', async () => {
     for (const locale of ['de', 'en'] as const) {
       const { container } = await mount(createElement(InstallGuide, { copy: LANDING[locale].install, send: LANDING[locale].send, agentHref: '#' }));
-      expect(text(container, 'ol li:last-child b')).toBe('Use locally');
+      expect(text(container, 'ol li:last-child b')).toBe('Agree and use locally');
       await click(button(container, LANDING[locale].install.tabs[1]));
-      expect(text(container, 'ol li:last-child b')).toBe('Use locally');
+      expect(text(container, 'ol li:last-child b')).toBe('Agree and use locally');
     }
   });
 

@@ -116,7 +116,8 @@ const context = await chromium.launchPersistentContext(profile, {
 try {
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const id = new URL(worker.url()).host;
-  await worker.evaluate((value) => chrome.storage.local.set(value), data);
+  // The owner agreed on the welcome page; without this every page shows it.
+  await worker.evaluate((value) => chrome.storage.local.set(value), { ...data, consent: true });
   const settled = (page) => page.waitForFunction(() => document.fonts.status === 'loaded' && !document.querySelector('[aria-busy="true"]'));
   const save = async (page, name) => {
     await settled(page);

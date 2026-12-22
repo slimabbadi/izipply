@@ -1,6 +1,7 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { backupFileName, backupJson } from '@/lib/backup';
+import { hasConsent, settleConsent } from '@/lib/consent';
 import { downloadFile } from '@/lib/download';
 import { getApplications, getSettings } from '@/lib/store';
 import type { AnswerEdit, ApplicationEdit, RestoreMessage, VariantEdit } from '@/lib/store';
@@ -100,6 +101,8 @@ async function openDashboard(tab?: string) {
 export default defineBackground(() => {
   watchNotificationClicks();
   browser.runtime.onInstalled.addListener(({ reason }) => launch('setting up after install', async () => {
+    // First, so an update doesn't leave open pages waiting on the rest of this.
+    await settleConsent(reason);
     await cleanUpStorage();
     await applySidePanelBehavior();
     await browser.alarms.create(BACKUP_ALARM, { periodInMinutes: 6 * 60, delayInMinutes: 1 });
@@ -108,6 +111,7 @@ export default defineBackground(() => {
   }));
 
   browser.runtime.onStartup.addListener(() => launch('starting sync', async () => {
+    await settleConsent('startup');
     await cleanUpStorage();
     await applySidePanelBehavior();
     await startSync();
@@ -148,7 +152,9 @@ export default defineBackground(() => {
       }
       return;
     }
-    if (command !== 'fill-form' || !(await getSettings()).enabled) return;
+    if (command !== 'fill-form') return;
+    if (!(await hasConsent())) return openDashboard('welcome');
+    if (!(await getSettings()).enabled) return;
     const [active] = await browser.tabs.query({ active: true, currentWindow: true });
     // A tab with no content script (a browser page, or open since before install) has nothing to fill. A content
     // script that received the request and then failed is a real failure: it is rethrown for launch() to log.

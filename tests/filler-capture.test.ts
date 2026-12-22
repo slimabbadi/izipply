@@ -60,6 +60,8 @@ vi.mock('../src/content/panel-loader', () => ({
   }),
 }));
 
+// The wait for the owner's agreement has its own tests in consent.test.ts.
+vi.mock('../src/lib/consent', () => ({ whenAgreed: (start: () => void) => start() }));
 import content from '../src/entrypoints/content';
 import { editLocalAnswer, replyToApplicationEdit } from '../src/lib/sync-client';
 import type { AnswerEdit, ApplicationEdit } from '../src/lib/store';

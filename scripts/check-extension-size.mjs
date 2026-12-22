@@ -17,7 +17,7 @@ const ENTRY_PAGES = ['dashboard.html', 'popup.html', 'sidepanel.html'];
 const FIRST_PAINT_BUDGET = 'Dashboard and popup';
 const ALL_CHUNKS_BUDGET = 'Dashboard and popup (all chunks)';
 /** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
-export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage'];
+export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage', 'Welcome'];
 
 /** Module scripts and modulepreload links a page loads before first paint. */
 export function entryScripts(html) {
@@ -127,24 +127,29 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // and the side panel page adds 4,191 entry + 2,578 helper bytes; raised to 446,000 (4,337 headroom).
     // #242 one-next-step redesign on top of #244: 448,352 bytes. The redesign alone measured 445,849; #244's LinkedIn,
     // survey and confirmation parsing in src/lib/job.ts reaches the shared status chunk too. Raised to 449,000.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 449_000 },
+    // #259 consent on first run: 448,598 -> 452,846 bytes for the disclosure, the popup and side panel gate and Welcome's
+    // own chunk. Welcome left first paint, which fell from 305,116 to 302,775. Raised to 454,000.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 454_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
     // Issue #241: LinkedIn Easy Apply, generic confirmation recovery, survey exclusion and LinkedIn/Revolut People
     // parsing add ~7.6 KB after trimming the shared shadow-DOM helper and reusing the button patterns; raised to 77,500.
-    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 77_500 },
+    // Issue #259: 77,396 -> 77,714 bytes. Every page script waits for the owner's consent; raised to 78,000.
+    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 78_000 },
     // Earlier raised from 80 KB for Workday work history rows, degrees and the row-shortage note on the experience step,
     // then to 82.5 KB for reading the posting text, after trimming that feature by 1.3 KB.
     // Issue #170: 82,456 -> 78,837 bytes after compacting Workday flow and shared rules. Tightened to 80,500.
     // Issue #241: shares the same form-filler additions; raised to 89,000.
-    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_000 },
+    // Issue #259: the consent wait, 88,814 -> 89,130 bytes; raised to 89,400.
+    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_400 },
     // Lazy: the background injects it only when someone opens the panel, never on page load.
     // Issue #170: 40,702 -> 39,747 bytes. Tightened from 45,000 to 43,000 (3,253 bytes headroom).
     // Issue #241: LinkedIn findApplication ID matching in the shared store adds ~200 bytes; raised to 43,300.
     { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 43_300 },
     // Issue #170: 14,981 -> 14,354 bytes after trimming the sync link path and highlight rendering. Tightened to 14,800.
-    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 14_800 },
+    // Issue #259: the consent wait, 14,799 -> 15,207 bytes; raised to 15,500.
+    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 15_500 },
   ];
   const lines = [];
   const problems = lazyViewProblems(root, initial);

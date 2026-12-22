@@ -53,8 +53,8 @@ izipply from it. Then:
 1. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) and turn on
    **Developer mode**.
 2. Click **Load unpacked** and pick the unzipped folder.
-3. The dashboard opens on its welcome page. Choose **Use locally**, then fill in your Profile and
-   add your resume.
+3. The dashboard opens on its welcome page. It lists what izipply reads and saves, and izipply does
+   nothing until you agree. Choose **Agree and use locally**, then fill in your Profile and add your resume.
 
 To update, replace the files in the same folder with the new download and click the reload icon on
 izipply's card on the extensions page. Don't remove the extension or load it from another folder:

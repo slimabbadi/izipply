@@ -371,7 +371,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
           'Unzip the file and keep the folder. Your browser runs izipply from it.',
           'Open the Extensions page in Chrome, Edge or Brave and enable **Developer mode**.',
           'Click **Load unpacked** and select the unzipped folder.',
-          'Choose **Use locally**, then add your profile and résumé.',
+          'Choose **Agree and use locally**, then add your profile and résumé.',
         ],
         update: 'How do I update?',
         updateText:
@@ -383,7 +383,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
         steps: [
           'Open the Extensions page in Chrome, Edge or Brave and enable **Developer mode**.',
           'Click **Load unpacked** and select `dist/chrome-mv3`.',
-          'Choose **Use locally**, then add your profile and résumé.',
+          'Choose **Agree and use locally**, then add your profile and résumé.',
         ],
         firefox: 'Using Firefox?',
         firefoxText:
@@ -620,7 +620,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
           'Entpacke die Datei und behalte den Ordner. Dein Browser startet izipply daraus.',
           'Öffne in Chrome, Edge oder Brave die Erweiterungen und aktiviere den **Entwicklermodus**.',
           'Klicke auf **Entpackte Erweiterung laden** und wähle den entpackten Ordner.',
-          'Wähle **Use locally** (lokal verwenden) und ergänze dein Profil und deinen Lebenslauf.',
+          'Wähle **Agree and use locally** (zustimmen und lokal verwenden) und ergänze dein Profil und deinen Lebenslauf.',
         ],
         update: 'Wie aktualisiere ich?',
         updateText:
@@ -632,7 +632,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
         steps: [
           'Öffne in Chrome, Edge oder Brave die Erweiterungen und aktiviere den **Entwicklermodus**.',
           'Klicke auf **Entpackte Erweiterung laden** und wähle `dist/chrome-mv3`.',
-          'Wähle **Use locally** (lokal verwenden) und ergänze dein Profil und deinen Lebenslauf.',
+          'Wähle **Agree and use locally** (zustimmen und lokal verwenden) und ergänze dein Profil und deinen Lebenslauf.',
         ],
         firefox: 'Du nutzt Firefox?',
         firefoxText:

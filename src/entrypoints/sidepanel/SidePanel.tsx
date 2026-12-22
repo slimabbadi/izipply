@@ -5,6 +5,7 @@ import { findApplication } from '@/lib/store';
 import { pageContext } from '@/lib/next-step';
 import { lastVariant, liveVariants } from '@/lib/variants';
 import { LazyBoundary } from '@/ui/LazyBoundary';
+import { ConsentGate } from '@/ui/ConsentGate';
 import { NextStepView } from '@/ui/NextStepView';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
@@ -14,7 +15,7 @@ import { usePageSnapshot } from '@/ui/usePageSnapshot';
 const SidePanelFields = lazy(() => import('./SidePanelFields').then((module) => ({ default: module.SidePanelFields })));
 const SidePanelToday = lazy(() => import('./SidePanelToday').then((module) => ({ default: module.SidePanelToday })));
 
-export function SidePanel() {
+function PageSidePanel() {
   const data = useStore();
   const sync = useSyncStatus();
   const waiting = useWaitingNotifications();
@@ -136,7 +137,7 @@ export function SidePanel() {
   const postingText = tracked?.postingText;
 
   return (
-    <div className="sidepanel">
+    <>
       <NextStepView
         mode="sidepanel"
         snapshot={snapshot}
@@ -171,6 +172,14 @@ export function SidePanel() {
           } : undefined}
         />
       </LazyBoundary>
+    </>
+  );
+}
+
+export function SidePanel() {
+  return (
+    <div className="sidepanel">
+      <ConsentGate mode="sidepanel"><PageSidePanel /></ConsentGate>
     </div>
   );
 }

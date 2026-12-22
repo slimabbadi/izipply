@@ -6,6 +6,7 @@ import { Lockup } from '@/ui/brand';
 import { Icon } from '@/ui/icons';
 import { LazyBoundary } from '@/ui/LazyBoundary';
 import { Skeleton } from '@/ui/Skeleton';
+import { useConsent } from '@/ui/useConsent';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { SyncPill } from '@/ui/SyncPill';
@@ -18,9 +19,9 @@ import { sectionShortcutIndex } from '@/lib/keyboard';
 import { isTyping } from '@/ui/useSelection';
 import { Applications } from './Applications';
 import { GettingStarted } from './GettingStarted';
-import { Welcome } from './Welcome';
 import { useBackupExport } from './useBackupExport';
 
+const Welcome = lazy(() => import('./Welcome').then((module) => ({ default: module.Welcome })));
 const ProfilePage = lazy(() => import('./ProfilePage').then((module) => ({ default: module.ProfilePage })));
 const AnswersPage = lazy(() => import('./AnswersPage').then((module) => ({ default: module.AnswersPage })));
 const ToolsPage = lazy(() => import('./ToolsPage').then((module) => ({ default: module.ToolsPage })));
@@ -40,7 +41,7 @@ const GROUPS = [
   { id: 'tools', label: NAV_GROUP_TOOLS },
 ] as const;
 
-/** The install page has no place in the sidebar: it is shown alone, once, and every choice on it leads to the profile. */
+/** The install page has no place in the sidebar: it is shown alone until the owner agrees, and both choices on it lead to the profile. */
 const isWelcome = () => location.hash === '#welcome';
 
 function pageFromHash(): PageId {
@@ -85,6 +86,7 @@ export function App() {
   const data = useStore();
   const sync = useSyncStatus();
   const backup = useBackupExport();
+  const agreed = useConsent();
   const [page, setPage] = useState<PageId>(pageFromHash);
   const [welcome, setWelcome] = useState(isWelcome);
   const [checklistDismissed, setChecklistDismissed] = useState<boolean | null>(null);
@@ -120,6 +122,13 @@ export function App() {
     };
   }, []);
 
+  // Every address shows the welcome page until the owner agrees. The address follows once, so agreeing doesn't leave the
+  // page while a server is being connected. Only once: the welcome page's own move to the profile can arrive before the
+  // stored answer does, and must not be taken back.
+  useEffect(() => {
+    if (agreed === false) location.replace('#welcome');
+  }, [agreed]);
+
   useEffect(() => {
     document.title = welcome ? 'Welcome – izipply' : `${PAGES.find((p) => p.id === page)?.label} – izipply`;
   }, [page, welcome]);
@@ -139,8 +148,8 @@ export function App() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  if (!data || checklistDismissed === null) return null;
-  if (welcome) return <Welcome />;
+  if (!data || checklistDismissed === null || agreed === null) return null;
+  if (welcome || !agreed) return <LazyBoundary fallback={null}><Welcome /></LazyBoundary>;
 
   const counts: Partial<Record<PageId, number>> = {
     applications: data.applications.length,

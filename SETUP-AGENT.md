@@ -303,8 +303,9 @@ Load it — this part needs the person's browser:
 
 Expected and verification:
 
-1. On first install the extension opens the dashboard welcome page "Welcome to izipply".
-2. The person clicks **Use locally**. For an extension-only install this is the right choice; no
+1. On first install the extension opens the dashboard welcome page "Welcome to izipply". It lists what izipply
+   reads and saves. Until the person agrees there, izipply does nothing on any page.
+2. The person reads it and clicks **Agree and use locally** themselves; don't agree for them. For an extension-only install this is the right choice; no
    account is created and nothing leaves the browser.
 3. The Profile page opens (or open the dashboard from the extension's corner menu → **Open dashboard**). Fill a few details
    such as first name, last name and email, and click **Save** / wait for **Saved**. Add a resume if
@@ -822,7 +823,7 @@ Google asks to reconnect every 7 days; publish the app to avoid that.
 
 Connect a browser. In the web app Settings → **Connect a browser**, name the device, click **Create
 code**. It shows the server address and a one-time code (8 characters, valid 10 minutes, one use).
-In the extension, choose **Connect your server** on the welcome page, or open **Settings** and enter
+In the extension, choose **Agree and connect** on the welcome page, or open **Settings** and enter
 the address and code; expected: the page says the browser is connected and Settings shows the device
 and last sync. Repeat with a new code for each browser. Verify sync both ways: add a job on the web
 app, open the extension dashboard (or **Sync now**) and see it; add/mark a job in the extension and
@@ -1002,7 +1003,7 @@ Give the person the checks for the path they chose; do not claim a check passed 
 
 - **Path 1 (extension):**
   - `pnpm build` (or `pnpm build:firefox`) exited 0 and the manifest exists.
-  - The extension is loaded in their browser, opens the dashboard, **Use locally** was chosen, and a
+  - The extension is loaded in their browser, opens the dashboard, **Agree and use locally** was chosen, and a
     profile field saves.
   - The side panel or popup opens on an application page and shows the one next step, such as
     **Ready to fill this form**; it never submits.

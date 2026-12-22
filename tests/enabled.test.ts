@@ -45,6 +45,8 @@ vi.mock('../src/lib/fill', () => ({
 vi.mock('../src/content/panel-loader', () => ({
   createPanelLoader: () => ({ setVisible: state.setVisible, refresh: vi.fn(), destroy: vi.fn(), isOpen: false, open: vi.fn(async () => {}) }),
 }));
+// The wait for the owner's agreement has its own tests in consent.test.ts.
+vi.mock('../src/lib/consent', () => ({ whenAgreed: (start: () => void) => start() }));
 import content from '../src/entrypoints/content';
 
 beforeEach(() => {
