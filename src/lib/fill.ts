@@ -113,7 +113,7 @@ export interface EngineOptions {
 const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'password', 'search', 'range', 'color']);
 const LABELISH = 'label, legend, [class*="label" i], [data-automation-id*="label" i], [id*="label" i]';
 const CONTROLS = 'input, select, textarea, [role="combobox"], button[aria-haspopup="listbox"]';
-const SENSITIVE = /password|social security|\bssn\b|date of birth|\bdob\b|credit card|bank|passport number|captcha/;
+const SENSITIVE = /password|social security|\bssn\b|date of birth|\bdob\b|credit card|bank|passport number|captcha|passwort|kennwort|geburtsdatum|\biban\b|\bsteuer ?(id|nummer)|sozialversicherung|ausweis|reisepass|\btax id|national insurance/;
 
 export function defaultIsVisible(el: Element): boolean {
   const rects = el.getClientRects();

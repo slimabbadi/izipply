@@ -6,10 +6,32 @@ HTTPS requests to your server.
 
 ## The browser extension
 
-Your profile, resume, cover letter, résumé variants and saved answers stay in your browser. The job list stays
-there by default. If you turn on sync, the extension sends job details, notes, status history
-and your accent colour to the izipply server you set up. The extension keeps its device token in browser storage,
-and the server stores only its hash. Extension backups omit the token.
+The extension has no server of its own. Nothing it reads or stores goes to izipply's developer, and it contains no
+analytics or advertising.
+
+**What it reads.** It runs on the pages you open, because application forms sit on employers' own websites. It checks
+whether a page is an application form or a job posting. It reads form fields so it can fill them, and the company, title,
+location and text of the posting so it can record the job. On LinkedIn it reads the job cards to mark jobs already on your
+list. If you paste a posting's link into Add job, it loads that page without your cookies.
+
+**What it stores.** Your profile, resume, cover letter, résumé variants, saved answers, settings and job list are stored in
+your browser. The profile holds only what you type, which can include your date of birth, nationality, gender, race, veteran
+status and disability status. When you fill or send an application, izipply adds the job with its link. When you send one, it
+also saves your answers to questions your profile doesn't cover. It skips questions it recognises, in English or German, as
+asking for a password, bank details, a date of birth, or a tax, social security, ID card or passport number. You can turn off
+saving answers and posting text in Settings. It stores nothing about other pages you visit.
+
+**What leaves the browser.** Your profile, resume, cover letter, résumé variants and saved answers never sync. The job list
+stays in the browser by default. If you turn on sync, the extension sends job details with the posting text, notes, status
+history and your accent colour to the izipply server you set up, over HTTPS (plain HTTP works only for a server on the same
+computer). It also reads from that server which replies wait for you: the kind of reply, company and job title. The
+extension keeps its device token in browser storage, and the server stores only its hash.
+
+**Backups.** The extension saves a backup to your Downloads folder every week, unless you turn that off. The file is not
+encrypted and contains your profile, documents, answers and jobs, but not the device token.
+
+**Deleting it.** You can delete answers, documents and jobs in the extension. Removing the extension deletes everything it
+stored in the browser. Backup files, and jobs already synced to your server, stay until you delete them.
 
 To connect a browser, the web app's Settings shows a one-time code. The extension sends that code to
 the server address you typed and gets a device token back. The server keeps only a keyed hash of the
@@ -18,6 +40,10 @@ to logs or sent anywhere else.
 
 When you fill a form, izipply writes into that page, and the page’s owner receives what you
 submit, as with any form.
+
+The use of information received from Google APIs will adhere to the
+[Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use),
+including the Limited Use requirements.
 
 ## The web app and Gmail
 
