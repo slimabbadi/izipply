@@ -7,7 +7,7 @@ import { shareImages } from './share';
 import { SiteFooter, SiteHeader } from './chrome';
 import { COPY, isLocale } from './copy';
 import { LANDING } from './landing-copy';
-import { DashboardTour, HeroPreview, Highlights, LandingDemo } from './landing-demo';
+import { DashboardTour, HeroPreview, LandingDemo, SidePanelExample } from './landing-demo';
 import { AgentSuggestions, InstallGuide, OnVisible, SendToComputer, Story } from './landing-widgets';
 import { WaitlistForm } from './waitlist-form';
 import './landing.css';
@@ -161,13 +161,13 @@ export default async function Landing({ params }: PageProps<'/[locale]'>) {
 
           <section id="discover" className="ln-band" aria-labelledby="discover-title">
             <div className="ln-discover">
-              <Highlights />
+              <SidePanelExample />
               <div>
-                <h2 id="discover-title" className="ln-title ln-title--m">{page.highlights.title[0]}<br />{page.highlights.title[1]}</h2>
-                <p className="ln-lede ln-discover-lede">{page.highlights.lede}</p>
-                <p className="ln-discover-text">{page.highlights.similar}</p>
-                <p className="ln-small ln-discover-compare">{page.highlights.compare}</p>
-                <a className="ln-link" href="#story">{page.highlights.try} ↓</a>
+                <h2 id="discover-title" className="ln-title ln-title--m">{page.panel.title[0]}<br />{page.panel.title[1]}</h2>
+                <p className="ln-lede ln-discover-lede">{page.panel.lede}</p>
+                <p className="ln-discover-text">{page.panel.similar}</p>
+                <p className="ln-small ln-discover-compare">{page.panel.compare}</p>
+                <a className="ln-link" href="#story">{page.panel.try} ↓</a>
               </div>
             </div>
           </section>

@@ -438,7 +438,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.nav-progress` | [web/app/globals.css](web/app/globals.css) | The quiet top bar shown while a web route transition is pending. |
 | Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on board cards and list rows. |
 | Shared next step | `.next-alert` | [src/ui/next-step.css](src/ui/next-step.css) | The one problem line outside the menu: a sync failure or highlighter mismatch. |
-| Shared next step | `.next-back` | [src/ui/next-step.css](src/ui/next-step.css) | Leads from a picked posting back to the side panel's list of jobs. |
+| Shared next step | `.next-back` | [src/ui/next-step.css](src/ui/next-step.css) | The full-width button at the top of a picked posting that leads back to the side panel's list of jobs. |
 | Shared next step | `.next-icon-btn` | [src/ui/next-step.css](src/ui/next-step.css) | The header's Open in side panel and menu icon buttons. |
 | Shared next step | `.next-menu` | [src/ui/next-step.css](src/ui/next-step.css) | The corner menu holding switches, field actions, links, sync state and the goal line. |
 | Shared next step | `.next-primary` | [src/ui/next-step.css](src/ui/next-step.css) | The one main button of the next-step view, filled or quiet. |
@@ -470,6 +470,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Setting | `.setting` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | Setting | `.setting-body` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | Setting | `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
+| Side panel | `.side-about` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line pinned to the bottom of the side panel: version, sync state, an update notice and two links. |
 | Side panel | `.side-fit` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Resume fit section under the fields of a posting. |
 | Side panel | `.side-fold` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Ready and Already filled field sections. |
 | Side panel | `.side-head` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The side panel's section headings and their counts. |

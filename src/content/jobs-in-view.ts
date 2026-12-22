@@ -8,6 +8,8 @@ export const JOBS_PORT_NAME = 'izipply-jobs';
 export interface JobsMessage {
   type: 'jobs';
   jobs: ListedJob[];
+  /** False on a posting's own page, whose cards are only LinkedIn's suggestions. */
+  results: boolean;
   /** Cards that are on the page but whose text hasn't loaded, because the list hasn't been scrolled to them. */
   unread: number;
 }
@@ -53,7 +55,8 @@ export function watchJobsPage(report: (message: JobsPortMessage) => void, seen =
     }
     const jobs = new Map<string, ListedJob>();
     let unread = 0;
-    for (const card of isResultsPage(page) ? readJobCards(document, page) : []) {
+    const results = isResultsPage(page);
+    for (const card of results ? readJobCards(document, page) : []) {
       const complete = card.title && card.company;
       // Without a company the posting can still be matched by its id, so it is listed by title.
       const job = complete ? card : (card.id && seen.get(card.id)) || (card.title ? card : undefined);
@@ -64,7 +67,7 @@ export function watchJobsPage(report: (message: JobsPortMessage) => void, seen =
       if (job.id && complete) seen.set(job.id, job);
       jobs.set(job.id ?? `${job.company}\0${job.title}`, job);
     }
-    const message: JobsMessage = { type: 'jobs', jobs: [...jobs.values()], unread };
+    const message: JobsMessage = { type: 'jobs', results, jobs: [...jobs.values()], unread };
     const key = JSON.stringify(message);
     if (key === sent) return;
     sent = key;

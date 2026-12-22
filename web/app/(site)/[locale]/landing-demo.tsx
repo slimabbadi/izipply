@@ -1,8 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, ArrowUpRight, Calendar, ChartColumn, Inbox, Pause, Play, Settings, SquareKanban } from 'lucide-react';
-import { Lockup } from '@shared-ui/brand';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Calendar, ChartColumn, Inbox, Pause, Play, Settings, SquareKanban } from 'lucide-react';
+import { Lockup, Mark } from '@shared-ui/brand';
 import { DEMO_URL } from '@/lib/site';
 import type { LandingCopy, SampleStatus } from './landing-copy';
 
@@ -45,7 +45,7 @@ function useDemo(): Demo {
 const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * The sample data shared by the hero picture, the dashboard tour and the LinkedIn highlights:
+ * The sample data shared by the hero picture, the dashboard tour and the side panel example:
  * confirming a reply in the tour updates the hero's counts and moves the job on the board.
  */
 export function LandingDemo({ copy, children }: { copy: LandingCopy; children: ReactNode }) {
@@ -348,34 +348,60 @@ export function DashboardTour() {
   );
 }
 
-/** A LinkedIn Jobs list with izipply's marks, which the visitor can turn off to compare. */
-export function Highlights() {
-  const { copy: { highlights: copy }, openJob } = useDemo();
-  const [on, setOn] = useState(true);
+/** The side panel beside a LinkedIn search: every job on the page, one job once it is picked, and the way back. */
+export function SidePanelExample() {
+  const { copy: { panel: copy }, openJob } = useDemo();
+  const [picked, setPicked] = useState<number | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // Where focus goes after an action: the control that replaced the one just pressed.
+  const pendingFocus = useRef<string | null>(null);
+  const listing = picked === null ? undefined : copy.listings[picked];
+
+  useEffect(() => {
+    const id = pendingFocus.current;
+    pendingFocus.current = null;
+    if (id) root.current?.querySelector<HTMLElement>(`[data-focus="${id}"]`)?.focus({ preventScroll: true });
+  }, [picked]);
+
+  const show = (index: number | null) => {
+    pendingFocus.current = index === null ? `job-${picked}` : 'back';
+    setPicked(index);
+  };
+  const mark = (item: LandingCopy['panel']['listings'][number]) => (
+    <><i className={item.tone === 'other' ? 'ln-dot is-hollow' : 'ln-dot'} aria-hidden="true" /> {item.mark}</>
+  );
+
   return (
-    <div className={on ? 'ln-listings' : 'ln-listings is-plain'}>
-      <div className="ln-listings-head">
-        {copy.site}
-        <button type="button" className="ln-switch" aria-pressed={on} onClick={() => setOn(!on)}>
-          {copy.toggle}
-          <span aria-hidden="true"><i /></span>
-        </button>
-      </div>
-      {copy.listings.map((listing, i) => (
-        <div key={listing.place} className={`ln-listing is-${listing.tone}`}>
-          <strong>{listing.role}</strong>
-          <p>{listing.place}</p>
-          <div className="ln-listing-mark">
-            <i className={listing.tone === 'other' ? 'ln-dot is-hollow' : 'ln-dot'} aria-hidden="true" /> {listing.mark}
-            {i === 0 && (
-              <>
-                {' · '}
-                <a href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}>{copy.open}<ArrowUpRight className="icon" size={14} aria-hidden="true" /></a>
-              </>
-            )}
-          </div>
+    <div ref={root} className="ln-side" role="group" aria-label={copy.label}>
+      <div className="ln-side-head"><Mark /></div>
+      {listing ? (
+        <div className={`ln-side-job is-${listing.tone}`}>
+          <button type="button" className="btn ln-side-back" data-focus="back" onClick={() => show(null)}>
+            <ArrowLeft className="icon" size={16} aria-hidden="true" />{copy.back}<span>{copy.listings.length}</span>
+          </button>
+          <p className="ln-side-mark">{mark(listing)}</p>
+          <h3>{listing.headline}</h3>
+          <p>{listing.detail}</p>
+          {picked === 0 && (
+            <a className="btn" href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}>{copy.open}<ArrowUpRight className="icon" size={14} aria-hidden="true" /></a>
+          )}
         </div>
-      ))}
+      ) : (
+        <>
+          <div className="ln-side-say"><h3>{copy.headline}</h3><p>{copy.pick}</p></div>
+          <ul>
+            {copy.listings.map((item, i) => (
+              <li key={`${item.place} ${item.role}`} className={`is-${item.tone}`}>
+                <button type="button" data-focus={`job-${i}`} onClick={() => show(i)}>
+                  <strong>{item.role}</strong>
+                  <span>{item.place}</span>
+                  <span className="ln-side-mark">{mark(item)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

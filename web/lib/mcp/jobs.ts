@@ -1,6 +1,6 @@
 import { and, desc, eq, ilike, isNull, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
-import { cleanTitle, urlKey } from '@shared/job';
-import { norm, similarity } from '@shared/text';
+import { urlKey } from '@shared/job';
+import { cleanTitle, norm, similarity } from '@shared/text';
 import type { Status } from '@shared/types';
 import type { Db } from '../db';
 import { jobs, statusEvents } from '../db/schema';

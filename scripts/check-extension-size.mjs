@@ -120,7 +120,9 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // PopupView (18,020 bytes) and the Chrome-only side-panel helper (2,578 bytes); raised to 306,000 (4,017 headroom).
     // Jobs in view: 305,170 -> 307,878 bytes. The shared next-step headline, the side panel's list state and the matcher,
     // which is its own chunk now that the lazy list uses it too. The list itself stays lazy. Raised to 308,000.
-    { name: 'Dashboard and popup', files: initial, limit: 308_000 },
+    // Picking a job in the side panel: 306,346 -> 308,422 bytes for the back button, the picked job's history line and
+    // recording it without the page. The bottom line is lazy. Raised to 309,000.
+    { name: 'Dashboard and popup', files: initial, limit: 309_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
     // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups
@@ -132,7 +134,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // Jobs in view: 448,647 -> 456,023 bytes, most of them the lazy SidePanelJobs view. Raised to 457,000.
     // #259 consent on first run: 456,023 -> 460,872 bytes for the disclosure, the popup and side panel gate and Welcome's
     // own chunk. Welcome left first paint, which fell from 307,878 to 305,941. Raised to 461,500.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 461_500 },
+    // Picking a job in the side panel and its bottom line with version and update notice: 461,277 -> 465,037. Raised to 466,000.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 466_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.

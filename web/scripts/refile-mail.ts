@@ -13,7 +13,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { Client } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { inviteDisagrees, suggestedStatus } from '@shared/email-status';
-import { cleanTitle } from '@shared/job';
+import { cleanTitle } from '@shared/text';
 import { norm } from '@shared/text';
 import { STATUSES, type Status } from '@shared/types';
 import * as schema from '../lib/db/schema';

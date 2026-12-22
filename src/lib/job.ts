@@ -1,7 +1,7 @@
 import type { CompanyMeta, JobInfo, PostingDetails } from './types';
 import { sanitizeCompanyMeta, sanitizeItems } from './job-details';
 import { listItems, parsePostingSections, textCues } from './posting-sections';
-import { cleanLabel, norm } from './text';
+import { CAREERS_SUFFIX, cleanLabel, cleanTitle, norm } from './text';
 import { isLinkedInJobsPage, linkedInJobId } from './linkedin-match';
 
 export { parsePostingSections } from './posting-sections';
@@ -448,13 +448,18 @@ function linkedInFromTitle(title: string): Partial<JobInfo> {
 function linkedInPosting(doc: Document, pageUrl: URL, id: string): { title: string; company: string } {
   const header = linkedInHeader(doc, pageUrl, id);
   // Picking a result changes the address first; until LinkedIn catches up, the tab still names the previous posting.
-  const card = norm(doc.querySelector(`[data-job-id="${id}"], [data-occludable-job-id="${id}"], [componentkey="job-card-component-ref-${id}"]`)?.textContent ?? '');
+  const cardElement = doc.querySelector(`[data-job-id="${id}"], [data-occludable-job-id="${id}"], [componentkey="job-card-component-ref-${id}"]`);
+  const card = norm(cardElement?.textContent ?? '');
   const [name = '', employer = ''] = cleanLabel(doc.title).replace(/^\(\d+\)\s*/, '').split(/\s*\|\s*/);
   const stale = card && !(card.includes(norm(name)) && card.includes(norm(employer)));
   const fromTitle = stale ? {} : linkedInFromTitle(doc.title);
+  // The new layout can open a posting whose header has no link to it. Its card names it: title first, then company.
+  const [title, company] = cardElement?.matches('[componentkey]')
+    ? [...cardElement.querySelectorAll('p')].map((line) => cleanLabel((line.querySelector('[aria-hidden="true"]') ?? line).textContent ?? ''))
+    : [];
   return {
-    title: header.title || fromTitle.title || '',
-    company: header.company || fromTitle.company || '',
+    title: header.title || fromTitle.title || title || '',
+    company: header.company || fromTitle.company || company || '',
   };
 }
 
@@ -476,19 +481,6 @@ function firstText(doc: Document, selectors: string): string {
     if (text && text.length <= 120) return text;
   }
   return '';
-}
-
-/** A trailing "| Careers", "- Careers" or "| Karriere" is site chrome, not part of the role. */
-const CAREERS_SUFFIX = /\s*(?:\||[-–—])\s*(?:careers?|karriere)\s*$/i;
-
-/** "Full Stack Developer (m/w/d)" -> "Full Stack Developer": German postings must carry the gender marker. */
-export function cleanTitle(title: string): string {
-  return title
-    .replace(/\s*[([]\s*(?:[mwfdxi*]\s*[/|,]\s*){1,3}[mwfdxi*]\s*[)\]]/gi, '')
-    .replace(/\s*\((?:all genders?|alle geschlechter|gn)\)/gi, '')
-    .replace(CAREERS_SUFFIX, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 function cleanLocation(location: string): string {

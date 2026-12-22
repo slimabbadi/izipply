@@ -1,10 +1,10 @@
-import { lazy, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { launch } from '@/lib/tasks';
-import { findApplication } from '@/lib/store';
+import { findApplication, recordJob } from '@/lib/store';
 import { linkedInJobId } from '@/lib/linkedin-match';
 import { pageContext } from '@/lib/next-step';
-import type { JobsCount } from '@/lib/next-step';
+import type { PageJobs } from '@/lib/jobs-in-view';
 import { lastVariant, liveVariants } from '@/lib/variants';
 import { LazyBoundary } from '@/ui/LazyBoundary';
 import { ConsentGate } from '@/ui/ConsentGate';
@@ -14,6 +14,7 @@ import { useSyncStatus } from '@/ui/useSyncStatus';
 import { useWaitingNotifications } from '@/ui/useNotifications';
 import { usePageSnapshot } from '@/ui/usePageSnapshot';
 
+const SidePanelAbout = lazy(() => import('./SidePanelAbout').then((module) => ({ default: module.SidePanelAbout })));
 const SidePanelFields = lazy(() => import('./SidePanelFields').then((module) => ({ default: module.SidePanelFields })));
 const SidePanelJobs = lazy(() => import('./SidePanelJobs').then((module) => ({ default: module.SidePanelJobs })));
 const SidePanelToday = lazy(() => import('./SidePanelToday').then((module) => ({ default: module.SidePanelToday })));
@@ -28,8 +29,9 @@ function PageSidePanel() {
   const [storeRevision, setStoreRevision] = useState(0);
   const [fieldsRefresh, setFieldsRefresh] = useState(0);
   const [chosenVariantId, setChosenVariantId] = useState<string | null | undefined>(undefined);
-  const [jobs, setJobs] = useState<JobsCount>();
-  const [picked, setPicked] = useState<{ tab: number; id: string }>();
+  const [jobs, setJobs] = useState<PageJobs>();
+  const [picked, setPicked] = useState<{ tab: number; id: string; here: boolean }>();
+  const listScroll = useRef(0);
   const resultsTab = useRef<number | null>(null);
   const windowIdRef = useRef<number | null>(null);
   const activeTabRef = useRef<number | null | undefined>(undefined);
@@ -127,14 +129,30 @@ function PageSidePanel() {
   const listTab = data && data.settings.enabled && !snapshot.unreachable && resultsTab.current === activeTabId ? activeTabId : null;
 
   // LinkedIn opens a posting by itself on every results page, so the panel shows the whole list until the owner picks one.
+  const results = listTab != null && !!jobs?.results;
   const openId = snapshot.page ? linkedInJobId(snapshot.page.job.url) : undefined;
   const pickedId = picked && picked.tab === listTab ? picked.id : undefined;
-  const showPicked = !!jobs?.picked && (!openId || openId === pickedId);
-  const overview = listTab != null && !!jobs?.total && !showPicked;
+  const isOpen = !!pickedId && pickedId === openId;
+  // The list names a job LinkedIn hasn't opened, or has opened without its name.
+  const named = isOpen && !!snapshot.page?.job.title && !!snapshot.page.job.company;
+  const fromList = results && !named ? jobs?.picked : undefined;
+  const showPicked = results && (isOpen || !!fromList);
+  const overview = results && !showPicked;
   const listing = listTab != null && !jobs;
 
-  const hasForm = !overview && (context?.hasForm ?? false);
-  const posting = !overview && (context?.posting ?? false);
+  const hasForm = !overview && !fromList && (context?.hasForm ?? false);
+  const posting = !overview && !fromList && (context?.posting ?? false);
+
+  const pick = useCallback((tab: number, id: string, here: boolean) => {
+    listScroll.current = document.querySelector('.sidepanel')?.scrollTop ?? 0;
+    setPicked({ tab, id, here });
+  }, []);
+  // Going back lands where the owner left the list.
+  useLayoutEffect(() => {
+    const scroller = document.querySelector('.sidepanel');
+    if (overview && scroller) scroller.scrollTop = listScroll.current;
+    listScroll.current = 0;
+  }, [overview]);
 
   const apps = data?.applications ?? [];
   const variants = data?.variants ?? [];
@@ -158,14 +176,19 @@ function PageSidePanel() {
     <>
       <NextStepView
         mode="sidepanel"
-        snapshot={listing ? { ...snapshot, loading: true } : snapshot}
+        snapshot={fromList ? { page: { job: fromList.job, hasForm: false }, form: null, loading: false, unreachable: false, reload: snapshot.reload }
+          : listing ? { ...snapshot, loading: true } : snapshot}
         tabId={activeTabId ?? undefined}
         windowId={windowId}
         variantId={variantId}
         hasResume={!!selectedVariant || !!data?.resume}
         jobs={jobs}
         overview={overview}
-        back={showPicked && jobs ? { label: `All jobs on this page (${jobs.total})`, onClick: () => setPicked(undefined) } : undefined}
+        back={showPicked && jobs ? { count: jobs.total, focus: !!picked?.here, onClick: () => setPicked(undefined) } : undefined}
+        history={showPicked ? jobs?.picked?.label : undefined}
+        record={fromList ? (status) => recordJob(fromList.job, status) : undefined}
+        extra={fromList && !isOpen ? { label: 'Open on LinkedIn', onClick: () => launch('opening a job', () => browser.tabs.create({ url: fromList.job.url })) }
+          : overview && !jobs?.total && openId && listTab != null ? { label: 'Show the open job', onClick: () => pick(listTab, openId, true) } : undefined}
         onFieldsChanged={() => setFieldsRefresh((value) => value + 1)}
       />
       {listTab != null && (
@@ -176,11 +199,10 @@ function PageSidePanel() {
             tabRevision={tabRevision}
             applications={apps}
             sync={sync}
-            openId={openId}
             pickedId={pickedId}
             hidden={!overview}
-            onCount={setJobs}
-            onPick={(id) => setPicked({ tab: listTab, id })}
+            onRead={setJobs}
+            onPick={(id, here) => pick(listTab, id, here)}
             onPostingChange={snapshot.reload}
           />
         </LazyBoundary>
@@ -210,6 +232,7 @@ function PageSidePanel() {
           } : undefined}
         />
       </LazyBoundary>
+      <LazyBoundary fallback={null}><SidePanelAbout sync={sync} serverVersion={waiting.serverVersion} /></LazyBoundary>
     </>
   );
 }

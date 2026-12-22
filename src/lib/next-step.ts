@@ -57,8 +57,6 @@ export interface NextStepResult {
 export interface JobsCount {
   total: number;
   fresh: number;
-  /** The job the owner picked is one of them. */
-  picked?: boolean;
 }
 
 export interface NextStepPage {
@@ -317,7 +315,7 @@ export function nextStep(input: NextStepInput): NextStepResult {
     return {
       state: 'results',
       headline: fresh ? `${fresh} of ${countOf(total, 'job', 'jobs')} ${fresh === 1 ? 'is' : 'are'} new to you` : `Nothing new in ${countOf(total, 'job', 'jobs')}`,
-      detail: 'Pick one on LinkedIn to save or track it here.',
+      detail: 'Pick one here or on LinkedIn to see its details.',
       primary: { id: 'board', label: 'Open the board', quiet: true },
       alternatives: [],
     };

@@ -219,7 +219,10 @@ it('authorizes notifications like sync, with the owner session or a sync token, 
   const mcp = `Bearer ${await createDeviceToken(db, 'Notifications agent', 'mcp')}`;
   expect((await feed(mcp)).status).toBe(401);
   const syncToken = `Bearer ${await createDeviceToken(db, 'Notifications browser', 'sync')}`;
-  expect((await feed(syncToken)).status).toBe(200);
+  const answer = await feed(syncToken);
+  expect(answer.status).toBe(200);
+  // The extension compares this with its own version to say when it is out of date.
+  expect(answer.headers.get('x-izipply-version')).toBe('dev');
 
   viewer.mockResolvedValue('owner');
   await db.delete(schema.emails);

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watchJobsPage } from '../src/content/jobs-in-view';
 import type { JobsMessage, JobsPortMessage } from '../src/content/jobs-in-view';
-import { jobRows, postingUrl } from '../src/lib/jobs-in-view';
+import { extractJob } from '../src/lib/job';
+import { jobRows, pickedJob, postingUrl } from '../src/lib/jobs-in-view';
 import { LINKEDIN_HOST } from '../src/lib/linkedin-match';
 import type { Application, Status } from '../src/lib/types';
 
@@ -38,6 +39,7 @@ describe('reading a results page', () => {
     await settle();
     expect(messages).toEqual([{
       type: 'jobs',
+      results: true,
       unread: 0,
       jobs: [
         { id: '101', title: 'Platform Engineer', company: 'Example Systems' },
@@ -90,7 +92,7 @@ describe('reading a results page', () => {
   });
 
   it('lists nothing on a posting’s own page, where the cards are suggestions', () => {
-    expect(watch('/jobs/view/101/').messages).toEqual([{ type: 'jobs', jobs: [], unread: 0 }]);
+    expect(watch('/jobs/view/101/').messages).toEqual([{ type: 'jobs', results: false, jobs: [], unread: 0 }]);
   });
 
   it('reports a click on a card, but not on its own buttons or the open posting', () => {
@@ -128,7 +130,7 @@ describe('reading a results page', () => {
     vi.stubGlobal('location', new URL(`${origin}/feed/`));
     document.body.append(document.createElement('p'));
     await settle();
-    expect(messages.at(-1)).toEqual({ type: 'jobs', jobs: [], unread: 0 });
+    expect(messages.at(-1)).toEqual({ type: 'jobs', results: false, jobs: [], unread: 0 });
   });
 });
 
@@ -139,6 +141,14 @@ function application(id: string, status: Status, fields: Partial<Application> = 
     history: [{ status: 'applied', at: ago(9) }, { status, at: ago(3) }], ...fields,
   };
 }
+
+it('names a picked job as its own page would', () => {
+  expect(pickedJob({ id: '101', title: 'Platform Engineer (m/w/d)', company: 'Example Systems', label: 'Saved' })).toEqual({
+    job: extractJob(new DOMParser().parseFromString('<title>Platform Engineer (m/w/d) | Example Systems | LinkedIn</title>', 'text/html'), `${origin}/jobs/view/101/`),
+    label: 'Saved',
+  });
+  expect(pickedJob({ title: 'No id', company: 'Example' })).toBeUndefined();
+});
 
 describe('what the owner knows about each job', () => {
   const posting = { id: '101', title: 'Platform Engineer', company: 'Example Systems' };

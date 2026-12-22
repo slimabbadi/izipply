@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { analyse, captureAnswers, documentFor, fillPage, looksLikeApplication } from '../src/lib/fill';
 import { classify } from '../src/lib/fields';
-import { cleanTitle, extractJob, looksLikeConfirmation } from '../src/lib/job';
+import { extractJob, looksLikeConfirmation } from '../src/lib/job';
+import { cleanTitle } from '../src/lib/text';
 import type { FillData } from '../src/lib/types';
 
 const opts = { isVisible: () => true, optionTimeoutMs: 50 };
