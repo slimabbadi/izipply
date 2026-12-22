@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { JOBS_PORT_NAME, watchJobsPage } from '@/content/jobs-in-view';
-import type { FollowMessage } from '@/content/jobs-in-view';
+import type { FollowMessage, OpenMessage } from '@/content/jobs-in-view';
 import type { ListedJob } from '@/content/linkedin-highlights';
 import { LINKEDIN_HOST } from '@/lib/linkedin-match';
 
@@ -21,8 +21,11 @@ export default defineContentScript({
     const seen = new Map<string, ListedJob>();
     browser.runtime.onConnect.addListener((port) => {
       if (port.name !== JOBS_PORT_NAME) return;
-      const { follow, stop } = watchJobsPage((message) => port.postMessage(message), seen);
-      port.onMessage.addListener((message: FollowMessage) => { if (message.type === 'follow') follow(message.on); });
+      const { follow, open, stop } = watchJobsPage((message) => port.postMessage(message), seen);
+      port.onMessage.addListener((message: FollowMessage | OpenMessage) => {
+        if (message.type === 'follow') follow(message.on);
+        else open(message.id);
+      });
       port.onDisconnect.addListener(stop);
     });
   },

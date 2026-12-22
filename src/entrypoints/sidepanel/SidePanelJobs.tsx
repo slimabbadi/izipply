@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { JOBS_PORT_NAME } from '@/content/jobs-in-view';
-import type { FollowMessage, JobsMessage, JobsPortMessage, PlacesMessage } from '@/content/jobs-in-view';
+import type { FollowMessage, JobsMessage, JobsPortMessage, OpenMessage, PlacesMessage } from '@/content/jobs-in-view';
 import { jobRows, pickedJob, postingUrl } from '@/lib/jobs-in-view';
 import type { JobRow, PageJobs } from '@/lib/jobs-in-view';
 import { serverJobLink } from '@/lib/sync-status';
@@ -103,8 +103,12 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
   }
   if (hidden || !list || !rows?.length) return null;
   const boardLink = (row: JobRow) => row.tracked && sync && serverJobLink(sync, row.tracked.id);
+  const open = (id: string) => {
+    onPick(id, true);
+    port.current?.postMessage({ type: 'open', id } satisfies OpenMessage);
+  };
   if (linedUp) {
-    return view && <LinedUpJobs rows={rows} view={view} boardLink={boardLink} onPick={(id) => onPick(id, true)} onOpen={openUrl} />;
+    return view && <LinedUpJobs rows={rows} view={view} boardLink={boardLink} onPick={open} onOpen={openUrl} />;
   }
 
   return (
@@ -134,7 +138,7 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
           const board = boardLink(row);
           return (
             <li key={row.id ?? `${row.company} ${row.title}`} className="side-job" data-tone={row.tone ?? 'new'}>
-              <button type="button" className="side-job-open" disabled={!postingUrl(row)} onClick={() => { if (row.id) onPick(row.id, true); }}>
+              <button type="button" className="side-job-open" disabled={!postingUrl(row)} onClick={() => { if (row.id) open(row.id); }}>
                 <span className="side-job-title">{row.title}</span>
                 {row.company && <span className="side-job-company">{row.company}</span>}
               </button>

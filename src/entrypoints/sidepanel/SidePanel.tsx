@@ -2,7 +2,7 @@ import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { browser } from 'wxt/browser';
 import { launch } from '@/lib/tasks';
 import { findApplication, recordJob } from '@/lib/store';
-import { linkedInJobId } from '@/lib/linkedin-match';
+import { linkedInJobId, OPEN_WAIT } from '@/lib/linkedin-match';
 import { pageContext } from '@/lib/next-step';
 import type { PageJobs } from '@/lib/jobs-in-view';
 import { lastVariant, liveVariants } from '@/lib/variants';
@@ -32,6 +32,7 @@ function PageSidePanel() {
   const [chosenVariantId, setChosenVariantId] = useState<string | null | undefined>(undefined);
   const [jobs, setJobs] = useState<PageJobs>();
   const [picked, setPicked] = useState<{ tab: number; id: string; here: boolean }>();
+  const [slow, setSlow] = useState(false);
   const listScroll = useRef(0);
   const resultsTab = useRef<number | null>(null);
   const windowIdRef = useRef<number | null>(null);
@@ -158,6 +159,13 @@ function PageSidePanel() {
     listScroll.current = document.querySelector('.sidepanel')?.scrollTop ?? 0;
     setPicked({ tab, id, here });
   }, []);
+  // A job clicked here opens on LinkedIn too. Its link is offered only when that hasn't happened in time.
+  useEffect(() => {
+    setSlow(false);
+    if (!picked) return;
+    const timer = setTimeout(() => setSlow(true), OPEN_WAIT);
+    return () => clearTimeout(timer);
+  }, [picked]);
   // Going back lands where the owner left the list.
   useLayoutEffect(() => {
     const scroller = document.querySelector('.sidepanel');
@@ -204,7 +212,7 @@ function PageSidePanel() {
         back={showPicked && jobs ? { count: jobs.total, focus: !!picked?.here, onClick: () => setPicked(undefined) } : undefined}
         history={showPicked ? jobs?.picked?.label : undefined}
         record={fromList ? (status) => recordJob(fromList.job, status) : undefined}
-        extra={fromList && !isOpen ? { label: 'Open on LinkedIn', onClick: () => launch('opening a job', () => browser.tabs.create({ url: fromList.job.url })) }
+        extra={fromList && !isOpen && slow ? { label: 'Open on LinkedIn', onClick: () => launch('opening a job', () => browser.tabs.create({ url: fromList.job.url })) }
           : overview && !jobs?.total && openId && listTab != null ? { label: 'Show the open job', onClick: () => pick(listTab, openId, true) } : undefined}
         onFieldsChanged={() => setFieldsRefresh((value) => value + 1)}
       />

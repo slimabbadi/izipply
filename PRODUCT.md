@@ -343,14 +343,16 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - On a LinkedIn results page the Chrome side panel lists the page's jobs in page order, each with its status, another role at
   the same company, or New to you. It uses the highlighter's matching and words, and also names jobs that were saved, filled or
   withdrawn. It works with the highlighter off. `content-scripts/jobs.js` is injected only while the panel is open beside
-  LinkedIn jobs, reads titles, companies and posting ids, and writes nothing to the page. The list lives in memory; nothing is
+  LinkedIn jobs, reads titles, companies and posting ids, and adds nothing to the page. The list lives in memory; nothing is
   stored, synced or sent.
 - The owner can line that list up with LinkedIn's when Chrome's side panel is on the left: each job's notes sit in the panel at
   its card's height and follow the scroll. The script reports only the visible cards' positions and whether the page is light or
   dark, only while lined up. The panel matches the page's light or dark ground and the system font, never LinkedIn's logo, colors
   or layout, because LinkedIn's terms bar both changing its pages and imitating them. The choice stays in this browser.
-- LinkedIn opens the first result by itself, so the panel shows the list until the owner picks a job: a click on LinkedIn, or on
-  the open job's row, shows that posting with a way back to the list. Any other row opens its posting in a new tab. The panel
+- LinkedIn opens the first result by itself, so the panel shows the list until the owner picks a job: a click on LinkedIn or
+  in the panel shows that posting with a way back to the list. A click in the panel also opens the job on LinkedIn: the page
+  script scrolls to its card and clicks it once. That is the only thing it does to the page, always for one click by the owner,
+  never by itself or for several jobs. If the job hasn't opened after 3 seconds, the panel offers Open on LinkedIn. The panel
   reads the posting again when LinkedIn finishes drawing it, so it never describes the job picked before.
 - When LinkedIn's layout stops exposing job cards on a jobs page, the highlighter shows one dismissible on-page notice, the extension shows the mismatch sentence and a problem line outside the menu, and a working search list says how many jobs are highlighted; nothing is stored or sent.
 - Web app: Next.js, Postgres via Drizzle. Extension: WXT, React. Shared types and UI live in `src/`.
