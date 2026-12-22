@@ -475,22 +475,23 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Side panel | `.side-fit` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Resume fit section under the fields of a posting. |
 | Side panel | `.side-fold` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Ready and Already filled field sections. |
 | Side panel | `.side-head` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The side panel's section headings and their counts. |
-| Side panel | `.side-job` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One job in the On this page list; `data-tone` carries its status, `company` or `new`. |
-| Side panel | `.side-job-board` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | Opens a known job in the web app from the On this page list. |
+| Side panel | `.side-job` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One job on a results page. A new one is large on the bare ground; one the owner knows is a slim band tinted by `data-tone`, grey for another role at the company. |
+| Side panel | `.side-job-board` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | Opens a known job in the web app: an icon on a listed job, shown on hover, focus and touch, and words on a lined-up one. |
 | Side panel | `.side-job-company` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The company of a job in the On this page list. |
-| Side panel | `.side-job-label` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | What the owner knows about a listed job: a status dot and words, or New to you. |
+| Side panel | `.side-job-label` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | What the owner knows about a listed job, in a few words. Screen readers get the full history. |
+| Side panel | `.side-job-meta` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line under a listed job's title: company, then label. |
 | Side panel | `.side-job-open` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The title and company of a listed job, opening its posting. |
-| Side panel | `.side-job-state` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line under a listed job with its label and the web app link. |
 | Side panel | `.side-job-title` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The title of a job in the On this page list. |
-| Side panel | `.side-jobs` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The On this page section: every job on a LinkedIn results page. |
+| Side panel | `.side-jobs` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The jobs of a LinkedIn results page: the strip, the count and the list. |
+| Side panel | `.side-jobs-bar` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The count of listed jobs and the button that lines them up with the page. |
 | Side panel | `.side-jobs-list` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The rows of the On this page section. |
 | Side panel | `.side-line` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One job lined up with its card in the page; `data-tone` as on `.side-job`, `data-possible` for a match by name. |
 | Side panel | `.side-line-open` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The whole band of a lined-up job, opening it in the panel. |
 | Side panel | `.side-line-part` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One line of what the owner knows about a lined-up job. |
 | Side panel | `.side-line-up` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The region that draws the jobs level with the page's cards. |
 | Side panel | `.side-line-up-hint` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | How to move Chrome's side panel to the left. |
-| Side panel | `.side-line-up-on` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The button above the list that lines it up. |
 | Side panel | `.side-new` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The New waiting-mail section in the side panel. |
+| Side panel | `.side-strip` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | A results page at a glance: one bar per job in page order, tall in the accent when it is new, short in its status colour when not. |
 | Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |

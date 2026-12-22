@@ -281,11 +281,8 @@ describe('nextStep', () => {
   it('says how many of the listed jobs are new, and counts highlights until the list has some', () => {
     const listed = (total: number, fresh: number) =>
       nextStep({ ...base, surface: 'sidepanel', page: page({ searchList: true, highlighterCount: 3, jobs: { total, fresh } }) });
-    expect(listed(10, 3)).toMatchObject({
-      state: 'results', headline: '3 of 10 jobs are new to you', primary: { id: 'board', label: 'Open the board', quiet: true },
-    });
-    expect(listed(1, 1).headline).toBe('1 of 1 job is new to you');
-    expect(listed(10, 1).headline).toBe('1 of 10 jobs is new to you');
+    expect(listed(10, 3)).toEqual({ state: 'results', headline: '3 new jobs', detail: '', alternatives: [] });
+    expect(listed(10, 1).headline).toBe('1 new job');
     expect(listed(10, 0).headline).toBe('Nothing new in 10 jobs');
     expect(listed(0, 0).headline).toBe('3 jobs highlighted here');
     expect(nextStep({ ...base, page: page({ searchList: true, highlighterCount: 0 }) }).headline).toBe('Pick a job to start');

@@ -659,11 +659,14 @@ describe('SidePanel on a LinkedIn results page', () => {
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     expect(h.executeScript).toHaveBeenCalledWith({ target: { tabId: 1, frameIds: [0] }, files: ['/content-scripts/jobs.js'] });
     await push(listed);
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('1 of 2 jobs is new to you'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('1 new job'));
     const rows = [...container.querySelectorAll<HTMLElement>('.side-job')];
     expect(rows.map((row) => [row.dataset.tone, row.querySelector('.side-job-label')?.textContent])).toEqual([
-      ['rejected', 'Rejected · Applied today'], ['new', 'New to you'],
+      ['rejected', 'Rejected'], ['new', undefined],
     ]);
+    // Screen readers hear the whole history, and that a job is new, which sighted people see from its size.
+    expect(rows.map((row) => row.querySelector('.side-job-open .sr-only')?.textContent)).toEqual(['Rejected · Applied today', 'New to you']);
+    expect([...container.querySelectorAll<HTMLElement>('.side-strip i')].map((bar) => bar.dataset.tone)).toEqual(['rejected', 'new']);
     expect(text()).toContain('Scroll the results to load 4 more.');
     await clickEl(byLabel('Open Backend Engineer at Acme in izipply'));
     expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/jobs/app-1' });
@@ -674,7 +677,7 @@ describe('SidePanel on a LinkedIn results page', () => {
     hasForm: false,
   });
   const headline = () => container.querySelector('h1')?.textContent;
-  const labels = () => [...container.querySelectorAll('.side-job-label')].map((el) => el.textContent);
+  const labels = () => [...container.querySelectorAll('.side-job-open .sr-only')].map((el) => el.textContent);
   const moveTo = (id: string) => act(async () => {
     for (const fn of h.tabUpdated) fn(1, { url: `https://www.linkedin.com/jobs/search/?currentJobId=${id}` });
   });
@@ -685,14 +688,14 @@ describe('SidePanel on a LinkedIn results page', () => {
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     expect(headline()).toBe('Looking at this page…');
     await push(listed);
-    await settle(() => expect(headline()).toBe('1 of 2 jobs is new to you'));
+    await settle(() => expect(headline()).toBe('1 new job'));
     expect(container.querySelectorAll('.side-job')).toHaveLength(2);
     expect(text()).not.toContain('Resume fit');
 
     // LinkedIn moving on by itself, as a new search does, doesn't leave the list.
     h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
     await moveTo('11');
-    expect(headline()).toBe('1 of 2 jobs is new to you');
+    expect(headline()).toBe('1 new job');
   });
 
   it('shows a job picked in the panel, asks LinkedIn’s page to open it, saves it, and leads back', async () => {
@@ -870,7 +873,7 @@ describe('SidePanel on a LinkedIn results page', () => {
     expect(text()).toContain('Data Engineer at Birch');
     await click('All jobs on this page');
     await push(listed);
-    expect(headline()).toBe('1 of 2 jobs is new to you');
+    expect(headline()).toBe('1 new job');
   });
 
   it('shows the posting on its own page', async () => {

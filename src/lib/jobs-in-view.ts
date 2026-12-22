@@ -17,6 +17,9 @@ export interface JobRow extends ListedJob {
   label?: string;
 }
 
+/** The first thing a label says, short enough for a list row: "Rejected 3 days ago · Applied 9 days ago" -> "Rejected 3d ago". */
+export const shortLabel = (label: string): string => label.split(' · ')[0]!.replace(/(\d+) days? ago$/, '$1d ago');
+
 /** LinkedIn's posting page, built from the numeric id only: nothing else read from the page becomes a link. */
 export const postingUrl = (job: ListedJob): string | undefined =>
   job.id && /^\d+$/.test(job.id) ? `https://www.${LINKEDIN_HOST}/jobs/view/${job.id}/` : undefined;

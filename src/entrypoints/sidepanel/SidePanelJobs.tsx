@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { JOBS_PORT_NAME } from '@/content/jobs-in-view';
+import { JOBS_PORT_NAME, jobKey } from '@/content/jobs-in-view';
 import type { FollowMessage, JobsMessage, JobsPortMessage, OpenMessage, PlacesMessage } from '@/content/jobs-in-view';
-import { jobRows, pickedJob, postingUrl } from '@/lib/jobs-in-view';
+import { jobRows, pickedJob, postingUrl, shortLabel } from '@/lib/jobs-in-view';
 import type { JobRow, PageJobs } from '@/lib/jobs-in-view';
 import { serverJobLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import { launch } from '@/lib/tasks';
+import { cleanTitle } from '@/lib/text';
 import type { Application } from '@/lib/types';
+import { Icon } from '@/ui/icons';
 import { LinedUpJobs } from './LinedUpJobs';
 
 const openUrl = (url: string) => launch('opening a job', () => browser.tabs.create({ url }));
@@ -113,20 +115,22 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
 
   return (
     <section className="side-jobs" aria-labelledby="side-jobs-h">
-      <h2 id="side-jobs-h" className="side-head">
-        On this page
-        <span className="n">{rows.length}</span>
-      </h2>
-      {side && (
-        <button
-          type="button"
-          className="btn side-line-up-on"
-          aria-expanded={side === 'right' ? hint : undefined}
-          onClick={() => { onLineUp(); setHint(side === 'right' && !hint); }}
-        >
-          Line up with LinkedIn’s list
-        </button>
-      )}
+      <div className="side-strip" aria-hidden="true">
+        {rows.map((row) => <i key={jobKey(row)} data-tone={row.tone ?? 'new'} />)}
+      </div>
+      <div className="side-jobs-bar">
+        <h2 id="side-jobs-h">{rows.length} on this page</h2>
+        {side && (
+          <button
+            type="button"
+            className="btn quiet"
+            aria-expanded={side === 'right' ? hint : undefined}
+            onClick={() => { onLineUp(); setHint(side === 'right' && !hint); }}
+          >
+            Line up with LinkedIn’s list
+          </button>
+        )}
+      </div>
       {side === 'right' && hint && (
         <div className="side-line-up-hint" role="status">
           <p>Your notes line up with each job when this panel is on the left. In Chrome’s settings, under <b>Side panel position</b>, set <b>Chrome Panels</b> to <b>Left</b>.</p>
@@ -137,19 +141,20 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
         {rows.map((row) => {
           const board = boardLink(row);
           return (
-            <li key={row.id ?? `${row.company} ${row.title}`} className="side-job" data-tone={row.tone ?? 'new'}>
+            <li key={jobKey(row)} className="side-job" data-tone={row.tone ?? 'new'}>
               <button type="button" className="side-job-open" disabled={!postingUrl(row)} onClick={() => { if (row.id) open(row.id); }}>
-                <span className="side-job-title">{row.title}</span>
-                {row.company && <span className="side-job-company">{row.company}</span>}
+                <span className="side-job-title">{cleanTitle(row.title)}</span>
+                <span className="side-job-meta">
+                  <span className="side-job-company">{row.company}</span>
+                  {row.label && <span className="side-job-label" aria-hidden="true">{shortLabel(row.label)}</span>}
+                  <span className="sr-only">{row.label ?? 'New to you'}</span>
+                </span>
               </button>
-              <p className="side-job-state">
-                <span className="side-job-label">{row.label ?? 'New to you'}</span>
-                {board && (
-                  <button type="button" className="side-job-board" aria-label={`Open ${[row.title, row.company].filter(Boolean).join(' at ')} in izipply`} onClick={() => openUrl(board)}>
-                    Open in izipply
-                  </button>
-                )}
-              </p>
+              {board && (
+                <button type="button" className="side-job-board" title="Open in izipply" aria-label={`Open ${[row.title, row.company].filter(Boolean).join(' at ')} in izipply`} onClick={() => openUrl(board)}>
+                  <Icon name="external" size={14} />
+                </button>
+              )}
             </li>
           );
         })}

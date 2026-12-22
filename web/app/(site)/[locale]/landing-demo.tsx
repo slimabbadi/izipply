@@ -382,20 +382,26 @@ export function SidePanelExample() {
           <p className="ln-side-mark">{mark(listing)}</p>
           <h3>{listing.headline}</h3>
           <p>{listing.detail}</p>
-          {picked === 0 && (
+          {listing.tone === 'applied' && (
             <a className="btn" href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}>{copy.open}<ArrowUpRight className="icon" size={14} aria-hidden="true" /></a>
           )}
         </div>
       ) : (
         <>
-          <div className="ln-side-say"><h3>{copy.headline}</h3><p>{copy.pick}</p></div>
+          <div className="ln-side-say">
+            <h3>{copy.headline}</h3>
+            <div className="ln-side-strip" aria-hidden="true">{copy.listings.map((item) => <i key={`${item.place} ${item.role}`} className={`is-${item.tone}`} />)}</div>
+            <p>{copy.pick}</p>
+          </div>
           <ul>
             {copy.listings.map((item, i) => (
               <li key={`${item.place} ${item.role}`} className={`is-${item.tone}`}>
                 <button type="button" data-focus={`job-${i}`} onClick={() => show(i)}>
                   <strong>{item.role}</strong>
-                  <span>{item.place}</span>
-                  <span className="ln-side-mark">{mark(item)}</span>
+                  <span className="ln-side-meta">
+                    <span>{item.place}</span>
+                    <span className={item.tone === 'new' ? 'sr-only' : 'ln-side-mark'}>{item.mark.split(' · ')[0]}</span>
+                  </span>
                 </button>
               </li>
             ))}

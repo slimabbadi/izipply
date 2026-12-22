@@ -153,25 +153,25 @@ describe('the landing dashboard demo', () => {
   it('lists the page’s jobs in the side panel example, shows a picked one, and leads back to it', async () => {
     const { container } = await demo();
     const panel = container.querySelector('.ln-side')!;
-    expect(panel.querySelectorAll('li')).toHaveLength(4);
-    expect(text(panel, 'h3')).toBe('1 of 4 jobs is new to you');
-    await click(button(panel, 'Product EngineerBirkenhof Energy New to you'));
+    expect(panel.querySelectorAll('li')).toHaveLength(5);
+    expect(text(panel, 'h3')).toBe('2 new jobs');
+    await click(button(panel, 'Product EngineerBirkenhof EnergyNew to you'));
     expect(text(panel, 'h3')).toBe('Not on your board yet');
     expect(panel.querySelector('li, a')).toBeNull();
     expect(document.activeElement?.textContent).toContain('All jobs on this page');
     await click(document.activeElement as HTMLButtonElement);
-    expect(panel.querySelectorAll('li')).toHaveLength(4);
+    expect(panel.querySelectorAll('li')).toHaveLength(5);
     expect(document.activeElement?.querySelector('strong')?.textContent).toBe('Product Engineer');
   });
 
   it.each(['en', 'de'] as const)('counts the jobs new to Alex in the %s headline', (locale) => {
     const { headline, listings } = LANDING[locale].panel;
-    expect(headline).toMatch(new RegExp(`^${listings.filter((item) => item.tone === 'new').length} \\w+ ${listings.length} `));
+    expect(headline).toMatch(new RegExp(`^${listings.filter((item) => item.tone === 'new').length} `));
   });
 
   it('opens the earlier Fjord Studio application on the board from the side panel example', async () => {
     const { container } = await demo();
-    await click(container.querySelector<HTMLButtonElement>('.ln-side li button')!);
+    await click(container.querySelector<HTMLButtonElement>('.ln-side li.is-applied button')!);
     await click(container.querySelector('.ln-side a')!);
     expect(text(container, '.ln-tour-tabs button[aria-pressed="true"]')).toBe('Applications');
     expect(document.activeElement?.querySelector('strong')?.textContent).toBe('Fjord Studio');

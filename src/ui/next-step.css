@@ -274,6 +274,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A results page is all about its list, so the count leads and the list follows at once. */
+.next-step[data-state='results'] .next-say {
+  margin-bottom: 0;
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
 .next-sub {
   max-width: 62ch;
   margin: 0 0 16px;

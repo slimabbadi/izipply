@@ -242,7 +242,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     panel: {
       label: 'Example of the side panel beside a LinkedIn job search',
-      headline: '1 of 4 jobs is new to you',
+      headline: '2 new jobs',
       pick: 'Pick one to see its details.',
       back: 'All jobs on this page',
       title: ['Did I already', 'apply to this one?'],
@@ -252,8 +252,9 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
       try: 'Try Alex’s application',
       open: 'Open in izipply',
       listings: [
+        { role: 'Founding Engineer', place: 'Nordwind Labs', mark: 'New to you', tone: 'new', headline: 'Not on your board yet', detail: 'Founding Engineer at Nordwind Labs. Save it or mark it as applied from the panel.' },
         { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Applied 5 days ago', tone: 'applied', headline: 'You’ve applied here', detail: 'UI Engineer at Fjord Studio.' },
-        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Applied to another role 5 days ago', tone: 'other', headline: 'Not on your board yet', detail: 'Frontend Developer at Fjord Studio. Save it or mark it as applied from the panel.' },
+        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Applied to another role', tone: 'other', headline: 'Not on your board yet', detail: 'Frontend Developer at Fjord Studio. Save it or mark it as applied from the panel.' },
         { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'New to you', tone: 'new', headline: 'Not on your board yet', detail: 'Product Engineer at Birkenhof Energy. Save it or mark it as applied from the panel.' },
         { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Rejected 2 days ago · Applied 12 days ago', tone: 'rejected', headline: 'This application was rejected', detail: 'Design Engineer at Solstice Labs.' },
       ],
@@ -494,7 +495,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     panel: {
       label: 'Beispiel der Seitenleiste neben einer LinkedIn-Jobsuche',
-      headline: '1 von 4 Stellen ist neu für dich',
+      headline: '2 neue Stellen',
       pick: 'Wähle eine aus, um mehr zu sehen.',
       back: 'Alle Stellen auf dieser Seite',
       title: ['Habe ich mich hier', 'schon beworben?'],
@@ -504,8 +505,9 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
       try: 'Alex’ Bewerbung ausprobieren',
       open: 'In izipply öffnen',
       listings: [
+        { role: 'Founding Engineer', place: 'Nordwind Labs', mark: 'Neu für dich', tone: 'new', headline: 'Noch nicht auf deinem Board', detail: 'Founding Engineer bei Nordwind Labs. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
         { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Vor 5 Tagen beworben', tone: 'applied', headline: 'Hier hast du dich beworben', detail: 'UI Engineer bei Fjord Studio.' },
-        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Vor 5 Tagen auf eine andere Stelle beworben', tone: 'other', headline: 'Noch nicht auf deinem Board', detail: 'Frontend Developer bei Fjord Studio. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
+        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Auf andere Stelle beworben', tone: 'other', headline: 'Noch nicht auf deinem Board', detail: 'Frontend Developer bei Fjord Studio. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
         { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'Neu für dich', tone: 'new', headline: 'Noch nicht auf deinem Board', detail: 'Product Engineer bei Birkenhof Energy. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
         { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Absage vor 2 Tagen · Vor 12 Tagen beworben', tone: 'rejected', headline: 'Hier hast du eine Absage bekommen', detail: 'Design Engineer bei Solstice Labs.' },
       ],

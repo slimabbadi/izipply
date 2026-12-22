@@ -314,9 +314,9 @@ export function nextStep(input: NextStepInput): NextStepResult {
     const { total, fresh } = page.jobs;
     return {
       state: 'results',
-      headline: fresh ? `${fresh} of ${countOf(total, 'job', 'jobs')} ${fresh === 1 ? 'is' : 'are'} new to you` : `Nothing new in ${countOf(total, 'job', 'jobs')}`,
-      detail: 'Pick one here or on LinkedIn to see its details.',
-      primary: { id: 'board', label: 'Open the board', quiet: true },
+      // The list under it is the next step, so nothing stands between them.
+      headline: fresh ? countOf(fresh, 'new job', 'new jobs') : `Nothing new in ${countOf(total, 'job', 'jobs')}`,
+      detail: '',
       alternatives: [],
     };
   }

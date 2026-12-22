@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { watchJobsPage } from '../src/content/jobs-in-view';
 import type { JobsMessage, JobsPortMessage, PlacesMessage } from '../src/content/jobs-in-view';
 import { extractJob } from '../src/lib/job';
-import { jobRows, pickedJob, postingUrl } from '../src/lib/jobs-in-view';
+import { jobRows, pickedJob, postingUrl, shortLabel } from '../src/lib/jobs-in-view';
 import { LINKEDIN_HOST } from '../src/lib/linkedin-match';
 import type { Application, Status } from '../src/lib/types';
 
@@ -342,6 +342,14 @@ describe('what the owner knows about each job', () => {
     expect(label(application('909', 'rejected', { title: 'UX Researcher' })))
       .toEqual(['company', 'Other role rejected 3 days ago · Applied 9 days ago']);
   });
+
+  it.each([
+    ['Rejected 3 days ago · Applied 9 days ago', 'Rejected 3d ago'],
+    ['Possibly applied 1 day ago', 'Possibly applied 1d ago'],
+    ['Interviewing · Applied 9 days ago', 'Interviewing'],
+    ['Applied today', 'Applied today'],
+    ['Offer 3 Mar 2026', 'Offer 3 Mar 2026'],
+  ])('shortens "%s" for a row', (long, short) => expect(shortLabel(long)).toBe(short));
 
   it('prefers the application over a save of the same posting, as the page labels do', () => {
     const [row] = jobRows([posting], [application('101', 'saved'), application('2', 'applied', { url: 'https://example.com/2' })], now);

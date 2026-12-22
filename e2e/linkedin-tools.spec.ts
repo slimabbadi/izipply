@@ -127,7 +127,7 @@ test('the side panel lists a results page without touching it, and follows the j
 
   const rows = panel.locator('.side-job');
   const headline = panel.getByRole('heading', { level: 1 });
-  await expect(headline).toHaveText('4 of 5 jobs are new to you');
+  await expect(headline).toHaveText('4 new jobs');
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(1)).toContainText('Applied today');
   await expect(rows.nth(2)).toContainText('New to you');
