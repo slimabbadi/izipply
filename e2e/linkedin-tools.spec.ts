@@ -134,6 +134,15 @@ test('the side panel lists a results page without touching it, and follows the j
   expect(await html()).toBe(before);
   await panel.screenshot({ path: 'e2e/output/tools/side-panel-jobs.png' });
 
+  // The menu opens over the list; it used to push every job down the panel.
+  const placeOfFirst = () => rows.first().evaluate((row) => row.getBoundingClientRect().top);
+  const place = await placeOfFirst();
+  await panel.getByRole('button', { name: 'Menu' }).click();
+  await expect(panel.locator('.next-menu')).toBeVisible();
+  expect(await placeOfFirst()).toBe(place);
+  await panel.keyboard.press('Escape');
+  await expect(panel.locator('.next-menu')).toHaveCount(0);
+
   // Picking a job changes the address at once; LinkedIn draws the posting and names it in the tab later, and empties cards
   // that scroll away. The panel must never be one job behind.
   await results.evaluate(() => {

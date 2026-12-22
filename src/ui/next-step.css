@@ -55,6 +55,7 @@
   background: none;
   color: var(--text-2);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 120ms, color 120ms;
 }
 
@@ -63,6 +64,12 @@
     background: var(--bg-hover);
     color: var(--text);
   }
+}
+
+.next-icon-btn:active,
+.next-icon-btn[aria-expanded='true'] {
+  background: var(--bg-active);
+  color: var(--text);
 }
 
 .next-menu-wrap {
@@ -122,8 +129,9 @@
   justify-content: flex-start;
   width: 100%;
   height: auto;
-  min-height: 30px;
-  padding: 5px 8px;
+  min-height: 32px;
+  /* With the button's border, its text starts where the rows' does. */
+  padding: 4px 7px;
   color: var(--text);
   font-size: 12.5px;
   font-weight: 500;
@@ -213,6 +221,8 @@
   width: 100%;
   height: 40px;
   margin: 0 0 18px;
+  /* The arrow's glyph is inset in its box: this puts it as far from its edge as the count is from the other. */
+  padding-inline-start: 8px;
   font-size: 14px;
   font-weight: 600;
 }
@@ -309,7 +319,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  margin: 9px -8px 0;
+  /* The button's padding and border, so the text sits on the headline's edge. */
+  margin: 9px -9px 0;
 }
 
 .next-alts .next-alt {

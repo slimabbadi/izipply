@@ -276,10 +276,12 @@ The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rej
 
 Tonal. Depth comes from stepping the ground and from hairline borders, not from shadows on resting surfaces. The inset main panel is a hairline and a ground step, with no shadow.
 
-- **Pop** (`--shadow-pop`): floating things only: toast, selection bar, dashboard drawer.
+- **Pop** (`--shadow-pop`): floating things only: toast, selection bar, dashboard drawer, the side panel's menu.
 - **Card lift** (`0 4px 14px -6px rgb(0 0 0 / 0.6)`): board card hover, with a stronger border.
 - **Accent halo** (`--shadow-accent`): the primary button at rest. It is removed while pressed and replaced by the dark gap while focused.
 - **Focus glow** (`0 0 0 3px var(--accent-soft)`): field focus, with an accent border.
+
+Hover styles sit inside `@media (hover: hover)`, because on touch `:hover` stays on after a tap and reads as selected. `izipply/guarded-hover` checks the extension and the shared styles in `src/`; the web app's own stylesheets still have unguarded ones. A drawer, menu or panel that scrolls takes `overscroll-behavior: contain`, so the page behind it stays still.
 
 ## Shape and icons
 
@@ -288,6 +290,8 @@ Tonal. Depth comes from stepping the ground and from hairline borders, not from 
 - 10px (`--radius`): board cards, blocks inside a panel or reply card, the selection bar.
 - 14px (`--radius-l`): panels, lists, reply cards, the stat strip, board columns.
 - 99px: switches, progress bars and small extension tags only.
+
+Align what the eye sees: an icon's side of a button takes 2px less padding, and a quiet button, which has no face at rest, hangs out by its padding so its text lines up with the text around it.
 
 Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are Lucide, shown at 16px: 1.5 stroke, round caps and joins, `currentColor`. The brand is the Nest lockup (`src/ui/brand/`): in the app its mark follows `--accent` and the wordmark uses `--text`; the fixed brand assets (landing lockups, share card, favicons and app icons) keep the teal palette.
 
@@ -664,7 +668,7 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 - Use gradient cards, hero metrics or coloured card backgrounds in the app. The landing page may use its backdrop and one faint accent wash.
 - Fill a status chip with solid colour, or show status by colour alone.
 - Use the accent or orange for decoration, or show two accents at once.
-- Put shadows on resting surfaces (the primary button's halo is the one exception), or use side-stripe borders as accents.
+- Put shadows on resting surfaces (the primary button's halo is the one exception), or use side-stripe borders as accents. (The side panel's job bands are the exception: their stripe and tint name the job's status, beside the word.)
 
 ## Not canonized
 

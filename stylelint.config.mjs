@@ -29,6 +29,11 @@ export default {
   },
   overrides: [
     {
+      // The extension and the styles it shares with the web app. The web app's own sheets still have unguarded ones.
+      files: ['src/**/*.css'],
+      rules: { 'izipply/guarded-hover': true },
+    },
+    {
       // Where the colours are defined. Nothing else may spell one.
       files: ['src/ui/tokens.css', 'src/ui/accents.css'],
       rules: { 'izipply/no-raw-colour': null },

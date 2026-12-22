@@ -663,15 +663,14 @@ function createUi() {
 .stack{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 .undo{background:#1c1b20;color:#f9f9fa;border:1px solid rgb(255 255 255 / 0.12);border-radius:99px;padding:7px 12px;font-weight:500;box-shadow:0 16px 40px -12px rgb(0 0 0 / 0.7),0 2px 8px rgb(0 0 0 / 0.4)}
-.undo:hover{background:#212329;border-color:rgb(255 255 255 / 0.22)}
+@media (hover:hover){.undo:hover{background:#212329;border-color:rgb(255 255 255 / 0.22)}.act:hover{text-decoration:underline}}
 .undo:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .toast{max-width:340px;background:#141318;color:#f9f9fa;border:1px solid rgb(255 255 255 / 0.12);border-radius:10px;padding:12px 14px;box-shadow:0 16px 40px -12px rgb(0 0 0 / 0.7),0 2px 8px rgb(0 0 0 / 0.4)}
 .act{color:var(--accent-text);font-weight:500;padding:0}
-.act:hover{text-decoration:underline}
 .act:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:4px}
 .acts{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px}
 .acts .act{margin-top:0}
-.toast.stays{max-height:50vh;overflow-y:auto}
+.toast.stays{max-height:50vh;overflow-y:auto;overscroll-behavior:contain}
 .banner{max-width:340px;background:rgb(244 157 58 / 0.14);border:1px solid rgb(244 157 58 / 0.3);border-radius:10px;padding:10px 14px}
 @media (prefers-reduced-motion: no-preference){.toast{animation:rise 220ms cubic-bezier(0.16, 1, 0.3, 1)}}
 @keyframes rise{from{transform:translateY(8px);opacity:0}}

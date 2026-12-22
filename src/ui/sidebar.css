@@ -13,3 +13,5 @@
 @media (pointer: coarse) {
   .sidebar nav a { min-height: 44px; }
 }
+/* High-contrast modes drop shadows, and the chip's edge is one. */
+@media (forced-colors: active) { .badge { border: 1px solid; } }

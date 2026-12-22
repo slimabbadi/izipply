@@ -30,7 +30,7 @@
 /* The Board and List toggle of the extension dashboard and the web app. */
 .segmented { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg-input); }
 .segmented button { font: inherit; font-size: 13px; font-weight: 500; border: 0; border-radius: var(--radius-xxs); background: none; height: 28px; padding: 0 12px; cursor: pointer; color: var(--text-2); }
-.segmented button:hover { color: var(--text); }
+@media (hover: hover) { .segmented button:hover { color: var(--text); } }
 .segmented button[aria-pressed='true'] { background: var(--bg-active); color: var(--text); }
 @media (max-width: 500px) { .list-search { flex-basis: 100%; max-width: none; } }
 @media (pointer: coarse) {
