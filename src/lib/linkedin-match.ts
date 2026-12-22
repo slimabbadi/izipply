@@ -70,8 +70,11 @@ export function postingNameKey({ company, title }: Posting): string | undefined 
 const preferred = (a: TrackedJob, b: TrackedJob) =>
   isMarked(a) !== isMarked(b) ? isMarked(a) : a.updatedAt > b.updatedAt;
 
-/** Index on storage updates so a DOM rescan doesn't walk the full job list for every card. */
-export function createLinkedInMatcher(jobs: readonly TrackedJob[]) {
+/**
+ * Index on storage updates so a DOM rescan doesn't walk the full job list for every card. `shown` says which jobs
+ * may match a posting itself; another role at the same company always needs a marked job.
+ */
+export function createLinkedInMatcher(jobs: readonly TrackedJob[], shown: (job: TrackedJob) => boolean = isMarked) {
   const byId = new Map<string, TrackedJob>();
   const byName = new Map<string, { id?: string; job: TrackedJob }[]>();
   const byCompany = new Map<string, TrackedJob>();
@@ -103,7 +106,7 @@ export function createLinkedInMatcher(jobs: readonly TrackedJob[]) {
 
   return (posting: Posting): { confidence: 'id' | 'name' | 'company'; job: TrackedJob } | undefined => {
     const exact = posting.id ? byId.get(posting.id) : undefined;
-    if (exact && isMarked(exact)) return { confidence: 'id', job: exact };
+    if (exact && shown(exact)) return { confidence: 'id', job: exact };
 
     const name = postingNameKey(posting);
     // Two different LinkedIn IDs are different postings, even when their titles coincide. A row with
@@ -111,7 +114,7 @@ export function createLinkedInMatcher(jobs: readonly TrackedJob[]) {
     // the ID above matched a row the badge doesn't mark, such as a save, this is where the applied
     // row for the same posting is found.
     const [candidate, second] = (name && byName.get(name)?.filter(({ id }) => !posting.id || !id)) || [];
-    if (candidate && !second && isMarked(candidate.job)) return { confidence: 'name', job: candidate.job };
+    if (candidate && !second && shown(candidate.job)) return { confidence: 'name', job: candidate.job };
     return companyMatch(posting);
   };
 }

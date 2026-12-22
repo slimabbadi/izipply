@@ -27,6 +27,8 @@ test('LinkedIn highlighting follows the Tools preference, navigation, and job sy
     await drawer.getByRole('button', { name: 'Add job' }).click();
     await expect(drawer).toBeHidden();
   };
+  // Off until the owner turns it on.
+  await dashboard.evaluate(() => chrome.storage.local.set({ 'tool:linkedin-highlighter': true }));
   await addJob('101', 'Example Systems', 'Platform Engineer', 'applied');
   await addJob('202', 'Example Labs', 'Research Engineer', 'rejected');
   await addJob('909', 'Example Studio', 'UX Researcher', 'rejected');
@@ -98,4 +100,71 @@ test('LinkedIn highlighting follows the Tools preference, navigation, and job sy
   await expect(jobs.locator(badge)).toHaveCount(0);
   await expect(jobs.locator('[data-jobfill-linkedin-status]')).toHaveCount(0);
   await expect(firstCard.getByRole('link', { name: 'Platform Engineer' })).toHaveAttribute('href', '/jobs/view/101');
+});
+
+test('the side panel lists a results page without touching it, and follows the job picked there', async ({ context, extensionId }) => {
+  // LinkedIn opens the first result by itself.
+  await context.route(`${origin}/**`, (route) =>
+    route.request().url() === jobsPage ? route.fulfill({ path: fixture }) : route.abort());
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 860 });
+  await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await panel.evaluate(async (url) => {
+    const at = Date.now();
+    await chrome.storage.local.set({
+      applications: [{
+        id: 'listed', company: 'Example Labs', title: 'Research Engineer', location: '', url, urlKey: url, source: 'LinkedIn',
+        status: 'applied', appliedAt: at, createdAt: at, updatedAt: at, notes: '', history: [{ status: 'applied', at }],
+      }],
+    });
+  }, `${origin}/jobs/view/202`);
+
+  const results = await context.newPage();
+  await results.goto(jobsPage);
+  const html = () => results.evaluate(() => document.documentElement.outerHTML);
+  const before = await html();
+  await results.bringToFront();
+
+  const rows = panel.locator('.side-job');
+  const headline = panel.getByRole('heading', { level: 1 });
+  await expect(headline).toHaveText('4 of 5 jobs are new to you');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(1)).toContainText('Applied today');
+  await expect(rows.nth(2)).toContainText('New to you');
+  expect(await html()).toBe(before);
+  await panel.screenshot({ path: 'e2e/output/tools/side-panel-jobs.png' });
+
+  // Picking a job changes the address at once; LinkedIn draws the posting and names it in the tab later, and empties cards
+  // that scroll away. The panel must never be one job behind.
+  await results.evaluate(() => {
+    document.title = 'Platform Engineer | Example Systems | LinkedIn';
+    document.querySelector('ul')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      const card = (event.target as Element).closest('li');
+      const link = card?.querySelector('a');
+      const [title, company] = [link?.textContent ?? '', card?.querySelector('p')?.textContent ?? ''];
+      history.pushState({}, '', `?currentJobId=${link?.getAttribute('href')?.split('/').pop() ?? ''}`);
+      setTimeout(() => {
+        const open = document.querySelector('article h1 a');
+        open?.setAttribute('href', link?.getAttribute('href') ?? '');
+        if (open) open.textContent = title;
+        document.title = `${title} | ${company} | LinkedIn`;
+      }, 400);
+    });
+  });
+  const detail = panel.locator('.next-sub');
+  for (const [title, company] of [['Product Designer', 'Example Studio'], ['Software Engineer', 'Example Industries'], ['Platform Engineer', 'Example Systems']] as const) {
+    await results.getByRole('list').getByRole('link', { name: title }).click();
+    await expect(headline).toHaveText('Not on your board yet');
+    await expect(detail).toContainText(`${title} at ${company}`);
+  }
+  await expect(rows).toHaveCount(0);
+  await panel.screenshot({ path: 'e2e/output/tools/side-panel-picked.png' });
+
+  await results.evaluate(() => document.querySelector('[data-job-id="303"]')?.replaceChildren());
+  await panel.getByRole('button', { name: 'All jobs on this page (5)' }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(2)).toContainText('Product Designer');
+  await results.evaluate(() => history.pushState({}, '', '/feed/'));
+  await expect(rows).toHaveCount(0);
 });
