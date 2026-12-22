@@ -1,19 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { JOBS_PORT_NAME } from '@/content/jobs-in-view';
+import { JOBS_PORT_NAME, jobKey } from '@/content/jobs-in-view';
 import type { FollowMessage, JobsMessage, JobsPortMessage, OpenMessage, PlacesMessage } from '@/content/jobs-in-view';
 import { jobRows, pickedJob, postingUrl } from '@/lib/jobs-in-view';
 import type { JobRow, PageJobs } from '@/lib/jobs-in-view';
 import { serverJobLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import { launch } from '@/lib/tasks';
+import { cleanTitle } from '@/lib/text';
 import type { Application } from '@/lib/types';
+import { Icon } from '@/ui/icons';
+import type { IconName } from '@/ui/icons';
 import { LinedUpJobs } from './LinedUpJobs';
 
 const openUrl = (url: string) => launch('opening a job', () => browser.tabs.create({ url }));
 
-/** Every job on the results page beside the panel, each with what the owner already knows about it. */
-export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId, hidden, side, linedUp, onLineUp, onRead, onPick, onPostingChange }: {
+const TONE_ICON: Record<NonNullable<JobRow['tone']> | 'new', IconName> = {
+  new: 'fresh', saved: 'save', filled: 'note', applied: 'send', interviewing: 'chat', offer: 'check', rejected: 'close', withdrawn: 'undo', company: 'swap',
+};
+
+const FILTERS = [
+  ['All', () => true],
+  ['New', (row: JobRow) => !row.tone],
+  ['Known', (row: JobRow) => !!row.tone],
+] as const;
+type Filter = (typeof FILTERS)[number][0];
+
+/**
+ * Every job on the results page beside the panel, each with what the owner already knows about it. The job the owner
+ * picked opens in its place in the list.
+ */
+export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId, open: isOpen, slot, matching, lineUpHint, onRead, onPick, onPostingChange }: {
   tabId: number;
   /** Changes when the tab navigates: a new document needs the reader again. */
   tabRevision: number;
@@ -21,12 +38,14 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
   sync?: SyncStatus;
   /** The job the owner picked last. */
   pickedId?: string;
-  /** The panel shows the picked posting; the list keeps itself up to date meanwhile. */
-  hidden: boolean;
-  side?: 'left' | 'right';
-  /** Draw each job beside its card in the page instead of as a list. */
-  linedUp: boolean;
-  onLineUp: () => void;
+  /** The picked job is open. */
+  open: boolean;
+  /** Takes the element the open job is drawn in. */
+  slot: (element: HTMLElement | null) => void;
+  /** Draw each job beside its card in the page instead of as a list. An open job then takes the whole panel. */
+  matching: boolean;
+  /** The owner asked to line up, but the panel is on the side of the window where it can't. */
+  lineUpHint: boolean;
   onRead: (jobs: PageJobs | undefined) => void;
   /** `here` when the owner picked the job in this list rather than on LinkedIn. */
   onPick: (id: string, here: boolean) => void;
@@ -36,7 +55,7 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<PlacesMessage | null>(null);
   const [connections, setConnections] = useState(0);
-  const [hint, setHint] = useState(false);
+  const [filter, setFilter] = useState<Filter>('All');
   const port = useRef<ReturnType<typeof browser.tabs.connect>>(undefined);
   const handlers = useRef({ onPick, onPostingChange });
   useEffect(() => { handlers.current = { onPick, onPostingChange }; });
@@ -72,7 +91,7 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
     return () => { open = false; };
   }, [tabId, tabRevision]);
 
-  const following = linedUp && !hidden;
+  const following = matching && !isOpen;
   useEffect(() => {
     if (connections) port.current?.postMessage({ type: 'follow', on: following } satisfies FollowMessage);
   }, [following, connections]);
@@ -98,61 +117,71 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId
   }, [total, fresh, picked, results, ground, onRead]);
   useEffect(() => () => onRead(undefined), [onRead]);
 
+  // Closing the open job removes the button that did it, so the keyboard continues from that job's row.
+  const listRef = useRef<HTMLUListElement>(null);
+  const openKey = isOpen && !matching ? pickedId : undefined;
+  const wasOpen = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const closed = openKey ? undefined : wasOpen.current;
+    wasOpen.current = openKey;
+    if (!closed || document.activeElement !== document.body) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-job='${CSS.escape(closed)}']`)?.focus();
+  }, [openKey]);
+
   if (failed) {
     return <p className="side-jobs side-empty" role="alert">Couldn’t read the jobs on this page. Reload it to try again.</p>;
   }
-  if (hidden || !list || !rows?.length) return null;
+  if (!list || !rows?.length) return null;
   const boardLink = (row: JobRow) => row.tracked && sync && serverJobLink(sync, row.tracked.id);
   const open = (id: string) => {
     onPick(id, true);
     port.current?.postMessage({ type: 'open', id } satisfies OpenMessage);
   };
-  if (linedUp) {
-    return view && <LinedUpJobs rows={rows} view={view} boardLink={boardLink} onPick={open} onOpen={openUrl} />;
+  if (matching) {
+    return isOpen ? null : view && <LinedUpJobs rows={rows} view={view} boardLink={boardLink} onPick={open} onOpen={openUrl} />;
   }
 
+  const counts = FILTERS.map(([name, matches]) => ({ name, matches, count: rows.filter(matches).length }));
+  const chosen = counts.find(({ name, count }) => name === filter && count) ?? counts[0]!;
+  // The open job stays where it is, also when saving it takes it out of the chosen ones.
+  const shown = rows.filter((row) => chosen.matches(row) || (openKey && row.id === openKey));
+  const opened = <div className="side-open" ref={slot} />;
   return (
-    <section className="side-jobs" aria-labelledby="side-jobs-h">
-      <h2 id="side-jobs-h" className="side-head">
-        On this page
-        <span className="n">{rows.length}</span>
-      </h2>
-      {side && (
-        <button
-          type="button"
-          className="btn side-line-up-on"
-          aria-expanded={side === 'right' ? hint : undefined}
-          onClick={() => { onLineUp(); setHint(side === 'right' && !hint); }}
-        >
-          Line up with LinkedIn’s list
-        </button>
-      )}
-      {side === 'right' && hint && (
+    <section className="side-jobs" aria-label="Jobs on this page">
+      <div className="side-jobs-top">
+        <div className="side-strip" aria-hidden="true">
+          {rows.map((row) => <i key={jobKey(row)} data-tone={row.tone ?? 'new'} data-open={(openKey && row.id === openKey) || undefined} />)}
+        </div>
+        <div className="side-filter" role="group" aria-label="Show jobs">
+          {counts.map(({ name, count }) => (
+            <button key={name} type="button" aria-pressed={name === chosen.name} disabled={!count} onClick={() => setFilter(name)}>
+              {name} <span>{count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {lineUpHint && (
         <div className="side-line-up-hint" role="status">
           <p>Your notes line up with each job when this panel is on the left. In Chrome’s settings, under <b>Side panel position</b>, set <b>Chrome Panels</b> to <b>Left</b>.</p>
           <button type="button" className="btn" onClick={() => openUrl('chrome://settings/appearance')}>Open Chrome’s settings</button>
         </div>
       )}
-      <ul className="side-jobs-list">
-        {rows.map((row) => {
-          const board = boardLink(row);
-          return (
-            <li key={row.id ?? `${row.company} ${row.title}`} className="side-job" data-tone={row.tone ?? 'new'}>
-              <button type="button" className="side-job-open" disabled={!postingUrl(row)} onClick={() => { if (row.id) open(row.id); }}>
-                <span className="side-job-title">{row.title}</span>
-                {row.company && <span className="side-job-company">{row.company}</span>}
+      <ul className="side-jobs-list" ref={listRef}>
+        {openKey && !shown.some((row) => row.id === openKey) && <li>{opened}</li>}
+        {shown.map((row) => (
+          <li key={jobKey(row)} className="side-job" data-tone={row.tone ?? 'new'}>
+            {openKey && row.id === openKey ? opened : (
+              <button type="button" className="side-job-open" data-job={row.id} aria-expanded="false" disabled={!postingUrl(row)} onClick={() => { if (row.id) open(row.id); }}>
+                <span className="side-job-meta">
+                  <span className="side-job-label"><Icon name={TONE_ICON[row.tone ?? 'new']} size={14} />{row.line ?? 'New'}</span>
+                  <span className="side-job-company">{row.company}</span>
+                </span>
+                <span className="side-job-title">{cleanTitle(row.title)}</span>
+                <Icon name="chevron" />
               </button>
-              <p className="side-job-state">
-                <span className="side-job-label">{row.label ?? 'New to you'}</span>
-                {board && (
-                  <button type="button" className="side-job-board" aria-label={`Open ${[row.title, row.company].filter(Boolean).join(' at ')} in izipply`} onClick={() => openUrl(board)}>
-                    Open in izipply
-                  </button>
-                )}
-              </p>
-            </li>
-          );
-        })}
+            )}
+          </li>
+        ))}
       </ul>
       {list.unread > 0 && <p className="side-empty">Scroll the results to load {list.unread} more.</p>}
     </section>

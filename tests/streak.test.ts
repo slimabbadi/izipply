@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { applicationStreak, streakText } from '../src/lib/dates';
+import { applicationStreak, daysAgo, relativeDay, streakText } from '../src/lib/dates';
 
 const app = (at: number, over: { status?: 'saved' | 'filled' | 'applied' | 'interviewing' | 'offer' | 'rejected' | 'withdrawn'; deletedAt?: number } = {}) => ({
   status: over.status ?? ('applied' as const),
@@ -59,6 +59,20 @@ describe('extension application streak', () => {
     const now = new Date(local(2026, 12, 16));
     const apps = [app(local(2026, 12, 16)), app(local(2026, 12, 15), { deletedAt: 5 })];
     expect(applicationStreak(apps, now)).toEqual({ days: 1, extendedToday: true });
+  });
+
+  it('counts calendar days across the 23 hour day when the clocks change', () => {
+    const previous = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin';
+    try {
+      const now = new Date(2027, 2, 29, 9).getTime();
+      expect(daysAgo(new Date(2027, 2, 27, 12).getTime(), now)).toBe('2 days ago');
+      expect(relativeDay(new Date(2027, 2, 27, 12).getTime(), now)).toBe('2 days ago');
+      expect(daysAgo(new Date(2027, 2, 28, 12).getTime(), now)).toBe('yesterday');
+    } finally {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    }
   });
 
   it('counts consecutive days across a daylight-saving change', () => {

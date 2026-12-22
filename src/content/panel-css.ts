@@ -74,8 +74,6 @@ export const PANEL_CSS = `
   font: 500 18px/1 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   transition: background 120ms, color 120ms;
 }
-.close:hover { background: var(--bg-hover); color: var(--text); }
-.close:active { background: var(--bg-active); }
 
 .actions { display: flex; gap: 8px; padding: 12px 16px 0; }
 .variant-pick { display: flex; flex-direction: column; gap: 4px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -103,18 +101,15 @@ export const PANEL_CSS = `
   cursor: pointer; text-decoration: none;
   transition: background 120ms, border-color 120ms, color 120ms;
 }
-.btn:hover { background: var(--bg-hover); border-color: var(--line-focus); }
-.btn:active { background: var(--bg-active); }
-.btn:disabled { opacity: 0.45; cursor: default; }
+.btn:disabled { opacity: 0.45; pointer-events: none; }
 .btn.primary {
   background: var(--accent-fill); border-color: transparent; color: var(--on-accent);
   box-shadow: var(--shadow-accent);
 }
-.btn.primary:hover { background: var(--accent-fill-hover); }
-.btn.primary:active { background: var(--accent-fill-active); box-shadow: none; }
+.btn.primary:disabled { opacity: 1; background: var(--bg-control); border-color: var(--line-strong); color: var(--text-2); box-shadow: none; }
 .btn.small { align-self: flex-start; }
 
-.body { flex: 1; overflow-y: auto; padding: 4px 16px 20px; scrollbar-width: thin; scrollbar-color: var(--bg-active) transparent; }
+.body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 20px; scrollbar-width: thin; scrollbar-color: var(--bg-active) transparent; }
 
 .section { margin-top: 16px; }
 .section h3, .last-fill h3 {
@@ -130,7 +125,7 @@ export const PANEL_CSS = `
 .note { margin: 0 0 8px; color: var(--text-3); font-size: 12.5px; line-height: 1.4; }
 ul { list-style: none; margin: 0; padding: 0; }
 
-.rows { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.rows, .fill-list { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .row { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; }
 .row + .row { border-top: 1px solid var(--line); }
 .row-head { display: flex; align-items: baseline; gap: 8px; }
@@ -162,7 +157,6 @@ ul { list-style: none; margin: 0; padding: 0; }
   color: var(--accent-text); font: 500 12.5px/1.4 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
 }
-.link:hover { text-decoration: underline; }
 
 .link:focus-visible, .btn:focus-visible, .close:focus-visible, .last-fill h3:focus-visible {
   outline: 2px solid var(--focus-ring); outline-offset: 2px;
@@ -179,7 +173,15 @@ input, select, textarea {
 input, select { height: 34px; padding: 0 10px; }
 textarea { min-height: 74px; padding: 8px 10px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
-input:hover, select:hover, textarea:hover { border-color: var(--line-control-hover); }
+@media (hover: hover) {
+  .close:hover { background: var(--bg-hover); color: var(--text); }
+  .btn:hover { background: var(--bg-hover); border-color: var(--line-focus); }
+  .btn.primary:hover { background: var(--accent-fill-hover); }
+  .link:hover { text-decoration: underline; }
+  input:hover, select:hover, textarea:hover { border-color: var(--line-control-hover); }
+}
+.close:active, .btn:active { background: var(--bg-active); }
+.btn.primary:active { background: var(--accent-fill-active); box-shadow: none; }
 input:focus, select:focus, textarea:focus {
   outline: none; border-color: var(--accent);
   box-shadow: var(--focus-glow);
@@ -199,7 +201,6 @@ input:focus, select:focus, textarea:focus {
   margin-left: auto; font: 500 12px/1 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   color: var(--text-3); font-variant-numeric: tabular-nums;
 }
-.fill-list { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .fill-list li { display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; }
 .fill-list li + li { border-top: 1px solid var(--line); }
 .fill-list .q { flex: none; }

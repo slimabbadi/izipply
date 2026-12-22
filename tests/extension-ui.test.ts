@@ -174,10 +174,12 @@ describe('popup', () => {
   it('shows one next step with a filled Fill button and quiet alternatives on a ready form', async () => {
     h.storage.set('resume', { name: 'cv.pdf', type: 'application/pdf', size: 1 });
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('5 of 8 fields covered'));
     expect(container.querySelectorAll('h1')).toHaveLength(1);
-    expect(container.querySelector('h1')?.textContent).toBe('Ready to fill this form');
-    expect(text()).toContain('Backend Engineer at Acme. 5 of 8 fields, with your resume attached.');
+    expect(container.querySelector('h1')?.textContent).toBe('5 of 8 fields covered');
+    expect(container.querySelector('.next-job')?.textContent).toBe('AcmeBerlin');
+    expect(container.querySelector('.next-role')?.textContent).toBe('Backend Engineer');
+    expect(text()).toContain('Your resume is saved.');
     const fill = button('Fill 5 fields')!;
     expect(fill.className).toContain('primary');
     expect(button('Review fields')).toBeDefined();
@@ -192,7 +194,7 @@ describe('popup', () => {
 
   it('says honestly when no resume is saved and when no field is ready', async () => {
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('no resume saved yet.'));
+    await settle(() => expect(text()).toContain('No resume saved yet.'));
     expect(button('Fill 5 fields')).toBeDefined();
 
     await act(async () => root?.unmount());
@@ -201,7 +203,7 @@ describe('popup', () => {
     h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 0 } };
     await render(createElement(Popup));
     await settle(() => expect(container.querySelector('h1')?.textContent).toBe('This form needs your details'));
-    expect(text()).toContain('0 of 8 fields, no resume saved yet.');
+    expect(text()).toContain('No resume saved yet.');
     await click('Add your details');
     expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#profile' });
     expect(window.close).toHaveBeenCalled();
@@ -252,11 +254,9 @@ describe('popup', () => {
     const applied = { ...app, status: 'applied' as const, appliedAt: today, history: [{ status: 'applied' as const, at: today }] };
     h.storage.set('applications', [applied]);
     await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’ve applied here'));
-    expect(container.querySelector('.next-status')?.textContent).toBe('Applied today');
-    expect(text()).toContain('Backend Engineer at Acme.');
-    const open = button('Open the job')!;
-    expect(open.classList.contains('primary')).toBe(false);
+    await settle(() => expect(container.querySelector('.next-status')?.textContent).toBe('Applied today'));
+    expect(container.querySelector('h1')?.textContent).toBe('Backend Engineer');
+    expect(container.querySelector('.next-job b')?.textContent).toBe('Acme');
     expect(button('Fix details')).toBeDefined();
     expect(button('Change status')).toBeDefined();
     await click('Open the job');
@@ -267,7 +267,7 @@ describe('popup', () => {
     expect(select).not.toBeNull();
     await enter(select, 'interviewing');
     await settle(() => expect(stored().status).toBe('interviewing'));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’re interviewing here'));
+    await settle(() => expect(container.querySelector('.next-status')?.textContent).toBe('Interviewing since today'));
 
     await click('Fix details');
     const inputs = container.querySelectorAll<HTMLInputElement>('.next-step .fix-form input');
@@ -283,7 +283,7 @@ describe('popup', () => {
     };
     h.storage.set('applications', [applied]);
     await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’ve applied here'));
+    await settle(() => expect(container.querySelector('.next-status')?.textContent).toBe('Applied today'));
     await click('Fix details');
     const inputs = container.querySelectorAll<HTMLInputElement>('.next-step .fix-form input');
     await enter(inputs[0]!, 'Acme GmbH');
@@ -302,7 +302,7 @@ describe('popup', () => {
     h.storage.set('applications', [{ ...app, status: 'applied', appliedAt: today, history: [{ status: 'applied', at: today }] }]);
     h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 }, fill: { filled: 5, needsYou: 0 } };
     await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('You’ve applied here'));
+    await settle(() => expect(container.querySelector('.next-status')?.textContent).toBe('Applied today'));
     await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click(); });
     const menu = container.querySelector<HTMLElement>('#next-menu')!;
     const fillItem = [...menu.querySelectorAll('button')].find((el) => el.textContent === 'Fill this form')!;
@@ -317,8 +317,9 @@ describe('popup', () => {
       fill: undefined, 'save-job': true, 'mark-applied': true,
     };
     await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Not on your board yet'));
-    expect(text()).toContain('Backend Engineer at Acme, Berlin.');
+    await settle(() => expect(container.querySelector('.next-status')?.textContent).toBe('New'));
+    expect(container.querySelector('h1')?.textContent).toBe('Backend Engineer');
+    expect(container.querySelector('.next-job')?.textContent).toBe('AcmeBerlin');
     expect(button('Save this job')).toBeDefined();
     expect(button('Mark as applied')).toBeDefined();
     await click('Save this job');
@@ -334,7 +335,7 @@ describe('popup', () => {
       'mark-applied': true,
     };
     await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Saved, not sent yet'));
+    await settle(() => expect(container.querySelector('.next-status')?.textContent).toMatch(/^Saved \d+ days ago$/));
     expect(button('Mark as applied')).toBeDefined();
     expect(button('Fix details')).toBeDefined();
     expect(button('Open the job')).toBeDefined();
@@ -346,8 +347,8 @@ describe('popup', () => {
     const linked = { ...job, url: 'https://www.linkedin.com/jobs/view/123', urlKey: 'www.linkedin.com/jobs/view/123', source: 'LinkedIn' };
     h.page = { 'page-info': { job: linked, hasForm: false, easyApply: true }, 'mark-applied': true };
     await render(createElement(Popup));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Apply on LinkedIn, we’ll log it'));
-    expect(text()).toContain('Backend Engineer at Acme. It goes on your board when LinkedIn confirms it was sent.');
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Backend Engineer'));
+    expect(text()).toContain('Apply on LinkedIn, we’ll log it. It goes on your board when LinkedIn confirms it was sent.');
     const mark = button('Mark as applied')!;
     expect(mark.classList.contains('primary')).toBe(false);
     expect(button('Save for later')).toBeDefined();
@@ -461,7 +462,7 @@ describe('popup', () => {
     expect(text()).toContain('Filling and tracking are off on every site.');
     await click('Turn on');
     await settle(() => expect((h.storage.get('settings') as { enabled: boolean }).enabled).toBe(true));
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Ready to fill this form'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('5 of 8 fields covered'));
   });
 
   it('shows the daily goal and streak as one line in the menu, not a banner', async () => {
@@ -472,7 +473,7 @@ describe('popup', () => {
       { ...app, id: 'streak-yesterday', company: 'Other', title: 'Other', urlKey: 'other-2', status: 'interviewing', appliedAt: dayAt(1) },
     ]);
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('5 of 8 fields covered'));
     expect(container.querySelector('.popup-goal')).toBeNull();
     expect(container.querySelector('.popup-streak')).toBeNull();
     await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click(); });

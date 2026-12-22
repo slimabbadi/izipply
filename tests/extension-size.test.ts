@@ -85,8 +85,8 @@ it('counts lazy chunks in the all-chunks budget but not in first paint', () => {
   });
   const { lines, problems } = checkExtensionSize({ dist: root });
   expect(problems).toEqual([]);
-  expect(lines).toContain('Dashboard and popup 175 / 310500 bytes');
-  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 470000 bytes');
+  expect(lines).toContain('Dashboard and popup 175 / 312500 bytes');
+  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 472500 bytes');
 });
 
 it('fails the all-chunks budget when a lazy chunk grows, even though first paint still fits', () => {
@@ -94,21 +94,21 @@ it('fails the all-chunks budget when a lazy chunk grows, even though first paint
     ...pages(),
     'chunks/entry.js': padded('', 100),
     'chunks/popup.js': padded('', 25),
-    'chunks/lazy.js': padded('', 470_001),
+    'chunks/lazy.js': padded('', 472_501),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup (all chunks) 470126 / 470000 bytes');
+  expect(problems).toContain('Dashboard and popup (all chunks) 472626 / 472500 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup ') && !problem.startsWith('Dashboard and popup ('))).toBe(false);
 });
 
-it('fails the 310.5 KB first-paint budget when an initial chunk grows', () => {
+it('fails the 312.5 KB first-paint budget when an initial chunk grows', () => {
   const root = dist({
     ...pages(),
-    'chunks/entry.js': padded('', 310_501),
+    'chunks/entry.js': padded('', 312_501),
     'chunks/popup.js': padded('', 25),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup 310526 / 310500 bytes');
+  expect(problems).toContain('Dashboard and popup 312526 / 312500 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup (all chunks) '))).toBe(false);
 });
 
@@ -198,8 +198,8 @@ it('keeps each current budget limit on the runtime size deltas', () => {
   const measured = measureExtensionSize({ dist: root });
   const comparison = compareExtensionSize(measured.measurements, measured.measurements);
   expect(comparison.firstPaint.delta).toBe(0);
-  expect(comparison.firstPaint.limit).toBe(310_500);
-  expect(comparison.total.limit).toBe(470_000);
+  expect(comparison.firstPaint.limit).toBe(312_500);
+  expect(comparison.total.limit).toBe(472_500);
   expect(comparison.deltas.map(({ name, limit }) => [name, limit])).toEqual(
     measured.measurements.map(({ name, limit }) => [name, limit]),
   );

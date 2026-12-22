@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { browser } from 'wxt/browser';
 import { launch } from '@/lib/tasks';
-import { Mark } from '@/ui/brand';
+import { Lockup } from '@/ui/brand';
 import { useConsent } from '@/ui/useConsent';
 
 /** Mounts the popup or side panel only once the owner agreed, so nothing asks the page before. Until then it leads to the welcome page. */
@@ -19,7 +19,7 @@ export function ConsentGate({ mode, children }: { mode: 'popup' | 'sidepanel'; c
     <div className="next-step" data-state="consent">
       <header className="next-head">
         <span className="next-mark">
-          <Mark />
+          <Lockup />
           <span className="sr-only">izipply</span>
         </span>
       </header>

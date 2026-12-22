@@ -138,8 +138,10 @@
   cursor: pointer;
 }
 
-[data-jobfill-notice] button:hover {
-  background: #212329;
+@media (hover: hover) {
+  [data-jobfill-notice] button:hover {
+    background: #212329;
+  }
 }
 
 [data-jobfill-notice] button:focus-visible {

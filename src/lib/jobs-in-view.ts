@@ -1,9 +1,10 @@
-import { badgeFor, dateView } from '@/content/linkedin-highlights';
+import { badgeFor } from '@/content/linkedin-highlights';
 import type { ListedJob } from '@/content/linkedin-highlights';
 import { createLinkedInMatcher, isMarked, LINKEDIN_HOST } from './linkedin-match';
+import { daysAgo } from './dates';
+import { statusLine } from './next-step';
 import type { JobsCount } from './next-step';
 import { cleanTitle } from './text';
-import { STATUS_LABEL } from './types';
 import type { Application, JobInfo, Status } from './types';
 
 export interface JobRow extends ListedJob {
@@ -13,7 +14,9 @@ export interface JobRow extends ListedJob {
   tone?: Status | 'company';
   /** Matched by name rather than by posting, so it may be a different opening. */
   possible?: boolean;
-  /** The same words the highlighter writes on the page. */
+  /** What the owner did with it, and how long ago. */
+  line?: string;
+  /** That line, and when the owner applied where the line says something later. */
   label?: string;
 }
 
@@ -36,6 +39,8 @@ export interface PickedJob {
   job: JobInfo;
   /** What the list says about it, unless it is new to the owner. */
   label?: string;
+  /** The job on the board that says so, when it may be a different opening. */
+  other?: string;
 }
 
 export function pickedJob(row: JobRow): PickedJob | undefined {
@@ -44,6 +49,7 @@ export function pickedJob(row: JobRow): PickedJob | undefined {
   return {
     job: { title: cleanTitle(row.title), company: row.company, location: '', url, urlKey: `${LINKEDIN_HOST}/jobs/view/${row.id}`, source: 'LinkedIn' },
     label: row.label,
+    other: row.possible || row.tone === 'company' ? row.tracked?.id : undefined,
   };
 }
 
@@ -57,13 +63,16 @@ export function jobRows(jobs: readonly ListedJob[], applications: readonly Appli
     const marked = sent(job);
     const found = marked && marked.confidence !== 'company' ? marked : any(job);
     if (!found) return job;
-    const { status } = found.job;
-    const badge = badgeFor(found)[1].map((part) => typeof part === 'string' ? part : dateView(part, now)[0]).join('');
-    const name = STATUS_LABEL[status];
-    const label = found.confidence === 'company' ? badge
-      // The highlighter leaves these out: the job is on the board, but nothing was sent or it was withdrawn.
-      : !isMarked(found.job) ? found.confidence === 'id' ? name : `Possibly ${name.toLowerCase()}`
-        : status === 'interviewing' && found.confidence === 'id' ? `${name} · ${badge}` : badge;
-    return { ...job, tracked: byId.get(found.job.id), tone: found.confidence === 'company' ? 'company' : status, possible: found.confidence === 'name', label };
+    const tracked = byId.get(found.job.id)!;
+    if (found.confidence === 'company') {
+      const [line = '', ...applied] = badgeFor(found)[1].map((part) => typeof part === 'string' ? part : daysAgo(+part, +now)).join('').split(' · ');
+      return { ...job, tracked, tone: 'company', line, label: [line, ...applied].join(' · ') };
+    }
+    const possible = found.confidence === 'name';
+    const known = statusLine(tracked, +now);
+    const line = !possible ? known : tracked.status === 'offer' ? `Possible ${known.toLowerCase()}` : `Possibly ${known.toLowerCase()}`;
+    const { status, appliedAt } = tracked;
+    const label = isMarked(tracked) && status !== 'applied' && appliedAt != null ? `${line} · Applied ${daysAgo(appliedAt, +now)}` : line;
+    return { ...job, tracked, tone: status, possible, line, label };
   });
 }

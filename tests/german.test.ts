@@ -197,6 +197,7 @@ describe('German job pages', () => {
     expect(cleanTitle('Full Stack Developer (m/w/d)')).toBe('Full Stack Developer');
     expect(cleanTitle('Werkstudent Marketing (w/m/x)')).toBe('Werkstudent Marketing');
     expect(cleanTitle('Data Engineer (all genders)')).toBe('Data Engineer');
+    expect(cleanTitle('Full Stack Solution Developer (f/m/div)')).toBe('Full Stack Solution Developer');
   });
 
   it('spots German thank-you pages', () => {

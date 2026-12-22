@@ -27,8 +27,17 @@ export function sentToday(apps: Application[], now = new Date()): Application[] 
     .sort((a, b) => b.appliedAt! - a.appliedAt!);
 }
 
+/** Local calendar days from `t` to `now`. Rounded, because the day the clocks change has 23 or 25 hours. */
+const daysSince = (t: number, now: number) => Math.round((startOfDay(new Date(now)) - startOfDay(new Date(t))) / DAY);
+
+/** "today", "yesterday" or "12 days ago", however long it has been. A day still to come is named by its date. */
+export function daysAgo(t: number, now = Date.now()): string {
+  const days = daysSince(t, now);
+  return days < 0 ? shortDate(t) : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
 export function relativeDay(t: number, now = Date.now()): string {
-  const days = Math.floor((startOfDay(new Date(now)) - startOfDay(new Date(t))) / DAY);
+  const days = daysSince(t, now);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   if (days < 7) return `${days} days ago`;

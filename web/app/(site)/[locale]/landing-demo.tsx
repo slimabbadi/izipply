@@ -1,8 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Calendar, ChartColumn, Inbox, Pause, Play, Settings, SquareKanban } from 'lucide-react';
-import { Lockup, Mark } from '@shared-ui/brand';
+import { ArrowLeftRight, ArrowRight, Calendar, ChartColumn, ChevronDown, ChevronUp, Circle, Inbox, Pause, Play, Send, Settings, SquareArrowOutUpRight, SquareKanban, X } from 'lucide-react';
+import { Lockup } from '@shared-ui/brand';
 import { DEMO_URL } from '@/lib/site';
 import type { LandingCopy, SampleStatus } from './landing-copy';
 
@@ -348,14 +348,15 @@ export function DashboardTour() {
   );
 }
 
-/** The side panel beside a LinkedIn search: every job on the page, one job once it is picked, and the way back. */
+const LISTING_ICON = { new: Circle, applied: Send, other: ArrowLeftRight, rejected: X };
+
+/** The side panel beside a LinkedIn search: every job on the page, each opening in its place. */
 export function SidePanelExample() {
   const { copy: { panel: copy }, openJob } = useDemo();
   const [picked, setPicked] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   // Where focus goes after an action: the control that replaced the one just pressed.
   const pendingFocus = useRef<string | null>(null);
-  const listing = picked === null ? undefined : copy.listings[picked];
 
   useEffect(() => {
     const id = pendingFocus.current;
@@ -367,41 +368,44 @@ export function SidePanelExample() {
     pendingFocus.current = index === null ? `job-${picked}` : 'back';
     setPicked(index);
   };
-  const mark = (item: LandingCopy['panel']['listings'][number]) => (
-    <><i className={item.tone === 'other' ? 'ln-dot is-hollow' : 'ln-dot'} aria-hidden="true" /> {item.mark}</>
-  );
+  const mark = (item: LandingCopy['panel']['listings'][number]) => {
+    const Glyph = LISTING_ICON[item.tone];
+    return <span className="ln-side-mark"><Glyph className="icon" size={14} aria-hidden="true" />{item.mark}</span>;
+  };
 
   return (
     <div ref={root} className="ln-side" role="group" aria-label={copy.label}>
-      <div className="ln-side-head"><Mark /></div>
-      {listing ? (
-        <div className={`ln-side-job is-${listing.tone}`}>
-          <button type="button" className="btn ln-side-back" data-focus="back" onClick={() => show(null)}>
-            <ArrowLeft className="icon" size={16} aria-hidden="true" />{copy.back}<span>{copy.listings.length}</span>
-          </button>
-          <p className="ln-side-mark">{mark(listing)}</p>
-          <h3>{listing.headline}</h3>
-          <p>{listing.detail}</p>
-          {picked === 0 && (
-            <a className="btn" href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}>{copy.open}<ArrowUpRight className="icon" size={14} aria-hidden="true" /></a>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="ln-side-say"><h3>{copy.headline}</h3><p>{copy.pick}</p></div>
-          <ul>
-            {copy.listings.map((item, i) => (
-              <li key={`${item.place} ${item.role}`} className={`is-${item.tone}`}>
-                <button type="button" data-focus={`job-${i}`} onClick={() => show(i)}>
-                  <strong>{item.role}</strong>
-                  <span>{item.place}</span>
-                  <span className="ln-side-mark">{mark(item)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <Lockup className="ln-side-lockup" />
+      <h3>{copy.headline}</h3>
+      <div className="ln-side-strip" aria-hidden="true">
+        {copy.listings.map((item, i) => <i key={`${item.place} ${item.role}`} className={`is-${item.tone}`} data-open={i === picked || undefined} />)}
+      </div>
+      <ul>
+        {copy.listings.map((item, i) => (
+          <li key={`${item.place} ${item.role}`} className={`is-${item.tone}`}>
+            {i === picked ? (
+              <div className="ln-side-open">
+                <div className="ln-side-top">
+                  {mark(item)}
+                  <button type="button" data-focus="back" onClick={() => show(null)}>{copy.back}<ChevronUp className="icon" size={14} aria-hidden="true" /></button>
+                </div>
+                <h4>{item.role}</h4>
+                <p>{item.place}</p>
+                {item.tone === 'applied' && (
+                  <a className="btn primary" href="#try" onClick={(event) => { event.preventDefault(); openJob(); }}><SquareArrowOutUpRight className="icon" size={16} aria-hidden="true" />{copy.open}</a>
+                )}
+                {item.detail && <p className="ln-side-detail">{item.detail}</p>}
+              </div>
+            ) : (
+              <button type="button" className="ln-side-row" data-focus={`job-${i}`} onClick={() => show(i)}>
+                <span className="ln-side-meta">{mark(item)}<span>{item.place}</span></span>
+                <strong>{item.role}</strong>
+                <ChevronDown className="icon" size={14} aria-hidden="true" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

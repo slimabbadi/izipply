@@ -32,7 +32,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   the page (paused, unreachable, loading, already sent, fillable form, LinkedIn Easy Apply, saved
   posting, untracked posting, LinkedIn results, waiting mail, no job). A corner menu holds the
   on/off switch, LinkedIn highlighter, field panel, Fill this form, Save for later and Mark as
-  applied when not shown, the board or dashboard, Edit profile, sync state, goal and streak, and
+  applied when not shown, lining up with LinkedIn's list, the board or dashboard, Edit profile,
+  What's new, Report a problem, sync state, goal and streak, and
   the toolbar switch where Chrome allows it; a sync problem or paused state stays visible outside
   it. The side panel has no tabs: one scroll holds the view, every job on a LinkedIn results page
   with what the owner knows about it, the page's fields when it has a form
@@ -340,8 +341,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - The LinkedIn job highlighter is off by default, and the owner can turn it on in Tools or the extension's corner menu.
   It marks jobs on linkedin.com/jobs that were applied to, received an offer for, or were rejected from, with
   dates, or possibly so by title or another role at the same company, and can open the job in the web app when sync is on.
-- On a LinkedIn results page the Chrome side panel lists the page's jobs in page order, each with its status, another role at
-  the same company, or New to you. It uses the highlighter's matching and words, and also names jobs that were saved, filled or
+- On a LinkedIn results page the Chrome side panel lists the page's jobs in page order, each with its status and
+  how long ago, another role at the same company, or New. A picked job opens in its place in the list. It uses the highlighter's matching and words, and also names jobs that were saved, filled or
   withdrawn. It works with the highlighter off. `content-scripts/jobs.js` is injected only while the panel is open beside
   LinkedIn jobs, reads titles, companies and posting ids, and adds nothing to the page. The list lives in memory; nothing is
   stored, synced or sent.

@@ -242,6 +242,7 @@ One neutral family does the work; weight and the three text colours carry hierar
 
 ### Hierarchy
 - **Page title** (600, 24px, -0.02em): Home, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
+- **Jobs count** (600, 40px, -0.045em): the side panel's count of new jobs on a results page. One per panel, nowhere else.
 - **Stat** (500, 30px, tabular): the values of the stat strip on Analytics and the extension dashboard. The label sits above the value.
 - **Title** (600, 15px): section, group and setting headings. On Home, section headings and row names share this step.
 - **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
@@ -276,10 +277,12 @@ The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rej
 
 Tonal. Depth comes from stepping the ground and from hairline borders, not from shadows on resting surfaces. The inset main panel is a hairline and a ground step, with no shadow.
 
-- **Pop** (`--shadow-pop`): floating things only: toast, selection bar, dashboard drawer.
+- **Pop** (`--shadow-pop`): floating things only: toast, selection bar, dashboard drawer, the side panel's menu.
 - **Card lift** (`0 4px 14px -6px rgb(0 0 0 / 0.6)`): board card hover, with a stronger border.
 - **Accent halo** (`--shadow-accent`): the primary button at rest. It is removed while pressed and replaced by the dark gap while focused.
 - **Focus glow** (`0 0 0 3px var(--accent-soft)`): field focus, with an accent border.
+
+Hover styles sit inside `@media (hover: hover)`, because on touch `:hover` stays on after a tap and reads as selected. `izipply/guarded-hover` checks the extension and the shared styles in `src/`; the web app's own stylesheets still have unguarded ones. A drawer, menu or panel that scrolls takes `overscroll-behavior: contain`, so the page behind it stays still.
 
 ## Shape and icons
 
@@ -288,6 +291,8 @@ Tonal. Depth comes from stepping the ground and from hairline borders, not from 
 - 10px (`--radius`): board cards, blocks inside a panel or reply card, the selection bar.
 - 14px (`--radius-l`): panels, lists, reply cards, the stat strip, board columns.
 - 99px: switches, progress bars and small extension tags only.
+
+Align what the eye sees: an icon's side of a button takes 2px less padding, and a quiet button, which has no face at rest, hangs out by its padding so its text lines up with the text around it.
 
 Borders are 1px in the line tokens; the dashed `--line-strong` border is for empty states and for jobs found in mail that are not on the board yet. Icons are Lucide, shown at 16px: 1.5 stroke, round caps and joins, `currentColor`. The brand is the Nest lockup (`src/ui/brand/`): in the app its mark follows `--accent` and the wordmark uses `--text`; the fixed brand assets (landing lockups, share card, favicons and app icons) keep the teal palette.
 
@@ -438,15 +443,18 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.nav-progress` | [web/app/globals.css](web/app/globals.css) | The quiet top bar shown while a web route transition is pending. |
 | Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on board cards and list rows. |
 | Shared next step | `.next-alert` | [src/ui/next-step.css](src/ui/next-step.css) | The one problem line outside the menu: a sync failure or highlighter mismatch. |
-| Shared next step | `.next-back` | [src/ui/next-step.css](src/ui/next-step.css) | The full-width button at the top of a picked posting that leads back to the side panel's list of jobs. |
+| Shared next step | `.next-back` | [src/ui/next-step.css](src/ui/next-step.css) | The quiet Back to list button beside the status of a job opened from the side panel's list. |
 | Shared next step | `.next-bar` | [src/ui/next-step.css](src/ui/next-step.css) | One line in the header in place of the headline, while the side panel is lined up with a page. |
 | Shared next step | `.next-icon-btn` | [src/ui/next-step.css](src/ui/next-step.css) | The header's Open in side panel and menu icon buttons. |
+| Shared next step | `.next-job` | [src/ui/next-step.css](src/ui/next-step.css) | The company and place of the job on the page, under its title. |
 | Shared next step | `.next-menu` | [src/ui/next-step.css](src/ui/next-step.css) | The corner menu holding switches, field actions, links, sync state and the goal line. |
 | Shared next step | `.next-primary` | [src/ui/next-step.css](src/ui/next-step.css) | The one main button of the next-step view, filled or quiet. |
-| Shared next step | `.next-say` | [src/ui/next-step.css](src/ui/next-step.css) | The next-step headline, one per popup or side panel. |
-| Shared next step | `.next-status` | [src/ui/next-step.css](src/ui/next-step.css) | The status dot and Applied today line above an already sent job's headline. |
+| Shared next step | `.next-role` | [src/ui/next-step.css](src/ui/next-step.css) | The job's title above a form's field count. |
+| Shared next step | `.next-say` | [src/ui/next-step.css](src/ui/next-step.css) | The next-step headline, one per popup or side panel: a job's title at 24px, a field count or plain sentence otherwise. |
+| Shared next step | `.next-status` | [src/ui/next-step.css](src/ui/next-step.css) | The dot and dated status line above a job's title, coloured by `data-tone`. |
 | Shared next step | `.next-step` | [src/ui/next-step.css](src/ui/next-step.css) | The next-step view shared by the popup and the side panel. |
 | Shared next step | `.next-switch` | [src/ui/next-step.css](src/ui/next-step.css) | The switches inside the corner menu. |
+| Shared next step | `.next-top` | [src/ui/next-step.css](src/ui/next-step.css) | The row that holds the status line and Back to list. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
 | Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Pairing state | `.pair-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
@@ -471,26 +479,29 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Setting | `.setting` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | Setting | `.setting-body` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
 | Setting | `.setting-foot` | [src/ui/setting.css](src/ui/setting.css) | One setting: body over a faintly lighter footer. |
-| Side panel | `.side-about` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line pinned to the bottom of the side panel: version, sync state, an update notice and two links. |
+| Side panel | `.side-about` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line pinned to the bottom of the side panel: version, sync state and an update notice. |
+| Side panel | `.side-filter` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The All, New and Known switch above the side panel's list, with their counts. |
 | Side panel | `.side-fit` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Resume fit section under the fields of a posting. |
 | Side panel | `.side-fold` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Ready and Already filled field sections. |
 | Side panel | `.side-head` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The side panel's section headings and their counts. |
-| Side panel | `.side-job` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One job in the On this page list; `data-tone` carries its status, `company` or `new`. |
-| Side panel | `.side-job-board` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | Opens a known job in the web app from the On this page list. |
-| Side panel | `.side-job-company` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The company of a job in the On this page list. |
-| Side panel | `.side-job-label` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | What the owner knows about a listed job: a status dot and words, or New to you. |
-| Side panel | `.side-job-open` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The title and company of a listed job, opening its posting. |
-| Side panel | `.side-job-state` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line under a listed job with its label and the web app link. |
+| Side panel | `.side-job` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One job on a results page, a row between hairlines. `data-tone` names its status and colours the icon and status line. |
+| Side panel | `.side-job-board` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | Opens a lined-up job in the web app. |
+| Side panel | `.side-job-company` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The company of a listed job, beside its status line. |
+| Side panel | `.side-job-label` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | A listed job's status and how long ago, such as Applied 6 days ago. Screen readers get the full history. |
+| Side panel | `.side-job-meta` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line above a listed job's title: icon and status, then company. |
+| Side panel | `.side-job-open` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The whole row of a listed job, opening it in its place. |
 | Side panel | `.side-job-title` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The title of a job in the On this page list. |
-| Side panel | `.side-jobs` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The On this page section: every job on a LinkedIn results page. |
+| Side panel | `.side-jobs` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The jobs of a LinkedIn results page: the count, the strip, the filter and the list. |
 | Side panel | `.side-jobs-list` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The rows of the On this page section. |
+| Side panel | `.side-jobs-top` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The strip and filter, which stay at the top while the list scrolls. |
 | Side panel | `.side-line` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One job lined up with its card in the page; `data-tone` as on `.side-job`, `data-possible` for a match by name. |
 | Side panel | `.side-line-open` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The whole band of a lined-up job, opening it in the panel. |
 | Side panel | `.side-line-part` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One line of what the owner knows about a lined-up job. |
 | Side panel | `.side-line-up` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The region that draws the jobs level with the page's cards. |
 | Side panel | `.side-line-up-hint` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | How to move Chrome's side panel to the left. |
-| Side panel | `.side-line-up-on` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The button above the list that lines it up. |
 | Side panel | `.side-new` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The New waiting-mail section in the side panel. |
+| Side panel | `.side-open` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The opened job inside the list, on the raised ground, holding the next step for it. |
+| Side panel | `.side-strip` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | A results page at a glance: one bar per job in page order, tall in the accent when it is new, short in its status colour when not. The open job's bar is underlined. |
 | Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
@@ -663,7 +674,7 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 - Use gradient cards, hero metrics or coloured card backgrounds in the app. The landing page may use its backdrop and one faint accent wash.
 - Fill a status chip with solid colour, or show status by colour alone.
 - Use the accent or orange for decoration, or show two accents at once.
-- Put shadows on resting surfaces (the primary button's halo is the one exception), or use side-stripe borders as accents.
+- Put shadows on resting surfaces (the primary button's halo is the one exception), or use side-stripe borders as accents. (The side panel's lined-up bands are the exception: their stripe and tint name the job's status, beside the word.)
 
 ## Not canonized
 

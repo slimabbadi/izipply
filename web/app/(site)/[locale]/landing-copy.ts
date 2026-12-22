@@ -86,7 +86,6 @@ export interface LandingCopy {
     label: string;
     /** The list's headline. It counts the sample jobs below without a status. */
     headline: string;
-    pick: string;
     back: string;
     title: [string, string];
     lede: string;
@@ -94,8 +93,8 @@ export interface LandingCopy {
     compare: string;
     try: string;
     open: string;
-    /** `headline` and `detail` are what the panel says once the job is picked. */
-    listings: { role: string; place: string; mark: string; tone: 'applied' | 'other' | 'new' | 'rejected'; headline: string; detail: string }[];
+    /** `detail` is what the panel offers once the job is picked. */
+    listings: { role: string; place: string; mark: string; tone: 'applied' | 'other' | 'new' | 'rejected'; detail: string }[];
   };
   story: {
     title: string;
@@ -242,20 +241,20 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     panel: {
       label: 'Example of the side panel beside a LinkedIn job search',
-      headline: '1 of 4 jobs is new to you',
-      pick: 'Pick one to see its details.',
-      back: 'All jobs on this page',
+      headline: '2 new jobs',
+      back: 'Back to list',
       title: ['Did I already', 'apply to this one?'],
       lede: 'Open the side panel next to a LinkedIn search. It shows where you applied, who turned you down and what’s new.',
-      similar: 'The panel adds nothing to LinkedIn’s page. With sync on, Open in izipply takes you to the job on your server.',
+      similar: 'The panel adds nothing to LinkedIn’s page. With sync on, Open the job takes you to it on your server.',
       compare: 'Pick a job in the example to see its details.',
       try: 'Try Alex’s application',
-      open: 'Open in izipply',
+      open: 'Open the job',
       listings: [
-        { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Applied 5 days ago', tone: 'applied', headline: 'You’ve applied here', detail: 'UI Engineer at Fjord Studio.' },
-        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Applied to another role 5 days ago', tone: 'other', headline: 'Not on your board yet', detail: 'Frontend Developer at Fjord Studio. Save it or mark it as applied from the panel.' },
-        { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'New to you', tone: 'new', headline: 'Not on your board yet', detail: 'Product Engineer at Birkenhof Energy. Save it or mark it as applied from the panel.' },
-        { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Rejected 2 days ago · Applied 12 days ago', tone: 'rejected', headline: 'This application was rejected', detail: 'Design Engineer at Solstice Labs.' },
+        { role: 'Founding Engineer', place: 'Nordwind Labs', mark: 'New', tone: 'new', detail: 'Save it or mark it as applied from the panel.' },
+        { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Applied 5 days ago', tone: 'applied', detail: '' },
+        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Applied to another role 5 days ago', tone: 'other', detail: 'Save it or mark it as applied from the panel.' },
+        { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'New', tone: 'new', detail: 'Save it or mark it as applied from the panel.' },
+        { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Rejected 2 days ago', tone: 'rejected', detail: 'Applied 12 days ago.' },
       ],
     },
     story: {
@@ -494,20 +493,20 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
     },
     panel: {
       label: 'Beispiel der Seitenleiste neben einer LinkedIn-Jobsuche',
-      headline: '1 von 4 Stellen ist neu für dich',
-      pick: 'Wähle eine aus, um mehr zu sehen.',
-      back: 'Alle Stellen auf dieser Seite',
+      headline: '2 neue Stellen',
+      back: 'Zur Liste',
       title: ['Habe ich mich hier', 'schon beworben?'],
       lede: 'Öffne die Seitenleiste neben deiner LinkedIn-Suche. Sie listet die Stellen auf der Seite und zeigt, wo du dich beworben hast, wer abgesagt hat und was neu für dich ist.',
       similar: 'Die Seitenleiste fügt auf LinkedIn nichts ein. Mit Sync öffnest du den Eintrag direkt auf deinem Server.',
       compare: 'Wähle im Beispiel eine Stelle, um mehr zu sehen.',
       try: 'Alex’ Bewerbung ausprobieren',
-      open: 'In izipply öffnen',
+      open: 'Stelle öffnen',
       listings: [
-        { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Vor 5 Tagen beworben', tone: 'applied', headline: 'Hier hast du dich beworben', detail: 'UI Engineer bei Fjord Studio.' },
-        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Vor 5 Tagen auf eine andere Stelle beworben', tone: 'other', headline: 'Noch nicht auf deinem Board', detail: 'Frontend Developer bei Fjord Studio. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
-        { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'Neu für dich', tone: 'new', headline: 'Noch nicht auf deinem Board', detail: 'Product Engineer bei Birkenhof Energy. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
-        { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Absage vor 2 Tagen · Vor 12 Tagen beworben', tone: 'rejected', headline: 'Hier hast du eine Absage bekommen', detail: 'Design Engineer bei Solstice Labs.' },
+        { role: 'Founding Engineer', place: 'Nordwind Labs', mark: 'Neu', tone: 'new', detail: 'Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
+        { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Vor 5 Tagen beworben', tone: 'applied', detail: '' },
+        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Vor 5 Tagen auf andere Stelle beworben', tone: 'other', detail: 'Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
+        { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'Neu', tone: 'new', detail: 'Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
+        { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Absage vor 2 Tagen', tone: 'rejected', detail: 'Vor 12 Tagen beworben.' },
       ],
     },
     story: {

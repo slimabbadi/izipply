@@ -41,8 +41,10 @@
   font-weight: 500;
 }
 
-.sidebar-status .sync-pill:hover {
-  background: color-mix(in srgb, var(--dot) 20%, transparent);
+@media (hover: hover) {
+  .sidebar-status .sync-pill:hover {
+    background: color-mix(in srgb, var(--dot) 20%, transparent);
+  }
 }
 
 .sidebar-note {
@@ -104,7 +106,6 @@
   gap: 16px;
   align-items: center;
   justify-content: space-between;
-  max-width: 880px;
   background: var(--attention-soft);
   /* stylelint-disable-next-line izipply/no-raw-colour -- the extension notice amber (245 181 68) predates --attention; kept so it renders as shipped */
   border: 1px solid rgb(245 181 68 / 0.3);
@@ -134,9 +135,11 @@
   cursor: pointer;
 }
 
-.fold-toggle:hover {
-  color: var(--text);
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .fold-toggle:hover {
+    color: var(--text);
+    background: var(--bg-hover);
+  }
 }
 
 .fold-toggle .icon {
@@ -157,6 +160,11 @@
   align-items: center;
   gap: 8px;
   margin-inline-start: auto;
+}
+
+/* An icon carries its own space, so its side of the button needs 2px less. */
+.main .btn:has(> .icon:first-child) {
+  padding-inline-start: 12px;
 }
 
 .toolbar-actions .btn.primary {
@@ -241,9 +249,11 @@
     box-shadow 160ms;
 }
 
-.card:hover {
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-lift);
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-lift);
+  }
 }
 
 .card:active {
@@ -511,8 +521,10 @@
   vertical-align: middle;
 }
 
-.table tbody tr:hover {
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .table tbody tr:hover {
+    background: var(--bg-hover);
+  }
 }
 
 .table tr:last-child td {
@@ -524,8 +536,10 @@
   border-color: transparent;
 }
 
-.table .status-select select:hover {
-  border-color: var(--line-strong);
+@media (hover: hover) {
+  .table .status-select select:hover {
+    border-color: var(--line-strong);
+  }
 }
 
 .nowrap {
@@ -547,9 +561,11 @@
   text-decoration: none;
 }
 
-.row-actions a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .row-actions a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* Picking jobs in the list */
@@ -605,8 +621,10 @@
   cursor: pointer;
 }
 
-.toast button:hover {
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .toast button:hover {
+    background: var(--bg-hover);
+  }
 }
 
 body:has(.bulk-bar) .toast-area {
@@ -624,10 +642,12 @@ body:has(.bulk-bar) .toast-area {
   text-align: left;
 }
 
-.linklike:hover {
-  color: var(--accent-text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .linklike:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* Drawer */
@@ -704,9 +724,11 @@ body:has(.bulk-bar) .toast-area {
   cursor: pointer;
 }
 
-.drawer-tabs button:hover {
-  background: var(--bg-hover);
-  color: var(--text);
+@media (hover: hover) {
+  .drawer-tabs button:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
 }
 
 .drawer-tabs button[aria-selected='true'] {
@@ -726,6 +748,7 @@ body:has(.bulk-bar) .toast-area {
   min-height: 0;
   padding: 18px 20px 24px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .drawer-section {
@@ -1123,7 +1146,6 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 880px;
 }
 
 .answer {
@@ -1134,7 +1156,6 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 880px;
 }
 
 .answer.adding {

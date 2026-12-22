@@ -14,6 +14,7 @@ export const LUCIDE_NAMES = {
   swap: 'arrow-right-left', chat: 'message-square', mic: 'mic', bell: 'bell', flag: 'flag', note: 'sticky-note',
   check: 'check', close: 'x', undo: 'undo-2', trash: 'trash', grip: 'grip-vertical',
   panel: 'panel-right', menu: 'ellipsis',
+  fresh: 'circle', save: 'bookmark', place: 'map-pin', file: 'file-text', fill: 'list-checks',
 };
 
 const n = (value) => Number(value ?? 0);

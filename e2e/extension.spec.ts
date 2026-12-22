@@ -838,7 +838,7 @@ test('the real toolbar popup shows one next step, renders at 340px and opens the
   const popup = await openActionPopup(context, extensionId);
   try {
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
-      .toContain('Ready to fill this form');
+      .toMatch(/\d+ of \d+ fields covered/);
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
       .toMatch(/Fill \d+ fields?/);
     await expect.poll(async () => popup.inspect<string>('document.body.innerText'))
@@ -855,8 +855,8 @@ test('the real toolbar popup shows one next step, renders at 340px and opens the
     const actions = await popup.inspect<{ main: number; alt: number[] }>(
       '({ main: document.querySelector(\'.next-primary\').getBoundingClientRect().height, alt: [...document.querySelectorAll(\'.next-alt\')].map((el) => el.getBoundingClientRect().height) })',
     );
-    expect(actions.main).toBe(42);
-    expect(actions.alt).toContain(28);
+    expect(actions.main).toBe(46);
+    expect(actions.alt).toContain(32);
     await popup.screenshot('e2e/output/extension/popup-340.png');
     // The file itself is 340 wide, so a regression in the popup shell is visible in the pixels.
     const png = await readFile('e2e/output/extension/popup-340.png');
@@ -901,7 +901,7 @@ test('the side panel shows the next step, fields, sent today and new mail in one
   // The side panel follows the active tab of its window, not the page it is opened in here.
   await activateTab(context, extensionId, page);
   await panel.evaluate(() => location.reload());
-  await expect(panel.getByRole('heading', { level: 1, name: 'Ready to fill this form' })).toBeVisible();
+  await expect(panel.getByRole('heading', { level: 1, name: /^\d+ of \d+ fields covered$/ })).toBeVisible();
   await expect(panel.locator('[role="tablist"]')).toHaveCount(0);
   await expect(panel.getByRole('heading', { name: /Needs you/ })).toBeVisible();
   await expect(panel.getByRole('heading', { name: /Sent today/ })).toBeVisible();
@@ -1160,11 +1160,7 @@ test('an accent picked in the dashboard settings reaches the popup, survives a r
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   const radio = (name: string) => dashboard.getByRole('group', { name: 'Accent colour' }).getByRole('radio', { name });
-  const fill = (page: Page) => page.locator('.brand-lockup-mark, .next-mark .mark').first().evaluate((node) => (
-    node.classList.contains('next-mark') || node.closest('.next-mark')
-      ? getComputedStyle(node).color
-      : getComputedStyle(node).fill
-  ));
+  const fill = (page: Page) => page.locator('.brand-lockup-mark').first().evaluate((node) => getComputedStyle(node).fill);
   await expect(radio('Teal')).toBeChecked();
   expect(await fill(dashboard)).toBe('rgb(86, 206, 183)');
   expect(await fill(popup)).toBe('rgb(86, 206, 183)');

@@ -385,6 +385,7 @@ beforeEach(() => {
   h.storage.set('settings', { ...DEFAULT_SETTINGS });
   h.storage.set('profile', { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' });
   vi.spyOn(window, 'close').mockImplementation(() => {});
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(async () => {
@@ -427,7 +428,7 @@ describe('SidePanel one scroll', () => {
     h.pageInfo = { job: { ...job, requirements: ['TypeScript'] }, hasForm: true };
     h.panelState = () => makeState([makeRow('Email address', { status: 'missing' })]);
     await render(createElement(SidePanel));
-    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('2 of 2 fields covered'));
     await settle(() => expect(text()).toContain('Needs you'));
     await settle(() => expect(text()).toContain('Sent today'));
     await settle(() => expect(container.querySelector('.side-new')).not.toBeNull());
@@ -436,8 +437,8 @@ describe('SidePanel one scroll', () => {
     expect(h.tabsSendMessage.mock.calls.some(([, message, options]) =>
       (message as { type: string }).type === 'panel-state'
       && (options as { frameId?: number }).frameId === 0)).toBe(true);
-    const order = [...container.querySelector('.sidepanel')!.children].map((el) => el.className);
-    expect(order).toEqual(['next-step', 'sidepanel-fields', 'side-fit', 'sent-today', 'side-new', 'side-about']);
+    const order = [...container.querySelectorAll('.sidepanel > *, .next-step > *')].map((el) => el.className);
+    expect(order).toEqual(['next-step', 'next-head', 'next-content', 'sidepanel-fields', 'side-fit', 'sent-today', 'side-new', 'side-about']);
     expect(h.setBadge).toHaveBeenCalledWith({ text: '' });
   });
 
@@ -461,7 +462,7 @@ describe('SidePanel one scroll', () => {
     expect(button('Fill 2 fields')).toBeUndefined();
     expect(h.tabsSendMessage.mock.calls.some(([, message]) => (message as { type: string }).type === 'panel-state')).toBe(false);
     await act(async () => { finish({ job, hasForm: true }); });
-    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('2 of 2 fields covered'));
     expect(container.querySelector('.sidepanel-fields')).not.toBeNull();
   });
 
@@ -659,14 +660,36 @@ describe('SidePanel on a LinkedIn results page', () => {
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     expect(h.executeScript).toHaveBeenCalledWith({ target: { tabId: 1, frameIds: [0] }, files: ['/content-scripts/jobs.js'] });
     await push(listed);
-    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('1 of 2 jobs is new to you'));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('1 new job'));
     const rows = [...container.querySelectorAll<HTMLElement>('.side-job')];
     expect(rows.map((row) => [row.dataset.tone, row.querySelector('.side-job-label')?.textContent])).toEqual([
-      ['rejected', 'Rejected · Applied today'], ['new', 'New to you'],
+      ['rejected', 'Rejected'], ['new', 'New'],
     ]);
+    expect([...container.querySelectorAll<HTMLElement>('.side-strip i')].map((bar) => bar.dataset.tone)).toEqual(['rejected', 'new']);
     expect(text()).toContain('Scroll the results to load 4 more.');
-    await clickEl(byLabel('Open Backend Engineer at Acme in izipply'));
+    await clickEl(rows[0]!.querySelector('button'));
+    await click('Open the job');
     expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/jobs/app-1' });
+  });
+
+  it('shows only new or known jobs when asked, and keeps the open one in its place', async () => {
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    await push({ ...listed, jobs: [...listed.jobs, { id: '33', title: 'Platform Lead', company: 'Acme' }] });
+    const filters = () => [...container.querySelectorAll('.side-filter button')].map((el) => [el.textContent, el.getAttribute('aria-pressed')]);
+    expect(filters()).toEqual([['All 3', 'true'], ['New 1', 'false'], ['Known 2', 'false']]);
+    await click('Known 2');
+    expect(titles()).toEqual(['Backend Engineer', 'Platform Lead']);
+    await click('New 1');
+    expect(titles()).toEqual(['Data Engineer']);
+
+    // Saved, it is no longer new, but it is what the owner is looking at.
+    await clickEl(container.querySelector('.side-job-open'));
+    await click('Save this job');
+    await settle(() => expect(status()).toBe('Saved today'));
+    expect(filters()).toEqual([['All 3', 'true'], ['New 0', 'false'], ['Known 3', 'false']]);
+    expect(headline()).toBe('Data Engineer');
+    expect(container.querySelector('.side-strip [data-open]')?.previousElementSibling?.getAttribute('data-tone')).toBe('rejected');
   });
 
   const posting = (id: string, title: string, company: string) => ({
@@ -674,7 +697,10 @@ describe('SidePanel on a LinkedIn results page', () => {
     hasForm: false,
   });
   const headline = () => container.querySelector('h1')?.textContent;
+  const status = () => container.querySelector('.next-status')?.textContent;
+  const company = () => container.querySelector('.next-job b')?.textContent;
   const labels = () => [...container.querySelectorAll('.side-job-label')].map((el) => el.textContent);
+  const titles = () => [...container.querySelectorAll('.side-job-title')].map((el) => el.textContent);
   const moveTo = (id: string) => act(async () => {
     for (const fn of h.tabUpdated) fn(1, { url: `https://www.linkedin.com/jobs/search/?currentJobId=${id}` });
   });
@@ -685,14 +711,14 @@ describe('SidePanel on a LinkedIn results page', () => {
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     expect(headline()).toBe('Looking at this page…');
     await push(listed);
-    await settle(() => expect(headline()).toBe('1 of 2 jobs is new to you'));
+    await settle(() => expect(headline()).toBe('1 new job'));
     expect(container.querySelectorAll('.side-job')).toHaveLength(2);
     expect(text()).not.toContain('Resume fit');
 
     // LinkedIn moving on by itself, as a new search does, doesn't leave the list.
     h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
     await moveTo('11');
-    expect(headline()).toBe('1 of 2 jobs is new to you');
+    expect(headline()).toBe('1 new job');
   });
 
   it('shows a job picked in the panel, asks LinkedIn’s page to open it, saves it, and leads back', async () => {
@@ -701,14 +727,17 @@ describe('SidePanel on a LinkedIn results page', () => {
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push(listed);
     await clickEl(container.querySelectorAll<HTMLElement>('.side-job-open')[1]!);
-    expect(headline()).toBe('Not on your board yet');
-    expect(text()).toContain('Data Engineer at Birch');
+    expect([headline(), company(), status()]).toEqual(['Data Engineer', 'Birch', 'New']);
+    // It opens in its own row, and the other rows stay.
+    expect(container.querySelectorAll('.side-job')[1]!.querySelector('h1')).not.toBeNull();
+    expect(titles()).toEqual(['Backend Engineer']);
     expect(document.activeElement?.className).toContain('next-back');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
     expect(jobsPorts()[0]!.port.postMessage).toHaveBeenLastCalledWith({ type: 'open', id: '22' });
     expect(h.createTab).not.toHaveBeenCalled();
 
     await click('Save this job');
-    await settle(() => expect(headline()).toBe('Saved, not sent yet'));
+    await settle(() => expect(status()).toBe('Saved today'));
     expect((h.storage.get('applications') as Application[]).at(-1)).toMatchObject({
       title: 'Data Engineer', company: 'Birch', status: 'saved', url: 'https://www.linkedin.com/jobs/view/22/', urlKey: 'linkedin.com/jobs/view/22',
     });
@@ -718,12 +747,14 @@ describe('SidePanel on a LinkedIn results page', () => {
     // LinkedIn opens it: the panel moves on to the page's own posting.
     h.pageInfo = posting('22', 'Data Engineer', 'Birch');
     await moveTo('22');
-    await settle(() => expect(text()).toContain('Resume fit'));
-    expect(headline()).toBe('Saved, not sent yet');
+    await settle(() => expect(container.querySelector('.next-job')?.textContent).toBe('BirchBerlin'));
+    expect(status()).toBe('Saved today');
     expect(button('Open on LinkedIn')).toBeUndefined();
 
-    await click('All jobs on this page2');
-    expect(labels()).toEqual(['Rejected · Applied today', 'Saved']);
+    await click('Back to list');
+    expect(labels()).toEqual(['Rejected', 'Saved today']);
+    // The keyboard goes on from the row that was open.
+    expect(document.activeElement?.textContent).toContain('Data Engineer');
   });
 
   it('offers the posting’s link only when LinkedIn hasn’t opened the job in time', async () => {
@@ -731,6 +762,7 @@ describe('SidePanel on a LinkedIn results page', () => {
     await render(createElement(SidePanel));
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push(listed);
+    h.storage.set('resumeText', 'TypeScript');
     vi.useFakeTimers();
     try {
       await clickEl(container.querySelectorAll<HTMLElement>('.side-job-open')[1]!);
@@ -768,6 +800,7 @@ describe('SidePanel on a LinkedIn results page', () => {
       await settle(() => expect(jobsPorts()).toHaveLength(1));
       await push(listed);
       expect(asked()).toEqual([false]);
+      await openMenu();
       await click('Line up with LinkedIn’s list');
       expect(asked()).toEqual([false, true]);
       await push(places());
@@ -783,10 +816,10 @@ describe('SidePanel on a LinkedIn results page', () => {
       expect(document.documentElement.dataset.beside).toBe('dark');
 
       await clickEl(container.querySelectorAll<HTMLElement>('.side-line-open')[1]!);
-      expect(headline()).toBe('Not on your board yet');
+      expect(headline()).toBe('Data Engineer');
       expect(jobsPorts()[0]!.port.postMessage).toHaveBeenCalledWith({ type: 'open', id: '22' });
       expect(asked().at(-1)).toBe(false);
-      await click('All jobs on this page2');
+      await click('Back to list');
       expect(lines()).toHaveLength(2);
       expect(asked().at(-1)).toBe(true);
 
@@ -802,6 +835,7 @@ describe('SidePanel on a LinkedIn results page', () => {
       await render(createElement(SidePanel));
       await settle(() => expect(jobsPorts()).toHaveLength(1));
       await push(listed);
+      await openMenu();
       await click('Line up with LinkedIn’s list');
       expect(text()).toContain('set Chrome Panels to Left');
       expect(container.querySelectorAll('.side-job')).toHaveLength(2);
@@ -834,6 +868,7 @@ describe('SidePanel on a LinkedIn results page', () => {
       await render(createElement(SidePanel));
       await settle(() => expect(jobsPorts()).toHaveLength(1));
       await push(listed);
+      await openMenu();
       expect(button('Line up with LinkedIn’s list')).toBeUndefined();
       expect(container.querySelectorAll('.side-job')).toHaveLength(2);
     });
@@ -845,19 +880,24 @@ describe('SidePanel on a LinkedIn results page', () => {
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push(listed);
     await push({ type: 'picked', id: '22' });
-    expect(text()).toContain('Data Engineer at Birch');
+    expect([headline(), company()]).toEqual(['Data Engineer', 'Birch']);
     expect(button('Open on LinkedIn')).toBeUndefined();
     await click('Mark as applied');
     await settle(() => expect((h.storage.get('applications') as Application[]).at(-1)).toMatchObject({ company: 'Birch', status: 'applied' }));
   });
 
-  it('says what happened with another role at the company on the picked job', async () => {
+  it('says what happened with another role at the company on the picked job, and leads to that one', async () => {
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.syncStatus = { url: 'https://jobs.example.com', enabled: true, pending: 0, pendingIds: [] };
     await render(createElement(SidePanel));
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push({ ...listed, jobs: [{ id: '33', title: 'Platform Lead', company: 'Acme' }] });
     await clickEl(container.querySelector('.side-job-open'));
-    expect(headline()).toBe('Not on your board yet');
-    expect(container.querySelector('.next-history')?.textContent).toBe('Other role rejected · Applied today');
+    expect(headline()).toBe('Platform Lead');
+    expect(status()).toBe('Other role rejected · Applied today');
+    await settle(() => expect(button('See the other job')).toBeDefined());
+    await click('See the other job');
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/jobs/app-1' });
   });
 
   it('never leads with the open posting while the results have no readable jobs, but can show it', async () => {
@@ -867,10 +907,10 @@ describe('SidePanel on a LinkedIn results page', () => {
     await push({ type: 'jobs', results: true, jobs: [], unread: 0 });
     expect(headline()).toBe('Pick a job to start');
     await click('Show the open job');
-    expect(text()).toContain('Data Engineer at Birch');
-    await click('All jobs on this page');
+    expect([headline(), company()]).toEqual(['Data Engineer', 'Birch']);
+    await click('Back to list');
     await push(listed);
-    expect(headline()).toBe('1 of 2 jobs is new to you');
+    expect(headline()).toBe('1 new job');
   });
 
   it('shows the posting on its own page', async () => {
@@ -878,7 +918,7 @@ describe('SidePanel on a LinkedIn results page', () => {
     await render(createElement(SidePanel));
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push({ type: 'jobs', results: false, jobs: [], unread: 0 });
-    await settle(() => expect(headline()).toBe('Not on your board yet'));
+    await settle(() => expect(headline()).toBe('Data Engineer'));
     expect(container.querySelector('.next-back')).toBeNull();
   });
 
@@ -890,19 +930,18 @@ describe('SidePanel on a LinkedIn results page', () => {
     await push({ type: 'picked', id: '22' });
     h.pageInfo = posting('22', 'Data Engineer', 'Birch');
     await moveTo('22');
-    await settle(() => expect(headline()).toBe('Not on your board yet'));
-    expect(text()).toContain('Data Engineer at Birch');
-    expect(container.querySelectorAll('.side-job')).toHaveLength(0);
+    await settle(() => expect(container.querySelector('.next-job')?.textContent).toBe('BirchBerlin'));
+    expect(container.querySelectorAll('.side-job')[1]!.querySelector('h1')?.textContent).toBe('Data Engineer');
     // The page is the same document, so the list keeps its connection.
     expect(jobsPorts()).toHaveLength(1);
 
-    await click('All jobs on this page2');
-    expect(labels()).toEqual(['Rejected · Applied today', 'New to you']);
+    await click('Back to list');
+    expect(labels()).toEqual(['Rejected', 'New']);
     const [first] = h.storage.get('applications') as Application[];
     await act(async () => h.write({
-      applications: [first!, { ...first!, id: 'app-2', url: 'https://www.linkedin.com/jobs/view/22/', company: 'Birch', title: 'Data Engineer', status: 'saved' }],
+      applications: [first!, { ...first!, id: 'app-2', url: 'https://www.linkedin.com/jobs/view/22/', company: 'Birch', title: 'Data Engineer', status: 'saved', createdAt: Date.now() }],
     }));
-    await settle(() => expect(labels()).toEqual(['Rejected · Applied today', 'Saved']));
+    await settle(() => expect(labels()).toEqual(['Rejected', 'Saved today']));
   });
 
   it('reads the posting again when LinkedIn draws it after changing the address', async () => {
@@ -913,10 +952,11 @@ describe('SidePanel on a LinkedIn results page', () => {
     await push({ type: 'picked', id: '22' });
     h.pageInfo = posting('22', '', '');
     await moveTo('22');
-    await settle(() => expect(headline()).toBe('Not on your board yet'));
+    // Until LinkedIn has drawn it, the list's own words stand in.
+    await settle(() => expect(container.querySelector('.next-job')?.textContent).toBe('Birch'));
     h.pageInfo = posting('22', 'Data Engineer', 'Birch');
     await push({ type: 'posting' });
-    await settle(() => expect(text()).toContain('Data Engineer at Birch'));
+    await settle(() => expect(container.querySelector('.next-job')?.textContent).toBe('BirchBerlin'));
   });
 
   it('stops listening when the tab leaves the results page or izipply is paused', async () => {
@@ -1243,7 +1283,7 @@ describe('Sent today and name fixes', () => {
     h.storage.set('applications', [tracked]);
     h.pageInfo = { job, hasForm: false, existing: tracked };
     await render(createElement(SidePanel));
-    await settle(() => expect(text()).toContain('You’ve applied here'));
+    await settle(() => expect(text()).toContain('Applied today'));
 
     await click('Fix details');
     const inputs = container.querySelectorAll<HTMLInputElement>('.next-step .fix-form input');
@@ -1264,7 +1304,7 @@ describe('Sent today and name fixes', () => {
     expect(select).not.toBeNull();
     await choose(select, 'interviewing');
     await settle(() => expect((h.storage.get('applications') as Application[])[0]!.status).toBe('interviewing'));
-    await settle(() => expect(text()).toContain('You’re interviewing here'));
+    await settle(() => expect(text()).toContain('Interviewing'));
   });
 });
 
@@ -1339,7 +1379,7 @@ describe('Popup header and menu', () => {
 
   it('hides the side panel button without the API and never shows it in the side panel view', async () => {
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('2 of 2 fields covered'));
     expect(byLabel('Open in side panel')).toBeNull();
     expect(byLabel('Menu')).not.toBeNull();
 
@@ -1347,7 +1387,7 @@ describe('Popup header and menu', () => {
     root = undefined;
     container.remove();
     await render(createElement(SidePanel));
-    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('2 of 2 fields covered'));
     expect(byLabel('Open in side panel')).toBeNull();
     expect(byLabel('Menu')).not.toBeNull();
   });
@@ -1432,12 +1472,17 @@ describe('Popup header and menu', () => {
     await openMenu();
     await click('Edit profile');
     expect(h.createTab).toHaveBeenLastCalledWith({ url: 'chrome-extension://abc/dashboard.html#profile' });
+    await openMenu();
+    await click('What’s new');
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://github.com/slimabbadi/izipply/releases' });
+    await click('Report a problem');
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://github.com/slimabbadi/izipply/issues' });
   });
 
   it('shows Save for later and Mark as applied in the menu when they apply but are not shown', async () => {
     h.sidePanel = { open: vi.fn(async () => {}), setPanelBehavior: vi.fn(async () => {}) };
     await render(createElement(Popup));
-    await settle(() => expect(text()).toContain('Ready to fill this form'));
+    await settle(() => expect(text()).toContain('2 of 2 fields covered'));
     await openMenu();
     const menu = container.querySelector<HTMLElement>('#next-menu')!;
     const menuLabels = () => [...menu.querySelectorAll('button')].map((el) => el.textContent);

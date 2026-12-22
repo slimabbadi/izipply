@@ -15,10 +15,10 @@ p{margin:0 0 16px;color:#99989c;font-size:13px}
 .actions{display:flex;justify-content:flex-end;gap:8px}
 button{font:inherit;font-size:13px;font-weight:500;height:36px;padding:0 14px;border-radius:8px;cursor:pointer}
 .skip{color:#f9f9fa;background:#1c1b20;border:1px solid rgb(255 255 255 / 0.12)}
-.skip:hover{background:#212329;border-color:rgb(255 255 255 / 0.22)}
+.skip:active{background:#26272e}
 .attach{color:var(--on-accent);background:var(--accent-fill);border:1px solid transparent}
-.attach:hover{background:var(--accent-fill-hover)}
 .attach:active{background:var(--accent-fill-active)}
+@media (hover:hover){.skip:hover:not(:active){background:#212329;border-color:rgb(255 255 255 / 0.22)}.attach:hover:not(:active){background:var(--accent-fill-hover)}}
 button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 @media (prefers-reduced-motion: no-preference){.dialog{animation:rise 160ms cubic-bezier(0.16, 1, 0.3, 1)}@keyframes rise{from{transform:translateY(8px);opacity:0}}}
 `;

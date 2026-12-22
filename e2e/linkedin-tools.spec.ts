@@ -127,12 +127,21 @@ test('the side panel lists a results page without touching it, and follows the j
 
   const rows = panel.locator('.side-job');
   const headline = panel.getByRole('heading', { level: 1 });
-  await expect(headline).toHaveText('4 of 5 jobs are new to you');
+  await expect(headline).toHaveText('4 new jobs');
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(1)).toContainText('Applied today');
-  await expect(rows.nth(2)).toContainText('New to you');
+  await expect(rows.nth(2)).toContainText('New');
   expect(await html()).toBe(before);
   await panel.screenshot({ path: 'e2e/output/tools/side-panel-jobs.png' });
+
+  // The menu opens over the list; it used to push every job down the panel.
+  const placeOfFirst = () => rows.first().evaluate((row) => row.getBoundingClientRect().top);
+  const place = await placeOfFirst();
+  await panel.getByRole('button', { name: 'Menu' }).click();
+  await expect(panel.locator('.next-menu')).toBeVisible();
+  expect(await placeOfFirst()).toBe(place);
+  await panel.keyboard.press('Escape');
+  await expect(panel.locator('.next-menu')).toHaveCount(0);
 
   // Picking a job changes the address at once; LinkedIn draws the posting and names it in the tab later, and empties cards
   // that scroll away. The panel must never be one job behind.
@@ -152,25 +161,29 @@ test('the side panel lists a results page without touching it, and follows the j
       }, 400);
     });
   });
-  const detail = panel.locator('.next-sub');
+  const detail = panel.locator('.side-open');
   for (const [title, company] of [['Product Designer', 'Example Studio'], ['Software Engineer', 'Example Industries'], ['Platform Engineer', 'Example Systems']] as const) {
     await results.getByRole('list').getByRole('link', { name: title }).click();
-    await expect(headline).toHaveText('Not on your board yet');
-    await expect(detail).toContainText(`${title} at ${company}`);
+    await expect(headline).toHaveText(title);
+    await expect(detail).toContainText(company);
   }
-  await expect(rows).toHaveCount(0);
+  // The job opens in its own place, with the other jobs still around it.
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first().locator('.side-open')).toBeVisible();
   await panel.screenshot({ path: 'e2e/output/tools/side-panel-picked.png' });
 
   await results.evaluate(() => document.querySelector('[data-job-id="303"]')?.replaceChildren());
-  const back = panel.getByRole('button', { name: 'All jobs on this page' });
+  const back = panel.getByRole('button', { name: 'Back to list' });
   await back.click();
-  await expect(rows).toHaveCount(5);
+  await expect(headline).toHaveText('4 new jobs');
+  await expect(detail).toHaveCount(0);
   await expect(rows.nth(2)).toContainText('Product Designer');
 
   // A job picked in the panel opens on LinkedIn too, even from a card LinkedIn has emptied until it is scrolled to.
   await expect(results).toHaveTitle('Platform Engineer | Example Systems | LinkedIn');
   await rows.nth(1).getByRole('button', { name: 'Research Engineer' }).click();
-  await expect(headline).toHaveText('You’ve applied here');
+  await expect(headline).toHaveText('Research Engineer');
+  await expect(detail).toContainText('Applied today');
   await expect(results).toHaveTitle('Research Engineer | Example Labs | LinkedIn');
   await back.click();
   await results.evaluate(() => {
@@ -178,20 +191,23 @@ test('the side panel lists a results page without touching it, and follows the j
     setTimeout(() => { if (card) card.innerHTML = '<h2><a href="/jobs/view/303">Product Designer</a></h2><p>Example Studio</p>'; }, 500);
   });
   await rows.nth(2).getByRole('button', { name: 'Product Designer' }).click();
-  await expect(detail).toContainText('Product Designer at Example Studio');
+  await expect(headline).toHaveText('Product Designer');
+  await expect(detail).toContainText('Example Studio');
   await expect(back).toBeFocused();
   await expect(results).toHaveTitle('Product Designer | Example Studio | LinkedIn');
   await expect(results).toHaveURL(/currentJobId=303/);
-  await expect(detail).toContainText('Product Designer at Example Studio');
+  await expect(headline).toHaveText('Product Designer');
+  await expect(detail).toContainText('Example Studio');
   await panel.screenshot({ path: 'e2e/output/tools/side-panel-picked-here.png' });
   await panel.getByRole('button', { name: 'Save this job' }).click();
-  await expect(headline).toHaveText('Saved, not sent yet');
+  await expect(detail).toContainText('Saved today');
   await back.click();
   await expect(rows.nth(2)).toContainText('Saved');
 
   // Lined up, each job sits at its card's height, scrolls with it, and still leaves the page alone.
   const untouched = await html();
   await panel.evaluate(() => { Object.assign(chrome.sidePanel, { getLayout: async () => ({ side: 'left' }) }); window.dispatchEvent(new Event('resize')); });
+  await panel.getByRole('button', { name: 'Menu' }).click();
   await panel.getByRole('button', { name: 'Line up with LinkedIn’s list' }).click();
   const line = panel.locator('.side-line').filter({ hasText: 'Research Engineer' });
   await expect(line).toContainText('Applied today');

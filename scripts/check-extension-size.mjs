@@ -124,7 +124,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // recording it without the page. The bottom line is lazy. Raised to 309,000.
     // Lining the list up with the page: 308,422 -> 309,899 bytes for the stored choice, the panel's side and the
     // one-line header. Raised to 310,500.
-    { name: 'Dashboard and popup', files: initial, limit: 310_500 },
+    // Dated statuses, the job's title and company, their icons and the lockup in the shared next step: 312,192 bytes. Raised to 312,500.
+    { name: 'Dashboard and popup', files: initial, limit: 312_500 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
     // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups
@@ -138,7 +139,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // own chunk. Welcome left first paint, which fell from 307,878 to 305,941. Raised to 461,500.
     // Picking a job in the side panel and its bottom line with version and update notice: 461,277 -> 465,037. Raised to 466,000.
     // Lining the list up with the page: 465,070 -> 469,072 bytes, most of them the lazy lined-up rows. Raised to 470,000.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 470_000 },
+    // The job that opens inside the list, its filter and the dated statuses: 471,837 bytes. Raised to 472,500.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 472_500 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.

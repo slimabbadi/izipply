@@ -4,7 +4,7 @@
 .status-select select { field-sizing: content; height: 24px; width: auto; padding: 0 22px 0 21px; font-size: 12px; font-weight: 500; border-radius: var(--radius-xs); color: color-mix(in srgb, var(--s) 65%, var(--text)); background-color: color-mix(in srgb, var(--s) 12%, transparent); border-color: color-mix(in srgb, var(--s) 30%, transparent); background-position: right 4px center; }
 /* Keep the arrow's room in every state: revealing it on hover or focus never changes the chip's width. */
 @media (hover: hover) { .status-select select:not(:hover, :focus) { background-image: none; } }
-.status-select select:hover { border-color: color-mix(in srgb, var(--s) 55%, transparent); }
+@media (hover: hover) { .status-select select:hover { border-color: color-mix(in srgb, var(--s) 55%, transparent); } }
 .status-select select:focus-visible { border-color: var(--accent); }
 @media (pointer: coarse) {
   .status-select select { min-height: 40px; }

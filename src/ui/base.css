@@ -150,10 +150,12 @@ textarea {
   line-height: 1.55;
 }
 
-input:hover,
-select:hover,
-textarea:hover {
-  border-color: var(--line-control-hover);
+@media (hover: hover) {
+  input:hover,
+  select:hover,
+  textarea:hover {
+    border-color: var(--line-control-hover);
+  }
 }
 
 input:focus,

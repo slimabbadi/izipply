@@ -104,7 +104,10 @@ function NewMail({ waiting, sync }: { waiting: WaitingNotifications; sync?: Sync
   );
 }
 
-function SidePanelFit({ resumeText, title, postingText, requirements, tasks }: {
+/** How well the owner's resume text covers an open posting. */
+export function SidePanelFit({ reading = false, resumeText, title, postingText, requirements, tasks }: {
+  /** The page is still opening the posting. The line keeps its place, so nothing moves when it arrives. */
+  reading?: boolean;
   resumeText: string;
   title?: string;
   postingText?: string;
@@ -117,11 +120,12 @@ function SidePanelFit({ resumeText, title, postingText, requirements, tasks }: {
   return (
     <details className="side-fit">
       <summary>
-        <Icon name="chevron" size={14} />
+        <Icon name="file" size={17} />
         <span>{RESUME_FIT}</span>
         <span className="side-fit-meta">
-          {hasText ? `${fit.score} score, ${fit.matchedKeywords.length} matched, ${fit.missingKeywords.length} missing` : 'Needs your resume text'}
+          {hasText && reading ? 'Reading the posting…' : hasText ? `${fit.score} score, ${fit.matchedKeywords.length} matched, ${fit.missingKeywords.length} missing` : 'Needs your resume text'}
         </span>
+        <Icon name="chevron" size={15} />
       </summary>
       <div className="side-fit-body">
         {!hasText ? (
@@ -135,7 +139,7 @@ function SidePanelFit({ resumeText, title, postingText, requirements, tasks }: {
               Add text
             </button>
           </>
-        ) : missing.length ? (
+        ) : reading ? null : missing.length ? (
           <>
             <p>Not in your resume text:</p>
             <ul className="side-fit-keywords" aria-label="Missing keywords">
@@ -150,15 +154,13 @@ function SidePanelFit({ resumeText, title, postingText, requirements, tasks }: {
   );
 }
 
-export function SidePanelToday({ applications, sync, waiting, fit }: {
+export function SidePanelToday({ applications, sync, waiting }: {
   applications: Application[];
   sync?: SyncStatus;
   waiting: WaitingNotifications;
-  fit?: { resumeText: string; title?: string; postingText?: string; requirements?: string[]; tasks?: string[] };
 }) {
   return (
     <>
-      {fit && <SidePanelFit {...fit} />}
       <SentToday applications={applications} sync={sync} />
       <NewMail waiting={waiting} sync={sync} />
     </>

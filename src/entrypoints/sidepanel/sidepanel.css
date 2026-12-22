@@ -20,6 +20,7 @@
   --attention: #96540a;
   --danger: #c02f28;
   --side-line-ink: 48%;
+  --status-ink: 48%;
   --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.12);
 
   color-scheme: light;
@@ -47,6 +48,7 @@ body {
   flex-direction: column;
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--bg-active) transparent;
   background: var(--bg);
@@ -55,6 +57,14 @@ body {
 .sidepanel > * {
   flex: none;
   min-width: 0;
+}
+
+/* The panel has room for the menu to open over the page's jobs. The popup is as tall as its content, so there it pushes. */
+.sidepanel .next-menu {
+  position: absolute;
+  right: 10px;
+  z-index: 3;
+  margin: 8px 0 0;
 }
 
 /* Section headings shared by the fields, resume fit, sent today and new mail blocks. */
@@ -102,7 +112,16 @@ body {
 .sidepanel-fields > .empty,
 .sidepanel-fields > section,
 .sidepanel-fields > details {
-  padding: 12px 18px;
+  padding: 12px 20px;
+}
+
+/* Orange means "needs you". */
+.side-needs .side-head {
+  margin: 4px 0 0;
+  color: var(--attention);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
 .sidepanel-fields > p {
@@ -198,12 +217,26 @@ body {
 
 .side-fold summary .icon,
 .side-fit summary .icon {
+  flex: none;
   color: var(--text-3);
+}
+
+.side-fold summary .icon {
+  /* The glyph is narrower than its box, so the box hangs out for the glyph to sit on the text's edge. */
+  margin-inline-start: -4px;
+}
+
+.side-fit summary .icon:last-child {
+  margin-inline-end: -2px;
+}
+
+.side-fold summary .icon,
+.side-fit summary .icon:last-child {
   transition: transform 160ms;
 }
 
 .side-fold[open] summary .icon,
-.side-fit[open] summary .icon {
+.side-fit[open] summary .icon:last-child {
   transform: rotate(90deg);
 }
 
@@ -245,20 +278,12 @@ body {
 .sidepanel-fields .dot[data-status='rejected'] { background: var(--s-rejected); }
 .sidepanel-fields .dot[data-status='withdrawn'] { background: var(--s-withdrawn); }
 
-.sidepanel-fields section > ul,
-.sidepanel-fields details > ul {
-  overflow: hidden;
-  background: var(--bg-input);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-}
-
 .sidepanel-fields section > ul > li,
 .sidepanel-fields details > ul > li {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 14px 0;
 }
 
 .sidepanel-fields section > ul > li + li,
@@ -284,12 +309,22 @@ body {
   color: var(--danger);
 }
 
-.sidepanel-fields [data-part='row-head'] .btn {
+.sidepanel-fields li .btn.quiet {
   flex: none;
   height: 24px;
   padding: 0 6px;
   color: var(--accent-text);
   font-size: 12px;
+}
+
+/* Quiet buttons have no face at rest, so their text lines up with the card's text, not their edge. */
+.sidepanel-fields li > .btn.quiet {
+  align-self: flex-start;
+  margin-inline-start: -7px;
+}
+
+.sidepanel-fields [data-part='row-head'] .btn:last-child {
+  margin-inline-end: -7px;
 }
 
 .sidepanel-fields [data-part='source'] {
@@ -411,7 +446,18 @@ body {
 
 .side-fit {
   border-top: 1px solid var(--line);
-  padding: 14px 18px;
+  padding: 0 20px;
+}
+
+.side-fit summary {
+  gap: 10px;
+  min-height: 56px;
+  font-size: 14px;
+}
+
+.side-fit[open] summary + .side-fit-body {
+  margin: 0;
+  padding-bottom: 18px;
 }
 
 .side-fit-body {
@@ -459,7 +505,7 @@ body {
 .sent-today,
 .side-new {
   border-top: 1px solid var(--line);
-  padding: 14px 18px;
+  padding: 14px 20px;
 }
 
 .sent-list,
@@ -471,34 +517,133 @@ body {
   list-style: none;
 }
 
-/* A results page's jobs, in page order. Jobs the owner knows are quieter, so the new ones stand out. */
+/* A results page's jobs, in page order: what the owner did with each, then its title. The picked one opens in place. */
 .side-jobs {
   margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The page at a glance and the filter stay while the list scrolls under them. */
+.side-jobs-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 20px 16px;
+  background: var(--bg);
+}
+
+/* One bar per job: tall when it is new. */
+.side-strip {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+  height: 20px;
+}
+
+.side-strip i {
+  position: relative;
+  flex: 1 1 0;
+  max-width: 28px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--side-job-tone);
+  transition: height 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.side-strip:has(i:nth-child(50)) {
+  gap: 1px;
+}
+
+.side-strip [data-tone='new'] {
+  height: 20px;
+  border-radius: var(--radius-xxs);
+}
+
+/* The open job's bar is underlined. */
+.side-strip [data-open]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -7px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--text);
+}
+
+/* Bars grow in as LinkedIn loads more results. */
+@starting-style {
+  .side-strip i {
+    height: 0;
+  }
+}
+
+.side-filter {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--bg-raised);
+}
+
+.side-filter button {
+  -webkit-tap-highlight-color: transparent;
+  flex: 1 1 auto;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-2);
+  font: 500 13px var(--font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+
+@media (hover: hover) {
+  .side-filter button:hover {
+    color: var(--text);
+  }
+}
+
+.side-filter button:active,
+.side-filter [aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.side-filter button:disabled {
+  background: none;
+  color: var(--text-3);
+  cursor: default;
 }
 
 .side-jobs-list {
-  display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.side-job {
-  min-width: 0;
-  padding: 9px 0;
+.side-jobs > .side-empty {
+  padding: 12px 20px;
 }
 
-.side-job + .side-job {
+.side-jobs-list > li {
+  min-width: 0;
   border-top: 1px solid var(--line);
 }
 
 .side-job-open {
+  -webkit-tap-highlight-color: transparent;
   display: grid;
-  gap: 1px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 12px;
   width: 100%;
-  padding: 0;
+  padding: 14px 20px;
   border: 0;
-  border-radius: var(--radius-xs);
   background: none;
   color: var(--text-2);
   font: inherit;
@@ -506,90 +651,108 @@ body {
   cursor: pointer;
 }
 
+.side-job-open:focus-visible {
+  outline-offset: -2px;
+}
+
 .side-job-open:disabled {
   cursor: default;
 }
 
-.side-job[data-tone='new'] .side-job-title {
-  color: var(--text);
-}
-
-.side-job-title {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.side-job-company {
-  color: var(--text-3);
-  font-size: 12.5px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
 @media (hover: hover) {
-  .side-job-open:not(:disabled):hover .side-job-title {
-    text-decoration: underline;
-    text-underline-offset: 2px;
+  .side-job-open:hover {
+    background: var(--bg-raised);
   }
 }
 
-.side-job-state {
+.side-job-open:active {
+  background: var(--bg-control);
+}
+
+.side-job-open > .icon {
+  grid-area: 1 / 2 / span 2;
+  transform: rotate(90deg);
+}
+
+.side-job-meta {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 10px;
-  margin: 3px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
+  align-items: center;
+  font-size: 12.5px;
+  line-height: 18px;
 }
 
 .side-job-label {
-  position: relative;
-  min-width: 0;
-  padding-inline-start: 12px;
-  color: color-mix(in srgb, var(--side-job-tone) 65%, var(--text));
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--side-job-tone);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
-.side-job-label::before {
+.side-job-company {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-job-company:not(:empty)::before {
   content: '';
-  position: absolute;
-  inset: 0.7em auto auto 0;
-  width: 6px;
-  height: 6px;
-  translate: 0 -50%;
-  border-radius: 50%;
-  background: var(--side-job-tone);
+  display: inline-block;
+  height: 11px;
+  margin-inline: 9px;
+  border-inline-start: 1px solid var(--line-strong);
+  vertical-align: -1px;
 }
 
-:is(.side-job, .side-line)[data-tone='saved'] { --side-job-tone: var(--s-saved); }
-:is(.side-job, .side-line)[data-tone='filled'] { --side-job-tone: var(--s-filled); }
-:is(.side-job, .side-line)[data-tone='applied'] { --side-job-tone: var(--s-applied); }
-:is(.side-job, .side-line)[data-tone='interviewing'] { --side-job-tone: var(--s-interviewing); }
-:is(.side-job, .side-line)[data-tone='offer'] { --side-job-tone: var(--s-offer); }
-:is(.side-job, .side-line)[data-tone='rejected'] { --side-job-tone: var(--s-rejected); }
-:is(.side-job, .side-line)[data-tone='withdrawn'] { --side-job-tone: var(--s-withdrawn); }
-
-/* Another role at the company is weaker evidence: a ring and quiet text, as on the page. */
-.side-job[data-tone='company'] .side-job-label {
-  color: var(--text-3);
-}
-
-.side-job[data-tone='company'] .side-job-label::before {
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--text-3);
-}
-
-.side-job[data-tone='new'] .side-job-label {
-  padding: 0;
+.side-job-title {
   color: var(--text);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
-.side-job[data-tone='new'] .side-job-label::before {
-  content: none;
+/* The open job, one step up from the list. Its edges stay clear of what is pinned above and below it. */
+.side-open {
+  scroll-margin-block: 104px 44px;
+  background: var(--bg-raised);
+  transition: background-color 240ms;
+}
+
+@starting-style {
+  .side-open {
+    background: var(--bg-control);
+  }
+}
+
+.side-open .side-fit,
+.side-open .sidepanel-fields {
+  margin-inline: 20px;
+  padding-inline: 0;
+}
+
+:is(.side-job, .side-line, .side-strip i)[data-tone='new'] { --side-job-tone: var(--accent); }
+:is(.side-job, .side-line, .side-strip i)[data-tone='saved'] { --side-job-tone: var(--s-saved); }
+:is(.side-job, .side-line, .side-strip i)[data-tone='filled'] { --side-job-tone: var(--s-filled); }
+:is(.side-job, .side-line, .side-strip i)[data-tone='applied'] { --side-job-tone: var(--s-applied); }
+:is(.side-job, .side-line, .side-strip i)[data-tone='interviewing'] { --side-job-tone: var(--s-interviewing); }
+:is(.side-job, .side-line, .side-strip i)[data-tone='offer'] { --side-job-tone: var(--s-offer); }
+:is(.side-job, .side-line, .side-strip i)[data-tone='rejected'] { --side-job-tone: var(--s-rejected); }
+:is(.side-job, .side-line, .side-strip i)[data-tone='withdrawn'] { --side-job-tone: var(--s-withdrawn); }
+
+/* Another role at the company is weaker evidence, so it has no colour. */
+:is(.side-job, .side-strip i)[data-tone='company'] {
+  --side-job-tone: color-mix(in srgb, var(--text) 32%, var(--bg));
+}
+
+/* These two greys are for bars. As words they need more light. */
+.side-job:is([data-tone='company'], [data-tone='withdrawn']) .side-job-label {
+  color: var(--text-2);
 }
 
 .side-job-board {
@@ -603,16 +766,11 @@ body {
   cursor: pointer;
 }
 
-.side-jobs .side-line-up-on {
-  width: 100%;
-  margin: 0 0 6px;
-}
-
 .side-line-up-hint {
   display: grid;
   gap: 10px;
   justify-items: start;
-  margin: 0 0 6px;
+  margin: 0 20px 12px;
   padding: 10px 12px;
   background: var(--bg-raised);
   border: 1px solid var(--line);
@@ -674,7 +832,7 @@ body {
 
 .side-line-open {
   width: 100%;
-  padding: 12px 14px 2px 18px;
+  padding: 12px 14px 2px 20px;
   border: 0;
   background: none;
   color: color-mix(in srgb, var(--side-job-tone) var(--side-line-ink, 65%), var(--text));
@@ -717,10 +875,6 @@ body {
   .side-line:hover {
     background: var(--bg-hover);
   }
-}
-
-.sidepanel:has(.side-line-up) .side-about-line > :nth-child(n + 3) {
-  display: none;
 }
 
 .sent-item {
@@ -813,9 +967,10 @@ body {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 10px;
-  width: 100%;
+  width: calc(100% + 16px);
   min-height: 40px;
-  padding: 6px 0;
+  margin-inline: -8px;
+  padding: 6px 8px;
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
@@ -852,7 +1007,7 @@ body {
 .side-new-company {
   font-size: 13px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 20px;
 }
 
 .side-new-role {
@@ -901,7 +1056,7 @@ body {
   align-items: center;
   gap: 4px 12px;
   margin: 0;
-  padding: 8px 18px;
+  padding: 8px 20px;
 }
 
 .side-about-line > :nth-child(odd) {
@@ -921,6 +1076,15 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* At the bottom the state is a footnote, not a chip. */
+.side-about .sync-pill {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .side-about button:not(.sync-pill) {
@@ -949,7 +1113,7 @@ body {
 @media (pointer: coarse) {
   .side-fold summary,
   .side-fit summary,
-  .side-job-open,
+  .side-filter button,
   .side-job-board,
   .side-about button,
   .sent-open,
@@ -961,7 +1125,7 @@ body {
     min-width: 44px;
   }
 
-  .sidepanel-fields [data-part='row-head'] .btn {
+  .sidepanel-fields li .btn.quiet {
     min-height: 44px;
   }
 

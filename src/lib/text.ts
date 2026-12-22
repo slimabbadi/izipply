@@ -111,7 +111,7 @@ export const CAREERS_SUFFIX = /\s*(?:\||[-–—])\s*(?:careers?|karriere)\s*$/i
 /** "Full Stack Developer (m/w/d)" -> "Full Stack Developer": German postings must carry the gender marker. */
 export function cleanTitle(title: string): string {
   return title
-    .replace(/\s*[([]\s*(?:[mwfdxi*]\s*[/|,]\s*){1,3}[mwfdxi*]\s*[)\]]/gi, '')
+    .replace(/\s*[([]\s*(?:[mwfdxi*]\s*[/|,]\s*){1,3}(?:[mwfdxi*]|div)\s*[)\]]/gi, '')
     .replace(/\s*\((?:all genders?|alle geschlechter|gn)\)/gi, '')
     .replace(CAREERS_SUFFIX, '')
     .replace(/\s+/g, ' ')
