@@ -274,7 +274,7 @@ html:has(body > .site) { scroll-padding-top: 12px; }
 .lp-footer { color: var(--iz-text-2); font-size: 14px; }
 .lp-footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; width: min(1116px, 88%); margin: auto; padding-block: 30px; }
 .lp-footer-links { display: flex; flex: 1; flex-wrap: wrap; justify-content: space-between; gap: 0 24px; max-width: 900px; }
-.site .lp-footer-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--iz-text-2); text-decoration: none; }
+.site .lp-footer-links a { transition: color var(--iz-dur) var(--iz-ease); display: inline-flex; align-items: center; min-height: 44px; color: var(--iz-text-2); text-decoration: none; }
 @media (hover: hover) { .site .lp-footer-links a:hover { color: var(--accent-text); } }
 
 /* Back link and lede shared with How it works */
@@ -498,6 +498,11 @@ html:has(body > .site) { scroll-padding-top: 12px; }
   .lp-dgm--data .lp-dgm-side-card { height: 100%; align-items: center; padding: 12px; }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  /* A page or language opened from another one fades in. The first page is never held back (motion.tsx). */
+  [data-turned] .site main { animation: lp-turn 180ms ease-out both; }
+}
+@keyframes lp-turn { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .site *, .site *::before, .site *::after { transition: none !important; animation: none !important; }
 }

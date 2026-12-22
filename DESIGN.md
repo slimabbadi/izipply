@@ -658,8 +658,17 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 
 - 120ms background, border and shadow transitions on controls; 160ms on the fold chevron and card lift.
 - Entrances only answer an action: the toast rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), as do the in-page panel and dialog.
-- Two things move unasked: a Home row whose mail just arrived washes orange once, and the landing page plays its reply-to-board loop, which has a replay button. Pairing spinners turn while a code is made, waiting or connecting, and the connected checkmark badge pops in.
+- In the apps one thing moves unasked: a Home row whose mail just arrived washes orange once. Pairing spinners turn while a code is made, waiting or connecting, and the connected checkmark badge pops in.
 - `prefers-reduced-motion` turns transitions and animations off.
+
+**The public pages** move more, because a visitor sees each thing once. [motion.tsx](web/app/(site)/[locale]/motion.tsx) plays changes the visitor makes; the page holds the final state from the first frame, so motion never delays a click, focus or an announcement.
+
+- **Curve:** `cubic-bezier(0.2, 0, 0, 1)` for anything that moves, `ease-out` for fades.
+- **Change of content:** the box glides to its new height over 240ms and the new content fades in over 160ms (`Glide`). A tab's underline travels to the chosen tab over 240ms (`Travel`).
+- **A move that is the point:** a job a reply has changed waits 220ms on the board, then travels to its new column over 420ms. It plays once per change.
+- **Press:** buttons scale to 0.96 over 120ms. In-page links scroll smoothly. A page opened from another page fades in over 180ms; the first page never waits.
+- **Unasked, on the landing page only:** the hero's route is drawn once (1.5s), the dashboard tour turns every 7s with a pause button, the privacy arrows flow for 4s, and the story's first button rings three times. The tour never turns on its own in one column, where the views differ in height and a turn would move the page.
+- No entrance on scroll and no lift on cards.
 
 ## Do's and don'ts
 
