@@ -38,6 +38,9 @@ the server address you typed and gets a device token back. The server keeps only
 code, which works once, expires after 10 minutes and is deleted within about two hours after that; the code is never written
 to logs or sent anywhere else.
 
+On LinkedIn's jobs pages, izipply reads the job titles, companies and posting ids on the page to show which
+ones you already know. The comparison happens in your browser, and the list is not stored or sent.
+
 When you fill a form, izipply writes into that page, and the page’s owner receives what you
 submit, as with any form.
 

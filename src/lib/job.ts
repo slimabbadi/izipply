@@ -447,7 +447,11 @@ function linkedInFromTitle(title: string): Partial<JobInfo> {
 
 function linkedInPosting(doc: Document, pageUrl: URL, id: string): { title: string; company: string } {
   const header = linkedInHeader(doc, pageUrl, id);
-  const fromTitle = linkedInFromTitle(doc.title);
+  // Picking a result changes the address first; until LinkedIn catches up, the tab still names the previous posting.
+  const card = norm(doc.querySelector(`[data-job-id="${id}"], [data-occludable-job-id="${id}"], [componentkey="job-card-component-ref-${id}"]`)?.textContent ?? '');
+  const [name = '', employer = ''] = cleanLabel(doc.title).replace(/^\(\d+\)\s*/, '').split(/\s*\|\s*/);
+  const stale = card && !(card.includes(norm(name)) && card.includes(norm(employer)));
+  const fromTitle = stale ? {} : linkedInFromTitle(doc.title);
   return {
     title: header.title || fromTitle.title || '',
     company: header.company || fromTitle.company || '',

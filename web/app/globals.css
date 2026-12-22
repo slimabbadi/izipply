@@ -249,8 +249,9 @@ option { background: var(--bg-raised); color: var(--text); }
 .closed[open] summary .icon { transform: rotate(90deg); }
 .closed ul { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-top: 8px; }
 .column-note { padding: 8px 4px 0; font-size: 12px; color: var(--text-3); }
-/* Jobs as a table: the board's jobs, one dense row each. The whole row opens the job; the link in the first cell stretches over it. */
-.table-wrap { overflow-x: auto; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); }
+/* Jobs as a table: the board's jobs, one dense row each. The whole row opens the job; the link in the first cell stretches over it.
+   The layout follows the table's own width, not the window's, so the sidebar counts. */
+.table-wrap { container: job-table / inline-size; overflow-x: auto; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); }
 .job-table { width: 100%; border-collapse: collapse; }
 .job-table th { padding: 8px 12px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--text-3); white-space: nowrap; border-bottom: 1px solid var(--line); }
 .job-table td { height: 52px; padding: var(--space-sm) 12px; vertical-align: middle; border-bottom: 1px solid var(--line); }
@@ -259,10 +260,12 @@ option { background: var(--bg-raised); color: var(--text); }
 .job-table tbody tr:hover { background: var(--bg-hover); }
 .job-table tbody tr[data-selected] { background: color-mix(in srgb, var(--accent) 9%, var(--bg-raised)); }
 .job-table .pick-col { width: 1%; padding-inline: 8px 0; }
-.job-table .col-company { min-width: 0; overflow-wrap: anywhere; }
-.job-table .col-source { white-space: nowrap; }
-.job-table .col-role { color: var(--text-2); overflow-wrap: anywhere; }
-.job-table .col-location { color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
+/* `anywhere` lets an unbroken name wrap instead of widening the table, but alone it lets a column shrink to one letter.
+   The minimum widths keep room for a long ordinary word; the container queries below drop columns before the minimums stop fitting. */
+.job-table .col-company, .job-table .col-role { min-width: 168px; overflow-wrap: anywhere; }
+.job-table .col-role { color: var(--text-2); }
+.job-table .col-source { min-width: 108px; overflow-wrap: anywhere; }
+.job-table .col-location { min-width: 106px; color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
 .job-table .col-role .row-place { display: none; }
 .row-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) 8px; }
 .row-link { font-weight: 500; color: var(--text); text-decoration: none; }
@@ -279,17 +282,36 @@ option { background: var(--bg-raised); color: var(--text); }
 .job-table .found-actions { justify-content: flex-end; }
 .job-table tbody.fold-row td { height: 40px; padding-block: 0; }
 .found-list { display: grid; gap: 8px; }
-@media (max-width: 1100px) {
+@container job-table (max-width: 1039px) {
+  .job-table td, .job-table th { padding-inline: 8px; }
+  .job-table .pick-col { padding-inline: 8px 0; }
+  .job-table .col-source { min-width: 100px; }
+}
+@container job-table (max-width: 935px) {
   .job-table .col-source, .job-table .col-location { display: none; }
   .job-table .col-role .row-place { display: block; }
 }
-@media (max-width: 760px) {
+/* Touch controls are larger, so the source needs more room before it fits. */
+@media (pointer: coarse) {
+  @container job-table (max-width: 999px) { .job-table .col-source { display: none; } }
+}
+@container job-table (max-width: 799px) {
   .job-table .col-role, .job-table .col-applied, .job-table .col-activity, .job-table .col-location { display: none; }
   .row-role, .row-when, .row-place.row-place-mobile { display: block; }
   .row-when.when { font-size: 12.5px; color: var(--text-3); }
   .row-when.when[data-quiet] { color: var(--attention); }
-  .job-table td, .job-table th { padding-inline: 8px; }
   .job-table .pick-col { padding-inline: 4px 0; }
+}
+/* Phones: a row whose status, or a found row's buttons, leaves too little room for the name moves it onto its own line. */
+@container job-table (max-width: 399px) {
+  .job-table, .job-table thead, .job-table tbody { display: block; }
+  .job-table tr { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+  .job-table tbody:last-of-type tr:last-child { border-bottom: 0; }
+  .job-table th, .job-table td { height: auto; border-bottom: 0; }
+  .job-table .pick-col { width: auto; }
+  .job-table .col-company { flex: 1 1 160px; min-width: 0; }
+  .job-table .col-status, .job-table .col-found-actions { width: auto; margin-left: auto; }
+  .job-table tbody.fold-row td { flex: 1; }
 }
 /* Found in the mail, not a job yet: dashed, and not draggable. */
 .found-card { border-style: dashed; cursor: default; }

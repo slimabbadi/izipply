@@ -44,6 +44,8 @@ const cleanups: (() => void)[] = [];
 
 beforeEach(() => {
   storage.values.clear();
+  // The highlighter is off until the owner turns it on.
+  storage.values.set(toolKey, true);
   storage.listeners.clear();
   storage.get.mockClear();
 });
@@ -59,8 +61,18 @@ afterEach(() => {
 });
 
 describe('tool preferences', () => {
-  it('defaults every tool to on for a fresh install', async () => {
-    for (const entry of Object.values(TOOLS)) expect(await getToolEnabled(entry)).toBe(true);
+  beforeEach(() => { storage.values.delete(toolKey); });
+
+  it('leaves LinkedIn’s page as it is until the owner turns the highlighter on', async () => {
+    for (const entry of Object.values(TOOLS)) expect(await getToolEnabled(entry)).toBe(false);
+    await storage.set({ applications: jobs });
+    mountLinkedIn();
+    const before = document.documentElement.outerHTML;
+    await vi.waitFor(() => expect(storage.get).toHaveBeenCalledWith(toolKey));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(document.documentElement.outerHTML).toBe(before);
+    await setToolEnabled(tool, true);
+    await vi.waitFor(() => expect(document.querySelectorAll(badge)).toHaveLength(4));
   });
 
   it('keeps the highlighter off when the owner turned it off, persists explicit values, and falls back on invalid values', async () => {
@@ -71,7 +83,7 @@ describe('tool preferences', () => {
     expect(storage.values.get(toolKey)).toBe(true);
     expect(await getToolEnabled(tool)).toBe(true);
     await storage.set({ [toolKey]: 'true' });
-    expect(await getToolEnabled(tool)).toBe(true);
+    expect(await getToolEnabled(tool)).toBe(false);
   });
 
   it('publishes live changes and ignores a stale initial read and changes after unsubscribe', async () => {
@@ -86,7 +98,7 @@ describe('tool preferences', () => {
     expect(changed.mock.calls).toEqual([[true]]);
 
     await storage.set({ [toolKey]: undefined });
-    expect(changed.mock.calls).toEqual([[true], [true]]);
+    expect(changed.mock.calls).toEqual([[true], [false]]);
     stop();
     await setToolEnabled(tool, true);
     expect(changed).toHaveBeenCalledTimes(2);
@@ -116,7 +128,7 @@ const jobs = [
   application('404', { status: 'filled' }),
 ];
 
-it('decorates current and recycled cards and the header by default, then removes all marks when switched off', async () => {
+it('decorates current and recycled cards and the header when switched on, then removes all marks when switched off', async () => {
   await storage.set({ applications: jobs });
   mountLinkedIn();
   await vi.waitFor(() => expect(storage.get).toHaveBeenCalledWith(toolKey));

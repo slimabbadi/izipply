@@ -1,0 +1,39 @@
+import { badgeFor, dateView } from '@/content/linkedin-highlights';
+import type { ListedJob } from '@/content/linkedin-highlights';
+import { createLinkedInMatcher, isMarked, LINKEDIN_HOST } from './linkedin-match';
+import { STATUS_LABEL } from './types';
+import type { Application, Status } from './types';
+
+export interface JobRow extends ListedJob {
+  /** The job on the board this posting matches, or another role at the same company. */
+  tracked?: Application;
+  /** The posting's own status, or `company` for another role there. Undefined when it is new to the owner. */
+  tone?: Status | 'company';
+  /** The same words the highlighter writes on the page. */
+  label?: string;
+}
+
+/** LinkedIn's posting page, built from the numeric id only: nothing else read from the page becomes a link. */
+export const postingUrl = (job: ListedJob): string | undefined =>
+  job.id && /^\d+$/.test(job.id) ? `https://www.${LINKEDIN_HOST}/jobs/view/${job.id}/` : undefined;
+
+/** What the owner already knows about each posting on a results page, in page order. */
+export function jobRows(jobs: readonly ListedJob[], applications: readonly Application[], now = new Date()): JobRow[] {
+  const byId = new Map(applications.map((app) => [app.id, app]));
+  const sent = createLinkedInMatcher(applications);
+  const any = createLinkedInMatcher(applications, () => true);
+  return jobs.map((job) => {
+    // A posting that was saved here and applied to under another row reads as applied, as it does on the page.
+    const marked = sent(job);
+    const found = marked && marked.confidence !== 'company' ? marked : any(job);
+    if (!found) return job;
+    const { status } = found.job;
+    const badge = badgeFor(found)[1].map((part) => typeof part === 'string' ? part : dateView(part, now)[0]).join('');
+    const name = STATUS_LABEL[status];
+    const label = found.confidence === 'company' ? badge
+      // The highlighter leaves these out: the job is on the board, but nothing was sent or it was withdrawn.
+      : !isMarked(found.job) ? found.confidence === 'id' ? name : `Possibly ${name.toLowerCase()}`
+        : status === 'interviewing' && found.confidence === 'id' ? `${name} · ${badge}` : badge;
+    return { ...job, tracked: byId.get(found.job.id), tone: found.confidence === 'company' ? 'company' : status, label };
+  });
+}

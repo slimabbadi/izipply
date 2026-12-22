@@ -17,7 +17,7 @@ const ENTRY_PAGES = ['dashboard.html', 'popup.html', 'sidepanel.html'];
 const FIRST_PAINT_BUDGET = 'Dashboard and popup';
 const ALL_CHUNKS_BUDGET = 'Dashboard and popup (all chunks)';
 /** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
-export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage'];
+export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelJobs', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage'];
 
 /** Module scripts and modulepreload links a page loads before first paint. */
 export function entryScripts(html) {
@@ -118,7 +118,9 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // v0.9.4: 294,450 bytes after onboarding, pairing visuals, loading skeletons and dashboard sections (5,550 headroom).
     // v0.9.6 Chrome side panel: 295,187 -> 301,983 bytes. sidepanel.html joins first paint with the shared
     // PopupView (18,020 bytes) and the Chrome-only side-panel helper (2,578 bytes); raised to 306,000 (4,017 headroom).
-    { name: 'Dashboard and popup', files: initial, limit: 306_000 },
+    // Jobs in view: 305,170 -> 307,878 bytes. The shared next-step headline, the side panel's list state and the matcher,
+    // which is its own chunk now that the lazy list uses it too. The list itself stays lazy. Raised to 308,000.
+    { name: 'Dashboard and popup', files: initial, limit: 308_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
     // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups
@@ -127,7 +129,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // and the side panel page adds 4,191 entry + 2,578 helper bytes; raised to 446,000 (4,337 headroom).
     // #242 one-next-step redesign on top of #244: 448,352 bytes. The redesign alone measured 445,849; #244's LinkedIn,
     // survey and confirmation parsing in src/lib/job.ts reaches the shared status chunk too. Raised to 449,000.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 449_000 },
+    // Jobs in view: 448,647 -> 456,023 bytes, most of them the lazy SidePanelJobs view. Raised to 457,000.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 457_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
@@ -143,8 +146,11 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // Issue #170: 40,702 -> 39,747 bytes. Tightened from 45,000 to 43,000 (3,253 bytes headroom).
     // Issue #241: LinkedIn findApplication ID matching in the shared store adds ~200 bytes; raised to 43,300.
     { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 43_300 },
+    // Lazy: the side panel injects it only while it is open on a LinkedIn results page, to list that page's jobs.
+    { name: 'LinkedIn job list content script', files: ['content-scripts/jobs.js'], limit: 8_600 },
     // Issue #170: 14,981 -> 14,354 bytes after trimming the sync link path and highlight rendering. Tightened to 14,800.
-    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 14_800 },
+    // Jobs in view: 14,799 -> 14,803 bytes from the matcher's `shown` option; raised to 14,900.
+    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 14_900 },
   ];
   const lines = [];
   const problems = lazyViewProblems(root, initial);
