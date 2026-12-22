@@ -261,6 +261,8 @@ export function NextStepView({
       hasForm,
       fields: context?.fields,
       ready: context?.ready,
+      answered: context?.answered,
+      needed: context?.needed,
       role,
       company,
       location,

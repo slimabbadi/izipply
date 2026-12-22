@@ -266,6 +266,18 @@ describe('nextStep', () => {
     expect(mismatch.headline).toBe('Highlighter can’t find jobs on this page. LinkedIn may have changed its layout.');
   });
 
+  it('tells a filled form from an empty profile', () => {
+    const form = (answered: number, needed: number) => nextStep({
+      ...base, page: page({ hasForm: true, fields: 9, ready: 0, answered, needed, role: 'Engineer', company: 'Acme' }),
+    });
+    expect(form(9, 0)).toMatchObject({
+      headline: 'Check it, then send it', detail: 'Engineer at Acme. 9 of 9 fields have an answer.',
+      primary: { id: 'apply', label: 'Mark as applied', quiet: true },
+    });
+    expect(form(7, 2).headline).toBe('2 required fields need you');
+    expect(form(0, 9)).toMatchObject({ headline: 'This form needs your details', primary: { id: 'details' } });
+  });
+
   it('says how many of the listed jobs are new, and counts highlights until the list has some', () => {
     const listed = (total: number, fresh: number) =>
       nextStep({ ...base, surface: 'sidepanel', page: page({ searchList: true, highlighterCount: 3, jobs: { total, fresh } }) });

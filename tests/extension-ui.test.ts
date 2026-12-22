@@ -207,6 +207,18 @@ describe('popup', () => {
     expect(window.close).toHaveBeenCalled();
   });
 
+  it('says what is left after a fill instead of asking for details again', async () => {
+    h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 9, ready: 8, answered: 0, needed: 1 }, fill: { filled: 8, needsYou: 1 } };
+    await render(createElement(Popup));
+    await settle(() => expect(button('Fill 8 fields')).toBeDefined());
+    h.page['form-info'] = { fields: 9, ready: 0, answered: 8, needed: 1 };
+    await click('Fill 8 fields');
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('1 required field needs you'));
+    expect(text()).toContain('8 of 9 fields have an answer.');
+    expect(button('Add your details')).toBeUndefined();
+    expect(button('Review fields')).toBeDefined();
+  });
+
   it('fills the form from the main button and reports singular and plural counts', async () => {
     h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 }, fill: { filled: 1, needsYou: 1 } };
     await render(createElement(Popup));
