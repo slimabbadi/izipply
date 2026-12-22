@@ -27,6 +27,8 @@ interface Notice {
   error?: boolean;
 }
 
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 const NO_FORM = 'No application form found on this page.';
 const SIDE_PANEL_FAILED = 'Couldn’t open the side panel. Try again.';
 
@@ -107,8 +109,14 @@ export interface NextStepViewProps {
   jobs?: JobsCount;
   /** Shows that list's headline instead of the posting LinkedIn has open beside it. */
   overview?: boolean;
-  /** Leads from a posting back to that list. */
-  back?: { label: string; onClick: () => void };
+  /** Leads from a posting back to that list. `focus` when the owner picked the posting in the panel. */
+  back?: { count: number; focus: boolean; onClick: () => void };
+  /** What the owner already knows about the posting from an earlier one like it. */
+  history?: string;
+  /** Set when the posting comes from the list and the page shows another one: records it without the page. */
+  record?: (status: Status) => Promise<unknown>;
+  /** Extra quiet action beside the state's own, for the side panel. */
+  extra?: { label: string; onClick: () => void };
   /** Lets the side panel refetch its field rows after a fill or save from this view. */
   onFieldsChanged?: () => void;
 }
@@ -119,7 +127,7 @@ export interface NextStepViewProps {
  * quiet alternatives.
  */
 export function NextStepView({
-  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, overview = false, back, onFieldsChanged,
+  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, overview = false, back, history, record, extra, onFieldsChanged,
 }: NextStepViewProps) {
   const sidePanelMode = mode === 'sidepanel';
   const data = useStore();
@@ -369,12 +377,12 @@ export function NextStepView({
   async function act(type: 'mark-applied' | 'save-job', done: string) {
     setNotice(null);
     try {
-      await sendTop({ type });
+      await (record ? record(type === 'save-job' ? 'saved' : 'applied') : sendTop({ type }));
       say(done);
       snapshot.reload();
       onFieldsChanged?.();
     } catch {
-      say('Couldn’t read this page. Reload it and try again.', true);
+      say(record ? 'Couldn’t save the job. Try again.' : 'Couldn’t read this page. Reload it and try again.', true);
     }
   }
 
@@ -615,7 +623,13 @@ export function NextStepView({
       )}
 
       <main className="next-content">
-        {back && <button type="button" className="btn quiet next-back" onClick={back.onClick}>{back.label}</button>}
+        {back && (
+          <button type="button" className="btn next-back" ref={back.focus ? focusOnMount : undefined} onClick={back.onClick}>
+            <Icon name="back" size={18} />
+            All jobs on this page
+            {back.count > 0 && <span className="n">{back.count}</span>}
+          </button>
+        )}
         <div className="next-body" aria-live="polite">
           {step.status && (
             <p className="next-status" style={{ '--s': statusColor(step.status.status) } as CSSProperties}>
@@ -623,9 +637,10 @@ export function NextStepView({
               <span>{step.status.line}</span>
             </p>
           )}
+          {!step.status && history && <p className="next-history">{history}</p>}
           <h1 className="next-say">{step.headline}</h1>
           {step.detail && <p className="next-sub">{step.detail}</p>}
-          {(step.primary || step.alternatives.length > 0) && (
+          {(step.primary || step.alternatives.length > 0 || extra) && (
             <div className="next-actions">
               {step.primary && (
                 <button
@@ -637,7 +652,7 @@ export function NextStepView({
                   {primaryLabel}
                 </button>
               )}
-              {step.alternatives.length > 0 && (
+              {(step.alternatives.length > 0 || extra) && (
                 <div className="next-alts">
                   {step.alternatives.map((action) => (
                     <button
@@ -650,6 +665,7 @@ export function NextStepView({
                       {action.label}
                     </button>
                   ))}
+                  {extra && <button className="btn quiet next-alt" type="button" onClick={extra.onClick}>{extra.label}</button>}
                 </div>
               )}
             </div>

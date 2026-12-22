@@ -162,9 +162,27 @@ test('the side panel lists a results page without touching it, and follows the j
   await panel.screenshot({ path: 'e2e/output/tools/side-panel-picked.png' });
 
   await results.evaluate(() => document.querySelector('[data-job-id="303"]')?.replaceChildren());
-  await panel.getByRole('button', { name: 'All jobs on this page (5)' }).click();
+  const back = panel.getByRole('button', { name: 'All jobs on this page' });
+  await back.click();
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(2)).toContainText('Product Designer');
+
+  // A job picked in the panel is shown and saved from the list. LinkedIn's page stays on the job it has open.
+  await expect(results).toHaveTitle('Platform Engineer | Example Systems | LinkedIn');
+  const page = await html();
+  await rows.nth(1).getByRole('button', { name: 'Research Engineer' }).click();
+  await expect(headline).toHaveText('You’ve applied here');
+  await back.click();
+  await rows.nth(2).getByRole('button', { name: 'Product Designer' }).click();
+  await expect(detail).toContainText('Product Designer at Example Studio');
+  await expect(back).toBeFocused();
+  await panel.screenshot({ path: 'e2e/output/tools/side-panel-picked-here.png' });
+  await panel.getByRole('button', { name: 'Save this job' }).click();
+  await expect(headline).toHaveText('Saved, not sent yet');
+  expect(await html()).toBe(page);
+  await back.click();
+  await expect(rows.nth(2)).toContainText('Saved');
+  await expect(panel.locator('.side-about')).toContainText(/Version \d+\.\d+\.\d+/);
   await results.evaluate(() => history.pushState({}, '', '/feed/'));
   await expect(rows).toHaveCount(0);
 });

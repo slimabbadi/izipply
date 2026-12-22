@@ -14,6 +14,8 @@ export interface WaitingNotifications {
   generation: string;
   events: NotificationEvent[];
   total: number;
+  /** The release the server runs. Absent from servers before it was sent. */
+  serverVersion?: string;
 }
 
 function isEvent(value: unknown): value is NotificationEvent {
@@ -35,7 +37,10 @@ export function parseWaiting(raw: unknown): WaitingNotifications | undefined {
   if (!Array.isArray(value.events) || typeof value.total !== 'number') return undefined;
   const events = value.events.filter(isEvent);
   if (events.length !== value.events.length) return undefined;
-  return { url: value.url, generation: value.generation, events, total: value.total };
+  return {
+    url: value.url, generation: value.generation, events, total: value.total,
+    ...(typeof value.serverVersion === 'string' && { serverVersion: value.serverVersion }),
+  };
 }
 
 export function parseList(raw: unknown): string[] | null {

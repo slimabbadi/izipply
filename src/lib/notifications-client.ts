@@ -6,6 +6,7 @@ import {
 import type { NotificationEvent, NotificationFeed } from './notifications';
 import { getSettings } from './store';
 import { getSyncStatus, readState, serverLink } from './sync-status';
+import { VERSION_HEADER } from './version';
 import {
   NOTIFIED_KEY, SEEN_KEY, WAITING_KEY, clearNotificationStorage, readList, readWaitingNotifications,
   remember, setBadge,
@@ -70,7 +71,7 @@ export async function resetNotifications(): Promise<void> {
   await serial(clearNotificationStorage);
 }
 
-async function fetchNotifications(url: string, token: string): Promise<NotificationFeed | null> {
+async function fetchNotifications(url: string, token: string): Promise<(NotificationFeed & { serverVersion?: string }) | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   activeFetches.add(controller);
@@ -94,7 +95,7 @@ async function fetchNotifications(url: string, token: string): Promise<Notificat
     // eslint-disable-next-line jobfill/no-swallowed-rejection -- a body that is not JSON is "no reply" and fails the schema below
     const body: unknown = await response.json().catch(() => undefined);
     const parsed = notificationFeed.safeParse(body);
-    return parsed.success ? parsed.data : null;
+    return parsed.success ? { ...parsed.data, serverVersion: response.headers.get(VERSION_HEADER) ?? undefined } : null;
   } finally {
     clearTimeout(timer);
     activeFetches.delete(controller);
@@ -155,7 +156,7 @@ export async function refreshNotifications(): Promise<void> {
       const nextNotified = remember(notified ?? [], ids);
       // The seen list belongs to the popup; never write it back from a snapshot taken before it changed.
       await browser.storage.local.set({
-        [WAITING_KEY]: { url: snapshot.url, generation: snapshot.generation, events: feed.events, total: feed.total },
+        [WAITING_KEY]: { url: snapshot.url, generation: snapshot.generation, events: feed.events, total: feed.total, serverVersion: feed.serverVersion },
         [NOTIFIED_KEY]: nextNotified,
       });
       const seen = new Set((await readList(SEEN_KEY)) ?? []);

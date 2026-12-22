@@ -729,11 +729,76 @@ body {
   color: var(--text-3);
 }
 
+.side-about {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-about-new,
+.side-about-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 18px;
+}
+
+.side-about-line > :nth-child(odd) {
+  justify-self: start;
+}
+
+.side-about-line > :nth-child(even) {
+  justify-self: end;
+}
+
+.side-about-new {
+  background: var(--attention-soft);
+  color: var(--text);
+}
+
+.side-about-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.side-about button:not(.sync-pill) {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.side-about .side-about-new button {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .side-about button:not(.sync-pill):hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
 @media (pointer: coarse) {
   .side-fold summary,
   .side-fit summary,
   .side-job-open,
   .side-job-board,
+  .side-about button,
   .sent-open,
   .sent-flag {
     min-height: 44px;

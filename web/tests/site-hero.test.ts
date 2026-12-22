@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DashboardTour, HeroPreview, Highlights, LandingDemo, TOUR_STEP_MS } from '@/app/(site)/[locale]/landing-demo';
+import { DashboardTour, HeroPreview, LandingDemo, SidePanelExample, TOUR_STEP_MS } from '@/app/(site)/[locale]/landing-demo';
 import { LANDING } from '@/app/(site)/[locale]/landing-copy';
 import { AgentSuggestions, INSTALL_COMMANDS, InstallGuide, SendToComputer, Story } from '@/app/(site)/[locale]/landing-widgets';
 import { buttons, click, mount } from './fixtures/dom';
@@ -72,7 +72,7 @@ const demo = (locale: 'en' | 'de' = 'en') => mount(createElement(LandingDemo, {
   children: createElement(Fragment, null,
     createElement(HeroPreview),
     createElement(DashboardTour),
-    createElement(Highlights),
+    createElement(SidePanelExample),
   ),
 }));
 
@@ -150,24 +150,33 @@ describe('the landing dashboard demo', () => {
     expect(text(container, '.ln-tour-toggle')).toContain('Play tour');
   });
 
-  it('opens the earlier Fjord Studio application on the board from the LinkedIn highlight', async () => {
+  it('lists the page’s jobs in the side panel example, shows a picked one, and leads back to it', async () => {
     const { container } = await demo();
-    const open = [...container.querySelectorAll('.ln-listing a')].find((a) => a.textContent?.startsWith('Open in izipply'))!;
-    await click(open);
+    const panel = container.querySelector('.ln-side')!;
+    expect(panel.querySelectorAll('li')).toHaveLength(4);
+    expect(text(panel, 'h3')).toBe('1 of 4 jobs is new to you');
+    await click(button(panel, 'Product EngineerBirkenhof Energy New to you'));
+    expect(text(panel, 'h3')).toBe('Not on your board yet');
+    expect(panel.querySelector('li, a')).toBeNull();
+    expect(document.activeElement?.textContent).toContain('All jobs on this page');
+    await click(document.activeElement as HTMLButtonElement);
+    expect(panel.querySelectorAll('li')).toHaveLength(4);
+    expect(document.activeElement?.querySelector('strong')?.textContent).toBe('Product Engineer');
+  });
+
+  it.each(['en', 'de'] as const)('counts the jobs new to Alex in the %s headline', (locale) => {
+    const { headline, listings } = LANDING[locale].panel;
+    expect(headline).toMatch(new RegExp(`^${listings.filter((item) => item.tone === 'new').length} \\w+ ${listings.length} `));
+  });
+
+  it('opens the earlier Fjord Studio application on the board from the side panel example', async () => {
+    const { container } = await demo();
+    await click(container.querySelector<HTMLButtonElement>('.ln-side li button')!);
+    await click(container.querySelector('.ln-side a')!);
     expect(text(container, '.ln-tour-tabs button[aria-pressed="true"]')).toBe('Applications');
     expect(document.activeElement?.querySelector('strong')?.textContent).toBe('Fjord Studio');
     expect(document.activeElement?.querySelector('.ln-job-info span')?.textContent).toBe('UI Engineer');
     expect(text(container, '.ln-tour-toggle')).toContain('Play tour');
-  });
-
-  it('hides the highlights when they are switched off', async () => {
-    const { container } = await demo();
-    const toggle = container.querySelector<HTMLButtonElement>('.ln-switch')!;
-    await click(toggle);
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(container.querySelector('.ln-listings')!.classList.contains('is-plain')).toBe(true);
-    await click(toggle);
-    expect(container.querySelector('.ln-listings')!.classList.contains('is-plain')).toBe(false);
   });
 
   it('speaks German on the German page', async () => {

@@ -143,6 +143,16 @@ describe('LinkedIn job pages', () => {
     });
   });
 
+  it('reads the selected card when the open posting’s header links to nothing and the tab names the search', () => {
+    const card = (id: string, role: string, company: string) => `
+      <div role="button" componentkey="job-card-component-ref-${id}">
+        <p><span>Selected, ${role}</span><span aria-hidden="true">${role}</span></p><p>${company}</p><p>Munich (On-site)</p>
+      </div>`;
+    const d = doc(`<main>${card('999', 'Other Role', 'Other Co')}${card('123', 'AI Developer (m/w/d)', 'Nordlicht')}
+      <section><a href="${origin}/company/nordlicht/">Nordlicht</a><p>AI Developer (m/w/d)</p></section></main>`, '(2) Full-stack Engineer | LinkedIn');
+    expect(extractJob(d, `${origin}/jobs/search-results/?currentJobId=123`)).toMatchObject({ title: 'AI Developer', company: 'Nordlicht' });
+  });
+
   it('returns an empty company and role when no posting is selected', () => {
     for (const title of ['Jobs | LinkedIn', '(3) fullstack Jobs in Munich | LinkedIn']) {
       const d = doc('<main><ul><li><a href="/jobs/view/999/">Fullstack Developer</a><p>Nordlicht Systems</p></li></ul></main>', title);

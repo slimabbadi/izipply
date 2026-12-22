@@ -82,16 +82,20 @@ export interface LandingCopy {
     /** When each board job was saved, in the board's order: Nordlicht, Kranich, Fjord, Kestrel, Solstice. */
     dates: [string, string, string, string, string];
   };
-  highlights: {
-    site: string;
-    toggle: string;
+  panel: {
+    label: string;
+    /** The list's headline. It counts the sample jobs below without a status. */
+    headline: string;
+    pick: string;
+    back: string;
     title: [string, string];
     lede: string;
     similar: string;
     compare: string;
     try: string;
     open: string;
-    listings: { role: string; place: string; mark: string; tone: 'applied' | 'other' | 'rejected' }[];
+    /** `headline` and `detail` are what the panel says once the job is picked. */
+    listings: { role: string; place: string; mark: string; tone: 'applied' | 'other' | 'new' | 'rejected'; headline: string; detail: string }[];
   };
   story: {
     title: string;
@@ -236,19 +240,22 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
         { day: 'Fri 9', what: 'Follow up', who: 'Harbor Analytics', tone: 'saved', offset: 98 },
       ],
     },
-    highlights: {
-      site: 'LinkedIn Jobs',
-      toggle: 'izipply highlights',
+    panel: {
+      label: 'Example of the side panel beside a LinkedIn job search',
+      headline: '1 of 4 jobs is new to you',
+      pick: 'Pick one to see its details.',
+      back: 'All jobs on this page',
       title: ['Did I already', 'apply to this one?'],
-      lede: 'Find out right in LinkedIn Jobs. The extension marks listings with your application date and any offer or rejection you’ve recorded.',
-      similar: 'A similar title gets a “Possibly applied” label. With sync on, Open in izipply takes you straight to the job on your server.',
-      compare: 'Turn highlights off and on to compare. Alex applied to Fjord Studio before, but this opening is new.',
+      lede: 'Open the side panel next to a LinkedIn search. It shows where you applied, who turned you down and what’s new.',
+      similar: 'The panel only reads the page and changes nothing on LinkedIn. With sync on, Open in izipply takes you to the job on your server.',
+      compare: 'Pick a job in the example to see its details.',
       try: 'Try Alex’s application',
       open: 'Open in izipply',
       listings: [
-        { role: 'UI Engineer', place: 'Fjord Studio · Berlin, Germany', mark: 'Applied 5 days ago', tone: 'applied' },
-        { role: 'Frontend Developer', place: 'Fjord Studio · Hamburg, Germany', mark: 'Applied to another role 5 days ago', tone: 'other' },
-        { role: 'Frontend Developer', place: 'Solstice Labs · Remote', mark: 'Rejected 2 days ago · Applied 12 days ago', tone: 'rejected' },
+        { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Applied 5 days ago', tone: 'applied', headline: 'You’ve applied here', detail: 'UI Engineer at Fjord Studio.' },
+        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Applied to another role 5 days ago', tone: 'other', headline: 'Not on your board yet', detail: 'Frontend Developer at Fjord Studio. Save it or mark it as applied from the panel.' },
+        { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'New to you', tone: 'new', headline: 'Not on your board yet', detail: 'Product Engineer at Birkenhof Energy. Save it or mark it as applied from the panel.' },
+        { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Rejected 2 days ago · Applied 12 days ago', tone: 'rejected', headline: 'This application was rejected', detail: 'Design Engineer at Solstice Labs.' },
       ],
     },
     story: {
@@ -332,7 +339,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
         {
           title: 'Free browser extension',
           text: 'No account or server required.',
-          items: ['German and English autofill', 'LinkedIn application highlights', 'Job board, saved answers and résumé fit'],
+          items: ['German and English autofill', 'Side panel for LinkedIn job searches', 'Job board, saved answers and résumé fit'],
           link: 'See installation options',
         },
         {
@@ -485,19 +492,22 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
         { day: 'Fr 9', what: 'Nachfassen', who: 'Harbor Analytics', tone: 'saved', offset: 98 },
       ],
     },
-    highlights: {
-      site: 'LinkedIn Jobs',
-      toggle: 'izipply-Markierungen',
+    panel: {
+      label: 'Beispiel der Seitenleiste neben einer LinkedIn-Jobsuche',
+      headline: '1 von 4 Stellen ist neu für dich',
+      pick: 'Wähle eine aus, um mehr zu sehen.',
+      back: 'Alle Stellen auf dieser Seite',
       title: ['Habe ich mich hier', 'schon beworben?'],
-      lede: 'Die Erweiterung zeigt direkt bei LinkedIn Jobs, wann du dich beworben hast und ob du ein Angebot oder eine Absage erhalten hast.',
-      similar: 'Ähnliche Titel markiert izipply als mögliche Treffer. Mit Sync öffnest du den Eintrag direkt auf deinem Server.',
-      compare: 'Schalte die Markierungen zum Vergleich ein und aus. Alex hat sich schon bei Fjord Studio beworben, aber diese Stelle ist neu.',
+      lede: 'Öffne die Seitenleiste neben deiner LinkedIn-Suche. Sie listet die Stellen auf der Seite und zeigt, wo du dich beworben hast, wer abgesagt hat und was neu für dich ist.',
+      similar: 'Die Seitenleiste liest die Seite nur und ändert nichts auf LinkedIn. Mit Sync öffnest du den Eintrag direkt auf deinem Server.',
+      compare: 'Wähle im Beispiel eine Stelle, um mehr zu sehen.',
       try: 'Alex’ Bewerbung ausprobieren',
       open: 'In izipply öffnen',
       listings: [
-        { role: 'UI Engineer', place: 'Fjord Studio · Berlin', mark: 'Vor 5 Tagen beworben', tone: 'applied' },
-        { role: 'Frontend Developer', place: 'Fjord Studio · Hamburg', mark: 'Vor 5 Tagen auf eine andere Stelle beworben', tone: 'other' },
-        { role: 'Frontend Developer', place: 'Solstice Labs · Remote', mark: 'Absage vor 2 Tagen · Vor 12 Tagen beworben', tone: 'rejected' },
+        { role: 'UI Engineer', place: 'Fjord Studio', mark: 'Vor 5 Tagen beworben', tone: 'applied', headline: 'Hier hast du dich beworben', detail: 'UI Engineer bei Fjord Studio.' },
+        { role: 'Frontend Developer', place: 'Fjord Studio', mark: 'Vor 5 Tagen auf eine andere Stelle beworben', tone: 'other', headline: 'Noch nicht auf deinem Board', detail: 'Frontend Developer bei Fjord Studio. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
+        { role: 'Product Engineer', place: 'Birkenhof Energy', mark: 'Neu für dich', tone: 'new', headline: 'Noch nicht auf deinem Board', detail: 'Product Engineer bei Birkenhof Energy. Speichere die Stelle in der Seitenleiste oder markiere sie als beworben.' },
+        { role: 'Design Engineer', place: 'Solstice Labs', mark: 'Absage vor 2 Tagen · Vor 12 Tagen beworben', tone: 'rejected', headline: 'Hier hast du eine Absage bekommen', detail: 'Design Engineer bei Solstice Labs.' },
       ],
     },
     story: {
@@ -581,7 +591,7 @@ export const LANDING: Record<WaitlistLocale, LandingCopy> = {
         {
           title: 'Kostenlose Erweiterung',
           text: 'Ohne Konto oder Server.',
-          items: ['Formulare auf Deutsch und Englisch ausfüllen', 'Bewerbungen auf LinkedIn erkennen', 'Jobboard, gespeicherte Antworten und Lebenslaufabgleich'],
+          items: ['Formulare auf Deutsch und Englisch ausfüllen', 'Seitenleiste für die LinkedIn-Jobsuche', 'Jobboard, gespeicherte Antworten und Lebenslaufabgleich'],
           link: 'Zur Installation',
         },
         {

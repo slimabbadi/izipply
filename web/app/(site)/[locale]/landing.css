@@ -173,29 +173,36 @@
 
 /* Did I already apply to this one? */
 .ln-discover { display: grid; grid-template-columns: 1.06fr 0.94fr; gap: 6%; align-items: center; width: var(--ln-wrap); margin: auto; padding: 86px 0; }
-.ln-listings {
-  overflow: hidden; background: var(--bg); border: 1px solid var(--line-strong);
-  /* stylelint-disable-next-line izipply/radius-token -- the LinkedIn picture's window matches the hero window; used twice on this page */
+.ln-side {
+  overflow: hidden; width: 100%; max-width: 440px; min-height: 534px; justify-self: center; background: var(--bg); border: 1px solid var(--line-strong);
+  /* stylelint-disable-next-line izipply/radius-token -- the side panel's window matches the hero window; used twice on this page */
   border-radius: 16px;
   box-shadow: var(--shadow-pop);
 }
-.ln-listings-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; font-weight: 500; }
-.ln-switch { -webkit-tap-highlight-color: transparent; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: transparent; color: var(--text); font: 14px var(--font); cursor: pointer; }
-.ln-switch span { position: relative; width: 38px; height: 22px; border-radius: 99px; background: var(--accent); }
-.ln-switch i { position: absolute; top: 3px; right: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); }
-.ln-switch[aria-pressed='false'] span { background: var(--text-2); }
-.ln-switch[aria-pressed='false'] i { right: auto; left: 3px; }
-.ln-listing { --ink: var(--s-applied); --stripe: var(--ink); min-height: 115px; padding: 17px 24px; border-top: 1px solid var(--line); box-shadow: inset 4px 0 var(--stripe); }
-.ln-listing.is-other { --ink: var(--text-2); --stripe: color-mix(in srgb, var(--ink) 45%, transparent); }
-.ln-listing.is-rejected { --ink: var(--s-rejected); }
-.ln-listing strong { font-size: 17px; font-weight: 500; }
-.site .ln-listing p { font-size: 14px; }
-.ln-listing-mark { margin-top: 7px; color: color-mix(in srgb, var(--ink) 60%, var(--text)); font-size: 13px; }
-.ln-listing-mark > .ln-dot { color: var(--ink); }
-.ln-listing-mark .icon { vertical-align: -0.15em; margin-left: 2px; }
-.site main .ln-listing-mark a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.ln-listings.is-plain .ln-listing { box-shadow: none; }
-.ln-listings.is-plain .ln-listing-mark { visibility: hidden; }
+.ln-side-head { padding: 20px 24px 0; color: var(--accent); }
+.ln-side-head svg { display: block; width: 24px; height: 24px; }
+.ln-side-say, .ln-side-job { padding: 18px 24px 22px; }
+.site .ln-side h3 { font-size: 22px; font-weight: 600; line-height: 1.25; }
+.site .ln-side-say p, .site .ln-side-job > p { margin-top: 6px; font-size: 14px; }
+.ln-side ul { margin: 0; padding: 0; list-style: none; }
+.ln-side li, .ln-side-job { --ink: var(--s-applied); }
+.ln-side .is-other { --ink: var(--text-2); }
+.ln-side .is-new { --ink: var(--text); }
+.ln-side .is-rejected { --ink: var(--s-rejected); }
+.ln-side li { border-top: 1px solid var(--line); }
+.ln-side li button { -webkit-tap-highlight-color: transparent; display: grid; gap: 2px; width: 100%; padding: 14px 24px; border: 0; background: transparent; color: var(--text-2); font: 14px/1.45 var(--font); text-align: left; cursor: pointer; transition: background-color 120ms; }
+.ln-side li button:focus-visible { outline-offset: -2px; }
+.ln-side li strong { color: var(--text); font-size: 16px; font-weight: 500; }
+.ln-side .ln-side-mark { color: color-mix(in srgb, var(--ink) 60%, var(--text)); font-size: 13px; }
+.ln-side-mark > .ln-dot { color: var(--ink); }
+.ln-side .is-new .ln-dot { display: none; }
+.site .ln-side-job > .ln-side-mark { margin: 22px 0 8px; }
+.ln-side-back { justify-content: flex-start; width: 100%; min-height: 44px; font-weight: 600; }
+.ln-side-back span { margin-left: auto; color: var(--text-2); font-weight: 500; }
+.site main .ln-side-job > a.btn { margin-top: 18px; }
+@media (hover: hover) {
+  .ln-side li button:hover { background: var(--bg-hover); }
+}
 .site .ln-discover-lede { margin: 22px 0 16px; }
 .site .ln-discover-text { margin-bottom: 20px; }
 .site .ln-discover-compare { margin-bottom: 12px; font-size: 15px; }
@@ -387,7 +394,6 @@
   .ln-reply-foot, .ln-reply-actions, .ln-suggestion-row, .ln-form-head, .ln-sheet-foot, .ln-code-foot, .ln-agents-head, .ln-screen-row { flex-wrap: wrap; }
   .ln-agent-band, .ln-agents, .ln-code { padding: 16px; }
   .ln-agent-band h3 { font-size: 29px; }
-  .ln-switch span { flex: none; }
   .ln-step, .ln-step .btn { width: 100%; }
   .ln-sheet-foot { gap: 8px; }
   .ln-required select { font-size: 16px; }
@@ -401,6 +407,5 @@
   .site .ln-tour-toggle { grid-column: 1 / -1; }
   .ln-panel-head .btn { margin-left: auto; }
   .ln-sheet, .ln-agents { padding: 12px; }
-  .ln-listings-head { padding-inline: 12px; }
   .ln-sheet-head { flex-wrap: wrap; gap: 4px; }
 }

@@ -2,31 +2,29 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { JOBS_PORT_NAME } from '@/content/jobs-in-view';
 import type { JobsMessage, JobsPortMessage } from '@/content/jobs-in-view';
-import { jobRows, postingUrl } from '@/lib/jobs-in-view';
-import type { JobRow } from '@/lib/jobs-in-view';
+import { jobRows, pickedJob, postingUrl } from '@/lib/jobs-in-view';
+import type { PageJobs } from '@/lib/jobs-in-view';
 import { serverJobLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
 import { launch } from '@/lib/tasks';
 import type { Application } from '@/lib/types';
-import type { JobsCount } from '@/lib/next-step';
 
 const openUrl = (url: string) => launch('opening a job', () => browser.tabs.create({ url }));
 
 /** Every job on the results page beside the panel, each with what the owner already knows about it. */
-export function SidePanelJobs({ tabId, tabRevision, applications, sync, openId, pickedId, hidden, onCount, onPick, onPostingChange }: {
+export function SidePanelJobs({ tabId, tabRevision, applications, sync, pickedId, hidden, onRead, onPick, onPostingChange }: {
   tabId: number;
   /** Changes when the tab navigates: a new document needs the reader again. */
   tabRevision: number;
   applications: Application[];
   sync?: SyncStatus;
-  /** The posting LinkedIn has open beside the results. */
-  openId?: string;
   /** The job the owner picked last. */
   pickedId?: string;
   /** The panel shows the picked posting; the list keeps itself up to date meanwhile. */
   hidden: boolean;
-  onCount: (count: JobsCount | undefined) => void;
-  onPick: (id: string) => void;
+  onRead: (jobs: PageJobs | undefined) => void;
+  /** `here` when the owner picked the job in this list rather than on LinkedIn. */
+  onPick: (id: string, here: boolean) => void;
   onPostingChange: () => void;
 }) {
   const [list, setList] = useState<JobsMessage | null>(null);
@@ -48,7 +46,7 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, openId, 
         opened.onDisconnect.addListener(() => { if (port.current === opened) port.current = undefined; });
         opened.onMessage.addListener((message: JobsPortMessage) => {
           if (port.current !== opened) return;
-          if (message.type === 'picked') handlers.current.onPick(message.id);
+          if (message.type === 'picked') handlers.current.onPick(message.id, false);
           else if (message.type === 'posting') handlers.current.onPostingChange();
           else {
             setFailed(false);
@@ -72,23 +70,21 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, openId, 
   const rows = useMemo(() => list && jobRows(list.jobs, applications), [list, applications]);
   const total = failed ? 0 : rows?.length;
   const fresh = rows?.filter((row) => !row.tone).length ?? 0;
-  const picked = !!pickedId && !!rows?.some((row) => row.id === pickedId);
+  const picked = useMemo(() => {
+    const row = pickedId ? rows?.find((item) => item.id === pickedId) : undefined;
+    return row && pickedJob(row);
+  }, [rows, pickedId]);
+  const results = !failed && !!list?.results;
 
   useEffect(() => {
-    onCount(total === undefined ? undefined : { total, fresh, picked });
-    return () => onCount(undefined);
-  }, [total, fresh, picked, onCount]);
+    onRead(total === undefined ? undefined : { total, fresh, picked, results });
+  }, [total, fresh, picked, results, onRead]);
+  useEffect(() => () => onRead(undefined), [onRead]);
 
   if (failed) {
     return <p className="side-jobs side-empty" role="alert">Couldn’t read the jobs on this page. Reload it to try again.</p>;
   }
   if (hidden || !list || !rows?.length) return null;
-
-  function show(row: JobRow) {
-    const posting = postingUrl(row);
-    if (row.id && row.id === openId) onPick(row.id);
-    else if (posting) openUrl(posting);
-  }
 
   return (
     <section className="side-jobs" aria-labelledby="side-jobs-h">
@@ -101,7 +97,7 @@ export function SidePanelJobs({ tabId, tabRevision, applications, sync, openId, 
           const board = row.tracked && sync && serverJobLink(sync, row.tracked.id);
           return (
             <li key={row.id ?? `${row.company} ${row.title}`} className="side-job" data-tone={row.tone ?? 'new'}>
-              <button type="button" className="side-job-open" disabled={!postingUrl(row)} onClick={() => show(row)}>
+              <button type="button" className="side-job-open" disabled={!postingUrl(row)} onClick={() => { if (row.id) onPick(row.id, true); }}>
                 <span className="side-job-title">{row.title}</span>
                 {row.company && <span className="side-job-company">{row.company}</span>}
               </button>

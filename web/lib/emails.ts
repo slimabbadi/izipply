@@ -2,8 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } 
 import { inviteDisagrees, settledKind, suggestedStatus } from '@shared/email-status';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
-import { cleanTitle } from '@shared/job';
-import { norm } from '@shared/text';
+import { cleanTitle, norm } from '@shared/text';
 import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
 import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/schema';

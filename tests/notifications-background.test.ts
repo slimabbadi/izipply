@@ -193,8 +193,8 @@ it('answers sync-enable after resetting a changed connection, before the notific
   expect(reply).toEqual({ ok: true });
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(new URL('/api/notifications', otherServer), expect.anything()));
   expect(keysWhenFetched).toEqual({ waiting: undefined, seen: undefined, notified: undefined });
-  notifications.release(Response.json({ events: [], total: 0 }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  notifications.release(Response.json({ events: [], total: 0 }, { headers: { 'x-izipply-version': 'v9.9.9' } }));
+  await vi.waitFor(() => expect(h.storage.get('waitingNotifications')).toMatchObject({ url: otherServer, serverVersion: 'v9.9.9' }));
 });
 
 it('answers sync-pair after resetting a changed connection, before the notifications check finishes', async () => {

@@ -584,8 +584,8 @@ it.each([
   const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? '';
   const after = wordCount(main);
   expect(after * 2).toBeLessThanOrEqual(before);
-  // Every section keeps its picture: the dashboard, LinkedIn highlights, the story, the data flow and agent suggestions.
-  for (const picture of ['class="ln-preview"', 'class="ln-inbox"', 'class="ln-listings"', 'class="ln-sheet"', 'class="ln-flow"', 'class="ln-agents"']) {
+  // Every section keeps its picture: the dashboard, the side panel, the story, the data flow and agent suggestions.
+  for (const picture of ['class="ln-preview"', 'class="ln-inbox"', 'class="ln-side"', 'class="ln-sheet"', 'class="ln-flow"', 'class="ln-agents"']) {
     expect(main).toContain(picture);
   }
 });
