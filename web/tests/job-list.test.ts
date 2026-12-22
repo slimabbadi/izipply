@@ -105,12 +105,12 @@ describe('the jobs list layout', () => {
   });
 
   it('drops the location column before the role column and restores the place under the role', () => {
-    const blocks = (width: number) => [...css.matchAll(new RegExp(`@media \\(max-width: ${width}px\\)\\s*\\{([\\s\\S]*?)\\n\\}`, 'g'))]
+    const blocks = (width: number) => [...css.matchAll(new RegExp(`@container job-table \\(max-width: ${width}px\\)\\s*\\{([\\s\\S]*?)\\n\\}`, 'g'))]
       .map((match) => match[1] ?? '');
-    const narrow = blocks(1100).find((block) => block.includes('.col-location')) ?? '';
+    const narrow = blocks(935).find((block) => block.includes('.col-location')) ?? '';
     expect(narrow).toMatch(/\.job-table \.col-source,\s*\.job-table \.col-location\s*\{\s*display:\s*none;/);
     expect(narrow).toMatch(/\.job-table \.col-role \.row-place\s*\{\s*display:\s*block;/);
-    const phone = blocks(760).find((block) => block.includes('.job-table .col-location')) ?? '';
-    expect(phone).toMatch(/\.job-table \.col-role,\s*\.job-table \.col-applied,\s*\.job-table \.col-activity,\s*\.job-table \.col-location\s*\{\s*display:\s*none;/);
+    const compact = blocks(799).find((block) => block.includes('.job-table .col-location')) ?? '';
+    expect(compact).toMatch(/\.job-table \.col-role,\s*\.job-table \.col-applied,\s*\.job-table \.col-activity,\s*\.job-table \.col-location\s*\{\s*display:\s*none;/);
   });
 });

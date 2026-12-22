@@ -1100,6 +1100,79 @@ test('the list fits a phone without sideways scrolling and keeps the role under 
   }
 });
 
+/** Long ordinary German words, the widest status, wait and source, and a found rejection, so every list column is under pressure. */
+async function withCrowdedList(page: Page, prefix: string, run: () => Promise<void>) {
+  const applied = Date.now() - 188 * 86_400_000;
+  const ids = [`${prefix}-filled`, `${prefix}-waiting`, `${prefix}-unbroken`];
+  const place = { location: 'Mönchengladbach', source: 'karriere.muster-unternehmensgruppe.example.com' };
+  await seedSyncJob(ids[0]!, 'Crowdco Steuerberatung', { ...place, title: 'Dispositionsassistenz (m/w/d)', status: 'filled', source: 'Greenhouse' });
+  await seedSyncJob(ids[1]!, 'Crowdco Versicherung', {
+    ...place, title: 'Senior Frontend Engineer (React)', appliedAt: applied, createdAt: applied, history: [{ status: 'applied', at: applied }],
+  });
+  await seedSyncJob(ids[2]!, `Crowdco ${'W'.repeat(60)}`, { ...place, title: 'E'.repeat(60) });
+  const mail = [
+    { id: `${prefix}-reply`, jobId: ids[1], subject: 'Interview on Monday', kind: 'interview' },
+    { id: `${prefix}-found`, company: 'Crowdco Wirtschaftskanzlei', role: 'Softwareentwickler', subject: 'Application update', kind: 'rejected', state: 'found', receivedAt: Date.now() },
+  ];
+  await tool('e2e-emails', [JSON.stringify(mail)]);
+  try {
+    await openList(page, 'q=Crowdco');
+    await expect(jobTable(page).getByText('New reply')).toBeVisible();
+    await expect(page.getByLabel('Select Crowdco Wirtschaftskanzlei from your email')).toBeVisible();
+    await run();
+  } finally {
+    await tool('e2e-emails', ['--delete', JSON.stringify(mail.map((row) => row.id))]);
+    await forget(ids);
+  }
+}
+
+/** Ordinary words split over two lines (an unbroken name or a long web address may wrap anywhere), and anything scrolling sideways, in every list on the page. */
+const listProblems = (page: Page) => page.evaluate(() => {
+  const problems: string[] = [];
+  for (const cell of document.querySelectorAll('.job-table tbody :is(.col-company, .col-role, .col-source)')) {
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      for (const word of node.textContent!.matchAll(/\p{L}+/gu)) {
+        if (word[0].length === 60 || node.textContent!.endsWith('.example.com')) continue;
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)));
+        if (lines.size > 1) problems.push(`"${word[0]}" is split over ${lines.size} lines`);
+      }
+    }
+  }
+  for (const wrap of document.querySelectorAll('.table-wrap')) {
+    if (wrap.scrollWidth > wrap.clientWidth) problems.push(`table is ${wrap.scrollWidth - wrap.clientWidth}px too wide`);
+  }
+  const page = document.documentElement;
+  if (page.scrollWidth > window.innerWidth) problems.push(`page is ${page.scrollWidth - window.innerWidth}px too wide`);
+  return problems;
+});
+
+/** Each pair straddles a layout change: the phone rows, the sidebar, the role column, location and source, then the roomier cells. */
+const LIST_WIDTHS = [320, 390, 433, 434, 760, 761, 900, 1100, 1123, 1124, 1259, 1260, 1280, 1323, 1324, 1363, 1364, 1440];
+
+/** The problems at each width that has any, so one run names every broken width. */
+async function problemsByWidth(page: Page) {
+  const found: Record<string, string[]> = {};
+  for (const width of LIST_WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    const problems = await listProblems(page);
+    const row = (await jobTable(page).getByRole('row', { name: /Crowdco Versicherung/ }).boundingBox())!;
+    if (row.height > 200) problems.push(`a row is ${Math.round(row.height)}px tall`);
+    if (problems.length) found[`${width}px`] = problems;
+  }
+  return found;
+}
+
+test('the list never splits an ordinary word or scrolls sideways, at any width', async ({ page }) => {
+  await withCrowdedList(page, 'layout-words', async () => {
+    expect(await problemsByWidth(page)).toEqual({});
+  });
+});
+
 test('Ctrl+A in the list’s mail rejections picks only those rows, not jobs', async ({ page }) => {
   const ids = await seedDated('layout-mail-picks', [{ name: 'Findpick Job', daysAgo: 0 }]);
   const mail = [
@@ -1280,6 +1353,12 @@ test.describe('coarse pointer controls', () => {
     await expect(toggle).toBeVisible();
     const box = await toggle.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(40);
+  });
+
+  test('the list never splits an ordinary word or scrolls sideways with the larger touch controls', async ({ page }) => {
+    await withCrowdedList(page, 'layout-words-touch', async () => {
+      expect(await problemsByWidth(page)).toEqual({});
+    });
   });
 
   test('Home’s section links, calendar arrows, breadcrumbs and the brand meet the 44px touch target', async ({ page }) => {
