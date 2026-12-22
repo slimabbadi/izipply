@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { watchJobsPage } from '../src/content/jobs-in-view';
 import type { JobsMessage, JobsPortMessage, PlacesMessage } from '../src/content/jobs-in-view';
 import { extractJob } from '../src/lib/job';
-import { jobRows, pickedJob, postingUrl, shortLabel } from '../src/lib/jobs-in-view';
+import { jobRows, pickedJob, postingUrl } from '../src/lib/jobs-in-view';
 import { LINKEDIN_HOST } from '../src/lib/linkedin-match';
 import type { Application, Status } from '../src/lib/types';
 
@@ -326,30 +326,33 @@ describe('what the owner knows about each job', () => {
     expect(label(application('101', 'applied'))).toEqual(['applied', 'Applied 9 days ago']);
     expect(label(application('101', 'rejected'))).toEqual(['rejected', 'Rejected 3 days ago · Applied 9 days ago']);
     expect(label(application('101', 'offer'))).toEqual(['offer', 'Offer 3 days ago · Applied 9 days ago']);
-    expect(label(application('101', 'interviewing'))).toEqual(['interviewing', 'Interviewing · Applied 9 days ago']);
+    expect(label(application('101', 'interviewing'))).toEqual(['interviewing', 'Interviewing for 3 days · Applied 9 days ago']);
   });
 
   it('never calls a job new when it is on the board without being sent, or was withdrawn', () => {
-    expect(label(application('101', 'saved'))).toEqual(['saved', 'Saved']);
-    expect(label(application('101', 'filled'))).toEqual(['filled', 'Filled, not sent']);
-    expect(label(application('101', 'withdrawn'))).toEqual(['withdrawn', 'Withdrawn']);
+    expect(label(application('101', 'saved'))).toEqual(['saved', 'Saved 3 days ago']);
+    expect(label(application('101', 'filled'))).toEqual(['filled', 'Filled 3 days ago, not sent']);
+    expect(label(application('101', 'withdrawn'))).toEqual(['withdrawn', 'Withdrawn 3 days ago']);
   });
 
   it('says possibly for a match by name, and names another role at the company', () => {
     const elsewhere = { url: 'https://example.com/1' };
     expect(label(application('1', 'rejected', elsewhere))).toEqual(['rejected', 'Possibly rejected 3 days ago · Applied 9 days ago']);
-    expect(label(application('1', 'saved', elsewhere))).toEqual(['saved', 'Possibly saved']);
+    expect(label(application('1', 'saved', elsewhere))).toEqual(['saved', 'Possibly saved 3 days ago']);
     expect(label(application('909', 'rejected', { title: 'UX Researcher' })))
       .toEqual(['company', 'Other role rejected 3 days ago · Applied 9 days ago']);
   });
 
-  it.each([
-    ['Rejected 3 days ago · Applied 9 days ago', 'Rejected 3d ago'],
-    ['Possibly applied 1 day ago', 'Possibly applied 1d ago'],
-    ['Interviewing · Applied 9 days ago', 'Interviewing'],
-    ['Applied today', 'Applied today'],
-    ['Offer 3 Mar 2026', 'Offer 3 Mar 2026'],
-  ])('shortens "%s" for a row', (long, short) => expect(shortLabel(long)).toBe(short));
+  it('says only the latest in a list row, and points to the job that says so when it may be another opening', () => {
+    const row = (app: Application) => jobRows([posting], [app], now)[0]!;
+    const elsewhere = { url: 'https://example.com/1' };
+    const said = (app: Application) => [row(app).line, pickedJob(row(app))?.other];
+    expect(said(application('101', 'rejected'))).toEqual(['Rejected 3 days ago', undefined]);
+    expect(said(application('1', 'interviewing', elsewhere))).toEqual(['Possibly interviewing for 3 days', row(application('1', 'interviewing', elsewhere)).tracked!.id]);
+    expect(said(application('1', 'offer', elsewhere))[0]).toBe('Possible offer 3 days ago');
+    expect(said(application('909', 'rejected', { title: 'UX Researcher' }))[0]).toBe('Other role rejected 3 days ago');
+    expect(said(application('909', 'saved', { title: 'UX Researcher' }))).toEqual([undefined, undefined]);
+  });
 
   it('prefers the application over a save of the same posting, as the page labels do', () => {
     const [row] = jobRows([posting], [application('101', 'saved'), application('2', 'applied', { url: 'https://example.com/2' })], now);

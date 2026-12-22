@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { browser } from 'wxt/browser';
 import type { FillReport, Status } from '@/lib/types';
@@ -6,18 +7,20 @@ import { STATUSES, STATUS_LABEL } from '@/lib/types';
 import { applicationStreak, sentSince, startOfDay, streakText } from '@/lib/dates';
 import { sendToTab } from '@/lib/messaging';
 import { HIGHLIGHTER_MISMATCH, nextStep, pageContext } from '@/lib/next-step';
-import type { JobsCount } from '@/lib/next-step';
+import type { JobsCount, NextStepActionId } from '@/lib/next-step';
 import { serverJobLink, serverLink, syncPill } from '@/lib/sync-status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { setToolEnabled, TOOLS, watchToolEnabled } from '@/lib/tools';
 import { markAllSeen } from '@/lib/notifications-state';
 import { launch } from '@/lib/tasks';
+import { REPO } from '@/lib/version';
 import { canConfigureSidePanel, canOpenSidePanel, openSidePanel } from '@/lib/side-panel';
 import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { useWaitingNotifications } from '@/ui/useNotifications';
 import { Icon } from '@/ui/icons';
-import { Mark } from '@/ui/brand';
+import type { IconName } from '@/ui/icons';
+import { Lockup, Mark } from '@/ui/brand';
 import { SyncPill } from '@/ui/SyncPill';
 import { statusColor } from '@/ui/status';
 import type { PageSnapshot } from '@/ui/usePageSnapshot';
@@ -26,6 +29,9 @@ interface Notice {
   text: string;
   error?: boolean;
 }
+
+/** The main button says what it does with an icon where one fits. */
+const ACTION_ICON: Partial<Record<NextStepActionId, IconName>> = { apply: 'send', fill: 'fill', job: 'external', replies: 'mail', save: 'save' };
 
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
@@ -111,14 +117,20 @@ export interface NextStepViewProps {
   overview?: boolean;
   /** One line in the header instead of the state's headline and actions. */
   bar?: ReactNode;
+  /** Where the picked job is open in that list. The step is drawn there instead of under the header. */
+  into?: HTMLElement | null;
   /** Leads from a posting back to that list. `focus` when the owner picked the posting in the panel. */
-  back?: { count: number; focus: boolean; onClick: () => void };
+  back?: { focus: boolean; onClick: () => void };
   /** What the owner already knows about the posting from an earlier one like it. */
   history?: string;
   /** Set when the posting comes from the list and the page shows another one: records it without the page. */
   record?: (status: Status) => Promise<unknown>;
   /** Extra quiet action beside the state's own, for the side panel. */
   extra?: { label: string; onClick: () => void };
+  /** The first line of the menu, for what only the side panel offers on this page. */
+  menuAction?: { label: string; onClick: () => void };
+  /** What belongs to the same job, under its actions. */
+  children?: ReactNode;
   /** Lets the side panel refetch its field rows after a fill or save from this view. */
   onFieldsChanged?: () => void;
 }
@@ -129,7 +141,7 @@ export interface NextStepViewProps {
  * quiet alternatives.
  */
 export function NextStepView({
-  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, overview = false, bar, back, history, record, extra, onFieldsChanged,
+  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, overview = false, bar, into, back, history, record, extra, menuAction, children, onFieldsChanged,
 }: NextStepViewProps) {
   const sidePanelMode = mode === 'sidepanel';
   const data = useStore();
@@ -282,7 +294,7 @@ export function NextStepView({
       jobs,
     } : null,
     tracked: tracked
-      ? { id: tracked.id, status: tracked.status, appliedAt: tracked.appliedAt, role, company }
+      ? { ...tracked, role: tracked.title }
       : undefined,
     hasResume: enabledForResume,
     waitingCount: waiting.total,
@@ -465,8 +477,8 @@ export function NextStepView({
       case 'apply': launch('marking the job applied', () => act('mark-applied', 'Marked as applied.')); break;
       case 'save': launch('saving the job', () => act('save-job', 'Saved for later.')); break;
       case 'replies': openTab(repliesLink ?? browser.runtime.getURL('/dashboard.html#')); break;
-      case 'fix': setFixOpen(true); setStatusOpen(false); break;
-      case 'status': setStatusOpen(true); setFixOpen(false); break;
+      case 'fix': setFixOpen(!fixOpen); setStatusOpen(false); break;
+      case 'status': setStatusOpen(!statusOpen); setFixOpen(false); break;
       case 'review':
         if (sidePanelMode) break;
         if (canOpenSidePanel()) openInSidePanel();
@@ -509,139 +521,41 @@ export function NextStepView({
   }
 
   const primaryLabel = step.primary?.id === 'fill' && busy ? 'Filling…' : step.primary?.label;
+  const primaryIcon = step.primary && ACTION_ICON[step.primary.id];
+  // Another role at the company, or a job of the same name, says more about a posting than that it is new.
+  const past = step.status?.status === 'new' ? history : undefined;
   const menuTitle = boardLink ? 'Open jobs board' : 'Open dashboard';
 
-  return (
-    <div className="next-step" data-state={step.state}>
-      <header className="next-head">
-        <span className="next-mark">
-          <Mark />
-          <span className="sr-only">izipply</span>
-        </span>
-        {bar}
-        <div className="next-head-actions">
-          {showOpenSidePanel && (
-            <button
-              type="button"
-              className="next-icon-btn"
-              aria-label="Open in side panel"
-              title="Open in side panel"
-              onClick={openInSidePanel}
-            >
-              <Icon name="panel" size={17} />
-            </button>
-          )}
-          <div className="next-menu-wrap">
-              <button
-                ref={menuButtonRef}
-                type="button"
-                className="next-icon-btn"
-                aria-label="Menu"
-                title="Menu"
-                aria-expanded={menuOpen}
-                aria-controls="next-menu"
-                onClick={() => {
-                  focusFirstOnOpen.current = true;
-                  setMenuOpen((open) => !open);
-                }}
-                onKeyDown={onMenuButtonKeyDown}
-              >
-                <Icon name="menu" size={17} />
-              </button>
-          </div>
-        </div>
-      </header>
-      {menuOpen && (
-                  <div
-                    id="next-menu"
-                    className="next-menu"
-                    ref={menuRef}
-                    role="group"
-                    aria-label="Menu"
-                    onKeyDown={onMenuKeyDown}
-                  >
-                    {switchRow(
-                      'Fill and track on all sites',
-                      data?.settings.enabled ?? true,
-                      !data || busy,
-                      (on) => launch('switching izipply', () => toggleEnabled(on)),
-                    )}
-                    {switchRow(
-                      'LinkedIn highlighter',
-                      highlighter ?? false,
-                      highlighter === undefined || highlighterBusy,
-                      (on) => launch('changing the LinkedIn highlighter', () => toggleHighlighter(on)),
-                    )}
-                    {menuButton('Open field panel on the page', () => {
-                      closeMenu();
-                      launch('opening the panel', openPanel);
-                    }, !canAct || !data || locked)}
-                    {canAct && hasForm && menuButton('Fill this form', () => {
-                      closeMenu();
-                      launch('filling the form', fill);
-                    }, !canFill || !enabled || locked)}
-                    {menuSave && menuButton('Save for later', () => {
-                      closeMenu();
-                      launch('saving the job', () => act('save-job', 'Saved for later.'));
-                    })}
-                    {menuMark && menuButton('Mark as applied', () => {
-                      closeMenu();
-                      launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'));
-                    })}
-                    <hr className="next-menu-sep" />
-                    {menuButton(menuTitle, () => {
-                      closeMenu();
-                      openTab(boardLink ?? browser.runtime.getURL('/dashboard.html#'));
-                    })}
-                    {menuButton('Edit profile', () => {
-                      closeMenu();
-                      openDashboard('profile');
-                    })}
-                    {sync && (
-                      <div className="next-menu-row next-menu-sync">
-                        <span>Sync</span>
-                        <SyncPill status={sync} onClick={() => {
-                          closeMenu();
-                          openDashboard('settings');
-                        }} />
-                      </div>
-                    )}
-                    {goalLine && <p className="next-menu-line">{goalLine}</p>}
-                    {showToolbarSwitch && switchRow(
-                      'Open the side panel from the toolbar',
-                      data?.settings.toolbarOpens === 'sidepanel',
-                      !data || busy,
-                      (on) => launch('saving the toolbar setting', () => setToolbarOpens(on)),
-                    )}
-                  </div>
-      )}
-
-      {syncAlert && sync && (
-        <div className="next-alert-row" role="status">
-          <SyncPill status={sync} onClick={() => openDashboard('settings')} />
-        </div>
-      )}
-      {highlighter && page?.highlighterMismatch && (
-        <p className="next-alert" role="status">{HIGHLIGHTER_MISMATCH}</p>
-      )}
-
-      {!bar && <main className="next-content">
-        {back && (
-          <button type="button" className="btn next-back" ref={back.focus ? focusOnMount : undefined} onClick={back.onClick}>
-            <Icon name="back" size={18} />
-            All jobs on this page
-            {back.count > 0 && <span className="n">{back.count}</span>}
-          </button>
-        )}
+  // Inside the list the panel's jobs are the page's main content, not this one.
+  const Content = into ? 'div' : 'main';
+  const body = (
+    <>
+      <Content className="next-content">
         <div className="next-body" aria-live="polite">
-          {step.status && (
-            <p className="next-status" style={{ '--s': statusColor(step.status.status) } as CSSProperties}>
-              <span className="dot" aria-hidden="true" />
-              <span>{step.status.line}</span>
+          {(step.status || back) && (
+            <div className="next-top">
+              {step.status && (
+                <p className="next-status" data-tone={past ? 'past' : step.status.status}>
+                  <span className="dot" aria-hidden="true" />
+                  <span>{past ?? step.status.line}</span>
+                </p>
+              )}
+              {back && (
+                <button type="button" className="btn quiet next-back" ref={back.focus ? focusOnMount : undefined} onClick={back.onClick}>
+                  Back to list
+                  <Icon name="chevron" size={16} />
+                </button>
+              )}
+            </div>
+          )}
+          <h1 className="next-say">{step.headline}</h1>
+          {step.job && (step.job.company || step.job.location) && (
+            <p className="next-job">
+              {step.job.company && <b>{step.job.company}</b>}
+              {step.job.location && <span><Icon name="place" size={15} />{step.job.location}</span>}
             </p>
           )}
-          {!step.status && history && <p className="next-history">{history}</p>}
-          <h1 className="next-say">{step.headline}</h1>
+          {step.job?.role && <p className="next-role">{step.job.role}</p>}
           {step.detail && <p className="next-sub">{step.detail}</p>}
           {(step.primary || step.alternatives.length > 0 || extra) && (
             <div className="next-actions">
@@ -652,6 +566,7 @@ export function NextStepView({
                   disabled={actionDisabled(step.primary.id)}
                   onClick={() => run(step.primary!.id)}
                 >
+                  {primaryIcon && <Icon name={primaryIcon} size={18} />}
                   {primaryLabel}
                 </button>
               )}
@@ -663,9 +578,11 @@ export function NextStepView({
                       className="btn quiet next-alt"
                       type="button"
                       disabled={actionDisabled(action.id)}
+                      aria-expanded={action.id === 'status' ? statusOpen : action.id === 'fix' ? fixOpen : undefined}
                       onClick={() => run(action.id)}
                     >
                       {action.label}
+                      {action.id === 'status' && <Icon name="chevron" size={14} />}
                     </button>
                   ))}
                   {extra && <button className="btn quiet next-alt" type="button" onClick={extra.onClick}>{extra.label}</button>}
@@ -710,7 +627,132 @@ export function NextStepView({
             </p>
           )}
         </div>
-      </main>}
+      </Content>
+      {children}
+    </>
+  );
+
+  return (
+    <div className="next-step" data-state={step.state}>
+      <header className="next-head">
+        <span className="next-mark">
+          {bar ? <Mark /> : <Lockup />}
+          <span className="sr-only">izipply</span>
+        </span>
+        {bar}
+        <div className="next-head-actions">
+          {showOpenSidePanel && (
+            <button
+              type="button"
+              className="next-icon-btn"
+              aria-label="Open in side panel"
+              title="Open in side panel"
+              onClick={openInSidePanel}
+            >
+              <Icon name="panel" size={17} />
+            </button>
+          )}
+          <div className="next-menu-wrap">
+              <button
+                ref={menuButtonRef}
+                type="button"
+                className="next-icon-btn"
+                aria-label="Menu"
+                title="Menu"
+                aria-expanded={menuOpen}
+                aria-controls="next-menu"
+                onClick={() => {
+                  focusFirstOnOpen.current = true;
+                  setMenuOpen((open) => !open);
+                }}
+                onKeyDown={onMenuButtonKeyDown}
+              >
+                <Icon name="menu" size={17} />
+              </button>
+          </div>
+        </div>
+      </header>
+      {menuOpen && (
+                  <div
+                    id="next-menu"
+                    className="next-menu"
+                    ref={menuRef}
+                    role="group"
+                    aria-label="Menu"
+                    onKeyDown={onMenuKeyDown}
+                  >
+                    {menuAction && menuButton(menuAction.label, () => {
+                      closeMenu();
+                      menuAction.onClick();
+                    })}
+                    {switchRow(
+                      'Fill and track on all sites',
+                      data?.settings.enabled ?? true,
+                      !data || busy,
+                      (on) => launch('switching izipply', () => toggleEnabled(on)),
+                    )}
+                    {switchRow(
+                      'LinkedIn highlighter',
+                      highlighter ?? false,
+                      highlighter === undefined || highlighterBusy,
+                      (on) => launch('changing the LinkedIn highlighter', () => toggleHighlighter(on)),
+                    )}
+                    {menuButton('Open field panel on the page', () => {
+                      closeMenu();
+                      launch('opening the panel', openPanel);
+                    }, !canAct || !data || locked)}
+                    {canAct && hasForm && menuButton('Fill this form', () => {
+                      closeMenu();
+                      launch('filling the form', fill);
+                    }, !canFill || !enabled || locked)}
+                    {menuSave && menuButton('Save for later', () => {
+                      closeMenu();
+                      launch('saving the job', () => act('save-job', 'Saved for later.'));
+                    })}
+                    {menuMark && menuButton('Mark as applied', () => {
+                      closeMenu();
+                      launch('marking the job applied', () => act('mark-applied', 'Marked as applied.'));
+                    })}
+                    <hr className="next-menu-sep" />
+                    {menuButton(menuTitle, () => {
+                      closeMenu();
+                      openTab(boardLink ?? browser.runtime.getURL('/dashboard.html#'));
+                    })}
+                    {menuButton('Edit profile', () => {
+                      closeMenu();
+                      openDashboard('profile');
+                    })}
+                    {menuButton('What’s new', () => openTab(`${REPO}/releases`))}
+                    {menuButton('Report a problem', () => openTab(`${REPO}/issues`))}
+                    {sync && (
+                      <div className="next-menu-row next-menu-sync">
+                        <span>Sync</span>
+                        <SyncPill status={sync} onClick={() => {
+                          closeMenu();
+                          openDashboard('settings');
+                        }} />
+                      </div>
+                    )}
+                    {goalLine && <p className="next-menu-line">{goalLine}</p>}
+                    {showToolbarSwitch && switchRow(
+                      'Open the side panel from the toolbar',
+                      data?.settings.toolbarOpens === 'sidepanel',
+                      !data || busy,
+                      (on) => launch('saving the toolbar setting', () => setToolbarOpens(on)),
+                    )}
+                  </div>
+      )}
+
+      {syncAlert && sync && (
+        <div className="next-alert-row" role="status">
+          <SyncPill status={sync} onClick={() => openDashboard('settings')} />
+        </div>
+      )}
+      {highlighter && page?.highlighterMismatch && (
+        <p className="next-alert" role="status">{HIGHLIGHTER_MISMATCH}</p>
+      )}
+
+      {!bar && (into ? createPortal(body, into) : body)}
     </div>
   );
 }

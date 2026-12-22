@@ -9,8 +9,8 @@
 // (src/content/panel-css.ts, recorded in DESIGN.md "Not canonized").
 import plugins from './stylelint-rules/index.mjs';
 
-/** The type scale in DESIGN.md Typography, plus 22px (the extension's h1 and the sign-in title) and 11px (key hints). */
-const APP_SIZES = [11, 12, 12.5, 13, 14, 15, 17, 22, 24, 30];
+/** The type scale in DESIGN.md Typography, plus 22px (the extension's h1 and the sign-in title), 11px (key hints) and 40px (the side panel's count of new jobs). */
+const APP_SIZES = [11, 12, 12.5, 13, 14, 15, 17, 22, 24, 30, 40];
 /** The public pages set their own larger display type in site.css. */
 const SITE_SIZES = [...APP_SIZES, 13.5, 15.5, 16, 19, 20];
 
@@ -47,7 +47,7 @@ export default {
       // and shadows stay disabled where they are written.
       files: ['web/app/**/landing.css'],
       rules: {
-        'izipply/font-size-scale': { sizes: [...SITE_SIZES, 18, 21, 23, 25, 26, 29, 35, 40, 50], fluid: true },
+        'izipply/font-size-scale': { sizes: [...SITE_SIZES, 18, 21, 23, 25, 26, 29, 35, 50], fluid: true },
       },
     },
   ],

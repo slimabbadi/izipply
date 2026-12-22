@@ -150,17 +150,18 @@ describe('the landing dashboard demo', () => {
     expect(text(container, '.ln-tour-toggle')).toContain('Play tour');
   });
 
-  it('lists the page’s jobs in the side panel example, shows a picked one, and leads back to it', async () => {
+  it('lists the page’s jobs in the side panel example, opens a picked one in its place, and leads back to it', async () => {
     const { container } = await demo();
     const panel = container.querySelector('.ln-side')!;
     expect(panel.querySelectorAll('li')).toHaveLength(5);
     expect(text(panel, 'h3')).toBe('2 new jobs');
-    await click(button(panel, 'Product EngineerBirkenhof EnergyNew to you'));
-    expect(text(panel, 'h3')).toBe('Not on your board yet');
-    expect(panel.querySelector('li, a')).toBeNull();
-    expect(document.activeElement?.textContent).toContain('All jobs on this page');
-    await click(document.activeElement as HTMLButtonElement);
+    await click(button(panel, 'NewBirkenhof EnergyProduct Engineer'));
+    expect(text(panel, 'h4')).toBe('Product Engineer');
     expect(panel.querySelectorAll('li')).toHaveLength(5);
+    expect(panel.querySelector('a')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Back to list');
+    await click(document.activeElement as HTMLButtonElement);
+    expect(panel.querySelector('h4')).toBeNull();
     expect(document.activeElement?.querySelector('strong')?.textContent).toBe('Product Engineer');
   });
 

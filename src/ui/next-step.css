@@ -10,7 +10,8 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  padding: 10px 10px 0 18px;
+  min-height: 52px;
+  padding: 8px 14px 4px 20px;
 }
 
 .next-mark {
@@ -33,8 +34,17 @@
 }
 
 .next-mark .mark {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+}
+
+.next-mark .brand-lockup {
+  width: auto;
+  height: 22px;
+}
+
+.next-mark .brand-lockup-word {
+  color: var(--text);
 }
 
 .next-head-actions {
@@ -197,11 +207,11 @@
 
 .next-alert-row {
   display: flex;
-  padding: 8px 18px 0;
+  padding: 8px 20px 0;
 }
 
 .next-alert {
-  margin: 8px 18px 0;
+  margin: 8px 20px 0;
   padding: 8px 10px;
   border-radius: var(--radius-s);
   background: var(--danger-soft);
@@ -213,37 +223,30 @@
 
 .next-content {
   min-width: 0;
-  padding: 10px 18px 18px;
+  padding: 14px 20px 20px;
 }
 
-.next-content .next-back {
-  justify-content: flex-start;
-  width: 100%;
-  height: 40px;
-  margin: 0 0 18px;
-  /* The arrow's glyph is inset in its box: this puts it as far from its edge as the count is from the other. */
-  padding-inline-start: 8px;
-  font-size: 14px;
-  font-weight: 600;
+/* What the owner did with the job, and the way back to the list it is open in. */
+.next-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin: 0 0 8px;
+}
+
+.next-top .next-back {
+  flex: none;
+  gap: 6px;
+  height: 28px;
+  /* A quiet button has no face at rest, so its chevron sits on the edge the rows' chevrons sit on. */
+  margin: 0 -9px 0 auto;
+  padding: 0 8px;
 }
 
 .next-back .icon {
-  color: var(--accent-text);
-}
-
-.next-back .n {
-  margin-inline-start: auto;
-  color: var(--text-2);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.next-history {
-  margin: 0 0 8px;
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
+  transform: rotate(-90deg);
 }
 
 .next-body {
@@ -258,43 +261,109 @@
 }
 
 .next-status {
-  display: inline-flex;
-  align-items: center;
+  --s: var(--accent-text);
+  display: flex;
+  align-items: baseline;
   gap: 7px;
-  margin: 0 0 8px;
-  color: color-mix(in srgb, var(--s) 65%, var(--text));
-  font-size: 13px;
+  min-width: 0;
+  margin: 0;
+  color: color-mix(in srgb, var(--s) var(--status-ink, 100%), var(--text));
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 
+.next-status[data-tone='saved'] { --s: var(--s-saved); }
+.next-status[data-tone='filled'] { --s: var(--s-filled); }
+.next-status[data-tone='applied'] { --s: var(--s-applied); }
+.next-status[data-tone='interviewing'] { --s: var(--s-interviewing); }
+.next-status[data-tone='offer'] { --s: var(--s-offer); }
+.next-status[data-tone='rejected'] { --s: var(--s-rejected); }
+/* Withdrawn is too dark a grey to read as words, and an earlier job elsewhere is not this one's status. */
+.next-status:is([data-tone='withdrawn'], [data-tone='past']) { --s: var(--text-2); }
+
 .next-status .dot {
+  flex: none;
   width: 7px;
   height: 7px;
-  background: var(--s);
+  background: currentcolor;
+  translate: 0 -1px;
 }
 
 .next-say {
-  margin: 0 0 6px;
-  font-size: 22px;
+  margin: 0;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
-/* A results page is all about its list, so the count leads and the list follows at once. */
-.next-step[data-state='results'] .next-say {
-  margin-bottom: 0;
+/* A page of results and a form are about how much there is, so the count is the picture. */
+.next-step:is([data-state='results'], [data-state='form']) > .next-content {
+  text-align: center;
+}
+
+.next-step[data-state='form'] > .next-content .next-say {
   font-size: 30px;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+}
+
+.next-step[data-state='results'] > .next-content {
+  padding: 6px 20px 14px;
+}
+
+.next-step[data-state='results'] > .next-content .next-say {
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+}
+
+.next-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.next-step[data-state='form'] > .next-content .next-job {
+  justify-content: center;
+}
+
+.next-job b {
+  min-width: 0;
+  font-weight: 500;
+}
+
+.next-job span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.next-job .icon {
+  flex: none;
+}
+
+.next-role {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .next-sub {
   max-width: 62ch;
-  margin: 0 0 16px;
+  margin: 10px 0 0;
   color: var(--text-2);
   font-size: 13px;
   line-height: 1.5;
@@ -302,33 +371,44 @@
   overflow-wrap: anywhere;
 }
 
+.next-step[data-state='form'] > .next-content .next-sub {
+  margin-inline: auto;
+}
+
 .next-actions {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  margin-top: 20px;
 }
 
 .next-actions .next-primary {
   width: 100%;
-  height: 42px;
-  font-size: 14px;
+  height: 46px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.011em;
 }
 
 .next-alts {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
-  /* The button's padding and border, so the text sits on the headline's edge. */
-  margin: 9px -9px 0;
+  justify-content: center;
+  gap: 2px 8px;
+  margin: 8px -9px -8px;
 }
 
 .next-alts .next-alt {
-  height: 28px;
+  gap: 4px;
+  height: 32px;
   padding: 0 8px;
   color: var(--text-2);
   font-size: 13px;
   font-weight: 500;
+}
+
+.next-alts .icon {
+  transform: rotate(90deg);
 }
 
 @media (hover: hover) {
@@ -414,7 +494,7 @@
     min-height: 44px;
   }
 
-  .next-content .next-back,
+  .next-top .next-back,
   .next-alts .next-alt {
     min-height: 44px;
   }

@@ -23,8 +23,6 @@ export function SidePanelAbout({ sync, serverVersion }: { sync?: SyncStatus; ser
         <span className="side-about-sync">
           {sync && <>Sync <SyncPill status={sync} onClick={() => openUrl(browser.runtime.getURL('/dashboard.html#settings'))} /></>}
         </span>
-        <button type="button" onClick={() => openUrl(`${REPO}/releases`)}>What’s new</button>
-        <button type="button" onClick={() => openUrl(`${REPO}/issues`)}>Report a problem</button>
       </div>
     </footer>
   );

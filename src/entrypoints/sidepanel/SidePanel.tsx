@@ -1,10 +1,12 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { browser } from 'wxt/browser';
 import { launch } from '@/lib/tasks';
 import { findApplication, recordJob } from '@/lib/store';
 import { linkedInJobId, OPEN_WAIT } from '@/lib/linkedin-match';
 import { pageContext } from '@/lib/next-step';
 import type { PageJobs } from '@/lib/jobs-in-view';
+import { serverJobLink } from '@/lib/sync-status';
 import { lastVariant, liveVariants } from '@/lib/variants';
 import { LazyBoundary } from '@/ui/LazyBoundary';
 import { ConsentGate } from '@/ui/ConsentGate';
@@ -13,10 +15,12 @@ import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { useWaitingNotifications } from '@/ui/useNotifications';
 import { usePageSnapshot } from '@/ui/usePageSnapshot';
+import type { SidePanelFit as Fit } from './SidePanelToday';
 import { useLineUp } from './useLineUp';
 
 const SidePanelAbout = lazy(() => import('./SidePanelAbout').then((module) => ({ default: module.SidePanelAbout })));
 const SidePanelFields = lazy(() => import('./SidePanelFields').then((module) => ({ default: module.SidePanelFields })));
+const SidePanelFit = lazy(() => import('./SidePanelToday').then((module) => ({ default: module.SidePanelFit })));
 const SidePanelJobs = lazy(() => import('./SidePanelJobs').then((module) => ({ default: module.SidePanelJobs })));
 const SidePanelToday = lazy(() => import('./SidePanelToday').then((module) => ({ default: module.SidePanelToday })));
 
@@ -33,7 +37,8 @@ function PageSidePanel() {
   const [jobs, setJobs] = useState<PageJobs>();
   const [picked, setPicked] = useState<{ tab: number; id: string; here: boolean }>();
   const [slow, setSlow] = useState(false);
-  const listScroll = useRef(0);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [lineUpHint, setLineUpHint] = useState(false);
   const resultsTab = useRef<number | null>(null);
   const windowIdRef = useRef<number | null>(null);
   const activeTabRef = useRef<number | null | undefined>(undefined);
@@ -156,7 +161,6 @@ function PageSidePanel() {
   const posting = !overview && !fromList && (context?.posting ?? false);
 
   const pick = useCallback((tab: number, id: string, here: boolean) => {
-    listScroll.current = document.querySelector('.sidepanel')?.scrollTop ?? 0;
     setPicked({ tab, id, here });
   }, []);
   // A job clicked here opens on LinkedIn too. Its link is offered only when that hasn't happened in time.
@@ -166,12 +170,8 @@ function PageSidePanel() {
     const timer = setTimeout(() => setSlow(true), OPEN_WAIT);
     return () => clearTimeout(timer);
   }, [picked]);
-  // Going back lands where the owner left the list.
-  useLayoutEffect(() => {
-    const scroller = document.querySelector('.sidepanel');
-    if (overview && scroller) scroller.scrollTop = listScroll.current;
-    listScroll.current = 0;
-  }, [overview]);
+  // A job opens where it is in the list, and the list moves only as far as it takes to show all of it.
+  useLayoutEffect(() => { slot?.scrollIntoView({ block: 'nearest' }); }, [slot]);
 
   const apps = data?.applications ?? [];
   const variants = data?.variants ?? [];
@@ -190,6 +190,11 @@ function PageSidePanel() {
   const requirements = tracked?.requirements ?? page?.job.requirements;
   const tasks = tracked?.tasks ?? page?.job.tasks;
   const postingText = tracked?.postingText;
+  const reading = !!fromList && !slow;
+  const fit: ComponentProps<typeof Fit> | undefined = reading || (posting && page)
+    ? { reading, resumeText: data?.resumeText ?? '', title, postingText, requirements, tasks } : undefined;
+  const other = showPicked ? jobs?.picked?.other : undefined;
+  const otherLink = other && sync && serverJobLink(sync, other);
 
   return (
     <>
@@ -209,13 +214,35 @@ function PageSidePanel() {
             <button type="button" className="btn quiet" onClick={() => chooseLineUp(false)}>Show as list</button>
           </>
         ) : undefined}
-        back={showPicked && jobs ? { count: jobs.total, focus: !!picked?.here, onClick: () => setPicked(undefined) } : undefined}
+        into={slot}
+        back={showPicked ? { focus: !!picked?.here, onClick: () => setPicked(undefined) } : undefined}
         history={showPicked ? jobs?.picked?.label : undefined}
         record={fromList ? (status) => recordJob(fromList.job, status) : undefined}
         extra={fromList && !isOpen && slow ? { label: 'Open on LinkedIn', onClick: () => launch('opening a job', () => browser.tabs.create({ url: fromList.job.url })) }
+          : otherLink ? { label: 'See the other job', onClick: () => launch('opening a job', () => browser.tabs.create({ url: otherLink })) }
           : overview && !jobs?.total && openId && listTab != null ? { label: 'Show the open job', onClick: () => pick(listTab, openId, true) } : undefined}
+        menuAction={side && overview && !linedUp && jobs?.total ? {
+          label: 'Line up with LinkedIn’s list',
+          onClick: () => {
+            chooseLineUp(true);
+            setLineUpHint(side === 'right');
+          },
+        } : undefined}
         onFieldsChanged={() => setFieldsRefresh((value) => value + 1)}
-      />
+      >
+        {hasForm && (
+          <LazyBoundary>
+            <SidePanelFields
+              tabId={activeTabId}
+              tabRevision={tabRevision}
+              storeRevision={storeRevision + fieldsRefresh}
+              chosenVariantId={chosenVariantId}
+              onChooseVariant={setChosenVariantId}
+            />
+          </LazyBoundary>
+        )}
+        {fit && <LazyBoundary fallback={null}><SidePanelFit {...fit} /></LazyBoundary>}
+      </NextStepView>
       {listTab != null && (
         <LazyBoundary fallback={null}>
           <SidePanelJobs
@@ -225,24 +252,13 @@ function PageSidePanel() {
             applications={apps}
             sync={sync}
             pickedId={pickedId}
-            hidden={!overview}
-            side={side}
-            linedUp={linedUp}
-            onLineUp={() => chooseLineUp(true)}
+            open={showPicked}
+            slot={setSlot}
+            matching={matching}
+            lineUpHint={lineUpHint && side === 'right'}
             onRead={setJobs}
             onPick={(id, here) => pick(listTab, id, here)}
             onPostingChange={snapshot.reload}
-          />
-        </LazyBoundary>
-      )}
-      {hasForm && (
-        <LazyBoundary>
-          <SidePanelFields
-            tabId={activeTabId}
-            tabRevision={tabRevision}
-            storeRevision={storeRevision + fieldsRefresh}
-            chosenVariantId={chosenVariantId}
-            onChooseVariant={setChosenVariantId}
           />
         </LazyBoundary>
       )}
@@ -252,13 +268,6 @@ function PageSidePanel() {
             applications={apps}
             sync={sync}
             waiting={waiting}
-            fit={posting && page ? {
-              resumeText: data?.resumeText ?? '',
-              title,
-              postingText,
-              requirements,
-              tasks,
-            } : undefined}
           />
         </LazyBoundary>
       )}

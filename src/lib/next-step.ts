@@ -1,7 +1,7 @@
-import { relativeDay } from './dates';
+import { daysAgo } from './dates';
 import { isLinkedInJobsPage, LINKEDIN_HOST } from './linkedin-match';
 import { STATUS_LABEL } from './types';
-import type { FormInfo, PageInfo, Status } from './types';
+import type { FormInfo, PageInfo, Status, StatusEvent } from './types';
 
 /** LinkedIn jobs pages that show results rather than one posting. */
 const LINKEDIN_SEARCH_PATH = /^\/jobs(?:\/?$|\/(?:search|search-results|collections)(?:\/|$))/;
@@ -49,8 +49,10 @@ export interface NextStepResult {
   detail: string;
   primary?: NextStepAction;
   alternatives: NextStepAction[];
-  /** The status dot and line shown above the headline for a job already sent. */
-  status?: { status: Status; line: string };
+  /** What the owner did with the job, shown above its title. `new` when it isn't on the board. */
+  status?: { status: Status | 'new'; line: string };
+  /** The job the step is about, under the headline. `role` only where the headline isn't the role itself. */
+  job?: { role?: string; company: string; location: string };
 }
 
 /** How many jobs the side panel lists from a results page, and how many the owner has no history with. */
@@ -81,8 +83,11 @@ export interface NextStepTracked {
   id: string;
   status: Status;
   appliedAt?: number;
+  createdAt?: number;
+  history?: readonly StatusEvent[];
   role?: string;
   company?: string;
+  location?: string;
 }
 
 export interface NextStepInput {
@@ -144,33 +149,27 @@ export function pageContext(page: PageInfo, form: FormInfo | null): PageContext 
 
 const clean = (value?: string) => (value ?? '').trim();
 
-function roleAtCompany(role?: string, company?: string, location?: string): string {
-  const r = clean(role);
-  const c = clean(company);
-  const l = clean(location);
-  if (r && c) return l ? `${r} at ${c}, ${l}` : `${r} at ${c}`;
-  if (r) return r;
-  if (c) return c;
-  return '';
-}
-
-function withJob(job: string, rest: string): string {
-  return job ? `${job}. ${rest}` : rest;
-}
-
 function countOf(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-function statusLineFor(status: Status, appliedAt: number | undefined, now: number): string {
-  if (status === 'applied' && appliedAt != null) {
-    const day = relativeDay(appliedAt, now);
-    const when = day === 'Today' ? 'today' : day === 'Yesterday' ? 'yesterday' : day;
-    return `Applied ${when}`;
-  }
-  return STATUS_LABEL[status];
+/**
+ * A job's status and how long it has had it: "Applied 6 days ago", "Interviewing for 4 days". Only the status when
+ * its date isn't known.
+ */
+export function statusLine(job: Pick<NextStepTracked, 'status' | 'appliedAt' | 'createdAt' | 'history'>, now = Date.now()): string {
+  const { status } = job;
+  const since = job.history?.findLast((event) => event.status === status && !event.undated)?.at;
+  const at = status === 'applied' ? job.appliedAt ?? since : since ?? (status === 'saved' ? job.createdAt : undefined);
+  if (at == null || isNaN(at)) return STATUS_LABEL[status];
+  const when = daysAgo(at, now);
+  if (status === 'interviewing') return when.endsWith(' ago') ? `Interviewing for ${when.slice(0, -4)}` : `Interviewing since ${when}`;
+  return status === 'filled' ? `Filled ${when}, not sent` : `${STATUS_LABEL[status]} ${when}`;
 }
 
+const NEW = { status: 'new', line: 'New' } as const;
+
+/** What a job without a readable title is called. */
 const TRACKED_HEADLINE: Partial<Record<Status, string>> = {
   interviewing: 'You’re interviewing here',
   offer: 'You have an offer here',
@@ -190,6 +189,12 @@ function trackedHeadline(status: Status): string {
 export function nextStep(input: NextStepInput): NextStepResult {
   const { surface, page, tracked } = input;
   const now = input.now ?? Date.now();
+  // The board's own words for a job win over the page's.
+  const role = clean(tracked?.role) || clean(page?.role);
+  const job = {
+    company: clean(tracked?.company) || clean(page?.company),
+    location: clean(tracked?.location) || clean(page?.location),
+  };
 
   if (!input.enabled) {
     return {
@@ -221,28 +226,25 @@ export function nextStep(input: NextStepInput): NextStepResult {
   }
 
   if (tracked && tracked.status !== 'saved' && tracked.status !== 'filled') {
-    const job = roleAtCompany(tracked.role ?? page?.role, tracked.company ?? page?.company);
     return {
       state: 'tracked',
-      headline: trackedHeadline(tracked.status),
-      detail: job ? `${job}.` : 'This job is on your board.',
-      primary: { id: 'job', label: 'Open the job', quiet: true },
+      headline: role || trackedHeadline(tracked.status),
+      detail: '',
+      primary: { id: 'job', label: 'Open the job' },
       alternatives: [
         { id: 'fix', label: 'Fix details' },
         { id: 'status', label: 'Change status' },
       ],
-      status: { status: tracked.status, line: statusLineFor(tracked.status, tracked.appliedAt, now) },
+      status: { status: tracked.status, line: statusLine(tracked, now) },
+      job,
     };
   }
 
   if (page && page.hasForm) {
-    const job = roleAtCompany(page.role, page.company);
     const total = page.fields;
     const ready = page.ready;
-    const resume = input.hasResume ? 'with your resume attached' : 'no resume saved yet';
-    const counts = total != null && ready != null
-      ? `${ready} of ${total} ${total === 1 ? 'field' : 'fields'}, ${resume}.`
-      : `${input.hasResume ? 'Your resume is attached.' : 'No resume saved yet.'}`;
+    const resume = input.hasResume ? 'Your resume is saved.' : 'No resume saved yet.';
+    const formJob = { role, ...job };
     const needsDetails = total != null && ready === 0;
     const alternatives: NextStepAction[] = [];
     if (surface === 'popup') alternatives.push({ id: 'review', label: 'Review fields' });
@@ -252,16 +254,18 @@ export function nextStep(input: NextStepInput): NextStepResult {
       return {
         state: 'form',
         headline: needed ? `${countOf(needed, 'required field needs', 'required fields need')} you` : 'Check it, then send it',
-        detail: withJob(job, `${page.answered} of ${countOf(total, 'field has', 'fields have')} an answer.`),
+        detail: `${page.answered} of ${countOf(total, 'field has', 'fields have')} an answer.`,
         primary: { id: 'apply', label: 'Mark as applied', quiet: true },
         alternatives,
+        job: formJob,
       };
     }
     alternatives.push({ id: 'apply', label: 'Mark as applied' });
     return {
       state: 'form',
-      headline: needsDetails ? 'This form needs your details' : 'Ready to fill this form',
-      detail: withJob(job, counts),
+      headline: needsDetails ? 'This form needs your details'
+        : total != null && ready != null ? `${ready} of ${countOf(total, 'field', 'fields')} covered` : 'Ready to fill this form',
+      detail: resume,
       primary: needsDetails
         ? { id: 'details', label: 'Add your details' }
         : {
@@ -271,42 +275,46 @@ export function nextStep(input: NextStepInput): NextStepResult {
             : 'Fill this form',
         },
       alternatives,
+      job: formJob,
     };
   }
 
   if (page?.easyApply) {
-    const job = roleAtCompany(page.role, page.company);
     return {
       state: 'easy-apply',
-      headline: 'Apply on LinkedIn, we’ll log it',
-      detail: withJob(job, 'It goes on your board when LinkedIn confirms it was sent.'),
+      headline: role || 'Apply on LinkedIn, we’ll log it',
+      detail: `${role ? 'Apply on LinkedIn, we’ll log it. ' : ''}It goes on your board when LinkedIn confirms it was sent.`,
       primary: { id: 'apply', label: 'Mark as applied', quiet: true },
       alternatives: [{ id: 'save', label: 'Save for later' }],
+      status: tracked ? { status: tracked.status, line: statusLine(tracked, now) } : NEW,
+      job,
     };
   }
 
   if (tracked) {
-    const job = roleAtCompany(tracked.role ?? page?.role, tracked.company ?? page?.company);
     return {
       state: 'saved',
-      headline: 'Saved, not sent yet',
-      detail: job ? `${job}.` : 'This job is on your board.',
+      headline: role || 'Saved, not sent yet',
+      detail: '',
       primary: { id: 'apply', label: 'Mark as applied' },
       alternatives: [
         { id: 'fix', label: 'Fix details' },
         { id: 'job', label: 'Open the job' },
       ],
+      status: { status: tracked.status, line: statusLine(tracked, now) },
+      job,
     };
   }
 
   if (page?.posting) {
-    const job = roleAtCompany(page.role, page.company, page.location);
     return {
       state: 'posting',
-      headline: 'Not on your board yet',
-      detail: job ? `${job}.` : 'This posting is not on your board yet.',
+      headline: role || 'Not on your board yet',
+      detail: '',
       primary: { id: 'save', label: 'Save this job' },
       alternatives: [{ id: 'apply', label: 'Mark as applied' }],
+      status: NEW,
+      job,
     };
   }
 
