@@ -1,7 +1,6 @@
-import { suggestedStatus } from '@shared/email-status';
+import { inviteDisagrees, suggestedStatus } from '@shared/email-status';
 import type { EmailKind } from '@shared/email-status';
 import type { Status } from '@shared/types';
-import type { InvitationView } from './invitation-view';
 
 /** What a reply row needs to know to say how sure the reading is. */
 interface Reading {
@@ -10,7 +9,8 @@ interface Reading {
   unsure: boolean;
   /** What word matching found, when it disagrees with the model. */
   contradicts: { kind: EmailKind; phrase: string } | null;
-  invites?: readonly Pick<InvitationView, 'kind'>[];
+  /** The email carries a calendar invitation, whether or not it can still be added. */
+  invited: boolean;
 }
 
 /**
@@ -22,14 +22,18 @@ export type ReplyState =
   | { state: 'split'; options: Status[]; invite: boolean };
 
 /** Layout only: which of the three ways to draw the reading it is given. */
-export function replyState({ kind, unsure, contradicts, invites = [] }: Reading): ReplyState {
-  const status = suggestedStatus(kind);
-  // A calendar invitation is not a rejection, whatever the text reads like. A cancelled one says nothing against it.
-  const invite = kind === 'rejected' && invites.some((item) => item.kind !== 'remove');
-  const other = invite ? 'interviewing' : contradicts ? suggestedStatus(contradicts.kind) : null;
+export function replyState({ kind, unsure, contradicts, invited }: Reading): ReplyState {
+  const invite = inviteDisagrees({ kind, invited });
   if (invite || contradicts) {
-    return { state: 'split', invite, options: [...new Set([status, other])].filter((option) => option !== null) };
+    // What each sign says on its own, for the owner to choose from. None of them is a suggestion.
+    const says = [
+      suggestedStatus({ kind, invited: false }),
+      contradicts && suggestedStatus({ kind: contradicts.kind, invited: false }),
+      invite ? 'interviewing' as const : null,
+    ];
+    return { state: 'split', invite, options: [...new Set(says)].filter((option) => option !== null) };
   }
+  const status = suggestedStatus({ kind, invited });
   return { state: unsure && status ? 'unsure' : 'clear', status };
 }
 

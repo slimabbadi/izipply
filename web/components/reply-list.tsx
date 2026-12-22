@@ -40,6 +40,8 @@ export interface Reply {
   title: string;
   /** The stored excerpt stopped at the cap, so the rest is only in Gmail. */
   partial: boolean;
+  /** The email carries a calendar invitation, whether or not it can still be added. */
+  invited: boolean;
   /** Interview offers from real calendar data on this message, when its job is live. */
   invites?: InvitationView[];
 }
@@ -194,11 +196,15 @@ function ReplyRow({ email, reading, job, jobs, next, decided, mailbox, busy, dec
           <ArrowRight className={`icon ${styles.arrow}`} size={16} role="img" aria-label="changes to" />
           {split && next === undefined ? (
             <span className={styles.options} role="group" aria-label={`New status for ${name}`}>
-              {reading.options.map((status) => (
-                <button key={status} type="button" className={`${styles.option} s-${status}`} disabled={busy} onClick={() => onPick({ status })}>
-                  {STATUS_LABEL[status]}
-                </button>
-              ))}
+              {reading.options.map((status) => {
+                // Where the job already is, or a receipt for one already sent, is no change.
+                const same = status === job.status || (status === 'applied' && isSent(job.status));
+                return (
+                  <button key={status} type="button" className={`${styles.option} s-${same ? job.status : status}`} disabled={busy} onClick={() => onPick({ status: same ? null : status })}>
+                    {same ? 'No change' : STATUS_LABEL[status]}
+                  </button>
+                );
+              })}
             </span>
           ) : (
             <span className={`status-select ${styles.next} ${next ? `s-${next}` : styles.same}`} data-probably={probably || undefined}>
@@ -259,8 +265,8 @@ function confirmLabel(name: string, next: Status | null | undefined): string {
 
 /** Why nothing is picked, in one line: the two things that disagree. */
 function conflictText({ kind, contradicts }: Reply, invite: boolean): string {
+  if (invite) return `It reads like a ${kind === 'rejected' ? 'rejection' : 'receipt'}, but a calendar invite is attached. You choose.`;
   const reads = READS_AS[kind].toLowerCase();
-  if (invite) return `It reads like a ${reads}, but an interview invite is attached. You choose.`;
   const phrase = contradicts?.phrase.replace(' * ', ' … ');
   return `It reads as “${reads}”, but ${phrase ? `“${phrase}”` : 'its wording'} suggests “${READS_AS[contradicts?.kind ?? kind].toLowerCase()}”. You choose.`;
 }

@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { keySentence, replyState, withoutGreeting } from '@/lib/reply-view';
 
-const reading = { kind: 'rejected' as const, unsure: false, contradicts: null };
+const reading = { kind: 'rejected' as const, unsure: false, contradicts: null, invited: false };
 
 describe('how a reply is laid out', () => {
   it('never carries a status when two signs disagree, even if the model was sure or unsure', () => {
     const words = { kind: 'interview' as const, phrase: 'Einladung' };
     for (const unsure of [true, false]) {
       expect(replyState({ ...reading, unsure, contradicts: words })).toEqual({ state: 'split', invite: false, options: ['rejected', 'interviewing'] });
-      expect(replyState({ ...reading, unsure, invites: [{ kind: 'add' }] })).toEqual({ state: 'split', invite: true, options: ['rejected', 'interviewing'] });
+      expect(replyState({ ...reading, unsure, invited: true })).toEqual({ state: 'split', invite: true, options: ['rejected', 'interviewing'] });
     }
   });
 
-  it('sees no conflict in a cancelled invite, or in an invite with an interview email', () => {
-    expect(replyState({ ...reading, invites: [{ kind: 'remove' }] })).toEqual({ state: 'clear', status: 'rejected' });
-    expect(replyState({ ...reading, kind: 'interview', invites: [{ kind: 'add' }] })).toEqual({ state: 'clear', status: 'interviewing' });
+  it('sees a conflict in a receipt that carries an invite, and none in an interview email with one', () => {
+    expect(replyState({ ...reading, kind: 'received', invited: true })).toEqual({ state: 'split', invite: true, options: ['applied', 'interviewing'] });
+    expect(replyState({ ...reading, kind: 'interview', invited: true })).toEqual({ state: 'clear', status: 'interviewing' });
   });
 
   it('is unsure only about a status', () => {

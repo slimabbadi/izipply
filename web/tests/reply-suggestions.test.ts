@@ -6,12 +6,14 @@ const mail = (id: string, over: Partial<{
   jobId: string | null;
   kind: EmailKind;
   wordsKind: EmailKind | null;
+  invited: boolean;
   receivedAt: Date;
 }> = {}) => ({
   id,
   jobId: 'job-1',
   kind: 'rejected' as EmailKind,
   wordsKind: null as EmailKind | null,
+  invited: false,
   receivedAt: new Date('2026-12-01T10:00:00Z'),
   ...over,
 });
@@ -37,6 +39,13 @@ describe('waiting reply status suggestions', () => {
       mail('disputed', { jobId: 'job-disputed', kind: 'rejected', wordsKind: 'interview' }),
     ]);
     expect(suggestions).toEqual({});
+  });
+
+  it('never suggests closing a job over an email that carries an invitation, and still suggests an agreeing one', () => {
+    expect(replyStatusSuggestions([
+      mail('closed-but-invited', { jobId: 'job-mixed', kind: 'rejected', invited: true }),
+      mail('interview-invited', { jobId: 'job-interview', kind: 'interview', invited: true }),
+    ])).toEqual({ 'job-interview': { emailId: 'interview-invited', status: 'interviewing' } });
   });
 
   it('picks the newest qualifying reply even when a newer receipt or contradicted reply exists', () => {

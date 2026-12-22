@@ -194,6 +194,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   sent to a model, exposed to an MCP client or exported (the added interview is exported with the job). They
   are hidden while a job is in Trash and removed with the mail on disconnect, 12-month retention or erasing a
   job. Mail cached before this existed is not backfilled because it did not keep invitations.
+- When the text and the invitation disagree: an email that carries a calendar invitation (anything but a
+  cancellation or an answer to one, whether or not izipply can offer to add it) never suggests Rejected or
+  Applied. When its text reads as a rejection or a receipt, the reply card and the found application say that
+  the two disagree, suggest no status and leave it out of bulk accept, and the email always waits for the
+  owner, even when the job's status already covers it. Lists and notifications call it New email. Adding,
+  dismissing or missing the interview does not change this, because the email still said both. One yes or no
+  per email is kept with the mail and goes with it; it is web-only, never synced, exported or sent to a model.
 - Mail notifications: when new job mail waits to be reviewed (a reply to check, or an application found in
   email), the owner can see it in the extension's toolbar badge and side panel "New" section, and, if they turn on
   the switch, through desktop notifications; the web app has its own per-browser desktop notifications switch
@@ -202,7 +209,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   own extension: `GET /api/notifications` uses the same sync device token or owner session as `/api/sync`,
   is read-only and answers the waiting events newest first, capped at 50 with a total. Each event carries
   only: `id` (a one-way hash of the email id, never the Gmail id), `type` (`reply` or `found`), `kind` (the
-  email meaning shown to the owner, such as rejection), `company` and `title` (the linked live job's, or
+  email meaning shown to the owner, such as rejection, or a new email when its text and its calendar invitation
+  disagree), `unsure` (only when a model gave that meaning below 75% confidence, shown as "probably"), `company` and `title` (the linked live job's, or
   the found application's; absent for a reply with no known job), `jobId` when linked to a job, and `at`
   (epoch milliseconds). No subject, sender, excerpt or body is sent. Found applications are grouped the way
   Home groups them, replies for jobs in Trash are left out, and the set matches what Home shows as waiting.

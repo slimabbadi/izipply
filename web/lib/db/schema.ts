@@ -321,6 +321,11 @@ export const emails = pgTable(
     confidence: real('confidence'),
     /** The model's one-line reason, when it gives one. */
     reason: text('reason').notNull().default(''),
+    /**
+     * The email itself carries a calendar invitation, readable or not, that isn't a cancellation. Kept
+     * apart from interview_invitations, which holds only the ones izipply can offer to add.
+     */
+    invited: boolean('invited').notNull().default(false),
     jobId: text('job_id').references(() => jobs.id, { onDelete: 'set null' }),
     /** For an application found in the mail that isn't on the board yet: the company and role it seems to be for. */
     company: text('company').notNull().default(''),
@@ -352,6 +357,8 @@ export const gmailMessages = pgTable(
     fetchedAt: at('fetched_at'),
     /** When it was checked for an application not on the board, so it is checked once. */
     judgedAt: at('judged_at'),
+    /** As emails.invited, for mail kept until a job claims it. */
+    invited: boolean('invited').notNull().default(false),
     /**
      * Set when the email was erased with its job. Only the id and dates are left, so Gmail can list the
      * message again, after a reconnect too, without izipply downloading it and suggesting the job.

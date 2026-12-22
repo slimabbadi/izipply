@@ -70,7 +70,7 @@ beforeEach(() => {
 const reply = (over: Partial<Reply> = {}): Reply => ({
   id: 'mail-1', from: 'Recruiter <jobs@example.com>', subject: 'Your application',
   excerpt: 'Thank you for your application.', phrase: '', kind: 'rejected' as EmailKind, jobId: 'job-1',
-  unsure: false, reason: '', contradicts: null, when: 'Today', company: '', title: '', partial: false, invites: [], ...over,
+  unsure: false, reason: '', contradicts: null, when: 'Today', company: '', title: '', partial: false, invited: false, invites: [], ...over,
 });
 const invite = (kind: InvitationView['kind']): InvitationView => ({
   uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0, kind, title: 'Interview with Acme', who: 'Anna Weber',
@@ -134,10 +134,15 @@ describe('a reply to check', () => {
     await view.unmount();
   });
 
-  it('picks no status for a rejection with an interview invite attached, until the owner does', async () => {
+  // The invite counts even when it can no longer be added, so the row depends on the email, not on an offer to add it.
+  it.each([
+    ['word matching', { unsure: false, invites: [invite('add')] }],
+    ['an unsure model', { unsure: true, invites: [invite('add')] }],
+    ['word matching, with an invite that has passed', { unsure: false, invites: [] }],
+  ])('picks no status when %s reads a rejection in an email with an invite, until the owner does', async (_judge, read) => {
     spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
-    const view = await replies(reply({ invites: [invite('add')] }));
-    expect(view.container.textContent).toContain('It reads like a rejection, but an interview invite is attached. You choose.');
+    const view = await replies(reply({ invited: true, ...read }));
+    expect(view.container.textContent).toContain('It reads like a rejection, but a calendar invite is attached. You choose.');
     expect(status(view.container)).toBeNull();
     const options = view.container.querySelector('[role="group"][aria-label^="New status"]')!;
     expect(texts(options)).toEqual(['Rejected', 'Interviewing']);
@@ -161,8 +166,21 @@ describe('a reply to check', () => {
     await view.unmount();
   });
 
+  it('offers no change instead of a move back for a receipt that carries an invite', async () => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
+    const view = await replies(reply({ kind: 'received', jobId: 'job-2', invited: true }));
+    expect(view.container.textContent).toContain('It reads like a receipt, but a calendar invite is attached. You choose.');
+    const options = view.container.querySelector('[role="group"][aria-label^="New status"]')!;
+    expect(texts(options)).toEqual(['No change', 'Interviewing']);
+    await click(byText(options, 'No change')!);
+    await click(confirmButton(view.container));
+    await settle();
+    expect(spies.bulkAcceptRepliesAction).toHaveBeenCalledWith([{ emailId: 'mail-1', jobId: 'job-2', status: null }]);
+    await view.unmount();
+  });
+
   it('treats a rejection with a cancelled invite as a rejection', async () => {
-    const view = await replies(reply({ invites: [invite('remove')] }));
+    const view = await replies(reply({ invited: false, invites: [invite('remove')] }));
     expect(status(view.container)!.value).toBe('rejected');
     await view.unmount();
   });
@@ -192,7 +210,7 @@ describe('a reply to check', () => {
   it('offers to confirm together from four clear replies, leaving out every doubtful one', async () => {
     spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
     const clear = ['a', 'b', 'c'].map((id) => reply({ id }));
-    const doubtful = [reply({ id: 'unsure', unsure: true }), reply({ id: 'split', invites: [invite('add')] }), reply({ id: 'no-job', jobId: null })];
+    const doubtful = [reply({ id: 'unsure', unsure: true }), reply({ id: 'split', invited: true }), reply({ id: 'no-job', jobId: null })];
     const three = await replies(...clear, ...doubtful);
     expect(texts(three.container).filter((text) => text?.includes('clear replies'))).toEqual([]);
     await three.unmount();
@@ -233,7 +251,7 @@ describe('a reply to check', () => {
 describe('an application found in the mail', () => {
   const found = {
     key: 'found-1', company: 'Acme', role: 'Engineer', status: 'applied' as const, ids: ['e1'],
-    subject: 'Application received', disputed: false, last: 'Today',
+    subject: 'Application received', disputed: false, inviteDisagrees: false, last: 'Today',
   };
   const mountFound = (...items: (typeof found)[]) => mount(createElement(FoundApplications, { found: items, mailbox: '' }));
 
@@ -268,11 +286,29 @@ describe('an application found in the mail', () => {
     }
   });
 
+  it('says an invite is attached to an email that reads as a rejection, and never labels that email a rejection', async () => {
+    spies.loadFoundEvidenceAction.mockResolvedValue({
+      messages: [{
+        id: 'e1', from: 'jobs@example.com', subject: 'Hello', excerpt: 'The first position has been filled.',
+        partial: false, when: 'Today', iso: '2026-12-17T09:00:00Z', kind: 'rejected', wordsKind: 'rejected', phrase: '', invited: true,
+      }],
+      deciding: null,
+    });
+    const view = await mountFound({ ...found, disputed: true, inviteDisagrees: true });
+    expect(view.container.textContent).toContain('A calendar invite is attached');
+    expect(byText(view.container, 'Add')).toBeUndefined();
+    await click(byText(view.container, 'Check')!);
+    await settle();
+    expect(view.container.querySelector('.evidence-item .status')!.textContent).toBe('New email');
+    expect(view.container.textContent).toContain('The text reads as rejection, but this email carries a calendar invitation.');
+    await view.unmount();
+  });
+
   it('shows an unsorted email behind it with the neutral Saved dot', async () => {
     spies.loadFoundEvidenceAction.mockResolvedValue({
       messages: [{
         id: 'e1', from: 'jobs@example.com', subject: 'Hello', excerpt: 'No clear meaning yet.',
-        partial: false, when: 'Today', iso: '2026-12-17T09:00:00Z', kind: 'unsorted', wordsKind: null, phrase: '',
+        partial: false, when: 'Today', iso: '2026-12-17T09:00:00Z', kind: 'unsorted', wordsKind: null, phrase: '', invited: false,
       }],
       deciding: null,
     });

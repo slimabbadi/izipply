@@ -1,6 +1,6 @@
 'use client';
 
-import { kindStatus } from '@shared/email-status';
+import { inviteDisagrees, kindStatus, settledKind } from '@shared/email-status';
 import { launch } from '@shared/tasks';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Status } from '@shared/types';
@@ -23,8 +23,10 @@ export interface FoundItem {
   status: Status;
   ids: string[];
   subject: string;
-  /** Word matching read one of its emails differently from the model. */
+  /** Two readings of one of its emails disagree. */
   disputed: boolean;
+  /** One of its emails reads as closed or received while it carries a calendar invitation. */
+  inviteDisagrees: boolean;
   /** How long ago the last email came, already worded. */
   last: string;
 }
@@ -93,7 +95,7 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
                 return (
                   <li key={email.id} className="evidence-item" data-deciding={setsStatus || undefined}>
                     <header>
-                      <span className={`status s-${kindStatus(email.kind)}`}>{READS_AS[email.kind]}</span>
+                      <span className={`status s-${kindStatus(settledKind(email))}`}>{READS_AS[settledKind(email)]}</span>
                       {setsStatus && <span className="evidence-mark">Sets status: {STATUS_LABEL[status].toLowerCase()}</span>}
                       <time dateTime={email.iso}>{email.when}</time>
                     </header>
@@ -106,6 +108,11 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
                     )}
                     {email.partial && (
                       <p className="hint">The saved excerpt is shortened. Open in Gmail for the full message.</p>
+                    )}
+                    {inviteDisagrees(email) && (
+                      <p className="flag">
+                        The text reads as {READS_AS[email.kind].toLowerCase()}, but this email carries a calendar invitation.
+                      </p>
                     )}
                     {disputed && email.wordsKind && (
                       <p className="flag">
@@ -203,7 +210,11 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
       sub={named ? app.role : 'No company name found'}
       arrived={arrived}
       what={<><span className={`${styles.status} s-${app.status}`}>Add as {STATUS_LABEL[app.status]}</span><HomeWhen isNew={isNew}>{app.last}</HomeWhen></>}
-      note={app.disputed && <p className={styles.flag}>Its emails say different things. Read them before adding.</p>}
+      note={app.disputed && (
+        <p className={styles.flag}>
+          {app.inviteDisagrees ? 'A calendar invite is attached to an email that doesn’t mention one. Read it before adding.' : 'Its emails say different things. Read them before adding.'}
+        </p>
+      )}
       act={(
         <>
           {look ? (

@@ -24,12 +24,42 @@ export function isEmailKind(value: unknown): value is EmailKind {
   return typeof value === 'string' && (EMAIL_KINDS as readonly string[]).includes(value);
 }
 
-/** The status a reading suggests, or null for unsorted or an unknown raw value. */
-export function suggestedStatus(kind: unknown): Status | null {
-  return isEmailKind(kind) ? SUGGESTED_STATUS[kind] : null;
+/**
+ * Everything a suggestion rests on: what the text was read as, and whether the email itself carries a
+ * calendar invitation. Both are required, so no caller can suggest a status from the text alone.
+ */
+export interface EmailReading {
+  kind: unknown;
+  invited: boolean;
+}
+
+/**
+ * The text reads as a rejection or a plain receipt, while the email invites the owner to a meeting.
+ * It stays true once the invitation is added, dismissed or past: the email still said both.
+ */
+export function inviteDisagrees({ kind, invited }: EmailReading): boolean {
+  return invited && (kind === 'rejected' || kind === 'received');
+}
+
+/** The reading to show and act on: unsorted when the text and the invitation disagree, so the owner decides. */
+export function settledKind(email: { kind: EmailKind; invited: boolean }): EmailKind {
+  return inviteDisagrees(email) ? 'unsorted' : email.kind;
+}
+
+/** The status an email suggests, or null when it is unsorted, unknown or at odds with its own invitation. */
+export function suggestedStatus(email: EmailReading): Status | null {
+  return isEmailKind(email.kind) && !inviteDisagrees(email) ? SUGGESTED_STATUS[email.kind] : null;
 }
 
 /** The status colour a reading is shown in: its suggestion, else neutral Saved. */
 export function kindStatus(kind: unknown): Status {
-  return suggestedStatus(kind) ?? 'saved';
+  return (isEmailKind(kind) ? SUGGESTED_STATUS[kind] : null) ?? 'saved';
+}
+
+/** Below this the model's answer is a guess, and every surface says "probably". */
+const SURE_FROM = 0.75;
+
+/** Whether the model wasn't sure. Word matching gives no confidence, so it never counts as unsure. */
+export function isUnsure(confidence: number | null): boolean {
+  return confidence !== null && confidence < SURE_FROM;
 }

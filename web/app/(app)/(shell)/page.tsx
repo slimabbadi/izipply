@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { isUnsure } from '@shared/email-status';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { FoundApplications } from '@/components/found-applications';
@@ -112,13 +113,14 @@ export default async function Home() {
                 phrase: email.phrase,
                 kind: email.kind,
                 jobId: email.jobId,
-                unsure: email.confidence !== null && email.confidence < 0.75,
+                unsure: isUnsure(email.confidence),
                 reason: email.reason,
                 contradicts: contradicts(email) ? { kind: email.wordsKind!, phrase: email.phrase } : null,
                 when: ago(email.receivedAt, now),
                 company: email.company,
                 title: email.role,
                 partial: email.partial,
+                invited: email.invited,
                 invites: invites.get(email.id) ?? [],
               }))}
               jobs={jobs.map((job) => ({ id: job.id, company: job.company, title: job.title, status: job.status, noResponse: isNoResponse(job) }))}
@@ -155,6 +157,7 @@ export default async function Home() {
                 ids: app.ids,
                 subject: app.subject,
                 disputed: app.disputed,
+                inviteDisagrees: app.inviteDisagrees,
                 last: ago(app.last, now),
               }))}
             />

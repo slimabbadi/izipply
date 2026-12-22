@@ -55,10 +55,10 @@ describe('waiting notifications', () => {
 
     expect(queries).toHaveLength(2);
     expect(queries[0]).toMatch(/^select/i);
-    expect(queries[0]).toMatch(/"emails"\."id", "emails"\."kind", "emails"\."received_at", "jobs"\."id", "jobs"\."company", "jobs"\."title"/);
+    expect(queries[0]).toMatch(/"emails"\."id", "emails"\."kind", "emails"\."invited", "emails"\."confidence", "emails"\."received_at", "jobs"\."id", "jobs"\."company", "jobs"\."title"/);
     expect(queries[0]).toMatch(/left join "jobs" on .*"jobs"\."deleted_at" is null/);
-    expect(queries[1]).toMatch(/^select "id", "company", "role", "kind", "received_at" from "emails"/);
-    expect(queries.join('\n')).not.toMatch(/"(subject|excerpt|from|reason|phrase|words_kind|confidence)"/);
+    expect(queries[1]).toMatch(/^select "id", "company", "role", "kind", "invited", "received_at" from "emails"/);
+    expect(queries.join('\n')).not.toMatch(/"(subject|excerpt|from|reason|phrase|words_kind)"/);
 
     // Newest first: found-3, found-2 (group), reply-unlinked, reply-live. Foundco's two emails are one event.
     expect(feed).toEqual({
