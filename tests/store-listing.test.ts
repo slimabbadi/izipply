@@ -34,6 +34,7 @@ describe('the Chrome Web Store listing', () => {
   it('links every image, each in a size the store accepts', () => {
     const files = readdirSync(join(root, 'docs/images/store'));
     expect(files.filter((name) => !name.startsWith('promo-'))).toHaveLength(5);
+    expect(files.filter((name) => name.startsWith('promo-'))).toHaveLength(2);
     for (const name of files) {
       expect(listing).toContain(`(images/store/${name})`);
       const tile = /(\d+)x(\d+)\.png$/.exec(name);
