@@ -217,7 +217,7 @@ These are requirements, and [tests/accent.test.ts](tests/accent.test.ts) compute
 All other readable text also meets WCAG AA (4.5:1 small, 3:1 large). Check a new text and ground pair before using it; no test covers the fixed colours' pairs.
 
 ### Attention, danger and success
-- **Attention orange** (#f49d3a, soft 14%): reserved for "needs you": the Today count badge, loud stat values, overdue follow-ups and quiet waits, a reply word matching flagged.
+- **Attention orange** (#f49d3a, soft 14%): reserved for "needs you": the Home count badge, overdue follow-ups and quiet waits, mail marked New, an email that contradicts itself.
 - **Danger coral** (#f0625b, soft 12%): destructive actions, error text, the "rejected" status.
 - **Success green** (#60b46f): confirmation and the "offer" status. Its hue (148°) is kept clear of the teal accent (178°).
 
@@ -241,10 +241,9 @@ A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, a
 One neutral family does the work; weight and the three text colours carry hierarchy more than size does.
 
 ### Hierarchy
-- **Page title** (600, 24px, -0.02em): Today, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
-- **Stat** (500, 30px, tabular): the four values of the Today stat strip. The label sits above the value.
-- **Headline** (500, 17px): the Today sentence.
-- **Title** (600, 15px): section, group and setting headings, a reply's subject.
+- **Page title** (600, 24px, -0.02em): Home, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
+- **Stat** (500, 30px, tabular): the values of the stat strip on Analytics and the extension dashboard. The label sits above the value.
+- **Title** (600, 15px): section, group and setting headings. On Home, section headings and row names share this step.
 - **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
 - **Label** (500, 13px): buttons, status chips, fields' values in chips.
 - **Caption** (400, 12.5px): field labels (500, muted), hints, timestamps, sender lines.
@@ -259,17 +258,19 @@ One neutral family does the work; weight and the three text colours carry hierar
 
 An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the extension dashboard) beside a fluid canvas.
 
-Index pages (Today, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
+Index pages (Home, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
 
 From 761px the main area, in the web app and the extension dashboard, is an inset panel on the sidebar ground: 8px margin (none on the sidebar side), 14px radius, a hairline border. At 760px and below it fills the screen.
 
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
-Today opens with a lead card: the headline, a one-line note and the page's one primary action, which links to the section behind the headline, plus an "N overdue follow-ups" link when there are any. The leading widgets (replies, suggestions, schedule) come next, then the stat strip, then the job lists. Header actions read Collapse all, then Customize. The decision buttons on reply, found and suggestion cards are default buttons; the floating selection bar keeps the primary. The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Today’s waiting list; the job page, its timeline and the analytics outcomes name it in neutral tone.
+Home answers one question: what needs the owner now. The order is fixed: replies to check, coming up, no answer yet, agent suggestions, found in your email, then one line of board counts. An empty section is left out, and when nothing waits the page says so in one sentence. There is no lead card, stat strip or customizing; numbers live on Analytics. A stopped Gmail connection is the first section, a missing one the last.
+
+The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Home’s No answer yet; the job page, its timeline and the analytics outcomes name it in neutral tone.
 
 **Board or List.** A segmented control in the list toolbar switches the Jobs page between the board and a table with one row per job, in the order the owner sorted. The choice is kept per browser and is never synced. Job lists open on Newest applied; mail lists open on Newest first.
 
-**Responsive.** From 1440px wide Today's widgets sit in three columns: hero widgets span the row, and small widgets pair into halves when a run would otherwise leave one behind. Analytics puts its three panels side by side, Job detail groups its panels under four link tabs and pairs them into two columns, Calendar's list view uses two columns, and at 1800px the board gains wider gutters. At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control and forms one column. The stat strip and Calendar switch to their compact layouts when their own column is narrower than 760px, so the sidebar counts: stats become a 2×2 grid and month/week show dots and stacked days. In standalone phone mode (`viewport-fit=cover`), the brand bar, sticky topbar, dialogs, toasts and bulk bar also respect the top, bottom and side safe-area insets. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column; the page's job, what is ready and the actions sit in one card.
+**Responsive.** Home stays one column at every width. From 1440px wide Analytics puts its three panels side by side, Job detail groups its panels under four link tabs and pairs them into two columns, Calendar's list view uses two columns, and at 1800px the board gains wider gutters. At 1100px the board becomes two columns. At 760px and below the sidebar becomes a brand bar, navigation moves to a fixed bottom tab bar (52px tabs, icon over label, safe-area aware), the board shows one stage chosen by a tab control and forms one column. The stat strip and Calendar switch to their compact layouts when their own column is narrower than 760px, so the sidebar counts: stats become a 2×2 grid and month/week show dots and stacked days. In standalone phone mode (`viewport-fit=cover`), the brand bar, sticky topbar, dialogs, toasts and bulk bar also respect the top, bottom and side safe-area insets. On coarse pointers, targets are at least 44px (40px for the status select inside a card and the status picker). The extension popup is a fixed 340px column; the page's job, what is ready and the actions sit in one card.
 
 ## Elevation and depth
 
@@ -305,7 +306,7 @@ New web UI is built from the shadcn/ui primitives in `web/components/ui/` on Tai
 ### Buttons
 - 36px high, 8px radius, 13px label at weight 500, in both apps.
 - **Default:** control graphite with a strong hairline; hover steps to hover graphite with a focus-strength border; pressed to active graphite.
-- **Primary:** accent fill, `--on-accent` text, accent halo. One primary per view.
+- **Primary:** accent fill, `--on-accent` text, accent halo. One primary per view; on Home, each clear reply has its own Confirm.
 - **Quiet:** transparent, muted text. **Danger:** ghost-style with transparent border and danger text, tinted on hover.
 - **Disabled:** 45% opacity. A disabled primary turns into a muted default button, so it cannot be read as live.
 
@@ -322,7 +323,7 @@ Settings → Connect a browser shows the server address and the code in two inse
 Two to four buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List, the calendar's Month / Week / List, Analytics' Bars / Line / Area / Table or Bar / Donut), not what is shown.
 
 ### Navigation
-Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Today count, and only a count that needs action, is the orange badge; inventory counts such as the extension's Jobs and Saved answers sit in the neutral count chip. The web sidebar ends with Trash, the Browser extension row and the owner's account row (a round Google picture or initials, name over email, opening Settings and Sign out); on phones the account row becomes an avatar at the right of the brand bar whose menu also holds Trash. On phones the current tab's icon takes the accent.
+Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Home count, and only a count that needs action, is the orange badge; inventory counts such as the extension's Jobs and Saved answers sit in the neutral count chip. The web sidebar ends with Trash, the Browser extension row and the owner's account row (a round Google picture or initials, name over email, opening Settings and Sign out); on phones the account row becomes an avatar at the right of the brand bar whose menu also holds Trash. On phones the current tab's icon takes the accent.
 
 ### Cards, lists and panels
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
@@ -330,14 +331,14 @@ Both sidebars group their links under quiet labels. The web app uses Daily, Revi
 - **List:** one raised container, 14px, rows divided by hairlines.
 - **Job table:** a list container holding a table: company (the row's link, stretched over the whole row), role, location, the status select, applied, last activity, source. 52px rows, hairline-divided, a header row in caption weight and faint text. A reply is marked by a small count-style chip beside the company; a wait past the follow-up threshold is orange. Withdrawn rows sit below a fold row. At 1100px and below source drops out and location moves beneath role; on phones the role and location move under the company and the role, applied, last activity, location and source columns drop out.
 - **Panel and setting:** raised, 14px, 20px padding; settings add a faintly lighter footer for actions.
-- **Reply card:** source and time, subject, two-line excerpt, then a hairline-divided row with the decision. This is the primary action surface on Today.
-- **Wait track:** a 4px bar from clear to applied blue, with a tick at the follow-up threshold; quiet entries turn the bar and day count orange.
+- **Home section and row:** every Home list uses one row with three left-aligned columns: who (company over role), what (the move or the date), act (at most two buttons, then a quiet opener). The columns line up across sections. Sections the owner decides on (replies, suggestions, found mail) are raised and bleed 20px past the text edge, so their text still aligns with the plain sections; dates and quiet jobs sit on the canvas. Below 760px of section width a decision stacks in reading order on the left edge, and a dated row keeps its date beside the name.
+- **Reply row:** a reply reads as a move, `Applied → Rejected`. The current status is plain text with its dot; the suggestion is a status select. A clear reading has a filled chip and one sentence from the email. An unsure one has a dashed chip that says "probably", its reason and a default Confirm. When the email contradicts itself, two dashed options stand side by side with an orange line naming the contradiction; neither is picked and Confirm stays off until the owner chooses. The full email opens in place.
 
 ### Pick box and selection bar
-A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, accent when checked or partly checked. On board cards it appears on hover, on focus, once anything is picked, and always where there is no hover; on reply and found cards it is always there. A picked card gets an accent border. While anything is picked, a floating bar at the bottom of the canvas shows the count, an optional note about rows an action will leave alone, the actions, Select all and Clear. The primary action carries its count ("Accept 5"). Escape clears; Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
+A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, accent when checked or partly checked. On board cards it appears on hover, on focus, once anything is picked, and always where there is no hover. A picked card gets an accent border. While anything is picked, a floating bar at the bottom of the canvas shows the count, an optional note about rows an action will leave alone, the actions, Select all and Clear. The primary action carries its count ("Move 5"). Home has no picking: from four clear items on, one quiet button in the section heading confirms them together. Escape clears; Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
 
 ### Fold
-A section heading is a button with a chevron that turns 90° when open and `aria-expanded`; whether it is open, compact or collapsed is remembered per browser. A section with a compact view shows a segmented Open / Compact / Collapsed control, and heading clicks toggle open and compact; sections without one keep open and collapsed. Board columns fold to a narrow strip on wide screens only.
+A group heading in the job table is a button with a chevron that turns 90° when open and `aria-expanded`; whether it is open is remembered per browser. Home sections never fold: an empty one is not there. Board columns fold to a narrow strip on wide screens only.
 
 ### Toast
 Active graphite, strong hairline, 8px radius, Pop shadow, bottom-centred in the canvas; its action is accent text.
@@ -385,15 +386,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Board | `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-head` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-note` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
-| Compact fold | `.compact-actions` | [web/app/bulk.css](web/app/bulk.css) | The direct actions on a compact fold's row. |
-| Compact fold | `.compact-list` | [web/app/bulk.css](web/app/bulk.css) | The dense rows inside a compact fold. |
-| Compact fold | `.compact-main` | [web/app/bulk.css](web/app/bulk.css) | The status or wait and name on a compact fold's row. |
-| Compact fold | `.compact-name` | [web/app/bulk.css](web/app/bulk.css) | The status or wait and name on a compact fold's row. |
 | Count and badge | `.count` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
 | Page header | `.crumb` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Button | `.danger` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
-| Reply card | `.decide` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
-| Reply card | `.decide-actions` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
 | Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
 | Drawer | `.drawer` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
 | Drawer | `.drawer-foot` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
@@ -412,10 +407,6 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Field | `.field` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
 | Shared next step | `.fix-form` | [src/ui/next-step.css](src/ui/next-step.css) | The inline Company and Role form shared by Fix details and a flagged Sent today row. |
 | Fold | `.fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
-| Fold | `.fold-body` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
-| Fold | `.fold-compact` | [web/app/bulk.css](web/app/bulk.css) | The compact summary shown instead of a section's full body. |
-| Fold | `.fold-full` | [web/app/bulk.css](web/app/bulk.css) | The full body of a section that also has a compact summary. |
-| Wait track | `.follow-up` | [web/app/globals.css](web/app/globals.css) | The follow-up form opened from a Today waiting row. |
 | Found card | `.found-actions` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Found card | `.found-body` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
 | Found card | `.found-card` | [web/app/globals.css](web/app/globals.css) | A job found in mail that is not on the board yet. |
@@ -426,13 +417,10 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Getting started | `.getting-started-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
 | Getting started | `.getting-started-step` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
 | Getting started | `.getting-started-steps` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run checklist and its progress. |
-| Gmail health | `.gmail-health` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
-| Gmail health | `.gmail-health-actions` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
-| Gmail health | `.gmail-health-body` | [web/app/globals.css](web/app/globals.css) | Today's Gmail connection line, its last successful check and its actions. |
 | Field | `.hint` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
-| Job basics | `.job-basics` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
-| Job basics | `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
-| Job basics | `.job-basics-name` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by Today, list rows and Trash. |
+| Job basics | `.job-basics` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by list rows and Trash. |
+| Job basics | `.job-basics-meta` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by list rows and Trash. |
+| Job basics | `.job-basics-name` | [web/app/globals.css](web/app/globals.css) | The one-line job summary (`JobBasics`), shared by list rows and Trash. |
 | Job metadata | `.job-flag` | [web/app/globals.css](web/app/globals.css) | Favourite and job metadata on the job page header. |
 | Job metadata | `.job-meta` | [web/app/globals.css](web/app/globals.css) | Optional salary, work arrangement, tags and favourite on the job page. |
 | Job metadata | `.job-tag` | [web/app/globals.css](web/app/globals.css) | Free-form tags on the job page header. |
@@ -448,7 +436,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Navigation | `.nav-group` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.nav-label` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.nav-progress` | [web/app/globals.css](web/app/globals.css) | The quiet top bar shown while a web route transition is pending. |
-| Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on Today, board cards and list rows. |
+| Reply marker | `.new-reply` | [web/app/globals.css](web/app/globals.css) | The indicator for a reply found since the owner last opened the job, on board cards and list rows. |
 | Shared next step | `.next-alert` | [src/ui/next-step.css](src/ui/next-step.css) | The one problem line outside the menu: a sync failure or highlighter mismatch. |
 | Shared next step | `.next-icon-btn` | [src/ui/next-step.css](src/ui/next-step.css) | The header's Open in side panel and menu icon buttons. |
 | Shared next step | `.next-menu` | [src/ui/next-step.css](src/ui/next-step.css) | The corner menu holding switches, field actions, links, sync state and the goal line. |
@@ -472,8 +460,6 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Button | `.primary` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
 | Field | `.problem` | [web/app/globals.css](web/app/globals.css), [src/ui/base.css](src/ui/base.css) | A label over an input, with its hint and error. |
 | Button | `.quiet` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
-| Reply card | `.reply` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
-| Reply card | `.reply-excerpt` | [web/app/globals.css](web/app/globals.css) | An email and the owner's decision on it. |
 | Drawer | `.scrim` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
 | Dashboard section | `.section-grid` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The responsive card layout inside a dashboard section group. |
 | Dashboard section | `.section-group` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | A titled group of related extension dashboard panels with a description. |
@@ -504,9 +490,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Web onboarding | `.start-action` | [web/app/globals.css](web/app/globals.css) | The empty Home and board guide with add, connect and import actions. |
 | Web onboarding | `.start-actions` | [web/app/globals.css](web/app/globals.css) | The empty Home and board guide with add, connect and import actions. |
 | Web onboarding | `.start-guide` | [web/app/globals.css](web/app/globals.css) | The empty Home and board guide with add, connect and import actions. |
-| Stat strip | `.stat` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
-| Stat strip | `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
-| Stat strip | `.stats` | [src/ui/stat.css](src/ui/stat.css) | The Today values and the extension dashboard's summary. |
+| Stat strip | `.stat` | [src/ui/stat.css](src/ui/stat.css) | The Analytics values and the extension dashboard's summary. |
+| Stat strip | `.stat-link` | [src/ui/stat.css](src/ui/stat.css) | The Analytics values and the extension dashboard's summary. |
+| Stat strip | `.stats` | [src/ui/stat.css](src/ui/stat.css) | The Analytics values and the extension dashboard's summary. |
 | Status chip | `.status` | [src/ui/status-chip.css](src/ui/status-chip.css) | A status as dot and label. Set `--s` to `var(--s-<status>)`. |
 | Status select | `.status-select` | [src/ui/status-select.css](src/ui/status-select.css) | Changing a status in place, on a card or row. |
 | Pairing state | `.success-badge` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
@@ -514,15 +500,11 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Toast | `.toast` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
 | Toast | `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
-| Wait track | `.today-item` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 | Page header | `.topbar` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
 | Page header | `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
-| Wait track | `.track` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 | Résumé outcomes | `.variant-meter` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats-section` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
-| Wait track | `.wait` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
-| Wait track | `.wait-actions` | [web/app/globals.css](web/app/globals.css) | How long an application has waited, in a Today job row with its pick box and action. |
 | Welcome | `.welcome-benefits` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run choice cards for local or connected use. |
 | Welcome | `.welcome-choices` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's first-run choice cards for local or connected use. |
 
@@ -545,7 +527,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `CalendarSubscription` | [web/components/calendar-subscription.tsx](web/components/calendar-subscription.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `Card` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | A panel on migrated surfaces: 14px radius, raised ground, hairline. Compose it from the parts below. |
 | `CardAction` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The tools at the right of a card header, such as a count or a button. |
-| `CardContent` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The card body. Lists and reply cards inside run edge to edge. |
+| `CardContent` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The card body. Lists inside run edge to edge. |
 | `CardDescription` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The muted line under a card title, such as a hint. |
 | `CardFooter` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The card's closing row, for a decision or a link. |
 | `CardHeader` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The top row of a card: title and description on the left, `CardAction` on the right. |
@@ -562,23 +544,23 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
 | `ExtensionLink` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
 | `FixDetailsForm` | [src/ui/NextStepView.tsx](src/ui/NextStepView.tsx) | The small inline Company and Role editor used by Fix details and a Check name row. |
-| `Fold` | [web/components/bulk.tsx](web/components/bulk.tsx) | A section that folds to open, compact or collapsed, with a compact summary and its controls. |
-| `FoldAll` | [web/components/bulk.tsx](web/components/bulk.tsx) | Switches every foldable section on a page between open, compact and collapsed. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundActions` | [web/components/job-list.tsx](web/components/job-list.tsx) | Ignore, Add or Name it for a rejection found in the mail, as small buttons on board cards and list rows. |
-| `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
+| `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Mail the owner decides on: Replies to check on Home, and jobs found in mail. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
-| `GmailHealthPanel` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail connection state, last successful check, last error and reconnect path. |
+| `GmailHealthRow` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail section, shown only while mail is not being read, with the reconnect path. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
 | `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
-| `HomeCustomize` | [web/components/home-customize.tsx](web/components/home-customize.tsx) | The Customize Home dialog: draggable widget switches with a grip handle, arrow-key reordering and Reset to default. |
-| `HomeEvents` | [web/components/home-events.tsx](web/components/home-events.tsx) | Home's recent events list, grouped by day, with status words as status chips and the 1/3/7-day range control. |
-| `HomeRange` | [web/components/home-range.tsx](web/components/home-range.tsx) | The Recent events range form, keeping the failed-save message where the owner chose it. |
+| `HomeOpener` | [web/components/home-list.tsx](web/components/home-list.tsx) | The quiet button with a chevron that opens a Home row in place. |
+| `HomeRow` | [web/components/home-list.tsx](web/components/home-list.tsx) | One Home row: who, what and act in three left-aligned columns, with room for a note and an opened panel. |
+| `HomeRows` | [web/components/home-list.tsx](web/components/home-list.tsx) | The list that holds a Home section's rows. |
+| `HomeSection` | [web/components/home-list.tsx](web/components/home-list.tsx) | A Home section with its heading, count and one tool; raised when it holds decisions. |
+| `HomeWhen` | [web/components/home-list.tsx](web/components/home-list.tsx) | The date on a Home row, marked New when the mail arrived since the last visit. |
 | `HydrationMark` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks the document hydrated for browser tests so actions wait for React. Renders nothing. |
 | `Icon` | [src/ui/icons.tsx](src/ui/icons.tsx) | Lucide's shapes as single paths, for the extension and shared components (`currentColor`), including `grip` (six dots) for drag handles. Add an icon with `scripts/lucide-icon-paths.mjs`; never inline an `<svg>`. |
 | `ImportBackup` | [web/components/import-backup.tsx](web/components/import-backup.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `InstallPhone` | [web/components/install-phone.tsx](web/components/install-phone.tsx) | The Settings sections. Build a new one from `.setting`. |
-| `InterviewInvite` | [web/components/interview-invite.tsx](web/components/interview-invite.tsx) | One email's interview invitation line: the invited day, time and sender, with Add to calendar / Update the time / Remove from calendar and Dismiss, on reply cards, job timeline entries and Calendar details. |
+| `InterviewInvite` | [web/components/interview-invite.tsx](web/components/interview-invite.tsx) | One email's interview invitation line: the invited day, time and sender, with Add to calendar / Update the time / Remove from calendar and Dismiss, on Home's reply rows, job timeline entries and Calendar details. |
 | `InterviewPrep` | [web/components/interview-prep.tsx](web/components/interview-prep.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
 | `JobAtsFit` | [web/components/job-ats-fit.tsx](web/components/job-ats-fit.tsx) | The job page's panels. Each has one place; reuse their parts rather than copying them. |
 | `JobBasics` | [web/components/job-basics.tsx](web/components/job-basics.tsx) | One line of company, role, status, applied and reply facts for a job or found application. |
@@ -601,15 +583,16 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `McpProposals` | [web/components/mcp-proposals.tsx](web/components/mcp-proposals.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `MessageCard` | [web/components/message-card.tsx](web/components/message-card.tsx) | Sign-in and "not found": a centred Card with the brand lockup, a heading, a line and full-width actions. |
 | `Nav` | [web/components/nav.tsx](web/components/nav.tsx) | The sidebar, its bottom Trash link and the phone tab bar. |
+| `NewMail` | [web/components/whats-new.tsx](web/components/whats-new.tsx) | Knows which mail arrived since the last visit, so each Home row can mark itself. |
 | `NextStepView` | [src/ui/NextStepView.tsx](src/ui/NextStepView.tsx) | The one next-step view shared by the popup and the side panel: header, corner menu, problem line, headline, main action and quiet alternatives. |
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
 | `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `PageHydration` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks one page's own client tree hydrated so the shell's HydrationMark waits for the streamed page too. Renders nothing visible. |
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
-| `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
-| `ReviewEmail` | [web/components/review-email.tsx](web/components/review-email.tsx) | Mail the owner decides on: replies, one email's review, jobs found in mail. |
-| `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a Today follow-up. |
+| `QuietJobs` | [web/components/quiet-jobs.tsx](web/components/quiet-jobs.tsx) | Home's No answer yet: quiet applications with Follow up and No response. |
+| `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Mail the owner decides on: Replies to check on Home, and jobs found in mail. |
+| `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a follow-up on Home. |
 | `SectionCard` | [web/components/section-card.tsx](web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
@@ -621,12 +604,10 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
 | `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup and side panel menu, the problem line outside it and the dashboard sidebar: a dot and a word for the sync state. |
 | `SystemHealthCard` | [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
-| `TodayJobs` | [web/components/today-jobs.tsx](web/components/today-jobs.tsx) | Today's job lists, schedule and arrivals. |
-| `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Today's job lists, schedule and arrivals. |
+| `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Home's Coming up: overdue, today's and the next week's dates. |
 | `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
 | `WeeklyActivity` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
-| `WhatsNew` | [web/components/whats-new.tsx](web/components/whats-new.tsx) | Today's job lists, schedule and arrivals. |
 
 #### Token exceptions
 
@@ -641,9 +622,9 @@ Colours come from `src/ui/tokens.css` and `src/ui/accents.css`; shape, size and 
 
 ## Motion
 
-- 120ms background, border and shadow transitions on controls; 160ms on the fold chevron and card lift; 240ms on a wait track's width.
+- 120ms background, border and shadow transitions on controls; 160ms on the fold chevron and card lift.
 - Entrances only answer an action: the toast rises 8px over 220ms (`cubic-bezier(0.16, 1, 0.3, 1)`), as do the in-page panel and dialog.
-- Two things move unasked: the What's new dot pings twice when something arrived, and the landing page plays its reply-to-board loop, which has a replay button. Pairing spinners turn while a code is made, waiting or connecting, and the connected checkmark badge pops in.
+- Two things move unasked: a Home row whose mail just arrived washes orange once, and the landing page plays its reply-to-board loop, which has a replay button. Pairing spinners turn while a code is made, waiting or connecting, and the connected checkmark badge pops in.
 - `prefers-reduced-motion` turns transitions and animations off.
 
 ## Do's and don'ts

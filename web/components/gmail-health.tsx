@@ -1,13 +1,16 @@
 import Link from 'next/link';
+import { HomeSection } from '@/components/home-list';
+import { Button } from '@/components/ui/button';
 import { agoInline } from '@/lib/dates';
 import { isDemoMode } from '@/lib/demo/mode';
 import type { GmailHealth, GmailHealthState } from '@/lib/gmail-account';
 import { settingsTabHref } from '@/lib/settings-tabs';
+import styles from './home-list.module.css';
 
 const RECONNECT = '/api/gmail/connect';
 const SETTINGS = `${settingsTabHref('connection')}#gmail-h`;
 
-/** The connection as one line, in the same words on Today and in Settings. */
+/** The connection as one line, in the same words on Home and in Settings. */
 export function gmailHeadline(health: GmailHealth): string {
   switch (health.state) {
     case 'never': return 'Gmail isn’t connected';
@@ -23,56 +26,32 @@ export const GMAIL_HEALTH_DOT: Record<GmailHealthState, string> = {
   never: 's-withdrawn', ok: 's-offer', stale: 's-withdrawn', reauth: 's-rejected', error: 's-withdrawn',
 };
 
+/** What the worker recorded, as one sentence: never more than it knows. */
+function detail(health: GmailHealth): string {
+  if (health.state === 'never') return 'Connect it, and replies to your applications show up here.';
+  const read = health.lastSuccessAt ? `Last read ${agoInline(health.lastSuccessAt)}.` : 'It hasn’t been read yet.';
+  return health.state === 'reauth' ? `${read} Reconnecting also fetches the job mail you missed.` : `${read} New replies may be missing.`;
+}
+
 /**
- * The Gmail line on Today: what the worker actually recorded, never more. A mailbox that was never
- * connected, one that stopped being checked, and one Google no longer accepts each say so in their
- * own words, with the last successful read and the last error next to it. Settings is one click
- * away, and a connection Google refused can be remade from here.
+ * The Gmail row on Home, only while mail is not being read. A mailbox that was never connected, one
+ * that stopped being checked and one Google no longer accepts each say so in their own words.
  */
-export function GmailHealthPanel({ health }: { health: GmailHealth }) {
-  if (isDemoMode()) {
-    return (
-      <section className="prompt gmail-health" aria-label="Gmail connection" data-state="never">
-        <div className="gmail-health-body">
-          <span className="status s-withdrawn">Gmail is off in the demo</span>
-          <span>The replies and emails on this page are example data. No mailbox is connected or read.</span>
-        </div>
-        <span className="gmail-health-actions">
-          <Link className="btn quiet" href={SETTINGS}>Gmail settings</Link>
-        </span>
-      </section>
-    );
-  }
+export function GmailHealthRow({ health }: { health: GmailHealth }) {
+  const demo = isDemoMode();
+  const connect = !demo && (health.state === 'never' ? 'Connect Gmail' : health.state === 'reauth' ? 'Reconnect Gmail' : null);
   return (
-    <section className="prompt gmail-health" aria-label="Gmail connection" data-state={health.state}>
-      <div className="gmail-health-body">
-        <span className={`status ${GMAIL_HEALTH_DOT[health.state]}`}>{gmailHeadline(health)}</span>
-        {health.state === 'never' ? (
-          <span>Replies to your applications won’t show up on Home until it is connected.</span>
-        ) : (
-          <span>
-            {health.lastSuccessAt
-              ? `Last successful check ${agoInline(health.lastSuccessAt)}.`
-              : 'No check has finished reading Gmail yet.'}
-            {health.state === 'stale' && ' New mail isn’t arriving yet.'}
-          </span>
-        )}
-        {health.problem && <span role="alert" className="problem">{health.problem}</span>}
-        {health.state === 'reauth' && (
-          <span className="hint">
-            Reconnect to read job mail again. It catches up on what arrived while it couldn’t check, and nothing
-            is added to your board or changed without your confirmation.
-          </span>
-        )}
+    <HomeSection id="gmail" title={demo ? 'Gmail is off in the demo' : health.state === 'reauth' ? 'Gmail needs reconnecting' : gmailHeadline(health)} raised={!demo && health.state !== 'never'}>
+      <div className={styles.gmail} data-state={health.state}>
+        <div>
+          <p>{demo ? 'The emails on this page are examples.' : detail(health)}</p>
+          {!demo && health.problem && <p role="alert" className="problem">{health.problem}</p>}
+        </div>
+        <span>
+          {connect && <Button asChild className="h-8 px-3"><a href={RECONNECT}>{connect}</a></Button>}
+          <Button asChild variant="quiet" className="h-8"><Link href={SETTINGS}>Gmail settings</Link></Button>
+        </span>
       </div>
-      <span className="gmail-health-actions">
-        {health.state === 'reauth' ? (
-          <a className="btn" href={RECONNECT}>Reconnect Gmail</a>
-        ) : health.state === 'never' ? (
-          <a className="btn" href={RECONNECT}>Connect Gmail</a>
-        ) : null}
-        <Link className="btn quiet" href={SETTINGS}>Gmail settings</Link>
-      </span>
-    </section>
+    </HomeSection>
   );
 }

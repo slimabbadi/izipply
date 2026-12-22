@@ -27,7 +27,6 @@ import { newDemoVisitorId, signedDemoVisitorCookie, verifyDemoVisitorCookie } fr
 import { availableJudges } from '@/lib/judge';
 import { pendingProposals } from '@/lib/mcp/proposals';
 import { readJobReference } from '@/lib/references';
-import { recentEvents } from '@/lib/home';
 import { listPrepNotes } from '@/lib/prep';
 import { listTrash, trashCount } from '@/lib/purge-jobs';
 import type { Db } from '@/lib/db';
@@ -161,7 +160,7 @@ describe('demo boot', () => {
 });
 
 describe('the demo seed', () => {
-  it('covers every Board status and every Home widget with dates relative to now', async () => {
+  it('covers every Board status and every Home section with dates relative to now', async () => {
     const { db, memory } = freshDb();
     try {
       const now = new Date('2026-12-17T10:30:00Z');
@@ -202,7 +201,6 @@ describe('the demo seed', () => {
 
       const month = { from: `${dayOf(now).slice(0, 7)}-01`, to: `${dayOf(now).slice(0, 7)}-31` };
       expect((await effortRows(db, month)).length).toBeGreaterThan(0);
-      expect((await recentEvents(db, 3, now)).length).toBeGreaterThan(0);
 
       const data = await analytics(db, defaultRange(now));
       expect(data.sent).toBeGreaterThan(0);

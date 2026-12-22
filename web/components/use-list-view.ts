@@ -105,13 +105,3 @@ export function useListView(prefix = '', key = prefix) {
   const query = useSyncExternalStore(subscribe, currentQuery, () => params.toString());
   return useListViewState(prefix, key, query);
 }
-
-/**
- * Same view state for a list rendered on a static or ISR page. The server snapshot is the
- * default view rather than a request query, so `useSearchParams` does not opt the route out of
- * static caching; the browser still reads and updates the address after hydration.
- */
-export function useStaticListView(prefix = '', key = prefix) {
-  const query = useSyncExternalStore(subscribe, currentQuery, () => '');
-  return useListViewState(prefix, key, query);
-}

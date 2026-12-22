@@ -1,0 +1,7 @@
+/* Applications found in mail, as Home rows. The row itself is home-list.module.css. */
+.status { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+.status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--s); }
+.flag { margin: 0; color: var(--attention); font-size: 13px; }
+
+.open { display: grid; gap: 12px; }
+.names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; max-width: 640px; }

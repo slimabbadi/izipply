@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-/* eslint-disable jobfill/no-direct-storage -- the tests seed and read this browser's storage directly to check the switch, known list and panel */
+/* eslint-disable jobfill/no-direct-storage -- the tests seed and read this browser's storage directly to check what counts as seen */
 import { act, createElement } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { WhatsNew } from '@/components/whats-new';
+import { NewMail, useNewMail } from '@/components/whats-new';
 import { SEEN_KEY, eventKey, readKeys, remember, step, summary, writeKeys } from '@/lib/whats-new';
 import { mount } from './fixtures/dom';
 
@@ -99,16 +99,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('shows a reply’s kind as the review card’s coloured status tag, not plain grey text', async () => {
-  localStorage.setItem(SEEN_KEY, JSON.stringify(['already-seen']));
-  sessionStorage.clear();
-  const view = await mount(createElement(WhatsNew, {
-    replies: [{ id: 'mail-1', label: 'Acme, Developer', kind: 'rejected', when: 'Today', basics: null }],
-    found: [],
-  }));
+it('marks only the mail that came in since the last visit, on its own row, and says it once', async () => {
+  localStorage.setItem(SEEN_KEY, JSON.stringify([eventKey('old')]));
+  const Row = ({ id }: { id: string }) => createElement('li', null, `${id}:${useNewMail(id).isNew}`);
+  const home = (replies: string[]) => createElement(NewMail, { replies, found: [], children: replies.map((id) => createElement(Row, { key: id, id })) });
+  const view = await mount(home(['old', 'new']));
   await act(async () => { await Promise.resolve(); });
-  const chip = view.container.querySelector('.status.s-rejected');
-  expect(chip?.textContent).toBe('Rejection');
-  expect(view.container.querySelector('.meta')).toBeNull();
+  expect([...view.container.querySelectorAll('li')].map((row) => row.textContent)).toEqual(['old:false', 'new:true']);
+  expect(view.container.querySelector('[role="status"]')!.textContent).toBe('New since your last visit: 1 reply to check.');
   await view.unmount();
 });

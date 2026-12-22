@@ -1,22 +1,20 @@
 'use client';
 
-import { Fold, PickBox, SelectionBar } from '@/components/bulk';
-import { JobBasics } from '@/components/job-basics';
+import { HomeRow, HomeRows, HomeSection } from '@/components/home-list';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useBulkTask } from '@/components/use-bulk';
+import { Button } from '@/components/ui/button';
 import { acceptProposalsAction, dismissProposalsAction } from '@/lib/actions';
 import { bulkRestoreJobsAction } from '@/lib/bulk-actions';
-import type { JobBasicsData } from '@/lib/job-basics';
 import type { AcceptOutcome, PendingProposal, Refusal } from '@/lib/mcp/proposals';
-import { useSelection } from '@shared-ui/useSelection';
 import styles from './mcp-proposals.module.css';
 
-export type ProposalCard = Omit<PendingProposal, 'createdAt'> & { when: string; basics: JobBasicsData };
+export type ProposalCard = Omit<PendingProposal, 'createdAt' | 'appliedAt' | 'status'> & { when: string };
 
-const KIND: Record<ProposalCard['kind'], string> = { add: 'Add', edit: 'Edit', delete: 'Soft-delete' };
+const KIND: Record<ProposalCard['kind'], string> = { add: 'Add this job', edit: 'Change this job', delete: 'Move to Trash' };
 
 const PROBLEM: Record<NonNullable<ProposalCard['problem']>, string> = {
-  changed: 'Out of date: the job changed after this was suggested, so it can’t be accepted. Dismiss it, or ask the agent again.',
+  changed: 'The job changed after this was suggested, so it can’t be accepted. Dismiss it, or ask the agent again.',
   gone: 'This job is no longer on your list, so this can’t be accepted. Dismiss it.',
   unreadable: 'This suggestion can’t be read. Dismiss it.',
 };
@@ -35,18 +33,18 @@ const Value = ({ as: Tag, text }: { as: 'del' | 'ins'; text: string }) => (
   </span>
 );
 
+/** From this many ready suggestions on, one button accepts them together. */
+const TOGETHER = 4;
+
 /**
- * Writes an MCP client asked for. Nothing has happened yet: each card shows the whole change, and
+ * Writes an MCP client asked for. Nothing has happened yet: each row shows the whole change, and
  * only Accept applies it.
  */
 export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   const expansion = useListExpansion();
   const shown = proposals.slice(0, expansion.limit('suggestions'));
-  const picks = useSelection('suggestions', shown.map((p) => p.id));
-  const picked = shown.filter((p) => picks.has(p.id));
-  const ready = picked.filter((p) => !p.problem);
-  const left = picked.length - ready.length;
-  const deletions = ready.filter((p) => p.kind === 'delete').length;
+  // Accepting together never deletes: a job only goes to Trash from its own row.
+  const ready = shown.filter((p) => !p.problem && p.kind !== 'delete');
   const { busy, run, show } = useBulkTask();
 
   const restore = (ids: string[]) => run(async () => {
@@ -72,120 +70,66 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
 
   const accept = (ids: string[]) => run(async () => {
     const outcomes = await acceptProposalsAction(ids);
-    picks.clear();
     report(outcomes);
   });
 
   const dismiss = (ids: string[]) => run(async () => {
     const dismissed = await dismissProposalsAction(ids);
-    picks.clear();
     show(`${plural(dismissed.length, 'suggestion')} dismissed. Your jobs are unchanged.`);
   });
 
-  const compact = shown.length ? (
-    <ul className="list compact-list" aria-label="Agent suggestions summary">
-      {shown.map((p) => {
-        const name = [p.company, p.title].filter(Boolean).join(', ') || 'Unnamed job';
-        return (
-          <li key={p.id} data-flagged={p.problem ? true : undefined}>
-            <span className="compact-main">
-              <span className="compact-name">{KIND[p.kind]}: {name}</span>
-            </span>
-            <span className="compact-actions">
-              <button type="button" className="btn" disabled={busy} onClick={() => dismiss([p.id])}>Dismiss</button>
-              <button type="button" className="btn primary" disabled={busy || !!p.problem}
-                title={p.problem ? PROBLEM[p.problem] : undefined} onClick={() => accept([p.id])}>
-                Accept
-              </button>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  ) : <p className="hint">No suggestions.</p>;
-
-  const everyone = picks.count === shown.length;
   return (
-    <Fold
-      scope="today"
-      id="suggestions"
-      title="Agent suggestions"
-      count={proposals.length}
-      compact={compact}
-      hint="Changes an agent asked for. Nothing changes until you accept."
-      tools={shown.length > 1 && (
-        <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
-          {everyone ? 'Select none' : 'Select all'}
-        </button>
+    <HomeSection id="suggestions" title="Agent suggestions" count={proposals.length} raised
+      tool={ready.length >= TOGETHER && (
+        <Button variant="quiet" className="-mr-2" disabled={busy} onClick={() => accept(ready.map((p) => p.id))}>Accept {ready.length} suggestions</Button>
       )}
     >
-      <div id="today-suggestions-list" className="replies" aria-busy={busy || undefined} onKeyDown={picks.onKeyDown}>
+      <HomeRows id="suggestions-list">
         {shown.map((p) => {
-          const name = [p.company, p.title].filter(Boolean).join(', ') || 'Unnamed job';
+          const name = p.company || p.title || 'Unnamed job';
           return (
-            <article key={p.id} className="reply" data-selected={picks.has(p.id) || undefined} data-flagged={p.problem ? true : undefined}>
-              <header>
-                <div className="lead">
-                  <PickBox checked={picks.has(p.id)} label={`Select ${KIND[p.kind].toLowerCase()} for ${name}`} onPick={(range) => picks.toggle(p.id, range)} />
-                  <h4>{KIND[p.kind]}</h4>
-                </div>
-                <span className="when">{p.tokenName ? `${p.tokenName}, ` : ''}{p.when}</span>
-              </header>
-              {p.basics.company || p.basics.title || p.basics.status || p.basics.applied || p.basics.reply ? (
-                <JobBasics {...p.basics} href={p.jobId ? `/jobs/${p.jobId}` : undefined} />
-              ) : (
-                <p className="subject">Unnamed job</p>
+            <HomeRow
+              key={p.id}
+              name={name}
+              sub={p.company && p.title}
+              href={p.jobId ? `/jobs/${p.jobId}` : undefined}
+              what={<><strong>{KIND[p.kind]}</strong><span>{[p.tokenName, p.when].filter(Boolean).join(', ')}</span></>}
+              note={(p.changes.length > 0 || p.reason || p.problem) && (
+                <>
+                  {p.changes.length > 0 && (
+                    <dl className={styles.changes}>
+                      {p.changes.map((change) => (
+                        <div key={change.label} className={styles.change}>
+                          <dt>{change.label}</dt>
+                          <dd>
+                            {change.before && (
+                              <>
+                                <Value as="del" text={change.before} />
+                                <span className={styles.arrow} role="img" aria-label="changes to">→</span>
+                              </>
+                            )}
+                            <Value as="ins" text={change.after} />
+                            {change.before === '' && <span className={styles.empty}>was empty</span>}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {p.reason && <p className={styles.reason}>“{p.reason}”</p>}
+                  {p.problem && <p className={styles.problem}>{PROBLEM[p.problem]}</p>}
+                </>
               )}
-              {p.reason && <p className={styles.reason}>Agent’s reason: “{p.reason}”</p>}
-              {p.changes.length > 0 && (
-                <dl className={styles.changes}>
-                  {p.changes.map((change) => (
-                    <div key={change.label} className={styles.change}>
-                      <dt>{change.label}</dt>
-                      <dd>
-                        {change.before !== null && (
-                          <>
-                            <Value as="del" text={change.before} />
-                            <span className={styles.arrow} role="img" aria-label="changes to">→</span>
-                          </>
-                        )}
-                        <Value as="ins" text={change.after} />
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+              act={(
+                <>
+                  {!p.problem && <Button className="h-8 px-3" disabled={busy} aria-label={`Accept: ${KIND[p.kind]}, ${name}`} onClick={() => accept([p.id])}>Accept</Button>}
+                  <Button variant={p.problem ? 'default' : 'quiet'} className={p.problem ? 'h-8 px-3' : 'h-8'} disabled={busy} aria-label={`Dismiss: ${KIND[p.kind]}, ${name}`} onClick={() => dismiss([p.id])}>Dismiss</Button>
+                </>
               )}
-              {p.kind === 'delete' && !p.problem && (
-                <p className="hint">Takes it off the board and syncs the deletion to the extension. Its history and matched emails stay.</p>
-              )}
-              {p.problem && <p className="flag">{PROBLEM[p.problem]}</p>}
-              <div className={`decide ${styles.foot}`}>
-                <div className="decide-actions">
-                  <button type="button" className="btn" disabled={busy} onClick={() => dismiss([p.id])}>Dismiss</button>
-                  <button type="button" className="btn" disabled={busy || !!p.problem} onClick={() => accept([p.id])}>Accept</button>
-                </div>
-              </div>
-            </article>
+            />
           );
         })}
-      </div>
-      <ShowMore listId="today-suggestions-list" total={proposals.length} expanded={expansion.isExpanded('suggestions')} onToggle={() => expansion.toggle('suggestions')} />
-      {picks.count > 0 && (
-        <SelectionBar
-          label="Selected suggestions"
-          count={picks.count}
-          total={shown.length}
-          note={[
-            left ? `${plural(left, 'suggestion')} can’t be accepted.` : '',
-            deletions ? `Accepting soft-deletes ${plural(deletions, 'job')}.` : '',
-          ].filter(Boolean).join(' ') || undefined}
-          onSelectAll={picks.selectAll}
-          onClear={picks.clear}
-        >
-          <button type="button" className="btn" disabled={busy} onClick={() => dismiss(picks.ids)}>Dismiss {picks.count}</button>
-          <button type="button" className="btn primary" disabled={busy || !ready.length} onClick={() => accept(ready.map((p) => p.id))}>Accept {ready.length}</button>
-        </SelectionBar>
-      )}
-    </Fold>
+      </HomeRows>
+      <ShowMore listId="suggestions-list" total={proposals.length} expanded={expansion.isExpanded('suggestions')} onToggle={() => expansion.toggle('suggestions')} />
+    </HomeSection>
   );
 }

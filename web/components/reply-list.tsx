@@ -1,210 +1,275 @@
 'use client';
 
-import Link from 'next/link';
-import { useState } from 'react';
-import { STATUS_LABEL, type Status } from '@shared/types';
-import { Fold, SelectionBar, useFoldExpand } from '@/components/bulk';
+import { useId, useState } from 'react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
+import type { Status } from '@shared/types';
+import { STATUS_LABEL, isSent } from '@shared/types';
+import { HomeOpener, HomeRow, HomeRows, HomeSection, HomeWhen } from '@/components/home-list';
+import { InterviewInvite } from '@/components/interview-invite';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
-import { DEFAULT_REVIEW_ACTIONS, ReviewEmail } from '@/components/review-email';
-import { suggestedStatus } from '@shared/email-status';
-import { READS_AS } from '@/lib/email-kinds';
-import type { Choice, ReviewEmailActions } from '@/components/review-email';
-import type { AcceptedReply } from '@/lib/bulk';
 import { plural, useBulkTask, useIgnore } from '@/components/use-bulk';
+import { useNewMail } from '@/components/whats-new';
+import { Button } from '@/components/ui/button';
+import type { AcceptedReply } from '@/lib/bulk';
 import { bulkAcceptRepliesAction, bulkUndoAcceptedRepliesAction } from '@/lib/bulk-actions';
-import { MAIL_SORTS, MAIL_STATUSES, filterItems, sortItems } from '@shared/list-view';
-import { ListControls, listOptions } from '@shared-ui/ListControls';
-import { useListView, useStaticListView } from '@/components/use-list-view';
-import { useSelection } from '@shared-ui/useSelection';
+import type { EmailKind } from '@/lib/db/schema';
+import { READS_AS } from '@/lib/email-kinds';
+import { gmailMessageUrl } from '@/lib/gmail-link';
+import type { InvitationView } from '@/lib/invitation-view';
+import { NO_RESPONSE_LABEL } from '@/lib/no-response';
+import { keySentence, replyState, withoutGreeting } from '@/lib/reply-view';
+import type { ReplyState } from '@/lib/reply-view';
+import styles from './reply-list.module.css';
 
-type Reply = Parameters<typeof ReviewEmail>[0]['email'];
-type Jobs = Parameters<typeof ReviewEmail>[0]['jobs'];
-
-/** The actions the list runs. The app uses the server actions; the site hero passes local ones. */
-export interface ReplyListActions extends ReviewEmailActions {
-  acceptReplies: (items: unknown) => Promise<{ accepted: AcceptedReply[] }>;
-  undoAcceptedReplies: (items: unknown) => Promise<{ restored: number }>;
+export interface Reply {
+  id: string;
+  from: string;
+  subject: string;
+  excerpt: string;
+  /** The words the reading rests on, when word matching found some. */
+  phrase: string;
+  kind: EmailKind;
+  jobId: string | null;
+  /** The model wasn't sure. */
+  unsure: boolean;
+  reason: string;
+  /** What word matching found, when it disagrees with the model. */
+  contradicts: { kind: EmailKind; phrase: string } | null;
+  when: string;
+  company: string;
+  title: string;
+  /** The stored excerpt stopped at the cap, so the rest is only in Gmail. */
+  partial: boolean;
+  /** Interview offers from real calendar data on this message, when its job is live. */
+  invites?: InvitationView[];
 }
 
-const DEFAULT_ACTIONS: ReplyListActions = {
-  ...DEFAULT_REVIEW_ACTIONS,
-  acceptReplies: bulkAcceptRepliesAction,
-  undoAcceptedReplies: bulkUndoAcceptedRepliesAction,
-};
-
-/** Opens the full reply cards when a compact row cannot be decided safely in place. */
-function ReviewButton({ name }: { name: string }) {
-  const expand = useFoldExpand();
-  return (
-    <button type="button" className="btn quiet" disabled={!expand} aria-label={`Review reply: ${name}`} onClick={() => expand?.()}>
-      Review
-    </button>
-  );
+export interface ReplyJob {
+  id: string;
+  company: string;
+  title: string;
+  status: Status;
+  noResponse: boolean;
 }
 
-type ReplyListProps = {
-  emails: Reply[];
-  jobs: (Jobs[number] & { company: string; title: string; location: string; notes: string })[];
-  timeZone: string;
-  mailbox: string;
-  actions?: Partial<ReplyListActions>;
-  /** Show the compact summary state; the public hero opts out to keep its copy short. */
-  compact?: boolean;
-};
-
-function SyncedReplyList(props: ReplyListProps) {
-  const listView = useListView('replies-');
-  return <ReplyListContent {...props} listView={listView} />;
+/** Where a reply goes when it is confirmed. A null status leaves the job's status alone. */
+interface Choice {
+  jobId: string;
+  status: Status | null;
 }
 
-function StaticReplyList(props: ReplyListProps) {
-  const listView = useStaticListView('replies-');
-  return <ReplyListContent {...props} listView={listView} />;
-}
+const OUTCOMES: Status[] = ['applied', 'interviewing', 'offer', 'rejected'];
+
+/** From this many clear replies on, one button confirms them together. */
+const TOGETHER = 4;
+
+const nameOf = (job: { company: string; title: string }) => job.company || job.title;
 
 /**
- * Replies to check, with the bulk actions. Accepting several at once files each under the job and
- * status shown on its own card, so it is the owner's confirmation, never a guess. A reply with no job
- * chosen, or one word matching reads differently, is left for a look of its own.
+ * Replies to check. Each row says one thing: this job is here now, the email suggests it moves there.
+ * Nothing changes until the owner confirms, and every confirmation can be undone.
  */
-export function ReplyList({ syncView = true, ...props }: ReplyListProps & {
-  /** Static pages pass false so the address query never opts them out of prerendering. */
-  syncView?: boolean;
-}) {
-  return syncView ? <SyncedReplyList {...props} /> : <StaticReplyList {...props} />;
-}
-
-function ReplyListContent({ emails, jobs, timeZone, mailbox, actions, compact: withCompact = true, listView }: ReplyListProps & { listView: ReturnType<typeof useListView> }) {
-  const act = { ...DEFAULT_ACTIONS, ...actions };
-  const { view, update, busy: viewBusy } = listView;
+export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: ReplyJob[]; mailbox: string }) {
   const expansion = useListExpansion();
-  const [chosen, setChosen] = useState<Record<string, Choice>>({});
-  const choiceOf = (e: Reply): Choice => chosen[e.id] ?? { jobId: e.jobId ?? '', status: suggestedStatus(e.kind) ?? '' };
+  // Only what the owner picked. A reply without an entry still shows its own suggestion.
+  const [picked, setPicked] = useState<Record<string, Partial<Choice>>>({});
+  const [deciding, setDeciding] = useState<string | null>(null);
   const byId = new Map(jobs.map((job) => [job.id, job]));
-  const rows = emails.map((email) => {
-    const job = byId.get(choiceOf(email).jobId);
-    return {
-      ...email, company: job?.company || email.company, title: job?.title || email.title,
-      location: job?.location, notes: job?.notes, text: [email.from, email.excerpt],
-      status: suggestedStatus(email.kind) ?? undefined, disputed: !!email.contradicts,
-    };
-  });
-  const visible = sortItems(filterItems(rows, view, { timeZone, dateField: 'received' }), view.sort);
-  const shown = visible.slice(0, expansion.limit('replies'));
-  const picks = useSelection('replies', shown.map((e) => e.id));
-  const picked = shown.filter((e) => picks.has(e.id));
-  const ready = picked.filter((e) => choiceOf(e).jobId && !e.contradicts);
-  const left = picked.length - ready.length;
-
-  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), picks.clear, act);
   const { busy: accepting, run, show } = useBulkTask();
+  const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), () => undefined);
   const busy = accepting || ignoring.busy;
 
-  const undoAccept = (accepted: AcceptedReply[]) => run(async () => {
-    const { restored } = await act.undoAcceptedReplies(accepted);
-    show(`${plural(restored, 'reply', 'replies')} back in Replies to check.`);
+  const rows = emails.slice(0, expansion.limit('replies')).map((email) => {
+    const reading = replyState(email);
+    const own = picked[email.id];
+    const job = byId.get(own?.jobId ?? email.jobId ?? '');
+    const status = own?.status !== undefined ? own.status : reading.state === 'split' ? undefined : reading.status;
+    // A status the job already has is no change, and a receipt never suggests moving a job that is past Applied back.
+    const receipt = own?.status === undefined && status === 'applied' && job && isSent(job.status);
+    const next = status !== undefined && (receipt || status === job?.status) ? null : status;
+    return { email, reading, job, next, decided: own?.status !== undefined };
+  });
+  // Confirming together takes only what is certain and shown whole: never a "probably" or a contradiction.
+  const clear = rows.flatMap((row) => (
+    row.reading.state === 'clear' && row.job && row.next !== undefined
+      ? [{ emailId: row.email.id, jobId: row.job.id, status: row.next }] : []));
+
+  const undo = (accepted: AcceptedReply[]) => run(async () => {
+    const { restored } = await bulkUndoAcceptedRepliesAction(accepted);
+    show(restored ? `${plural(restored, 'reply', 'replies')} back in Replies to check.` : 'Nothing moved back: the job changed since.');
   });
 
-  const acceptItems = (items: { emailId: string; jobId: string; status: Status | null }[], clearPicks: boolean) => run(async () => {
-    const { accepted } = await act.acceptReplies(items);
-    if (clearPicks) picks.clear();
-    const moved = accepted.filter((a) => a.moved).length;
-    show(
-      `${plural(accepted.length, 'reply', 'replies')} accepted${moved ? `, ${plural(moved, 'status', 'statuses')} changed` : ''}.`,
-      accepted.length ? () => undoAccept(accepted) : undefined,
-    );
-  });
-
-  const accept = () => acceptItems(
-    ready.map((e) => ({ emailId: e.id, jobId: choiceOf(e).jobId, status: choiceOf(e).status || null })),
-    true,
-  );
-
-  const acceptOne = (e: Reply) => {
-    const choice = choiceOf(e);
-    if (!choice.jobId || e.contradicts) return;
-    acceptItems([{ emailId: e.id, jobId: choice.jobId, status: choice.status || null }], false);
+  const confirm = (items: { emailId: string; jobId: string; status: Status | null }[]) => {
+    setDeciding(items.length === 1 ? items[0]!.emailId : null);
+    return run(async () => {
+      const { accepted } = await bulkAcceptRepliesAction(items);
+      const [first] = accepted;
+      if (!first) return show('That reply was already handled, or the job changed since.');
+      const job = byId.get(first.jobId);
+      const said = accepted.length > 1 ? `${accepted.length} replies confirmed.`
+        : first.moved && job ? `${nameOf(job)} is now ${STATUS_LABEL[first.moved.to]}.`
+          : `Reply added to ${job ? nameOf(job) : 'the job'}.`;
+      show(said, () => undo(accepted));
+    });
   };
 
-  const compactSummary = shown.length ? (
-    <ul className="list compact-list" aria-label="Replies summary">
-      {shown.map((e) => {
-        const choice = choiceOf(e);
-        const status = choice.status || suggestedStatus(e.kind);
-        const canAccept = !!choice.jobId && !e.disputed;
-        const name = [e.company, e.title].filter(Boolean).join(', ') || e.subject || 'No subject';
-        return (
-          <li key={e.id} data-flagged={e.disputed || undefined}>
-            <span className="compact-main">
-              <span className={`status s-${status || 'saved'}`}>{status ? STATUS_LABEL[status] : READS_AS[e.kind]}</span>
-              {choice.jobId
-                ? <Link className="compact-name" href={`/jobs/${choice.jobId}`}>{name}</Link>
-                : <span className="compact-name">{name}</span>}
-            </span>
-            <span className="compact-actions">
-              {canAccept ? (
-                <button type="button" className="btn primary" disabled={busy} onClick={() => acceptOne(e)}>Accept</button>
-              ) : (
-                <ReviewButton name={name} />
-              )}
-              <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore([e.id], 1)}>Ignore</button>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  ) : <p className="hint">No matches.</p>;
+  const pick = (id: string, change: Partial<Choice>) => setPicked((now) => ({ ...now, [id]: { ...now[id], ...change } }));
 
-  const everyone = picks.count === shown.length;
   return (
-    <Fold
-      scope="today"
-      id="replies"
-      title="Replies to check"
-      count={visible.length}
-      compact={withCompact ? compactSummary : undefined}
-      tools={shown.length > 1 && (
-        <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
-          {everyone ? 'Select none' : 'Select all'}
-        </button>
+    <HomeSection id="replies" title="Replies to check" count={emails.length} raised
+      tool={clear.length >= TOGETHER && (
+        <Button variant="quiet" className="-mr-2" disabled={busy} onClick={() => confirm(clear)}>Confirm {clear.length} clear replies</Button>
       )}
     >
-      <ListControls label="Search replies" placeholder="Search subject, company or role" view={view} update={update}
-        count={visible.length} total={emails.length} noun="replies" busy={viewBusy} dates={['received']} statuses={MAIL_STATUSES}
-        companies={listOptions(rows.map((e) => e.company))} sorts={MAIL_SORTS} defaultSort="Newest first"
-        flags={['unsure', 'disputed', 'unnamed']} />
-      <div id="today-replies-list" className="replies" aria-busy={busy || undefined} onKeyDown={picks.onKeyDown}>
-        {shown.map((e) => (
-          <ReviewEmail
-            key={e.id}
-            email={e}
+      <HomeRows id="replies-list">
+        {rows.map(({ email, reading, job, next, decided }) => (
+          <ReplyRow
+            key={email.id}
+            email={email}
+            reading={reading}
+            job={job}
             jobs={jobs}
-            query={view.query}
+            next={next}
+            decided={decided}
             mailbox={mailbox}
-            actions={act}
-            pick={{
-              selected: picks.has(e.id),
-              choice: choiceOf(e),
-              onPick: (range) => picks.toggle(e.id, range),
-              onChoice: (choice) => setChosen((now) => ({ ...now, [e.id]: choice })),
+            busy={busy}
+            deciding={busy && deciding === email.id}
+            onPick={(change) => pick(email.id, change)}
+            onConfirm={() => job && next !== undefined && confirm([{ emailId: email.id, jobId: job.id, status: next }])}
+            onIgnore={() => {
+              setDeciding(email.id);
+              ignoring.ignore([email.id], 1);
             }}
           />
         ))}
-      </div>
-      <ShowMore listId="today-replies-list" total={visible.length} expanded={expansion.isExpanded('replies')} onToggle={() => expansion.toggle('replies')} />
-      {picks.count > 0 && (
-        <SelectionBar
-          label="Selected replies"
-          count={picks.count}
-          total={shown.length}
-          note={left ? `${plural(left, 'reply', 'replies')} won’t be accepted: no job chosen, or flagged. Check those one by one.` : undefined}
-          onSelectAll={picks.selectAll}
-          onClear={picks.clear}
-        >
-          <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore(picks.ids, picks.count)}>Ignore {picks.count}</button>
-          <button type="button" className="btn primary" disabled={busy || !ready.length} onClick={accept}>Accept {ready.length}</button>
-        </SelectionBar>
+      </HomeRows>
+      <ShowMore listId="replies-list" total={emails.length} expanded={expansion.isExpanded('replies')} onToggle={() => expansion.toggle('replies')} />
+    </HomeSection>
+  );
+}
+
+function ReplyRow({ email, reading, job, jobs, next, decided, mailbox, busy, deciding, onPick, onConfirm, onIgnore }: {
+  email: Reply;
+  reading: ReplyState;
+  job: ReplyJob | undefined;
+  jobs: ReplyJob[];
+  /** The status it would move to, null for no change, undefined while the owner has to choose. */
+  next: Status | null | undefined;
+  /** The owner picked the status, so it is no longer a guess. */
+  decided: boolean;
+  mailbox: string;
+  busy: boolean;
+  deciding: boolean;
+  onPick: (change: Partial<Choice>) => void;
+  onConfirm: () => void;
+  onIgnore: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const { isNew, arrived } = useNewMail(email.id);
+  const split = reading.state === 'split';
+  const probably = reading.state === 'unsure' && !decided;
+  const company = job ? job.company : email.company;
+  const title = job ? job.title : email.title;
+  const name = company || title || email.subject || 'No subject';
+  // A sure reading needs only the sentence it rests on. Anything less shows how the email starts.
+  const text = email.excerpt && (reading.state === 'clear' ? keySentence(email.excerpt, email.phrase) : withoutGreeting(email.excerpt));
+
+  return (
+    <HomeRow
+      id={`reply-${email.id}`}
+      name={name}
+      sub={company ? title : email.from}
+      href={job && `/jobs/${job.id}`}
+      busy={deciding}
+      arrived={arrived}
+      what={<>{!job ? (
+        <label className={styles.job}>
+          <span>Which job is this about?</span>
+          <JobSelect jobs={jobs} value="" busy={busy} onChange={(jobId) => onPick({ jobId })} />
+        </label>
+      ) : (
+        <div className={styles.move}>
+          <span className={`${styles.now} s-${job.status}`}>{job.noResponse ? NO_RESPONSE_LABEL : STATUS_LABEL[job.status]}</span>
+          <ArrowRight className={`icon ${styles.arrow}`} size={16} role="img" aria-label="changes to" />
+          {split && next === undefined ? (
+            <span className={styles.options} role="group" aria-label={`New status for ${name}`}>
+              {reading.options.map((status) => (
+                <button key={status} type="button" className={`${styles.option} s-${status}`} disabled={busy} onClick={() => onPick({ status })}>
+                  {STATUS_LABEL[status]}
+                </button>
+              ))}
+            </span>
+          ) : (
+            <span className={`status-select ${styles.next} ${next ? `s-${next}` : styles.same}`} data-probably={probably || undefined}>
+              <select aria-label={`New status for ${name}`} value={next ?? ''} disabled={busy}
+                onChange={(event) => onPick({ status: OUTCOMES.find((status) => status === event.target.value) ?? null })}>
+                <option value="">No change</option>
+                {OUTCOMES.filter((status) => status !== job.status).map((status) => (
+                  <option key={status} value={status}>{STATUS_LABEL[status]}{probably && status === next ? ', probably' : ''}</option>
+                ))}
+              </select>
+              <ChevronDown className="icon" size={16} aria-hidden />
+            </span>
+          )}
+        </div>
+      )}<HomeWhen isNew={isNew}>{email.when}</HomeWhen></>}
+      note={(
+        <>
+          {split && <p className={styles.conflict}>{conflictText(email, reading.invite)}</p>}
+          {open ? (
+            <div id={panel} className={styles.email}>
+              <p className={styles.subject}>{email.subject || 'No subject'}</p>
+              <p className={styles.from}>{email.from}</p>
+              <p className={styles.full}>{email.excerpt || 'No text was saved for this email.'}</p>
+              {email.partial && <p className={styles.from}>This is the start of the email. The rest is in Gmail.</p>}
+              <a href={gmailMessageUrl(email.id, mailbox)} target="_blank" rel="noopener noreferrer">Open in Gmail</a>
+              {job && (
+                <label className={styles.job}>
+                  <span>Wrong job? Pick another</span>
+                  <JobSelect jobs={jobs} value={job.id} busy={busy} onChange={(jobId) => onPick({ jobId })} />
+                </label>
+              )}
+            </div>
+          ) : text && <p className={styles.quote} data-more={reading.state !== 'clear' || undefined}>{text}</p>}
+          {probably && email.reason && <p className={styles.reason}>Why “probably”: {email.reason}</p>}
+          {email.invites?.map((invite) => <InterviewInvite key={invite.uid} invite={invite} inline />)}
+        </>
       )}
-    </Fold>
+      act={(
+        <>
+          <Button variant={job && next !== undefined && !probably ? 'primary' : 'default'} className="h-8 px-3 shadow-none" disabled={busy || !job || next === undefined}
+            aria-label={`Confirm: ${confirmLabel(name, next)}`} onClick={onConfirm}>
+            Confirm
+          </Button>
+          <Button variant="quiet" className="h-8" disabled={busy} aria-label={`Ignore reply from ${name}`} onClick={onIgnore}>Ignore</Button>
+          <HomeOpener open={open} panel={panel} onToggle={() => setOpen(!open)} label={`${open ? 'Close' : 'Read'} email: ${email.subject || 'No subject'}`}>
+            {open ? 'Close email' : 'Read email'}
+          </HomeOpener>
+        </>
+      )}
+    />
+  );
+}
+
+function confirmLabel(name: string, next: Status | null | undefined): string {
+  if (next === undefined) return `choose a status for ${name} first`;
+  return next ? `${name} is ${STATUS_LABEL[next]}` : `add the reply to ${name}, no status change`;
+}
+
+/** Why nothing is picked, in one line: the two things that disagree. */
+function conflictText({ kind, contradicts }: Reply, invite: boolean): string {
+  const reads = READS_AS[kind].toLowerCase();
+  if (invite) return `It reads like a ${reads}, but an interview invite is attached. You choose.`;
+  const phrase = contradicts?.phrase.replace(' * ', ' … ');
+  return `It reads as “${reads}”, but ${phrase ? `“${phrase}”` : 'its wording'} suggests “${READS_AS[contradicts?.kind ?? kind].toLowerCase()}”. You choose.`;
+}
+
+function JobSelect({ jobs, value, busy, onChange }: { jobs: ReplyJob[]; value: string; busy: boolean; onChange: (jobId: string) => void }) {
+  return (
+    <select value={value} disabled={busy} onChange={(event) => onChange(event.target.value)}>
+      {!value && <option value="">Choose a job</option>}
+      {jobs.map((job) => <option key={job.id} value={job.id}>{[job.company, job.title].filter(Boolean).join(', ') || 'Unnamed job'}</option>)}
+    </select>
   );
 }

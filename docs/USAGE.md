@@ -27,7 +27,7 @@ it on again to resume without reloading.
 - **Fill:** on an application form, press `Alt+Shift+F`, click the main button (for example **Fill 11 fields**) in the popup or side panel, choose **Fill this form** in the menu, or open the on-page panel and use **Fill empty fields**. Filled fields get a green outline. Required fields it couldn't answer get an amber one. When a form has a single file field with a generic label, izipply asks **Attach** or **Skip** before putting your résumé there; a field labelled résumé or cover letter is filled directly. It never submits for you. After a fill, **Undo fill** puts back every field it changed, including choices, dates and files, and leaves edits you made since alone; it stays until the page navigates or another fill runs and names any custom picker it cannot safely reverse.
 - **First run:** the extension's welcome page offers two choice cards, **Use locally** and **Connect your server**, and choosing either opens the Profile page. Until the three steps are done or **Dismiss** is chosen, a **Get started** checklist above the dashboard pages shows stored progress for profile details, résumé and the first job; dismissing it stays local in this browser and never syncs or exports. In the web app an empty Home and board show **Get started** actions to add a job, connect the extension or import a backup or spreadsheet.
 - **German and English:** labels are matched in both languages (Vorname, PLZ, Ort, Gehaltsvorstellung, Kündigungsfrist, Deutschkenntnisse...), Ja/Nein answers, German date formats, and German ATSs (Personio, softgarden, JOIN, Recruitee, onlyfy, d.vinci, rexx, SuccessFactors and more), including ones running on a company's own domain.
-- **Home:** the landing page shows the widgets you choose in the order you set, plus what happened in the last 1, 3 or 7 days. A fresh Home starts with **Replies to check**, **Schedule**, **Agent suggestions**, **Found in your email** and **Waiting to hear** on, in that order, and the rest off. The first four take no space while nothing is waiting in them; if Gmail stops working, one line says so in place of **Replies to check**, and if it was never connected that line sits below your jobs; **Customize** turns each widget on or off, moves it with **Move up** and **Move down**, and **Reset to default** restores the default widgets and order; the layout is saved on the server and never synced to the extension.
+- **Home:** the landing page shows only what needs you, in this order: **Replies to check**, **Coming up**, **No answer yet**, **Agent suggestions** and **Found in your email**. Empty sections stay out, and when nothing waits Home says you’re all caught up. A reply reads as a move, such as Applied → Rejected: **Confirm** it, pick another status first, or **Ignore** it. A guess says “probably” and why; when an email contradicts itself nothing is picked and you choose. From four clear items on, one button confirms them together. **On your board** counts your open jobs per stage and links to them. If Gmail stops working, a line at the top says so; if it was never connected, that line is at the bottom.
 - **Last fill:** **Review last fill** in the message after a fill opens the panel at a summary of that fill: what changed, what it left alone and why, what it couldn't fill, and what waits for your confirmation, each with its source (profile, saved answer, résumé or cover letter). It shows labels and sources, never the values, and is dropped when the panel closes.
 - **LinkedIn:** **LinkedIn highlighter** is on by default; turn it off or back on under Tools in the dashboard or in the extension's corner menu. It marks LinkedIn jobs you've applied to, got an offer for or been rejected from, with dates, plus possible matches by title or other roles at the same company. With sync on, the badge can open the job in the web app.
 - **Menu:** the corner button opens Fill and track on all sites, LinkedIn highlighter, Open field panel on the page, Fill this form, Save for later and Mark as applied when they apply but are not on screen, Open the dashboard or board, Edit profile, sync state, the daily goal and streak line, and Open the side panel from the toolbar where Chrome allows it. A sync problem or the highlighter mismatch appears on its own line outside the menu.
@@ -57,10 +57,10 @@ server and keeps nothing cached offline. Signing in and out works inside the app
 ## No response
 
 When an application never gets an answer, close it with **No response**: on the job page, on its
-row under **Waiting to hear** on Home, or by picking jobs on Home or the board and choosing **No
-response** in the selection bar. It stays out of Waiting to hear, Quiet, the Home schedule and the
+row under **No answer yet** on Home, or by picking jobs on the board and choosing **No
+response** in the selection bar. It stays out of No answer yet, Quiet, the Home schedule and the
 waiting counts, and on the board it folds below the columns as **No response**. Filters still find
-it. **Reopen** or **Undo** puts it back in Waiting to hear; Undo never overwrites a later change.
+it. **Reopen** or **Undo** makes it wait to hear again; Undo never overwrites a later change.
 
 A closure clears itself when the status changes, when a reply is accepted or matched to that job,
 or when an interview is scheduled; editing only its notes in the extension leaves it closed. In the
@@ -69,7 +69,8 @@ as a rejection, and JSON export and import carry it.
 
 ## Replies and Gmail health
 
-A **Waiting to hear** row on Home has **Follow up**: it opens the schedule form prefilled for that
+An application with no answer for 14 days, no reply waiting and nothing planned appears under **No
+answer yet** on Home. Its **Follow up** button works like this: it opens the schedule form prefilled for that
 job and today, and nothing is scheduled until you choose **Schedule**. The job's status is unchanged.
 
 Home and Settings show what the worker last recorded about your Gmail connection: connected and
@@ -85,11 +86,10 @@ the system's domain. A one-word company name is not matched from running text, a
 no job wording is never sent to a model, and a receipt for a company whose applications were sent
 more than 14 days earlier becomes a new application in **Found** instead of a reply to the old job.
 
-Replies found after you last opened a job show **New reply** on Home and the board. Opening the job
+Replies found after you last opened a job show **New reply** on the board and in job lists. Opening the job
 clears the marker without changing its status or marking any mail as read; a saved history search
-that hides a reply leaves it marked until you clear the search. On **Replies to check**, use the
-**Unclear classification** filter to see only replies the model was unsure about, each with its
-reason. A job’s applied date is its application date and its applied history entry follows it when the
+that hides a reply leaves it marked until you clear the search. Under **Replies to check**, a
+reply the model was unsure about says “probably” and gives its reason. A job’s applied date is its application date and its applied history entry follows it when the
 job is recorded, imported or corrected; a new rejection email for a job already rejected adds its own
 rejected event at the email’s time. Searches and filters on a list are remembered for the browser session,
 so leaving a list and coming back restores them; clearing a search or using Back forgets that search.
