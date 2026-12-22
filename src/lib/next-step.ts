@@ -53,6 +53,12 @@ export interface NextStepResult {
   status?: { status: Status; line: string };
 }
 
+/** How many jobs the side panel lists from a results page, and how many the owner has no history with. */
+export interface JobsCount {
+  total: number;
+  fresh: number;
+}
+
 export interface NextStepPage {
   posting: boolean;
   searchList: boolean;
@@ -65,6 +71,8 @@ export interface NextStepPage {
   easyApply?: boolean;
   highlighterMismatch?: boolean;
   highlighterCount?: number;
+  /** Set by the side panel, which lists the jobs itself. */
+  jobs?: JobsCount;
 }
 
 export interface NextStepTracked {
@@ -92,6 +100,8 @@ export interface NextStepInput {
 export interface PageContext {
   posting: boolean;
   searchList: boolean;
+  /** Any LinkedIn jobs page. Picking a result makes the page read as that posting, with the results still beside it. */
+  linkedInJobs: boolean;
   hasForm: boolean;
   fields?: number;
   ready?: number;
@@ -118,6 +128,7 @@ export function pageContext(page: PageInfo, form: FormInfo | null): PageContext 
   return {
     posting,
     searchList,
+    linkedInJobs: linkedIn,
     hasForm,
     fields: hasForm ? form?.fields : undefined,
     ready: hasForm ? form?.ready : undefined,
@@ -279,6 +290,17 @@ export function nextStep(input: NextStepInput): NextStepResult {
       detail: job ? `${job}.` : 'This posting is not on your board yet.',
       primary: { id: 'save', label: 'Save this job' },
       alternatives: [{ id: 'apply', label: 'Mark as applied' }],
+    };
+  }
+
+  if (page?.searchList && page.jobs?.total) {
+    const { total, fresh } = page.jobs;
+    return {
+      state: 'results',
+      headline: fresh ? `${fresh} of ${countOf(total, 'job', 'jobs')} ${fresh === 1 ? 'is' : 'are'} new to you` : `Nothing new in ${countOf(total, 'job', 'jobs')}`,
+      detail: 'Open a posting to save or track it.',
+      primary: { id: 'board', label: 'Open the board', quiet: true },
+      alternatives: [],
     };
   }
 

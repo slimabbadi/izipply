@@ -103,6 +103,20 @@ function findCards(doc: Document, detail: Element | null): Set<Element> {
   return cards;
 }
 
+export interface ListedJob {
+  id?: string;
+  title: string;
+  company: string;
+}
+
+/** The job cards on a results page, in page order. Reads the page and never writes to it. */
+export function readJobCards(doc: Document, page: URL): ListedJob[] {
+  const cards = [...findCards(doc, doc.querySelector(detailSel) ?? findNewDetail(doc))];
+  return cards
+    .sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
+    .map((element) => readPosting(element, page));
+}
+
 type BadgePart = string | Date;
 
 // Labels for exact posting | name match | another role at the same company.
@@ -123,7 +137,7 @@ const dateOf = (at: number | undefined): Date | undefined => {
 const localDayNumber = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
 
 // [relative label, full date for the hover title, local YYYY-MM-DD for datetime].
-const dateView = (date: Date, now: Date): [string, string, string] => {
+export const dateView = (date: Date, now: Date): [string, string, string] => {
   const full = FULL_DATE.format(date);
   const days = localDayNumber(now) - localDayNumber(date);
   const pad = (value: number) => `${value}`.padStart(2, '0');
@@ -135,7 +149,7 @@ const dateView = (date: Date, now: Date): [string, string, string] => {
 };
 
 // [status attribute value, parts], where a Date part renders as a <time>.
-const badgeFor = (match: NonNullable<ReturnType<ReturnType<typeof createLinkedInMatcher>>>): [string, BadgePart[]] => {
+export const badgeFor = (match: NonNullable<ReturnType<ReturnType<typeof createLinkedInMatcher>>>): [string, BadgePart[]] => {
   const { job, confidence } = match;
   const bucket = job.status === 'offer' || job.status === 'rejected' ? job.status : 'applied';
   const index = confidence === 'id' ? 0 : confidence === 'name' ? 1 : 2;

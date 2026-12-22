@@ -1,0 +1,62 @@
+import { LINKEDIN_JOB_ATTRIBUTES, readJobCards } from './linkedin-highlights';
+import type { ListedJob } from './linkedin-highlights';
+import { isLinkedInJobsPage } from '@/lib/linkedin-match';
+
+/** The named port the side panel opens to a results page. The page is read only while it is connected. */
+export const JOBS_PORT_NAME = 'izipply-jobs';
+
+export interface JobsMessage {
+  type: 'jobs';
+  jobs: ListedJob[];
+  /** Cards that are on the page but whose text hasn't loaded, because the list hasn't been scrolled to them. */
+  unread: number;
+}
+
+/** A posting's own page lists only LinkedIn's suggestions, so it has no results to show. */
+const isResultsPage = (url: URL) => isLinkedInJobsPage(url) && !url.pathname.startsWith('/jobs/view/');
+
+/**
+ * Reports the job cards on the page, now and whenever they change, without writing to the page. LinkedIn empties
+ * cards that scroll out of sight, so a card keeps the text it had for as long as it is in the list. The panel
+ * connects again whenever a job is picked; pass the same `seen` each time so that text outlives the connection.
+ */
+export function watchJobCards(report: (message: JobsMessage) => void, seen = new Map<string, ListedJob>()): () => void {
+  let sent: string | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function read() {
+    timer = undefined;
+    const page = new URL(location.href);
+    const jobs = new Map<string, ListedJob>();
+    let unread = 0;
+    for (const card of isResultsPage(page) ? readJobCards(document, page) : []) {
+      const complete = card.title && card.company;
+      // Without a company the posting can still be matched by its id, so it is listed by title.
+      const job = complete ? card : (card.id && seen.get(card.id)) || (card.title ? card : undefined);
+      if (!job) {
+        unread++;
+        continue;
+      }
+      if (job.id && complete) seen.set(job.id, job);
+      jobs.set(job.id ?? `${job.company}\0${job.title}`, job);
+    }
+    const message: JobsMessage = { type: 'jobs', jobs: [...jobs.values()], unread };
+    const key = JSON.stringify(message);
+    if (key === sent) return;
+    sent = key;
+    report(message);
+  }
+
+  const observer = new MutationObserver(() => { timer ??= setTimeout(read, 100); });
+  observer.observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributeFilter: LINKEDIN_JOB_ATTRIBUTES,
+  });
+  read();
+  return () => {
+    observer.disconnect();
+    clearTimeout(timer);
+  };
+}

@@ -472,6 +472,15 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Side panel | `.side-fit` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Resume fit section under the fields of a posting. |
 | Side panel | `.side-fold` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The closed Ready and Already filled field sections. |
 | Side panel | `.side-head` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The side panel's section headings and their counts. |
+| Side panel | `.side-job` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | One job in the On this page list; `data-tone` carries its status, `company` or `new`. |
+| Side panel | `.side-job-board` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | Opens a known job in the web app from the On this page list. |
+| Side panel | `.side-job-company` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The company of a job in the On this page list. |
+| Side panel | `.side-job-label` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | What the owner knows about a listed job: a status dot and words, or New to you. |
+| Side panel | `.side-job-open` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The title and company of a listed job, opening its posting. |
+| Side panel | `.side-job-state` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The line under a listed job with its label and the web app link. |
+| Side panel | `.side-job-title` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The title of a job in the On this page list. |
+| Side panel | `.side-jobs` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The On this page section: every job on a LinkedIn results page. |
+| Side panel | `.side-jobs-list` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The rows of the On this page section. |
 | Side panel | `.side-new` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The New waiting-mail section in the side panel. |
 | Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
@@ -598,6 +607,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
+| `SidePanelJobs` | [src/entrypoints/sidepanel/SidePanelJobs.tsx](src/entrypoints/sidepanel/SidePanelJobs.tsx) | The side panel's list of every job on a LinkedIn results page, with what the owner knows about each. |
 | `Skeleton` | [src/ui/Skeleton.tsx](src/ui/Skeleton.tsx) | A decorative loading placeholder block for route loading states and the extension dashboard. |
 | `SortingSettings` | [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `StartGuide` | [web/components/start-guide.tsx](web/components/start-guide.tsx) | The empty Home and board next steps: add a job, connect the extension or import. |

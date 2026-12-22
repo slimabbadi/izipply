@@ -6,6 +6,7 @@ import { STATUSES, STATUS_LABEL } from '@/lib/types';
 import { applicationStreak, sentSince, startOfDay, streakText } from '@/lib/dates';
 import { sendToTab } from '@/lib/messaging';
 import { HIGHLIGHTER_MISMATCH, nextStep, pageContext } from '@/lib/next-step';
+import type { JobsCount } from '@/lib/next-step';
 import { serverJobLink, serverLink, syncPill } from '@/lib/sync-status';
 import { findApplication, updateApplication, updateSettings } from '@/lib/store';
 import { setToolEnabled, TOOLS, watchToolEnabled } from '@/lib/tools';
@@ -102,6 +103,8 @@ export interface NextStepViewProps {
   variantId?: string | null;
   /** Honest resume line for the side panel's variant picker; the popup checks the single saved résumé. */
   hasResume?: boolean;
+  /** The jobs the side panel lists from a results page. */
+  jobs?: JobsCount;
   /** Lets the side panel refetch its field rows after a fill or save from this view. */
   onFieldsChanged?: () => void;
 }
@@ -112,7 +115,7 @@ export interface NextStepViewProps {
  * quiet alternatives.
  */
 export function NextStepView({
-  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, onFieldsChanged,
+  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, onFieldsChanged,
 }: NextStepViewProps) {
   const sidePanelMode = mode === 'sidepanel';
   const data = useStore();
@@ -259,6 +262,7 @@ export function NextStepView({
       easyApply: page.easyApply === true,
       highlighterMismatch: page.highlighterMismatch === true,
       highlighterCount: page.highlighterCount ?? 0,
+      jobs,
     } : null,
     tracked: tracked
       ? { id: tracked.id, status: tracked.status, appliedAt: tracked.appliedAt, role, company }

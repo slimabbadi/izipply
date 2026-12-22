@@ -99,3 +99,47 @@ test('LinkedIn highlighting follows the Tools preference, navigation, and job sy
   await expect(jobs.locator('[data-jobfill-linkedin-status]')).toHaveCount(0);
   await expect(firstCard.getByRole('link', { name: 'Platform Engineer' })).toHaveAttribute('href', '/jobs/view/101');
 });
+
+test('the side panel lists a results page without touching it, and keeps the list when a job is picked', async ({ context, extensionId }) => {
+  const search = `${origin}/jobs/search/`;
+  await context.route(`${origin}/**`, (route) =>
+    route.request().url() === search ? route.fulfill({ path: fixture }) : route.abort());
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 860 });
+  await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await panel.evaluate(async (url) => {
+    const at = Date.now();
+    await chrome.storage.local.set({
+      'tool:linkedin-highlighter': false,
+      applications: [{
+        id: 'listed', company: 'Example Labs', title: 'Research Engineer', location: '', url, urlKey: url, source: 'LinkedIn',
+        status: 'applied', appliedAt: at, createdAt: at, updatedAt: at, notes: '', history: [{ status: 'applied', at }],
+      }],
+    });
+  }, `${origin}/jobs/view/202`);
+
+  const results = await context.newPage();
+  await results.goto(search);
+  const html = () => results.evaluate(() => document.documentElement.outerHTML);
+  const before = await html();
+  await results.bringToFront();
+
+  const rows = panel.locator('.side-job');
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveText('4 of 5 jobs are new to you');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(1)).toContainText('Applied today');
+  await expect(rows.nth(2)).toContainText('New to you');
+  expect(await html()).toBe(before);
+  await panel.screenshot({ path: 'e2e/output/tools/side-panel-jobs.png' });
+
+  // LinkedIn empties cards that scroll away and puts the picked job in the address, where the page reads as that posting.
+  await results.evaluate(() => {
+    document.querySelector('[data-job-id="303"]')?.replaceChildren();
+    history.pushState({}, '', '?currentJobId=202');
+  });
+  await expect(panel.getByRole('heading', { level: 1 })).not.toHaveText(/new to you/);
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(2)).toContainText('Product Designer');
+  await results.evaluate(() => history.pushState({}, '', '/feed/'));
+  await expect(rows).toHaveCount(0);
+});
