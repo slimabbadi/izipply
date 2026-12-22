@@ -1,5 +1,6 @@
 import { CONNECTION_CONNECT } from '@/lib/vocab';
 import { useEffect, useState } from 'react';
+import { giveConsent } from '@/lib/consent';
 import { sendToExtension } from '@/lib/messaging';
 import { launch } from '@/lib/tasks';
 import { Icon } from '@/ui/icons';
@@ -9,6 +10,16 @@ import { Lockup } from '@/ui/brand';
 const next = () => {
   location.hash = 'profile';
 };
+
+const PRIVACY_POLICY = 'https://github.com/slimabbadi/izipply/blob/master/PRIVACY.md';
+
+/** What the two choices agree to. Keep it in step with PRIVACY.md. */
+const DISCLOSURE = [
+  ['Pages you open', 'izipply reads each page to see whether it is an application form or a job posting. It saves nothing about other pages. On LinkedIn it reads the listed jobs to show which ones are already on your list.'],
+  ['Your details', 'It keeps the profile, résumé and answers you save here, including optional ones such as date of birth or disability status. It writes them into a form when you ask it to fill.'],
+  ['Your applications', 'When you fill or send one, it adds the job with its link and posting text. When you send one, it saves your answers to use again. It skips questions it recognises as asking for passwords, bank details or ID numbers.'],
+  ['Where it goes', 'Everything stays in this browser, plus an unencrypted weekly backup in your Downloads folder. Only your job list and colour theme sync, and only to a server you connect. Nothing goes to izipply’s developer.'],
+] as const;
 
 const LOCAL_BENEFITS = [
   'Works offline',
@@ -35,13 +46,17 @@ function benefits(items: string[]) {
 /** How long the connected confirmation stays before the Profile page opens. */
 const ADVANCE_MS = 1000;
 
-/** Opened once, on install. "Use locally" asks for nothing; "Connect your server" takes the address and a one-time code. */
+/**
+ * Opened on install, and shown until the owner agrees. Either choice is the agreement to the disclosure above it:
+ * one then asks for nothing, the other takes a server's address and a one-time code.
+ */
 export function Welcome() {
   const [connecting, setConnecting] = useState(false);
   const [url, setUrl] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [agreeError, setAgreeError] = useState('');
   const [connected, setConnected] = useState<string>();
 
   useEffect(() => {
@@ -49,6 +64,17 @@ export function Welcome() {
     const timer = setTimeout(next, ADVANCE_MS);
     return () => clearTimeout(timer);
   }, [connected]);
+
+  async function agree(then: () => void) {
+    setAgreeError('');
+    try {
+      await giveConsent();
+      then();
+    } catch (failure) {
+      console.error('izipply: could not save the agreement', failure);
+      setAgreeError('Couldn’t save your choice. Try again.');
+    }
+  }
 
   async function connect() {
     setError('');
@@ -78,6 +104,20 @@ export function Welcome() {
       <h1>Welcome to izipply</h1>
       <p>Fill forms from details you save once. Choose where your job list lives; change this anytime in Settings.</p>
 
+      <section className="setting" aria-labelledby="welcome-reads-h">
+        <div className="setting-body">
+          <h2 id="welcome-reads-h">What izipply reads and saves</h2>
+          <dl className="welcome-reads">
+            {DISCLOSURE.map(([term, text]) => <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}
+          </dl>
+        </div>
+      </section>
+      <p>
+        Choosing either option means you agree to this. Until then, izipply reads and saves nothing.{' '}
+        <a href={PRIVACY_POLICY} target="_blank" rel="noreferrer">Privacy policy</a>
+      </p>
+      {agreeError && <p className="form-message" role="alert">{agreeError}</p>}
+
       <div className="welcome-choices">
         <section className="setting" aria-labelledby="welcome-local-h">
           <div className="setting-body">
@@ -86,7 +126,7 @@ export function Welcome() {
             {benefits(LOCAL_BENEFITS)}
           </div>
           <div className="setting-foot">
-            <button className={connecting ? 'btn' : 'btn primary'} type="button" disabled={busy} onClick={next}>Use locally</button>
+            <button className={connecting ? 'btn' : 'btn primary'} type="button" disabled={busy} onClick={() => launch('agreeing to use izipply locally', () => agree(next))}>Agree and use locally</button>
           </div>
         </section>
 
@@ -138,7 +178,7 @@ export function Welcome() {
                 ? connected
                   ? <button className="btn primary" type="button" onClick={next}>Continue to Profile</button>
                   : <button className="btn primary" type="submit" disabled={busy || !url || !code}>{busy ? 'Connecting…' : 'Connect'}</button>
-                : <button className="btn" type="button" aria-expanded={false} onClick={() => setConnecting(true)}>Connect your server</button>}
+                : <button className="btn" type="button" aria-expanded={false} onClick={() => launch('agreeing to connect a server', () => agree(() => setConnecting(true)))}>Agree and connect</button>}
             </div>
           </form>
         </section>

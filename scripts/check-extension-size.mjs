@@ -17,7 +17,7 @@ const ENTRY_PAGES = ['dashboard.html', 'popup.html', 'sidepanel.html'];
 const FIRST_PAINT_BUDGET = 'Dashboard and popup';
 const ALL_CHUNKS_BUDGET = 'Dashboard and popup (all chunks)';
 /** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
-export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelJobs', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage'];
+export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelJobs', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage', 'Welcome'];
 
 /** Module scripts and modulepreload links a page loads before first paint. */
 export function entryScripts(html) {
@@ -130,7 +130,9 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // #242 one-next-step redesign on top of #244: 448,352 bytes. The redesign alone measured 445,849; #244's LinkedIn,
     // survey and confirmation parsing in src/lib/job.ts reaches the shared status chunk too. Raised to 449,000.
     // Jobs in view: 448,647 -> 456,023 bytes, most of them the lazy SidePanelJobs view. Raised to 457,000.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 457_000 },
+    // #259 consent on first run: 456,023 -> 460,872 bytes for the disclosure, the popup and side panel gate and Welcome's
+    // own chunk. Welcome left first paint, which fell from 307,878 to 305,941. Raised to 461,500.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 461_500 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
@@ -153,7 +155,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     { name: 'LinkedIn job list content script', files: ['content-scripts/jobs.js'], limit: 8_600 },
     // Issue #170: 14,981 -> 14,354 bytes after trimming the sync link path and highlight rendering. Tightened to 14,800.
     // Jobs in view: 14,799 -> 14,803 bytes from the matcher's `shown` option; raised to 14,900.
-    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 14_900 },
+    // Issue #259: the consent wait, 14,803 -> 15,211 bytes; raised to 15,500.
+    { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 15_500 },
   ];
   const lines = [];
   const problems = lazyViewProblems(root, initial);

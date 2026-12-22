@@ -1348,7 +1348,7 @@ kbd {
   padding-inline: 10px;
 }
 
-/* Welcome: shown once after install, two choice cards that lead into the profile. */
+/* Welcome: shown after install until the owner agrees, what izipply reads over two choice cards that lead into the profile. */
 
 .welcome {
   width: 100%;
@@ -1377,6 +1377,27 @@ kbd {
   margin: 0 0 8px;
   color: var(--text-2);
   max-width: 70ch;
+}
+
+.welcome-reads {
+  margin: 4px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.welcome-reads > div {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: 4px 16px;
+}
+
+.welcome-reads dt {
+  font-weight: 500;
+}
+
+.welcome-reads dd {
+  margin: 0;
+  color: var(--text-2);
 }
 
 .welcome-choices {
@@ -1426,6 +1447,7 @@ kbd {
     padding: 32px 16px 64px;
   }
 
+  .welcome-reads > div,
   .welcome-choices {
     grid-template-columns: minmax(0, 1fr);
   }

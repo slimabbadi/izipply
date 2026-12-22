@@ -48,6 +48,11 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   answering, the web board owns the list: Jobs shows a short list of company, role, stage and applied
   date with an "Open in izipply" link for each job. Offline, unreachable or with sync off, the full
   board stays. Both halves use the same names, defined once in `src/lib/vocab.ts`.
+- First run of the extension: the welcome page lists what izipply reads and saves, above the choice to use it
+  locally or connect a server. Choosing either one is the agreement. Until then no page is read, nothing is filled or
+  recorded, every dashboard address shows the welcome page, and the popup and side panel only lead there. The answer
+  is `consent` in extension storage ([src/lib/consent.ts](src/lib/consent.ts)); anything but `true` counts as no. An
+  install from before izipply asked keeps working after an update without being asked.
 - Web app: Home (the landing page: only what needs the owner, in a fixed order, with whatever is empty left out:
   replies to check; coming up (follow-ups, application deadlines and interviews that are overdue, due today or in
   the next seven days); no answer yet (applied jobs with no answer for 14 days, no reply waiting and nothing
@@ -358,6 +363,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Calendar entries of your own** — Stay web-only.
 - `company` — Sync carries it per job.
 - **Company details** — Sync carries them per job.
+- **Consent on first run** — Stays local: the owner's agreement lives in extension storage only and is never synced, exported or imported, so restoring a backup never agrees for anyone.
 - **Contacts** — Saved on the web job page; stay web-only.
 - `createdAt` — Sync carries it per job.
 - **Deletes** — Sync carries them per job. A job erased from Trash reaches the extension as an ordinary delete, and the server answers any later change to it, however new, with that delete and stores nothing.

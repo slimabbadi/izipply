@@ -1,5 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { startFiller } from '@/content/filler';
+import { whenAgreed } from '@/lib/consent';
 import { useFlow } from '@/lib/fill';
 import { workdayFlow } from '@/lib/workday-flow';
 import { WORKDAY_MATCHES } from '@/lib/workday-hosts';
@@ -11,6 +12,6 @@ export default defineContentScript({
   runAt: 'document_idle',
   main(ctx) {
     useFlow(workdayFlow);
-    startFiller(ctx, workdayFlow);
+    whenAgreed(() => startFiller(ctx, workdayFlow));
   },
 });

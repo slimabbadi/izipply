@@ -145,6 +145,7 @@ const enter = (el: Element, value: string) => act(async () => {
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   h.storage.clear();
+  h.storage.set('consent', true);
   h.storage.set('settings', { ...DEFAULT_SETTINGS });
   h.page = { 'page-info': { job, hasForm: true }, 'form-info': { fields: 8, ready: 5 } satisfies FormInfo };
   h.failPage = false;
@@ -964,6 +965,61 @@ describe('variant analytics fold', () => {
     expect(text()).toContain('One variant has fewer than 10 applications in this range. Widen the range or keep going.');
     expect(text()).toContain('Too few to compare — 7 of 10 applications');
     expect(container.querySelector('.variant-meter')).toBeNull();
+  });
+});
+
+describe('before the owner agrees', () => {
+  // Every state that isn't a plain yes, with data already there as a restored backup would leave it.
+  beforeEach(() => {
+    h.storage.set('consent', false);
+    h.storage.set('applications', [app]);
+  });
+  afterEach(() => { location.hash = ''; });
+
+  it('shows only the welcome page at every dashboard address, then the dashboard once agreed', async () => {
+    location.hash = '#settings';
+    await render(createElement(App));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('Welcome to izipply'));
+    expect(container.querySelector('.sidebar')).toBeNull();
+    expect(location.hash).toBe('#welcome');
+
+    await click('Agree and use locally');
+    await settle(() => expect(container.querySelector('.sidebar')).not.toBeNull());
+    expect(h.storage.get('consent')).toBe(true);
+    expect(location.hash).toBe('#profile');
+  });
+
+  it('moves on to the profile even when the address changes before the stored answer arrives', async () => {
+    await render(createElement(App));
+    await settle(() => expect(location.hash).toBe('#welcome'));
+    location.hash = '#profile';
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(container.querySelector('h1')?.textContent).toBe('Welcome to izipply');
+    await act(async () => {
+      h.storage.set('consent', true);
+      for (const listener of h.listeners) listener({ consent: { newValue: true } }, 'local');
+    });
+    await settle(() => expect(container.querySelector('.sidebar a[aria-current]')?.getAttribute('href')).toBe('#profile'));
+  });
+
+  it('keeps the server form open after agreeing to connect', async () => {
+    location.hash = '#applications';
+    await render(createElement(App));
+    await settle(() => expect(button('Agree and connect')).toBeDefined());
+    await click('Agree and connect');
+    await settle(() => expect(control('Server URL')).toBeDefined());
+    expect(h.storage.get('consent')).toBe(true);
+    expect(container.querySelector('.sidebar')).toBeNull();
+  });
+
+  it('leads from the popup to the welcome page without asking the open page anything', async () => {
+    vi.spyOn(window, 'close').mockImplementation(() => {});
+    await render(createElement(Popup));
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('izipply hasn’t started yet'));
+    expect(container.querySelectorAll('button')).toHaveLength(1);
+    await click('Open welcome page');
+    expect(h.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'chrome-extension://abc/dashboard.html#welcome' });
+    expect(h.tabsSendMessage).not.toHaveBeenCalled();
   });
 });
 

@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
     setPanelBehavior?: ReturnType<typeof vi.fn>;
   },
   createTab: vi.fn(async () => undefined),
+  sendTab: vi.fn(async () => undefined),
   fetch: vi.fn(),
 }));
 
@@ -35,7 +36,7 @@ vi.mock('wxt/browser', () => ({
     tabs: {
       create: h.createTab,
       query: async () => [{ id: 1, windowId: 7 }],
-      sendMessage: async () => undefined,
+      sendMessage: h.sendTab,
       onActivated: { addListener: () => {}, removeListener: () => {} },
       onUpdated: { addListener: () => {}, removeListener: () => {} },
       onRemoved: { addListener: () => {}, removeListener: () => {} },
@@ -86,6 +87,7 @@ beforeEach(() => {
     setPanelBehavior: vi.fn(async () => {}),
   };
   h.createTab.mockClear();
+  h.sendTab.mockClear();
   h.fetch.mockReset();
   vi.stubGlobal('fetch', h.fetch);
 });
@@ -155,7 +157,7 @@ it('ignores the old openSidePanelOnClick key on a settings update', async () => 
   await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledExactlyOnceWith({ openPanelOnActionClick: true }));
 });
 
-async function restore(settings: Record<string, unknown>) {
+async function restore(settings: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   const backup = {
     profile: {},
     experience: [],
@@ -167,6 +169,7 @@ async function restore(settings: Record<string, unknown>) {
     variants: [],
     variantLinks: {},
     settings,
+    ...extra,
   };
   const restoreId = `restore-side-panel-${Math.random()}`;
   const part = await send({
@@ -194,6 +197,36 @@ it('restores a new backup’s popup choice and syncs setPanelBehavior after the 
   expect(reply).toMatchObject({ ok: true, counts: expect.any(Object) });
   expect(h.storage.get('settings')).toMatchObject({ toolbarOpens: 'popup' });
   await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: false }));
+});
+
+it('doesn’t take a restored backup, even one that says so, as the owner’s agreement', async () => {
+  await startBackground();
+  h.installed?.({ reason: 'install' });
+  await vi.waitFor(() => expect(h.storage.get('consent')).toBe(false));
+  expect(await restore({ ...DEFAULT_SETTINGS, consent: true }, { consent: true })).toMatchObject({ ok: true });
+  h.installed?.({ reason: 'update' });
+  h.startup?.();
+  await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalledTimes(4));
+  expect(h.storage.get('consent')).toBe(false);
+});
+
+it('opens the welcome page from the fill shortcut until the owner agrees, then fills', async () => {
+  await startBackground();
+  h.command?.('fill-form');
+  await vi.waitFor(() => expect(h.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'chrome-extension://abc/dashboard.html#welcome' }));
+  expect(h.sendTab).not.toHaveBeenCalled();
+  h.storage.set('consent', true);
+  h.command?.('fill-form');
+  await vi.waitFor(() => expect(h.sendTab).toHaveBeenCalledExactlyOnceWith(1, { type: 'fill' }));
+});
+
+it('keeps an existing install working after an update without asking', async () => {
+  h.storage.set('settings', { ...DEFAULT_SETTINGS });
+  await startBackground();
+  h.installed?.({ reason: 'update' });
+  await vi.waitFor(() => expect(h.storage.get('consent')).toBe(true));
+  await vi.waitFor(() => expect(h.sidePanel?.setPanelBehavior).toHaveBeenCalled());
+  expect(h.createTab).not.toHaveBeenCalled();
 });
 
 it('keeps installing and saving settings when the sidePanel API is missing', async () => {

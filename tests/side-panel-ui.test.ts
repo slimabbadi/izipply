@@ -347,6 +347,7 @@ function openMenu() {
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   h.storage.clear();
+  h.storage.set('consent', true);
   h.storageListeners.clear();
   h.tabActivated.clear();
   h.tabUpdated.clear();
@@ -387,6 +388,21 @@ afterEach(async () => {
   Reflect.deleteProperty(navigator, 'clipboard');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('reads no page until the owner agrees, then follows the open tab without being reopened', async () => {
+  h.storage.set('consent', false);
+  await render(createElement(SidePanel));
+  await settle(() => expect(container.querySelector('h1')?.textContent).toBe('izipply hasn’t started yet'));
+  expect(button('Open welcome page')).toBeDefined();
+  expect(h.tabsSendMessage).not.toHaveBeenCalled();
+
+  await act(async () => {
+    h.storage.set('consent', true);
+    for (const listener of h.storageListeners) listener({ consent: { newValue: true } }, 'local');
+  });
+  await settle(() => expect(h.tabsSendMessage).toHaveBeenCalled());
+  expect(text()).not.toContain('izipply hasn’t started yet');
 });
 
 describe('SidePanel one scroll', () => {

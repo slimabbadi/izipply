@@ -978,7 +978,7 @@ test('Last fill lists the changed fields and sources, and keeps the report out o
 
   const worker = await extensionWorker(context, extensionId);
   const keys = await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null)));
-  expect(keys.filter((key) => !['profile', 'answers', 'resume', 'resumeFile', 'applications'].includes(key))).toEqual([]);
+  expect(keys.filter((key) => !['consent', 'profile', 'answers', 'resume', 'resumeFile', 'applications'].includes(key))).toEqual([]);
   const sessionKeys = await worker.evaluate(async () => Object.keys(await chrome.storage.session.get(null)));
   expect(sessionKeys).toEqual([]);
 });

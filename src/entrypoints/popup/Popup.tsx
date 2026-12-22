@@ -1,11 +1,15 @@
+import { ConsentGate } from '@/ui/ConsentGate';
 import { NextStepView } from '@/ui/NextStepView';
 import { usePageSnapshot } from '@/ui/usePageSnapshot';
 
+function PageStep() {
+  return <NextStepView mode="popup" snapshot={usePageSnapshot({ mode: 'popup' })} />;
+}
+
 export function Popup() {
-  const snapshot = usePageSnapshot({ mode: 'popup' });
   return (
     <div className="popup">
-      <NextStepView mode="popup" snapshot={snapshot} />
+      <ConsentGate mode="popup"><PageStep /></ConsentGate>
     </div>
   );
 }

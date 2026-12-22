@@ -8,12 +8,13 @@ import { SyncSettings } from '../src/entrypoints/dashboard/SyncSettings';
 const state = vi.hoisted(() => ({
   changed: null as null | ((changes: Record<string, unknown>, area: string) => void),
   sendMessage: vi.fn(),
+  store: vi.fn(async (_items: Record<string, unknown>) => undefined),
 }));
 
 vi.mock('wxt/browser', () => ({
   browser: {
     runtime: { sendMessage: state.sendMessage },
-    storage: { onChanged: {
+    storage: { local: { set: state.store }, onChanged: {
       addListener: (listener: typeof state.changed) => { state.changed = listener; },
       removeListener: () => {},
     } },
@@ -115,16 +116,16 @@ it('welcomes a new install with two choices: use locally, or connect with an add
   const { container, unmount } = await mount(createElement(Welcome));
   try {
     expect(container.querySelector('h1')?.textContent).toBe('Welcome to izipply');
-    expect([...container.querySelectorAll('h2')].map((item) => item.textContent)).toEqual(['Use locally', 'Connect your server']);
+    expect([...container.querySelectorAll('h2')].map((item) => item.textContent)).toEqual(['What izipply reads and saves', 'Use locally', 'Connect your server']);
     expect(container.querySelector('input')).toBeNull();
     expect([...container.querySelectorAll('.welcome-benefits')].map((list) => list.querySelectorAll('li').length)).toEqual([3, 3]);
-    expect(button(container, 'Use locally')?.className).toContain('primary');
-    expect(button(container, 'Connect your server')?.className).not.toContain('primary');
+    expect(button(container, 'Agree and use locally')?.className).toContain('primary');
+    expect(button(container, 'Agree and connect')?.className).not.toContain('primary');
 
-    await click(button(container, 'Connect your server'));
+    await click(button(container, 'Agree and connect'));
     expect(button(container, 'Connect')!.disabled).toBe(true);
     expect(container.querySelector('.setting[data-open]')?.getAttribute('aria-labelledby')).toBe('welcome-server-h');
-    expect(button(container, 'Use locally')?.className).not.toContain('primary');
+    expect(button(container, 'Agree and use locally')?.className).not.toContain('primary');
     expect(button(container, 'Connect')?.className).toContain('primary');
     await type(field(container, 'Server URL'), 'https://jobs.example.com');
     await type(field(container, 'One-time code'), 'ABCD-2345');
@@ -145,7 +146,7 @@ it('welcomes a new install with two choices: use locally, or connect with an add
     expect(location.hash).toBe('#profile');
 
     location.hash = '#welcome';
-    await click(button(container, 'Use locally'));
+    await click(button(container, 'Agree and use locally'));
     expect(location.hash).toBe('#profile');
     expect(state.sendMessage).toHaveBeenCalledTimes(2);
   } finally {
@@ -207,6 +208,49 @@ it('shows a spinner and disabled fields while SyncSettings pairs, then a success
   }
 });
 
+it('records the agreement on either choice, before anything else happens, and not on opening the page', async () => {
+  const { Welcome } = await import('../src/entrypoints/dashboard/Welcome');
+  state.sendMessage.mockReset();
+  for (const name of ['Agree and use locally', 'Agree and connect']) {
+    state.store.mockClear();
+    location.hash = '#welcome';
+    const { container, unmount } = await mount(createElement(Welcome));
+    try {
+      const reads = container.querySelector('.welcome-reads')!;
+      expect([...reads.querySelectorAll('dt')].map((term) => term.textContent))
+        .toEqual(['Pages you open', 'Your details', 'Your applications', 'Where it goes']);
+      // The disclosure comes before the buttons that agree to it.
+      expect(reads.compareDocumentPosition(button(container, name)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(state.store).not.toHaveBeenCalled();
+      await click(button(container, name));
+      expect(state.store).toHaveBeenCalledExactlyOnceWith({ consent: true });
+      expect(state.sendMessage).not.toHaveBeenCalled();
+    } finally {
+      await unmount();
+      location.hash = '';
+    }
+  }
+});
+
+it('stays on the welcome page and says so when the agreement could not be saved', async () => {
+  const { Welcome } = await import('../src/entrypoints/dashboard/Welcome');
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  state.store.mockRejectedValueOnce(new Error('storage full')).mockRejectedValueOnce(new Error('storage full'));
+  location.hash = '#welcome';
+  const { container, unmount } = await mount(createElement(Welcome));
+  try {
+    await click(button(container, 'Agree and use locally'));
+    expect(location.hash).toBe('#welcome');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Couldn’t save your choice. Try again.');
+    await click(button(container, 'Agree and connect'));
+    expect(container.querySelector('input')).toBeNull();
+  } finally {
+    await unmount();
+    location.hash = '';
+    logged.mockRestore();
+  }
+});
+
 it('shows Welcome pairing progress and lets the owner retry immediately after a failure', async () => {
   const { Welcome } = await import('../src/entrypoints/dashboard/Welcome');
   state.sendMessage.mockReset();
@@ -215,7 +259,7 @@ it('shows Welcome pairing progress and lets the owner retry immediately after a 
   location.hash = '#welcome';
   const { container, unmount } = await mount(createElement(Welcome));
   try {
-    await click(button(container, 'Connect your server'));
+    await click(button(container, 'Agree and connect'));
     await type(field(container, 'Server URL'), 'https://jobs.example.com');
     await type(field(container, 'One-time code'), 'ABCD-2345');
     await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });

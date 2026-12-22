@@ -80,6 +80,7 @@ async function settle(check: () => void) {
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   h.storage.clear();
+  h.storage.set('consent', true);
   h.create.mockReset();
   h.onMessage = undefined;
   h.page = { job: { company: 'Acme', title: 'Developer', source: 'Greenhouse' }, hasForm: false, existing: app };

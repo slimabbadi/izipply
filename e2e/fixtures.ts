@@ -33,6 +33,10 @@ async function resetExtensionContext(context: BrowserContext, extensionId: strin
   if (!anchor.isClosed() && anchor.url() !== 'about:blank') {
     await anchor.goto('about:blank');
   }
+  // The dashboard keeps Board or List here, so a test that picks List would change the next one in this worker.
+  const devtools = await context.newCDPSession(anchor);
+  await devtools.send('Storage.clearDataForOrigin', { origin: `chrome-extension://${extensionId}`, storageTypes: 'local_storage' });
+  await devtools.detach();
 
   const worker = context.serviceWorkers().find((w) => new URL(w.url()).host === extensionId)
     ?? await context.waitForEvent('serviceworker');
@@ -40,10 +44,25 @@ async function resetExtensionContext(context: BrowserContext, extensionId: strin
     await chrome.alarms.clearAll();
     await chrome.storage.local.clear();
     if (chrome.storage.session) await chrome.storage.session.clear();
+    // The owner agreed on the welcome page. consent.spec.ts covers an install that hasn't asked yet.
+    await chrome.storage.local.set({ consent: true });
     // The toolbar click behavior is browser state, not extension storage, so reset it explicitly.
     if (chrome.sidePanel?.setPanelBehavior) {
       await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
     }
+  });
+}
+
+/** A browser with izipply loaded into this profile folder; an empty folder is a new install. */
+export function launchExtension(profile: string): Promise<BrowserContext> {
+  // Playwright's own Chromium (`pnpm exec playwright install chromium`), or the one in E2E_CHROMIUM.
+  // Branded Chrome 137+ ignores --load-extension, so it is not an option.
+  const executablePath = process.env.E2E_CHROMIUM || undefined;
+  return chromium.launchPersistentContext(profile, {
+    ...(executablePath ? { executablePath } : { channel: 'chromium' }),
+    headless: true,
+    viewport: { width: 1280, height: 860 },
+    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`, '--headless=new'],
   });
 }
 
@@ -53,15 +72,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
   _extensionContext: [async ({}, use) => {
     const profile = mkdtempSync(join(tmpdir(), 'jobfill-e2e-'));
-    // Playwright's own Chromium (`pnpm exec playwright install chromium`), or the one in E2E_CHROMIUM.
-    // Branded Chrome 137+ ignores --load-extension, so it is not an option.
-    const executablePath = process.env.E2E_CHROMIUM || undefined;
-    const context = await chromium.launchPersistentContext(profile, {
-      ...(executablePath ? { executablePath } : { channel: 'chromium' }),
-      headless: true,
-      viewport: { width: 1280, height: 860 },
-      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`, '--headless=new'],
-    });
+    const context = await launchExtension(profile);
     try {
       await use(context);
     } finally {
@@ -72,6 +83,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
   _extensionId: [async ({ _extensionContext }, use) => {
     const worker = _extensionContext.serviceWorkers()[0] ?? (await _extensionContext.waitForEvent('serviceworker'));
+    // A new install marks the owner's answer as open. Wait for that, or it lands after the reset has set it.
+    await expect.poll(() => worker.evaluate(async () => (await chrome.storage.local.get('consent')).consent)).toBe(false);
     await use(new URL(worker.url()).host);
   }, { scope: 'worker' }],
 
