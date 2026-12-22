@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { ACTIVITY_LABEL } from './activity-kind';
 import { READS_AS } from './email-kinds';
 import type { ActivityKind } from './activity-kind';
-import { isEmailKind, suggestedStatus } from '@shared/email-status';
+import { isEmailKind, settledKind, suggestedStatus } from '@shared/email-status';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL, STATUSES, isSent } from '@shared/types';
 import type { Db } from './db';
@@ -130,7 +130,7 @@ export async function recentEvents(
     from jobs j
     where j.deleted_at is null and j.created_at >= ${start} and j.created_at < ${end}
     union all
-    select 'reply', e.id, e.filed_at, j.id, j.company, j.title, e.kind, e.state, null::int
+    select 'reply', e.id, e.filed_at, j.id, j.company, j.title, e.kind, e.invited::text, null::int
     from emails e
     inner join jobs j on j.id = e.job_id
     where j.deleted_at is null and e.state in (${linkedStates})
@@ -176,12 +176,14 @@ export async function recentEvents(
         detail = jobName;
         href = `/jobs/${jobId}`;
         break;
-      case 'reply':
-        label = `Reply filed: ${isEmailKind(row.value) ? READS_AS[row.value] : 'email'}`;
-        status = suggestedStatus(row.value) ?? undefined;
+      case 'reply': {
+        const invited = row.extra === 'true';
+        label = `Reply filed: ${isEmailKind(row.value) ? READS_AS[settledKind({ kind: row.value, invited })] : 'email'}`;
+        status = suggestedStatus({ kind: row.value, invited }) ?? undefined;
         detail = jobName;
         href = `/jobs/${jobId}`;
         break;
+      }
       case 'activity-scheduled':
         label = `Scheduled ${ACTIVITY_LABEL[row.value as ActivityKind] ?? 'item'}`;
         detail = jobName;

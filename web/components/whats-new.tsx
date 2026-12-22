@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
 import type { Status } from '@shared/types';
 import { JobBasics } from '@/components/job-basics';
-import { READS_AS } from '@/lib/email-kinds';
-import { NOTIFICATION_KIND_STATUS } from '@shared/notifications';
+import { NOTIFICATION_KIND_STATUS, kindLabel } from '@shared/notifications';
 import type { JobBasicsData } from '@/lib/job-basics';
 import type { EmailKind } from '@/lib/db/schema';
 import { SEEN_KEY, SHOWN_KEY, eventKey, readKeys, step, summary, writeKeys } from '@/lib/whats-new';
@@ -15,7 +14,10 @@ export interface NewReply {
   id: string;
   /** The job it is for, or its subject when no job is known. */
   label: string;
+  /** The settled reading: unsorted when the text and the email's invitation disagree. */
   kind: EmailKind;
+  /** The model wasn't sure, as on the reply card. */
+  unsure: boolean;
   when: string;
   /** The linked job's facts; null for an email with no job and no known name. */
   basics: JobBasicsData | null;
@@ -147,7 +149,7 @@ export function WhatsNew({ replies, found }: { replies: NewReply[]; found: NewFo
                 <span className={styles.what}>
                   {r.basics ? <JobBasics {...r.basics} /> : <span className={styles.label}>{r.label}</span>}
                 </span>
-                <span className={`status s-${NOTIFICATION_KIND_STATUS[r.kind]} ${styles.kind}`}>{READS_AS[r.kind]}</span>
+                <span className={`status s-${NOTIFICATION_KIND_STATUS[r.kind]} ${styles.kind}`}>{kindLabel(r)}</span>
                 <span className={styles.when}>{r.when}</span>
               </li>
             ))}

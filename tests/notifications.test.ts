@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/lib/types';
-import { EMAIL_KINDS, kindStatus, suggestedStatus } from '../src/lib/email-status';
+import { EMAIL_KINDS, inviteDisagrees, isUnsure, kindStatus, settledKind, suggestedStatus } from '../src/lib/email-status';
 import {
   NOTIFICATION_COMPANY_MAX, NOTIFICATION_KIND_LABEL, NOTIFICATION_KIND_STATUS, NOTIFICATION_KINDS, NOTIFICATION_LIMIT,
+  notificationHeading,
 } from '../src/lib/notifications';
 import { notificationFeed } from '../src/lib/notifications-protocol';
 import { NOTIFIED_KEY, SEEN_KEY, WAITING_KEY, markAllSeen, remember } from '../src/lib/notifications-state';
@@ -294,15 +295,43 @@ it('maps every email kind to its suggestion and notification colour, with unsort
   expect(EMAIL_KINDS).toEqual(expected.map(([kind]) => kind));
   expect(NOTIFICATION_KINDS).toEqual(EMAIL_KINDS);
   for (const [kind, suggestion, colour, label] of expected) {
-    expect(suggestedStatus(kind), kind).toBe(suggestion);
+    expect(suggestedStatus({ kind, invited: false }), kind).toBe(suggestion);
     expect(kindStatus(kind), kind).toBe(colour);
     expect(NOTIFICATION_KIND_STATUS[kind], kind).toBe(colour);
     expect(NOTIFICATION_KIND_LABEL[kind], kind).toBe(label);
   }
   for (const raw of [null, undefined, '', 'mystery']) {
-    expect(suggestedStatus(raw)).toBeNull();
+    expect(suggestedStatus({ kind: raw, invited: false })).toBeNull();
+    expect(suggestedStatus({ kind: raw, invited: true })).toBeNull();
     expect(kindStatus(raw)).toBe('saved');
   }
+});
+
+it('never suggests a status, or names a rejection, for an email whose text and invitation disagree', () => {
+  const expected = [
+    ['received', true, null],
+    ['interview', false, 'interviewing'],
+    ['offer', false, 'offer'],
+    ['rejected', true, null],
+    ['unsorted', false, null],
+  ] as const;
+  expect(EMAIL_KINDS).toEqual(expected.map(([kind]) => kind));
+  for (const [kind, disagrees, suggestion] of expected) {
+    const email = { kind, invited: true };
+    expect(inviteDisagrees(email), kind).toBe(disagrees);
+    expect(suggestedStatus(email), kind).toBe(suggestion);
+    expect(settledKind(email), kind).toBe(disagrees ? 'unsorted' : kind);
+  }
+});
+
+it('says probably only for a model answer below 0.75, and keeps it when the feed is read', () => {
+  expect([null, 0, 0.62, 0.7499, 0.75, 1].map(isUnsure)).toEqual([false, true, true, true, false, false]);
+  expect(notificationHeading({ kind: 'rejected', unsure: true, company: 'Acme' })).toBe('Rejection, probably, from Acme');
+  expect(notificationHeading({ kind: 'rejected', unsure: true })).toBe('Rejection, probably');
+  expect(notificationHeading({ kind: 'unsorted', unsure: true, company: 'Acme' })).toBe('New email from Acme');
+  expect(notificationHeading({ kind: 'received', company: 'Acme' })).toBe('Application received from Acme');
+  const unsure = { ...event(), unsure: true };
+  expect(notificationFeed.parse({ events: [unsure, event({ id: 'sure' })], total: 2 }).events).toEqual([unsure, event({ id: 'sure' })]);
 });
 
 it('validates the feed schema with the same limits and strips unknown keys', () => {

@@ -549,6 +549,34 @@ describe('status timeline', () => {
     }), { seed: 20261216, numRuns: 20 });
   }, 60_000);
 
+  it('marks waiting and cached mail from before the update in the migration, except cancellations', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'email-invited-migration-'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    mkdirSync(join(folder, 'meta'));
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
+    const target = journal.entries.findIndex((entry: { tag: string }) => entry.tag.endsWith('_email_invited'));
+    expect(target).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, target);
+    writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
+    for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(folder, `${tag}.sql`));
+    const memory = new PGlite();
+    onTestFinished(() => memory.close());
+    const old = drizzle(memory, { schema });
+    await migrate(old, { migrationsFolder: folder });
+    await memory.exec(['invited', 'cancelled', 'plain'].map((id) => `
+      INSERT INTO gmail_messages (id, received_at, fetched_at) VALUES ('${id}', '2026-12-20', '2026-12-20');
+      INSERT INTO emails (id, "from", subject, excerpt, received_at, kind, phrase, state)
+        VALUES ('${id}', 'a', 'b', 'c', '2026-12-20', 'rejected', '', 'pending');
+    `).join('') + `
+      INSERT INTO interview_invitations (message_id, uid, method, starts_at) VALUES
+        ('invited', 'u1', 'REQUEST', '2027-01-07'), ('cancelled', 'u2', 'CANCEL', NULL);
+    `);
+    await migrate(old, { migrationsFolder: 'drizzle' });
+    const expected = [{ id: 'cancelled', invited: false }, { id: 'invited', invited: true }, { id: 'plain', invited: false }];
+    expect((await memory.query('select id, invited from emails order by id')).rows).toEqual(expected);
+    expect((await memory.query('select id, invited from gmail_messages order by id')).rows).toEqual(expected);
+  });
+
   it('repairs late applied events once in the migration without touching status', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'applied-event-migration-'));
     onTestFinished(() => rmSync(folder, { recursive: true, force: true }));

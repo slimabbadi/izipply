@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
+import { isUnsure, settledKind } from '@shared/email-status';
 import { STATUS_LABEL, STATUSES } from '@shared/types';
 import { Icon } from '@shared-ui/icons';
 import { FoldAll } from '@/components/bulk';
@@ -104,7 +105,7 @@ export default async function Home() {
       const company = job?.company || e.company;
       const role = job ? job.title : e.role;
       return {
-        id: e.id, kind: e.kind, when: ago(e.receivedAt),
+        id: e.id, kind: settledKind(e), unsure: isUnsure(e.confidence), when: ago(e.receivedAt),
         label: [company, role].filter(Boolean).join(', ') || e.subject || 'No subject',
         basics: job ? basicsFor(job) : company || role ? jobBasics({ company, title: role }) : null,
       };
@@ -218,8 +219,9 @@ export default async function Home() {
             subject: e.subject,
             excerpt: e.excerpt,
             kind: e.kind,
+            invited: e.invited,
             jobId: e.jobId,
-            unsure: e.confidence !== null && e.confidence < 0.75,
+            unsure: isUnsure(e.confidence),
             reason: e.reason,
             contradicts: contradicts(e) ? { kind: e.wordsKind!, phrase: e.phrase } : null,
             when: ago(e.receivedAt),
@@ -274,6 +276,7 @@ export default async function Home() {
             text: f.subjects,
             receivedAt: f.last.getTime(),
             disputed: f.disputed,
+            inviteDisagrees: f.inviteDisagrees,
             last: agoInline(f.last),
           }))}
         />

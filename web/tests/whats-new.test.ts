@@ -103,12 +103,26 @@ it('shows a reply’s kind as the review card’s coloured status tag, not plain
   localStorage.setItem(SEEN_KEY, JSON.stringify(['already-seen']));
   sessionStorage.clear();
   const view = await mount(createElement(WhatsNew, {
-    replies: [{ id: 'mail-1', label: 'Acme, Developer', kind: 'rejected', when: 'Today', basics: null }],
+    replies: [{ id: 'mail-1', label: 'Acme, Developer', kind: 'rejected', unsure: false, when: 'Today', basics: null }],
     found: [],
   }));
   await act(async () => { await Promise.resolve(); });
   const chip = view.container.querySelector('.status.s-rejected');
   expect(chip?.textContent).toBe('Rejection');
   expect(view.container.querySelector('.meta')).toBeNull();
+  await view.unmount();
+});
+
+it('hedges a reply the model was unsure of, in the review card’s words', async () => {
+  localStorage.setItem(SEEN_KEY, JSON.stringify(['already-seen']));
+  const view = await mount(createElement(WhatsNew, {
+    replies: [
+      { id: 'mail-1', label: 'Acme, Developer', kind: 'rejected', unsure: true, when: 'Today', basics: null },
+      { id: 'mail-2', label: 'Globex, Developer', kind: 'unsorted', unsure: true, when: 'Today', basics: null },
+    ],
+    found: [],
+  }));
+  await act(async () => { await Promise.resolve(); });
+  expect([...view.container.querySelectorAll('.status')].map((chip) => chip.textContent)).toEqual(['Rejection, probably', 'New email']);
   await view.unmount();
 });

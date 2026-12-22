@@ -44,6 +44,7 @@ const email = {
   subject: 'Your application',
   excerpt: 'Thank you for your application.',
   kind: 'received' as const,
+  invited: false,
   jobId: null as string | null,
   unsure: false,
   reason: '',
@@ -311,18 +312,46 @@ describe('reply suggestions', () => {
     await noStatus.unmount();
   });
 
+  it.each([
+    ['word matching', { unsure: false }],
+    ['an unsure model', { unsure: true }],
+  ])('leaves the choice to the owner when %s reads a rejection in an email that carries an invitation', async (_judge, read) => {
+    spies.acceptEmailAction.mockResolvedValue(undefined);
+    const view = await mount(createElement(ReplyList, {
+      emails: [reply('rejected', { id: 'mixed', invited: true, ...read })], jobs: listJobs, timeZone: 'UTC', mailbox: '',
+    }));
+    const card = view.container.querySelector('.reply')!;
+    expect(card.querySelector('header .status')!.textContent).toBe('New email');
+    expect(card.querySelector('header .status')!.className).toContain('s-saved');
+    expect(card.textContent).toContain('The text reads as rejection, but this email carries a calendar invitation.');
+    expect(selectNamed(view.container, 'Change status to')!.value).toBe('');
+    expect(byText(view.container, 'Mark as rejected')).toBeUndefined();
+
+    // Selected with others, it stays behind for a look of its own.
+    await click(view.container.querySelector('input.pick')!);
+    expect(buttons(view.container).find((button) => button.textContent?.trim().startsWith('Accept'))!.disabled).toBe(true);
+    expect(view.container.textContent).toContain('won’t be accepted');
+
+    await choose(selectNamed(view.container, 'Change status to')!, 'interviewing');
+    await click(byText(view.container, 'Mark as interviewing')!);
+    await settle();
+    expect(spies.acceptEmailAction).toHaveBeenCalledWith('mixed', 'job-1', 'interviewing');
+    expect(spies.bulkAcceptRepliesAction).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+
   it('shows an unsorted found email with the neutral Saved dot', async () => {
     spies.loadFoundEvidenceAction.mockResolvedValue({
       messages: [{
         id: 'unsorted-email', from: 'jobs@example.com', subject: 'Hello', excerpt: 'No clear meaning yet.',
-        partial: false, when: 'Today', iso: '2026-12-17T09:00:00Z', kind: 'unsorted', wordsKind: null, phrase: '',
+        partial: false, when: 'Today', iso: '2026-12-17T09:00:00Z', kind: 'unsorted', wordsKind: null, phrase: '', invited: false,
       }],
       deciding: null,
     });
     const view = await mount(createElement(FoundApplications, {
       found: [{
         key: 'found-1', company: 'Acme', role: 'Engineer', status: 'applied', ids: ['unsorted-email'],
-        subject: 'Hello', text: [], receivedAt: 0, disputed: false, last: 'Today',
+        subject: 'Hello', text: [], receivedAt: 0, disputed: false, inviteDisagrees: false, last: 'Today',
       }],
       timeZone: 'UTC',
       mailbox: '',

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { Client } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { suggestedStatus } from '@shared/email-status';
+import { inviteDisagrees, suggestedStatus } from '@shared/email-status';
 import { cleanTitle } from '@shared/job';
 import { norm } from '@shared/text';
 import { STATUSES, type Status } from '@shared/types';
@@ -110,10 +110,11 @@ function refilePlan(
   mail: { subject: string; text: string },
   kind: StoredEmail['kind'],
   phrase: string,
+  invited: boolean,
 ): Plan {
   const target = pickJob(found, mail);
-  const next = suggestedStatus(kind);
-  const settled = !!target && (kind === 'received' || kind === 'rejected') && !!next && !isLater(next, target.status);
+  const next = suggestedStatus({ kind, invited });
+  const settled = !!target && !inviteDisagrees({ kind, invited }) && (kind === 'received' || kind === 'rejected') && !!next && !isLater(next, target.status);
   return {
     action: 'refile',
     targetJobId: target?.id ?? null,
@@ -158,7 +159,7 @@ function planRow(
     if (kind === 'received' && newApplication(kind)) {
       return recentReceipt ? listedFound(kind, wordMeaning.phrase) : { action: 'check' };
     }
-    if (newFound.length) return refilePlan(newFound, mail, kind, wordMeaning.phrase);
+    if (newFound.length) return refilePlan(newFound, mail, kind, wordMeaning.phrase, row.invited);
     return foundPlan(mail, stated, kind, wordMeaning.phrase);
   }
 
@@ -172,7 +173,7 @@ function planRow(
     }
     const differs = !!stated && !namesAgree(stated, oldJob.company);
     if (stated && differs) {
-      if (newFound.length) return refilePlan(newFound, mail, kind, clear.phrase);
+      if (newFound.length) return refilePlan(newFound, mail, kind, clear.phrase, row.invited);
       return foundPlan(mail, stated, kind, clear.phrase);
     }
     // No differing stated employer: only the ordinary 14-day re-application rule above changes it.

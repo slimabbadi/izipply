@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
-import { kindStatus } from '@shared/email-status';
+import { inviteDisagrees, kindStatus, settledKind } from '@shared/email-status';
+import { kindLabel } from '@shared/notifications';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import { Highlight } from '@shared-ui/ListControls';
@@ -44,6 +45,8 @@ interface Props {
     subject: string;
     excerpt: string;
     kind: EmailKind;
+    /** The email carries a calendar invitation, whether or not it can still be added. */
+    invited: boolean;
     jobId: string | null;
     /** The model wasn't sure. */
     unsure: boolean;
@@ -111,16 +114,17 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox, actions }: Prop
 
   const job = jobs.find((j) => j.id === jobId);
   const changes = job && status && job.status !== status;
-  const tone = kindStatus(email.kind);
+  const kind = settledKind(email);
+  const tone = kindStatus(kind);
+  const mixed = inviteDisagrees(email);
 
   return (
-    <article className="reply" aria-busy={busy || undefined} data-flagged={email.contradicts ? true : undefined} data-selected={pick.selected || undefined}>
+    <article className="reply" aria-busy={busy || undefined} data-flagged={email.contradicts || mixed ? true : undefined} data-selected={pick.selected || undefined}>
       <header>
         <div className="lead">
           <PickBox checked={pick.selected} label={`Select reply: ${email.subject || 'No subject'}`} onPick={pick.onPick} />
           <p className={`status s-${tone}`}>
-            {READS_AS[email.kind]}
-            {email.unsure && email.kind !== 'unsorted' ? ', probably' : ''}
+            {kindLabel({ kind, unsure: email.unsure })}
           </p>
         </div>
         <span className="when">{email.when}</span>
@@ -133,13 +137,19 @@ export function ReviewEmail({ email, jobs, pick, query, mailbox, actions }: Prop
       <h4 className="subject"><Highlight text={email.subject || 'No subject'} query={query} /></h4>
       <p className="from">{email.from}</p>
       {email.invites?.map((invite) => <InterviewInvite key={invite.uid} invite={invite} />)}
+      {mixed && (
+        <p className="flag">
+          The text reads as {READS_AS[email.kind].toLowerCase()}, but this email carries a calendar invitation. Check
+          the email before deciding.
+        </p>
+      )}
       {email.contradicts && (
         <p className="flag">
           Word matching reads this as {READS_AS[email.contradicts.kind].toLowerCase()}, from “
           {email.contradicts.phrase.replace(' * ', ' … ')}”. Check the email before deciding.
         </p>
       )}
-      {email.unsure && (
+      {email.unsure && (email.reason || !mixed) && (
         <p className="hint">
           {email.reason
             ? `The model wasn’t sure: ${email.reason}`

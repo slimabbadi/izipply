@@ -6,7 +6,7 @@ import { STATUS_LABEL, type Status } from '@shared/types';
 import { Fold, SelectionBar, useFoldExpand } from '@/components/bulk';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { DEFAULT_REVIEW_ACTIONS, ReviewEmail } from '@/components/review-email';
-import { suggestedStatus } from '@shared/email-status';
+import { inviteDisagrees, settledKind, suggestedStatus } from '@shared/email-status';
 import { READS_AS } from '@/lib/email-kinds';
 import type { Choice, ReviewEmailActions } from '@/components/review-email';
 import type { AcceptedReply } from '@/lib/bulk';
@@ -79,21 +79,23 @@ function ReplyListContent({ emails, jobs, timeZone, mailbox, actions, compact: w
   const { view, update, busy: viewBusy } = listView;
   const expansion = useListExpansion();
   const [chosen, setChosen] = useState<Record<string, Choice>>({});
-  const choiceOf = (e: Reply): Choice => chosen[e.id] ?? { jobId: e.jobId ?? '', status: suggestedStatus(e.kind) ?? '' };
+  const choiceOf = (e: Reply): Choice => chosen[e.id] ?? { jobId: e.jobId ?? '', status: suggestedStatus(e) ?? '' };
+  // Two readings disagree: never accepted in bulk or from the compact row, only on its own card.
+  const needsLook = (e: Reply) => !!e.contradicts || inviteDisagrees(e);
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const rows = emails.map((email) => {
     const job = byId.get(choiceOf(email).jobId);
     return {
       ...email, company: job?.company || email.company, title: job?.title || email.title,
       location: job?.location, notes: job?.notes, text: [email.from, email.excerpt],
-      status: suggestedStatus(email.kind) ?? undefined, disputed: !!email.contradicts,
+      status: suggestedStatus(email) ?? undefined, disputed: needsLook(email),
     };
   });
   const visible = sortItems(filterItems(rows, view, { timeZone, dateField: 'received' }), view.sort);
   const shown = visible.slice(0, expansion.limit('replies'));
   const picks = useSelection('replies', shown.map((e) => e.id));
   const picked = shown.filter((e) => picks.has(e.id));
-  const ready = picked.filter((e) => choiceOf(e).jobId && !e.contradicts);
+  const ready = picked.filter((e) => choiceOf(e).jobId && !needsLook(e));
   const left = picked.length - ready.length;
 
   const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), picks.clear, act);
@@ -122,7 +124,7 @@ function ReplyListContent({ emails, jobs, timeZone, mailbox, actions, compact: w
 
   const acceptOne = (e: Reply) => {
     const choice = choiceOf(e);
-    if (!choice.jobId || e.contradicts) return;
+    if (!choice.jobId || needsLook(e)) return;
     acceptItems([{ emailId: e.id, jobId: choice.jobId, status: choice.status || null }], false);
   };
 
@@ -130,13 +132,13 @@ function ReplyListContent({ emails, jobs, timeZone, mailbox, actions, compact: w
     <ul className="list compact-list" aria-label="Replies summary">
       {shown.map((e) => {
         const choice = choiceOf(e);
-        const status = choice.status || suggestedStatus(e.kind);
+        const status = choice.status || suggestedStatus(e);
         const canAccept = !!choice.jobId && !e.disputed;
         const name = [e.company, e.title].filter(Boolean).join(', ') || e.subject || 'No subject';
         return (
           <li key={e.id} data-flagged={e.disputed || undefined}>
             <span className="compact-main">
-              <span className={`status s-${status || 'saved'}`}>{status ? STATUS_LABEL[status] : READS_AS[e.kind]}</span>
+              <span className={`status s-${status || 'saved'}`}>{status ? STATUS_LABEL[status] : READS_AS[settledKind(e)]}</span>
               {choice.jobId
                 ? <Link className="compact-name" href={`/jobs/${choice.jobId}`}>{name}</Link>
                 : <span className="compact-name">{name}</span>}
