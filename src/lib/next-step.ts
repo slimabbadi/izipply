@@ -53,6 +53,14 @@ export interface NextStepResult {
   status?: { status: Status; line: string };
 }
 
+/** How many jobs the side panel lists from a results page, and how many the owner has no history with. */
+export interface JobsCount {
+  total: number;
+  fresh: number;
+  /** The job the owner picked is one of them. */
+  picked?: boolean;
+}
+
 export interface NextStepPage {
   posting: boolean;
   searchList: boolean;
@@ -65,6 +73,8 @@ export interface NextStepPage {
   easyApply?: boolean;
   highlighterMismatch?: boolean;
   highlighterCount?: number;
+  /** Set by the side panel, which lists the jobs itself. */
+  jobs?: JobsCount;
 }
 
 export interface NextStepTracked {
@@ -92,6 +102,8 @@ export interface NextStepInput {
 export interface PageContext {
   posting: boolean;
   searchList: boolean;
+  /** Any LinkedIn jobs page. Picking a result makes the page read as that posting, with the results still beside it. */
+  linkedInJobs: boolean;
   hasForm: boolean;
   fields?: number;
   ready?: number;
@@ -118,6 +130,7 @@ export function pageContext(page: PageInfo, form: FormInfo | null): PageContext 
   return {
     posting,
     searchList,
+    linkedInJobs: linkedIn,
     hasForm,
     fields: hasForm ? form?.fields : undefined,
     ready: hasForm ? form?.ready : undefined,
@@ -282,11 +295,23 @@ export function nextStep(input: NextStepInput): NextStepResult {
     };
   }
 
+  if (page?.searchList && page.jobs?.total) {
+    const { total, fresh } = page.jobs;
+    return {
+      state: 'results',
+      headline: fresh ? `${fresh} of ${countOf(total, 'job', 'jobs')} ${fresh === 1 ? 'is' : 'are'} new to you` : `Nothing new in ${countOf(total, 'job', 'jobs')}`,
+      detail: 'Pick one on LinkedIn to save or track it here.',
+      primary: { id: 'board', label: 'Open the board', quiet: true },
+      alternatives: [],
+    };
+  }
+
   if (page?.searchList) {
     const count = Math.max(0, page.highlighterCount ?? 0);
     return {
       state: 'results',
-      headline: page.highlighterMismatch ? HIGHLIGHTER_MISMATCH : `${countOf(count, 'job', 'jobs')} highlighted here`,
+      headline: page.highlighterMismatch ? HIGHLIGHTER_MISMATCH
+        : count ? `${countOf(count, 'job', 'jobs')} highlighted here` : 'Pick a job to start',
       detail: 'Open a posting to save or track it.',
       primary: { id: 'board', label: 'Open the board' },
       alternatives: [],

@@ -17,7 +17,7 @@ const ENTRY_PAGES = ['dashboard.html', 'popup.html', 'sidepanel.html'];
 const FIRST_PAINT_BUDGET = 'Dashboard and popup';
 const ALL_CHUNKS_BUDGET = 'Dashboard and popup (all chunks)';
 /** Views loaded behind dynamic imports, so their chunks must exist but stay out of first paint. */
-export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage', 'Welcome'];
+export const LAZY_VIEWS = ['AnswersPage', 'AppDrawer', 'AtsFitView', 'LocalBoard', 'SidePanelJobs', 'SidePanelToday', 'ProfilePage', 'SettingsPage', 'SidePanelFields', 'ToolsPage', 'Welcome'];
 
 /** Module scripts and modulepreload links a page loads before first paint. */
 export function entryScripts(html) {
@@ -118,7 +118,9 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // v0.9.4: 294,450 bytes after onboarding, pairing visuals, loading skeletons and dashboard sections (5,550 headroom).
     // v0.9.6 Chrome side panel: 295,187 -> 301,983 bytes. sidepanel.html joins first paint with the shared
     // PopupView (18,020 bytes) and the Chrome-only side-panel helper (2,578 bytes); raised to 306,000 (4,017 headroom).
-    { name: 'Dashboard and popup', files: initial, limit: 306_000 },
+    // Jobs in view: 305,170 -> 307,878 bytes. The shared next-step headline, the side panel's list state and the matcher,
+    // which is its own chunk now that the lazy list uses it too. The list itself stays lazy. Raised to 308,000.
+    { name: 'Dashboard and popup', files: initial, limit: 308_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
     // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups
@@ -127,28 +129,33 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // and the side panel page adds 4,191 entry + 2,578 helper bytes; raised to 446,000 (4,337 headroom).
     // #242 one-next-step redesign on top of #244: 448,352 bytes. The redesign alone measured 445,849; #244's LinkedIn,
     // survey and confirmation parsing in src/lib/job.ts reaches the shared status chunk too. Raised to 449,000.
-    // #259 consent on first run: 448,598 -> 452,846 bytes for the disclosure, the popup and side panel gate and Welcome's
-    // own chunk. Welcome left first paint, which fell from 305,116 to 302,775. Raised to 454,000.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 454_000 },
+    // Jobs in view: 448,647 -> 456,023 bytes, most of them the lazy SidePanelJobs view. Raised to 457,000.
+    // #259 consent on first run: 456,023 -> 460,872 bytes for the disclosure, the popup and side panel gate and Welcome's
+    // own chunk. Welcome left first paint, which fell from 307,878 to 305,941. Raised to 461,500.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 461_500 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
     // Issue #241: LinkedIn Easy Apply, generic confirmation recovery, survey exclusion and LinkedIn/Revolut People
     // parsing add ~7.6 KB after trimming the shared shadow-DOM helper and reusing the button patterns; raised to 77,500.
-    // Issue #259: 77,396 -> 77,714 bytes. Every page script waits for the owner's consent; raised to 78,000.
-    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 78_000 },
+    // The sensitive answers it never saves (#260) and the stale LinkedIn title it ignores (#266): 77,165 -> 77,648 bytes.
+    // Consent (#264) and the filled-form counts (#258) add about 450 more; raised to 78,500.
+    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 78_500 },
     // Earlier raised from 80 KB for Workday work history rows, degrees and the row-shortage note on the experience step,
     // then to 82.5 KB for reading the posting text, after trimming that feature by 1.3 KB.
     // Issue #170: 82,456 -> 78,837 bytes after compacting Workday flow and shared rules. Tightened to 80,500.
     // Issue #241: shares the same form-filler additions; raised to 89,000.
-    // Issue #259: the consent wait, 88,814 -> 89,130 bytes; raised to 89,400.
-    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_400 },
+    // Same additions as the form filler: 88,583 -> 89,066 bytes; raised to 89,900.
+    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_900 },
     // Lazy: the background injects it only when someone opens the panel, never on page load.
     // Issue #170: 40,702 -> 39,747 bytes. Tightened from 45,000 to 43,000 (3,253 bytes headroom).
     // Issue #241: LinkedIn findApplication ID matching in the shared store adds ~200 bytes; raised to 43,300.
     { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 43_300 },
+    // Lazy: the side panel injects it only while it is open on a LinkedIn results page, to list that page's jobs.
+    { name: 'LinkedIn job list content script', files: ['content-scripts/jobs.js'], limit: 8_600 },
     // Issue #170: 14,981 -> 14,354 bytes after trimming the sync link path and highlight rendering. Tightened to 14,800.
-    // Issue #259: the consent wait, 14,799 -> 15,207 bytes; raised to 15,500.
+    // Jobs in view: 14,799 -> 14,803 bytes from the matcher's `shown` option; raised to 14,900.
+    // Issue #259: the consent wait, 14,803 -> 15,211 bytes; raised to 15,500.
     { name: 'LinkedIn highlighter content script', files: ['content-scripts/linkedin.js'], limit: 15_500 },
   ];
   const lines = [];

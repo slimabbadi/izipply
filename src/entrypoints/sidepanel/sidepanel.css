@@ -422,6 +422,7 @@ body {
   font-size: 12px;
 }
 
+.side-jobs,
 .sent-today,
 .side-new {
   border-top: 1px solid var(--line);
@@ -435,6 +436,138 @@ body {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A results page's jobs, in page order. Jobs the owner knows are quieter, so the new ones stand out. */
+.side-jobs {
+  margin: 0;
+}
+
+.side-jobs-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-job {
+  min-width: 0;
+  padding: 9px 0;
+}
+
+.side-job + .side-job {
+  border-top: 1px solid var(--line);
+}
+
+.side-job-open {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.side-job-open:disabled {
+  cursor: default;
+}
+
+.side-job[data-tone='new'] .side-job-title {
+  color: var(--text);
+}
+
+.side-job-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.side-job-company {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .side-job-open:not(:disabled):hover .side-job-title {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+.side-job-state {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.side-job-label {
+  position: relative;
+  min-width: 0;
+  padding-inline-start: 12px;
+  color: color-mix(in srgb, var(--side-job-tone) 65%, var(--text));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-job-label::before {
+  content: '';
+  position: absolute;
+  inset: 0.7em auto auto 0;
+  width: 6px;
+  height: 6px;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: var(--side-job-tone);
+}
+
+.side-job[data-tone='saved'] { --side-job-tone: var(--s-saved); }
+.side-job[data-tone='filled'] { --side-job-tone: var(--s-filled); }
+.side-job[data-tone='applied'] { --side-job-tone: var(--s-applied); }
+.side-job[data-tone='interviewing'] { --side-job-tone: var(--s-interviewing); }
+.side-job[data-tone='offer'] { --side-job-tone: var(--s-offer); }
+.side-job[data-tone='rejected'] { --side-job-tone: var(--s-rejected); }
+.side-job[data-tone='withdrawn'] { --side-job-tone: var(--s-withdrawn); }
+
+/* Another role at the company is weaker evidence: a ring and quiet text, as on the page. */
+.side-job[data-tone='company'] .side-job-label {
+  color: var(--text-3);
+}
+
+.side-job[data-tone='company'] .side-job-label::before {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+
+.side-job[data-tone='new'] .side-job-label {
+  padding: 0;
+  color: var(--text);
+}
+
+.side-job[data-tone='new'] .side-job-label::before {
+  content: none;
+}
+
+.side-job-board {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
 }
 
 .sent-item {
@@ -599,6 +732,8 @@ body {
 @media (pointer: coarse) {
   .side-fold summary,
   .side-fit summary,
+  .side-job-open,
+  .side-job-board,
   .sent-open,
   .sent-flag {
     min-height: 44px;

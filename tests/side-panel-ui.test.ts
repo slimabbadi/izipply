@@ -72,6 +72,7 @@ const h = vi.hoisted(() => {
       open?: (options: { windowId: number }) => Promise<void> | void;
       setPanelBehavior?: (behavior: { openPanelOnActionClick: boolean }) => Promise<void> | void;
     },
+    syncStatus: { url: '', enabled: false, pending: 0, pendingIds: [] as string[] },
     permission: true,
     permissionListeners: new Set<() => void>(),
     createTab: vi.fn(async (_details: { url: string }) => undefined),
@@ -106,7 +107,7 @@ const h = vi.hoisted(() => {
     runtimeSendMessage: vi.fn(async (message: unknown) => {
       sentToBackground.push(message);
       const msg = message as Record<string, unknown>;
-      if (msg.type === 'sync-status') return { url: '', enabled: false, pending: 0, pendingIds: [] };
+      if (msg.type === 'sync-status') return state.syncStatus;
       if (msg.type === 'update-settings') {
         const patch = msg.patch as object;
         const current = (storage.get('settings') as object | undefined) ?? {};
@@ -360,6 +361,7 @@ beforeEach(() => {
   h.formInfo = { fields: 2, ready: 2 };
   h.panelState = undefined;
   h.sidePanel = undefined;
+  h.syncStatus = { url: '', enabled: false, pending: 0, pendingIds: [] };
   h.permission = true;
   h.failEdit = false;
   h.permissionListeners.clear();
@@ -595,6 +597,142 @@ describe('SidePanel one scroll', () => {
     expect(container.querySelector('details.side-fit')!.textContent).toContain('Needs your resume text');
     await click('Add text');
     expect(h.createTab).toHaveBeenCalledWith({ url: 'chrome-extension://abc/dashboard.html#profile' });
+  });
+});
+
+describe('SidePanel on a LinkedIn results page', () => {
+  const results = (url = 'https://www.linkedin.com/jobs/search/') => ({
+    job: { ...job, company: '', title: '', url, urlKey: url, source: 'LinkedIn' }, hasForm: false, highlighterMismatch: false, highlighterCount: 0,
+  });
+  const listed = {
+    type: 'jobs', unread: 4,
+    jobs: [{ id: '11', title: 'Backend Engineer', company: 'Acme' }, { id: '22', title: 'Data Engineer', company: 'Birch' }],
+  };
+  const jobsPorts = () => h.ports.filter(({ info }) => info.name === 'izipply-jobs');
+  const push = (message: unknown) => act(async () => jobsPorts().at(-1)!.port.push(message));
+
+  beforeEach(() => {
+    h.pageInfo = results();
+    h.formInfo = undefined;
+    h.storage.set('applications', [{
+      ...appBase, url: 'https://www.linkedin.com/jobs/view/11/', urlKey: 'www.linkedin.com/jobs/view/11', status: 'rejected', history: [],
+    }]);
+  });
+
+  it('lists every job with what the owner knows, new ones named, and opens postings and the board', async () => {
+    h.storage.set('syncState', { url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [] });
+    h.syncStatus = { url: 'https://jobs.example.com', enabled: true, pending: 0, pendingIds: [] };
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    expect(h.executeScript).toHaveBeenCalledWith({ target: { tabId: 1, frameIds: [0] }, files: ['/content-scripts/jobs.js'] });
+    await push(listed);
+    await settle(() => expect(container.querySelector('h1')?.textContent).toBe('1 of 2 jobs is new to you'));
+    const rows = [...container.querySelectorAll<HTMLElement>('.side-job')];
+    expect(rows.map((row) => [row.dataset.tone, row.querySelector('.side-job-label')?.textContent])).toEqual([
+      ['rejected', 'Rejected · Applied today'], ['new', 'New to you'],
+    ]);
+    expect(text()).toContain('Scroll the results to load 4 more.');
+    await clickEl(rows[1]!.querySelector('.side-job-open'));
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://www.linkedin.com/jobs/view/22/' });
+    await clickEl(byLabel('Open Backend Engineer at Acme in izipply'));
+    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/jobs/app-1' });
+  });
+
+  const posting = (id: string, title: string, company: string) => ({
+    job: { ...job, company, title, url: `https://www.linkedin.com/jobs/view/${id}/`, urlKey: `www.linkedin.com/jobs/view/${id}`, source: 'LinkedIn' },
+    hasForm: false,
+  });
+  const headline = () => container.querySelector('h1')?.textContent;
+  const labels = () => [...container.querySelectorAll('.side-job-label')].map((el) => el.textContent);
+  const moveTo = (id: string) => act(async () => {
+    for (const fn of h.tabUpdated) fn(1, { url: `https://www.linkedin.com/jobs/search/?currentJobId=${id}` });
+  });
+
+  it('shows the whole list although LinkedIn has opened the first job by itself', async () => {
+    h.pageInfo = posting('22', 'Data Engineer', 'Birch');
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    expect(headline()).toBe('Looking at this page…');
+    await push(listed);
+    await settle(() => expect(headline()).toBe('1 of 2 jobs is new to you'));
+    expect(container.querySelectorAll('.side-job')).toHaveLength(2);
+    expect(text()).not.toContain('Resume fit');
+
+    // LinkedIn moving on by itself, as a new search does, doesn't leave the list; the row of the open job does.
+    h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
+    await moveTo('11');
+    expect(headline()).toBe('1 of 2 jobs is new to you');
+    await clickEl(container.querySelector('.side-job-open'));
+    await settle(() => expect(headline()).toBe('This application was rejected'));
+    expect(h.createTab).not.toHaveBeenCalled();
+  });
+
+  it('shows the job the owner picks on LinkedIn, and leads back to the list', async () => {
+    h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    await push(listed);
+    await push({ type: 'picked', id: '22' });
+    h.pageInfo = posting('22', 'Data Engineer', 'Birch');
+    await moveTo('22');
+    await settle(() => expect(headline()).toBe('Not on your board yet'));
+    expect(text()).toContain('Data Engineer at Birch');
+    expect(container.querySelectorAll('.side-job')).toHaveLength(0);
+    // The page is the same document, so the list keeps its connection.
+    expect(jobsPorts()).toHaveLength(1);
+
+    await click('All jobs on this page (2)');
+    expect(labels()).toEqual(['Rejected · Applied today', 'New to you']);
+    const [first] = h.storage.get('applications') as Application[];
+    await act(async () => h.write({
+      applications: [first!, { ...first!, id: 'app-2', url: 'https://www.linkedin.com/jobs/view/22/', company: 'Birch', title: 'Data Engineer', status: 'saved' }],
+    }));
+    await settle(() => expect(labels()).toEqual(['Rejected · Applied today', 'Saved']));
+  });
+
+  it('reads the posting again when LinkedIn draws it after changing the address', async () => {
+    h.pageInfo = posting('11', '', '');
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    await push(listed);
+    await push({ type: 'picked', id: '22' });
+    h.pageInfo = posting('22', '', '');
+    await moveTo('22');
+    await settle(() => expect(headline()).toBe('Not on your board yet'));
+    h.pageInfo = posting('22', 'Data Engineer', 'Birch');
+    await push({ type: 'posting' });
+    await settle(() => expect(text()).toContain('Data Engineer at Birch'));
+  });
+
+  it('stops listening when the tab leaves the results page or izipply is paused', async () => {
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    await push(listed);
+    await settle(() => expect(container.querySelectorAll('.side-job')).toHaveLength(2));
+    h.pageInfo = { job: { ...job, source: '' }, hasForm: false };
+    await act(async () => { for (const fn of h.tabUpdated) fn(1, { url: 'https://example.com/', status: 'complete' }); });
+    await settle(() => expect(container.querySelector('.side-job')).toBeNull());
+    expect(jobsPorts().every(({ port }) => port.disconnect.mock.calls.length > 0)).toBe(true);
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    container.remove();
+    h.ports.length = 0;
+    h.executeScript.mockClear();
+    h.pageInfo = results();
+    h.storage.set('settings', { ...DEFAULT_SETTINGS, enabled: false });
+    await render(createElement(SidePanel));
+    await settle(() => expect(text()).toContain('izipply is paused'));
+    expect(jobsPorts()).toHaveLength(0);
+    expect(h.executeScript).not.toHaveBeenCalled();
+  });
+
+  it('says so when the page can’t be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.executeScript.mockRejectedValue(new Error('no access'));
+    await render(createElement(SidePanel));
+    await settle(() => expect(container.querySelector('[role="alert"]')?.textContent)
+      .toBe('Couldn’t read the jobs on this page. Reload it to try again.'));
   });
 });
 
@@ -1058,9 +1196,10 @@ describe('Popup header and menu', () => {
     await openMenu();
     const menu = () => container.querySelector<HTMLElement>('#next-menu')!;
     const highlighter = menu().querySelector<HTMLInputElement>('input[aria-label="LinkedIn highlighter"]')!;
-    await settle(() => expect(highlighter.checked).toBe(true));
+    await settle(() => expect(highlighter.disabled).toBe(false));
+    expect(highlighter.checked).toBe(false);
     await act(async () => { highlighter.click(); });
-    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(false));
+    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(true));
     const enabled = menu().querySelector<HTMLInputElement>('input[aria-label="Fill and track on all sites"]')!;
     expect(enabled.checked).toBe(true);
     await act(async () => { enabled.click(); });
@@ -1096,6 +1235,7 @@ describe('Popup header and menu', () => {
   });
 
   it('shows one line outside the menu only for a sync problem or highlighter mismatch', async () => {
+    h.storage.set('tool:linkedin-highlighter', true);
     h.storage.set('syncState', {
       url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [], error: 'Couldn’t reach the server. Check the address and your connection.',
     });

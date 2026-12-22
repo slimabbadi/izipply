@@ -266,6 +266,19 @@ describe('nextStep', () => {
     expect(mismatch.headline).toBe('Highlighter can’t find jobs on this page. LinkedIn may have changed its layout.');
   });
 
+  it('says how many of the listed jobs are new, and counts highlights until the list has some', () => {
+    const listed = (total: number, fresh: number) =>
+      nextStep({ ...base, surface: 'sidepanel', page: page({ searchList: true, highlighterCount: 3, jobs: { total, fresh } }) });
+    expect(listed(10, 3)).toMatchObject({
+      state: 'results', headline: '3 of 10 jobs are new to you', primary: { id: 'board', label: 'Open the board', quiet: true },
+    });
+    expect(listed(1, 1).headline).toBe('1 of 1 job is new to you');
+    expect(listed(10, 1).headline).toBe('1 of 10 jobs is new to you');
+    expect(listed(10, 0).headline).toBe('Nothing new in 10 jobs');
+    expect(listed(0, 0).headline).toBe('3 jobs highlighted here');
+    expect(nextStep({ ...base, page: page({ searchList: true, highlighterCount: 0 }) }).headline).toBe('Pick a job to start');
+  });
+
   it('shows waiting mail without a job and sends Review replies to Today', () => {
     const step = nextStep({ ...base, waitingCount: 3, sentToday: 6 });
     expect(step).toMatchObject({
@@ -327,11 +340,11 @@ describe('pageContext', () => {
     const posting = pageContext({
       job: { ...job, url: 'https://www.linkedin.com/jobs/view/123', source: 'LinkedIn' }, hasForm: false,
     }, null);
-    expect(posting).toMatchObject({ posting: true, searchList: false, hasForm: false });
+    expect(posting).toMatchObject({ posting: true, searchList: false, linkedInJobs: true, hasForm: false });
     const search = pageContext({
       job: { ...job, url: 'https://www.linkedin.com/jobs/search/', source: 'LinkedIn' }, hasForm: false,
     }, null);
-    expect(search).toMatchObject({ posting: false, searchList: true });
+    expect(search).toMatchObject({ posting: false, searchList: true, linkedInJobs: true });
     const easy = pageContext({
       job: { ...job, url: 'https://www.linkedin.com/jobs/view/123', source: 'LinkedIn' },
       hasForm: false, easyApply: true,

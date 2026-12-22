@@ -28,6 +28,7 @@ function dist(files: Record<string, string | Buffer>) {
     'content-scripts/content.js': 'x',
     'content-scripts/workday.js': 'x',
     'content-scripts/panel.js': 'x',
+    'content-scripts/jobs.js': 'x',
     'content-scripts/linkedin.js': 'x',
   };
   for (const view of LAZY_VIEWS) base[`chunks/${view}-abc.js`] = '';
@@ -84,8 +85,8 @@ it('counts lazy chunks in the all-chunks budget but not in first paint', () => {
   });
   const { lines, problems } = checkExtensionSize({ dist: root });
   expect(problems).toEqual([]);
-  expect(lines).toContain('Dashboard and popup 175 / 306000 bytes');
-  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 454000 bytes');
+  expect(lines).toContain('Dashboard and popup 175 / 308000 bytes');
+  expect(lines).toContain('Dashboard and popup (all chunks) 375 / 461500 bytes');
 });
 
 it('fails the all-chunks budget when a lazy chunk grows, even though first paint still fits', () => {
@@ -93,21 +94,21 @@ it('fails the all-chunks budget when a lazy chunk grows, even though first paint
     ...pages(),
     'chunks/entry.js': padded('', 100),
     'chunks/popup.js': padded('', 25),
-    'chunks/lazy.js': padded('', 454_001),
+    'chunks/lazy.js': padded('', 461_501),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup (all chunks) 454126 / 454000 bytes');
+  expect(problems).toContain('Dashboard and popup (all chunks) 461626 / 461500 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup ') && !problem.startsWith('Dashboard and popup ('))).toBe(false);
 });
 
-it('fails the 306 KB first-paint budget when an initial chunk grows', () => {
+it('fails the 308 KB first-paint budget when an initial chunk grows', () => {
   const root = dist({
     ...pages(),
-    'chunks/entry.js': padded('', 306_001),
+    'chunks/entry.js': padded('', 308_001),
     'chunks/popup.js': padded('', 25),
   });
   const { problems } = checkExtensionSize({ dist: root });
-  expect(problems).toContain('Dashboard and popup 306026 / 306000 bytes');
+  expect(problems).toContain('Dashboard and popup 308026 / 308000 bytes');
   expect(problems.some((problem) => problem.startsWith('Dashboard and popup (all chunks) '))).toBe(false);
 });
 
@@ -152,6 +153,7 @@ it('keeps the secondary pages and popup fit behind dynamic imports in source', (
   expect(readFileSync('src/entrypoints/dashboard/AppDrawer.tsx', 'utf8')).toContain("lazy(() => import('./AtsFitView')");
   expect(readFileSync('src/entrypoints/sidepanel/SidePanel.tsx', 'utf8')).toContain("lazy(() => import('./SidePanelToday')");
   expect(readFileSync('src/entrypoints/sidepanel/SidePanel.tsx', 'utf8')).toContain("lazy(() => import('./SidePanelFields')");
+  expect(readFileSync('src/entrypoints/sidepanel/SidePanel.tsx', 'utf8')).toContain("lazy(() => import('./SidePanelJobs')");
 });
 
 it('fails when a budget artifact is missing', () => {
@@ -196,8 +198,8 @@ it('keeps each current budget limit on the runtime size deltas', () => {
   const measured = measureExtensionSize({ dist: root });
   const comparison = compareExtensionSize(measured.measurements, measured.measurements);
   expect(comparison.firstPaint.delta).toBe(0);
-  expect(comparison.firstPaint.limit).toBe(306_000);
-  expect(comparison.total.limit).toBe(454_000);
+  expect(comparison.firstPaint.limit).toBe(308_000);
+  expect(comparison.total.limit).toBe(461_500);
   expect(comparison.deltas.map(({ name, limit }) => [name, limit])).toEqual(
     measured.measurements.map(({ name, limit }) => [name, limit]),
   );

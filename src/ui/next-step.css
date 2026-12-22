@@ -196,6 +196,25 @@
   padding: 10px 18px 18px;
 }
 
+.next-content .next-back {
+  height: 28px;
+  margin: 0 0 8px -8px;
+  padding: 0 8px;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.next-back::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 2px;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  rotate: 45deg;
+}
+
 .next-body {
   display: flex;
   flex-direction: column;
@@ -355,6 +374,7 @@
     min-height: 44px;
   }
 
+  .next-content .next-back,
   .next-alts .next-alt {
     min-height: 44px;
   }

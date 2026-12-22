@@ -15,7 +15,7 @@ const PRIVACY_POLICY = 'https://github.com/slimabbadi/izipply/blob/master/PRIVAC
 
 /** What the two choices agree to. Keep it in step with PRIVACY.md. */
 const DISCLOSURE = [
-  ['Pages you open', 'izipply reads each page to see whether it is an application form or a job posting. It saves nothing about other pages. On LinkedIn it marks jobs already on your list.'],
+  ['Pages you open', 'izipply reads each page to see whether it is an application form or a job posting. It saves nothing about other pages. On LinkedIn it reads the listed jobs to show which ones are already on your list.'],
   ['Your details', 'It keeps the profile, résumé and answers you save here, including optional ones such as date of birth or disability status. It writes them into a form when you ask it to fill.'],
   ['Your applications', 'When you fill or send one, it adds the job with its link and posting text. When you send one, it saves your answers to use again. It skips questions it recognises as asking for passwords, bank details or ID numbers.'],
   ['Where it goes', 'Everything stays in this browser, plus an unencrypted weekly backup in your Downloads folder. Only your job list and colour theme sync, and only to a server you connect. Nothing goes to izipply’s developer.'],

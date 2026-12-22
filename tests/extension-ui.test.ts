@@ -365,6 +365,7 @@ describe('popup', () => {
         hasForm: false, highlighterMismatch: true, highlighterCount: 0,
       },
     };
+    h.storage.set('tool:linkedin-highlighter', true);
     await render(createElement(Popup));
     await settle(() => expect(container.querySelector('h1')?.textContent)
       .toBe('Highlighter can’t find jobs on this page. LinkedIn may have changed its layout.'));
@@ -1131,9 +1132,9 @@ describe('extension dashboard section groups', () => {
       description: expect.stringMatching(/\S/),
     });
     expect(toolsGroup!.cards).toEqual(['LinkedIn job highlighter']);
-    await settle(() => expect(
-      container.querySelector<HTMLInputElement>('input[aria-labelledby="linkedin-highlighter-name"]')?.checked,
-    ).toBe(true));
+    const toggle = () => container.querySelector<HTMLInputElement>('input[aria-labelledby="linkedin-highlighter-name"]');
+    await settle(() => expect(toggle()?.disabled).toBe(false));
+    expect(toggle()?.checked).toBe(false);
   });
 
   it('groups saved answers under an answer library section', async () => {
