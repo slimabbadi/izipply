@@ -4,7 +4,8 @@ import { gmailAccount, gmailMessages, interviewInvitationDecisions } from './db/
 import { deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
 import { gmailMessage, readGmail } from './gmail';
 import { sameConnection, Superseded, whileConnected } from './gmail-connection';
-import { extractInvitations, saveInvitations } from './invitations';
+import { carriesInvitation, extractInvitations, saveInvitations } from './invitations';
+import type { ParsedInvitation } from './invitations';
 import type { Judge } from './judge';
 import { byWords, sortingSettings } from './judge';
 import { JOB_WORDS, mentionsJob } from './keywords';
@@ -204,25 +205,28 @@ export async function syncGmail(
       }
       const email = readGmail(parsed.data);
       const cached = { from: email.from, subject: email.subject, text: email.text.slice(0, TEXT_CHARS) };
+      // Read once, and only for mail that stays: filing asks for it before it decides whether the owner must
+      // look. A failing or hostile invitation is ignored and never stops the message from being filed.
+      let calendar: Promise<ParsedInvitation[]> | undefined;
+      const readCalendar = () => calendar ??= (async () => {
+        await stillConnected();
+        const read = await extractInvitations(parsed.data, gmail, { timeoutMs: options.attachmentTimeoutMs });
+        await stillConnected();
+        return read;
+      })();
       // Filed first: if the run stops in between, the email is read again and filing it twice is harmless.
       const outcome = await fileEmail(db, { ...email, ...cached }, judge, {
         discover: true, cached: true, connection: account, sorting,
+        invited: async () => carriesInvitation(parsed.data, await readCalendar()),
       });
       // Other mail is remembered by id only, so it's never downloaded twice and never kept.
       const keep = outcome !== 'no_match' || mentionsJob(cached, sorting.wordRules);
-      // Calendar invitations are read only for mail that stays: a failing or hostile invitation
-      // is ignored and never stops the message from being filed.
-      let invitations: Awaited<ReturnType<typeof extractInvitations>> = [];
-      if (keep) {
-        await stillConnected();
-        invitations = await extractInvitations(parsed.data, gmail, { timeoutMs: options.attachmentTimeoutMs });
-        await stillConnected();
-      }
+      const invitations = keep ? await readCalendar() : [];
       await connected(async (tx) => {
         const updated = await tx
           .update(gmailMessages)
           .set({
-            ...(keep ? cached : {}),
+            ...(keep ? { ...cached, invited: carriesInvitation(parsed.data, invitations) } : {}),
             receivedAt: email.receivedAt,
             fetchedAt: now,
             judgedAt: now,

@@ -5,7 +5,7 @@ import { Icon } from '@/ui/icons';
 import { browser } from 'wxt/browser';
 import { relativeDay, sentToday } from '@/lib/dates';
 import { needsNameCheck } from '@/lib/name-check';
-import { NOTIFICATION_KIND_LABEL, NOTIFICATION_KIND_STATUS } from '@/lib/notifications';
+import { NOTIFICATION_KIND_STATUS, kindLabel } from '@/lib/notifications';
 import type { WaitingNotifications } from '@/lib/notifications-state';
 import { serverJobLink, serverLink } from '@/lib/sync-status';
 import type { SyncStatus } from '@/lib/sync-status';
@@ -91,7 +91,7 @@ function NewMail({ waiting, sync }: { waiting: WaitingNotifications; sync?: Sync
                   {event.title && <span className="side-new-role">{event.title}</span>}
                 </span>
                 <span className="side-new-meta">
-                  <span className={`status s-${NOTIFICATION_KIND_STATUS[event.kind]}`}>{NOTIFICATION_KIND_LABEL[event.kind]}</span>
+                  <span className={`status s-${NOTIFICATION_KIND_STATUS[event.kind]}`}>{kindLabel(event)}</span>
                   <span className="side-new-when">{relativeDay(event.at)}</span>
                 </span>
               </button>

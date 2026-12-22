@@ -153,6 +153,22 @@ describe('refiling mail under the new matching rules', () => {
     expect((await getJob(db, doctario))!.events).toEqual(before.events);
   });
 
+  it('leaves a re-filed receipt waiting for the owner when the email carries an invitation', async () => {
+    const reply = await seedReply();
+    const doctario = (await addJob(db, { ...blank, company: 'Doctario GmbH', title: 'Developer' }, 'applied')).id;
+    await seedMail({
+      id: 'invited',
+      from: 'no-reply@mail.x.com',
+      subject: 'Your application was sent to Doctario GmbH',
+      excerpt: 'Thank you for applying to Doctario GmbH.',
+      kind: 'received',
+      invited: true,
+      jobId: reply,
+    });
+    await refileMail(db, { apply: true });
+    expect(await row('invited')).toMatchObject({ state: 'pending', jobId: doctario, invited: true });
+  });
+
   it('applies the 14-day re-application rule to accepted receipts, and leaves recent or unsent jobs alone', async () => {
     const old = (await addJob(db, {
       ...blank, company: 'Acme', title: 'Developer', appliedAt: at('2026-09-01'),

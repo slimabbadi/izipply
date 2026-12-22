@@ -325,6 +325,7 @@ const mail = {
   subject: 'Your application',
   excerpt: 'Thank you for your application.',
   kind: 'received' as const,
+  invited: false,
   jobId: 'job-1' as string | null,
   unsure: false,
   reason: '',
@@ -417,7 +418,7 @@ describe('ReplyList compact view', () => {
 describe('FoundApplications compact view', () => {
   const found = [{
     key: 'found-1', company: 'Acme', role: 'Engineer', status: 'applied' as const, ids: ['e1'],
-    subject: 'Application received', text: [], receivedAt: 0, disputed: false, last: 'Today',
+    subject: 'Application received', text: [], receivedAt: 0, disputed: false, inviteDisagrees: false, last: 'Today',
   }];
 
   it('adds or ignores directly and stays out of the full form', async () => {

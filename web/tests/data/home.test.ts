@@ -167,6 +167,10 @@ describe('home layout and recent events', () => {
       id: `reply-${kind}`, jobId: 'reply-kinds', from: 'hr@example.de', subject: 'Reply', excerpt: '',
       receivedAt: at, filedAt: at, kind, phrase: '', state: 'accepted' as const,
     })));
+    await db.insert(schema.emails).values({
+      id: 'reply-mixed', jobId: 'reply-kinds', from: 'hr@example.de', subject: 'Reply', excerpt: '',
+      receivedAt: at, filedAt: at, kind: 'rejected', invited: true, phrase: '', state: 'pending',
+    });
     await db.execute(sql`
       insert into emails (id, "from", subject, excerpt, received_at, filed_at, kind, phrase, state, job_id)
       values ('reply-mystery', 'hr@example.de', 'Reply', '', '2026-12-16T10:00:00Z', '2026-12-16T10:00:00Z', 'mystery', '', 'accepted', 'reply-kinds')
@@ -180,6 +184,9 @@ describe('home layout and recent events', () => {
       if (status) expect(event?.status, kind).toBe(status);
       else expect(event, kind).not.toHaveProperty('status');
     }
+    const mixed = events.find((item) => item.key === 'reply:reply-mixed');
+    expect(mixed).toMatchObject({ label: 'Reply filed: New email' });
+    expect(mixed).not.toHaveProperty('status');
     const unknown = events.find((item) => item.key === 'reply:reply-mystery');
     expect(unknown).toMatchObject({ label: 'Reply filed: email' });
     expect(unknown).not.toHaveProperty('status');

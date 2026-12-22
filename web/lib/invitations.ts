@@ -440,6 +440,19 @@ export async function extractInvitations(
 }
 
 /**
+ * Whether a message invites the owner to something, given what extractInvitations read from it. An
+ * invitation izipply can't offer (past, all-day, recurring, broken, or not downloaded) still counts,
+ * unless its part is declared as a cancellation or an answer.
+ */
+export function carriesInvitation(message: GmailMessage, invitations: readonly ParsedInvitation[]): boolean {
+  if (invitations.length) return invitations.some((invitation) => invitation.method !== 'CANCEL');
+  return !!calendarParts(message.payload)?.some((part) => {
+    const method = /\bmethod="?([a-z-]+)/i.exec(header(part, 'content-type'))?.[1]?.toUpperCase();
+    return !method || method === 'REQUEST' || method === 'PUBLISH';
+  });
+}
+
+/**
  * Stores the invitation facts parsed from one downloaded message. Rows are keyed by message and
  * UID, so a message never rewrites facts from another; the newest linked invitation is chosen when
  * offers are read. A new time already past is not stored; cancellations still withdraw an offer.

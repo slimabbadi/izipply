@@ -6,7 +6,7 @@ export const DATE_FIELDS = { applied: 'Applied date', activity: 'Last activity',
 export const DATE_PRESETS = { '7d': 'Last 7 days', '30d': 'Last 30 days', month: 'This month', quiet: 'Older than 30 days', custom: 'Custom range' };
 export const FLAGS = {
   replies: 'Has replies',
-  disputed: 'Disputed by word matching',
+  disputed: 'Conflicting readings',
   unsure: 'Unclear classification',
   unnamed: 'No company name',
   favourite: 'Favourite only',
