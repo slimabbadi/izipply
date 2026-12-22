@@ -33,6 +33,10 @@ async function resetExtensionContext(context: BrowserContext, extensionId: strin
   if (!anchor.isClosed() && anchor.url() !== 'about:blank') {
     await anchor.goto('about:blank');
   }
+  // The dashboard keeps Board or List here, so a test that picks List would change the next one in this worker.
+  const devtools = await context.newCDPSession(anchor);
+  await devtools.send('Storage.clearDataForOrigin', { origin: `chrome-extension://${extensionId}`, storageTypes: 'local_storage' });
+  await devtools.detach();
 
   const worker = context.serviceWorkers().find((w) => new URL(w.url()).host === extensionId)
     ?? await context.waitForEvent('serviceworker');
@@ -79,6 +83,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
   _extensionId: [async ({ _extensionContext }, use) => {
     const worker = _extensionContext.serviceWorkers()[0] ?? (await _extensionContext.waitForEvent('serviceworker'));
+    // A new install marks the owner's answer as open. Wait for that, or it lands after the reset has set it.
+    await expect.poll(() => worker.evaluate(async () => (await chrome.storage.local.get('consent')).consent)).toBe(false);
     await use(new URL(worker.url()).host);
   }, { scope: 'worker' }],
 
