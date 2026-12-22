@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { watchJobCards } from '../src/content/jobs-in-view';
-import type { JobsMessage } from '../src/content/jobs-in-view';
+import { watchJobsPage } from '../src/content/jobs-in-view';
+import type { JobsMessage, JobsPortMessage } from '../src/content/jobs-in-view';
 import { jobRows, postingUrl } from '../src/lib/jobs-in-view';
 import { LINKEDIN_HOST } from '../src/lib/linkedin-match';
 import type { Application, Status } from '../src/lib/types';
@@ -24,9 +24,10 @@ function watch(path = '/jobs/search/') {
   vi.stubGlobal('location', new URL(`${origin}${path}`));
   document.body.innerHTML = new DOMParser().parseFromString(fixture, 'text/html').body.innerHTML;
   const messages: JobsMessage[] = [];
+  const events: JobsPortMessage[] = [];
   const before = document.documentElement.outerHTML;
-  stop = watchJobCards((message) => messages.push(message));
-  return { messages, before };
+  stop = watchJobsPage((message) => { if (message.type === 'jobs') messages.push(message); else events.push(message); });
+  return { messages, events, before };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 160));
@@ -65,10 +66,10 @@ describe('reading a results page', () => {
     const seen = new Map();
     watch();
     stop!();
-    watchJobCards(() => {}, seen)();
+    watchJobsPage(() => {}, seen)();
     document.querySelector('[data-job-id="303"]')!.replaceChildren();
     const again: JobsMessage[] = [];
-    stop = watchJobCards((message) => again.push(message), seen);
+    stop = watchJobsPage((message) => { if (message.type === 'jobs') again.push(message); }, seen);
     expect(again[0]!.unread).toBe(0);
     expect(again[0]!.jobs[2]!.title).toBe('Product Designer');
   });
@@ -90,6 +91,36 @@ describe('reading a results page', () => {
 
   it('lists nothing on a posting’s own page, where the cards are suggestions', () => {
     expect(watch('/jobs/view/101/').messages).toEqual([{ type: 'jobs', jobs: [], unread: 0 }]);
+  });
+
+  it('reports a click on a card, but not on its own buttons or the open posting', () => {
+    const { events } = watch();
+    const card = document.querySelector('[data-job-id="303"]')!;
+    card.insertAdjacentHTML('beforeend', '<button type="button">Dismiss</button>');
+    events.length = 0;
+    card.querySelector('button')!.click();
+    document.querySelector<HTMLElement>('article p')!.click();
+    expect(events).toEqual([]);
+    card.querySelector('p')!.click();
+    expect(events).toEqual([{ type: 'picked', id: '303' }]);
+    stop!();
+    card.querySelector('p')!.click();
+    expect(events).toHaveLength(1);
+  });
+
+  it('says when the open posting changes, and once more when the page has settled', async () => {
+    const { events } = watch('/jobs/search/?currentJobId=101');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    events.length = 0;
+    vi.stubGlobal('location', new URL(`${origin}/jobs/search/?currentJobId=202`));
+    document.querySelector('article h1 a')!.textContent = 'Research Engineer';
+    await settle();
+    expect(events).toEqual([{ type: 'posting' }]);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(events).toHaveLength(2);
+    document.querySelector('[data-job-id="404"]')!.remove();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(events).toHaveLength(2);
   });
 
   it('empties the list when the tab moves to a page that is not about jobs', async () => {

@@ -212,6 +212,20 @@ afterEach(() => {
 });
 
 describe('LinkedIn Easy Apply tracking', () => {
+  it('never reads a newly picked posting as the one before it', async () => {
+    const card = (id: string, title: string, company: string) => `<li data-job-id="${id}"><p>${title}</p><p>${company}</p></li>`;
+    start(
+      `${LI}/jobs/search/?currentJobId=502`,
+      `<ul>${card('501', 'Data Engineer', 'Zweitwerk AG')}${card('502', 'Platform Engineer (m/w/d)', 'Drittwerk GmbH')}</ul>`,
+      '(2) Data Engineer | Zweitwerk AG | LinkedIn',
+      false,
+    );
+    await settle(0);
+    expect((await send('page-info') as PageInfo).job).toMatchObject({ title: '', company: '', url: `${LI}/jobs/view/502/` });
+    document.title = '(2) Platform Engineer (m/w/d) | Drittwerk GmbH | LinkedIn';
+    expect((await send('page-info') as PageInfo).job).toMatchObject({ title: 'Platform Engineer', company: 'Drittwerk GmbH' });
+  });
+
   it('logs once in English and remembers the posting from when Easy Apply opened', async () => {
     start(
       `${LI}/jobs/view/101/`,

@@ -622,31 +622,77 @@ describe('SidePanel on a LinkedIn results page', () => {
     expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://jobs.example.com/jobs/app-1' });
   });
 
-  it('keeps the list while picking a job changes the address, and updates it when the board changes', async () => {
+  const posting = (id: string, title: string, company: string) => ({
+    job: { ...job, company, title, url: `https://www.linkedin.com/jobs/view/${id}/`, urlKey: `www.linkedin.com/jobs/view/${id}`, source: 'LinkedIn' },
+    hasForm: false,
+  });
+  const headline = () => container.querySelector('h1')?.textContent;
+  const labels = () => [...container.querySelectorAll('.side-job-label')].map((el) => el.textContent);
+  const moveTo = (id: string) => act(async () => {
+    for (const fn of h.tabUpdated) fn(1, { url: `https://www.linkedin.com/jobs/search/?currentJobId=${id}` });
+  });
+
+  it('shows the whole list although LinkedIn has opened the first job by itself', async () => {
+    h.pageInfo = posting('22', 'Data Engineer', 'Birch');
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    expect(headline()).toBe('Looking at this page…');
+    await push(listed);
+    await settle(() => expect(headline()).toBe('1 of 2 jobs is new to you'));
+    expect(container.querySelectorAll('.side-job')).toHaveLength(2);
+    expect(text()).not.toContain('Resume fit');
+
+    // LinkedIn moving on by itself, as a new search does, doesn't leave the list; the row of the open job does.
+    h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
+    await moveTo('11');
+    expect(headline()).toBe('1 of 2 jobs is new to you');
+    await clickEl(container.querySelector('.side-job-open'));
+    await settle(() => expect(headline()).toBe('This application was rejected'));
+    expect(h.createTab).not.toHaveBeenCalled();
+  });
+
+  it('shows the job the owner picks on LinkedIn, and leads back to the list', async () => {
+    h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
     await render(createElement(SidePanel));
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push(listed);
-    let finish: (value: unknown) => void = () => {};
-    h.onTabMessage = () => new Promise((resolve) => { finish = resolve; });
-    await act(async () => { for (const fn of h.tabUpdated) fn(1, { url: 'https://www.linkedin.com/jobs/search/?currentJobId=22' }); });
-    expect(container.querySelectorAll('.side-job')).toHaveLength(2);
-    // The page then reads as the picked posting: job.ts turns the address into the posting's own.
-    await act(async () => finish({ ...results('https://www.linkedin.com/jobs/view/22/'), job: { ...job, company: 'Birch', title: 'Data Engineer', url: 'https://www.linkedin.com/jobs/view/22/', urlKey: 'www.linkedin.com/jobs/view/22', source: 'LinkedIn' } }));
-    await settle(() => expect(jobsPorts()).toHaveLength(2));
-    expect(jobsPorts()[0]!.port.disconnect).toHaveBeenCalled();
+    await push({ type: 'picked', id: '22' });
+    h.pageInfo = posting('22', 'Data Engineer', 'Birch');
+    await moveTo('22');
+    await settle(() => expect(headline()).toBe('Not on your board yet'));
+    expect(text()).toContain('Data Engineer at Birch');
+    expect(container.querySelectorAll('.side-job')).toHaveLength(0);
+    // The page is the same document, so the list keeps its connection.
+    expect(jobsPorts()).toHaveLength(1);
 
+    await click('All jobs on this page (2)');
+    expect(labels()).toEqual(['Rejected · Applied today', 'New to you']);
     const [first] = h.storage.get('applications') as Application[];
     await act(async () => h.write({
       applications: [first!, { ...first!, id: 'app-2', url: 'https://www.linkedin.com/jobs/view/22/', company: 'Birch', title: 'Data Engineer', status: 'saved' }],
     }));
+    await settle(() => expect(labels()).toEqual(['Rejected · Applied today', 'Saved']));
+  });
+
+  it('reads the posting again when LinkedIn draws it after changing the address', async () => {
+    h.pageInfo = posting('11', '', '');
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push(listed);
-    await settle(() => expect([...container.querySelectorAll('.side-job-label')].map((el) => el.textContent)).toEqual(['Rejected · Applied today', 'Saved']));
+    await push({ type: 'picked', id: '22' });
+    h.pageInfo = posting('22', '', '');
+    await moveTo('22');
+    await settle(() => expect(headline()).toBe('Not on your board yet'));
+    h.pageInfo = posting('22', 'Data Engineer', 'Birch');
+    await push({ type: 'posting' });
+    await settle(() => expect(text()).toContain('Data Engineer at Birch'));
   });
 
   it('stops listening when the tab leaves the results page or izipply is paused', async () => {
     await render(createElement(SidePanel));
     await settle(() => expect(jobsPorts()).toHaveLength(1));
     await push(listed);
+    await settle(() => expect(container.querySelectorAll('.side-job')).toHaveLength(2));
     h.pageInfo = { job: { ...job, source: '' }, hasForm: false };
     await act(async () => { for (const fn of h.tabUpdated) fn(1, { url: 'https://example.com/', status: 'complete' }); });
     await settle(() => expect(container.querySelector('.side-job')).toBeNull());
@@ -1134,9 +1180,10 @@ describe('Popup header and menu', () => {
     await openMenu();
     const menu = () => container.querySelector<HTMLElement>('#next-menu')!;
     const highlighter = menu().querySelector<HTMLInputElement>('input[aria-label="LinkedIn highlighter"]')!;
-    await settle(() => expect(highlighter.checked).toBe(true));
+    await settle(() => expect(highlighter.disabled).toBe(false));
+    expect(highlighter.checked).toBe(false);
     await act(async () => { highlighter.click(); });
-    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(false));
+    await settle(() => expect(h.storage.get('tool:linkedin-highlighter')).toBe(true));
     const enabled = menu().querySelector<HTMLInputElement>('input[aria-label="Fill and track on all sites"]')!;
     expect(enabled.checked).toBe(true);
     await act(async () => { enabled.click(); });
@@ -1172,6 +1219,7 @@ describe('Popup header and menu', () => {
   });
 
   it('shows one line outside the menu only for a sync problem or highlighter mismatch', async () => {
+    h.storage.set('tool:linkedin-highlighter', true);
     h.storage.set('syncState', {
       url: 'https://jobs.example.com', token: 't', generation: 'g', cursor: 0, queue: [], error: 'Couldn’t reach the server. Check the address and your connection.',
     });

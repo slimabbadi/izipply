@@ -105,6 +105,10 @@ export interface NextStepViewProps {
   hasResume?: boolean;
   /** The jobs the side panel lists from a results page. */
   jobs?: JobsCount;
+  /** Shows that list's headline instead of the posting LinkedIn has open beside it. */
+  overview?: boolean;
+  /** Leads from a posting back to that list. */
+  back?: { label: string; onClick: () => void };
   /** Lets the side panel refetch its field rows after a fill or save from this view. */
   onFieldsChanged?: () => void;
 }
@@ -115,7 +119,7 @@ export interface NextStepViewProps {
  * quiet alternatives.
  */
 export function NextStepView({
-  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, onFieldsChanged,
+  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, overview = false, back, onFieldsChanged,
 }: NextStepViewProps) {
   const sidePanelMode = mode === 'sidepanel';
   const data = useStore();
@@ -196,6 +200,7 @@ export function NextStepView({
   useEffect(() => {
     setFixOpen(false);
     setStatusOpen(false);
+    setNotice(null);
   }, [snapshot.page?.job.urlKey, snapshot.unreachable]);
 
   function menuItems(): HTMLElement[] {
@@ -224,8 +229,8 @@ export function NextStepView({
 
   const apps = data?.applications ?? [];
   const page = snapshot.page;
-  const context = page ? pageContext(page, snapshot.form) : undefined;
-  const tracked = page
+  const context = page && !overview ? pageContext(page, snapshot.form) : undefined;
+  const tracked = page && !overview
     ? data
       ? findApplication(apps, page.job) ?? apps.find((app) => app.id === page.existing?.id)
       : page.existing
@@ -249,19 +254,19 @@ export function NextStepView({
     surface: mode,
     enabled,
     reachable: !snapshot.unreachable,
-    loading: snapshot.loading,
-    page: page ? {
+    loading: snapshot.loading && !overview,
+    page: page || overview ? {
       posting: isPosting,
-      searchList: context?.searchList ?? false,
+      searchList: overview || (context?.searchList ?? false),
       hasForm,
       fields: context?.fields,
       ready: context?.ready,
       role,
       company,
       location,
-      easyApply: page.easyApply === true,
-      highlighterMismatch: page.highlighterMismatch === true,
-      highlighterCount: page.highlighterCount ?? 0,
+      easyApply: !overview && page?.easyApply === true,
+      highlighterMismatch: page?.highlighterMismatch === true,
+      highlighterCount: page?.highlighterCount ?? 0,
       jobs,
     } : null,
     tracked: tracked
@@ -608,6 +613,7 @@ export function NextStepView({
       )}
 
       <main className="next-content">
+        {back && <button type="button" className="btn quiet next-back" onClick={back.onClick}>{back.label}</button>}
         <div className="next-body" aria-live="polite">
           {step.status && (
             <p className="next-status" style={{ '--s': statusColor(step.status.status) } as CSSProperties}>

@@ -57,6 +57,8 @@ export interface NextStepResult {
 export interface JobsCount {
   total: number;
   fresh: number;
+  /** The job the owner picked is one of them. */
+  picked?: boolean;
 }
 
 export interface NextStepPage {
@@ -298,7 +300,7 @@ export function nextStep(input: NextStepInput): NextStepResult {
     return {
       state: 'results',
       headline: fresh ? `${fresh} of ${countOf(total, 'job', 'jobs')} ${fresh === 1 ? 'is' : 'are'} new to you` : `Nothing new in ${countOf(total, 'job', 'jobs')}`,
-      detail: 'Open a posting to save or track it.',
+      detail: 'Pick one on LinkedIn to save or track it here.',
       primary: { id: 'board', label: 'Open the board', quiet: true },
       alternatives: [],
     };
@@ -308,7 +310,8 @@ export function nextStep(input: NextStepInput): NextStepResult {
     const count = Math.max(0, page.highlighterCount ?? 0);
     return {
       state: 'results',
-      headline: page.highlighterMismatch ? HIGHLIGHTER_MISMATCH : `${countOf(count, 'job', 'jobs')} highlighted here`,
+      headline: page.highlighterMismatch ? HIGHLIGHTER_MISMATCH
+        : count ? `${countOf(count, 'job', 'jobs')} highlighted here` : 'Pick a job to start',
       detail: 'Open a posting to save or track it.',
       primary: { id: 'board', label: 'Open the board' },
       alternatives: [],

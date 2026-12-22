@@ -332,14 +332,17 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - The panel covers the page's own form: its field list, value copy, jump to field and Last fill
   summary leave embedded frames alone. Last fill holds labels and sources in memory for the page
   and drops them when the panel closes; it never holds values and is not stored or synced.
-- The LinkedIn job highlighter is on by default, and the owner can turn it off or back on in Tools or the extension's
-  corner menu. It marks jobs on linkedin.com/jobs that were applied to, received an offer for, or were rejected from, with
+- The LinkedIn job highlighter is off by default, and the owner can turn it on in Tools or the extension's corner menu.
+  It marks jobs on linkedin.com/jobs that were applied to, received an offer for, or were rejected from, with
   dates, or possibly so by title or another role at the same company, and can open the job in the web app when sync is on.
 - On a LinkedIn results page the Chrome side panel lists the page's jobs in page order, each with its status, another role at
   the same company, or New to you. It uses the highlighter's matching and words, and also names jobs that were saved, filled or
   withdrawn. It works with the highlighter off. `content-scripts/jobs.js` is injected only while the panel is open beside
   LinkedIn jobs, reads titles, companies and posting ids, and writes nothing to the page. The list lives in memory; nothing is
-  stored, synced or sent. Picking a job keeps the list, and a posting's own page has none.
+  stored, synced or sent.
+- LinkedIn opens the first result by itself, so the panel shows the list until the owner picks a job: a click on LinkedIn, or on
+  the open job's row, shows that posting with a way back to the list. Any other row opens its posting in a new tab. The panel
+  reads the posting again when LinkedIn finishes drawing it, so it never describes the job picked before.
 - When LinkedIn's layout stops exposing job cards on a jobs page, the highlighter shows one dismissible on-page notice, the extension shows the mismatch sentence and a problem line outside the menu, and a working search list says how many jobs are highlighted; nothing is stored or sent.
 - Web app: Next.js, Postgres via Drizzle. Extension: WXT, React. Shared types and UI live in `src/`.
 

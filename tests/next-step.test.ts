@@ -276,6 +276,7 @@ describe('nextStep', () => {
     expect(listed(10, 1).headline).toBe('1 of 10 jobs is new to you');
     expect(listed(10, 0).headline).toBe('Nothing new in 10 jobs');
     expect(listed(0, 0).headline).toBe('3 jobs highlighted here');
+    expect(nextStep({ ...base, page: page({ searchList: true, highlighterCount: 0 }) }).headline).toBe('Pick a job to start');
   });
 
   it('shows waiting mail without a job and sends Review replies to Today', () => {

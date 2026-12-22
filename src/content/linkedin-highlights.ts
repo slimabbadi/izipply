@@ -117,6 +117,19 @@ export function readJobCards(doc: Document, page: URL): ListedJob[] {
     .map((element) => readPosting(element, page));
 }
 
+/** The posting LinkedIn shows beside the results, or on its own page. */
+export function readOpenPosting(doc: Document, page: URL): ListedJob | undefined {
+  const detail = doc.querySelector(detailSel) ?? findNewDetail(doc);
+  return detail ? readPosting(detail, page, true) : undefined;
+}
+
+/** The posting whose card holds `target`, for a click that picks it. A card's own buttons, such as Dismiss, don't. */
+export function pickedJobId(doc: Document, page: URL, target: Element): string | undefined {
+  if (target.closest('button')) return undefined;
+  const picked = [...findCards(doc, doc.querySelector(detailSel) ?? findNewDetail(doc))].find((element) => element.contains(target));
+  return picked && readPosting(picked, page).id;
+}
+
 type BadgePart = string | Date;
 
 // Labels for exact posting | name match | another role at the same company.

@@ -29,13 +29,19 @@ export function usePageSnapshot({ mode, tabId, revision = 0 }: {
   const [token, setToken] = useState(0);
   const generation = useRef(0);
   const sidePanel = mode === 'sidepanel';
+  const shown = useRef<string>(undefined);
 
   useEffect(() => {
     const gen = ++generation.current;
-    setPage(null);
-    setForm(null);
-    setUnreachable(false);
-    setLoading(true);
+    // Reading the same page again keeps what is shown until the answer arrives.
+    const place = `${tabId}|${revision}`;
+    if (shown.current !== place) {
+      shown.current = place;
+      setPage(null);
+      setForm(null);
+      setUnreachable(false);
+      setLoading(true);
+    }
     if (sidePanel && tabId === undefined) {
       return () => {
         if (generation.current === gen) generation.current++;
@@ -65,6 +71,7 @@ export function usePageSnapshot({ mode, tabId, revision = 0 }: {
         const info = await sendToTab<PageInfo | undefined>(id, { type: 'page-info' }, 0);
         if (gen !== generation.current) return;
         setPage(info ?? null);
+        setUnreachable(false);
         setLoading(false);
         if (!info?.hasForm) {
           setForm(null);

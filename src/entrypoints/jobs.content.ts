@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { JOBS_PORT_NAME, watchJobCards } from '@/content/jobs-in-view';
+import { JOBS_PORT_NAME, watchJobsPage } from '@/content/jobs-in-view';
 import type { ListedJob } from '@/content/linkedin-highlights';
 import { LINKEDIN_HOST } from '@/lib/linkedin-match';
 
@@ -20,7 +20,7 @@ export default defineContentScript({
     const seen = new Map<string, ListedJob>();
     browser.runtime.onConnect.addListener((port) => {
       if (port.name !== JOBS_PORT_NAME) return;
-      port.onDisconnect.addListener(watchJobCards((message) => port.postMessage(message), seen));
+      port.onDisconnect.addListener(watchJobsPage((message) => port.postMessage(message), seen));
     });
   },
 });

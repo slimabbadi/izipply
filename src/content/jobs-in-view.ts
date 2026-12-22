@@ -1,6 +1,6 @@
-import { LINKEDIN_JOB_ATTRIBUTES, readJobCards } from './linkedin-highlights';
+import { LINKEDIN_JOB_ATTRIBUTES, pickedJobId, readJobCards, readOpenPosting } from './linkedin-highlights';
 import type { ListedJob } from './linkedin-highlights';
-import { isLinkedInJobsPage } from '@/lib/linkedin-match';
+import { isLinkedInJobsPage, linkedInJobId } from '@/lib/linkedin-match';
 
 /** The named port the side panel opens to a results page. The page is read only while it is connected. */
 export const JOBS_PORT_NAME = 'izipply-jobs';
@@ -12,21 +12,45 @@ export interface JobsMessage {
   unread: number;
 }
 
+export type JobsPortMessage =
+  | JobsMessage
+  /** The owner clicked this job in LinkedIn's list. */
+  | { type: 'picked'; id: string }
+  /** The open posting's text changed, so anything read from it earlier may describe the one before. */
+  | { type: 'posting' };
+
 /** A posting's own page lists only LinkedIn's suggestions, so it has no results to show. */
 const isResultsPage = (url: URL) => isLinkedInJobsPage(url) && !url.pathname.startsWith('/jobs/view/');
 
 /**
  * Reports the job cards on the page, now and whenever they change, without writing to the page. LinkedIn empties
- * cards that scroll out of sight, so a card keeps the text it had for as long as it is in the list. The panel
- * connects again whenever a job is picked; pass the same `seen` each time so that text outlives the connection.
+ * cards that scroll out of sight, so a card keeps the text it had for as long as it is in the list; pass the same
+ * `seen` each time so that text outlives a connection. It also reports a click on a card, and when the open posting
+ * changes: once as its header does and once after the page settles, because the description loads later.
  */
-export function watchJobCards(report: (message: JobsMessage) => void, seen = new Map<string, ListedJob>()): () => void {
+export function watchJobsPage(report: (message: JobsPortMessage) => void, seen = new Map<string, ListedJob>()): () => void {
   let sent: string | undefined;
+  let open: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+
+  const settle = () => {
+    clearTimeout(settling);
+    settling = setTimeout(() => {
+      settling = undefined;
+      report({ type: 'posting' });
+    }, 600);
+  };
 
   function read() {
     timer = undefined;
     const page = new URL(location.href);
+    const posting = JSON.stringify([linkedInJobId(page.href), readOpenPosting(document, page), document.title]);
+    if (posting !== open) {
+      open = posting;
+      report({ type: 'posting' });
+      settle();
+    }
     const jobs = new Map<string, ListedJob>();
     let unread = 0;
     for (const card of isResultsPage(page) ? readJobCards(document, page) : []) {
@@ -47,7 +71,16 @@ export function watchJobCards(report: (message: JobsMessage) => void, seen = new
     report(message);
   }
 
-  const observer = new MutationObserver(() => { timer ??= setTimeout(read, 100); });
+  const onClick = (event: Event) => {
+    const page = new URL(location.href);
+    const id = event.target instanceof Element && isResultsPage(page) ? pickedJobId(document, page, event.target) : undefined;
+    if (id) report({ type: 'picked', id });
+  };
+  const observer = new MutationObserver(() => {
+    timer ??= setTimeout(read, 100);
+    if (settling) settle();
+  });
+  document.addEventListener('click', onClick, true);
   observer.observe(document.documentElement, {
     subtree: true,
     childList: true,
@@ -57,6 +90,8 @@ export function watchJobCards(report: (message: JobsMessage) => void, seen = new
   read();
   return () => {
     observer.disconnect();
+    document.removeEventListener('click', onClick, true);
     clearTimeout(timer);
+    clearTimeout(settling);
   };
 }

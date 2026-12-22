@@ -2,6 +2,7 @@ import { lazy, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { launch } from '@/lib/tasks';
 import { findApplication } from '@/lib/store';
+import { linkedInJobId } from '@/lib/linkedin-match';
 import { pageContext } from '@/lib/next-step';
 import type { JobsCount } from '@/lib/next-step';
 import { lastVariant, liveVariants } from '@/lib/variants';
@@ -27,6 +28,7 @@ export function SidePanel() {
   const [fieldsRefresh, setFieldsRefresh] = useState(0);
   const [chosenVariantId, setChosenVariantId] = useState<string | null | undefined>(undefined);
   const [jobs, setJobs] = useState<JobsCount>();
+  const [picked, setPicked] = useState<{ tab: number; id: string }>();
   const resultsTab = useRef<number | null>(null);
   const windowIdRef = useRef<number | null>(null);
   const activeTabRef = useRef<number | null | undefined>(undefined);
@@ -118,12 +120,20 @@ export function SidePanel() {
 
   const snapshot = usePageSnapshot({ mode: 'sidepanel', tabId: activeTabId, revision: tabRevision });
   const context = snapshot.page ? pageContext(snapshot.page, snapshot.form) : undefined;
-  const hasForm = context?.hasForm ?? false;
-  const posting = context?.posting ?? false;
 
   // Picking a job changes the address of a results page, so its list stays up while the page is read again.
   if (context) resultsTab.current = context.linkedInJobs ? activeTabId ?? null : null;
   const listTab = data && data.settings.enabled && !snapshot.unreachable && resultsTab.current === activeTabId ? activeTabId : null;
+
+  // LinkedIn opens a posting by itself on every results page, so the panel shows the whole list until the owner picks one.
+  const openId = snapshot.page ? linkedInJobId(snapshot.page.job.url) : undefined;
+  const pickedId = picked && picked.tab === listTab ? picked.id : undefined;
+  const showPicked = !!jobs?.picked && (!openId || openId === pickedId);
+  const overview = listTab != null && !!jobs?.total && !showPicked;
+  const listing = listTab != null && !jobs;
+
+  const hasForm = !overview && (context?.hasForm ?? false);
+  const posting = !overview && (context?.posting ?? false);
 
   const apps = data?.applications ?? [];
   const variants = data?.variants ?? [];
@@ -147,17 +157,31 @@ export function SidePanel() {
     <div className="sidepanel">
       <NextStepView
         mode="sidepanel"
-        snapshot={snapshot}
+        snapshot={listing ? { ...snapshot, loading: true } : snapshot}
         tabId={activeTabId ?? undefined}
         windowId={windowId}
         variantId={variantId}
         hasResume={!!selectedVariant || !!data?.resume}
         jobs={jobs}
+        overview={overview}
+        back={showPicked && jobs ? { label: `All jobs on this page (${jobs.total})`, onClick: () => setPicked(undefined) } : undefined}
         onFieldsChanged={() => setFieldsRefresh((value) => value + 1)}
       />
       {listTab != null && (
         <LazyBoundary fallback={null}>
-          <SidePanelJobs key={listTab} tabId={listTab} tabRevision={tabRevision} applications={apps} sync={sync} onCount={setJobs} />
+          <SidePanelJobs
+            key={listTab}
+            tabId={listTab}
+            tabRevision={tabRevision}
+            applications={apps}
+            sync={sync}
+            openId={openId}
+            pickedId={pickedId}
+            hidden={!overview}
+            onCount={setJobs}
+            onPick={(id) => setPicked({ tab: listTab, id })}
+            onPostingChange={snapshot.reload}
+          />
         </LazyBoundary>
       )}
       {hasForm && (
