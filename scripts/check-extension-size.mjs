@@ -136,12 +136,15 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
     // Issue #241: LinkedIn Easy Apply, generic confirmation recovery, survey exclusion and LinkedIn/Revolut People
     // parsing add ~7.6 KB after trimming the shared shadow-DOM helper and reusing the button patterns; raised to 77,500.
-    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 77_500 },
+    // The sensitive answers it never saves (#260) and the stale LinkedIn title it ignores (#266): 77,165 -> 77,648 bytes.
+    // Consent (#264) and the filled-form counts (#258) add about 450 more; raised to 78,500.
+    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 78_500 },
     // Earlier raised from 80 KB for Workday work history rows, degrees and the row-shortage note on the experience step,
     // then to 82.5 KB for reading the posting text, after trimming that feature by 1.3 KB.
     // Issue #170: 82,456 -> 78,837 bytes after compacting Workday flow and shared rules. Tightened to 80,500.
     // Issue #241: shares the same form-filler additions; raised to 89,000.
-    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_000 },
+    // Same additions as the form filler: 88,583 -> 89,066 bytes; raised to 89,900.
+    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_900 },
     // Lazy: the background injects it only when someone opens the panel, never on page load.
     // Issue #170: 40,702 -> 39,747 bytes. Tightened from 45,000 to 43,000 (3,253 bytes headroom).
     // Issue #241: LinkedIn findApplication ID matching in the shared store adds ~200 bytes; raised to 43,300.
