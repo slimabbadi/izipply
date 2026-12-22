@@ -695,7 +695,7 @@ describe('SidePanel on a LinkedIn results page', () => {
     expect(headline()).toBe('1 of 2 jobs is new to you');
   });
 
-  it('shows a job picked in the panel without opening it on LinkedIn, saves it, and leads back', async () => {
+  it('shows a job picked in the panel, asks LinkedIn’s page to open it, saves it, and leads back', async () => {
     h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
     await render(createElement(SidePanel));
     await settle(() => expect(jobsPorts()).toHaveLength(1));
@@ -704,6 +704,7 @@ describe('SidePanel on a LinkedIn results page', () => {
     expect(headline()).toBe('Not on your board yet');
     expect(text()).toContain('Data Engineer at Birch');
     expect(document.activeElement?.className).toContain('next-back');
+    expect(jobsPorts()[0]!.port.postMessage).toHaveBeenLastCalledWith({ type: 'open', id: '22' });
     expect(h.createTab).not.toHaveBeenCalled();
 
     await click('Save this job');
@@ -711,13 +712,36 @@ describe('SidePanel on a LinkedIn results page', () => {
     expect((h.storage.get('applications') as Application[]).at(-1)).toMatchObject({
       title: 'Data Engineer', company: 'Birch', status: 'saved', url: 'https://www.linkedin.com/jobs/view/22/', urlKey: 'linkedin.com/jobs/view/22',
     });
-    // The page still shows another job, so nothing may be recorded through it.
+    // Until the page has opened it, it shows another job, so nothing may be recorded through it.
     expect(h.sentToTabs.some(({ message }) => (message as { type: string }).type === 'save-job')).toBe(false);
-    await click('Open on LinkedIn');
-    expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://www.linkedin.com/jobs/view/22/' });
+
+    // LinkedIn opens it: the panel moves on to the page's own posting.
+    h.pageInfo = posting('22', 'Data Engineer', 'Birch');
+    await moveTo('22');
+    await settle(() => expect(text()).toContain('Resume fit'));
+    expect(headline()).toBe('Saved, not sent yet');
+    expect(button('Open on LinkedIn')).toBeUndefined();
 
     await click('All jobs on this page2');
     expect(labels()).toEqual(['Rejected · Applied today', 'Saved']);
+  });
+
+  it('offers the posting’s link only when LinkedIn hasn’t opened the job in time', async () => {
+    h.pageInfo = posting('11', 'Backend Engineer', 'Acme');
+    await render(createElement(SidePanel));
+    await settle(() => expect(jobsPorts()).toHaveLength(1));
+    await push(listed);
+    vi.useFakeTimers();
+    try {
+      await clickEl(container.querySelectorAll<HTMLElement>('.side-job-open')[1]!);
+      await act(() => vi.advanceTimersByTimeAsync(2900));
+      expect(button('Open on LinkedIn')).toBeUndefined();
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      await click('Open on LinkedIn');
+      expect(h.createTab).toHaveBeenLastCalledWith({ url: 'https://www.linkedin.com/jobs/view/22/' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('lined up with the page', () => {
@@ -726,7 +750,8 @@ describe('SidePanel on a LinkedIn results page', () => {
       type: 'places', height: 800, ratio: 1, clip: [280, 800], light, places: at,
     });
     const lines = () => [...container.querySelectorAll<HTMLElement>('.side-line')];
-    const asked = () => jobsPorts().at(-1)!.port.postMessage.mock.calls.map(([message]) => (message as { on: boolean }).on);
+    const asked = () => jobsPorts().at(-1)!.port.postMessage.mock.calls
+      .flatMap(([message]) => (message as { type: string }).type === 'follow' ? [(message as { on: boolean }).on] : []);
 
     beforeEach(() => {
       vi.stubGlobal('ResizeObserver', class {
@@ -759,6 +784,7 @@ describe('SidePanel on a LinkedIn results page', () => {
 
       await clickEl(container.querySelectorAll<HTMLElement>('.side-line-open')[1]!);
       expect(headline()).toBe('Not on your board yet');
+      expect(jobsPorts()[0]!.port.postMessage).toHaveBeenCalledWith({ type: 'open', id: '22' });
       expect(asked().at(-1)).toBe(false);
       await click('All jobs on this page2');
       expect(lines()).toHaveLength(2);

@@ -2,6 +2,9 @@ import { norm } from './text';
 import type { Application, Status } from './types';
 
 export const LINKEDIN_HOST = 'linkedin.com';
+
+/** How long a job clicked in the side panel may take to open on LinkedIn before the panel offers its link instead. */
+export const OPEN_WAIT = 3000;
 const JOBS_PATH = /^\/jobs(?:\/?$|\/(?:search|search-results|collections|view)(?:\/|$))/;
 /**
  * LinkedIn's notification and email links go through /comm/jobs/view/<id> and redirect to the posting.

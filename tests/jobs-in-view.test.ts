@@ -14,6 +14,7 @@ const now = new Date(2026, 11, 22, 12);
 const ago = (days: number) => new Date(2026, 11, 22 - days, 12).getTime();
 let stop: (() => void) | undefined;
 let follow: ((on: boolean) => void) | undefined;
+let open: ((id: string) => void) | undefined;
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
@@ -38,7 +39,7 @@ function watch(path = '/jobs/search/') {
   const events: JobsPortMessage[] = [];
   const places: PlacesMessage[] = [];
   const before = document.documentElement.outerHTML;
-  ({ stop, follow } = watchJobsPage((message) => {
+  ({ stop, follow, open } = watchJobsPage((message) => {
     if (message.type === 'jobs') messages.push(message);
     else if (message.type === 'places') places.push(message);
     else events.push(message);
@@ -223,6 +224,86 @@ describe('following the cards', () => {
     follow!(true);
     await frame();
     expect(places.at(-1)!.light).toBe(light);
+  });
+});
+
+describe('opening a job clicked in the panel', () => {
+  const scrolledTo: string[] = [];
+  const clicked: string[] = [];
+  beforeEach(() => {
+    scrolledTo.length = clicked.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolledTo.push(this.querySelector('a')?.textContent ?? this.outerHTML); };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+  /** Records what the page's own click handler sees, as LinkedIn's would. */
+  const listen = () => document.querySelector('ul')!.addEventListener('click', (event) => {
+    event.preventDefault();
+    clicked.push((event.target as Element).textContent!);
+  });
+
+  it('scrolls to the card and clicks its link once, without reporting it as the owner’s click on LinkedIn', async () => {
+    const { events, before } = watch();
+    listen();
+    events.length = 0;
+    open!('303');
+    await settle();
+    expect(scrolledTo).toEqual(['Product Designer']);
+    expect(clicked).toEqual(['Product Designer']);
+    expect(events).toEqual([]);
+    expect(document.documentElement.outerHTML).toBe(before);
+  });
+
+  it('clicks the card itself in the layout whose cards have no link', () => {
+    watch('/jobs/search-results/');
+    document.querySelector('ul')!.innerHTML = '<div role="button" componentkey="job-card-component-ref-707"><p>Data Engineer</p><p>Birch</p><button>Dismiss</button></div>';
+    listen();
+    open!('707');
+    expect(clicked).toEqual(['Data EngineerBirchDismiss']);
+  });
+
+  it('waits for a card LinkedIn has emptied, and clicks it once it is drawn', async () => {
+    watch();
+    listen();
+    const card = document.querySelector('[data-job-id="303"]')!;
+    const content = card.innerHTML;
+    card.replaceChildren();
+    open!('303');
+    expect(scrolledTo).toHaveLength(1);
+    expect(clicked).toEqual([]);
+    card.innerHTML = content;
+    await settle();
+    expect(clicked).toEqual(['Product Designer']);
+  });
+
+  it.each([
+    ['the owner clicks another card first', () => document.querySelector<HTMLElement>('[data-job-id="404"] p')!.click(), ['Example Industries']],
+    ['the panel closes', () => stop!(), []],
+    ['three seconds pass', () => vi.advanceTimersByTime(3000), []],
+  ])('gives up when %s', async (_, meanwhile, expected) => {
+    vi.useFakeTimers();
+    watch();
+    listen();
+    const card = document.querySelector('[data-job-id="303"]')!;
+    const content = card.innerHTML;
+    card.replaceChildren();
+    open!('303');
+    meanwhile();
+    card.innerHTML = content;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(clicked).toEqual(expected);
+  });
+
+  it('opens only the last job clicked in the panel', async () => {
+    watch();
+    listen();
+    document.querySelector('[data-job-id="303"]')!.replaceChildren();
+    open!('303');
+    open!('505');
+    await settle();
+    expect(clicked).toEqual(['Site Reliability Engineer']);
   });
 });
 

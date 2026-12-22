@@ -130,6 +130,12 @@ export function pickedJobId(doc: Document, page: URL, target: Element): string |
   return picked && readPosting(picked, page).id;
 }
 
+/** The part of a card that opens its posting, or undefined while LinkedIn has the card emptied. */
+export function cardOpener(element: Element): HTMLElement | undefined {
+  const opener = element.matches(NEW_CARD) && element.childElementCount ? element : element.querySelector(NEW_CARD) ?? element.querySelector(jobLink);
+  return opener instanceof HTMLElement ? opener : undefined;
+}
+
 type BadgePart = string | Date;
 
 // Labels for exact posting | name match | another role at the same company.

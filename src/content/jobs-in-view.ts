@@ -1,6 +1,6 @@
-import { LINKEDIN_JOB_ATTRIBUTES, pickedJobId, readJobCards, readOpenPosting } from './linkedin-highlights';
+import { cardOpener, LINKEDIN_JOB_ATTRIBUTES, pickedJobId, readJobCards, readOpenPosting } from './linkedin-highlights';
 import type { ListedJob } from './linkedin-highlights';
-import { isLinkedInJobsPage, linkedInJobId } from '@/lib/linkedin-match';
+import { isLinkedInJobsPage, linkedInJobId, OPEN_WAIT } from '@/lib/linkedin-match';
 
 /** The named port the side panel opens to a results page. The page is read only while it is connected. */
 export const JOBS_PORT_NAME = 'izipply-jobs';
@@ -33,6 +33,12 @@ export interface PlacesMessage {
 export interface FollowMessage {
   type: 'follow';
   on: boolean;
+}
+
+/** Panel to page: the owner clicked this job in the panel, so open it as a click on its card would. */
+export interface OpenMessage {
+  type: 'open';
+  id: string;
 }
 
 /** One name for a listed job on both sides of the port. */
@@ -71,10 +77,12 @@ function isLight(element: Element): boolean {
  * cards that scroll out of sight, so a card keeps the text it had for as long as it is in the list; pass the same
  * `seen` each time so that text outlives a connection. It also reports a click on a card, and when the open posting
  * changes: once as its header does and once after the page settles, because the description loads later.
- * While it follows, it also reports where the cards are as the owner scrolls.
+ * While it follows, it also reports where the cards are as the owner scrolls. `open` is the one thing it does to the
+ * page: a single click on the card the owner clicked in the panel.
  */
 export function watchJobsPage(report: (message: JobsPortMessage) => void, seen = new Map<string, ListedJob>()): {
   follow: (on: boolean) => void;
+  open: (id: string) => void;
   stop: () => void;
 } {
   let sent: string | undefined;
@@ -83,7 +91,10 @@ export function watchJobsPage(report: (message: JobsPortMessage) => void, seen =
   let frame = 0;
   let scroller: Element | undefined;
   let sentPlaces: string | undefined;
-  let open: string | undefined;
+  let openPosting: string | undefined;
+  let wanted: string | undefined;
+  let clicking = false;
+  let giveUp: ReturnType<typeof setTimeout> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settling: ReturnType<typeof setTimeout> | undefined;
 
@@ -119,8 +130,8 @@ export function watchJobsPage(report: (message: JobsPortMessage) => void, seen =
     timer = undefined;
     const page = new URL(location.href);
     const posting = JSON.stringify([linkedInJobId(page.href), readOpenPosting(document, page), document.title]);
-    if (posting !== open) {
-      open = posting;
+    if (posting !== openPosting) {
+      openPosting = posting;
       report({ type: 'posting' });
       settle();
     }
@@ -146,12 +157,39 @@ export function watchJobsPage(report: (message: JobsPortMessage) => void, seen =
     soon();
     const message: JobsMessage = { type: 'jobs', results, jobs: [...jobs.values()], unread };
     const key = JSON.stringify(message);
-    if (key === sent) return;
-    sent = key;
-    report(message);
+    if (key !== sent) {
+      sent = key;
+      report(message);
+    }
+    clickWanted();
+  }
+
+  /** LinkedIn empties cards out of sight and draws them again once scrolled to, so a wanted card can need another read. */
+  function clickWanted() {
+    const card = wanted && cards.get(wanted);
+    const opener = card && cardOpener(card);
+    if (!opener) return;
+    wanted = undefined;
+    clicking = true;
+    opener.click();
+    clicking = false;
+  }
+
+  function open(id: string) {
+    clearTimeout(giveUp);
+    giveUp = setTimeout(() => { wanted = undefined; }, OPEN_WAIT);
+    clearTimeout(timer);
+    wanted = undefined;
+    read();
+    cards.get(id)?.scrollIntoView({ block: 'nearest' });
+    wanted = id;
+    clickWanted();
   }
 
   const onClick = (event: Event) => {
+    if (clicking) return;
+    // The owner's own click on the page comes after the one in the panel, so it wins.
+    wanted = undefined;
     const page = new URL(location.href);
     const id = event.target instanceof Element && isResultsPage(page) ? pickedJobId(document, page, event.target) : undefined;
     if (id) report({ type: 'picked', id });
@@ -195,6 +233,8 @@ export function watchJobsPage(report: (message: JobsPortMessage) => void, seen =
     document.removeEventListener('click', onClick, true);
     clearTimeout(timer);
     clearTimeout(settling);
+    clearTimeout(giveUp);
+    wanted = undefined;
   };
-  return { follow, stop };
+  return { follow, open, stop };
 }
