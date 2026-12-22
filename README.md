@@ -137,7 +137,7 @@ izipply has three parts, and you can use as many as you want:
 The detailed guide to every feature, shortcut and field panel is in [docs/USAGE.md](docs/USAGE.md).
 The web app has its own detail in [web/README.md](web/README.md).
 
-![Home in the web app, showing the widgets and the example jobs waiting to hear, in conversation and not sent yet](docs/images/web-today.png)
+![Home in the web app with example data: three replies to check, one of them an email that reads like a rejection but carries an interview invite, and the next follow-up below](docs/images/web-home.png)
 
 ![A job page in the web app for the example job Product Engineer at Kestrel Health](docs/images/web-job.png)
 

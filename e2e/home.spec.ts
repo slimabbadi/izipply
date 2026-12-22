@@ -1,22 +1,9 @@
 import { deleteEmails, insertEmails } from './db';
 import { expect, test } from './test';
-import type { Page } from '@playwright/test';
 import { seedJob } from './seed';
 import { forget, push, server } from './sync';
 
 const DAY = 86_400_000;
-
-async function resetLayout(page: Page) {
-  await page.goto(`${server()}/`);
-  if (!(await page.getByRole('dialog').isVisible())) {
-    await page.getByRole('button', { name: 'Customize' }).click();
-  }
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Reset to default' }).click();
-  await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(dialog).toBeHidden();
-}
 
 function appliedJob(id: string, company: string, at: number) {
   return {
@@ -28,20 +15,13 @@ function appliedJob(id: string, company: string, at: number) {
   };
 }
 
-test.afterEach(async ({ page }) => {
-  await resetLayout(page);
-});
-
 test('Tailwind spacing on Home follows the 4px design scale, not the 14px root rem', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${server()}/`);
-  const lead = page.locator('section[aria-labelledby="lead-h"]');
-  await expect(lead).toBeVisible();
-  // p-5 is 20px, a card header px-5 is 20px, and a Button's h-9 is 36px.
-  await expect(lead).toHaveCSS('padding', '20px');
-  await expect(page.locator('[data-fold]').first().locator(':scope > :first-child')).toHaveCSS('padding-left', '20px');
-  const action = lead.getByRole('link').last();
-  expect((await action.boundingBox())!.height).toBe(36);
+  const connect = page.getByRole('region', { name: 'Gmail isn’t connected' }).getByRole('link', { name: 'Connect Gmail' });
+  // px-3 is 12px, and h-8 is 32px.
+  await expect(connect).toHaveCSS('padding-left', '12px');
+  expect((await connect.boundingBox())!.height).toBe(32);
 });
 
 test('Home has almost no layout shift at 390px', async ({ page }) => {
@@ -79,43 +59,6 @@ test('wide screens use the balanced grids and every layout stays inside the view
     }
   }
 
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`${server()}/`);
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-  const home = await page.locator('[data-widget]').first().evaluate((first) => {
-    const grid = first.parentElement!;
-    const style = getComputedStyle(grid);
-    const tracks = style.gridTemplateColumns.split(' ').map((value) => Number.parseFloat(value));
-    const gap = Number.parseFloat(style.columnGap);
-    return {
-      trackCount: tracks.length,
-      widgets: [...grid.children].map((child) => {
-        const box = child.getBoundingClientRect();
-        const id = child.getAttribute('data-widget') ?? (child.matches('dl.stats') ? 'stats' : '');
-        const span = Math.round((box.width + gap) / (tracks[0]! + gap));
-        return { id, top: Math.round(box.top), span };
-      }),
-    };
-  });
-  expect(home.trackCount, 'Home wide grid has six tracks').toBe(6);
-  // The stat strip sits in the grid after the needs-you widgets and spans the row like them.
-  const fullWidgets = new Set(['stats', 'waiting', 'replies', 'suggestions', 'found', 'events']);
-  const ids = home.widgets.map((widget) => widget.id);
-  for (const [index, widget] of home.widgets.entries()) {
-    if (fullWidgets.has(widget.id)) {
-      expect(widget.span, `${widget.id} spans the row`).toBe(6);
-      continue;
-    }
-    // A lone small widget between full rows takes the whole row; a run fills thirds and halves.
-    const prevSmall = index > 0 && !fullWidgets.has(ids[index - 1]!);
-    const nextSmall = index + 1 < ids.length && !fullWidgets.has(ids[index + 1]!);
-    const inRun = prevSmall || nextSmall;
-    expect(inRun ? [2, 3] : [6], `${widget.id} takes ${inRun ? 'a third or a half' : 'the row alone'}`).toContain(widget.span);
-  }
-  const rows = new Map<number, number>();
-  for (const widget of home.widgets) rows.set(widget.top, (rows.get(widget.top) ?? 0) + widget.span);
-  expect([...rows.values()], 'no Home row leaves an orphan gap').toEqual([...rows.values()].map(() => 6));
-
   await page.goto(`${server()}/analytics`);
   await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
   const analyticsPanels = await page.locator('section[aria-labelledby]').evaluateAll((nodes) => nodes.flatMap((node) => {
@@ -137,108 +80,41 @@ test('wide screens use the balanced grids and every layout stays inside the view
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
-test('Customize Home centers the handle, checkbox and text on each row at desktop and phone widths', async ({ page }) => {
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await page.goto(`${server()}/`);
-    await page.getByRole('button', { name: 'Customize' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    const rows = await dialog.locator('li[data-widget]').evaluateAll((items) => items.map((item) => {
-      const center = (element: Element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.top + rect.height / 2;
-      };
-      const handle = item.querySelector('button[aria-label^="Reorder"]')!;
-      const checkbox = item.querySelector('input[type="checkbox"]')!;
-      const text = checkbox.nextElementSibling!;
-      return {
-        widget: item.getAttribute('data-widget'),
-        handle: center(handle),
-        checkbox: center(checkbox),
-        text: center(text),
-        lines: Math.round(text.getBoundingClientRect().height / (12.5 * 1.4)),
-      };
-    }));
-    expect(rows.some((row) => row.lines > 1), `a multi-line description at ${width}px`).toBe(true);
-    for (const row of rows) {
-      expect(Math.abs(row.handle - row.checkbox), `${row.widget} handle and checkbox at ${width}px`).toBeLessThanOrEqual(1);
-      expect(Math.abs(row.checkbox - row.text), `${row.widget} checkbox and text at ${width}px`).toBeLessThanOrEqual(1);
-    }
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await expect(dialog).toBeHidden();
-  }
-});
-
-test('hides a widget, reorders it, keeps both after reload, and switches the recent events range', async ({ page }) => {
+test('Home rows share three left edges across sections, and stack on one edge on a phone', async ({ page }) => {
   const run = Date.now().toString(36);
-  const todayId = `home-today-${run}`;
-  const olderId = `home-older-${run}`;
-  const now = Date.now();
-  const twoDaysAgo = now - 2 * DAY;
-  await push(appliedJob(todayId, 'Home Today Co', now));
-  await push(appliedJob(olderId, 'Home Older Co', twoDaysAgo));
-  // Replies shows only while one waits.
-  const replyId = `home-reply-${run}`;
-  await insertEmails([{ id: replyId, jobId: todayId, subject: 'Interview', kind: 'interview' }]);
+  const quiet = `home-quiet-${run}`;
+  const answered = `home-answered-${run}`;
+  const mail = [`home-reply-${run}`, `home-found-${run}`];
+  await push(appliedJob(quiet, 'Columnco Quiet', Date.now() - 20 * DAY));
+  await push(appliedJob(answered, 'Columnco Verwaltungs- und Beteiligungsgesellschaft', Date.now() - 2 * DAY));
+  await insertEmails([
+    { id: mail[0]!, jobId: answered, subject: 'Interview', kind: 'interview' },
+    { id: mail[1]!, subject: 'Received', kind: 'received', state: 'found', company: 'Columnco Found', role: 'Analyst' },
+  ]);
+  /** Where each row's name, status or date, and first button start, for the reply, the quiet job and the found one. */
+  const edges = () => page.locator('#replies-list > li, #quiet-list > li, #found-list > li').filter({ hasText: 'Columnco' }).evaluateAll((rows) => rows.map((row) => {
+    const left = (element: Element | null) => Math.round(element!.getBoundingClientRect().left);
+    return [left(row.children[0]!.firstElementChild), left(row.children[1]!.firstElementChild), left(row.querySelector('[data-slot="button"], button:not([role])'))];
+  }));
   try {
+    for (const width of [1280, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${server()}/`);
+      const rows = await edges();
+      expect(rows).toHaveLength(3);
+      for (const row of rows) for (const [column, x] of row.entries()) expect(x, `column ${column} at ${width}px`).toBe(rows[0]![column]);
+      const heading = await page.getByRole('heading', { name: /No answer yet/ }).evaluate((el) => Math.round(el.getBoundingClientRect().left));
+      expect(heading, 'headings start on the first column').toBe(rows[0]![0]);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${server()}/`);
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-    await expect(page.locator('[data-widget]').first()).toHaveAttribute('data-widget', 'replies');
-
-    await page.getByRole('button', { name: 'Customize' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    const repliesCheckbox = dialog.getByRole('checkbox', { name: 'Replies to check' });
-    await expect(repliesCheckbox).toBeChecked();
-    await repliesCheckbox.uncheck();
-    const eventsCheckbox = dialog.getByRole('checkbox', { name: 'Recent events' });
-    await expect(eventsCheckbox).not.toBeChecked();
-    await eventsCheckbox.check();
-    await dialog.evaluate((element) => element.scrollTo(0, 0));
-    const replies = await dialog.locator('li[data-widget="replies"]').boundingBox();
-    const handle = await dialog.locator('li[data-widget="waiting"]').getByRole('button', { name: 'Reorder Waiting to hear' }).boundingBox();
-    if (!replies || !handle) throw new Error('The Home widget handle is not visible.');
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(replies.x + replies.width / 2, replies.y + 4, { steps: 5 });
-    await page.mouse.up();
-    await expect(dialog.locator('li[data-widget]').first()).toHaveAttribute('data-widget', 'waiting');
-    await dialog.getByRole('button', { name: 'Save layout' }).click();
-    await expect(dialog).toBeHidden();
-    // The action's revalidation updates Home in its response without a second router refresh.
-    await expect(page.locator('[data-widget="replies"]')).toHaveCount(0);
-
-    await page.reload();
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-    await expect(page.locator('[data-widget="replies"]')).toHaveCount(0);
-    await expect(page.locator('[data-widget]').first()).toHaveAttribute('data-widget', 'waiting');
-
-    await page.getByRole('button', { name: 'Customize' }).click();
-    const savedOrder = await dialog.locator('li[data-widget]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-widget')));
-    expect(savedOrder.slice(0, 2)).toEqual(['waiting', 'replies']);
-    await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Replies to check' })).not.toBeChecked();
-    await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Recent events' })).toBeChecked();
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-    await expect(page.getByRole('dialog')).toBeHidden();
-
-    const events = page.locator('[data-widget="events"]');
-    await expect(events).toContainText('Home Today Co');
-    await expect(events).toContainText('Home Older Co');
-    await events.getByRole('group', { name: 'Event range' }).getByRole('button', { name: '1 day' }).click();
-    await expect(events.getByRole('button', { name: '1 day' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(events).toContainText('Home Today Co');
-    await expect(events).not.toContainText('Home Older Co');
-    await events.getByRole('button', { name: '7 days' }).click();
-    await expect(events.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(events).toContainText('Home Older Co');
-
-    await page.reload();
-    const reloaded = page.locator('[data-widget="events"]');
-    await expect(reloaded.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(reloaded).toContainText('Home Older Co');
+    const [reply, dated] = await edges();
+    // The whole decision reads down one edge; a date stays beside the name.
+    expect(new Set(reply).size).toBe(1);
+    expect(dated![1]).toBeGreaterThan(dated![0]!);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   } finally {
-    await deleteEmails([replyId]);
-    await forget([todayId, olderId]);
+    await deleteEmails(mail);
+    await forget([quiet, answered]);
   }
 });

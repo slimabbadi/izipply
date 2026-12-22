@@ -13,7 +13,8 @@
 }
 .section[data-raised] {
   margin-inline: calc(-1 * var(--bleed));
-  padding: 18px var(--bleed) 4px;
+  /* The border is part of the bleed, so names line up with the sections without one. */
+  padding: 18px calc(var(--bleed) - 1px) 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--bg-raised);
@@ -81,7 +82,7 @@ a.primary:hover { text-decoration: underline; }
 /* Phones: the raised surface reaches both screen edges, and the text stays where it was. */
 @media (max-width: 760px) {
   .section { --bleed: 16px; }
-  .section[data-raised] { border-inline: 0; border-radius: 0; }
+  .section[data-raised] { padding-inline: var(--bleed); border-inline: 0; border-radius: 0; }
 }
 
 @media (pointer: coarse) {
