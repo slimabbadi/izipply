@@ -6,12 +6,12 @@ import { STATUS_LABEL } from '@shared/types';
 import type { Selection } from '@shared-ui/useSelection';
 import { duringListMutation } from '@/components/use-list-view';
 import { useNotice } from '@/components/notice';
-import type { AcceptedReply, AddedFound, FoundGroup, MovedJob, Waiting } from '@/lib/bulk';
+import type { AddedFound, FoundGroup, MovedJob, Waiting } from '@/lib/bulk';
 import type { NoResponseMark } from '@/lib/jobs';
 import {
-  bulkAcceptRepliesAction, bulkAddFoundAction, bulkDeleteJobsAction, bulkIgnoreEmailsAction, bulkMarkNoResponseAction,
+  bulkAddFoundAction, bulkDeleteJobsAction, bulkIgnoreEmailsAction, bulkMarkNoResponseAction,
   bulkMoveJobsAction, bulkReopenNoResponseAction, bulkRestoreIgnoredAction, bulkRestoreJobsAction, bulkRevertMovesAction,
-  bulkUndoAcceptedRepliesAction, bulkUndoAddedFoundAction, bulkUndoNoResponseAction,
+  bulkUndoAddedFoundAction, bulkUndoNoResponseAction,
 } from '@/lib/bulk-actions';
 import { markNoResponseAction, reopenNoResponseAction } from '@/lib/actions';
 import { TRASH_DAYS } from '@/lib/trash';
@@ -93,44 +93,6 @@ export function useSingleNoResponse(optimistic: JobOptimistic) {
           show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
         }
       }));
-    } catch {
-      show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
-    }
-  });
-  return { busy, mark };
-}
-
-/** Marks one waiting job as its pending reply suggests and files that reply under it, with Undo. */
-export function useSingleReplyStatus(optimistic: JobOptimistic) {
-  const [busy, start] = useTransition();
-  const show = useNotice();
-  const mark = (id: string, name: string, emailId: string, status: Status) => start(async () => {
-    optimistic({ ids: [id], status });
-    try {
-      let accepted: AcceptedReply[] = [];
-      await duringListMutation(async () => {
-        ({ accepted } = await bulkAcceptRepliesAction([{ emailId, jobId: id, status }]));
-      });
-      const item = accepted[0];
-      if (!item) {
-        show('That reply was already handled, or the job changed since.');
-        return;
-      }
-      show(
-        item.moved ? `${name} marked as ${STATUS_LABEL[status].toLowerCase()}.` : `Reply accepted for ${name}.`,
-        () => start(async () => {
-          if (item.moved) optimistic({ ids: [id], status: item.moved.from });
-          try {
-            let restored = 0;
-            await duringListMutation(async () => {
-              ({ restored } = await bulkUndoAcceptedRepliesAction(accepted));
-            });
-            show(restored ? 'Reply back in Replies to check.' : `Nothing moved back: ${name} changed since.`);
-          } catch {
-            show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
-          }
-        }),
-      );
     } catch {
       show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
     }

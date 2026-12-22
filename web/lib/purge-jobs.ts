@@ -67,7 +67,7 @@ async function keepIdsOnly(tx: Db, mail: { id: string; receivedAt: Date }[], now
     .values(mail.map((email) => ({ ...email, ...done })))
     .onConflictDoUpdate({
       target: gmailMessages.id,
-      set: { from: '', subject: '', text: '', receivedAt: sql`excluded.received_at`, ...done },
+      set: { from: '', subject: '', text: '', invited: false, receivedAt: sql`excluded.received_at`, ...done },
     });
 }
 

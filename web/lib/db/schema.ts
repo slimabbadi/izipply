@@ -9,7 +9,6 @@ import { ACTIVITY_KINDS } from '../activity-kind';
 import { EFFORT_KINDS } from '../effort-kind';
 import type { TokenScope } from '../device-tokens';
 import type { JobContact } from '../job-reference';
-import type { HomeLayout } from '../home-layout';
 import type { FollowUpTemplates } from '../templates';
 import type { WordRules } from '../word-rules';
 
@@ -322,6 +321,11 @@ export const emails = pgTable(
     confidence: real('confidence'),
     /** The model's one-line reason, when it gives one. */
     reason: text('reason').notNull().default(''),
+    /**
+     * The email itself carries a calendar invitation, readable or not, that isn't a cancellation. Kept
+     * apart from interview_invitations, which holds only the ones izipply can offer to add.
+     */
+    invited: boolean('invited').notNull().default(false),
     jobId: text('job_id').references(() => jobs.id, { onDelete: 'set null' }),
     /** For an application found in the mail that isn't on the board yet: the company and role it seems to be for. */
     company: text('company').notNull().default(''),
@@ -353,6 +357,8 @@ export const gmailMessages = pgTable(
     fetchedAt: at('fetched_at'),
     /** When it was checked for an application not on the board, so it is checked once. */
     judgedAt: at('judged_at'),
+    /** As emails.invited, for mail kept until a job claims it. */
+    invited: boolean('invited').notNull().default(false),
     /**
      * Set when the email was erased with its job. Only the id and dates are left, so Gmail can list the
      * message again, after a reconnect too, without izipply downloading it and suggesting the job.
@@ -517,10 +523,10 @@ export const appSettings = pgTable('app_settings', {
   /** When the owner chose it. Null exactly when `accent` is. */
   accentUpdatedAt: at('accent_updated_at'),
   /**
-   * The owner's Home layout: which widgets show, their order and the recent-events range. Web-only
-   * and never synced; null means the default layout, merged with the widgets this release knows.
+   * The Home layout an owner saved while Home had optional widgets. Nothing reads or writes it now;
+   * the saved values stay. Web-only and never synced.
    */
-  homeLayout: jsonb('home_layout').$type<HomeLayout>(),
+  homeLayout: jsonb('home_layout'),
 }, (t) => [
   check('app_settings_accent', sql`(${t.accent} is null and ${t.accentUpdatedAt} is null) or (${t.accentUpdatedAt} is not null and ${t.accent} is not null and ${t.accent} in ('teal', 'yellow', 'indigo', 'orchid', 'rose'))`),
   // Something always sorts replies: with no model, the phrase lists can't be off.

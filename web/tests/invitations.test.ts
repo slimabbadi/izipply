@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { testDatabase } from './fixtures/database';
 import * as schema from '@/lib/db/schema';
-import { addJob, deleteJob, getJob } from '@/lib/jobs';
+import { addJob, deleteJob, getJob, setStatus } from '@/lib/jobs';
 import { addActivity, deleteActivity, listJobActivities, updateActivity } from '@/lib/activities';
-import { acceptEmail, pendingEmails, rematchCached } from '@/lib/emails';
+import { acceptEmail, addFoundJob, foundApplications, foundEmailEvidence, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
+import { suggestedStatus } from '@shared/email-status';
+import { waitingNotifications } from '@/lib/notifications';
 import { forgetAccount, saveAccount } from '@/lib/gmail-account';
 import { syncGmail, type GmailClient } from '@/lib/gmail-sync';
 import { gmailMessage, readGmail } from '@/lib/gmail';
@@ -16,6 +18,7 @@ import { pullChanges } from '@/lib/sync-jobs';
 import { purgeJobs } from '@/lib/purge-jobs';
 import { restoreJobs } from '@/lib/bulk';
 import { timeZone } from '@/lib/dates';
+import { byWords } from '@/lib/judge';
 import type { Judge } from '@/lib/judge';
 import type { InvitationView } from '@/lib/invitation-view';
 
@@ -753,13 +756,14 @@ describe('storing and applying invitations', () => {
 
   it('does not take an invitation from an erased job after the email id is kept in the cache', async () => {
     const jobId = await addJobFor();
-    await seedMessage('m1');
+    await seedMessage('m1', { invited: true });
     await seedMail('m1', jobId, { state: 'accepted' });
     await storeInvite('m1', googleIcs);
     await deleteJob(db, jobId);
     await purgeJobs(db, [jobId], NOW);
     const cached = await db.select().from(schema.gmailMessages).where(eq(schema.gmailMessages.id, 'm1'));
     expect(cached).toMatchObject([{ id: 'm1', from: '', subject: '', text: '' }]);
+    expect(cached[0]).toMatchObject({ text: '', invited: false });
     expect(cached[0]!.erasedAt).not.toBeNull();
     expect(await db.select().from(schema.interviewInvitations)).toEqual([]);
     // And another tool asking the database about deleted jobs sees none.
@@ -1128,5 +1132,175 @@ describe('invitation ownership, decisions and shared offers', () => {
     expect(cancelling.job).toEqual(['m5|google-interview-1@example.test|remove|2026-12-16|09:00']);
     expect(cancelling.calendar).toEqual(cancelling.job);
     expect(cancelling.union).toEqual(cancelling.calendar);
+  });
+});
+
+/** The launch film's invented email: the first position is filled, the second comes with an interview. */
+const mixedText = `Hi Lena,
+
+Unfortunately, the first position has been filled.
+
+The second one is still open, and we would like to meet you. Could you do Thursday, 7 January at 14:00?
+
+Best,
+Mara Lindner`;
+const filmIcs = [
+  'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//film//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT',
+  'UID:film-silberdistel-1', 'DTSTAMP:20261222T090000Z', 'SEQUENCE:0',
+  'DTSTART:20270107T130000Z', 'DTEND:20270107T140000Z', 'SUMMARY:Interview: Product Owner',
+  'ORGANIZER;CN=Silberdistel Reisen:mailto:mara.lindner@silberdistel-reisen.example',
+  'END:VEVENT', 'END:VCALENDAR', '',
+].join('\r\n');
+
+describe('an email whose text and invitation disagree', () => {
+  process.env.BETTER_AUTH_SECRET ??= 'test secret';
+  const arrived = new Date('2026-12-22T09:00:00Z');
+  const from = 'Mara Lindner <mara.lindner@silberdistel-reisen.example>';
+  /** The verdict Jev gave this email on 22 December 2026, replayed. */
+  const jev: Judge = async () => ({ kind: 'rejected', phrase: '', judgedBy: 'jev-1.14.0', confidence: 0.62, reason: '' });
+
+  interface Mail { id?: string; text?: string; ics?: string | null; method?: string | null; fails?: boolean }
+  function mailbox({ id = 'film', text = mixedText, ics = filmIcs, method = 'REQUEST', fails = false }: Mail = {}): GmailClient {
+    const type = method ? `text/calendar; charset=utf-8; method=${method}` : 'application/ics';
+    const calendar = ics === null ? [] : [{
+      mimeType: type.split(';')[0], filename: 'invite.ics', headers: [{ name: 'Content-Type', value: type }],
+      body: { attachmentId: 'att-1', size: Buffer.byteLength(ics) },
+    }];
+    return {
+      async list() { return { ids: [id] }; },
+      async get() {
+        return {
+          id, internalDate: String(arrived.getTime()),
+          payload: {
+            mimeType: 'multipart/mixed',
+            headers: [{ name: 'From', value: from }, { name: 'Subject', value: 'Your application as Product Owner' }],
+            parts: [{
+              mimeType: 'text/plain', headers: [{ name: 'Content-Type', value: 'text/plain; charset=utf-8' }],
+              body: { data: b64(text) },
+            }, ...calendar],
+          },
+        };
+      },
+      async attachment() {
+        if (fails) throw new Error('attachment endpoint failed');
+        return { data: b64(ics!), size: Buffer.byteLength(ics!) };
+      },
+      async historyId() { return '0'; },
+      async history() { return { added: [], historyId: '0' }; },
+    };
+  }
+  async function receive(mail: Mail = {}, judge: Judge = byWords, now = arrived) {
+    await saveAccount(db, 'owner@example.test', 'refresh');
+    return syncGmail(db, () => mailbox(mail), { now, pause: async () => {}, judge });
+  }
+  const film = () => addJobFor('Silberdistel Reisen', 'Product Owner Reiseplattform (m/w/d)');
+  const only = async () => (await db.select().from(schema.emails))[0]!;
+
+  it.each([['word matching', byWords], ['a model', jev]] as const)(
+    'waits for the owner with no suggested status when %s reads a rejection', async (_name, judge) => {
+      const jobId = await film();
+      expect(await receive({}, judge)).toMatchObject({ state: 'done', filed: 1 });
+      const [email] = await pendingEmails(db);
+      expect(email).toMatchObject({ kind: 'rejected', invited: true, jobId });
+      expect(suggestedStatus(email!)).toBeNull();
+      expect((await invitationViewsForMessages(db, ['film'], arrived)).get('film')).toMatchObject([{ kind: 'add', when: expect.stringContaining('7 Jan') }]);
+      const [event] = (await waitingNotifications(db)).events;
+      expect(event).toMatchObject({ type: 'reply', kind: 'unsorted', company: 'Silberdistel Reisen' });
+      expect((await getJob(db, jobId))!.job.status).toBe('applied');
+    });
+
+  it('still suggests Rejected for the same words without an invitation', async () => {
+    await film();
+    await receive({ ics: null });
+    expect(suggestedStatus((await pendingEmails(db))[0]!)).toBe('rejected');
+  });
+
+  it('still suggests Rejected when the calendar part cancels the interview', async () => {
+    await film();
+    await receive({ ics: filmIcs.replace('METHOD:REQUEST', 'METHOD:CANCEL'), method: 'CANCEL' });
+    const [cancelled] = await pendingEmails(db);
+    expect(cancelled).toMatchObject({ invited: false });
+    expect(suggestedStatus(cancelled!)).toBe('rejected');
+  });
+
+  it('is not filed quietly under a job already rejected, and adds nothing to its history', async () => {
+    const jobId = await film();
+    await setStatus(db, jobId, 'rejected', new Date('2026-12-20T09:00:00Z'));
+    const before = (await getJob(db, jobId))!.events;
+    await receive();
+    expect(await only()).toMatchObject({ state: 'pending', invited: true, jobId });
+    expect((await getJob(db, jobId))!.events).toEqual(before);
+  });
+
+  it('still files the same words quietly under a rejected job without an invitation', async () => {
+    await setStatus(db, await film(), 'rejected', new Date('2026-12-20T09:00:00Z'));
+    await receive({ ics: null });
+    expect(await only()).toMatchObject({ state: 'accepted', invited: false });
+  });
+
+  it('is not filed quietly when a receipt carries an invitation', async () => {
+    await film();
+    await receive({ text: 'Thank you for your application to Silberdistel Reisen.' });
+    expect(await only()).toMatchObject({ kind: 'received', state: 'pending', invited: true });
+    expect(suggestedStatus(await only())).toBeNull();
+  });
+
+  it.each([
+    ['its attachment could not be downloaded', { fails: true }],
+    ['it has no declared method and could not be downloaded', { fails: true, method: null }],
+    ['it is an all-day event', { ics: filmIcs.replace('DTSTART:20270107T130000Z', 'DTSTART;VALUE=DATE:20270107') }],
+    ['it repeats', { ics: filmIcs.replace('SEQUENCE:0', 'SEQUENCE:0\r\nRRULE:FREQ=WEEKLY') }],
+    ['its time had passed when it was read', { ics: filmIcs.replace('20270107T130000Z', '20261221T130000Z') }],
+  ] satisfies [string, Mail][])('counts an invitation izipply cannot offer because %s', async (_why, mail) => {
+    await film();
+    await receive(mail);
+    expect(await db.$count(schema.interviewInvitations)).toBe(0);
+    expect(suggestedStatus((await pendingEmails(db))[0]!)).toBeNull();
+  });
+
+  it('does not count a declared cancellation it could not download', async () => {
+    await film();
+    await receive({ fails: true, method: 'CANCEL' });
+    expect(await only()).toMatchObject({ invited: false });
+  });
+
+  it('stays without a suggestion after the interview is added, dismissed or past, and after a second judging', async () => {
+    await film();
+    await receive();
+    const offer = (await invitationViewsForMessages(db, ['film'], arrived)).get('film')![0]!;
+    await respondToInvitation(db, refFor(offer), 'add', arrived);
+    expect(suggestedStatus((await pendingEmails(db))[0]!)).toBeNull();
+    await respondToInvitation(db, refFor(offer), 'dismiss', arrived);
+    expect(suggestedStatus((await pendingEmails(db))[0]!)).toBeNull();
+    // With no offer left to show, the email still said both things.
+    expect((await invitationViewsForMessages(db, ['film'], new Date('2027-02-01T09:00:00Z'))).get('film')).toBeUndefined();
+    await rejudgePending(db, jev);
+    const [email] = await pendingEmails(db);
+    expect(email).toMatchObject({ kind: 'rejected', confidence: 0.62, invited: true });
+    expect(suggestedStatus(email!)).toBeNull();
+  });
+
+  it('keeps the invitation with mail that waited in the cache until its job was added', async () => {
+    // Discovery files this as an application found in the mail, which must not start out as rejected.
+    await receive();
+    const [found] = await foundApplications(db);
+    expect(found).toMatchObject({ status: 'applied', disputed: true, inviteDisagrees: true });
+    expect((await foundEmailEvidence(db, found!.ids)).messages).toMatchObject([{ kind: 'rejected', invited: true }]);
+    expect((await waitingNotifications(db)).events).toMatchObject([{ type: 'found', kind: 'unsorted' }]);
+
+    // The same mail with only its cached copy left, as when no job claimed it yet.
+    await db.delete(schema.emails);
+    const jobId = await film();
+    await rematchCached(db, arrived);
+    expect(await only()).toMatchObject({ state: 'pending', jobId, invited: true });
+  });
+
+  it('adds a found application as applied, never rejected', async () => {
+    await receive();
+    const [found] = await foundApplications(db);
+    const { id } = (await addFoundJob(db, found!.ids, 'Silberdistel Reisen', 'Product Owner'))!;
+    const added = (await getJob(db, id))!;
+    expect(added.job.status).toBe('applied');
+    expect(added.events.map((event) => event.status)).toEqual(['applied']);
   });
 });
