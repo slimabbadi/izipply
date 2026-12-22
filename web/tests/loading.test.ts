@@ -61,13 +61,11 @@ describe('route loading skeletons', () => {
     expect([...host.querySelectorAll('[role]')].map((node) => node.getAttribute('role'))).toEqual(['status']);
   });
 
-  it('Home mirrors the header, lead card, widget grid and four-stat strip', () => {
+  it('Home mirrors the header and lists of rows', () => {
     const host = render(HomeLoading);
     expect(host.querySelector('.topbar.page-head')).not.toBeNull();
-    expect(host.querySelector('.lede')).not.toBeNull();
-    expect(host.querySelectorAll('dl.stats .stat')).toHaveLength(4);
-    expect(host.querySelector('.list .skeleton-row')).not.toBeNull();
-    expect(host.querySelector(`.${homeStyles.grid}`)).not.toBeNull();
+    const lists = [...host.querySelectorAll(`.${homeStyles.page} section`)];
+    expect(lists.map((list) => list.querySelectorAll('.skeleton-row').length)).toEqual([3, 4]);
   });
 
   it('Board mirrors the toolbar and five board columns with cards', () => {

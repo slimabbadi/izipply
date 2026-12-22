@@ -12,7 +12,12 @@ const FAILED = 'That didn’t save. Check your connection and try again.';
  * One interview invitation from an email: the day, time and sender, with the owner's choice. Nothing
  * is added, moved or removed until a click here, and errors stay beside the button that failed.
  */
-export function InterviewInvite({ invite, onDone }: { invite: InvitationView; onDone?: () => void }) {
+export function InterviewInvite({ invite, onDone, inline }: {
+  invite: InvitationView;
+  onDone?: () => void;
+  /** One plain line for a Home row, which already names the job: no box, title or sender. */
+  inline?: boolean;
+}) {
   const [failed, setFailed] = useState('');
   const [busy, start] = useTransition();
   const acting = useRef(false);
@@ -49,16 +54,16 @@ export function InterviewInvite({ invite, onDone }: { invite: InvitationView; on
   const actionClass = invite.kind === 'remove' ? 'btn danger' : 'btn';
 
   return (
-    <div className={styles.invite} data-kind={invite.kind}>
+    <div className={styles.invite} data-kind={invite.kind} data-inline={inline || undefined}>
       <div className={styles.info}>
         <p className={styles.line}>
           {invite.kind === 'added' && <strong>Added to your calendar</strong>}
           {invite.kind === 'update' && <strong>New interview time: {invite.when}</strong>}
           {invite.kind === 'remove' && <strong>Cancelled interview: {invite.when}</strong>}
-          {invite.kind === 'add' && <strong>Interview invitation: {invite.when}</strong>}
+          {invite.kind === 'add' && <strong>{inline ? 'Interview' : 'Interview invitation:'} {invite.when}</strong>}
           {invite.kind === 'added' && <span>{invite.when}</span>}
-          {invite.title && <span className={styles.title}>{invite.title}</span>}
-          {invite.who && <span className={styles.who}>from {invite.who}</span>}
+          {!inline && invite.title && <span className={styles.title}>{invite.title}</span>}
+          {!inline && invite.who && <span className={styles.who}>from {invite.who}</span>}
         </p>
         {(invite.kind === 'update' || invite.kind === 'remove') && invite.scheduledWhen && (
           <p className={styles.scheduled}>

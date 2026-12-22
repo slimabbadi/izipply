@@ -39,8 +39,8 @@ first, since Next allows one dev server per checkout. Failures leave traces and 
 interview takes a time of day; the other two are date-only. Notes are optional. An open item can be
 edited, marked **Done** or deleted; a done item can be reopened or deleted.
 
-Home’s Schedule widget lists open items from every overdue one through the next seven days, grouped as **Overdue**,
-**Today** and **Next 7 days**; a row opens its job. An item leaves that list once you mark it done,
+**Coming up** on Home lists open items from every overdue one through the next seven days, soonest first; a row
+opens its job. An item leaves that list once you mark it done,
 and every item for a job leaves when the job is deleted, rejected or withdrawn.
 
 These items are web-only: they are not synced to the extension, and none of them changes a job's
@@ -109,28 +109,25 @@ or when you disconnect Gmail; filed ones stay with their job ([PRIVACY.md](../PR
 
 Replies about companies that aren't on the board yet, such as a receipt or a rejection, appear on
 Home under **Found in your email**, grouped by company with a guessed name and role
-([lib/guess.ts](lib/guess.ts)). Check the name and click **Add as applied** (or **Add as rejected**):
-the job is added at the stage its latest email shows, dated from the first one. **Review emails**
-opens every message in the card in place, newest first, marks the one that sets the stage, and flags
+([lib/guess.ts](lib/guess.ts)). Click **Add**: the job is added at the stage its latest email shows, which the
+row names, dated from the first one. A row without a company, or whose emails disagree, says **Check** instead.
+Opening a row lets you correct the names and shows every message in place, newest first, marks the one that sets the stage, and flags
 any message word matching reads differently. Each message links to Gmail in a new tab. If Gmail
 doesn’t open the message directly, **Search Gmail** looks it up by subject and sender when available.
 
 ### Working through a pile
 
-Every list can be handled in bulk. Tick a row (or shift-click to tick a range) and a bar appears with
-what you can do to the selection; **Escape** clears it, and **Ctrl or Cmd+A** picks everything in the
-list when focus is in it. Select all follows the search on the Jobs board.
-
-- **Replies to check:** *Accept N* files each reply under the job and status shown on its own card,
-  so it is your confirmation, not a guess. A reply with no job chosen, or one word matching reads
-  differently, is left for you to check one by one. *Ignore N* sets them aside.
-- **Found in your email:** *Add N* uses the company and role as they are in each card; *Ignore N*.
-  Cards with no company, or that word matching disputes, are left alone.
+- **Home:** from four clear items on, one button confirms the replies, adds the found applications or accepts
+  the suggestions together, using what each row shows. A guess, a contradiction, a row without a job or a
+  company, and a suggested delete are left for you to check one by one.
+- **Board selection:** tick a card (or shift-click to tick a range) and a bar appears with what you can do to
+  the selection; **Escape** clears it, and **Ctrl or Cmd+A** picks everything in the list when focus is in
+  it. Select all follows the search.
 - **Jobs board:** move the selection to a status, mark it rejected, or delete it. Dragging one of
   several selected cards moves them all. Found rejections can be added or ignored together.
 - Each bulk action says what it did and offers **Undo** for 10 seconds. Undoing a delete restores
   the jobs, and the extension picks them up on its next sync.
-- Sections on Home, the board's columns (on wide screens) and the Withdrawn list fold, and stay
+- The board's columns (on wide screens) and the Withdrawn list fold, and stay
   folded in that browser. A job's email history opens and closes with one button.
 
 The bulk actions are in [lib/bulk.ts](lib/bulk.ts), checked and size-capped (500) in

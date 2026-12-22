@@ -59,7 +59,8 @@ If you connect Gmail to your own copy of the web app:
   the interview to the job's schedule. For each message it keeps only the message id, UID,
   sequence, method, start, title, organizer or sender, and per job and UID your decisions: the
   linked interview, the invitation start applied, the message and sequence you dismissed, and
-  whether the linked interview was already your own. It does not keep attendees, the description
+  whether the linked interview was already your own. With each email it also keeps whether it carried
+  an invitation, so it never suggests a rejection for one that did. It does not keep attendees, the description
   or the calendar file; only named time zones are read, and it never evaluates a
   VTIMEZONE definition from a message. Invitations
   are not sent to a model, synced to the browser extension or exported. Message facts are deleted

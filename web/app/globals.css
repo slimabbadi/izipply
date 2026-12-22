@@ -5,7 +5,7 @@
 html { scroll-padding-block: calc(64px + env(safe-area-inset-top)) 24px; }
 body { margin: 0; min-height: 100dvh; background: var(--bg); }
 /* Long German job titles wrap only where needed; URLs keep anywhere on their own fields. */
-.card, .today-item, .job-basics-name { overflow-wrap: break-word; hyphens: auto; }
+.card, .job-basics-name { overflow-wrap: break-word; hyphens: auto; }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.25; letter-spacing: -0.011em; text-wrap: balance; }
 p { margin: 0; max-width: 70ch; }
 ul, ol { list-style: none; margin: 0; padding: 0; }
@@ -179,30 +179,13 @@ option { background: var(--bg-raised); color: var(--text); }
 /* The applied date is the owner's anchor; the reply age yields first when a narrow row runs out of room. */
 .job-basics-applied { flex: none; min-width: 0; max-width: 100%; }
 
-/* Today */
-.lede { display: grid; gap: 16px; }
-.headline { font-size: 17px; font-weight: 500; letter-spacing: -0.011em; }
+/* Mail, on a job page and on the board */
 .prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--bg-raised); color: var(--text-2); font-size: 13px; }
 .panel > .prompt { padding: 0; border: 0; background: none; }
 
-.replies { display: grid; gap: var(--space-md); }
-.reply { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 16px var(--space-xl) var(--space-xl); background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-l); min-width: 0; overflow-wrap: anywhere; }
-.reply[aria-busy] { opacity: 0.6; }
-.reply header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: var(--space-sm); }
-.reply .lead .status { font-size: 12.5px; }
 .when { font-size: 12.5px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.reply .subject { font-weight: 600; font-size: 15px; line-height: 1.5; letter-spacing: 0; text-wrap: wrap; max-width: 70ch; }
 .from { font-size: 13px; color: var(--text-3); }
-/* Word matching read the reply differently from the model: the owner has to look. */
-.reply[data-flagged] { border-color: color-mix(in srgb, var(--attention) 40%, transparent); }
 .flag { margin-top: var(--space-sm); max-width: 76ch; font-size: 13px; color: var(--attention); }
-.reply blockquote { margin: 8px 0 var(--space-lg); max-width: 76ch; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-/* The excerpt and its controls: the toggle only appears where the clamp hides some of the text. */
-.reply-excerpt { display: grid; gap: 8px; margin: 8px 0 var(--space-lg); }
-.reply .reply-excerpt blockquote { margin: 0; }
-.reply .reply-excerpt blockquote[data-open] { display: block; -webkit-line-clamp: none; overflow: visible; }
-/* The found card's evidence, opened on demand so the list query stays narrow. */
-.evidence-toggle { justify-self: start; margin: var(--space-sm) 0 var(--space-xs); }
 .evidence { display: grid; gap: var(--space-md); margin: var(--space-sm) 0 12px; padding: 12px var(--space-lg); border: 1px solid var(--line); border-radius: var(--radius); background: var(--wash); overflow-wrap: anywhere; }
 .evidence[hidden] { display: none; }
 .evidence-list { display: grid; gap: 12px; }
@@ -217,57 +200,8 @@ option { background: var(--bg-raised); color: var(--text); }
 /* stylelint-disable-next-line izipply/font-size-scale -- off-scale since before the guard; kept so the evidence mark renders as shipped */
 .evidence-mark { padding: 1px var(--space-sm); border: 1px solid var(--line-strong); border-radius: 99px; color: var(--text-2); font-size: 11.5px; font-weight: 500; }
 .evidence-links { margin-top: var(--space-xs); }
-.decide { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-md); padding-top: var(--space-lg); border-top: 1px solid var(--line); }
-.decide .field { flex: 1 1 200px; max-width: 320px; }
-.decide-actions { display: flex; gap: 8px; margin-left: auto; }
-
-.today-jobs .list { container-type: inline-size; }
-.today-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; min-height: 60px; padding-right: var(--space-md); transition: background-color 120ms; }
-.today-item > .pick-hit { margin-left: 4px; }
-.today-item > a { min-height: 56px; padding: 8px; }
-.today-item > .btn { height: 32px; padding: 0 var(--space-md); }
-.today-item .who { grid-template-columns: minmax(0, 1fr) auto; }
-.today-item .who > strong { grid-column: 1 / -1; }
-.today-item .who-meta { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; color: var(--text-3); font-size: 13px; line-height: 1.4; white-space: nowrap; }
-.today-item .who-role { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.today-item .who-meta .new-reply { flex: none; overflow: visible; text-overflow: clip; }
-@media (hover: hover) {
-  .list li.today-item:hover { background: var(--bg-hover); }
-  .today-item > a:hover { background: none; }
-}
-.today-item[data-selected] { background: color-mix(in srgb, var(--accent) 9%, var(--bg-raised)); }
-/* A waiting row keeps its quick actions beside the job; the form they open spans the row below. */
-.wait-actions { display: flex; align-items: center; gap: 4px; }
-.wait-actions .btn { height: 32px; padding: 0 var(--space-md); }
-.wait-actions .btn[class*='s-'] {
-  background: color-mix(in srgb, var(--s) 14%, var(--bg-control));
-  border-color: color-mix(in srgb, var(--s) 38%, transparent);
-  color: color-mix(in srgb, var(--s) 70%, var(--text));
-}
-.wait-actions .btn[class*='s-']:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--s) 22%, var(--bg-control));
-  border-color: color-mix(in srgb, var(--s) 52%, transparent);
-}
-.follow-up { grid-column: 1 / -1; display: grid; gap: var(--space-md); padding: 12px 16px var(--space-lg); border-top: 1px solid var(--line); background: var(--wash); }
-.follow-up > .btn { justify-self: end; }
 .new-reply { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-sm); color: var(--attention); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 .new-reply::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--attention); }
-.who .new-reply { color: var(--attention); font-size: 12.5px; font-weight: 500; }
-.gmail-health { align-items: flex-start; }
-.gmail-health-body { display: grid; gap: 4px; min-width: 0; }
-.gmail-health-body .status { align-self: start; }
-.gmail-health-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.gmail-health .hint { max-width: 70ch; }
-.wait { display: grid !important; grid-template-columns: minmax(0, 280px) 1fr 72px; }
-.track { position: relative; align-self: stretch; display: flex; align-items: center; }
-.track::before { content: ''; position: absolute; inset: calc(50% - 2px) 0 auto; height: 4px; border-radius: var(--radius-xxs); background: var(--line); }
-.waiting[data-tick] .track::after { content: ''; position: absolute; left: var(--due); top: calc(50% - 10px); width: 1px; height: 20px; background: var(--line-focus); }
-.track > span { position: relative; width: 100%; height: 4px; border-radius: var(--radius-xxs); transform: scaleX(var(--fill, 0)); transform-origin: left; transition: transform 240ms ease-out; background: linear-gradient(90deg, color-mix(in srgb, var(--s-applied) 25%, transparent), var(--s-applied)); }
-.wait[data-quiet] .track > span { background: linear-gradient(90deg, color-mix(in srgb, var(--attention) 20%, transparent), var(--attention)); }
-.days { justify-self: end; font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.wait[data-quiet] .days { color: var(--attention); }
-.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 36px 20px; }
-.split:empty { display: none; }
 
 /* Jobs board */
 .content.board-content { gap: 12px; }
@@ -480,10 +414,6 @@ option { background: var(--bg-raised); color: var(--text); }
   .topbar.page-head { padding: 24px calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
   .page-head .btn.primary { display: none; }
   .content { padding: 24px calc(16px + env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); gap: 32px; }
-  .decide .field { flex-basis: 100%; max-width: none; }
-  .decide-actions { width: 100%; }
-  .decide-actions .btn { flex: 1; }
-  .gmail-health-actions { width: 100%; }
   .topbar-actions { flex: 1; width: auto; }
   .settings-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .settings-tab { justify-content: center; padding-inline: 8px; text-align: center; white-space: normal; line-height: 1.25; }
@@ -506,13 +436,6 @@ option { background: var(--bg-raised); color: var(--text); }
   .closed ul { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 }
 
-/* Today's waiting rows stack by the list's own width, not the viewport: the sidebar narrows the canvas at 768px. */
-@container (max-width: 600px) {
-  .wait { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px !important; }
-  .wait .track { grid-column: 1 / -1; order: 3; min-height: 12px; }
-  .today-item:has(> .wait-actions) { grid-template-columns: auto minmax(0, 1fr); }
-  .today-item > .wait-actions { grid-column: 1 / -1; justify-content: flex-end; padding-bottom: 8px; }
-}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Loading */
@@ -520,5 +443,3 @@ option { background: var(--bg-raised); color: var(--text); }
 
 /* Shared with the extension's base.css, which the web app doesn't load. */
 .hint { font-size: 12.5px; color: var(--text-3); }
-
-.today-jobs { display: grid; gap: 20px; }

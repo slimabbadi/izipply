@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { pullAllChanges } from './fixtures';
 import { seedJob } from './seed';
 
-// Visual regression for the screens that carry the design system: Today, the board, a job page, Settings and the
+// Visual regression for the screens that carry the design system: Home, the board, a job page, Settings and the
 // landing hero. A change that moves a pixel fails here, so a deliberate redesign regenerates the baselines
 // (`pnpm e2e:visual:update`) and the diff shows up in review next to the code.
 //
@@ -24,8 +24,7 @@ interface Seed {
   title: string;
   status: 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected';
   location: string;
-  /** Whole days before now the application was sent; the page shows how long it has waited. Never under 7, so what
-   *  "this week" counts does not depend on the weekday the test runs ("last week" does, so settle() fixes it); 15 is past the 14 days that count as quiet. */
+  /** Whole days before now the application was sent; 15 is past the 14 days that count as quiet, so Home lists that one. */
   sentDaysAgo?: number;
   notes?: string;
 }
@@ -108,12 +107,10 @@ const FIXED_TEXT = {
   pageMeta: 'Monday, 1 January',
   time: '1 Jan 2026',
   when: '2 days ago',
-  days: '15 days',
   jobBasics: 'Applied 1 Jan 2026 · 2 weeks ago',
   connection: 'Last sync just now',
   device: 'Created 1 Jan 2026. Last used 1 Jan 2026.',
   dateInput: '2026-01-01',
-  lastWeek: '2 last week',
 };
 
 /** The page is still while webfonts, images and the settled layout are in: nothing animates or loads after this. */
@@ -139,26 +136,9 @@ async function settle(page: Page) {
       setText('.page-meta', fixed.pageMeta);
       setText('time', fixed.time);
       setText('.when', fixed.when);
-      setText('.days', fixed.days);
       setText('.job-basics-meta', fixed.jobBasics);
       setText('.ext-conn-state', fixed.connection);
       setText('.device p.hint', fixed.device);
-      // Proof of efforts counts the seeded jobs sent this calendar month, so its figures change as the month moves on.
-      // The global seed job is sent now, so the widget always shows figures, never its empty state.
-      for (const [index, [figure, unit]] of ([['4', 'entries'], ['4 applications', '0 own records']] as const).entries()) {
-        const dd = document.querySelectorAll('section[aria-labelledby="efforts-h"] dd')[index];
-        if (!dd) continue;
-        // JSX splits "{n} applications" into several text nodes: the first carries the figure, the rest are emptied.
-        const [first, ...rest] = [...dd.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
-        if (first && first.nodeValue !== figure) first.nodeValue = figure;
-        for (const extra of rest) if (extra.nodeValue !== '') extra.nodeValue = '';
-        const span = dd.querySelector('span');
-        if (span && span.textContent !== unit) span.textContent = unit;
-      }
-      // On a Monday the jobs sent 8 and 9 days ago fall before last week, so this count depends on the weekday.
-      for (const note of document.querySelectorAll('dd small, dd span')) {
-        if (/^\d+ last week$/.test(note.textContent ?? '') && note.textContent !== fixed.lastWeek) note.textContent = fixed.lastWeek;
-      }
       for (const [index, value] of ['1.0.0', '1h 0m', '1 ms', '1.0 MB', '7', '0', '0'].entries()) {
         const figure = document.querySelectorAll('section[aria-labelledby="health-h"] dd')[index];
         if (figure && figure.textContent !== value) figure.textContent = value;

@@ -1,8 +1,9 @@
-/* Agent suggestions on Today. The card, header, flag and decision row are the shared reply styles. */
+/* What an agent suggestion would change. The row itself is home-list.module.css. */
 
-.reason { margin-top: 2px; max-width: 76ch; font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+.reason, .problem { margin: 0; max-width: 70ch; font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+.problem { color: var(--attention); }
 
-.changes { display: grid; gap: 8px; margin: 10px 0 0; }
+.changes { display: grid; gap: 8px; margin: 0; }
 .change { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; font-size: 13px; }
 .change dt { color: var(--text-3); }
 /* Every value shows whole: a clipped tail would be text the owner approves without seeing. */
@@ -12,8 +13,6 @@
 .value del { color: var(--text-3); }
 .value ins { color: var(--text); }
 .empty, .arrow { color: var(--text-3); }
-
-.foot { margin-top: 12px; }
 
 @media (max-width: 760px) {
   .change { grid-template-columns: minmax(0, 1fr); gap: 2px; }

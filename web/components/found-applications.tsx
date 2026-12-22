@@ -1,22 +1,20 @@
 'use client';
 
-import { kindStatus } from '@shared/email-status';
+import { inviteDisagrees, kindStatus, settledKind } from '@shared/email-status';
 import { launch } from '@shared/tasks';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
-import { Fold, PickBox, SelectionBar, useFoldExpand } from '@/components/bulk';
-import { JobBasics } from '@/components/job-basics';
+import { HomeOpener, HomeRow, HomeRows, HomeSection, HomeWhen } from '@/components/home-list';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useAddFound, useIgnore } from '@/components/use-bulk';
-import { addFoundAction, loadFoundEvidenceAction } from '@/lib/actions';
+import { useNewMail } from '@/components/whats-new';
+import { Button } from '@/components/ui/button';
+import { loadFoundEvidenceAction } from '@/lib/actions';
 import { READS_AS } from '@/lib/email-kinds';
 import type { FoundEmail } from '@/lib/emails';
 import { gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
-import { MAIL_SORTS, MAIL_STATUSES, filterItems, sortItems } from '@shared/list-view';
-import { Highlight, ListControls, listOptions } from '@shared-ui/ListControls';
-import { useListView } from '@/components/use-list-view';
-import { useSelection } from '@shared-ui/useSelection';
+import styles from './found-applications.module.css';
 
 export interface FoundItem {
   key: string;
@@ -25,22 +23,17 @@ export interface FoundItem {
   status: Status;
   ids: string[];
   subject: string;
-  text: string[];
-  receivedAt: number;
-  /** Word matching read one of its emails differently from the model. */
+  /** Two readings of one of its emails disagree. */
   disputed: boolean;
+  /** One of its emails reads as closed or received while it carries a calendar invitation. */
+  inviteDisagrees: boolean;
   /** How long ago the last email came, already worded. */
   last: string;
 }
 
-/**
- * The emails behind one card: loaded only when the owner opens the review, so the list stays
- * narrow until something is actually being checked.
- */
+/** The emails behind one row, loaded only once the owner opens it, so the list itself stays narrow. */
 function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: string; status: Status }) {
-  const panel = useId();
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [messages, setMessages] = useState<FoundEmail[] | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null);
@@ -61,11 +54,8 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
     }
   };
 
-  const toggle = () => {
-    if (open) return setOpen(false);
-    setOpen(true);
-    if (!messages && !loading) launch('loading the evidence', load);
-  };
+  const first = useRef(load);
+  useEffect(() => launch('loading the evidence', first.current), []);
 
   const again = (
     <button type="button" className="btn quiet" onClick={() => launch('loading the evidence', load)}>
@@ -74,11 +64,7 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
   );
 
   return (
-    <>
-      <button type="button" className="btn evidence-toggle" aria-expanded={open} aria-controls={panel} onClick={toggle}>
-        {ids.length === 1 ? 'Review email' : 'Review emails'}
-      </button>
-      <div className="evidence" id={panel} hidden={!open} aria-live="polite">
+      <div className="evidence" aria-live="polite">
         {loading && <p className="hint">Loading {ids.length === 1 ? 'the email' : 'emails'}…</p>}
         {!loading && failed && (
           <p className="problem" role="alert">These emails couldn’t be loaded. Check your connection and {again}</p>
@@ -109,7 +95,7 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
                 return (
                   <li key={email.id} className="evidence-item" data-deciding={setsStatus || undefined}>
                     <header>
-                      <span className={`status s-${kindStatus(email.kind)}`}>{READS_AS[email.kind]}</span>
+                      <span className={`status s-${kindStatus(settledKind(email))}`}>{READS_AS[settledKind(email)]}</span>
                       {setsStatus && <span className="evidence-mark">Sets status: {STATUS_LABEL[status].toLowerCase()}</span>}
                       <time dateTime={email.iso}>{email.when}</time>
                     </header>
@@ -122,6 +108,11 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
                     )}
                     {email.partial && (
                       <p className="hint">The saved excerpt is shortened. Open in Gmail for the full message.</p>
+                    )}
+                    {inviteDisagrees(email) && (
+                      <p className="flag">
+                        The text reads as {READS_AS[email.kind].toLowerCase()}, but this email carries a calendar invitation.
+                      </p>
                     )}
                     {disputed && email.wordsKind && (
                       <p className="flag">
@@ -147,149 +138,111 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
           </>
         )}
       </div>
-    </>
   );
 }
 
-/** Opens the full cards when a compact row needs a review before adding. */
-function ReviewButton({ name }: { name: string }) {
-  const expand = useFoldExpand();
-  return (
-    <button type="button" className="btn quiet" disabled={!expand} aria-label={`Review application: ${name}`} onClick={() => expand?.()}>
-      Review
-    </button>
-  );
-}
+/** From this many ready applications on, one button adds them together. */
+const TOGETHER = 4;
 
 /**
- * Applications seen in the mail that aren't on the board. Check the name, then add or ignore, one by
- * one or together. Adding together uses the company and role as they are in each card now.
+ * Applications seen in the mail that aren't on the board. A row with a known company can be added at
+ * once; opening it shows the emails and lets the owner correct the names first.
  */
-export function FoundApplications({ found, timeZone, mailbox }: { found: FoundItem[]; timeZone: string; mailbox: string }) {
-  const { view, update, busy: viewBusy } = useListView('found-');
+export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mailbox: string }) {
   const expansion = useListExpansion();
-  // The company and role as they are in each card now, so a name the owner fixed is the name that is added.
+  // The company and role as the owner corrected them, so the corrected name is the one that is added.
   const [edits, setEdits] = useState<Record<string, { company?: string; role?: string }>>({});
-  const nameOf = (f: FoundItem) => (edits[f.key]?.company ?? f.company).trim();
-  const roleOf = (f: FoundItem) => (edits[f.key]?.role ?? f.role).trim();
-  const edit = (key: string, change: { company?: string; role?: string }) => setEdits((now) => ({ ...now, [key]: { ...now[key], ...change } }));
-
-  const rows = found.map((f) => ({ ...f, title: f.role }));
-  const visible = sortItems(filterItems(rows, view, { timeZone, dateField: 'received' }), view.sort);
-  const shown = visible.slice(0, expansion.limit('found'));
-  const picks = useSelection('found', shown.map((f) => f.key));
-  const picked = shown.filter((f) => picks.has(f.key));
-  const ready = picked.filter((f) => nameOf(f) && !f.disputed);
-  const left = picked.length - ready.length;
-  const adding = useAddFound(picks.clear);
-  const ignoring = useIgnore('found', (n) => plural(n, 'application'), picks.clear);
+  const rows = found.slice(0, expansion.limit('found')).map((app) => ({
+    ...app,
+    company: edits[app.key]?.company ?? app.company,
+    role: edits[app.key]?.role ?? app.role,
+  }));
+  const adding = useAddFound(() => undefined);
+  const ignoring = useIgnore('found', (n) => plural(n, 'application'), () => undefined);
   const busy = adding.busy || ignoring.busy;
+  const add = (apps: FoundItem[]) => adding.add(
+    apps.map((app) => ({ ids: app.ids, company: app.company.trim(), role: app.role.trim() })), 'the board',
+  );
+  const ready = rows.filter((app) => app.company.trim() && !app.disputed);
 
-  const compact = shown.length ? (
-    <ul className="list compact-list" aria-label="Found applications summary">
-      {shown.map((app) => {
-        const name = [nameOf(app), roleOf(app)].filter(Boolean).join(', ') || app.subject || 'Unnamed application';
-        const canAdd = !!nameOf(app) && !app.disputed;
-        return (
-          <li key={app.key} data-flagged={app.disputed || undefined}>
-            <span className="compact-main">
-              <span className={`status s-${app.status}`}>{STATUS_LABEL[app.status]}</span>
-              <span className="compact-name">{name}</span>
-            </span>
-            <span className="compact-actions">
-              {canAdd ? (
-                <button type="button" className="btn primary" disabled={busy}
-                  onClick={() => adding.add([{ ids: app.ids, company: nameOf(app), role: roleOf(app) }], 'the board')}>
-                  Add
-                </button>
-              ) : <ReviewButton name={name} />}
-              <button type="button" className="btn" disabled={busy}
-                onClick={() => ignoring.ignore(app.ids, 1)}>
-                Ignore
-              </button>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  ) : <p className="hint">No matches.</p>;
-
-  const everyone = picks.count === shown.length;
   return (
-    <Fold
-      scope="today"
-      id="found"
-      title="Found in your email"
-      count={visible.length}
-      compact={compact}
-      hint="Applications your inbox knows about that aren’t on the board yet. Check the company, then add them."
-      tools={shown.length > 1 && (
-        <button type="button" className="btn quiet" onClick={everyone ? picks.clear : picks.selectAll}>
-          {everyone ? 'Select none' : 'Select all'}
-        </button>
+    <HomeSection id="found" title="Found in your email" count={found.length} raised
+      tool={ready.length >= TOGETHER && (
+        <Button variant="quiet" className="-mr-2" disabled={busy} onClick={() => add(ready)}>Add {ready.length} to your board</Button>
       )}
     >
-      <ListControls label="Search found applications" placeholder="Search subject, company or role" view={view} update={update}
-        count={visible.length} total={found.length} noun="applications" busy={viewBusy} dates={['received']} statuses={MAIL_STATUSES}
-        companies={listOptions(rows.map((f) => f.company))} sorts={MAIL_SORTS} defaultSort="Newest first" flags={['disputed', 'unnamed']} />
-      <div id="today-found-list" className="replies" aria-busy={busy || undefined} onKeyDown={picks.onKeyDown}>
-        {shown.map((app) => {
-          const emails = app.ids.length;
-          return (
-            <form
-              key={app.key}
-              action={addFoundAction}
-              className="reply"
-              data-selected={picks.has(app.key) || undefined}
-              data-flagged={app.disputed || undefined}
-            >
-              {app.ids.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
-              <header>
-                <div className="lead">
-                  <PickBox checked={picks.has(app.key)} label={`Select ${app.company || app.subject || 'application'}`} onPick={(range) => picks.toggle(app.key, range)} />
-                  <JobBasics company={nameOf(app)} title={roleOf(app)} status={app.status} />
-                </div>
-                <span className="when">
-                  {emails} {emails === 1 ? 'email' : 'emails'}, last {app.last}
-                </span>
-              </header>
-              <h4 className="subject"><Highlight text={app.subject || 'No subject'} query={view.query} /></h4>
-              {app.disputed && (
-                <p className="flag">Word matching reads one of these emails differently. Review them before adding.</p>
-              )}
-              <FoundEvidence key={app.ids.join('|')} ids={app.ids} mailbox={mailbox} status={app.status} />
-              <div className="decide">
-                <label className="field">
-                  <span>Company</span>
-                  <input name="company" value={edits[app.key]?.company ?? app.company} onChange={(e) => edit(app.key, { company: e.target.value })} required maxLength={200} placeholder="Company name" />
-                </label>
-                <label className="field">
-                  <span>Role</span>
-                  <input name="role" value={edits[app.key]?.role ?? app.role} onChange={(e) => edit(app.key, { role: e.target.value })} maxLength={300} placeholder="Optional" />
-                </label>
-                <div className="decide-actions">
-                  <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore(app.ids, 1)}>Ignore</button>
-                  <button type="submit" className="btn">Add as {STATUS_LABEL[app.status].toLowerCase()}</button>
-                </div>
-              </div>
-            </form>
-          );
-        })}
-      </div>
-      <ShowMore listId="today-found-list" total={visible.length} expanded={expansion.isExpanded('found')} onToggle={() => expansion.toggle('found')} />
-      {picks.count > 0 && (
-        <SelectionBar
-          label="Selected applications"
-          count={picks.count}
-          total={shown.length}
-          note={left ? `${plural(left, 'application')} won’t be added: no company name, or flagged. Check those one by one.` : undefined}
-          onSelectAll={picks.selectAll}
-          onClear={picks.clear}
-        >
-          <button type="button" className="btn" disabled={busy} onClick={() => ignoring.ignore(picked.flatMap((f) => f.ids), picked.length)}>Ignore {picks.count}</button>
-          <button type="button" className="btn primary" disabled={busy || !ready.length} onClick={() => adding.add(ready.map((f) => ({ ids: f.ids, company: nameOf(f), role: roleOf(f) })), 'the board')}>Add {ready.length}</button>
-        </SelectionBar>
+      <HomeRows id="found-list">
+        {rows.map((app) => (
+          <FoundRow
+            key={app.key}
+            app={app}
+            mailbox={mailbox}
+            busy={busy}
+            onEdit={(change) => setEdits((now) => ({ ...now, [app.key]: { ...now[app.key], ...change } }))}
+            onAdd={() => add([app])}
+            onIgnore={() => ignoring.ignore(app.ids, 1)}
+          />
+        ))}
+      </HomeRows>
+      <ShowMore listId="found-list" total={found.length} expanded={expansion.isExpanded('found')} onToggle={() => expansion.toggle('found')} />
+    </HomeSection>
+  );
+}
+
+function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
+  app: FoundItem;
+  mailbox: string;
+  busy: boolean;
+  onEdit: (change: { company?: string; role?: string }) => void;
+  onAdd: () => void;
+  onIgnore: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const { isNew, arrived } = useNewMail(...app.ids);
+  const named = !!app.company.trim();
+  const name = app.company || app.role || app.subject || 'Unnamed application';
+  // Without a company, or with emails that disagree, the owner looks before anything can be added.
+  const look = !open && (!named || app.disputed);
+  return (
+    <HomeRow
+      name={name}
+      sub={named ? app.role : 'No company name found'}
+      arrived={arrived}
+      what={<><span className={`${styles.status} s-${app.status}`}>Add as {STATUS_LABEL[app.status]}</span><HomeWhen isNew={isNew}>{app.last}</HomeWhen></>}
+      note={app.disputed && (
+        <p className={styles.flag}>
+          {app.inviteDisagrees ? 'A calendar invite is attached to an email that doesn’t mention one. Read it before adding.' : 'Its emails say different things. Read them before adding.'}
+        </p>
       )}
-    </Fold>
+      act={(
+        <>
+          {look ? (
+            <Button className="h-8 px-3" aria-label={`Check ${name}`} onClick={() => setOpen(true)}>Check</Button>
+          ) : (
+            <Button className="h-8 px-3" disabled={busy || !named} aria-label={`Add ${name} as ${STATUS_LABEL[app.status]}`} onClick={onAdd}>Add</Button>
+          )}
+          <Button variant="quiet" className="h-8" disabled={busy} aria-label={`Ignore ${name}`} onClick={onIgnore}>Ignore</Button>
+          <HomeOpener open={open} panel={panel} onToggle={() => setOpen(!open)} label={`${open ? 'Close' : 'Read or rename'}: ${name}`}>
+            {open ? 'Close' : app.ids.length === 1 ? 'Read email' : `Read ${app.ids.length} emails`}
+          </HomeOpener>
+        </>
+      )}
+      wide={open && (
+        <div id={panel} className={styles.open}>
+          <div className={styles.names}>
+            <label className="field">
+              <span>Company</span>
+              <input value={app.company} onChange={(event) => onEdit({ company: event.target.value })} maxLength={200} placeholder="Example GmbH" />
+            </label>
+            <label className="field">
+              <span>Role</span>
+              <input value={app.role} onChange={(event) => onEdit({ role: event.target.value })} maxLength={300} placeholder="Product Owner" />
+            </label>
+          </div>
+          <FoundEvidence key={app.ids.join('|')} ids={app.ids} mailbox={mailbox} status={app.status} />
+        </div>
+      )}
+    />
   );
 }

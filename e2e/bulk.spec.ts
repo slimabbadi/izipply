@@ -1,6 +1,6 @@
 import {
-  clearGmailAccount, deleteEmails, hideLiveJobs, insertEmails, resetHomeWidgets, restoreHiddenJobs,
-  setGmailAccount, setHomeWidgets, type E2eGmailState, type E2eMailRow,
+  clearGmailAccount, deleteEmails, hideLiveJobs, insertEmails, restoreHiddenJobs,
+  setGmailAccount, type E2eGmailState, type E2eMailRow,
 } from './db';
 import { expect, test } from './test';
 import { pullAllChanges } from './fixtures';
@@ -9,11 +9,6 @@ import { seedJob, seedMutation } from './seed';
 import { forget, push, seedJob as seedSyncJob, server } from './sync';
 
 async function tool(script: string, args: string[]): Promise<{ stdout: string }> {
-  if (script === 'e2e-home') {
-    if (args[0] === '--reset') await resetHomeWidgets();
-    else await setHomeWidgets(args);
-    return { stdout: '' };
-  }
   if (script === 'e2e-emails') {
     if (args[0] === '--delete') await deleteEmails(JSON.parse(args[1]!) as string[]);
     else await insertEmails(JSON.parse(args[0]!) as E2eMailRow[], { notify: args[1] === '--notify' });
@@ -75,9 +70,12 @@ async function textLines(target: Locator) {
   });
 }
 
-test('Today offers next steps after the last open job closes', async ({ page }) => {
+/** Home's rows, found by any text they show. */
+const homeRow = (page: Page, text: string) => page.locator('main li').filter({ hasText: text });
+const quietRow = (page: Page, text: string) => page.getByRole('region', { name: /No answer yet/ }).getByRole('listitem').filter({ hasText: text });
+
+test('Home offers a next step after the last open job closes', async ({ page }) => {
   const seed = seedMutation();
-  await tool('e2e-home', ['gmail']);
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${server()}/jobs/${seedJob.id}`);
@@ -87,14 +85,13 @@ test('Today offers next steps after the last open job closes', async ({ page }) 
     await expect.poll(() => statuses([seedJob.id])).toEqual({ [seedJob.id]: 'rejected' });
 
     await page.goto(server());
-    await expect(connect).toHaveAttribute('href', '/api/gmail/connect');
     const main = page.getByRole('main');
-    await expect(main.getByRole('link', { name: 'Add job' }).first()).toHaveAttribute('href', '/jobs/new');
-    await main.getByRole('link', { name: 'Open the board' }).first().click();
-    await expect(page).toHaveURL(`${server()}/board`);
+    await expect(main.getByText('Every job on your list is closed.')).toBeVisible();
+    await expect(connect).toHaveAttribute('href', '/api/gmail/connect');
+    await main.getByRole('link', { name: 'Add job' }).click();
+    await expect(page).toHaveURL(`${server()}/jobs/new`);
   } finally {
     await push({ ...seed, job: { ...seed.job, updatedAt: Date.now() } });
-    await tool('e2e-home', ['--reset']);
   }
 });
 
@@ -126,139 +123,6 @@ test('long job lists show a preview and bulk selection follows the shown cards',
     await page.getByLabel('Search jobs').fill('Previewco 10');
     await expect(applied.getByRole('link', { name: /Previewco 10/ })).toBeVisible();
     await expect(expand).toHaveCount(0);
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${server()}/?jobs-q=Previewco`);
-    const waiting = page.getByRole('region', { name: /Waiting to hear/ });
-    await expect(waiting.getByRole('link', { name: /Previewco/ })).toHaveCount(8);
-    await waiting.getByRole('button', { name: 'Show 2 more' }).click();
-    await expect(waiting.getByRole('link', { name: /Previewco/ })).toHaveCount(10);
-  } finally {
-    await forget(ids);
-  }
-});
-
-/** What each line of Today's waiting list draws: the days it says, and how much of its track the bar fills. */
-async function waitLines(page: Page) {
-  return page.locator('#today-waiting-jobs > li').evaluateAll((items) => items.map((item) => {
-    const track = item.querySelector('.track')!.getBoundingClientRect();
-    const bar = item.querySelector('.track > span')!.getBoundingClientRect();
-    const label = item.querySelector('.days')!.textContent!;
-    return {
-      name: item.querySelector('strong')!.textContent!,
-      days: label === 'Today' ? 0 : Number.parseInt(label, 10),
-      fill: bar.width / track.width,
-    };
-  }));
-}
-
-test('the waiting tracks scale to the longest wait on screen, and the tick only shows where it means something', async ({ page }) => {
-  const ages = [0, 1, 2, 3, 4, 5, 6, 7, 40, 90];
-  const ids = await seedJobs('wait-track', ages.map((age) => `Waitco ${age}d`), 'applied', ages);
-  const waiting = page.getByRole('region', { name: /Waiting to hear/ });
-  const tick = page.locator('#today-waiting-jobs[data-tick]');
-  const near = (actual: number, expected: number) => expect(actual).toBeCloseTo(expected, 1);
-  try {
-    // Newest first, the eight-line preview hides the 40 and 90 day waits, so the 7-day wait fills its track.
-    await page.goto(`${server()}/?jobs-q=Waitco&jobs-sort=applied`);
-    await expect(waiting.getByRole('link', { name: /Waitco/ })).toHaveCount(8);
-    let lines = await waitLines(page);
-    expect(Math.max(...lines.map((l) => l.days))).toBe(7);
-    for (const line of lines) near(line.fill, line.days / 7);
-    // Nobody has waited past the follow-up threshold on screen, so there is nothing to mark.
-    await expect(tick).toHaveCount(0);
-    expect(lines.find((l) => l.days === 0)!.fill).toBe(0);
-
-    // Showing the rest rescales every line to the 90-day wait, and day 14 now falls inside the track.
-    await waiting.getByRole('button', { name: 'Show 2 more' }).click();
-    await expect(waiting.getByRole('link', { name: /Waitco/ })).toHaveCount(10);
-    await expect.poll(async () => (await waitLines(page)).find((l) => l.days === 7)!.fill).toBeCloseTo(7 / 90, 1);
-    lines = await waitLines(page);
-    for (const line of lines) near(line.fill, line.days / 90);
-    near(lines.find((l) => l.days === 90)!.fill, 1);
-    await expect(tick).toHaveCount(1);
-    const due = await tick.evaluate((list) => {
-      const track = list.querySelector('.track')!.getBoundingClientRect();
-      return (Number.parseFloat(getComputedStyle(list).getPropertyValue('--due')) / 100) * track.width;
-    });
-    expect(due).toBeGreaterThan(0);
-    await expect(waiting.getByText('marked by the tick')).toBeVisible();
-
-    // A search that leaves only short waits rescales again, and the tick goes with the long ones.
-    await page.getByLabel('Search today’s jobs').fill('Waitco 2d');
-    await expect(waiting.getByRole('link', { name: /Waitco 2d/ })).toHaveCount(1);
-    await expect(waiting.getByRole('link', { name: /Waitco/ })).toHaveCount(1);
-    await expect.poll(async () => (await waitLines(page))[0]!.fill).toBeCloseTo(1, 1);
-    lines = await waitLines(page);
-    expect(lines).toHaveLength(1);
-    near(lines[0]!.fill, 1);
-    await expect(tick).toHaveCount(0);
-
-    // A wait of zero days has nothing to draw, and a list of only those has nothing to divide by.
-    await page.getByLabel('Search today’s jobs').fill('Waitco 0d');
-    await expect(waiting.getByRole('link', { name: /Waitco 0d/ })).toHaveCount(1);
-    await expect(waiting.getByRole('link', { name: /Waitco/ })).toHaveCount(1);
-    lines = await waitLines(page);
-    expect(lines).toEqual([{ name: 'Waitco 0d', days: 0, fill: 0 }]);
-    await expect(tick).toHaveCount(0);
-  } finally {
-    await forget(ids);
-  }
-});
-
-test('waiting preview rescales smoothly when 47 older jobs are shown and hidden', async ({ page }, testInfo) => {
-  const ages = [...Array(4).fill(2), ...Array(4).fill(3), ...Array(47).fill(30)];
-  const ids = await seedJobs('wait-preview', ages.map((_, i) => `Preview wait ${String(i).padStart(2, '0')}`), 'applied', ages);
-  const waiting = page.getByRole('region', { name: /Waiting to hear/ });
-  const firstBar = waiting.locator('.track > span').first();
-  try {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${server()}/?jobs-q=Preview%20wait&jobs-sort=applied`);
-    await expect(waiting.getByRole('button', { name: 'Show 47 more' })).toBeVisible();
-    let lines = await waitLines(page);
-    expect(lines.map((line) => line.days)).toEqual(ages.slice(0, 8));
-    for (const line of lines) expect(line.fill).toBeCloseTo(line.days / 3, 2);
-    await waiting.screenshot({ path: testInfo.outputPath('waiting-preview.png') });
-
-    await waiting.getByRole('button', { name: 'Show 47 more' }).click();
-    await expect(waiting.locator('li')).toHaveCount(55);
-    const expandedAnimation = await firstBar.evaluate((bar) => {
-      const animation = bar.getAnimations()[0];
-      if (!animation) return null;
-      animation.pause();
-      animation.currentTime = 120;
-      return bar.getBoundingClientRect().width / bar.parentElement!.getBoundingClientRect().width;
-    });
-    expect(expandedAnimation).not.toBeNull();
-    expect(expandedAnimation!).toBeGreaterThan(2 / 30);
-    expect(expandedAnimation!).toBeLessThan(2 / 3);
-    await firstBar.evaluate((bar) => bar.getAnimations().forEach((animation) => animation.finish()));
-    await expect.poll(async () => (await waitLines(page))[0]!.fill).toBeCloseTo(2 / 30, 2);
-    await expect.poll(async () => (await waitLines(page)).every((line) => Math.abs(line.fill - line.days / 30) < 0.01)).toBe(true);
-    lines = await waitLines(page);
-    expect(lines.at(-1)!.fill).toBeCloseTo(1, 2);
-    await waiting.screenshot({ path: testInfo.outputPath('waiting-expanded.png') });
-
-    await waiting.getByRole('button', { name: 'Show fewer' }).click();
-    await expect(waiting.locator('li')).toHaveCount(8);
-    const collapsedAnimation = await firstBar.evaluate((bar) => {
-      const animation = bar.getAnimations()[0];
-      if (!animation) return null;
-      animation.pause();
-      animation.currentTime = 120;
-      return bar.getBoundingClientRect().width / bar.parentElement!.getBoundingClientRect().width;
-    });
-    expect(collapsedAnimation).not.toBeNull();
-    expect(collapsedAnimation!).toBeGreaterThan(2 / 30);
-    expect(collapsedAnimation!).toBeLessThan(2 / 3);
-    await firstBar.evaluate((bar) => bar.getAnimations().forEach((animation) => animation.finish()));
-    await expect.poll(async () => (await waitLines(page))[0]!.fill).toBeCloseTo(2 / 3, 2);
-
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await waiting.getByRole('button', { name: 'Show 47 more' }).click();
-    await expect(waiting.locator('li')).toHaveCount(55);
-    expect(await firstBar.evaluate((bar) => bar.getAnimations().length)).toBe(0);
-    expect((await waitLines(page))[0]!.fill).toBeCloseTo(2 / 30, 2);
   } finally {
     await forget(ids);
   }
@@ -299,24 +163,25 @@ test('a quiet application says so on the board and on its job page, and a short 
   }
 });
 
-test('closes an application as no response from Today, the board and its job page, with Undo', async ({ page }) => {
+test('closes an application as no response from Home, the board and its job page, with Undo', async ({ page }) => {
   const ids = await seedJobs('no-response', ['Silent GmbH & Co. KG', 'Otherco'], 'applied', [20, 2]);
   const [silent] = ids;
   try {
-    await page.goto(`${server()}/?jobs-q=Silent`);
-    const waiting = page.getByRole('region', { name: /Waiting to hear/ });
-    await expect(waiting.getByText(/mark it No response/)).toBeVisible();
-    await waiting.getByRole('button', { name: 'No response' }).click();
+    await page.goto(server());
+    await expect(quietRow(page, 'Silent')).toContainText('20 days');
+    // Two days is not a wait yet.
+    await expect(quietRow(page, 'Otherco')).toHaveCount(0);
+    await quietRow(page, 'Silent').getByRole('button', { name: 'Close Silent GmbH & Co. KG as no response' }).click();
     await expect(page.getByText('Silent GmbH & Co. KG marked as no response.')).toBeVisible();
-    await expect(waiting.getByRole('link', { name: /Silent/ })).toHaveCount(0);
+    await expect(quietRow(page, 'Silent')).toHaveCount(0);
     // The extension-facing status stays applied.
     await expect.poll(() => statuses([silent!])).toEqual({ [silent!]: 'applied' });
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByText('Silent GmbH & Co. KG is waiting to hear again.')).toBeVisible();
-    await expect(waiting.getByRole('link', { name: /Silent/ })).toBeVisible();
+    await expect(quietRow(page, 'Silent')).toBeVisible();
 
-    // Today's bulk selection closes it too.
-    await page.goto(`${server()}/?jobs-q=Silent`);
+    // The board's bulk selection closes it too.
+    await page.goto(`${server()}/board?q=Silent`);
     await page.getByLabel('Select Silent GmbH & Co. KG').check();
     await page.getByRole('region', { name: 'Selected jobs' }).getByRole('button', { name: 'No response' }).click();
     await expect(page.getByText('1 job marked as no response.')).toBeVisible();
@@ -342,46 +207,21 @@ test('closes an application as no response from Today, the board and its job pag
     await expect(page.getByText('Silent GmbH & Co. KG is waiting to hear again.')).toBeVisible();
     await page.reload();
     await expect(page.getByText(/^Closed as no response on /)).toHaveCount(0);
-    await page.goto(`${server()}/?jobs-q=Silent`);
-    await expect(page.getByRole('region', { name: /Waiting to hear/ }).getByRole('link', { name: /Silent/ })).toBeVisible();
-  } finally {
-    await forget(ids);
-  }
-});
-
-test('Today’s stat strip links to its sections through valid list markup', async ({ page }) => {
-  const ids = await seedJobs('stat-links', ['Statco One'], 'applied', [2]);
-  try {
     await page.goto(server());
-    const waiting = page.getByRole('link', { name: 'Waiting to hear', exact: true });
-    const strip = waiting.locator('xpath=ancestor::dl');
-    // Only div groups of dt and dd may sit directly in a dl, so the link lives inside the term.
-    await expect(strip.locator(':scope > :not(div)')).toHaveCount(0);
-    await expect(strip.locator('.stat dt a')).not.toHaveCount(0);
-    await expect(waiting).toHaveAttribute('href', '#waiting');
-    // The whole cell is the target, not just the words. The strip sits below the needs-you widgets.
-    await waiting.scrollIntoViewIfNeeded();
-    const cell = await waiting.locator('xpath=ancestor::div[contains(@class,"stat")]').boundingBox();
-    await page.mouse.click(cell!.x + cell!.width - 8, cell!.y + 8);
-    await expect(page).toHaveURL(/#waiting$/);
-    // The jump lands the section's heading below the sticky bar, not under it.
-    await expect.poll(() => page.evaluate(() => {
-      const heading = document.querySelector('#waiting')!.getBoundingClientRect().top;
-      return heading >= document.querySelector('.topbar')!.getBoundingClientRect().bottom;
-    })).toBe(true);
+    await expect(quietRow(page, 'Silent')).toBeVisible();
   } finally {
     await forget(ids);
   }
 });
 
-test('Today’s status chips and a long job’s breadcrumb keep their text on one line at 320px', async ({ page }) => {
+test('Home’s board counts and a long job’s breadcrumb keep their text on one line at 320px', async ({ page }) => {
   const ids = await seedJobs('nowrap', ['Sächsische Maschinenbau- und Automatisierungstechnik Aktiengesellschaft'], 'interviewing');
   try {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(server());
-    const chip = page.locator('.today-jobs .status').first();
-    await expect(chip).toBeVisible();
-    expect(await textLines(chip)).toBe(1);
+    const count = page.getByRole('region', { name: 'On your board' }).getByRole('link', { name: /Interviewing/ });
+    await expect(count).toBeVisible();
+    expect(await textLines(count)).toBe(1);
 
     await page.goto(`${server()}/jobs/${ids[0]}`);
     const crumb = page.locator('.crumbs a').first();
@@ -557,45 +397,45 @@ test('marking a long column rejected moves every job in it, not just the preview
   }
 });
 
-test('accepts every reply that has a job, together, and undoes it', async ({ page }) => {
-  const ids = await seedJobs('bulk-reply', ['Replyco One', 'Replyco Two', 'Replyco Three']);
+test('confirms the clear replies together, leaves the doubtful one, and undoes it', async ({ page }) => {
+  const names = ['Replyco One', 'Replyco Two', 'Replyco Three', 'Replyco Four', 'Replyco Doubt'];
+  const ids = await seedJobs('bulk-reply', names);
+  const [one, two, three, four, doubt] = ids as [string, string, string, string, string];
+  const mail = [
+    { id: 'bulk-mail-0', jobId: one, subject: 'Replyco interview', kind: 'interview' },
+    { id: 'bulk-mail-1', jobId: two, subject: 'Replyco offer', kind: 'offer' },
+    { id: 'bulk-mail-2', jobId: three, subject: 'Replyco rejection', kind: 'rejected' },
+    { id: 'bulk-mail-3', jobId: four, subject: 'Replyco second rejection', kind: 'rejected' },
+    { id: 'bulk-mail-4', jobId: doubt, subject: 'Replyco maybe', kind: 'interview', wordsKind: 'rejected', phrase: 'unfortunately' },
+  ];
+  const applied = Object.fromEntries(ids.map((id) => [id, 'applied']));
   try {
-    const mail = [
-      { id: 'bulk-mail-0', jobId: ids[0], subject: 'Replyco interview', kind: 'interview' },
-      { id: 'bulk-mail-1', jobId: ids[1], subject: 'Replyco offer', kind: 'offer' },
-      { id: 'bulk-mail-2', jobId: ids[2], subject: 'Replyco rejection', kind: 'rejected' },
-    ];
     await tool('e2e-emails', [JSON.stringify(mail)]);
-
     await page.goto(server());
-    await expect(page.getByRole('button', { name: /Replies to check/ })).toBeVisible();
-    // Nothing changes until it is accepted.
-    expect(await statuses(ids)).toEqual(Object.fromEntries(ids.map((id) => [id, 'applied'])));
+    const rows = page.locator('#replies-list > li').filter({ hasText: 'Replyco' });
+    await expect(rows).toHaveCount(5);
+    // Nothing changes until it is confirmed, and an email that contradicts itself can't be yet.
+    expect(await statuses(ids)).toEqual(applied);
+    const doubtful = homeRow(page, 'Replyco Doubt');
+    await expect(doubtful.getByRole('button', { name: /^Confirm/ })).toBeDisabled();
 
-    await page.getByRole('button', { name: 'Select all' }).click();
-    await page.getByRole('button', { name: 'Accept 3' }).click();
-    await expect(page.getByText('3 replies accepted, 3 statuses changed.')).toBeVisible();
-    await expect.poll(() => statuses(ids)).toEqual({ 'bulk-reply-0': 'interviewing', 'bulk-reply-1': 'offer', 'bulk-reply-2': 'rejected' });
-    await expect(page.getByLabel(/Select reply:/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Confirm 4 clear replies' }).click();
+    await expect(page.getByText('4 replies confirmed.')).toBeVisible();
+    await expect.poll(() => statuses(ids)).toEqual({ [one]: 'interviewing', [two]: 'offer', [three]: 'rejected', [four]: 'rejected', [doubt]: 'applied' });
+    await expect(rows).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(page.getByText('3 replies back in Replies to check.')).toBeVisible();
-    await expect.poll(() => statuses(ids)).toEqual(Object.fromEntries(ids.map((id) => [id, 'applied'])));
-    await expect(page.getByLabel(/Select reply:/)).toHaveCount(3);
+    await expect(page.getByText('4 replies back in Replies to check.')).toBeVisible();
+    await expect.poll(() => statuses(ids)).toEqual(applied);
+    await expect(rows).toHaveCount(5);
 
-    // The heading switches to the compact summary, and both compact and collapsed are remembered.
-    const repliesView = page.getByRole('group', { name: 'Replies to check view' });
-    await page.getByRole('button', { name: /Replies to check/ }).click();
-    await expect(repliesView.getByRole('button', { name: 'Compact' })).toHaveAttribute('aria-pressed', 'true');
-    await page.reload();
-    await expect(page.getByRole('button', { name: /Replies to check/ })).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('group', { name: 'Replies to check view' }).getByRole('button', { name: 'Compact' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('group', { name: 'Replies to check view' }).getByRole('button', { name: 'Collapsed' }).click();
-    await page.reload();
-    await expect(page.getByRole('button', { name: /Replies to check/ })).toHaveAttribute('aria-expanded', 'false');
+    // The owner settles the contradiction, and only that choice is saved.
+    await doubtful.getByRole('group', { name: 'New status for Replyco Doubt' }).getByRole('button', { name: 'Interviewing' }).click();
+    await doubtful.getByRole('button', { name: 'Confirm: Replyco Doubt is Interviewing' }).click();
+    await expect.poll(() => statuses(ids)).toEqual({ ...applied, [doubt]: 'interviewing' });
   } finally {
     // The emails are not tied to the jobs' lifetime, so later tests would still see them as replies.
-    await tool('e2e-emails', ['--delete', JSON.stringify([0, 1, 2].map((i) => `bulk-mail-${i}`))]);
+    await tool('e2e-emails', ['--delete', JSON.stringify(mail.map((row) => row.id))]);
     await forget(ids);
   }
 });
@@ -613,18 +453,19 @@ test('ignores one reply or found application with an Undo, and every reply opens
   try {
     await page.clock.install();
     await page.goto(server());
-    const reply = (subject: string) => page.locator('article.reply').filter({ has: page.getByRole('heading', { name: subject }) });
+    const reply = (subject: string) => homeRow(page, subject);
     await expect(reply('Soloco interview')).toBeVisible();
 
-    // The excerpt is clamped, so each card says where to read the whole email.
+    // Each row opens its email, which says where to read the whole of it.
     for (const row of mail.filter((m) => !m.state)) {
+      await reply(row.subject).getByRole('button', { name: `Read email: ${row.subject}` }).click();
       await expect(reply(row.subject).getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute(
         'href', `https://mail.google.com/mail/#all/${row.id}`,
       );
     }
     await expect(reply('Soloco interview').getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute('target', '_blank');
 
-    await reply('Soloco interview').getByRole('button', { name: 'Ignore' }).click();
+    await reply('Soloco interview').getByRole('button', { name: /^Ignore/ }).click();
     await expect(page.getByText('1 reply ignored.')).toBeVisible();
     await expect(reply('Soloco interview')).toHaveCount(0);
     // An Undo stays up until it is used or dismissed (WCAG 2.2.1), so the 10 seconds of a plain toast don't apply.
@@ -633,8 +474,8 @@ test('ignores one reply or found application with an Undo, and every reply opens
     await expect(page.getByText('Brought them back.')).toBeVisible();
     await expect(reply('Soloco interview')).toBeVisible();
 
-    const found = page.locator('form.reply').filter({ has: page.getByRole('heading', { name: 'Soloco application' }) });
-    await found.getByRole('button', { name: 'Ignore' }).click();
+    const found = page.locator('#found-list > li').filter({ hasText: 'Soloco' });
+    await found.getByRole('button', { name: /^Ignore/ }).click();
     await expect(page.getByText('1 application ignored.')).toBeVisible();
     await expect(found).toHaveCount(0);
     await page.getByRole('button', { name: 'Undo' }).click();
@@ -651,12 +492,11 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     try {
       await page.setViewportSize(viewport);
       await page.goto(server());
-      await expect(page.getByRole('heading', { name: 'Focusco 0' })).toBeVisible();
-      await page.getByRole('heading', { name: 'Focusco 0' }).scrollIntoViewIfNeeded();
+      await expect(homeRow(page, 'Focusco 0')).toBeVisible();
       // WCAG 2.4.11: a focused control may overlap the sticky bars, but never sit entirely under them.
-      // Start at the bottom of the page and walk back up through the cards.
+      // Start at the bottom of the page and walk back up through the rows.
       await page.keyboard.press('End');
-      const last = page.locator('article.reply').last().getByRole('button', { name: 'Ignore' });
+      const last = page.locator('#replies-list > li').last().getByRole('button', { name: /^Ignore/ });
       await last.focus();
       let walked = 0;
       for (let i = 0; i < 40; i++) {
@@ -687,90 +527,37 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
   });
 }
 
-test('a reply card opens its whole saved excerpt in place, links to the message, and keeps its selection', async ({ page }) => {
-  const ids = await seedJobs('reply-excerpt', ['Excerptco Long', 'Excerptco Other', 'Excerptco Short', 'Excerptco Medium']);
-  // Past the 600-character cap, so the card says the rest is only in Gmail.
+test('a reply opens its whole saved excerpt in place, links to the message, and keeps the owner’s choice', async ({ page }) => {
+  const ids = await seedJobs('reply-excerpt', ['Excerptco Long', 'Excerptco Short']);
+  // Past the 600-character cap, so the row says the rest is only in Gmail.
   const long = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}: we would like to invite you to the next round.`).join(' ');
-  const short = 'Thanks for applying. We will be in touch.';
-  // Two lines on a wide screen, more on a phone, so the toggle follows how the quote wraps.
-  const medium = 'We would like to invite you to a first call with the team next week. Tell us when you are free and we will send a link to the call.';
   const mail = [
-    { id: 'reply-excerpt-long', jobId: ids[0], subject: 'Excerptco long reply', kind: 'received', excerpt: long },
-    { id: 'reply-excerpt-other', jobId: ids[1], subject: 'Excerptco other reply', kind: 'interview', excerpt: long },
-    { id: 'reply-excerpt-short', jobId: ids[2], subject: 'Excerptco short reply', kind: 'received', excerpt: short },
-    { id: 'reply-excerpt-medium', jobId: ids[3], subject: 'Excerptco medium reply', kind: 'received', excerpt: medium },
+    { id: 'reply-excerpt-long', jobId: ids[0], subject: 'Excerptco long reply', kind: 'interview', excerpt: long },
+    { id: 'reply-excerpt-short', jobId: ids[1], subject: 'Excerptco short reply', kind: 'interview', excerpt: 'Thanks for applying. Can we talk?' },
   ];
-  const emails = (args: string[]) => tool('e2e-emails', args);
-  const card = (subject: string) => page.locator('article.reply').filter({ has: page.getByText(subject) });
-  /** How much of the quote is out of sight: the two-line clamp hides all but two lines. */
-  const hidden = (subject: string) => card(subject).locator('blockquote').evaluate((el) => el.scrollHeight - el.clientHeight);
-
-  await emails([JSON.stringify(mail)]);
+  await tool('e2e-emails', [JSON.stringify(mail)]);
   try {
     await page.goto(server());
-    const first = card('Excerptco long reply');
-    const other = card('Excerptco other reply');
-    const tiny = card('Excerptco short reply');
-    await expect(first.locator('blockquote')).toBeVisible();
-    await expect(tiny.locator('blockquote')).toHaveText(short);
+    const first = homeRow(page, 'Excerptco Long');
+    const other = homeRow(page, 'Excerptco Short');
+    const status = first.getByLabel('New status for Excerptco Long');
+    await status.selectOption('offer');
+    // Closed, the row is short whatever the email's length.
+    expect((await first.boundingBox())!.height).toBeLessThan(200);
 
-    // Only a quote that the clamp actually cuts offers the rest: the short one has nothing to open.
-    const toggle = first.getByRole('button', { name: /^Show (more|less)$/ });
-    await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toHaveText('Show more');
-    await expect(toggle).toHaveAttribute('aria-controls', (await first.locator('blockquote').getAttribute('id'))!);
-    await expect(tiny.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
-    expect(await hidden('Excerptco long reply')).toBeGreaterThan(20);
-
-    // The rest is only in Gmail, which the card says and links to, without leaving the tab.
-    await expect(first.getByText('The saved excerpt is shortened. Open in Gmail for the full message.')).toBeVisible();
-    await expect(tiny.getByText('The saved excerpt is shortened.')).toHaveCount(0);
-    const link = first.getByRole('link', { name: 'Open in Gmail' });
-    await expect(link).toHaveAttribute('href', 'https://mail.google.com/mail/#all/reply-excerpt-long');
-    await expect(link).toHaveAttribute('target', '_blank');
-    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(tiny.getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute(
-      'href', 'https://mail.google.com/mail/#all/reply-excerpt-short',
-    );
-
-    // Opening one card is its own: the other long reply stays clamped until it is asked.
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(toggle).toHaveText('Show less');
-    expect(await hidden('Excerptco long reply')).toBe(0);
-    await expect(other.getByRole('button', { name: /^Show (more|less)$/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(await hidden('Excerptco other reply')).toBeGreaterThan(20);
-    await expect(first.locator('blockquote')).toContainText('Line 12');
-
-    // The keyboard works it too, and closing puts the two lines back.
-    await toggle.focus();
+    const read = first.getByRole('button', { name: 'Read email: Excerptco long reply' });
+    await expect(read).toHaveAttribute('aria-expanded', 'false');
+    await read.focus();
     await page.keyboard.press('Enter');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toHaveText('Show more');
-    expect(await hidden('Excerptco long reply')).toBeGreaterThan(20);
+    const close = first.getByRole('button', { name: 'Close email: Excerptco long reply' });
+    await expect(close).toHaveAttribute('aria-expanded', 'true');
+    await expect(first.getByText('Line 12')).toBeVisible();
+    await expect(first.getByText('The rest is in Gmail.')).toBeVisible();
+    // Opening one row is its own.
+    await expect(other.getByRole('button', { name: /^Read email/ })).toHaveAttribute('aria-expanded', 'false');
 
-    // A narrow card wraps the quote onto more lines: the toggle follows how it lays out, not the text alone.
-    const medium = card('Excerptco medium reply');
-    await expect(medium.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(medium.getByRole('button', { name: /^Show (more|less)$/ })).toBeVisible();
-    await page.setViewportSize({ width: 1100, height: 800 });
-    await expect(medium.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
-
-    // A section folded when the page loaded is measured once it opens, so the rest is still offered.
-    await page.evaluate(() => localStorage.setItem('jobfill:fold:today', JSON.stringify({ replies: false })));
-    await page.reload();
-    await expect(first).toBeHidden();
-    await page.getByRole('button', { name: /Replies to check/ }).click();
-    await expect(first.getByRole('button', { name: /^Show (more|less)$/ })).toBeVisible();
-    await expect(tiny.getByRole('button', { name: /^Show (more|less)$/ })).toHaveCount(0);
-
-    // Reading the card is not picking it, whether by the toggle or the Gmail link.
-    const pick = first.getByLabel('Select reply: Excerptco long reply');
-    await pick.check();
-    await toggle.click();
-    await expect(pick).toBeChecked();
+    const link = first.getByRole('link', { name: 'Open in Gmail' });
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     await page.context().route('https://mail.google.com/**', (route) =>
       route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Gmail</p>' }));
     const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
@@ -778,10 +565,16 @@ test('a reply card opens its whole saved excerpt in place, links to the message,
     expect(popup.url()).toBe('https://mail.google.com/mail/#all/reply-excerpt-long');
     await popup.close();
     await page.context().unroute('https://mail.google.com/**');
-    await expect(pick).toBeChecked();
-    await expect(first.getByRole('button', { name: /^Show (more|less)$/ })).toHaveAttribute('aria-expanded', 'true');
+
+    // Reading decides nothing and forgets nothing.
+    await close.click();
+    await expect(status).toHaveValue('offer');
+    expect(await statuses(ids)).toEqual(Object.fromEntries(ids.map((id) => [id, 'applied'])));
+    await other.getByRole('button', { name: /^Read email/ }).click();
+    await expect(other.getByText('Thanks for applying. Can we talk?')).toBeVisible();
+    await expect(other.getByText('The rest is in Gmail.')).toHaveCount(0);
   } finally {
-    await emails(['--delete', JSON.stringify(mail.map((row) => row.id))]);
+    await tool('e2e-emails', ['--delete', JSON.stringify(mail.map((row) => row.id))]);
     await forget(ids);
   }
 });
@@ -1010,36 +803,30 @@ test('reviews a found application’s emails in place, without adding it', async
 
   await mail([JSON.stringify(found)]);
   const release = Promise.withResolvers<void>();
-  await tool('e2e-home', ['gmail']);
   try {
     await page.goto(server());
-    // Found applications set the headline, and the optional Gmail prompt comes after them when turned on.
-    await expect(page.getByRole('heading', { name: '2 applications found in your email to review' })).toBeVisible();
     await expect(page.getByText('You’re all caught up')).toHaveCount(0);
-    const lastFound = page.locator('form.reply').last();
-    const prompt = page.locator('.prompt').filter({ has: page.getByRole('link', { name: 'Connect Gmail' }) });
-    await expect(prompt).toBeVisible();
-    expect(await prompt.evaluate((el, ref) => !!(ref.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING), await lastFound.elementHandle())).toBe(true);
-    const card = page.locator('form.reply').filter({ has: page.getByText('Initech | Your application') });
-    const blank = page.locator('form.reply').filter({ has: page.getByText('Interview at Hooli') });
-    await expect(card.getByText('Word matching reads one of these emails differently.')).toBeVisible();
-    // The explicit Add action does not depend on opening the review.
-    await expect(card.getByRole('button', { name: 'Add as rejected' })).toBeEnabled();
-    // The list stays narrow: no excerpt is on screen until the review is opened.
+    const card = page.locator('#found-list > li').filter({ hasText: 'Initech' });
+    const blank = page.locator('#found-list > li').filter({ hasText: 'Hooli' });
+    // Its emails disagree, so it has to be looked at before it can be added.
+    await expect(card).toContainText('Its emails say different things. Read them before adding.');
+    await expect(card).toContainText('Add as Rejected');
+    await expect(card.getByRole('button', { name: /^Add/ })).toHaveCount(0);
+    // The list stays narrow: no excerpt is on screen until the row is opened.
     await expect(card.getByText('We received your application')).toHaveCount(0);
 
-    // Edits survive opening the review, which is not a confirmation.
-    await card.getByLabel('Company').fill('Initech Labs');
     await page.route('**/*', async (route) => {
       if (route.request().headers()['next-action']) await release.promise;
       await route.continue();
     });
-    await card.getByRole('button', { name: 'Review emails' }).click();
+    await card.getByRole('button', { name: 'Check Initech' }).click();
     await expect(card.getByText('Loading emails…')).toBeVisible();
     release.resolve();
     await expect(card.getByText('Sets status: rejected')).toBeVisible();
     await page.unroute('**/*');
-    await expect(card.getByLabel('Company')).toHaveValue('Initech Labs');
+    // The names can be corrected, which is not a confirmation.
+    await card.getByLabel('Company').fill('Initech Labs');
+    await expect(card.getByRole('button', { name: 'Add Initech Labs as Rejected' })).toBeEnabled();
 
     const items = card.locator('.evidence-item');
     await expect(items).toHaveCount(2);
@@ -1065,11 +852,10 @@ test('reviews a found application’s emails in place, without adding it', async
     expect(popup.url()).toBe('https://mail.google.com/mail/#all/e2e-found-new');
     await popup.close();
     await page.context().unroute('https://mail.google.com/**');
-    // The review is still open, and the card was not submitted.
+    // The row is still open, and nothing was added.
     await expect(card.getByText('Sets status: rejected')).toBeVisible();
-    await expect(card).toBeVisible();
 
-    await blank.getByRole('button', { name: 'Review email' }).click();
+    await blank.getByRole('button', { name: /^Read or rename/ }).click();
     await expect(blank.getByText('No excerpt was saved for this email.')).toBeVisible();
     await expect(blank.getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute(
       'href', 'https://mail.google.com/mail/#all/e2e-found-blank',
@@ -1078,26 +864,19 @@ test('reviews a found application’s emails in place, without adding it', async
     // A narrow viewport keeps the evidence and its link readable.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    const phone = page.locator('form.reply').filter({ has: page.getByText('Initech | Your application') });
-    // The disclosure is a button, so the keyboard opens it too.
-    await phone.getByRole('button', { name: 'Review emails' }).focus();
+    // The opener is a button, so the keyboard works it too.
+    await card.getByRole('button', { name: 'Read or rename: Initech' }).focus();
     await page.keyboard.press('Enter');
-    await expect(phone.getByText('Sets status: rejected')).toBeVisible();
-    await expect(phone.getByRole('link', { name: 'Open in Gmail' }).first()).toBeVisible();
+    await expect(card.getByText('Sets status: rejected')).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Open in Gmail' }).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
-    // Flagged cards stay out of the bulk Add.
-    await phone.getByLabel(/Select Initech/).check();
-    await expect(page.getByText('1 application won’t be added: no company name, or flagged.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add 0' })).toBeDisabled();
-
-    // Nothing was added: after a reload the card is still waiting.
+    // Nothing was added: after a reload the row still waits, under its own name.
     await page.reload();
-    await expect(page.locator('form.reply').filter({ has: page.getByText('Initech | Your application') })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Check Initech' })).toBeVisible();
   } finally {
     release.resolve();
     await mail(['--delete', JSON.stringify(found.map((row) => row.id))]);
-    await tool('e2e-home', ['--reset']);
   }
 });
 
@@ -1351,11 +1130,10 @@ test('Ctrl+A in the list’s mail rejections picks only those rows, not jobs', a
 const viewedPath = (id: string) => `/api/jobs/${id}/viewed`;
 const waitingMail = (id: string, jobId: string, subject: string) => ({ id, jobId, subject, kind: 'interview' });
 
-test('Today’s Gmail line tells never connected, stale and needs reconnecting apart, with a way back', async ({ page }) => {
+test('Home’s Gmail line tells never connected, stale and needs reconnecting apart, with a way back', async ({ page }) => {
   const ids = await seedJobs('gmail-health', ['Healthco']);
   const gmail = (args: string[]) => tool('e2e-gmail', args);
-  const panel = () => page.getByRole('region', { name: 'Gmail connection' });
-  await tool('e2e-home', ['gmail']);
+  const panel = () => page.locator('#gmail');
   try {
     // Google no longer accepts the token: the last successful read is still named, and the way out is here.
     await gmail([JSON.stringify({
@@ -1363,10 +1141,10 @@ test('Today’s Gmail line tells never connected, stale and needs reconnecting a
       lastSuccessAt: Date.now() - 5 * 60_000, lastRunAt: Date.now(),
     })]);
     await page.goto(`${server()}/`);
-    await expect(panel()).toContainText('Needs reconnecting');
+    await expect(panel()).toContainText('Gmail needs reconnecting');
     await expect(panel().getByRole('alert')).toContainText('Google no longer accepts this connection.');
-    await expect(panel()).toContainText(/Last successful check/);
-    await expect(panel()).toContainText('catches up on what arrived while it couldn’t check');
+    await expect(panel()).toContainText(/Last read today|Last read yesterday/);
+    await expect(panel()).toContainText('Reconnecting also fetches the job mail you missed.');
     await expect(panel().getByRole('link', { name: 'Reconnect Gmail' })).toHaveAttribute('href', '/api/gmail/connect');
     await expect(panel().getByRole('link', { name: 'Gmail settings' })).toHaveAttribute('href', '/settings?tab=connection#gmail-h');
     // Settings offers the same reconnect, and says what it will read again.
@@ -1378,7 +1156,7 @@ test('Today’s Gmail line tells never connected, stale and needs reconnecting a
     await gmail([JSON.stringify({ lastSuccessAt: Date.now() - 7 * 3_600_000, lastRunAt: Date.now() - 3_600_000 })]);
     await page.goto(`${server()}/`);
     await expect(panel()).toContainText('not checking');
-    await expect(panel()).toContainText(/Last successful check (today|yesterday)\./);
+    await expect(panel()).toContainText(/Last read (today|yesterday)\. New replies may be missing\./);
 
     // Nothing recorded at all: the line says Gmail isn’t connected rather than implying it was read.
     await gmail(['--clear']);
@@ -1389,39 +1167,30 @@ test('Today’s Gmail line tells never connected, stale and needs reconnecting a
   } finally {
     await gmail(['--clear']);
     await forget(ids);
-    await tool('e2e-home', ['--reset']);
   }
 });
 
-test('a refused Gmail connection is on Today even with no jobs left', async ({ page }) => {
+test('a refused Gmail connection is on Home even with no jobs left', async ({ page }) => {
   const hidden = (await tool('e2e-jobs', ['--hide'])).stdout.trim();
-  await tool('e2e-home', ['gmail']);
   try {
     await tool('e2e-gmail', [JSON.stringify({ needsReauth: true, problem: 'Google no longer accepts this connection.' })]);
     await page.goto(`${server()}/`);
-    await expect(page.getByRole('heading', { name: 'Start your job list' })).toBeVisible();
-    const panel = page.getByRole('region', { name: 'Gmail connection' });
-    await expect(panel).toContainText('Needs reconnecting');
+    await expect(page.getByRole('heading', { name: 'Get started' })).toBeVisible();
+    const panel = page.getByRole('region', { name: 'Gmail needs reconnecting' });
     await expect(panel.getByRole('link', { name: 'Reconnect Gmail' })).toHaveAttribute('href', '/api/gmail/connect');
   } finally {
     await tool('e2e-gmail', ['--clear']);
     await tool('e2e-jobs', ['--show', hidden]);
-    await tool('e2e-home', ['--reset']);
   }
 });
 
-test('a reply since the last visit is marked on Today and the board, and opening the job clears it', async ({ page }) => {
+test('a reply since the last visit is marked on the board, and opening the job clears it but leaves it on Home', async ({ page }) => {
   const ids = await seedJobs('new-reply', ['Replymark Co']);
   const [id] = ids as [string];
   const mail = [waitingMail('new-reply-mail', id, 'Replymark Co interview')];
   await tool('e2e-emails', [JSON.stringify(mail)]);
-  const waiting = page.getByRole('region', { name: /Waiting to hear/ });
-  const waitingRow = () => waiting.getByRole('listitem').filter({ hasText: 'Replymark Co' });
   const boardCard = () => page.locator('.board .card').filter({ hasText: 'Replymark Co' });
   try {
-    await page.goto(`${server()}/`);
-    await expect(waitingRow().getByText('New reply')).toBeVisible();
-
     await page.goto(`${server()}/board?q=Replymark`);
     await expect(boardCard().getByText('New reply')).toBeVisible();
     // The marker is display only: the reply is still waiting and the status is untouched.
@@ -1434,14 +1203,13 @@ test('a reply since the last visit is marked on Today and the board, and opening
     await marked;
     await expect(page.getByRole('heading', { name: 'Engineer' })).toBeVisible();
 
-    // Back to the board, and a client-side trip to Today and back, all show it already cleared.
+    // Back to the board, and a client-side trip to Home and back, all show it already cleared.
     await page.goBack();
     await expect(boardCard().getByText('New reply')).toHaveCount(0);
     const main = page.getByRole('navigation', { name: 'Main' });
     await main.getByRole('link', { name: 'Home' }).click();
-    await expect(waitingRow().getByText('New reply')).toHaveCount(0);
     // The reply itself is untouched: it is still waiting to be checked, and the status is the same.
-    await expect(page.getByRole('region', { name: /Replies to check \d/ })).toContainText('Replymark Co interview');
+    await expect(page.getByRole('region', { name: /Replies to check/ })).toContainText('Replymark Co');
     await main.getByRole('link', { name: 'Jobs' }).click();
     await expect(boardCard().getByText('New reply')).toHaveCount(0);
     expect(await statuses([id])).toEqual({ [id]: 'applied' });
@@ -1514,11 +1282,11 @@ test.describe('coarse pointer controls', () => {
     expect(box!.height).toBeGreaterThanOrEqual(40);
   });
 
-  test('fold headings, calendar arrows, breadcrumbs and the brand meet the 44px touch target', async ({ page }) => {
+  test('Home’s section links, calendar arrows, breadcrumbs and the brand meet the 44px touch target', async ({ page }) => {
     await page.goto(server());
-    const fold = page.locator('.fold').first();
-    await expect(fold).toBeVisible();
-    expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const name of ['All jobs', 'Connect Gmail', 'Gmail settings']) {
+      expect((await page.getByRole('main').getByRole('link', { name }).boundingBox())!.height, name).toBeGreaterThanOrEqual(44);
+    }
 
     await page.goto(`${server()}/calendar`);
     for (const name of ['Previous month', 'Next month']) {

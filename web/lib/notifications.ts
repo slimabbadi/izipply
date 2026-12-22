@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { isUnsure, settledKind } from '@shared/email-status';
 import type { NotificationEvent, NotificationFeed } from '@shared/notifications';
 import {
   NOTIFICATION_COMPANY_MAX, NOTIFICATION_LIMIT, NOTIFICATION_TITLE_MAX,
@@ -20,6 +21,8 @@ export async function waitingNotifications(db: Db): Promise<NotificationFeed> {
   const replies = await db.select({
     id: emails.id,
     kind: emails.kind,
+    invited: emails.invited,
+    confidence: emails.confidence,
     receivedAt: emails.receivedAt,
     jobId: jobs.id,
     company: jobs.company,
@@ -34,13 +37,15 @@ export async function waitingNotifications(db: Db): Promise<NotificationFeed> {
     company: emails.company,
     role: emails.role,
     kind: emails.kind,
+    invited: emails.invited,
     receivedAt: emails.receivedAt,
   }).from(emails).where(eq(emails.state, 'found')).orderBy(asc(emails.receivedAt), asc(emails.id));
 
   const replyEvents: NotificationEvent[] = replies.map((email) => ({
     id: eventKey(email.id),
     type: 'reply',
-    kind: email.kind,
+    kind: settledKind(email),
+    ...(isUnsure(email.confidence) ? { unsure: true } : {}),
     ...(email.jobId ? {
       jobId: email.jobId,
       company: shorten(email.company ?? '', NOTIFICATION_COMPANY_MAX),

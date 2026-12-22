@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
-import { suggestedStatus } from '@shared/email-status';
+import { inviteDisagrees, settledKind, suggestedStatus } from '@shared/email-status';
 import type { Status } from '@shared/types';
 import { STATUSES } from '@shared/types';
 import { cleanTitle } from '@shared/job';
@@ -87,6 +87,13 @@ interface Origin {
   connection?: Connection;
 }
 
+interface FilingOptions extends Origin {
+  /** Also look for an application to a company that isn't on the board. */
+  discover?: boolean;
+  /** Whether the email carries a calendar invitation. Asked only about mail that is about to be stored. */
+  invited?: () => Promise<boolean>;
+}
+
 /** Whether the downloaded mail is still here. Disconnecting removes it, and erasing its job blanks it. */
 async function isCached(db: Db, id: string): Promise<boolean> {
   return (await db.$count(gmailMessages, eq(gmailMessages.id, id))) > 0;
@@ -170,6 +177,11 @@ export function contradicts(email: { kind: EmailKind; wordsKind: EmailKind | nul
   return email.wordsKind !== null && email.wordsKind !== email.kind;
 }
 
+/** Two readings of the email disagree, so it always waits for the owner to look at it on its own. */
+export function disputed(email: { kind: EmailKind; wordsKind: EmailKind | null; invited: boolean }): boolean {
+  return contradicts(email) || inviteDisagrees(email);
+}
+
 /**
  * Stores an email about a tracked job as a suggestion. Never changes a job's status by itself.
  * Only emails that name a company on the list reach the judge: discovery reads the rest with word
@@ -179,7 +191,7 @@ export async function fileEmail(
   db: Db,
   email: IncomingEmail,
   judge: Judge = byWords,
-  options: { discover?: boolean; sorting?: Sorting } & Origin = {},
+  options: FilingOptions & { sorting?: Sorting } = {},
 ): Promise<Outcome> {
   const sorting = options.sorting ?? (await sortingSettings(db));
   return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, options);
@@ -187,7 +199,7 @@ export async function fileEmail(
 
 async function fileAgainstCompanies(
   db: Db, email: IncomingEmail, companies: Company[], judge: Judge, sorting: Sorting,
-  { discover, ...origin }: { discover?: boolean } & Origin,
+  { discover, invited: readInvited = async () => false, ...origin }: FilingOptions,
 ): Promise<Outcome> {
   // Automated noise is neither filed nor judged, so it costs no model call.
   if (isNoise(email, sorting.wordRules)) return 'no_match';
@@ -196,7 +208,7 @@ async function fileAgainstCompanies(
   if (isAutomatedSender(email.from) && !match.senderMatched && !mentionsJob(email, sorting.wordRules)) return 'no_match';
   const { found, isSender } = match;
   // A stated employer claims the email only for its own jobs; otherwise discovery handles it.
-  if (!found.length) return discover ? discoverApplication(db, email, sorting, origin) : 'no_match';
+  if (!found.length) return discover ? discoverApplication(db, email, sorting, readInvited, origin) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
 
   const job = pickJob(found, email);
@@ -214,8 +226,10 @@ async function fileAgainstCompanies(
   // Set aside only when word matching agrees there's nothing in it.
   const dismissed = verdict.kind === 'unrelated' && !wordsKind;
   const kind: EmailKind = verdict.kind === 'unrelated' ? 'unsorted' : verdict.kind;
+  const invited = await readInvited();
+  const needsLook = disputed({ kind, wordsKind, invited });
   // A fresh receipt for a company whose applications were sent more than 14 days ago is a new one.
-  if (kind === 'received' && !contradicts({ kind, wordsKind }) && isNewApplication(kind, email.receivedAt, found)) {
+  if (kind === 'received' && !needsLook && isNewApplication(kind, email.receivedAt, found)) {
     const company = match.statedEmployer || named.company || guessCompany(email);
     const stored = await storeEmail(db, {
       id: email.id,
@@ -229,6 +243,7 @@ async function fileAgainstCompanies(
       judgedBy: verdict.judgedBy,
       confidence: verdict.confidence,
       reason: verdict.reason,
+      invited,
       jobId: null,
       company,
       role: guessRole(email, company),
@@ -236,11 +251,11 @@ async function fileAgainstCompanies(
     }, origin);
     return stored ? 'found' : 'duplicate';
   }
-  const next = suggestedStatus(kind);
+  const next = suggestedStatus({ kind, invited });
   // A receipt or rejection the job's status already covers has nothing to decide, so file it,
-  // unless word matching reads it differently.
+  // unless word matching reads it differently or the email carries an invitation.
   const settled =
-    !!job && !contradicts({ kind, wordsKind }) && (kind === 'received' || kind === 'rejected') && !!next && !isLater(next, job.status);
+    !!job && !needsLook && (kind === 'received' || kind === 'rejected') && !!next && !isLater(next, job.status);
   const stored = await storeEmail(db, {
     id: email.id,
     from: email.from,
@@ -253,6 +268,7 @@ async function fileAgainstCompanies(
     judgedBy: verdict.judgedBy,
     confidence: verdict.confidence,
     reason: verdict.reason,
+    invited,
     jobId: job?.id ?? null,
     // A dismissed email is kept as ignored, so it isn't judged again each time a job changes.
     state: dismissed ? 'ignored' : settled ? 'accepted' : 'pending',
@@ -268,7 +284,9 @@ async function fileAgainstCompanies(
  * It names no listed company, so it is never sent to a model: only word matching reads it, with the
  * owner's rules, whichever judge is chosen and even with word matching switched off for replies.
  */
-async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sorting, origin: Origin): Promise<Outcome> {
+async function discoverApplication(
+  db: Db, email: IncomingEmail, sorting: Sorting, readInvited: () => Promise<boolean>, origin: Origin,
+): Promise<Outcome> {
   // Only clear signs of an application: a receipt, interview, offer or rejection.
   const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, sorting.wordRules);
   if (!meaning) return 'no_match';
@@ -282,6 +300,7 @@ async function discoverApplication(db: Db, email: IncomingEmail, sorting: Sortin
     kind: meaning.meaning,
     phrase: meaning.phrase,
     wordsKind: meaning.meaning,
+    invited: await readInvited(),
     jobId: null,
     company,
     role: guessRole(email, company),
@@ -313,7 +332,9 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   for (const { message: { receivedAt, ...message } } of unclaimed) {
     // Gone since it was read: a disconnect, so it must not reach the judge.
     if (!receivedAt || !(await isCached(db, message.id))) continue;
-    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: false, cached: true });
+    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, {
+      discover: false, cached: true, invited: async () => message.invited,
+    });
     if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') filed++;
   }
   // Applications found earlier whose company is on the board now become replies to check.
@@ -432,7 +453,9 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   let checked = 0;
   for (const { message: { receivedAt, ...message } } of batch) {
     if (!receivedAt || !(await isCached(db, message.id))) continue;
-    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, { discover: true, cached: true });
+    const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, {
+      discover: true, cached: true, invited: async () => message.invited,
+    });
     checked++;
     if (outcome === 'found') found++;
     await db.update(gmailMessages).set({ judgedAt: now }).where(eq(gmailMessages.id, message.id));
@@ -455,8 +478,10 @@ export interface FoundApplication {
   last: Date;
   subject: string;
   subjects: string[];
-  /** Word matching read one of its emails differently from the model. */
+  /** Two readings of one of its emails disagree. */
   disputed: boolean;
+  /** One of its emails reads as closed or received while it carries a calendar invitation. */
+  inviteDisagrees: boolean;
 }
 
 /** One email of a found application, as the review shows it. No model reason: that can be long. */
@@ -472,6 +497,7 @@ export interface FoundEmail {
   kind: EmailKind;
   wordsKind: EmailKind | null;
   phrase: string;
+  invited: boolean;
 }
 
 /**
@@ -490,6 +516,7 @@ export async function foundEmailEvidence(db: Db, ids: string[]): Promise<{ messa
       kind: emails.kind,
       wordsKind: emails.wordsKind,
       phrase: emails.phrase,
+      invited: emails.invited,
     })
     .from(emails)
     .where(and(inArray(emails.id, ids), eq(emails.state, 'found')))
@@ -513,6 +540,7 @@ export async function foundApplications(db: Db): Promise<FoundApplication[]> {
     role: emails.role,
     kind: emails.kind,
     wordsKind: emails.wordsKind,
+    invited: emails.invited,
     receivedAt: emails.receivedAt,
     subject: emails.subject,
   }).from(emails).where(eq(emails.state, 'found')).orderBy(asc(emails.receivedAt), asc(emails.id));
@@ -526,7 +554,8 @@ export async function foundApplications(db: Db): Promise<FoundApplication[]> {
     last: group.last,
     subject: group.rows[group.rows.length - 1]!.subject,
     subjects: group.rows.map((row) => row.subject),
-    disputed: group.rows.some(contradicts),
+    disputed: group.rows.some(disputed),
+    inviteDisagrees: group.rows.some(inviteDisagrees),
   }));
 }
 
@@ -573,6 +602,7 @@ export interface FoundEmailRow {
   company: string;
   role: string;
   kind: EmailKind;
+  invited: boolean;
   receivedAt: Date;
 }
 
@@ -598,14 +628,15 @@ export function groupFoundEmails<T extends FoundEmailRow>(rows: readonly T[]): F
   const groups = new Map<string, FoundEmailGroup<T>>();
   for (const email of rows) {
     const key = companyGroupKey(email.company) || `email:${email.id}`;
-    const status = suggestedStatus(email.kind) ?? 'applied';
+    const status = suggestedStatus(email) ?? 'applied';
+    const kind = settledKind(email);
     const group = groups.get(key);
     if (!group) {
       groups.set(key, {
         key,
         company: email.company,
         role: email.role,
-        kind: email.kind,
+        kind,
         status,
         ids: [email.id],
         first: email.receivedAt,
@@ -615,7 +646,7 @@ export function groupFoundEmails<T extends FoundEmailRow>(rows: readonly T[]): F
       continue;
     }
     // The latest email says where the application stands.
-    Object.assign(group, { status, kind: email.kind, last: email.receivedAt, role: group.role || email.role });
+    Object.assign(group, { status, kind, last: email.receivedAt, role: group.role || email.role });
     group.ids.push(email.id);
     group.rows.push(email);
   }
@@ -634,7 +665,7 @@ export function addFoundJob(
 ): Promise<{ id: string; created: boolean } | null> {
   return writeJobs(db, async (tx) => {
     const rows = await tx
-      .select({ id: emails.id, kind: emails.kind, receivedAt: emails.receivedAt })
+      .select({ id: emails.id, kind: emails.kind, invited: emails.invited, receivedAt: emails.receivedAt })
       .from(emails)
       .where(and(inArray(emails.id, ids), eq(emails.state, 'found')))
       .orderBy(asc(emails.receivedAt), asc(emails.id))
@@ -656,7 +687,7 @@ export function addFoundJob(
       undefined,
       keepSeparate,
     );
-    const status = suggestedStatus(last.kind);
+    const status = suggestedStatus(last);
     // A new job is exactly this application; an existing one may be a different one at the same company.
     const live = existed
       ? (await tx.select({ status: jobs.status, appliedAt: jobs.appliedAt }).from(jobs).where(eq(jobs.id, id)))[0]
@@ -698,35 +729,13 @@ export async function pendingEmails(db: Db) {
   const rows = await db.select({
     id: emails.id, from: emails.from, subject: emails.subject, excerpt: emails.excerpt, kind: emails.kind,
     jobId: emails.jobId, confidence: emails.confidence, reason: emails.reason, wordsKind: emails.wordsKind,
-    phrase: emails.phrase, receivedAt: emails.receivedAt, company: emails.company, role: emails.role,
+    phrase: emails.phrase, invited: emails.invited, receivedAt: emails.receivedAt, company: emails.company, role: emails.role,
   }).from(emails).where(eq(emails.state, 'pending')).orderBy(desc(emails.receivedAt), emails.id);
   return rows.map((email) => ({ ...email, partial: isPartialExcerpt(email.excerpt) }));
 }
 
 export function pendingEmailCount(db: Db): Promise<number> {
   return db.$count(emails, eq(emails.state, 'pending'));
-}
-
-/**
- * For Home's waiting rows: the status change each job's newest pending reply suggests. Receipts
- * only repeat 'applied' and unsorted mail suggests nothing, so both stay for Replies to check;
- * mail word matching contradicts stays there too, so the owner reads it before deciding.
- */
-export function replyStatusSuggestions(
-  pending: readonly { id: string; jobId: string | null; kind: EmailKind; wordsKind: EmailKind | null; receivedAt: Date }[],
-): Record<string, { emailId: string; status: Status }> {
-  const newest = new Map<string, { emailId: string; status: Status; at: number }>();
-  for (const email of pending) {
-    if (!email.jobId || contradicts(email)) continue;
-    const status = suggestedStatus(email.kind);
-    if (!status || status === 'applied') continue;
-    const at = email.receivedAt.getTime();
-    const current = newest.get(email.jobId);
-    if (!current || at > current.at) newest.set(email.jobId, { emailId: email.id, status, at });
-  }
-  return Object.fromEntries(
-    [...newest].map(([jobId, { emailId, status }]) => [jobId, { emailId, status }]),
-  );
 }
 
 /**

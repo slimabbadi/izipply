@@ -22,12 +22,10 @@ import { db } from './db';
 import { calendarFeedBaseUrl, createCalendarFeed, removeCalendarFeed } from './calendar-feed';
 import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
 import { restoreIgnoredFound, restoreJobs } from './bulk';
-import { acceptEmail, addFound, foundEmailEvidence, ignoreFound, rematchAfterRestore, rematchCached } from './emails';
+import { addFound, foundEmailEvidence, ignoreFound, rematchAfterRestore, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
 import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
-import { homeLayout, resetHomeLayout, saveHomeLayout } from './home';
-import { isHomeRange, type HomeLayoutSaveResult } from './home-layout';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
 import { saveJobReference } from './references';
@@ -430,12 +428,6 @@ export async function saveTemplatesAction(_: TemplatesSaveResult | null, form: F
   return result;
 }
 
-export async function acceptEmailAction(emailId: string, jobId: string, next: Status | null): Promise<void> {
-  await requireOwner();
-  await acceptEmail(db, id.parse(emailId), id.parse(jobId), status.nullable().parse(next));
-  refresh();
-}
-
 /** The owner's accent theme. True once it is stored, or when a newer choice from the extension already is. False for any other value. */
 export async function saveAccentAction(value: unknown): Promise<boolean> {
   await requireOwner();
@@ -631,42 +623,6 @@ export async function saveSortingSettingsAction(input: unknown): Promise<Sorting
   const result = await storeSortingSettings(db, input);
   if (result.ok) refresh();
   return result;
-}
-
-/** Saves which Home widgets show, their order and the recent-events range. */
-export async function saveHomeLayoutAction(input: unknown): Promise<HomeLayoutSaveResult> {
-  await requireOwner();
-  const result = await saveHomeLayout(db, input);
-  if (result.ok) refresh();
-  return result;
-}
-
-/** Puts every Home widget back, in the default order and on, with the 3-day event range. */
-export async function resetHomeLayoutAction(): Promise<HomeLayoutSaveResult> {
-  await requireOwner();
-  const result = await resetHomeLayout(db);
-  refresh();
-  return result;
-}
-
-/** Saves the recent-events range without changing the widget choices or order. */
-export async function setHomeRangeAction(range: unknown): Promise<HomeLayoutSaveResult> {
-  await requireOwner();
-  if (!isHomeRange(range)) return { ok: false, message: 'Choose 1, 3 or 7 days.' };
-  const current = await homeLayout(db);
-  const result = await saveHomeLayout(db, { ...current, range });
-  if (result.ok) refresh();
-  return result;
-}
-
-/** The same range choice from the form on Home, keeping its result so the owner sees a failed save. */
-export async function setHomeRangeFormAction(
-  _previous: HomeLayoutSaveResult | null,
-  form: FormData,
-): Promise<HomeLayoutSaveResult> {
-  const raw = form.get('range');
-  const range = typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
-  return setHomeRangeAction(range);
 }
 
 export async function disconnectGmailAction(): Promise<void> {

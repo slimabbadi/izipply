@@ -18,6 +18,8 @@ export interface NotificationEvent {
   id: string;
   type: NotificationType;
   kind: NotificationKind;
+  /** The model wasn't sure of the kind. Absent when it was, and from servers before this existed. */
+  unsure?: boolean;
   company?: string;
   title?: string;
   jobId?: string;
@@ -49,13 +51,16 @@ export const NOTIFICATION_KIND_STATUS: Record<NotificationKind, Status> = Object
   EMAIL_KINDS.map((kind) => [kind, kindStatus(kind)]),
 ) as Record<NotificationKind, Status>;
 
-/** "Rejection from Acme" style heading for one event. */
-export function notificationHeading(event: Pick<NotificationEvent, 'kind' | 'company'>): string {
-  const label = NOTIFICATION_KIND_LABEL[event.kind];
+/** An email's reading in words, hedged when the model wasn't sure. The one wording on every surface. */
+export function kindLabel({ kind, unsure }: Pick<NotificationEvent, 'kind' | 'unsure'>): string {
+  return unsure && kind !== 'unsorted' ? `${NOTIFICATION_KIND_LABEL[kind]}, probably` : NOTIFICATION_KIND_LABEL[kind];
+}
+
+/** "Rejection from Acme" style heading for one event, or "Rejection, probably, from Acme". */
+export function notificationHeading(event: Pick<NotificationEvent, 'kind' | 'unsure' | 'company'>): string {
+  const label = kindLabel(event);
   if (!event.company) return label;
-  if (event.kind === 'received') return `Application received from ${event.company}`;
-  if (event.kind === 'unsorted') return `New email from ${event.company}`;
-  return `${label} from ${event.company}`;
+  return `${label}${event.unsure && event.kind !== 'unsorted' ? ',' : ''} from ${event.company}`;
 }
 
 /** The role is the body of a one-event notification. */

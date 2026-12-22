@@ -1,14 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  deleteEmails, deleteProposals, insertEmails, insertProposals, resetHomeWidgets, setHomeWidgets,
-  type E2eProposalRow,
-} from './db';
+import { deleteEmails, deleteProposals, insertEmails, insertProposals, type E2eProposalRow } from './db';
 import { expect, test } from './test';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 
-// The base facts of a job (company, role, status, applied date, last reply) travel with every
-// update entry: what's new, reply cards, found applications, agent suggestions and the job timeline.
+// Every update says which job it is about: Home's rows name the job, its role and where it stands now,
+// and the job page's timeline carries the base facts (company, role, status, applied date).
 
 const server = () => process.env.E2E_SERVER!;
 const headers = () => ({ authorization: `Bearer ${process.env.E2E_TOKEN!}`, 'content-type': 'application/json' });
@@ -57,8 +54,6 @@ const mail = async (rows: Mail[] | string[], remove = false) => (
   remove ? deleteEmails(rows as string[]) : insertEmails(rows as Mail[])
 );
 
-const home = (args: string[]) => (args[0] === '--reset' ? resetHomeWidgets() : setHomeWidgets(args));
-
 async function shot(target: Locator, testInfo: TestInfo, name: string) {
   const dir = process.env.JOB_BASICS_SCREENSHOTS;
   if (!dir) return;
@@ -79,9 +74,8 @@ interface Fit {
   when: { x: number; y: number; width: number; height: number } | null;
 }
 
-/** Measures the base line's layout without failing, so screenshots are taken before any assertion stops the test. */
-async function measureFits(page: Page, scope: Locator, label: string): Promise<Fit> {
-  const name = scope.locator('.job-basics-name').first();
+/** Measures how the job's name sits in its entry without failing, so screenshots are taken before any assertion stops the test. */
+async function measureFits(page: Page, scope: Locator, label: string, name = scope.locator('.job-basics-name').first()): Promise<Fit> {
   await name.waitFor({ state: 'attached' });
   await scope.evaluate(async (el) => {
     await Promise.allSettled(el.getAnimations({ subtree: true }).map((animation) => animation.finished));
@@ -111,7 +105,7 @@ function expectFits(fit: Fit) {
   }
 }
 
-test('every update entry shows the applied job’s base facts, and invents none for unlinked mail', async ({ page }, testInfo) => {
+test('every update entry says which job it is about, and invents no job for unlinked mail', async ({ page }, testInfo) => {
   const now = Date.now();
   const appliedAt = now - 32 * DAY;
   const earlier = now - 10 * DAY;
@@ -169,119 +163,76 @@ test('every update entry shows the applied job’s base facts, and invents none 
     },
   ];
 
-  await home(['suggestions']);
   try {
     await push(job(linked, 'Nordwind Robotics GmbH', 'Senior Backend Engineer', 'applied', appliedAt, now));
     await push(job(saved, 'Tidewater Analytics', 'Analyst', 'saved', undefined, now));
     await push(job(longId, longCompany, 'Staff Platform Engineer', 'applied', appliedAt, now));
     await push(job(mobileId, mobileCompany, mobileRole, 'interviewing', now - 400 * DAY, now));
 
-    // First visible visit: the backlog is quiet, so the mail added next is what's new.
-    await page.goto(server());
-    await expect(page.locator('[data-whats-new], [data-whats-new-empty]')).toHaveCount(1);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('jobfill:whats-new:seen'))).not.toBeNull();
-
-    await mail(mailRows);
+    await mail([...mailRows, ...mobileMailRows]);
     await proposals(proposalRows);
-    await page.reload();
+    await page.goto(server());
 
-    // New since your last visit: linked jobs carry status and applied date; unlinked mail only its name.
-    const news = page.locator('[data-whats-new]');
-    await expect(news).toBeVisible();
-    const linkedRow = news.getByRole('listitem').filter({ hasText: 'Nordwind Robotics GmbH, Senior Backend Engineer' });
-    await expect(linkedRow).toContainText('Applied');
-    await expect(linkedRow).toContainText(/Applied \d+ \w+ · 4 weeks ago/);
-    await expect(linkedRow).toContainText('Interview invitation');
-    const savedRow = news.getByRole('listitem').filter({ hasText: 'Tidewater Analytics, Analyst' });
-    await expect(savedRow).toContainText('Saved');
-    await expect(savedRow).not.toContainText('Applied');
-    const unlinkedRow = news.getByRole('listitem').filter({ hasText: 'Uplink Studio, Product Designer' });
-    await expect(unlinkedRow).not.toContainText(/Applied \d/);
-    // Its only tag is what the email says, never a job status.
-    await expect(unlinkedRow.locator('.status')).toHaveText(['Application received']);
-    await expect(news.getByRole('listitem').filter({ hasText: 'Kestrel Labs, Data Analyst' })).toContainText('Rejected');
-    await shot(news, testInfo, 'whats-new');
+    // Replies to check: a linked reply names the job, links to it and says where it stands now.
+    // By the row's name, because a reply without a job lists every job in its picker.
+    const row = (list: string, name: string) => page.locator(`#${list}-list > li`).filter({ has: page.locator('div:first-child').getByText(name, { exact: true }) });
+    const reply = row('replies', 'Nordwind Robotics GmbH');
+    await expect(reply.getByRole('link', { name: 'Nordwind Robotics GmbH' })).toHaveAttribute('href', `/jobs/${linked}`);
+    await expect(reply).toContainText('Senior Backend Engineer');
+    await expect(reply.getByText('Applied', { exact: true }).first()).toBeVisible();
+    await expect(reply.getByLabel('New status for Nordwind Robotics GmbH')).toHaveValue('interviewing');
+    // A receipt for a job that was never sent suggests Applied, and says it is only saved so far.
+    const savedReply = row('replies', 'Tidewater Analytics');
+    await expect(savedReply.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(savedReply.getByLabel('New status for Tidewater Analytics')).toHaveValue('applied');
 
-    // Replies to check: the job's facts sit above each message.
-    const replyFor = (subject: string) => page.locator('article.reply').filter({ has: page.getByText(subject) });
-    const reply = replyFor('Interview invitation at Nordwind');
-    await expect(basics(reply)).toContainText('Nordwind Robotics GmbH, Senior Backend Engineer');
-    await expect(basics(reply).locator('.status')).toHaveText('Applied');
-    await expect(basics(reply)).toContainText(/Applied \d+ \w+ · 4 weeks ago/);
-    await expect(basics(reply)).toContainText(/Last reply \d+ days ago/);
-    const savedCard = replyFor('We saw your draft');
-    await expect(basics(savedCard)).toContainText('Tidewater Analytics, Analyst');
-    await expect(basics(savedCard).locator('.status')).toHaveText('Saved');
-    await expect(basics(savedCard)).not.toContainText(/Applied \d/);
-    const unlinkedCard = replyFor('Application received at Uplink');
-    await expect(basics(unlinkedCard)).toHaveText('Uplink Studio, Product Designer');
-    await expect(unlinkedCard).not.toContainText(/Applied \d/);
-    await expect(basics(replyFor('Quick question about the role'))).toHaveCount(0);
-    // The job select and the base line name the same job, even after choosing another one.
-    await unlinkedCard.getByLabel('Job').selectOption(longId);
-    await expect(basics(unlinkedCard)).toContainText(`${longCompany}, Staff Platform Engineer`);
-    await expect(basics(unlinkedCard).locator('.status')).toHaveText('Applied');
-    await unlinkedCard.getByLabel('Job').selectOption('');
+    // Unlinked mail shows only what the email said: no link, no status, and nothing to confirm yet.
+    const unlinked = row('replies', 'Uplink Studio');
+    await expect(unlinked).toContainText('Product Designer');
+    await expect(unlinked.getByRole('link')).toHaveCount(0);
+    await expect(unlinked.getByLabel(/^New status/)).toHaveCount(0);
+    await expect(unlinked.getByRole('button', { name: /^Confirm/ })).toBeDisabled();
+    // Without a company either, the subject stands in for it.
+    await expect(row('replies', 'Quick question about the role').getByLabel('Which job is this about?')).toBeVisible();
+    // Choosing a job names that job and its status; nothing is saved by choosing.
+    await unlinked.getByLabel('Which job is this about?').selectOption(longId);
+    const chosen = row('replies', longCompany);
+    await expect(chosen.getByRole('link', { name: longCompany })).toHaveAttribute('href', `/jobs/${longId}`);
+    await expect(chosen).toContainText('Staff Platform Engineer');
+    await expect(chosen.getByRole('button', { name: /^Confirm/ })).toBeEnabled();
     await shot(page.locator('#replies'), testInfo, 'replies-to-check');
 
-    // Found in your email: no linked job, so the stage and name only, never an applied date.
-    const found = page.locator('form.reply').filter({ has: page.getByText('Kestrel Labs | Your application') });
-    await expect(basics(found)).toContainText('Kestrel Labs, Data Analyst');
-    await expect(basics(found).locator('.status')).toHaveText('Rejected');
-    await expect(found).not.toContainText(/Applied \d/);
+    // Found in your email: no job yet, so a name and the status it would get, and nowhere to link.
+    const found = row('found', 'Kestrel Labs');
+    await expect(found).toContainText('Data Analyst');
+    await expect(found).toContainText('Add as Rejected');
+    await expect(found.getByRole('link')).toHaveCount(0);
     await shot(page.locator('#found'), testInfo, 'found-applications');
 
-    // Agent suggestions: the addition's own status and date, and the live job's for a deletion.
-    const addition = page.locator('#suggestions article.reply').filter({ hasText: longCompany });
-    await expect(basics(addition)).toContainText(longCompany);
-    await expect(basics(addition).locator('.status')).toHaveText('Applied');
-    await expect(basics(addition)).toContainText(/Applied \d+ \w+ · 10 days ago/);
-    // An addition is not on the board yet, so its name has nowhere to link.
-    await expect(basics(addition).getByRole('link')).toHaveCount(0);
-    const deletion = page.locator('#suggestions article.reply').filter({ hasText: 'Nordwind Robotics GmbH' });
-    await expect(basics(deletion).locator('.status')).toHaveText('Applied');
-    await expect(basics(deletion)).toContainText(/Applied \d+ \w+ · 4 weeks ago/);
-    await expect(basics(deletion).getByRole('link', { name: 'Nordwind Robotics GmbH, Senior Backend Engineer' }))
-      .toHaveAttribute('href', new RegExp(`/jobs/${linked}$`));
+    // Agent suggestions: an addition is not on the board yet, a deletion links to the job it would remove.
+    const addition = row('suggestions', longCompany);
+    await expect(addition).toContainText('Add this job');
+    await expect(addition).toContainText('Platform Engineer');
+    await expect(addition.getByRole('link')).toHaveCount(0);
+    const deletion = row('suggestions', 'Nordwind Robotics GmbH');
+    await expect(deletion).toContainText('Move to Trash');
+    await expect(deletion.getByRole('link', { name: 'Nordwind Robotics GmbH' })).toHaveAttribute('href', `/jobs/${linked}`);
     await shot(page.locator('#suggestions'), testInfo, 'agent-suggestions');
 
-    // Add the two long entries just before checking narrow layouts, so they arrive as new here.
-    await mail(mobileMailRows);
-
-    // The long name truncates on a phone instead of widening the page.
+    // Long names stay inside a phone's width in every list, with the role still readable.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const longBasics = basics(page.locator('article.reply').filter({ has: page.getByText('Interview invitation at Nordwind') })).first();
-    await expect(longBasics).toBeVisible();
-    expect(await longBasics.locator('.job-basics-name').evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
-
-    // A long name with a wide status and an old applied date wraps inside every surface at phone width.
     const fits: Fit[] = [];
-    const mobileNews = page.locator('[data-whats-new]');
-    await expect(mobileNews).toBeVisible();
-    const newsReply = mobileNews.getByRole('listitem').filter({ hasText: mobileCompany });
-    const newsFound = mobileNews.getByRole('listitem').filter({ hasText: foundCompany });
-    await expect(newsReply).toBeVisible();
-    await expect(newsFound).toBeVisible();
-    await expect(newsReply).toContainText(/Applied \d+ \w+ \d{4} · \d+ weeks ago/);
-    await expect(newsFound.locator('.status')).toHaveText('Interviewing');
-    fits.push(await measureFits(page, newsReply, 'whats-new reply 390'));
-    fits.push(await measureFits(page, newsFound, 'whats-new found 390'));
-    await shot(mobileNews, testInfo, 'whats-new-390');
-
-    const mobileReply = page.locator('article.reply').filter({ has: page.getByText(mobileSubject) });
-    await expect(basics(mobileReply)).toContainText(`${mobileCompany}, ${mobileRole}`);
-    await expect(basics(mobileReply).locator('.status')).toHaveText('Interviewing');
-    await expect(basics(mobileReply)).toContainText(/Applied \d+ \w+ \d{4} · \d+ weeks ago/);
-    fits.push(await measureFits(page, mobileReply, 'reply 390'));
+    const mobileReply = row('replies', mobileCompany);
+    await expect(mobileReply).toContainText(mobileRole);
+    fits.push(await measureFits(page, mobileReply, 'reply 390', mobileReply.getByRole('link', { name: mobileCompany })));
     await shot(mobileReply, testInfo, 'reply-390');
-
-    const longFound = page.locator('form.reply').filter({ has: page.getByText(foundSubject) });
-    await expect(basics(longFound)).toContainText(`${foundCompany}, ${foundRole}`);
-    await expect(basics(longFound).locator('.status')).toHaveText('Interviewing');
-    fits.push(await measureFits(page, longFound, 'found 390'));
+    const longFound = row('found', foundCompany);
+    await expect(longFound).toContainText(foundRole);
+    fits.push(await measureFits(page, longFound, 'found 390', longFound.getByText(foundCompany, { exact: true })));
     await shot(longFound, testInfo, 'found-390');
+    const longAddition = row('suggestions', longCompany);
+    fits.push(await measureFits(page, longAddition, 'suggestion 390', longAddition.getByText(longCompany, { exact: true }).first()));
 
     await page.goto(`${server()}/jobs/${mobileId}`);
     const mobileTimeline = page.getByRole('region', { name: 'What’s happened' });
@@ -311,6 +262,5 @@ test('every update entry shows the applied job’s base facts, and invents none 
     for (const id of [linked, saved, longId, mobileId]) {
       await push({ kind: 'delete', id, updatedAt }).catch((error) => console.error(`Could not delete ${id}:`, error));
     }
-    await home(['--reset']).catch((error) => console.error('Could not reset the Home layout:', error));
   }
 });
