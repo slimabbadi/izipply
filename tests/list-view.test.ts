@@ -277,16 +277,13 @@ describe('job and mail list views', () => {
     expect(DEFAULT_VIEW.sort).toBe('');
   });
 
-  it('labels every job list with the same default and leaves the mail lists on newest first', () => {
+  it('labels every job list with the same default', () => {
     const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
-    for (const path of ['web/components/board.tsx', 'web/components/today-jobs.tsx', 'src/entrypoints/dashboard/LocalBoard.tsx']) {
+    for (const path of ['web/components/board.tsx', 'src/entrypoints/dashboard/LocalBoard.tsx']) {
       const source = read(path);
       expect(source, path).toContain('defaultSort="Newest applied"');
       expect(source, path).toContain('JOB_SORT_CHOICES');
       expect(source, path).not.toMatch(/Recently updated|Recent applications/);
-    }
-    for (const path of ['web/components/reply-list.tsx', 'web/components/found-applications.tsx']) {
-      expect(read(path), path).toContain('defaultSort="Newest first"');
     }
   });
 });

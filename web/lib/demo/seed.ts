@@ -40,7 +40,7 @@ interface JobSeed {
 }
 
 /** Bump this when the seed's rows or shape change, so existing demo schemas are recreated. */
-export const DEMO_SEED_VERSION = '1';
+export const DEMO_SEED_VERSION = '2';
 
 /** Writes the demo rows with `db` as given, without starting its own transaction. */
 async function seedDemoRows(db: Db, now: Date): Promise<void> {
@@ -318,6 +318,7 @@ async function seedDemoRows(db: Db, now: Date): Promise<void> {
       kind: 'interview' as const,
       phrase: 'erstgespräch',
       wordsKind: 'interview' as const,
+      invited: true,
       jobId: 'demo-applied-3d',
       company: '',
       role: '',
@@ -334,6 +335,23 @@ async function seedDemoRows(db: Db, now: Date): Promise<void> {
       phrase: 'andere person',
       wordsKind: 'rejected' as const,
       jobId: 'demo-applied-5d',
+      company: '',
+      role: '',
+      state: 'pending' as const,
+    },
+    // It reads like a rejection, but an interview invitation is attached, so no status is suggested.
+    {
+      id: 'demo-email-pending-conflict',
+      from: 'Ole Petersen <ole.petersen@hafenlicht-design.example>',
+      subject: 'Your application as UI Engineer',
+      excerpt: 'Hi Lena, Unfortunately, the position has been filled. A second one on the same team is still open, and we would like to meet you. The time is in the attached invite. Best, Ole Petersen',
+      receivedAt: new Date(now.getTime() - 3_600_000),
+      filedAt: new Date(now.getTime() - 3_600_000),
+      kind: 'rejected' as const,
+      phrase: 'position has been filled',
+      wordsKind: 'rejected' as const,
+      invited: true,
+      jobId: 'demo-applied-1d',
       company: '',
       role: '',
       state: 'pending' as const,
@@ -682,29 +700,30 @@ async function seedDemoRows(db: Db, now: Date): Promise<void> {
 
     await tx.insert(jobViews).values(viewedJobs.map((jobId) => ({ jobId, viewedAt: now })));
     await tx.insert(emails).values(emailSeeds);
-    // The pending interview invitation hangs off a cached message row.
-    const invite = emailSeeds.find((email) => email.id === 'demo-email-pending-interview')!;
-    await tx.insert(gmailMessages).values({
-      id: invite.id,
-      from: invite.from,
-      subject: invite.subject,
-      text: `${invite.subject}\n\n${invite.excerpt}`,
-      receivedAt: invite.receivedAt,
-      queuedAt: invite.receivedAt,
-      fetchedAt: invite.receivedAt,
-      judgedAt: invite.receivedAt,
-    });
-    const interviewStart = new Date(now.getTime() + 2 * DAY);
-    interviewStart.setUTCHours(13, 0, 0, 0);
-    await tx.insert(interviewInvitations).values({
-      messageId: invite.id,
-      uid: 'demo-invite-silberdistel-1',
-      sequence: 0,
-      method: 'REQUEST',
-      startsAt: interviewStart,
-      title: 'Erstgespräch – Product Owner Reiseplattform',
-      organizer: 'Silberdistel Reisen',
-    });
+    // Each interview invitation hangs off a cached message row.
+    const invitations = [
+      { emailId: 'demo-email-pending-interview', uid: 'demo-invite-silberdistel-1', days: 2, title: 'Erstgespräch – Product Owner Reiseplattform', organizer: 'Silberdistel Reisen' },
+      { emailId: 'demo-email-pending-conflict', uid: 'demo-invite-hafenlicht-1', days: 7, title: 'Interview: UI Engineer', organizer: 'Hafenlicht Design' },
+    ];
+    await tx.insert(gmailMessages).values(invitations.map(({ emailId }) => {
+      const email = emailSeeds.find(({ id }) => id === emailId)!;
+      return {
+        id: email.id,
+        from: email.from,
+        subject: email.subject,
+        text: `${email.subject}\n\n${email.excerpt}`,
+        receivedAt: email.receivedAt,
+        queuedAt: email.receivedAt,
+        fetchedAt: email.receivedAt,
+        judgedAt: email.receivedAt,
+        invited: true,
+      };
+    }));
+    await tx.insert(interviewInvitations).values(invitations.map(({ emailId, days, ...invitation }) => {
+      const startsAt = new Date(now.getTime() + days * DAY);
+      startsAt.setUTCHours(13, 0, 0, 0);
+      return { messageId: emailId, sequence: 0, method: 'REQUEST' as const, startsAt, ...invitation };
+    }));
 
     await tx.insert(jobActivities).values(activityRows);
     await tx.insert(calendarEntries).values(calendarEntryRows);

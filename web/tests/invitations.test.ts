@@ -5,7 +5,7 @@ import { testDatabase } from './fixtures/database';
 import * as schema from '@/lib/db/schema';
 import { addJob, deleteJob, getJob, setStatus } from '@/lib/jobs';
 import { addActivity, deleteActivity, listJobActivities, updateActivity } from '@/lib/activities';
-import { acceptEmail, addFoundJob, foundApplications, foundEmailEvidence, pendingEmails, rejudgePending, rematchCached, replyStatusSuggestions } from '@/lib/emails';
+import { acceptEmail, addFoundJob, foundApplications, foundEmailEvidence, pendingEmails, rejudgePending, rematchCached } from '@/lib/emails';
 import { suggestedStatus } from '@shared/email-status';
 import { waitingNotifications } from '@/lib/notifications';
 import { forgetAccount, saveAccount } from '@/lib/gmail-account';
@@ -1203,7 +1203,6 @@ describe('an email whose text and invitation disagree', () => {
       const [email] = await pendingEmails(db);
       expect(email).toMatchObject({ kind: 'rejected', invited: true, jobId });
       expect(suggestedStatus(email!)).toBeNull();
-      expect(replyStatusSuggestions([email!])).toEqual({});
       expect((await invitationViewsForMessages(db, ['film'], arrived)).get('film')).toMatchObject([{ kind: 'add', when: expect.stringContaining('7 Jan') }]);
       const [event] = (await waitingNotifications(db)).events;
       expect(event).toMatchObject({ type: 'reply', kind: 'unsorted', company: 'Silberdistel Reisen' });

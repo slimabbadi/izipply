@@ -1,122 +1,25 @@
-/* Home: the widget grid and the compact summary blocks beside Today's full-width lists. */
+/* Home: one column, narrow enough to read across, with real space between sections. Rows are home-list.module.css. */
+.head, .page { max-width: 1040px; }
+.head { align-items: baseline; gap: 4px 16px; }
+.title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.title :global(.page-meta) { margin: 0; }
+.streak { color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.page { gap: 48px; }
 
-.streak {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  color: var(--text-3);
-  font-size: 13px;
-  line-height: 1.4;
-}
+/* Nothing waits: said once, with room around it. */
+.calm { display: grid; justify-items: start; gap: 4px; padding-block: 8px; }
+.calm h2 { font-size: 17px; font-weight: 500; line-height: 1.25; letter-spacing: -0.011em; }
+.calm p { margin: 0; color: var(--text-2); }
+.calm a { margin-top: 12px; }
 
-.streak .icon { color: var(--text-2); }
-.streak strong { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* Where every other job is, as one line that leads to the board. */
+.stages { display: flex; flex-wrap: wrap; gap: 4px 32px; margin: 0; padding: 0; list-style: none; }
+.stages a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text-2); font-size: 13px; text-decoration: none; }
+.stages a::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--s); }
+.stages a:hover { color: var(--text); text-decoration: underline; }
+.stages strong { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  align-items: start;
-}
-.grid > * { min-width: 0; }
-.wide { grid-column: 1 / -1; }
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-}
-.title { color: var(--text); font-size: 15px; font-weight: 600; }
-.link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  color: var(--accent-text);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-}
-.link:hover { text-decoration: underline; }
-
-.figures {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.figures > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
-}
-.figures dt { color: var(--text-3); font-size: 12.5px; font-weight: 500; }
-.figures dd {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  color: var(--text);
-  font-size: 24px;
-  font-weight: 500;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.figures dd span {
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.4;
-  letter-spacing: 0;
-}
-.figures dd.smallValue { font-size: 15px; }
-
-.counts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 8px;
-}
-.counts a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: inherit;
-  text-decoration: none;
-  transition: background-color 120ms, border-color 120ms;
-}
-@media (hover: hover) {
-  .counts a:hover { background: var(--bg-hover); border-color: var(--line-focus); }
-}
-.counts a:focus-visible { outline-offset: -2px; }
-
-.narrowFull { grid-column: 1 / -1; }
-
-@media (max-width: 1000px) {
-  .grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* Wide screens: six tracks let widgets sit at a third (span 2), a half (span 3) or the full row. */
-@media (min-width: 1440px) {
-  .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .narrowFull { grid-column: auto; }
-  .third { grid-column: span 2; }
-  .half { grid-column: span 3; }
-}
-
-@media (pointer: coarse) {
-  .link { min-height: 44px; }
+@media (max-width: 760px) {
+  .page { gap: 36px; }
+  .stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 }

@@ -148,43 +148,6 @@ export async function clearGmailAccount(): Promise<void> {
   await pool().query('DELETE FROM gmail_account');
 }
 
-const DEFAULT_HOME_WIDGETS = [
-  ['replies', true],
-  ['schedule', true],
-  ['waiting', true],
-  ['found', true],
-  ['board', true],
-  ['analytics', true],
-  ['events', false],
-  ['suggestions', false],
-  ['calendar', false],
-  ['efforts', false],
-  ['gmail', false],
-  ['trash', false],
-] as const;
-
-export async function setHomeWidgets(enabledIds: string[]): Promise<void> {
-  const enabled = new Set(enabledIds);
-  const layout = {
-    widgets: DEFAULT_HOME_WIDGETS.map(([id, on]) => ({ id, on: on || enabled.has(id) })),
-    range: 3,
-  };
-  await pool().query(
-    `INSERT INTO app_settings (id, home_layout)
-     VALUES ('app', $1::jsonb)
-     ON CONFLICT (id) DO UPDATE SET home_layout = EXCLUDED.home_layout`,
-    [JSON.stringify(layout)],
-  );
-}
-
-export async function resetHomeWidgets(): Promise<void> {
-  await pool().query(
-    `INSERT INTO app_settings (id, home_layout)
-     VALUES ('app', NULL)
-     ON CONFLICT (id) DO UPDATE SET home_layout = NULL`,
-  );
-}
-
 /** Soft-deletes jobs in one statement (setting deleted_at, trashed_at, updated_at and sync revision). */
 export async function forgetJobs(ids: string[]): Promise<string[]> {
   if (!ids.length) return [];

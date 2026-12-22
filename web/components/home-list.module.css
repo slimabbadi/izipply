@@ -1,0 +1,99 @@
+/*
+ * Home's one layout: every row in every section uses the same three columns, who it is about, what is going on,
+ * and what the owner can press. All text and controls start on those three edges, so the eye can run straight down.
+ * A section that waits for a decision sits on a raised surface that bleeds past the text edge, so raising it moves
+ * nothing out of line.
+ */
+.section {
+  --bleed: 20px;
+  container: home-section / inline-size;
+  display: grid;
+  gap: 0;
+  scroll-margin-top: 72px;
+}
+.section[data-raised] {
+  margin-inline: calc(-1 * var(--bleed));
+  /* The border is part of the bleed, so names line up with the sections without one. */
+  padding: 18px calc(var(--bleed) - 1px) 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--bg-raised);
+}
+
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 28px; }
+.title { display: flex; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 600; line-height: 1.25; letter-spacing: -0.011em; }
+.total { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.rows { margin: 0; padding: 0; list-style: none; }
+.row {
+  display: grid;
+  grid-template: 'name what act' auto 'note what act' 1fr / minmax(0, 1fr) 304px 160px;
+  column-gap: 24px;
+  align-items: start;
+  padding-block: 16px;
+  scroll-margin-top: 72px;
+  transition: opacity 160ms;
+}
+.row + .row { border-top: 1px solid var(--line); }
+.row[aria-busy] { opacity: 0.5; }
+
+.name { grid-area: name; display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.primary { color: var(--text); font-weight: 500; line-height: 1.4; text-decoration: none; }
+a.primary:hover { text-decoration: underline; }
+.secondary { color: var(--text-2); font-size: 13px; line-height: 1.4; }
+.section[data-raised] .primary { font-size: 15px; font-weight: 600; }
+
+.what { grid-area: what; display: grid; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.what strong { color: var(--text); font-weight: 500; }
+.what strong[data-attention] { color: var(--attention); }
+.act { grid-area: act; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+/* A borderless action that starts a line puts its text, not its padding, on the edge. */
+.act > [data-lead] { margin-left: -8px; }
+.opener[aria-expanded='true'] :global(.icon) { transform: rotate(180deg); }
+.opener :global(.icon) { transition: transform 160ms; }
+.when { color: var(--text-2); }
+.when > span { margin-right: 6px; color: var(--attention); font-weight: 500; }
+.note { grid-area: note; display: grid; justify-items: start; gap: 6px; min-width: 0; padding-top: 8px; }
+.wide { grid-column: 1 / -1; min-width: 0; padding-top: 12px; }
+
+/* Gmail not being read: a sentence and its fix. */
+.gmail { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-block: 4px 14px; color: var(--text-2); font-size: 13px; }
+.gmail p { margin: 0; max-width: 70ch; }
+.gmail > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* A section's way to the page that holds the whole list. */
+.go { color: var(--text-2); font-size: 13px; font-weight: 500; text-decoration: none; }
+.go:hover { color: var(--text); text-decoration: underline; }
+/* Show more leads its line, so its icon sits on the edge. */
+.section > :global(.list-more) { margin: 0 0 8px -8px; }
+
+/* Narrow: a decision stacks on the left edge in reading order. A dated row keeps its date beside the name. */
+@container home-section (max-width: 759px) {
+  .row { grid-template: 'name' auto 'what' auto 'note' auto 'act' auto / minmax(0, 1fr); }
+  .act > [data-lead] { margin-left: 0; }
+  .row > .what { padding-top: 8px; }
+  /* The date follows the move on its line, and wraps under it when there is no room. */
+  .row:not([data-dated]) > .what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+  .row > .act { padding-top: 12px; }
+  .row[data-dated] { grid-template: 'name what' auto 'act act' auto / minmax(0, 1fr) 112px; column-gap: 16px; }
+  .row[data-dated] > .what { padding-top: 0; }
+}
+
+/* Phones: the raised surface reaches both screen edges, and the text stays where it was. */
+@media (max-width: 760px) {
+  .section { --bleed: 16px; }
+  .section[data-raised] { padding-inline: var(--bleed); border-inline: 0; border-radius: 0; }
+}
+
+@media (pointer: coarse) {
+  .go { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* A row that arrived since the last visit washes once. */
+@media (prefers-reduced-motion: no-preference) {
+  .row[data-enter] { animation: home-row-arrive 1800ms ease-out both; }
+}
+@keyframes home-row-arrive {
+  from { background-color: var(--attention-soft); box-shadow: 0 0 0 8px var(--attention-soft); }
+  to { background-color: transparent; box-shadow: 0 0 0 8px transparent; }
+}

@@ -11,7 +11,8 @@ import { cn } from '@/lib/cn';
 export const buttonVariants = cva(
   [
     'inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-sm border px-3.5',
-    'text-label font-medium no-underline transition-[background-color,border-color,box-shadow] duration-120',
+    // A <button> does not inherit the page's font, and preflight is off, so the family is set here.
+    'font-sans text-label font-medium no-underline transition-[background-color,border-color,box-shadow] duration-120',
     'cursor-pointer disabled:pointer-events-none disabled:cursor-default disabled:opacity-45',
     '[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11',
   ],

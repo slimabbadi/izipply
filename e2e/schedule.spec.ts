@@ -63,31 +63,26 @@ async function scheduleItem(page: Page, kind: string, day: string, notes: string
   await expect(form.getByRole('status')).toContainText('Scheduled.');
 }
 
-/** The Today section that groups scheduled items. */
-const scheduleOnToday = (page: Page) => page.getByRole('region', { name: /Schedule \d/ });
+/** Home's rows for scheduled items, soonest first. */
+const scheduleOnHome = (page: Page) => page.getByRole('region', { name: 'Coming up' }).getByRole('listitem');
 
-/** One group on Today, by its heading: Overdue, Today, or the next seven days. */
-const groupOnToday = (page: Page, title: string | RegExp) =>
-  page.getByRole('heading', { name: title }).locator('..');
-
-test('a follow-up lands on Today, leaves when it is done, and comes back on reopen', async ({ page }, testInfo) => {
+test('a follow-up lands on Home, leaves when it is done, and comes back on reopen', async ({ page }, testInfo) => {
   const id = await seedJob(attemptId(testInfo, 'schedule-followup'), 'Followup Co');
   await page.goto(`${server()}/jobs/${id}`);
   await scheduleItem(page, 'Follow-up', ownerDay(0), 'Ask about the video task');
 
   await page.goto(`${server()}/`);
-  const row = scheduleOnToday(page).getByRole('link', { name: /Followup Co/ });
-  await expect(row).toBeVisible();
+  const row = scheduleOnHome(page).filter({ hasText: 'Followup Co' });
   await expect(row).toContainText('Follow-up');
-  await expect(groupOnToday(page, /^Today \d/).getByRole('link', { name: /Followup Co/ })).toBeVisible();
-  await row.click();
+  await expect(row).toContainText('Today');
+  await row.getByRole('link', { name: 'Followup Co' }).click();
 
   // Completing is the owner's act, and it never touches the job's status.
   const jobPage = page.getByRole('region', { name: 'Schedule' });
   await jobPage.getByRole('button', { name: 'Done' }).click();
   await expect(jobPage.getByText(/Done · /)).toBeVisible();
   await page.goto(`${server()}/`);
-  await expect(scheduleOnToday(page).getByRole('link', { name: /Followup Co/ })).toBeHidden();
+  await expect(row).toHaveCount(0);
   expect(await serverStatus(id)).toBe('applied');
 
   await page.goto(`${server()}/jobs/${id}`);
@@ -97,50 +92,64 @@ test('a follow-up lands on Today, leaves when it is done, and comes back on reop
   await expect(schedule.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
   await expect(schedule.getByText(/^Done · /)).toBeHidden();
   await page.goto(`${server()}/`);
-  await expect(scheduleOnToday(page).getByRole('link', { name: /Followup Co/ })).toBeVisible();
+  // Home finishes it too, for good.
+  await row.getByRole('button', { name: 'Done: Follow-up, Followup Co' }).click();
+  await expect(row).toHaveCount(0);
+  await page.reload();
+  await expect(row).toHaveCount(0);
   expect(await serverStatus(id)).toBe('applied');
 });
 
-test('a follow-up from a waiting row opens prefilled and is saved only when confirmed', async ({ page }, testInfo) => {
-  const id = await seedJob(attemptId(testInfo, 'schedule-quick-followup'), 'Quickfollow Co');
+test('a follow-up from a quiet row opens prefilled and is saved only when confirmed', async ({ page }, testInfo) => {
+  const id = attemptId(testInfo, 'schedule-quick-followup');
+  seeded.push(id);
+  const sent = Date.now() - 20 * 86_400_000;
+  await push({ kind: 'upsert', job: {
+    id, company: 'Quickfollow Co', title: 'Engineer', location: '', url: '', urlKey: '', source: '', status: 'applied', notes: '',
+    appliedAt: sent, createdAt: sent, updatedAt: Date.now(), history: [{ status: 'applied', at: sent }],
+  } });
   await page.goto(`${server()}/`);
 
-  const waiting = page.getByRole('region', { name: /Waiting to hear \d/ });
-  const row = waiting.getByRole('listitem').filter({ hasText: 'Quickfollow Co' });
-  await row.getByRole('button', { name: 'Follow up' }).click();
+  const row = page.getByRole('region', { name: /No answer yet/ }).getByRole('listitem').filter({ hasText: 'Quickfollow Co' });
+  const scheduled = scheduleOnHome(page).filter({ hasText: 'Quickfollow Co' });
+  const followUp = row.getByRole('button', { name: 'Follow up with Quickfollow Co' });
+  await followUp.click();
 
   // The schedule form opens filled in for a follow-up on this job, today, and nothing is saved yet.
   const form = row.locator('form');
   await expect(form.getByLabel('Kind')).toHaveValue('follow-up');
   await expect(form.getByLabel('When')).toHaveValue(ownerDay(0));
-  await expect(row.getByText('The job’s status stays as it is.')).toBeVisible();
-  await expect(scheduleOnToday(page).getByRole('link', { name: /Quickfollow Co/ })).toHaveCount(0);
+  await expect(scheduled).toHaveCount(0);
 
   // Closing the form without confirming schedules nothing.
-  await row.getByRole('button', { name: 'Cancel' }).click();
-  await expect(row.locator('form')).toHaveCount(0);
-  await expect(scheduleOnToday(page).getByRole('link', { name: /Quickfollow Co/ })).toHaveCount(0);
+  await followUp.click();
+  await expect(form).toHaveCount(0);
+  await expect(scheduled).toHaveCount(0);
 
-  await row.getByRole('button', { name: 'Follow up' }).click();
+  await followUp.click();
   await form.getByLabel('Notes', { exact: true }).fill('Nudge about the next step');
   await form.getByRole('button', { name: 'Schedule' }).click();
 
-  // Confirming puts it on the schedule; the job itself is exactly where it was.
-  await expect(scheduleOnToday(page).getByRole('link', { name: /Quickfollow Co/ })).toContainText('Nudge about the next step');
+  // Planned, it moves from No answer yet to Coming up; the job itself is exactly where it was.
+  await expect(scheduled).toContainText('Today');
+  await expect(row).toHaveCount(0);
   expect(await serverStatus(id)).toBe('applied');
+  await page.goto(`${server()}/jobs/${id}`);
+  await expect(page.getByRole('region', { name: 'Schedule' })).toContainText('Nudge about the next step');
 });
 
-test('an interview keeps its time of day, and rescheduling moves it between groups', async ({ page }, testInfo) => {
+test('an interview keeps its time of day, and rescheduling into the past makes it overdue on Home', async ({ page }, testInfo) => {
   const id = await seedJob(attemptId(testInfo, 'schedule-interview'), 'Interview Co');
   await page.goto(`${server()}/jobs/${id}`);
   await scheduleItem(page, 'Interview', ownerDay(3), 'Panel with the team', '14:30');
 
   await page.goto(`${server()}/`);
-  const upcoming = groupOnToday(page, /Next 7 days \d/);
-  await expect(upcoming.getByRole('link', { name: /Interview Co/ })).toBeVisible();
-  await expect(upcoming.getByRole('link', { name: /Interview Co/ })).toContainText('Interview at 14:30');
+  const onHome = scheduleOnHome(page).filter({ hasText: 'Interview Co' });
+  await expect(onHome).toContainText('14:30');
+  // It is still ahead, so there is nothing to finish yet.
+  await expect(onHome.getByRole('button', { name: /^Done/ })).toHaveCount(0);
 
-  // Reschedule into the past: the item needs the owner, so Today says so in amber.
+  // Reschedule into the past: the item needs the owner, so Home says so in amber.
   await page.goto(`${server()}/jobs/${id}`);
   const row = page.getByRole('region', { name: 'Schedule' }).getByRole('listitem');
   await row.getByRole('button', { name: 'Edit' }).click();
@@ -151,8 +160,8 @@ test('an interview keeps its time of day, and rescheduling moves it between grou
   await expect(row).toHaveAttribute('data-over');
 
   await page.goto(`${server()}/`);
-  const overdue = groupOnToday(page, /Overdue \d/);
-  await expect(overdue.getByRole('link', { name: /Interview Co/ })).toContainText('3 days overdue');
+  await expect(onHome).toContainText('3 days overdue');
+  await expect(onHome.getByRole('button', { name: /^Done/ })).toBeVisible();
   // Nothing here decided anything for the owner.
   expect(await serverStatus(id)).toBe('applied');
 });
@@ -170,20 +179,20 @@ test('deleting a scheduled item asks first', async ({ page }, testInfo) => {
   await expect(page.getByRole('region', { name: 'Schedule' })).toContainText('Nothing scheduled yet.');
 
   await page.goto(`${server()}/`);
-  // The job itself stays in the waiting list; only its schedule is gone from Today.
-  await expect(scheduleOnToday(page).getByRole('link', { name: /Deadline Co/ })).toHaveCount(0);
+  // The job itself stays applied; only its schedule is gone from Home.
+  await expect(scheduleOnHome(page).filter({ hasText: 'Deadline Co' })).toHaveCount(0);
   expect(await serverStatus(id)).toBe('applied');
 });
 
-test('a closed job keeps its schedule on its page, but Today stops asking for it', async ({ page }, testInfo) => {
+test('a closed job keeps its schedule on its page, but Home stops asking for it', async ({ page }, testInfo) => {
   const id = await seedJob(attemptId(testInfo, 'schedule-closed'), 'Closed Co');
   await page.goto(`${server()}/jobs/${id}`);
   await scheduleItem(page, 'Follow-up', ownerDay(0), 'While the job was open');
   await push({ kind: 'status', id, status: 'rejected', updatedAt: Date.now() + 60_000 });
 
   await page.goto(`${server()}/`);
-  // The schedule no longer asks for anything; the rejected job is not on Today either way.
-  await expect(scheduleOnToday(page).getByRole('link', { name: /Closed Co/ })).toHaveCount(0);
+  // The schedule no longer asks for anything; the rejected job is not on Home either way.
+  await expect(scheduleOnHome(page).filter({ hasText: 'Closed Co' })).toHaveCount(0);
 
   await page.goto(`${server()}/jobs/${id}`);
   const schedule = page.getByRole('region', { name: 'Schedule' });

@@ -24,6 +24,13 @@
 .actions { display: flex; flex: none; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .error { flex-basis: 100%; margin: 0; }
 
+/* Inside a Home row: a line among the row's others, its actions right behind the date. */
+.invite[data-inline] { justify-content: flex-start; gap: 0 12px; padding: 0; border: 0; background: none; }
+.invite[data-inline] .actions { flex: none; gap: 0; width: auto; margin-left: -8px; }
+.invite[data-inline] .actions :global(.btn) { flex: none; height: 28px; padding-inline: 8px; border-color: transparent; background: none; color: var(--text-2); }
+.invite[data-inline] .actions :global(.btn:first-child) { color: var(--accent-text); }
+.invite[data-inline] .actions :global(.btn:hover) { text-decoration: underline; }
+
 @media (max-width: 760px) {
   .actions { flex: 1 1 100%; width: 100%; margin-left: 0; }
   .actions :global(.btn) { flex: 1; }
