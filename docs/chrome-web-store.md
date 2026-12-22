@@ -41,7 +41,7 @@ What it does
 • Adds each application to your job board, from Saved to Applied, Interviewing and Offer
 • Warns you when you have already applied to a job
 • Keeps several résumés for different kinds of jobs
-• Marks jobs you already applied to in LinkedIn search results
+• Lists the jobs of a LinkedIn search in the side panel and says which ones you already applied to
 • Saves a backup every week, and exports your jobs as a spreadsheet file
 
 Your data
@@ -69,7 +69,7 @@ Was izipply kann
 • Trägt jede Bewerbung in deine Übersicht ein, von gespeichert über beworben bis zum Gespräch und Angebot
 • Warnt dich, wenn du dich auf eine Stelle schon beworben hast
 • Verwaltet mehrere Lebensläufe für verschiedene Arten von Stellen
-• Markiert in der LinkedIn-Suche Stellen, auf die du dich schon beworben hast
+• Listet die Stellen einer LinkedIn-Suche in der Seitenleiste und zeigt, wo du dich schon beworben hast
 • Speichert jede Woche eine Sicherung und exportiert deine Stellen als Tabelle
 
 Deine Daten
@@ -112,7 +112,7 @@ All show invented people and companies. Regenerate them after a UI change with
 | `unlimitedStorage` | The user can save several résumés and cover letters as files. Together they can exceed the normal storage limit. |
 | `alarms` | Starts the weekly backup and, if the user connected their own server, checks it for changes every five minutes. |
 | `downloads` | Saves the weekly backup to the Downloads folder, and lets the user download a file they saved in izipply. |
-| `scripting` | Adds izipply's field panel to a page when the user opens the panel, so other pages never load it. It runs only code from the package. |
+| `scripting` | Adds izipply's field panel to a page when the user opens the panel, and the job reader to a LinkedIn jobs page while the side panel is open there, so other pages never load them. It runs only code from the package. |
 | `sidePanel` | Shows the current application form's fields and the next step beside the page. |
 | `notifications` (optional) | Tells the user about new replies on their own server. Asked for only when the user turns notifications on. |
 | `<all_urls>` (host permission) | Employers put application forms on their own websites, often inside frames from another site, so there is no fixed list of addresses. izipply detects a form or a job posting, fills it when the user asks and records the job when they apply. It also reads a posting whose link the user pastes, and connects to the server address the user enters. |
