@@ -115,9 +115,25 @@ describe('typical German form', () => {
     expect(files.map((t) => documentFor(t, targets))).toEqual(['resume', 'coverLetter', null]);
   });
 
+  it.each(['Welche Datenbanken kennen Sie?', 'Which identity providers have you used?'])('still saves the answer to "%s"', (question) => {
+    document.body.innerHTML = `<form><label for="q">${question}</label><input id="q" value="Einige"></form>`;
+    expect(captureAnswers(document, opts)).toEqual([{ question, answer: 'Einige' }]);
+  });
+
   it('learns German answers the profile does not cover', async () => {
     $<HTMLSelectElement>('#quelle').value = 'XING';
     expect(captureAnswers(document, opts)).toContainEqual({ question: 'Wie sind Sie auf uns aufmerksam geworden?', answer: 'XING' });
+  });
+
+  it.each([
+    'Bankverbindung', 'IBAN', 'Steuer-ID', 'Steueridentifikationsnummer', 'Sozialversicherungsnummer',
+    'Nummer des Personalausweises', 'Reisepassnummer', 'Geburtsdatum des Kindes', 'Passwort wiederholen', 'Tax ID',
+    'National Insurance number', 'Passport number', 'ID card number', 'National ID number', 'Identity card', 'Tax number',
+    'Steuerliche Identifikationsnummer', 'Kontonummer', 'BIC / SWIFT', 'SV-Nummer', 'Rentenversicherungsnummer',
+  ])('never saves the answer to "%s"', (question) => {
+    document.body.innerHTML = `<form><label for="q">${question}</label><input id="q" value="12 345 678 901">
+      <label for="ok">Was reizt Sie an der Stelle?</label><input id="ok" value="Das Team"></form>`;
+    expect(captureAnswers(document, opts)).toEqual([{ question: 'Was reizt Sie an der Stelle?', answer: 'Das Team' }]);
   });
 });
 

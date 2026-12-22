@@ -196,6 +196,7 @@ Depends on the company existing and on the name.
    - Chrome Web Store, Edge Add-ons and Firefox AMO: descriptions in German and English,
      screenshots, and data-use disclosures that match the privacy policy.
    - Justify the host permissions the extension asks for.
+   - The Chrome Web Store draft is in [chrome-web-store.md](chrome-web-store.md).
 
 ## Phase 3: private beta (target weeks 10–14)
 

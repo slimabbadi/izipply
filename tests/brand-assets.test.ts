@@ -23,14 +23,15 @@ const cssFills = (markup: string) => [...markup.matchAll(/fill:\s*(#[0-9a-f]{6})
 /**
  * The digest pins the drawing, not just its dimensions: the retired tally icons are also 16–128px
  * PNGs, so a size check alone passes on a revert. Regenerate the app-icon PNGs from
- * `src/ui/brand/app-icon.svg` at each size, the favicon from the flat mark at 32px, and the share
+ * `src/ui/brand/app-icon.svg` at each size (the 128px one draws it at 96px inside 16px of transparent space,
+ * which the Chrome Web Store asks for), the favicon from the flat mark at 32px, and the share
  * card from `src/ui/brand/lockup.svg` at 88px height, then update the digest.
  */
 const DIGESTS = {
   'public/icon/16.png': '55cc12f4a6c6cf61fc3c9a8de680f71e4183e88aad5362083fccd18c515fe260',
   'public/icon/32.png': 'fe3b1dc1e1173b838189a62b53fdd5270fa8b7e892193a79ef87d49aef6a9e64',
   'public/icon/48.png': '4a47b01aa3e9ba1065061d40d23078c2fac29e56244b435ab1880b07c859906f',
-  'public/icon/128.png': '2b1e261b91f955197b50c9a2bc625bdf3421db884df6670710b2c4509f9d7f65',
+  'public/icon/128.png': 'ee2da7138ee8aeb2bb7d1d1cea5d9a20f79264dbaa463b07ff97c4b097ac4ed0',
   'web/app/icon.png': 'efbf03c72973d7058f74ba3b627323fbe2441970bc471f56ba8091cc88937b57',
   'web/app/apple-icon.png': 'a629488f3ae80e7164cd2edce8b81ce75f05a74f5ac9ed76fd1f017e240f815c',
   'web/public/site/og/lockup.png': '5f6aab5e41f42dc90f0af3a2cc5559ab908e995005db4990bea4bd85a836925c',

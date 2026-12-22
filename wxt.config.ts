@@ -36,7 +36,7 @@ export default defineConfig({
       version: extensionVersion(),
       description: 'Fill job applications from your saved details and track where you applied. Local by default, with optional sync to your own server.',
       permissions: [
-        'storage', 'unlimitedStorage', 'activeTab', 'alarms', 'downloads', 'scripting',
+        'storage', 'unlimitedStorage', 'alarms', 'downloads', 'scripting',
         ...(chrome ? ['sidePanel'] : []),
       ],
       optional_permissions: ['notifications'],
