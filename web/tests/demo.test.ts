@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { inviteDisagrees, suggestedStatus } from '@shared/email-status';
 import { RootDocument } from '@/app/root-document';
 import { analytics, defaultRange } from '@/lib/analytics';
 import { dueActivities, listJobActivities } from '@/lib/activities';
@@ -24,7 +25,8 @@ import {
 import { DEMO_API_ROUTES, DEMO_OFF_MESSAGE } from '@/lib/demo/routes';
 import { seedDemoDb } from '@/lib/demo/seed';
 import { newDemoVisitorId, signedDemoVisitorCookie, verifyDemoVisitorCookie } from '@/lib/demo/visitor-cookie';
-import { availableJudges } from '@/lib/judge';
+import { invitationViewsForMessages } from '@/lib/invitations';
+import { availableJudges, byWords } from '@/lib/judge';
 import { pendingProposals } from '@/lib/mcp/proposals';
 import { readJobReference } from '@/lib/references';
 import { listPrepNotes } from '@/lib/prep';
@@ -182,7 +184,7 @@ describe('the demo seed', () => {
       expect(dayOf(today.appliedAt!)).toBe(dayOf(now));
       expect(today.favourite).toBe(true);
 
-      expect(await pendingEmails(db)).toHaveLength(2);
+      expect(await pendingEmails(db)).toHaveLength(3);
       expect(await pendingProposals(db)).toHaveLength(1);
       expect(await foundApplications(db)).toHaveLength(2);
       expect(await ignoredApplications(db)).toHaveLength(1);
@@ -221,6 +223,30 @@ describe('the demo seed', () => {
       expect((await readAccent(db))?.value).toBe('teal');
       // No Gmail account is seeded; the Gmail panel says it is off in the demo.
       expect(await db.$count(gmailAccount)).toBe(0);
+    } finally {
+      await memory.close();
+    }
+  }, 30_000);
+
+  it('has one email that disagrees with its own invite, so Home asks instead of suggesting a status', async () => {
+    const { db, memory } = freshDb();
+    try {
+      const now = new Date('2026-12-17T10:30:00Z');
+      await seedDemoDb(db, now);
+      const pending = await pendingEmails(db);
+      const disagreeing = pending.filter(inviteDisagrees);
+      expect(disagreeing.map((email) => email.id)).toEqual(['demo-email-pending-conflict']);
+      const [email] = disagreeing;
+      expect(suggestedStatus(email!)).toBeNull();
+      // The demo sorts with word matching, so the row holds what word matching says about its text.
+      expect(await byWords({ from: email!.from, subject: email!.subject, text: email!.excerpt, job: '' })).toMatchObject({ kind: email!.kind, phrase: email!.phrase });
+      // Both invites can be added, and each one is still ahead.
+      const offers = await invitationViewsForMessages(db, pending.map(({ id }) => id), now);
+      expect(Object.fromEntries([...offers].map(([id, views]) => [id, views.map(({ kind, day }) => ({ kind, day }))]))).toEqual({
+        'demo-email-pending-interview': [{ kind: 'add', day: '2026-12-19' }],
+        'demo-email-pending-conflict': [{ kind: 'add', day: '2026-12-24' }],
+      });
+      expect(pending.filter(({ invited }) => invited).map(({ id }) => id).sort()).toEqual([...offers.keys()].sort());
     } finally {
       await memory.close();
     }
