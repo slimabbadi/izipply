@@ -913,6 +913,13 @@ test('the side panel shows the next step, fields, sent today and new mail in one
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(panel.locator('.sent-today .sent-item').first()).toContainText('Südvolt GmbH');
   await expect(panel.getByRole('button', { name: 'Check name' })).toHaveCount(0);
+
+  // After a fill the panel says what is left instead of asking for details that were just used (#258).
+  await panel.locator('.next-primary').click();
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveText(/required fields? needs? you|Check it, then send it/);
+  await expect(panel.locator('.next-sub')).toHaveText(/\d+ of \d+ fields have an answer\./);
+  await expect(panel.getByRole('button', { name: 'Add your details' })).toHaveCount(0);
+  await panel.screenshot({ path: 'e2e/output/tools/side-panel-filled.png' });
 });
 
 test('copying a profile value and a saved answer puts the displayed text on the clipboard', async ({ context, extensionId }) => {

@@ -341,12 +341,12 @@ it('falls back to watching the URL when the Navigation API is missing', async ()
 });
 
 it('counts the form’s fields and the ones it can fill for the popup', async () => {
-  state.rows = ['ready', 'confirm', 'missing', 'unknown', 'onPage'].map((status) => ({ status }));
+  state.rows = ['ready', 'confirm', 'missing', 'unknown', 'onPage', 'onPage', 'missing'].map((status, i) => ({ status, target: { required: i < 6 } }));
   start();
   const reply = await new Promise((resolve) => {
     expect(state.listener?.({ type: 'form-info' }, {}, resolve)).toBe(true);
   });
-  expect(reply).toEqual({ fields: 5, ready: 2 });
+  expect(reply).toEqual({ fields: 7, ready: 2, answered: 2, needed: 2 });
 });
 
 it('leaves the form count unanswered in a frame without an application form', () => {

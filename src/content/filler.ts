@@ -602,7 +602,13 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
         if (!looksLikeForm()) return undefined;
         return getAll().then((data): FormInfo => {
           const rows = describe(data);
-          return { fields: rows.length, ready: rows.filter((r) => r.status === 'ready' || r.status === 'confirm').length };
+          const count = (test: (row: (typeof rows)[number]) => boolean) => rows.filter(test).length;
+          return {
+            fields: rows.length,
+            ready: count((r) => r.status === 'ready' || r.status === 'confirm'),
+            answered: count((r) => r.status === 'onPage'),
+            needed: count((r) => r.target.required && (r.status === 'missing' || r.status === 'unknown')),
+          };
         });
       case 'page-info': {
         if (!isTop) return undefined;

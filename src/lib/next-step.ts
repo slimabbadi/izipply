@@ -67,6 +67,8 @@ export interface NextStepPage {
   hasForm: boolean;
   fields?: number;
   ready?: number;
+  answered?: number;
+  needed?: number;
   role?: string;
   company?: string;
   location?: string;
@@ -107,6 +109,8 @@ export interface PageContext {
   hasForm: boolean;
   fields?: number;
   ready?: number;
+  answered?: number;
+  needed?: number;
   easyApply: boolean;
 }
 
@@ -134,6 +138,8 @@ export function pageContext(page: PageInfo, form: FormInfo | null): PageContext 
     hasForm,
     fields: hasForm ? form?.fields : undefined,
     ready: hasForm ? form?.ready : undefined,
+    answered: hasForm ? form?.answered : undefined,
+    needed: hasForm ? form?.needed : undefined,
     easyApply: page.easyApply === true,
   };
 }
@@ -242,6 +248,17 @@ export function nextStep(input: NextStepInput): NextStepResult {
     const needsDetails = total != null && ready === 0;
     const alternatives: NextStepAction[] = [];
     if (surface === 'popup') alternatives.push({ id: 'review', label: 'Review fields' });
+    // Nothing left to fill because the fields have their values, not because the profile is empty.
+    if (total != null && ready === 0 && page.answered) {
+      const needed = page.needed ?? 0;
+      return {
+        state: 'form',
+        headline: needed ? `${countOf(needed, 'required field needs', 'required fields need')} you` : 'Check it, then send it',
+        detail: withJob(job, `${page.answered} of ${countOf(total, 'field has', 'fields have')} an answer.`),
+        primary: { id: 'apply', label: 'Mark as applied', quiet: true },
+        alternatives,
+      };
+    }
     alternatives.push({ id: 'apply', label: 'Mark as applied' });
     return {
       state: 'form',

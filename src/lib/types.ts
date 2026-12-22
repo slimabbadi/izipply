@@ -306,7 +306,12 @@ export interface FillReport {
 /** Fields on the page's form, and how many of them izipply has something to fill with. */
 export interface FormInfo {
   fields: number;
+  /** Empty fields izipply has a value for. */
   ready: number;
+  /** Fields that already have a value on the page. */
+  answered?: number;
+  /** Required fields that are empty and that izipply has nothing for. */
+  needed?: number;
 }
 
 export interface PageInfo {

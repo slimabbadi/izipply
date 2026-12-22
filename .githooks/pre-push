@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Refuse pushes whose checked-out commit fails the type check or lint.
+# Refuse pushes that carry merge conflict markers, or whose checked-out commit fails the type check or lint.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -17,6 +17,14 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   commit=$local_sha
   if [[ "$local_ref" == refs/tags/* ]]; then
     commit=$(git rev-parse --verify --quiet "${local_ref}^{commit}" 2>/dev/null || printf '%s' "$local_sha")
+  fi
+  # Type check and lint read no Markdown, so an unresolved merge in a document would pass them.
+  if marked=$(git grep -nE '^(<<<<<<<|>>>>>>>) ' "$commit" --); then
+    {
+      echo "pre-push: $local_ref has merge conflict markers. Resolve them, commit and push again:"
+      printf '%s\n' "$marked"
+    } >&2
+    exit 1
   fi
   if [ -z "$head" ] || [ "$commit" != "$head" ]; then
     echo "pre-push: skipping checks for $local_ref ($local_sha): it is not the commit checked out (${head:-none}); the files on disk are not what is being pushed." >&2
