@@ -266,7 +266,7 @@ describe('nextStep', () => {
     expect(mismatch.headline).toBe('Highlighter can’t find jobs on this page. LinkedIn may have changed its layout.');
   });
 
-  it('tells a filled form from an empty profile', () => {
+  it('tells a filled form from an empty profile (#258)', () => {
     const form = (answered: number, needed: number) => nextStep({
       ...base, page: page({ hasForm: true, fields: 9, ready: 0, answered, needed, role: 'Engineer', company: 'Acme' }),
     });
