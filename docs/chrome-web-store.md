@@ -154,30 +154,17 @@ After approval there are 30 days to publish.
 Test instructions for the reviewer:
 
 ```text
-<<<<<<< HEAD
 No account is needed. After installing, izipply opens a page that lists what it reads and saves, and does nothing until you agree. Choose "Agree and use locally", fill in a name and email under Profile, then open any job application form, for example on a company's careers page. Click the izipply icon to open the side panel, then click "Fill". The optional server connection is only for people who host izipply themselves and is not needed to review the extension.
-=======
-No account is needed. After installing, choose "Use locally", fill in a name and email under Profile, then open any job application form, for example on a company's careers page. Click the izipply icon to open the side panel, then click "Fill". The optional server connection is only for people who host izipply themselves and is not needed to review the extension.
->>>>>>> origin/master
 ```
 
 ## Before submitting
 
-<<<<<<< HEAD
 - **Consent on first run** is built. Google's
   [disclosure rule](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) and its
   [FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) (question 10), read on 22 December 2026,
   ask for a prominent disclosure and a clear yes inside the product before any data is handled. The welcome page does this.
   If izipply starts to handle a new kind of data, the rule asks it to say so prominently again: change the text in
   `src/entrypoints/dashboard/Welcome.tsx` and ask existing installs too.
-=======
-- **Consent on first run is missing.** Google's
-  [disclosure rule](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) asks an extension
-  that handles user data to show what it collects and get a clear yes. Its
-  [FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) says this must happen inside the product,
-  before any data is collected. The listing and the privacy policy don't count. The welcome page doesn't do this yet:
-  [#259](https://github.com/slimabbadi/izipply/issues/259).
->>>>>>> origin/master
 - **Data at rest.** The same FAQ says user data should be "stored at rest using a strong encryption method". izipply keeps it
   in Chrome's extension storage, which is not encrypted. Whether reviewers apply this to data that never leaves the device
   is not stated.
