@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { watchJobsPage } from '../src/content/jobs-in-view';
-import type { JobsMessage, JobsPortMessage } from '../src/content/jobs-in-view';
+import type { JobsMessage, JobsPortMessage, PlacesMessage } from '../src/content/jobs-in-view';
 import { extractJob } from '../src/lib/job';
 import { jobRows, pickedJob, postingUrl } from '../src/lib/jobs-in-view';
 import { LINKEDIN_HOST } from '../src/lib/linkedin-match';
@@ -13,12 +13,22 @@ const fixture = readFileSync(join(__dirname, 'fixtures', 'linkedin-jobs.html'), 
 const now = new Date(2026, 11, 22, 12);
 const ago = (days: number) => new Date(2026, 11, 22 - days, 12).getTime();
 let stop: (() => void) | undefined;
+let follow: ((on: boolean) => void) | undefined;
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+});
 
 afterEach(() => {
   stop?.();
   stop = undefined;
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function watch(path = '/jobs/search/') {
@@ -26,9 +36,14 @@ function watch(path = '/jobs/search/') {
   document.body.innerHTML = new DOMParser().parseFromString(fixture, 'text/html').body.innerHTML;
   const messages: JobsMessage[] = [];
   const events: JobsPortMessage[] = [];
+  const places: PlacesMessage[] = [];
   const before = document.documentElement.outerHTML;
-  stop = watchJobsPage((message) => { if (message.type === 'jobs') messages.push(message); else events.push(message); });
-  return { messages, events, before };
+  ({ stop, follow } = watchJobsPage((message) => {
+    if (message.type === 'jobs') messages.push(message);
+    else if (message.type === 'places') places.push(message);
+    else events.push(message);
+  }));
+  return { messages, events, places, before };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 160));
@@ -68,10 +83,10 @@ describe('reading a results page', () => {
     const seen = new Map();
     watch();
     stop!();
-    watchJobsPage(() => {}, seen)();
+    watchJobsPage(() => {}, seen).stop();
     document.querySelector('[data-job-id="303"]')!.replaceChildren();
     const again: JobsMessage[] = [];
-    stop = watchJobsPage((message) => { if (message.type === 'jobs') again.push(message); }, seen);
+    ({ stop } = watchJobsPage((message) => { if (message.type === 'jobs') again.push(message); }, seen));
     expect(again[0]!.unread).toBe(0);
     expect(again[0]!.jobs[2]!.title).toBe('Product Designer');
   });
@@ -141,6 +156,75 @@ function application(id: string, status: Status, fields: Partial<Application> = 
     history: [{ status: 'applied', at: ago(9) }, { status, at: ago(3) }], ...fields,
   };
 }
+
+describe('following the cards', () => {
+  /** Lays the cards out 100px apart in a column from 200px to 500px, scrolled by `scrolled`. */
+  function layOut(scrolled: () => number) {
+    const list = document.querySelector('ul')!;
+    list.style.overflowY = 'auto';
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === list) return new DOMRect(0, 200, 400, 300);
+      const index = [...list.children].indexOf(this);
+      return index < 0 ? new DOMRect() : new DOMRect(0, 200 + index * 100 - scrolled(), 400, 100);
+    });
+    return list;
+  }
+  const frame = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+  it('says where the visible cards are only while asked to, as they scroll, without writing to the page', async () => {
+    const { places } = watch();
+    let scrolled = 0;
+    const list = layOut(() => scrolled);
+    const before = document.documentElement.outerHTML;
+    list.dispatchEvent(new Event('scroll'));
+    await frame();
+    expect(places).toEqual([]);
+
+    follow!(true);
+    await frame();
+    expect(places).toEqual([{
+      type: 'places', height: innerHeight, ratio: devicePixelRatio, clip: [200, 500], light: true,
+      places: [['101', 200, 100], ['202', 300, 100], ['303', 400, 100]],
+    }]);
+
+    scrolled = 130;
+    list.dispatchEvent(new Event('scroll'));
+    list.dispatchEvent(new Event('scroll'));
+    await frame();
+    expect(places).toHaveLength(2);
+    expect(places[1]!.places.map(([key, top]) => [key, top])).toEqual([['202', 170], ['303', 270], ['404', 370], ['505', 470]]);
+
+    follow!(false);
+    scrolled = 0;
+    list.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('resize'));
+    await frame();
+    expect(places).toHaveLength(2);
+    expect(document.documentElement.outerHTML).toBe(before);
+  });
+
+  it('stops following when the panel closes', async () => {
+    const { places } = watch();
+    const list = layOut(() => 0);
+    follow!(true);
+    stop!();
+    list.dispatchEvent(new Event('scroll'));
+    await frame();
+    expect(places).toEqual([]);
+  });
+
+  it.each([
+    ['rgb(27, 31, 35)', false],
+    ['rgb(255, 255, 255)', true],
+    ['rgba(0, 0, 0, 0.08)', true],
+  ])('reads the ground behind the cards: %s', async (color, light) => {
+    const { places } = watch();
+    layOut(() => 0).parentElement!.style.backgroundColor = color;
+    follow!(true);
+    await frame();
+    expect(places.at(-1)!.light).toBe(light);
+  });
+});
 
 it('names a picked job as its own page would', () => {
   expect(pickedJob({ id: '101', title: 'Platform Engineer (m/w/d)', company: 'Example Systems', label: 'Saved' })).toEqual({

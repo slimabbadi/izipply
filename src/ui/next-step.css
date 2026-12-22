@@ -20,6 +20,18 @@
   color: var(--accent);
 }
 
+.next-mark:has(+ .next-bar) {
+  margin-right: 6px;
+}
+
+.next-bar {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .next-mark .mark {
   width: 18px;
   height: 18px;

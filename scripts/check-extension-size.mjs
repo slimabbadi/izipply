@@ -122,7 +122,9 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // which is its own chunk now that the lazy list uses it too. The list itself stays lazy. Raised to 308,000.
     // Picking a job in the side panel: 306,346 -> 308,422 bytes for the back button, the picked job's history line and
     // recording it without the page. The bottom line is lazy. Raised to 309,000.
-    { name: 'Dashboard and popup', files: initial, limit: 309_000 },
+    // Lining the list up with the page: 308,422 -> 309,899 bytes for the stored choice, the panel's side and the
+    // one-line header. Raised to 310,500.
+    { name: 'Dashboard and popup', files: initial, limit: 310_500 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
     // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups
@@ -135,7 +137,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // #259 consent on first run: 456,023 -> 460,872 bytes for the disclosure, the popup and side panel gate and Welcome's
     // own chunk. Welcome left first paint, which fell from 307,878 to 305,941. Raised to 461,500.
     // Picking a job in the side panel and its bottom line with version and update notice: 461,277 -> 465,037. Raised to 466,000.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 466_000 },
+    // Lining the list up with the page: 465,070 -> 469,072 bytes, most of them the lazy lined-up rows. Raised to 470,000.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 470_000 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
@@ -155,7 +158,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // Issue #241: LinkedIn findApplication ID matching in the shared store adds ~200 bytes; raised to 43,300.
     { name: 'Side panel content script', files: ['content-scripts/panel.js'], limit: 43_300 },
     // Lazy: the side panel injects it only while it is open on a LinkedIn results page, to list that page's jobs.
-    { name: 'LinkedIn job list content script', files: ['content-scripts/jobs.js'], limit: 8_600 },
+    // Following where the cards are while the list is lined up: 8,306 -> 9,721 bytes; raised to 10,300.
+    { name: 'LinkedIn job list content script', files: ['content-scripts/jobs.js'], limit: 10_300 },
     // Issue #170: 14,981 -> 14,354 bytes after trimming the sync link path and highlight rendering. Tightened to 14,800.
     // Jobs in view: 14,799 -> 14,803 bytes from the matcher's `shown` option; raised to 14,900.
     // Issue #259: the consent wait, 14,803 -> 15,211 bytes; raised to 15,500.

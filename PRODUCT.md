@@ -345,6 +345,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   withdrawn. It works with the highlighter off. `content-scripts/jobs.js` is injected only while the panel is open beside
   LinkedIn jobs, reads titles, companies and posting ids, and writes nothing to the page. The list lives in memory; nothing is
   stored, synced or sent.
+- The owner can line that list up with LinkedIn's when Chrome's side panel is on the left: each job's notes sit in the panel at
+  its card's height and follow the scroll. The script reports only the visible cards' positions and whether the page is light or
+  dark, only while lined up. The panel matches the page's light or dark ground and the system font, never LinkedIn's logo, colors
+  or layout, because LinkedIn's terms bar both changing its pages and imitating them. The choice stays in this browser.
 - LinkedIn opens the first result by itself, so the panel shows the list until the owner picks a job: a click on LinkedIn, or on
   the open job's row, shows that posting with a way back to the list. Any other row opens its posting in a new tab. The panel
   reads the posting again when LinkedIn finishes drawing it, so it never describes the job picked before.

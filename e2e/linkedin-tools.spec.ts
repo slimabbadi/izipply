@@ -182,6 +182,26 @@ test('the side panel lists a results page without touching it, and follows the j
   expect(await html()).toBe(page);
   await back.click();
   await expect(rows.nth(2)).toContainText('Saved');
+
+  // Lined up, each job sits at its card's height, scrolls with it, and still leaves the page alone.
+  const untouched = await html();
+  await panel.evaluate(() => { Object.assign(chrome.sidePanel, { getLayout: async () => ({ side: 'left' }) }); window.dispatchEvent(new Event('resize')); });
+  await panel.getByRole('button', { name: 'Line up with LinkedIn’s list' }).click();
+  const line = panel.locator('.side-line').filter({ hasText: 'Research Engineer' });
+  await expect(line).toContainText('Applied today');
+  const fromBottom = (element: Element) => innerHeight - element.getBoundingClientRect().top;
+  const card = results.getByRole('list').getByRole('listitem').filter({ has: results.locator('a[href*="/jobs/view/202"]') });
+  const outOfLine = async () => Math.abs(await line.evaluate(fromBottom) - await card.evaluate(fromBottom));
+  await expect.poll(outOfLine).toBeLessThan(1);
+  await results.bringToFront();
+  await results.setViewportSize({ width: 1000, height: 420 });
+  await results.mouse.wheel(0, 60);
+  await expect.poll(() => results.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect.poll(outOfLine).toBeLessThan(1);
+  expect(await html()).toBe(untouched);
+  await panel.screenshot({ path: 'e2e/output/tools/side-panel-lined-up.png' });
+  await panel.getByRole('button', { name: 'Show as list' }).click();
+  await expect(rows).toHaveCount(5);
   await expect(panel.locator('.side-about')).toContainText(/Version \d+\.\d+\.\d+/);
   await results.evaluate(() => history.pushState({}, '', '/feed/'));
   await expect(rows).toHaveCount(0);

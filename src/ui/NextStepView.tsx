@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { browser } from 'wxt/browser';
 import type { FillReport, Status } from '@/lib/types';
 import { STATUSES, STATUS_LABEL } from '@/lib/types';
@@ -109,6 +109,8 @@ export interface NextStepViewProps {
   jobs?: JobsCount;
   /** Shows that list's headline instead of the posting LinkedIn has open beside it. */
   overview?: boolean;
+  /** One line in the header instead of the state's headline and actions. */
+  bar?: ReactNode;
   /** Leads from a posting back to that list. `focus` when the owner picked the posting in the panel. */
   back?: { count: number; focus: boolean; onClick: () => void };
   /** What the owner already knows about the posting from an earlier one like it. */
@@ -127,7 +129,7 @@ export interface NextStepViewProps {
  * quiet alternatives.
  */
 export function NextStepView({
-  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, overview = false, back, history, record, extra, onFieldsChanged,
+  mode = 'popup', snapshot, tabId, windowId, variantId, hasResume, jobs, overview = false, bar, back, history, record, extra, onFieldsChanged,
 }: NextStepViewProps) {
   const sidePanelMode = mode === 'sidepanel';
   const data = useStore();
@@ -516,6 +518,7 @@ export function NextStepView({
           <Mark />
           <span className="sr-only">izipply</span>
         </span>
+        {bar}
         <div className="next-head-actions">
           {showOpenSidePanel && (
             <button
@@ -622,7 +625,7 @@ export function NextStepView({
         <p className="next-alert" role="status">{HIGHLIGHTER_MISMATCH}</p>
       )}
 
-      <main className="next-content">
+      {!bar && <main className="next-content">
         {back && (
           <button type="button" className="btn next-back" ref={back.focus ? focusOnMount : undefined} onClick={back.onClick}>
             <Icon name="back" size={18} />
@@ -707,7 +710,7 @@ export function NextStepView({
             </p>
           )}
         </div>
-      </main>
+      </main>}
     </div>
   );
 }

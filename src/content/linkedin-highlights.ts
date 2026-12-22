@@ -109,12 +109,12 @@ export interface ListedJob {
   company: string;
 }
 
-/** The job cards on a results page, in page order. Reads the page and never writes to it. */
-export function readJobCards(doc: Document, page: URL): ListedJob[] {
+/** The job cards on a results page with what they say, in page order. Reads the page and never writes to it. */
+export function readJobCards(doc: Document, page: URL): [Element, ListedJob][] {
   const cards = [...findCards(doc, doc.querySelector(detailSel) ?? findNewDetail(doc))];
   return cards
     .sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
-    .map((element) => readPosting(element, page));
+    .map((element) => [element, readPosting(element, page)]);
 }
 
 /** The posting LinkedIn shows beside the results, or on its own page. */
