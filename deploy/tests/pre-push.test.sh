@@ -215,6 +215,20 @@ mv "$work/node_modules.moved" "$repo/node_modules"
 expect_contains "$work/push.log" 'Run pnpm install first' 'missing node_modules'
 [[ $(git -C "$remote" rev-parse refs/heads/main) == "$fourth" ]] || { echo 'FAIL: refused missing-node_modules push changed remote' >&2; exit 1; }
 
+# Conflict markers refuse the push, also in a commit that is not checked out.
+printf '%s HEAD\nours\n=======\ntheirs\n%s other\n' '<<<<<<<' '>>>>>>>' >> "$repo/README.md"
+git -C "$repo" commit -qam marked
+git -C "$repo" update-ref refs/remotes/origin/wip/marked HEAD
+status=$(run_push origin main)
+[[ $status != 0 ]] || { echo 'FAIL: push with conflict markers succeeded' >&2; exit 1; }
+expect_no_pnpm 'conflict markers'
+expect_contains "$work/push.log" 'has merge conflict markers' 'conflict marker message'
+expect_contains "$work/push.log" 'README.md:' 'conflict marker file'
+git -C "$repo" revert --no-edit HEAD > /dev/null
+status=$(run_push origin origin/wip/marked:refs/heads/marked)
+[[ $status != 0 ]] || { echo 'FAIL: push of another marked commit succeeded' >&2; exit 1; }
+[[ $(git -C "$remote" rev-parse refs/heads/main) == "$fourth" ]] || { echo 'FAIL: refused marked push changed remote' >&2; exit 1; }
+
 # postinstall enables .githooks, leaves an existing value alone, and works outside git.
 postinstall=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).scripts.postinstall)" "$root/package.json")
 
