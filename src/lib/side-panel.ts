@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 
 interface SidePanelArea {
   open?: (options: { windowId: number }) => Promise<void> | void;
+  getLayout?: () => Promise<{ side: 'left' | 'right' }>;
   setPanelBehavior?: (behavior: { openPanelOnActionClick: boolean }) => Promise<void> | void;
 }
 
@@ -17,6 +18,11 @@ export function canOpenSidePanel(): boolean {
 
 export function canConfigureSidePanel(): boolean {
   return typeof sidePanelArea()?.setPanelBehavior === 'function';
+}
+
+/** The side of the window the owner put the panel on, or undefined where the browser doesn't say. */
+export async function sidePanelSide(): Promise<'left' | 'right' | undefined> {
+  return (await sidePanelArea()?.getLayout?.())?.side;
 }
 
 export function sidePanelAvailable(): boolean {

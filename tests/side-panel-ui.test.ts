@@ -11,7 +11,7 @@ interface FakePort {
   onMessage: { addListener: (fn: (message: unknown) => void) => void; removeListener: (fn: (message: unknown) => void) => void };
   onDisconnect: { addListener: (fn: () => void) => void; removeListener: (fn: () => void) => void };
   disconnect: ReturnType<typeof vi.fn>;
-  postMessage: (message: unknown) => void;
+  postMessage: ReturnType<typeof vi.fn>;
   push: (message: unknown) => void;
 }
 
@@ -46,7 +46,7 @@ const h = vi.hoisted(() => {
       disconnect: vi.fn(() => {
         for (const fn of [...disconnectListeners]) fn();
       }),
-      postMessage: () => {},
+      postMessage: vi.fn(),
       push: (message) => {
         for (const fn of [...messageListeners]) fn(message);
       },
@@ -70,6 +70,7 @@ const h = vi.hoisted(() => {
     panelState: undefined as undefined | ((tabId: number, message: { variantId?: string | null }) => Promise<PanelState> | PanelState),
     sidePanel: undefined as undefined | {
       open?: (options: { windowId: number }) => Promise<void> | void;
+      getLayout?: () => Promise<{ side: 'left' | 'right' }>;
       setPanelBehavior?: (behavior: { openPanelOnActionClick: boolean }) => Promise<void> | void;
     },
     syncStatus: { url: '', enabled: false, pending: 0, pendingIds: [] as string[] },
@@ -717,6 +718,99 @@ describe('SidePanel on a LinkedIn results page', () => {
 
     await click('All jobs on this page2');
     expect(labels()).toEqual(['Rejected · Applied today', 'Saved']);
+  });
+
+  describe('lined up with the page', () => {
+    let side: 'left' | 'right';
+    const places = (light = true, at: [string, number, number][] = [['11', 300, 90], ['22', 390, 120]]) => ({
+      type: 'places', height: 800, ratio: 1, clip: [280, 800], light, places: at,
+    });
+    const lines = () => [...container.querySelectorAll<HTMLElement>('.side-line')];
+    const asked = () => jobsPorts().at(-1)!.port.postMessage.mock.calls.map(([message]) => (message as { on: boolean }).on);
+
+    beforeEach(() => {
+      vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        disconnect() {}
+      });
+      vi.stubGlobal('innerHeight', 860);
+      side = 'left';
+      h.sidePanel = { getLayout: async () => ({ side }) };
+    });
+
+    it('draws each job’s notes at its card’s height on the page’s ground, and goes back to the list', async () => {
+      await render(createElement(SidePanel));
+      await settle(() => expect(jobsPorts()).toHaveLength(1));
+      await push(listed);
+      expect(asked()).toEqual([false]);
+      await click('Line up with LinkedIn’s list');
+      expect(asked()).toEqual([false, true]);
+      await push(places());
+      // The panel is 60px taller than the page and both end at the same edge.
+      expect(lines().map((line) => [line.dataset.tone, line.style.transform, line.style.height])).toEqual([
+        ['rejected', 'translateY(360px)', '90px'], ['new', 'translateY(450px)', '120px'],
+      ]);
+      expect(lines()[0]!.textContent).toBe('Backend Engineer at Acme: RejectedApplied today');
+      expect(text()).toContain('1 of 2 new to you');
+      expect(text()).not.toContain('Sent today');
+      expect(document.documentElement.dataset.beside).toBe('light');
+      await push(places(false));
+      expect(document.documentElement.dataset.beside).toBe('dark');
+
+      await clickEl(container.querySelectorAll<HTMLElement>('.side-line-open')[1]!);
+      expect(headline()).toBe('Not on your board yet');
+      expect(asked().at(-1)).toBe(false);
+      await click('All jobs on this page2');
+      expect(lines()).toHaveLength(2);
+      expect(asked().at(-1)).toBe(true);
+
+      await click('Show as list');
+      expect(container.querySelectorAll('.side-job')).toHaveLength(2);
+      expect(document.documentElement.dataset.beside).toBeUndefined();
+      expect(asked().at(-1)).toBe(false);
+      expect(h.storage.get('panelLineUp')).toBe(false);
+    });
+
+    it('explains how to move a panel on the right, and lines up once it is on the left', async () => {
+      side = 'right';
+      await render(createElement(SidePanel));
+      await settle(() => expect(jobsPorts()).toHaveLength(1));
+      await push(listed);
+      await click('Line up with LinkedIn’s list');
+      expect(text()).toContain('set Chrome Panels to Left');
+      expect(container.querySelectorAll('.side-job')).toHaveLength(2);
+      expect(asked()).not.toContain(true);
+      await click('Open Chrome’s settings');
+      expect(h.createTab).toHaveBeenLastCalledWith({ url: 'chrome://settings/appearance' });
+
+      side = 'left';
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      await push(places());
+      expect(lines()).toHaveLength(2);
+    });
+
+    it('asks a reloaded page to follow again', async () => {
+      h.storage.set('panelLineUp', true);
+      await render(createElement(SidePanel));
+      await settle(() => expect(jobsPorts()).toHaveLength(1));
+      await push(listed);
+      await push(places());
+      (jobsPorts()[0]!.port.disconnect as () => void)();
+      await act(async () => { for (const fn of h.tabUpdated) fn(1, { status: 'complete' }); });
+      await settle(() => expect(jobsPorts()).toHaveLength(2));
+      expect(lines()).toHaveLength(0);
+      await settle(() => expect(asked().at(-1)).toBe(true));
+    });
+
+    it('offers nothing where the browser can’t say which side the panel is on', async () => {
+      h.sidePanel = {};
+      h.storage.set('panelLineUp', true);
+      await render(createElement(SidePanel));
+      await settle(() => expect(jobsPorts()).toHaveLength(1));
+      await push(listed);
+      expect(button('Line up with LinkedIn’s list')).toBeUndefined();
+      expect(container.querySelectorAll('.side-job')).toHaveLength(2);
+    });
   });
 
   it('names a picked job from the list when LinkedIn’s page doesn’t, and keeps that name when marking it applied', async () => {

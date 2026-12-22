@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   sidePanel: undefined as undefined | {
     open?: (options: { windowId: number }) => Promise<void> | void;
+    getLayout?: () => Promise<{ side: 'left' | 'right' }>;
     setPanelBehavior?: (behavior: { openPanelOnActionClick: boolean }) => Promise<void> | void;
   },
 }));
@@ -20,6 +21,7 @@ import {
   canOpenSidePanel,
   openSidePanel,
   sidePanelAvailable,
+  sidePanelSide,
   syncSidePanelBehavior,
 } from '../src/lib/side-panel';
 
@@ -33,6 +35,7 @@ it('degrades cleanly when the browser has no sidePanel API', async () => {
   expect(canConfigureSidePanel()).toBe(false);
   await expect(openSidePanel(12)).resolves.toBe(false);
   await expect(syncSidePanelBehavior(true)).resolves.toBe(false);
+  await expect(sidePanelSide()).resolves.toBeUndefined();
 });
 
 it('feature-detects each sidePanel method separately', () => {

@@ -13,6 +13,7 @@ import { useStore } from '@/ui/useStore';
 import { useSyncStatus } from '@/ui/useSyncStatus';
 import { useWaitingNotifications } from '@/ui/useNotifications';
 import { usePageSnapshot } from '@/ui/usePageSnapshot';
+import { useLineUp } from './useLineUp';
 
 const SidePanelAbout = lazy(() => import('./SidePanelAbout').then((module) => ({ default: module.SidePanelAbout })));
 const SidePanelFields = lazy(() => import('./SidePanelFields').then((module) => ({ default: module.SidePanelFields })));
@@ -139,6 +140,16 @@ function PageSidePanel() {
   const showPicked = results && (isOpen || !!fromList);
   const overview = results && !showPicked;
   const listing = listTab != null && !jobs;
+  const { wanted: lineUp, side, choose: chooseLineUp } = useLineUp();
+  const matching = results && lineUp && side === 'left';
+  const linedUp = matching && overview && !!jobs?.total;
+  // Lined up, the panel reads as a margin of the page, so it takes the page's light or dark ground and a plain face.
+  const beside = matching ? jobs?.ground : undefined;
+  useLayoutEffect(() => {
+    if (!beside) return;
+    document.documentElement.dataset.beside = beside;
+    return () => { delete document.documentElement.dataset.beside; };
+  }, [beside]);
 
   const hasForm = !overview && !fromList && (context?.hasForm ?? false);
   const posting = !overview && !fromList && (context?.posting ?? false);
@@ -184,6 +195,12 @@ function PageSidePanel() {
         hasResume={!!selectedVariant || !!data?.resume}
         jobs={jobs}
         overview={overview}
+        bar={linedUp && jobs ? (
+          <>
+            <span className="next-bar">{jobs.fresh ? `${jobs.fresh} of ${jobs.total} new to you` : `Nothing new in ${jobs.total}`}</span>
+            <button type="button" className="btn quiet" onClick={() => chooseLineUp(false)}>Show as list</button>
+          </>
+        ) : undefined}
         back={showPicked && jobs ? { count: jobs.total, focus: !!picked?.here, onClick: () => setPicked(undefined) } : undefined}
         history={showPicked ? jobs?.picked?.label : undefined}
         record={fromList ? (status) => recordJob(fromList.job, status) : undefined}
@@ -201,6 +218,9 @@ function PageSidePanel() {
             sync={sync}
             pickedId={pickedId}
             hidden={!overview}
+            side={side}
+            linedUp={linedUp}
+            onLineUp={() => chooseLineUp(true)}
             onRead={setJobs}
             onPick={(id, here) => pick(listTab, id, here)}
             onPostingChange={snapshot.reload}
@@ -218,20 +238,22 @@ function PageSidePanel() {
           />
         </LazyBoundary>
       )}
-      <LazyBoundary fallback={null}>
-        <SidePanelToday
-          applications={apps}
-          sync={sync}
-          waiting={waiting}
-          fit={posting && page ? {
-            resumeText: data?.resumeText ?? '',
-            title,
-            postingText,
-            requirements,
-            tasks,
-          } : undefined}
-        />
-      </LazyBoundary>
+      {!linedUp && (
+        <LazyBoundary fallback={null}>
+          <SidePanelToday
+            applications={apps}
+            sync={sync}
+            waiting={waiting}
+            fit={posting && page ? {
+              resumeText: data?.resumeText ?? '',
+              title,
+              postingText,
+              requirements,
+              tasks,
+            } : undefined}
+          />
+        </LazyBoundary>
+      )}
       <LazyBoundary fallback={null}><SidePanelAbout sync={sync} serverVersion={waiting.serverVersion} /></LazyBoundary>
     </>
   );

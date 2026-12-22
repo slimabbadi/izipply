@@ -11,6 +11,8 @@ export interface JobRow extends ListedJob {
   tracked?: Application;
   /** The posting's own status, or `company` for another role there. Undefined when it is new to the owner. */
   tone?: Status | 'company';
+  /** Matched by name rather than by posting, so it may be a different opening. */
+  possible?: boolean;
   /** The same words the highlighter writes on the page. */
   label?: string;
 }
@@ -23,6 +25,8 @@ export const postingUrl = (job: ListedJob): string | undefined =>
 export interface PageJobs extends JobsCount {
   /** The page shows results, so the list leads even while it is empty. */
   results: boolean;
+  /** The background the page draws its results on. Known once the list has been lined up. */
+  ground?: 'light' | 'dark';
   /** The job the owner picked, when it is on the list. */
   picked?: PickedJob;
 }
@@ -60,6 +64,6 @@ export function jobRows(jobs: readonly ListedJob[], applications: readonly Appli
       // The highlighter leaves these out: the job is on the board, but nothing was sent or it was withdrawn.
       : !isMarked(found.job) ? found.confidence === 'id' ? name : `Possibly ${name.toLowerCase()}`
         : status === 'interviewing' && found.confidence === 'id' ? `${name} · ${badge}` : badge;
-    return { ...job, tracked: byId.get(found.job.id), tone: found.confidence === 'company' ? 'company' : status, label };
+    return { ...job, tracked: byId.get(found.job.id), tone: found.confidence === 'company' ? 'company' : status, possible: found.confidence === 'name', label };
   });
 }
