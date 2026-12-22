@@ -9,9 +9,12 @@ HTTPS requests to your server.
 The extension has no server of its own. Nothing it reads or stores goes to izipply's developer, and it contains no
 analytics or advertising.
 
+<<<<<<< HEAD
 **Your agreement.** After a new install, the extension shows what it reads and saves. Until you choose Agree and use
 locally or Agree and connect, it reads, fills and saves nothing.
 
+=======
+>>>>>>> origin/master
 **What it reads.** It runs on the pages you open, because application forms sit on employers' own websites. It checks
 whether a page is an application form or a job posting. It reads form fields so it can fill them, and the company, title,
 location and text of the posting so it can record the job. On LinkedIn it reads the job cards to mark jobs already on your
