@@ -6,6 +6,7 @@ import {
   ARROW, cleanCompany, companyFromDisplay, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, NOT_EMPLOYERS, parseSender,
   plainText, registrableLabel, systemSlugCompany, tidy, fromSlug,
 } from './mail-match';
+import { cleanTitle } from '@shared/text';
 
 export { ARROW, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, plainText };
 
@@ -21,7 +22,7 @@ const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\S))`;
 /** "AW: Bewerbung …" is a reply to the owner's own mail, and "AW" isn't a company. */
 const withoutReplyPrefix = (subject: string) => subject.replace(/^(?:(?:re|aw|wg|fwd?|antw)\s*:\s*)+/i, '');
 
-const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean }[] = [
+const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean; platform?: string }[] = [
   // "Recruiter | Gespräch bestätigt: Developer bei Acme": the employer, not the recruiter who booked it.
   {
     pattern: /(?:gespräch|\binterview)\b[^.!?\n]{0,100}?\bbei\s+(.+?)(?:[.!?\n|/]|:\s| - | – |$)/i,
@@ -34,6 +35,8 @@ const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean }[
     lowercaseOk: false,
   },
   { pattern: /your application was sent to (.+)$/i, lowercaseOk: true },
+  // Instaffo's news that an employer accepted the application. From anyone else it is a person's name.
+  { pattern: /^(.+?) wants to meet you\b/i, lowercaseOk: true, subjectOnly: true, platform: 'instaffo' },
   { pattern: /deine bewerbung (?:wurde )?an (.+?) (?:gesendet|übermittelt)/i, lowercaseOk: true },
   // "applying to the UI/UX Engineer role at Acme", "Your application to Engineer (m/w/d) | Remote at Acme"
   {
@@ -70,9 +73,11 @@ const looksLikeName = (name: string, lowercaseOk = false) =>
   && name.split(/\s+/).length <= 5 && !ROLE_WORDS.test(name);
 
 function fromPhrases(mail: Mail): string {
+  const platform = registrableLabel(parseSender(mail.from).domain);
   for (const [index, place] of [withoutReplyPrefix(mail.subject), mail.text.slice(0, 1500)].entries()) {
     for (const phrase of PHRASES) {
       if (phrase.subjectOnly && index > 0) continue;
+      if (phrase.platform && phrase.platform !== platform) continue;
       const found = phrase.pattern.exec(place)?.[1];
       const name = found ? cleanCompany(found, { allowPlatform: true }) : '';
       if (looksLikeName(name, phrase.lowercaseOk)) return name;
@@ -115,6 +120,7 @@ const ROLE: RegExp[] = [
   /\b(?:bewerbung|application)\s+(?:als|as|for(?: the)?)\s+(.+?)(?:\s+(?:bei|at|position|role)\b|[|!.(]| - | – |$)/i,
   /\bfor the (.+?) (?:position|role)\b/i,
   /\bals (.+?) bei\b/i,
+  /\bfür die (?:stelle|position)\s+(?:als\s+)?(.{2,120}?)\s+(?:wurde|bei|ist)\b/i,
   new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?(${IN_SENTENCE}+?)\s+(?:(?:role|position)\s+)?at\b`, 'i'),
 ];
 
@@ -134,8 +140,23 @@ function cleanRole(raw: string): string {
   return tidy(role === raw || JOB_TITLE.test(role) ? role : '');
 }
 
+/** Words of a sentence or a notice, which a job title in front of the company doesn't have. */
+const NOT_A_TITLE = /\b(?:your|you|our|we|from|for|update|new|jobs|interview|application|survey|reminder|invitation|bewerbung|ihre?|deine?|unsere?)\b/i;
+
+/** "Product Engineer (Web) - Acme": how applicant systems such as Workable title their mail. */
+function roleBeforeCompany(subject: string, company: string): string {
+  const line = withoutReplyPrefix(subject).trim();
+  const tail = [' - ', ' – ', ' | '].map((dash) => dash + company).find((end) => line.toLowerCase().endsWith(end.toLowerCase()));
+  if (!company || !tail) return '';
+  // Only the (m/w/d) goes: the rest of the title stands as the employer wrote it.
+  const title = cleanTitle(line.slice(0, -tail.length)).trim();
+  return JOB_TITLE.test(title) && !NOT_A_TITLE.test(title) && title.length <= 80 ? title : '';
+}
+
 export function guessRole(mail: Mail, company = ''): string {
   const { subject, text } = plainMail(mail);
+  const titled = roleBeforeCompany(subject, company);
+  if (titled) return titled;
   for (const place of [subject, text.slice(0, 1500)]) {
     for (const pattern of ROLE) {
       const found = pattern.exec(place)?.[1];

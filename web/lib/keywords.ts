@@ -388,7 +388,7 @@ const NUDGES: { domain: string; subject: RegExp }[] = [
   {
     domain: 'instaffo.com',
     subject:
-      /\b(?:your chat has gone quiet|your process is currently stuck|dein prozess haengt gerade fest|is still waiting for your reply|one message away from talking to|still pending your reply)\b/,
+      /\b(?:your chat has gone quiet|your process is currently stuck|dein prozess haengt gerade fest|is (?:still )?waiting for (?:your reply|you)|one message away from talking to|how to move forward at|your interview invitation is waiting|still pending your reply|noch offen deine antwort auf die nachricht)\b/,
   },
   { domain: 'indeed.com', subject: /\bheben sie sich mit einer kurzen nachricht\b/ },
   { domain: 'indeedemail.com', subject: /\bheben sie sich mit einer kurzen nachricht\b/ },

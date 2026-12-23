@@ -1,4 +1,4 @@
-import { deleteEmails, deleteProposals, insertEmails, insertProposals } from './db';
+import { deleteEmails, deleteProposals, forgetJobs, insertEmails, insertProposals, pool } from './db';
 import { expect, test } from './test';
 import { seedJob } from './seed';
 import { forget, push, server } from './sync';
@@ -163,6 +163,47 @@ test('found mail and agent suggestions share one line per decision and one set o
   } finally {
     await deleteEmails(mail);
     await deleteProposals([agent]);
+  }
+});
+
+test('Accept all lists every suggestion, the hidden ones too, then applies them and moves the deleted job to Trash', async ({ page }) => {
+  const run = Date.now().toString(36);
+  const agent = `home-all-${run}`;
+  const copy = `home-copy-${run}`;
+  await push(appliedJob(copy, `Copyco ${run}`, Date.now() - 3 * DAY));
+  const added = ['Aaco', 'Beco', 'Ceco', 'Deco'].map((name) => `${name} ${run}`);
+  await insertProposals([
+    ...added.map((company) => ({ kind: 'add' as const, company, title: 'Engineer', tokenName: agent })),
+    { kind: 'delete', jobId: copy, tokenName: agent },
+  ]);
+  const live = async () => (await pool().query<{ company: string }>(
+    'SELECT company FROM jobs WHERE company LIKE $1 AND deleted_at IS NULL ORDER BY company', [`% ${run}`],
+  )).rows.map((row) => row.company);
+  try {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await page.goto(`${server()}/`);
+    await expect(page.locator('#suggestions-list > li')).toHaveCount(4);
+    await page.locator('#suggestions').getByRole('button', { name: 'Accept all' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Accept all 5 suggestions?' });
+    await expect(dialog.getByRole('region', { name: 'Move to Trash 1' })).toContainText(`Copyco ${run}`);
+    for (const company of added) await expect(dialog).toContainText(company);
+    // The answer is in reach before scrolling, and leaving changes nothing.
+    await expect(dialog.getByRole('button', { name: 'Accept 5' })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#suggestions').getByRole('button', { name: 'Accept all' })).toBeFocused();
+    expect(await live()).toEqual([`Copyco ${run}`]);
+
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Accept 5' }).click();
+    await expect(page.locator('.toast')).toContainText('5 suggestions accepted. 1 job is in Trash.');
+    await expect(page.locator('#suggestions')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeFocused();
+    expect(await live()).toEqual(added);
+  } finally {
+    await deleteProposals([agent]);
+    const { rows } = await pool().query<{ id: string }>('SELECT id FROM jobs WHERE company LIKE $1', [`% ${run}`]);
+    await forgetJobs(rows.map((row) => row.id));
   }
 });
 

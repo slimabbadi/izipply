@@ -18,6 +18,16 @@
 [data-replaces] .value ins { font-weight: 500; }
 .empty, .arrow { color: var(--text-3); }
 
+/* Accept all: the jobs that go to Trash first, then what changes and what is added. */
+.group { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 500; }
+.group[data-kind='delete'] { color: var(--danger); }
+.group span { margin-left: 4px; color: var(--text-3); font-weight: 400; }
+.review { margin: 0; padding: 0; list-style: none; }
+.review li { display: grid; gap: 4px; padding-block: 8px; }
+.review li + li { border-top: 1px solid var(--line); }
+.who { margin: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.who span { margin-left: 8px; color: var(--text-2); font-size: 13px; font-weight: 400; }
+
 @container home-section (max-width: 559px) {
   .change { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .change + .change { margin-top: 4px; }

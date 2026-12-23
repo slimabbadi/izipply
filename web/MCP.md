@@ -173,8 +173,9 @@ confirming.
 Over `/api/mcp`, a write tool checks its input and returns
 `{ "queued": true, "proposalId": "…", "status": "pending" }`. Nothing has changed yet. The suggestion
 appears under **Agent suggestions** on Home with the token's name, the reason, and every old and new
-value. **Accept** applies it through the same functions the app uses; **Dismiss** discards it. You can
-do either for several at once. There is no tool to accept, dismiss or list suggestions, so an agent
+value. **Accept** applies it through the same functions the app uses; **Dismiss** discards it. From
+four suggestions on, **Accept all** lists every change, deletions included, and applies them together
+once you confirm. There is no tool to accept, dismiss or list suggestions, so an agent
 finds out by reading the job.
 
 - A duplicate addition, a stale `revision`, a missing job or a change that changes nothing is refused

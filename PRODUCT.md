@@ -58,14 +58,16 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   in one list only: answers to confirm (each reply drawn from the applied date to the answer, with the days between);
   in conversation (interviewing and offer jobs with their next interview or what is missing);
   Found in your email (past applications discovered in the last 12 months of mail, added to the board when the
-  owner confirms); Agent suggestions (changes a remote MCP client asked for, each accepted or dismissed by the owner);
+  owner confirms); Agent suggestions (changes a remote MCP client asked for, each accepted or dismissed by the owner, or all
+  accepted at once after a dialog lists every change);
   waiting to hear (applied jobs with nothing to confirm and nothing due soon, counted since they were sent or since the
   last follow-up marked done, searchable and sortable: still fresh under 14 days, worth a follow-up from 14 to 30, and
   probably no answer after 30 with nothing planned, folded until the owner reviews it and closed only by the owner);
   due soon (follow-ups, application deadlines and interviews that are overdue, due today or in the next seven days, and
   interview offers from replies the owner confirmed but has not added or dismissed); the applications sent on each of
   the last 14 days; and the latest rejections from the last 30 days). Four or more clear items of one kind can be
-  confirmed together, never an uncertain or contradictory one and never a delete. A row handled on Home stays in place
+  confirmed together, never an uncertain or contradictory one. Accepting all agent suggestions is the only way to delete
+  several jobs at once there: its dialog names each job that goes to Trash before anything happens. A row handled on Home stays in place
   with Undo until the owner leaves the page. When nothing needs the owner, Home says so.
   The badge on the Home link counts the rows that need the owner, without dates still to come, fresh applications or the
   folded ones. Marking an item done there offers Undo.

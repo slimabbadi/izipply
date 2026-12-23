@@ -10,7 +10,7 @@ import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole, statedEmployer } from './guess';
 import { addJob, findDuplicate, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
-import { companyGroupKey, isNewApplication, matchMail, namesAgree, searchableCompany } from './mail-match';
+import { companyGroupKey, isNewApplication, matchMail, namesAgree, REAPPLICATION_DAYS, searchableCompany } from './mail-match';
 import { clearNoResponse } from './no-response-db';
 import { findMeaning, isAutomatedSender, isNoise, mentionsJob } from './keywords';
 import { errorLabel } from './mcp/errors';
@@ -666,6 +666,23 @@ export async function addFound(db: Db, ids: string[], company: string, role: str
   return (await addFoundJob(db, ids, company, role, true))?.id ?? null;
 }
 
+/**
+ * The job that mail without a role belongs to: the only one on the board at that company. Such mail is
+ * mostly a platform's follow-up, and a job made from it would copy the application. With several jobs
+ * there it can't be told which one is meant, and mail sent long before the application is about another.
+ */
+async function onlyApplication(
+  tx: Db, company: string, first: { kind: EmailKind; receivedAt: Date }, last: { receivedAt: Date },
+): Promise<string | null> {
+  const live = await tx.select({ id: jobs.id, company: jobs.company, appliedAt: jobs.appliedAt })
+    .from(jobs).where(isNull(jobs.deletedAt));
+  const there = live.filter((job) => namesAgree(job.company, company));
+  const [job] = there;
+  if (!job || there.length > 1 || isNewApplication(first.kind, first.receivedAt, there)) return null;
+  const earlier = !!job.appliedAt && last.receivedAt.getTime() < job.appliedAt.getTime() - REAPPLICATION_DAYS * 86_400_000;
+  return earlier ? null : job.id;
+}
+
 /** Like addFound, and says whether the job is new or was already on the board. Job and emails commit together. */
 export function addFoundJob(
   db: Db, ids: string[], company: string, role: string, allowDuplicate = false,
@@ -685,9 +702,10 @@ export function addFoundJob(
     let keepSeparate = allowDuplicate;
     if (allowDuplicate) {
       const twin = await findDuplicate(tx, '', company, role);
-      keepSeparate = !!twin && isNewApplication('received', first.receivedAt, [twin]);
+      keepSeparate = !!twin && isNewApplication(first.kind, first.receivedAt, [twin]);
     }
-    const { id, existed } = await addJob(
+    const joined = role ? null : await onlyApplication(tx, company, first, last);
+    const { id, existed } = joined ? { id: joined, existed: true } : await addJob(
       tx,
       { company, title: role, location: '', url: '', notes: '', appliedAt: first.receivedAt },
       'applied',

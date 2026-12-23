@@ -22,7 +22,7 @@ const { Pool, Client } = requireFromWeb('pg') as PgModule;
 let cachedUrl: string | undefined;
 let cachedPool: PgPoolLike | undefined;
 
-function pool(): PgPoolLike {
+export function pool(): PgPoolLike {
   const url = process.env.E2E_DATABASE_URL;
   if (!url) throw new Error('E2E_DATABASE_URL is not set.');
   if (cachedPool && cachedUrl === url) return cachedPool;

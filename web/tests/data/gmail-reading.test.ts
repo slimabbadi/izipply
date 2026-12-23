@@ -116,6 +116,11 @@ describe('filtering automated mail', () => {
     mail('Acme is still waiting for your reply', 'notifications@app.instaffo.com'),
     mail('One message away from talking to Acme', 'notifications@app.instaffo.com'),
     mail('Still pending: Your reply', 'notifications@app.instaffo.com'),
+    mail('Noch offen: Deine Antwort auf die Nachricht von Acme', 'notifications@app.instaffo.com'),
+    mail('Anna is waiting for your reply', 'notifications@app.instaffo.com'),
+    mail('Acme is waiting for you', 'notifications@app.instaffo.com'),
+    mail('How to move forward at Acme', 'notifications@app.instaffo.com'),
+    mail('Reminder: Your interview invitation is waiting 💬', 'notifications@app.instaffo.com'),
     mail('Heben Sie sich mit einer kurzen Nachricht ab', 'Indeed <donotreply@indeed.com>'),
   ])('drops "$subject" from $from', (email) => {
     expect(isNoise(email)).toBe(true);
@@ -137,6 +142,9 @@ describe('filtering automated mail', () => {
     mail('Ihre Zusage und Ihr Arbeitsvertrag'),
     mail('Anna is still waiting for your reply'),
     mail('Your interview at Acme', 'Instaffo <notifications@app.instaffo.com>'),
+    mail('Anna invited you to an interview', 'Instaffo <notifications@app.instaffo.com>'),
+    mail('Acme wants to meet you 🎉', 'Instaffo <notifications@app.instaffo.com>'),
+    mail('How to move forward at Acme', 'Anna <anna@acme.de>'),
     mail('Your chat has gone quiet', 'Anna <anna@notinstaffo.com>'),
     mail('Hello', 'Anna <anna@mysubstack.com>'),
     mail('Hello', '"jobagent@example.de" <anna@acme.de>'),
@@ -159,6 +167,8 @@ describe('guessing the company an application email is about', () => {
     [mail('Ann <ann@initech.example>', 'Thanks', 'Thank you for applying to the UI/UX Engineer role at Initech Labs. Sadly…'), 'Initech Labs'],
     [mail('Indeed <noreply@indeed.com>', 'Die Anzeige für eine Stelle als Developer (m/w/d) bei Initech GmbH wurde geschlossen.'), 'Initech GmbH'],
     [mail('Ann <ann@initech.de>', 'AW: Bewerbung auf die Stellenanzeige "Developer"'), 'Initech'],
+    [mail('Instaffo <notifications@app.instaffo.com>', 'Initech GmbH & Co. KG wants to meet you 🎉'), 'Initech GmbH & Co. KG'],
+    [mail('Jobs <noreply@greenhouse-mail.io>', 'Anna wants to meet you'), ''],
   ])('%o', (email, company) => {
     expect(guessCompany(email)).toBe(company);
   });
@@ -196,6 +206,28 @@ describe('guessing the company an application email is about', () => {
     ['Ihre Bewerbung als Product Engineer', 'Product Engineer'],
   ])('keeps confirmation prose out of the role: %s', (subject, role) => {
     expect(guessRole(mail('x@initech.example', subject))).toBe(role);
+  });
+
+  it.each([
+    ['Software Engineer, Web Development (all genders) - Initech Group', 'Software Engineer, Web Development'],
+    ['Product Engineer (Web) – Initech Group', 'Product Engineer (Web)'],
+    ['Re: Staff/ Senior Full Stack Engineer (all genders) - initech group', 'Staff/ Senior Full Stack Engineer'],
+    ['Data Engineer - Platform - Initech Group', 'Data Engineer - Platform'],
+    // Only the company this mail is from ends the role, and only a job title stands before it.
+    ['Software Engineer - Hooli', ''],
+    ['Complete our anonymous survey - Initech Group', ''],
+    ['Your Software Engineer interview - Initech Group', ''],
+    ['Update from the hiring manager - Initech Group', ''],
+    ['New jobs for a Software Engineer - Initech Group', ''],
+    ['Initech Group', ''],
+  ])('reads the role in front of the company an applicant system signs with: %s', (subject, role) => {
+    expect(guessRole(mail('Initech Group <noreply@candidates.workablemail.com>', subject), 'Initech Group')).toBe(role);
+  });
+
+  it('reads the role a German receipt names', () => {
+    const text = 'Ihre Bewerbung für die Stelle Software Engineer, Web Development (all genders) wurde erfolgreich übermittelt.';
+    expect(guessRole({ ...mail('Workable <noreply@candidates.workablemail.com>', 'Danke für Ihre Bewerbung bei Initech Group'), text }, 'Initech Group'))
+      .toBe('Software Engineer, Web Development');
   });
 
   it('reads the role, and not the company, from the subject', () => {
