@@ -165,3 +165,62 @@ test('found mail and agent suggestions share one line per decision and one set o
     await deleteProposals([agent]);
   }
 });
+
+test('the owner drags Home’s sections into order, hides one, and finds it that way after a reload', async ({ page }) => {
+  const job = `home-order-${Date.now().toString(36)}`;
+  await push(appliedJob(job, 'Orderco', Date.now() - 2 * DAY));
+  const dialog = page.getByRole('dialog', { name: 'Customize Home' });
+  const customize = page.getByRole('button', { name: 'Customize' });
+  const names = (list: string) => dialog.getByRole('region', { name: list }).locator('li').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-section')));
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${server()}/`);
+    await customize.click();
+    expect(await names('Sections')).toEqual(['replies', 'conversation', 'found', 'suggestions', 'waiting']);
+    // The pointer drags the last section to the top.
+    const grip = await dialog.getByRole('button', { name: 'Move Waiting to hear' }).boundingBox();
+    const first = await dialog.getByRole('button', { name: 'Move Answers to confirm' }).boundingBox();
+    await page.mouse.move(grip!.x + 10, grip!.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(first!.x + 10, first!.y - 4, { steps: 8 });
+    await page.mouse.up();
+    expect(await names('Sections')).toEqual(['waiting', 'replies', 'conversation', 'found', 'suggestions']);
+    // The arrow keys move a section too, and the focus goes with it.
+    await dialog.getByRole('button', { name: 'Move Agent suggestions' }).focus();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    expect(await names('Sections')).toEqual(['waiting', 'replies', 'suggestions', 'conversation', 'found']);
+    await expect(dialog.getByRole('button', { name: 'Move Agent suggestions' })).toBeFocused();
+    await expect(dialog.getByRole('checkbox', { name: 'Show Answers to confirm' })).toHaveCount(0);
+    await dialog.getByRole('checkbox', { name: 'Show Sent, last 14 days' }).uncheck();
+
+    // A save that fails keeps the dialog and the new order.
+    await page.route('**/*', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+    await dialog.getByRole('button', { name: 'Save layout' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('That didn’t save');
+    await page.unroute('**/*');
+    await dialog.getByRole('button', { name: 'Save layout' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(customize).toBeFocused();
+    await expect(page.locator('#sent')).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.locator('#waiting')).toBeVisible();
+    await expect(page.locator('#sent')).toHaveCount(0);
+    await customize.click();
+    expect(await names('Sections')).toEqual(['waiting', 'replies', 'suggestions', 'conversation', 'found']);
+    // Escape leaves everything as saved; the default order comes back only once it is saved.
+    await dialog.getByRole('button', { name: 'Reset to default' }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#sent')).toHaveCount(0);
+  } finally {
+    await page.goto(`${server()}/`);
+    await customize.click();
+    await dialog.getByRole('button', { name: 'Reset to default' }).click();
+    await dialog.getByRole('button', { name: 'Save layout' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#sent')).toBeVisible();
+    await forget([job]);
+  }
+});

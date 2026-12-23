@@ -25,6 +25,7 @@ import { restoreIgnoredFound, restoreJobs } from './bulk';
 import { addFound, foundEmailEvidence, ignoreFound, rematchAfterRestore, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
 import { createPairingCode, DEVICE_NAME_MAX, pairingStatus } from './pairing';
+import { saveHomeLayout } from './home';
 import { currentJudge, storeSortingSettings, type SortingSaveResult } from './judge';
 import { CHANNEL, notify } from './live';
 import { parseJobReference, type JobReferenceSaveResult } from './job-reference';
@@ -625,6 +626,13 @@ export async function saveSortingSettingsAction(input: unknown): Promise<Sorting
   const result = await storeSortingSettings(db, input);
   if (result.ok) refresh();
   return result;
+}
+
+/** Saves the order of Home's sections and which of them show. */
+export async function saveHomeLayoutAction(input: unknown): Promise<void> {
+  await requireOwner();
+  await saveHomeLayout(db, input);
+  refresh();
 }
 
 export async function disconnectGmailAction(): Promise<void> {

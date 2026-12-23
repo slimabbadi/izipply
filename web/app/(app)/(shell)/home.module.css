@@ -3,6 +3,7 @@
 .head { align-items: baseline; gap: 4px 16px; }
 .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .title :global(.page-meta) { margin: 0; }
+.aside { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .streak { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .page { gap: 28px; }
 
@@ -18,6 +19,11 @@
 .due:not(:empty) { margin-bottom: 28px; }
 .waiting { grid-column: 1; grid-row: 1 / 3; min-width: 0; }
 .numbers { grid-column: 2; display: grid; gap: 28px; min-width: 0; }
+
+/* The same column when the waiting list is hidden: side by side, and no gap when all of it is empty. */
+.alone { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 296px), 1fr)); gap: 28px 36px; align-items: start; }
+.alone:empty { display: none; }
+.unseen { margin: 0; color: var(--text-2); font-size: 13px; }
 
 @media (max-width: 1099px) {
   .columns { display: flex; flex-direction: column; align-items: stretch; gap: 28px; }
