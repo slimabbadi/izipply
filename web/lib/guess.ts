@@ -21,7 +21,13 @@ const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\S))`;
 /** "AW: Bewerbung …" is a reply to the owner's own mail, and "AW" isn't a company. */
 const withoutReplyPrefix = (subject: string) => subject.replace(/^(?:(?:re|aw|wg|fwd?|antw)\s*:\s*)+/i, '');
 
-const PHRASES: { pattern: RegExp; lowercaseOk: boolean }[] = [
+const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean }[] = [
+  // "Recruiter | Gespräch bestätigt: Developer bei Acme": the employer, not the recruiter who booked it.
+  {
+    pattern: /(?:gespräch|\binterview)\b[^.!?\n]{0,100}?\bbei\s+(.+?)(?:[.!?\n|/]|:\s| - | – |$)/i,
+    lowercaseOk: false,
+    subjectOnly: true,
+  },
   // "Acme | Your application", "Acme: Thank you", "Acme − Bewerbung als …"
   {
     pattern: /^([^:|]{2,40}?)\s*(?:[:|]| l | - | − | – )\s*(?:your application|deine bewerbung|ihre bewerbung|thank you|thanks|application|bewerbung)/i,
@@ -39,16 +45,23 @@ const PHRASES: { pattern: RegExp; lowercaseOk: boolean }[] = [
     lowercaseOk: false,
   },
   {
-    pattern: /\b(?:interest in|interest in joining|interesse an)\s+(.+?)(?:[.!?\n,|/]| - |$)/i,
+    pattern: /\b(?:interest in|interest in joining|interesse an)\s+(.+?)(?:[.!?\n,|/]| - | und (?:dein|ihr|für|dass)|$)/i,
     lowercaseOk: false,
   },
   {
-    pattern: /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]| - | – | als | wurde |$)/i,
+    pattern: /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]|:\s| - | – | als | wurde | und (?:dein|ihr|für|dass)|$)/i,
     lowercaseOk: true,
+  },
+  // Last, for a name written in lowercase: "Thanks for applying to acme", never "… to Data Scientist at Acme".
+  {
+    pattern: /^(?:thanks|thank you) for applying (?:to|at|with) (?!(?:our|us|this|the|join|be|a|an)\b|.*\s(?:at|bei)\s)([^.!?|:]+?)[.!]*$/i,
+    lowercaseOk: true,
+    subjectOnly: true,
   },
 ];
 
-const ROLE_WORDS = /\b(engineer|developer|entwickler|manager|designer|consultant|position|role|stelle|job|werkstudent|praktikum|intern)\b/i;
+const ROLE_WORDS =
+  /\b(engineers?|developers?|entwickler|managers?|designers?|consultants?|position|role|stelle|job|werkstudent|praktikum|intern|(?:senior|junior|lead|staff|principal)\s+(?:full|front|back|software|web|data|product|devops|cloud)\S*)\b/i;
 
 /** Company names start with a capital or a digit unless the phrase is one of the explicit ones, and aren't job titles or sentences. */
 const looksLikeName = (name: string, lowercaseOk = false) =>
@@ -57,8 +70,9 @@ const looksLikeName = (name: string, lowercaseOk = false) =>
   && name.split(/\s+/).length <= 5 && !ROLE_WORDS.test(name);
 
 function fromPhrases(mail: Mail): string {
-  for (const place of [withoutReplyPrefix(mail.subject), mail.text.slice(0, 1500)]) {
+  for (const [index, place] of [withoutReplyPrefix(mail.subject), mail.text.slice(0, 1500)].entries()) {
     for (const phrase of PHRASES) {
+      if (phrase.subjectOnly && index > 0) continue;
       const found = phrase.pattern.exec(place)?.[1];
       const name = found ? cleanCompany(found, { allowPlatform: true }) : '';
       if (looksLikeName(name, phrase.lowercaseOk)) return name;
@@ -78,6 +92,8 @@ export function statedEmployer(mail: Mail): string {
 
 function fromSender(from: string): string {
   const sender = parseSender(from);
+  // A LinkedIn InMail is signed by the person who wrote it, never by their employer.
+  if (registrableLabel(sender.domain) === 'linkedin' && sender.local.startsWith('inmail')) return '';
   const slug = systemSlugCompany(sender);
   if (slug) return slug;
   const display = companyFromDisplay(sender.display, sender);

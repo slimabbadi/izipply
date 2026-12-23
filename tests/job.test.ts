@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectAts, extractJob, isSurveyPage, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
+import { detectAts, extractJob, isApplicationPage, isSurveyPage, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
 import { DETAIL_LIMITS } from '../src/lib/job-details';
 import { syncApplication } from '../src/lib/sync-protocol';
 import { WORKDAY_MATCHES } from '../src/lib/workday-hosts';
@@ -41,6 +41,31 @@ describe('urlKey', () => {
     expect(urlKey('https://disney.wd5.myworkdayjobs.com/en-US/disneycareer/job/Burbank/Engineer_10001/apply/applyManually')).toBe(
       'disney.wd5.myworkdayjobs.com/en-us/disneycareer/job/burbank/engineer_10001',
     );
+  });
+});
+
+describe('postings whose ID follows the apply step', () => {
+  const uuid = (n: number) => `ba5c39d4-db94-42a7-a839-453d1aba1f0${n}`;
+
+  it.each([
+    ['https://nordlicht.example/about/careers/applications/apply/', '/form?src=x'],
+    ['https://careers.revolutpeople.com/nordlicht/public/careers/apply/', ''],
+    ['https://nordlicht.example/apply/', '/review'],
+  ])('tells two postings under %s apart, and keeps one posting the same through its steps', (base, step) => {
+    expect(urlKey(`${base}${uuid(1)}${step}`)).not.toBe(urlKey(`${base}${uuid(2)}${step}`));
+    expect(urlKey(`${base}${uuid(1)}${step}`)).toBe(urlKey(`${base}${uuid(1)}`));
+  });
+
+  it('reads a hostile address in linear time', () => {
+    const started = performance.now();
+    urlKey(`https://nordlicht.example/careers/apply/${'0'.repeat(3_000)}!`);
+    urlKey(`https://nordlicht.example/careers/apply/${'0-'.repeat(1_500)}!`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('still drops a session ID after the apply step of a posting that names itself', () => {
+    expect(urlKey(`https://nordlicht.example/jobs/backend-engineer/apply/${uuid(1)}`)).toBe('nordlicht.example/jobs/backend-engineer');
+    expect(urlKey('https://nordlicht.example/jobs/4711/application/confirmation')).toBe('nordlicht.example/jobs/4711');
   });
 });
 
@@ -188,6 +213,48 @@ describe('Revolut People and role/location cleanup', () => {
     })}`);
     expect(extractJob(d, 'https://careers.revolutpeople.com/procureai/public/careers/apply/1').location)
       .toBe('Germany - office|UK - Office');
+  });
+});
+
+describe('steps of applying', () => {
+  const FORM = 'https://nordlicht.example/careers/applications/apply/12345/form';
+
+  it.each(['Create your profile', 'Personal information', 'Apply now', 'Persönliche Daten', 'Profil erstellen'])(
+    'never takes the step "%s" as the role', (step) => {
+      expect(extractJob(doc(`<h1>${step}</h1>`, step), FORM).title).toBe('');
+      expect(extractJob(doc(`<h1>${step}</h1><h1>Backend Engineer</h1>`, step), FORM).title).toBe('Backend Engineer');
+      expect(extractJob(doc(`<h1>${step}</h1>`, 'Backend Engineer at Nordlicht'), FORM).title).toBe('Backend Engineer');
+    });
+
+  it('keeps a role that starts like a step', () => {
+    expect(extractJob(doc('<h1>Application Engineer</h1>'), FORM).title).toBe('Application Engineer');
+    expect(extractJob(doc('<h1>Registration Officer</h1>'), FORM).title).toBe('Registration Officer');
+  });
+});
+
+describe('isApplicationPage', () => {
+  const contact = '<form><label>Name <input></label><label>Email <input type="email"></label><button>Submit</button></form>';
+
+  it.each([
+    ['an applicant system', 'https://nordlicht.teamtailor.com/x', contact, 'Nordlicht'],
+    ['an applicant system on the company’s own domain', 'https://nordlicht.example/x', `${contact}<script src="https://boards.greenhouse.io/embed.js"></script>`, 'Nordlicht'],
+    ['a JobPosting', 'https://nordlicht.example/x', ldScript({ '@type': 'JobPosting', title: 'Engineer' }) + contact, 'Nordlicht'],
+    ['a careers address', 'https://karriere.nordlicht.example/x', contact, 'Nordlicht'],
+    ['a German path', 'https://nordlicht.example/stellenangebote/dev', contact, 'Nordlicht'],
+    ['a careers address that greets job seekers', 'https://nordlicht.example/careers/apply/1234', contact, 'Careers for Job Seekers'],
+    ['its button', 'https://nordlicht.example/join-us', contact.replace('Submit', 'Send application'), 'Join us'],
+    ['a résumé field', 'https://nordlicht.example/join-us', `${contact}<label>Résumé <input type="file"></label>`, 'Join us'],
+    ['a German CV field', 'https://nordlicht.example/team', `${contact}<label>Lebenslauf <input type="file"></label>`, 'Werde Teil des Teams'],
+  ])('knows an application by %s', (_, href, html, title) => {
+    expect(isApplicationPage(doc(html, title), href)).toBe(true);
+  });
+
+  it.each([
+    ['an app', 'https://bot.example/app', contact, 'Luna'],
+    ['a contact form', 'https://nordlicht.example/contact', contact, 'Contact us'],
+    ['a résumé review for job seekers', 'https://headhunter.example/jobseeker', `${contact}<label>Submit your resume <input type="file"></label>`, 'Job Seeker Services'],
+  ])('does not take %s for one', (_, href, html, title) => {
+    expect(isApplicationPage(doc(html, title), href)).toBe(false);
   });
 });
 

@@ -91,6 +91,20 @@ export function detectAts(url: URL, doc?: Document): { ats: Ats; byHost: boolean
 const APPLY_SUFFIX =
   /\/(apply|application|applymanually|autofillwithresume|usemylastapplication|login|form|confirmation|thank-?you|thanks|submitted|success)(\/.*)?$/i;
 
+/** A path that lists postings rather than naming one, so an ID after its "apply" step is the posting's. */
+const POSTINGS_PATH = /(?:^|\/)(?:careers?|jobs?|karriere|applications?|positions?|public)?$/i;
+// Two linear checks: one pattern for both backtracks for seconds on a long run of digits.
+const isPostingId = (part: string) => /^[\w-]+$/.test(part) && /\d{4}|^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(part);
+
+/** The posting's own path, without the step of applying: "/careers/apply/<id>/form" keeps the ID. */
+export function postingPathname(pathname: string, steps = APPLY_SUFFIX): string {
+  const step = steps.exec(pathname);
+  if (!step) return pathname;
+  const before = pathname.slice(0, step.index);
+  const id = step[2]?.split('/')[1] ?? '';
+  return POSTINGS_PATH.test(before) && isPostingId(id) ? `${before}/${step[1]}/${id}` : before;
+}
+
 /** Same posting, same key: whether you're on the description or the form, embed or not. */
 export function urlKey(href: string): string {
   try {
@@ -100,7 +114,7 @@ export function urlKey(href: string): string {
       .filter((k) => url.searchParams.has(k))
       .map((k) => `${k}=${url.searchParams.get(k)}`)
       .join('&');
-    const path = url.pathname.replace(APPLY_SUFFIX, '').replace(/\/+$/, '').toLowerCase();
+    const path = postingPathname(url.pathname).replace(/\/+$/, '').toLowerCase();
     return `${url.hostname.replace(/^www\./, '')}${path}${params ? '?' + params : ''}`;
   } catch {
     return href;
@@ -475,10 +489,15 @@ function meta(doc: Document, name: string): string {
   return cleanLabel(el?.getAttribute('content') ?? '');
 }
 
-function firstText(doc: Document, selectors: string): string {
+/** A heading that names a step of applying ("Create your profile"), not the role. Matched after norm(). */
+const STEP_HEADING =
+  /^(?:(?:create|complete|update|review|set up)(?: (?:your|my|a))?(?: candidate)? (?:profile|account|application)|(?:your|my|personal|contact|applicant) (?:information|details|data|profile|application)|(?:sign|log) ?(?:in|up)|register|registration|apply(?: now| here| online)?|application(?: form)?|(?:online )?bewerbung(?:sformular)?|jetzt bewerben|(?:dein |ihr )?(?:profil|konto) (?:erstellen|anlegen)|persoenliche (?:daten|angaben)|kontaktdaten|anmelden|registrieren|upload (?:your )?(?:resume|cv)|lebenslauf hochladen|review and submit)$/;
+const isStepHeading = (text: string) => STEP_HEADING.test(norm(text));
+
+function firstText(doc: Document, selectors: string, skip?: (text: string) => boolean): string {
   for (const el of Array.from(doc.querySelectorAll(selectors))) {
     const text = cleanLabel(el.textContent ?? '');
-    if (text && text.length <= 120) return text;
+    if (text && text.length <= 120 && !skip?.(text)) return text;
   }
   return '';
 }
@@ -512,6 +531,26 @@ export function isSurveyPage(doc: Document, href: string): boolean {
   return [doc.title, meta(doc, 'og:title'), heading].some((text) => !!text && surveyTitle(text));
 }
 
+/** Words in an address that belong to a careers page or an application form. */
+const JOB_ADDRESS = /^(?:careers?|jobs?|karriere|stellen\w*|vacanc\w+|positions?|openings?|apply|applications?|bewerb\w*|recruit\w*|hiring)$/;
+const JOB_WORDING = /\b(?:apply|application|bewerb\w*|careers?|karriere|vacancy|stellenanzeige|resume|cv|curriculum vitae|lebenslauf|cover letter|anschreiben)\b/;
+/** A page that sells or offers help to applicants takes a résumé too, but is nobody's posting. */
+const APPLICANT_SERVICE = /\bjob ?seekers?\b|\b(?:resume|cv|lebenslauf) (?:review|check|service|feedback)\b/;
+
+/**
+ * Whether a form with a name and an email is for a job, rather than a contact form, a checkout or an
+ * app. Anything that hints at a job counts: when nothing does, the owner is asked instead.
+ */
+export function isApplicationPage(doc: Document, href: string): boolean {
+  const url = new URL(href);
+  if (detectAts(url, doc) || jsonLdPosting(doc)) return true;
+  if (`${url.hostname}${url.pathname}`.toLowerCase().split(/[^a-z]+/).some((word) => JOB_ADDRESS.test(word))) return true;
+  if (APPLICANT_SERVICE.test(norm(`${doc.title} ${doc.querySelector('h1')?.textContent ?? ''}`))) return false;
+  const wording = Array.from(doc.querySelectorAll('h1, h2, legend, label, button, input[type="submit"], input[type="file"]')).map((el) =>
+    [el.textContent, el.getAttribute('aria-label'), el.getAttribute('name'), (el as HTMLInputElement).type === 'submit' ? el.getAttribute('value') : ''].join(' '));
+  return JOB_WORDING.test(norm([doc.title, ...wording].join(' ')));
+}
+
 export function extractJob(doc: Document, href: string, savePostingText = true): JobInfo {
   const url = new URL(href);
   const detected = detectAts(url, doc);
@@ -530,10 +569,9 @@ export function extractJob(doc: Document, href: string, savePostingText = true):
     linkedIn
       ? linked.title
       : ld.title ||
-        firstText(doc, '[data-automation-id="jobPostingHeader"], .posting-headline h2, h1') ||
-        fromTitle.title ||
-        meta(doc, 'og:title') ||
-        cleanLabel(doc.title),
+        firstText(doc, '[data-automation-id="jobPostingHeader"], .posting-headline h2, h1', isStepHeading) ||
+        [fromTitle.title, meta(doc, 'og:title'), doc.title].map((text) => cleanTitle(cleanLabel(text ?? ''))).find((text) => text && !isStepHeading(text)) ||
+        '',
   );
 
   // On an ATS host, og:site_name is often the ATS itself, so the URL slug is trusted more.
@@ -570,6 +608,10 @@ const CONFIRMATION =
 export function isConfirmationText(text: string): boolean {
   return CONFIRMATION.test(norm(text.slice(0, 20000)));
 }
+
+/** A confirmation that itself speaks of an application; "Successfully submitted" could be any form. */
+export const confirmsApplication = (text: string) =>
+  /for applying|your application|application (?:has been )?(?:successfully )?(?:submitted|received|sent)|successfully applied|bewerbung/.test(norm(text.slice(0, 20000)));
 
 export function looksLikeConfirmation(doc: Document): boolean {
   return isConfirmationText(doc.body?.textContent ?? '');

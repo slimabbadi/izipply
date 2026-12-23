@@ -68,7 +68,7 @@ const SUBDOMAIN_SLUG_PLATFORMS = new Set([
 const GENERIC_SUBDOMAIN = new Set([
   'www', 'm', 'mail', 'email', 'em', 'mg', 'news', 'info', 'jobs', 'job', 'careers', 'career', 'recruiting', 'recruitment',
   'hiring', 'talent', 'hr', 'no-reply', 'noreply', 'do-not-reply', 'notifications', 'notification', 'updates', 'digest', 'app',
-  'apps', 'ats', 'apply', 'eu', 'us', 'uk', 'de', 'api', 'smtp', 'bounce', 'bounces', 'mailer', 'messaging',
+  'apps', 'ats', 'apply', 'applications', 'applicant', 'applicants', 'candidate', 'candidates', 'reply', 'eu', 'us', 'uk', 'de', 'api', 'smtp', 'bounce', 'bounces', 'mailer', 'messaging',
 ]);
 const SECOND_LEVEL_SUFFIXES = new Set([
   'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk', 'ltd.uk', 'plc.uk', 'com.au', 'net.au', 'org.au', 'edu.au', 'gov.au',
@@ -84,17 +84,23 @@ export const LEGAL_WORDS = new Set([
 
 const LEGAL_FORM = /\b(?:gmbh|mbh|kgaa|ag|se|kg|ug|ev|inc|ltd|llc|corp|corporation|group|gruppe|holding|holdings|bv|nv|s\.?a\.?|sas|sarl|plc|limited)\b\.?/i;
 
-/** Mail pads words with non-breaking hyphens and narrow or non-breaking spaces, which no pattern expects. */
-export const plainText = (text: string) => text.replace(/[\u2010\u2011]/g, '-').replace(/[\u00a0\u202f]/g, ' ');
+/** Mail pads words with invisible characters, non-breaking hyphens and narrow or non-breaking spaces, which no pattern expects. */
+export const plainText = (text: string) => text
+  .replace(/[\u00ad\u200b\u200c\u2060\ufeff]/g, '')
+  .replace(/[\u2010\u2011]/g, '-')
+  .replace(/[\u00a0\u202f]/g, ' ');
 
 /** An arrow from a redirect or a job board: "-> indeed". */
 export const ARROW = /(?:->|=>|[→➔])/;
-/** A job board or applicant tracking system by its bare name, or a scrap of a German sentence ("bei Dir melden"). */
+/**
+ * A job board or applicant tracking system by its bare name, a scrap of a German sentence ("bei Dir melden", "bei uns
+ * entdecken", "bei der Stellensuche"), or the confirmation's own headline ("Application Received").
+ */
 const NOT_A_COMPANY =
-  /^(?:(?:indeed|stepstone|linkedin|xing|glassdoor|monster|personio|workday|greenhouse|lever|ashby|smartrecruiters|recruitee|workable|teamtailor|revolut|experteer)(?:[- ]?mail(?:box)?)?|(?:dir|euch|ihnen)(?:\s+melden)?)$/i;
-/** "Deine Bewerbung mgm technology …" and "… AG erhalten" wrap the name in the confirmation's own words. */
+  /^(?:(?:indeed|stepstone|linkedin|xing|glassdoor|monster|personio|workday|greenhouse|lever|ashby|smartrecruiters|recruitee|workable|teamtailor|revolut|experteer)(?:[- ]?mail(?:box)?)?|(?:dir|euch|ihnen)(?:\s+melden)?|uns(?:\s.*)?|(?:stellen|job)suche(?:\s.*)?|(?:application|bewerbung)\s+(?:received|eingegangen|erhalten))$/i;
+/** "Deine Bewerbung mgm technology …", "… AG erhalten" and "… GmbH beworben hast" wrap the name in the mail's own words. */
 export const CONFIRMATION_LEAD = /^(?:deine|ihre|your)\s+(?:bewerbung|application)\b\s*(?:(?:bei|an|at|to|with)\b)?\s*/i;
-export const CONFIRMATION_END = /(?:\s+(?:wurde|erfolgreich|erhalten|eingegangen|übermittelt|gesendet|versendet))+$/i;
+export const CONFIRMATION_END = /(?:\s+(?:wurde|erfolgreich|erhalten|eingegangen|übermittelt|gesendet|versendet|beworben|hast|haben))+$/i;
 const PROSE_TAIL = new RegExp(
   `(?:${[
     String.raw`\s+(?:(?:job|position|role|application)\s+)?(?:has been|have been|was)\s+(?:successfully\s+)?(?:received|submitted|sent)\b`,
@@ -112,6 +118,8 @@ export function tidy(name: string): string {
     .replace(/\s*[(\[].*$/, '')
     .replace(/[\s!.,:;|–-]+$/, '')
     .replace(/^the\s+/i, '')
+    // "bei der Acme GmbH"; a capital article belongs to the name ("Die Zeit").
+    .replace(/^(?:der|die|das|dem|den)\s+(?=\S)/, '')
     .trim();
 }
 
@@ -256,10 +264,15 @@ export function companyFromDisplay(display: string, sender?: Sender): string {
   if (!display.trim()) return '';
   let text = plainText(display).trim();
   text = text.replace(/\s+(?:via|from|through|durch)\s+.*$/i, '');
+  // Recruitee signs as "Acme/Backend Developer": what stands before a role is a company, not a person.
+  const beforeRole = sender && registrableLabel(sender.domain).startsWith('recruitee')
+    ? /^([^/]{2,}?)\s*\/[^/]*\b(?:engineer|developer|entwickler|manager|designer|consultant|architect|analyst)\b/i.exec(text)?.[1]
+    : undefined;
+  text = beforeRole ?? text;
   // "Sahar Example - Acme GmbH": a person signing for a company names it in the part with a legal form.
   const signed = text.split(/\s+[-–|]\s+/);
   if (signed.length > 1) text = signed.find((part) => LEGAL_FORM.test(part)) ?? text;
-  const hadTeamWords = new RegExp(SENDER_NOISE.source, 'i').test(text);
+  const hadTeamWords = beforeRole !== undefined || new RegExp(SENDER_NOISE.source, 'i').test(text);
   text = text.replace(SENDER_NOISE, ' ');
   const name = cleanCompany(text);
   if (!name || isNotCompany(name) || isPlatformName(name)) return '';

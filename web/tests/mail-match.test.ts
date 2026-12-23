@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guessCompany } from '@/lib/guess';
+import { guessCompany, statedEmployer } from '@/lib/guess';
 import { isAutomatedSender } from '@/lib/keywords';
 import {
   companyFromDisplay, isNewApplication, matchMail, namesAgree, ORDINARY_COMPANY_WORDS, parseSender,
@@ -151,6 +151,65 @@ describe('applicant systems and automated senders', () => {
     ['inmail-hit-reply@linkedin.com', false],
   ])('reads %s as automated: %s', (from, automated) => {
     expect(isAutomatedSender(from)).toBe(automated);
+  });
+});
+
+describe('the company in a confirmation', () => {
+  const guess = (from: string, subject: string, text = '') => guessCompany({ from, subject, text });
+
+  it.each([
+    ['Nordlicht <noreply@candidates.workablemail.com>', 'Product Engineer (Web) - Nordlicht', 'Nordlicht'],
+    ['Workable <noreply@candidates.workablemail.com>', 'Thanks for applying to nordlicht', 'nordlicht'],
+    ['noreply@mail.nordlicht.jobs', 'Bewerbung bei Nordlicht: Status-Update', 'Nordlicht'],
+    ['Nordlicht Group <recruiting@nordlicht-group.example>', 'Deine Bewerbung bei \u200bnordlicht SE\u200b', 'nordlicht SE'],
+    ['"Nordlicht Handel/Senior Frontend Developer" <nordlicht.handel@recruitee-mailbox.com>', 'Confirmation of receipt', 'Nordlicht Handel'],
+    ['Vermittler <hello@talent.vermittler.example>', 'Vermittler | Gespräch bestätigt: Web Developer bei NORDLICHT', 'NORDLICHT'],
+    ['Nordlicht Hiring Team <hiring@nordlicht.example>', 'Application Received - Thank You!', 'Nordlicht'],
+  ])('reads %s, "%s" as %s', (from, subject, company) => {
+    expect(guess(from, subject)).toBe(company);
+  });
+
+  it.each([
+    ['Schön, dass du dich auf die Stelle bei der Nordlicht GmbH beworben hast.', 'Nordlicht GmbH'],
+    ['Danke für deine Bewerbung bei der Nordlicht Gruppe und deine Mühen.', 'Nordlicht Gruppe'],
+    ['Danke für dein Interesse an der Nordlicht Gruppe und deine Mühen.', 'Nordlicht Gruppe'],
+    ['Danke für deine Bewerbung bei Die Laterne.', 'Die Laterne'],
+  ])('drops the sentence around the name in "%s"', (text, company) => {
+    expect(guess('jobs@mail.example', 'Hallo', text)).toBe(company);
+  });
+
+  it.each([
+    'Schön, dass du deine Bewerbung bei uns entdecken konntest.',
+    'Deine Bewerbung ist bei uns eingegangen.',
+    'Wir wollen dich mit der Bewerbung bei der Stellensuche unterstützen.',
+    'Thank you for applying to Fullstack Developers.',
+  ])('names no employer from "%s"', (text) => {
+    expect(statedEmployer({ from: 'YER <noreply@yer.example>', subject: 'Danke', text })).toBe('');
+  });
+
+  it('never takes a role or the writer of a LinkedIn InMail as the company', () => {
+    expect(guess('Robin Beispiel <inmail-hit-reply@linkedin.com>', 'Job Application | Senior Full Stack | Germany | Remote')).toBe('');
+  });
+
+  it('does not read a phrase about the role or team as a company in "applying to our …"', () => {
+    expect(guess('Workable <noreply@candidates.workablemail.com>', 'Thank you for applying to our team')).toBe('');
+  });
+
+  it.each(['Data Scientist', 'Product Owner', 'Tech Lead', 'Solutions Architect'])('reads the employer after the role in "applying to %s at …"', (role) => {
+    expect(guess('Workable <noreply@candidates.workablemail.com>', `Thank you for applying to ${role} at Nordlicht`)).toBe('Nordlicht');
+  });
+
+  it.each([
+    '"Max Beispiel / Engineering Manager" <max.beispiel@mail.linkedin.com>',
+    '"Robin Beispiel / Hiring Manager" <robin.beispiel@greenhouse.io>',
+    '"Anna Beispiel / Hiring Manager" <noreply@greenhouse.io>',
+  ])('never takes the person in %s as the company', (from) => {
+    expect(guess(from, 'Hello')).not.toMatch(/^(?:Max|Robin|Anna) Beispiel$/);
+  });
+
+  it('keeps two employers on one Workable address apart', () => {
+    const mail = { from: 'Südwind <noreply@candidates.workablemail.com>', subject: 'Software Engineer - Südwind', text: 'We decided not to move forward.' };
+    expect(matched(['Workablemail', 'Candidates', 'Nordlicht', 'Südwind'], mail, statedEmployer(mail))).toEqual(['Südwind']);
   });
 });
 
