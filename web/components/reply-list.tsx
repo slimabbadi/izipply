@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { formatCalendarDay } from '@shared/calendar-day';
 import type { Status } from '@shared/types';
@@ -167,7 +167,7 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
           if (reply) settled.update(id, { saving: false, accepted: reply });
           else settled.drop(id);
         }
-        if (accepted.length < ids.length) show('Some of these were already handled, or the job changed since.');
+        if (accepted.length < ids.length) show('Some of these were already handled, or the job changed since.', accepted.length ? () => undo(accepted) : undefined);
         else if (ids.length > 1) show(`${ids.length} answers confirmed.`, () => undo(accepted));
       } catch {
         fail(ids, NOT_SAVED);
@@ -283,6 +283,12 @@ function ReplyRow({ row: { email, done, reading, job: current, next, decided }, 
   const panel = useId();
   const { isNew, arrived } = useNewMail(email.id);
   const open = opened && !done;
+  // Undo leaves with the handled row, so the keyboard goes to the email it brought back.
+  const wasDone = useRef(false);
+  useEffect(() => {
+    if (wasDone.current && !done && document.activeElement === document.body) document.getElementById(openerId(email.id))?.focus({ preventScroll: true });
+    wasDone.current = !!done;
+  }, [done, email.id]);
   /** Handling a reply closes its email, so Undo brings back the short row. */
   const handle = (act: () => void) => {
     setOpen(false);

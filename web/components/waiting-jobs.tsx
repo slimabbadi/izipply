@@ -50,8 +50,8 @@ function order(sort: string) {
  * point where an answer is likely, folded away. Nothing here closes a job unless the owner ticks it.
  */
 export function WaitingJobs({ jobs, today }: { jobs: WaitingJob[]; today: string }) {
-  const { view, update } = useListView('home-', 'home-waiting');
-  const [query, setQuery] = useSearch(view.query, (next) => update({ query: next }));
+  const { view, update, busy } = useListView('home-', 'home-waiting');
+  const [query, setQuery] = useSearch(view.query, (next) => update({ query: next }), busy);
   const expansion = useListExpansion(PREVIEW);
   const kept = useKeptJobs();
   const search = useRef<HTMLInputElement>(null);
@@ -102,16 +102,21 @@ export function WaitingJobs({ jobs, today }: { jobs: WaitingJob[]; today: string
 }
 
 /** What is typed shows at once; the address follows shortly after, so Back doesn't step through every letter. */
-function useSearch(saved: string, save: (query: string) => void): [string, (query: string) => void] {
+function useSearch(saved: string, save: (query: string) => void, busy: boolean): [string, (query: string) => void] {
   const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
+  // The address changed under it, by Back or Forward, so what was typed no longer counts.
+  if (draft && draft.base !== saved) setDraft(null);
   const typed = draft?.base === saved ? draft.text : saved;
   const latest = useRef(save);
   latest.current = save;
   useEffect(() => {
-    if (typed === saved) return;
-    const timer = setTimeout(() => latest.current(typed), 250);
+    if (busy || typed === saved) return;
+    const timer = setTimeout(() => {
+      latest.current(typed);
+      setDraft(null);
+    }, 250);
     return () => clearTimeout(timer);
-  }, [typed, saved]);
+  }, [busy, typed, saved]);
   return [typed, (text) => setDraft({ text, base: saved })];
 }
 
@@ -199,22 +204,39 @@ function UnlikelyJobs({ jobs, searching }: { jobs: WaitingJob[]; searching: bool
     else next.delete(id);
     return next;
   });
+  type Mark = { id: string; at: number };
+  /** Undo for the jobs one press closed. What didn't save keeps its own Undo. */
+  const reopen = (marks: Mark[]) => run(async () => {
+    let back = 0;
+    for (let from = 0; from < marks.length; from += CLOSE_AT_ONCE) {
+      try {
+        back += (await bulkUndoNoResponseAction(marks.slice(from, from + CLOSE_AT_ONCE))).reverted;
+      } catch {
+        const rest = marks.slice(from);
+        show(`${back ? `${plural(back, 'job')} reopened. ` : ''}${plural(rest.length, 'job')} didn’t reopen. Try again.`, () => reopen(rest), { failed: true });
+        return;
+      }
+    }
+    show(back ? `${plural(back, 'job')} ${back === 1 ? 'is' : 'are'} waiting to hear again.` : 'Nothing moved back: those jobs changed since.');
+  });
   const close = () => {
     heading.current?.focus();
     return run(async () => {
-      const closed: { id: string; at: number }[] = [];
+      const closed: Mark[] = [];
       for (let from = 0; from < chosen.length; from += CLOSE_AT_ONCE) {
-        closed.push(...(await bulkMarkNoResponseAction(chosen.slice(from, from + CLOSE_AT_ONCE))).changed);
+        try {
+          closed.push(...(await bulkMarkNoResponseAction(chosen.slice(from, from + CLOSE_AT_ONCE))).changed);
+        } catch (error) {
+          if (!closed.length) throw error;
+          // What is closed is said and can be undone; the rest stays ticked for another try.
+          setTicked(new Set(chosen.slice(from)));
+          show(`${plural(closed.length, 'job')} closed as no response. The other ${chosen.length - from} didn’t save. Try again.`, () => reopen(closed), { failed: true });
+          return;
+        }
       }
       setTicked(new Set());
       if (!closed.length) return show('Nothing closed: those jobs changed since.');
-      show(`${plural(closed.length, 'job')} closed as no response.`, () => run(async () => {
-        let back = 0;
-        for (let from = 0; from < closed.length; from += CLOSE_AT_ONCE) {
-          back += (await bulkUndoNoResponseAction(closed.slice(from, from + CLOSE_AT_ONCE))).reverted;
-        }
-        show(back ? `${plural(back, 'job')} ${back === 1 ? 'is' : 'are'} waiting to hear again.` : 'Nothing moved back: those jobs changed since.');
-      }));
+      show(`${plural(closed.length, 'job')} closed as no response.`, () => reopen(closed));
     }, chosen);
   };
 

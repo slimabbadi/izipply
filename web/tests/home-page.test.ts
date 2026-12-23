@@ -136,11 +136,13 @@ describe('what Home shows', () => {
     await refuse('Long Ago Co', 40);
     await refuse('Undated Co', 2, true);
     await deleteJob(db, await refuse('Deleted Co', 1));
+    // A second email about a refused job is an answer to confirm, and only that.
+    await addReply(await refuse('Again Co', 1));
     const { markup } = await renderHome();
     const answers = markup.slice(markup.indexOf('id="answers"'));
     expect(answers).toContain('Recent Co');
     expect(answers).toContain('48 days');
-    for (const other of ['Long Ago Co', 'Undated Co', 'Deleted Co']) expect(answers).not.toContain(other);
+    for (const other of ['Long Ago Co', 'Undated Co', 'Deleted Co', 'Again Co']) expect(answers).not.toContain(other);
   });
 
   it('starts the two weeks over once a follow-up is done, on Home and in the badge', async () => {

@@ -2,22 +2,33 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+/** What one list still draws. */
+interface Held {
+  jobs: string[];
+  any: boolean;
+}
+
 interface Kept {
   /** Jobs a handled row still stands for, so no other list on Home shows them a second time. */
   jobs: ReadonlySet<string>;
-  report: (source: string, jobIds: string[]) => void;
+  /** A handled row is on the page, about a job or not. */
+  any: boolean;
+  report: (source: string, now: Held) => void;
 }
 
-const KeptContext = createContext<Kept>({ jobs: new Set(), report: () => undefined });
+const KeptContext = createContext<Kept>({ jobs: new Set(), any: false, report: () => undefined });
 
 /**
  * A row the owner just handled stays where it was until they leave Home, though the server has already moved the job
  * to another list. This is how the other lists know to wait with it.
  */
 export function HomeKept({ children }: { children: ReactNode }) {
-  const [bySource, setBySource] = useState<Record<string, string[]>>({});
-  const report = useCallback((source: string, jobIds: string[]) => setBySource((now) => ({ ...now, [source]: jobIds })), []);
-  const value = useMemo(() => ({ jobs: new Set(Object.values(bySource).flat()), report }), [bySource, report]);
+  const [bySource, setBySource] = useState<Record<string, Held>>({});
+  const report = useCallback((source: string, held: Held) => setBySource((now) => ({ ...now, [source]: held })), []);
+  const value = useMemo(() => {
+    const lists = Object.values(bySource);
+    return { jobs: new Set(lists.flatMap(({ jobs }) => jobs)), any: lists.some(({ any }) => any), report };
+  }, [bySource, report]);
   return <KeptContext value={value}>{children}</KeptContext>;
 }
 
@@ -25,10 +36,10 @@ export const useKeptJobs = () => useContext(KeptContext).jobs;
 
 /** Shown only while no handled row is on the page, so it can't push one down. */
 export function UnlessKept({ children }: { children: ReactNode }) {
-  return useKeptJobs().size ? null : children;
+  return useContext(KeptContext).any ? null : children;
 }
 
-interface Held<Row, State> {
+interface HeldRow<Row, State> {
   row: Row;
   jobId: string;
   /** Null once it is open again and only waits for the server to list it. */
@@ -40,7 +51,7 @@ interface Held<Row, State> {
  * server's list, which drops a row as soon as it is saved.
  */
 export function useSettled<Row extends { id: string }, State>(source: string, rows: readonly Row[], compare: (a: Row, b: Row) => number) {
-  const [held, setHeld] = useState<ReadonlyMap<string, Held<Row, State>>>(() => new Map());
+  const [held, setHeld] = useState<ReadonlyMap<string, HeldRow<Row, State>>>(() => new Map());
   const { report } = useContext(KeptContext);
 
   const listed = new Set(rows.map((row) => row.id));
@@ -49,6 +60,7 @@ export function useSettled<Row extends { id: string }, State>(source: string, ro
     ...[...held.values()].filter(({ row }) => !listed.has(row.id)),
   ].sort((a, b) => compare(a.row, b.row));
 
+  // Also after `reopen`: the server's list can arrive before the owner's Undo has finished here.
   useEffect(() => {
     setHeld((now) => {
       const back = rows.filter((row) => now.get(row.id)?.state === null);
@@ -57,12 +69,13 @@ export function useSettled<Row extends { id: string }, State>(source: string, ro
       for (const row of back) next.delete(row.id);
       return next;
     });
-  }, [rows]);
+  }, [rows, held]);
 
-  const jobs = [...new Set([...held.values()].map((entry) => entry.jobId))].join('\n');
-  useEffect(() => report(source, jobs ? jobs.split('\n') : []), [report, source, jobs]);
+  const jobs = [...new Set([...held.values()].map((entry) => entry.jobId))].filter(Boolean).join('\n');
+  const any = held.size > 0;
+  useEffect(() => report(source, { jobs: jobs ? jobs.split('\n') : [], any }), [report, source, jobs, any]);
 
-  const change = (id: string, to: (entry: Held<Row, State>) => Held<Row, State> | null) => setHeld((now) => {
+  const change = (id: string, to: (entry: HeldRow<Row, State>) => HeldRow<Row, State> | null) => setHeld((now) => {
     const entry = now.get(id);
     if (!entry) return now;
     const next = new Map(now);

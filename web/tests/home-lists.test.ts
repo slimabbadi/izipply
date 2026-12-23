@@ -54,7 +54,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams()
 import { FoundApplications } from '@/components/found-applications';
 import { InConversation } from '@/components/conversations';
 import type { Conversation } from '@/components/conversations';
-import { HomeKept } from '@/components/home-kept';
+import { HomeKept, UnlessKept } from '@/components/home-kept';
 import { LatestAnswers, SentChart } from '@/components/home-side';
 import { McpProposals } from '@/components/mcp-proposals';
 import { NoticeProvider } from '@/components/notice';
@@ -180,6 +180,32 @@ describe('an answer to confirm', () => {
     await settle();
     expect(view.container.querySelector('#replies-list')).toBeNull();
     expect(view.container.textContent).toContain('already handled');
+    await view.unmount();
+  });
+
+  it('says nothing about being caught up while an ignored email without a job is still on the page', async () => {
+    spies.bulkIgnoreEmailsAction.mockResolvedValue({ ignored: ['mail-1'] });
+    const calm = createElement(UnlessKept, { key: 'calm', children: 'You’re all caught up' });
+    const view = await mount(page([reply({ jobId: null })]));
+    await click(opener(view.container));
+    await click(byText(view.container, 'Ignore email')!);
+    await settle();
+    await view.rerender(page([], calm));
+    expect(view.container.textContent).toContain('Email ignored, job unchanged');
+    expect(view.container.textContent).not.toContain('You’re all caught up');
+    await view.unmount();
+  });
+
+  it('gives the keyboard back to the email after Undo', async () => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted()] });
+    spies.bulkUndoAcceptedRepliesAction.mockResolvedValue({ restored: 1 });
+    const view = await replies(reply());
+    await click(confirmButton(view.container));
+    await settle();
+    byText(view.container, 'Undo')!.focus();
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(document.activeElement).toBe(opener(view.container));
     await view.unmount();
   });
 
@@ -538,6 +564,27 @@ describe('Due soon', () => {
     await view.unmount();
   });
 
+  it('lets go of a reopened row when the server lists it before Undo has finished', async () => {
+    let land = (_: unknown) => {};
+    spies.completeActivityAction.mockResolvedValue(true);
+    spies.reopenActivityAction.mockReturnValue(new Promise((resolve) => { land = resolve; }));
+    const offers = [{ jobId: 'job-1', company: 'Acme', title: 'Engineer', invite: invite('add') }];
+    const home = (list: typeof rows) => createElement(NoticeProvider, null, createElement(HomeKept, null, createElement(TodaySchedule, { rows: list, offers })));
+    const view = await mount(home(rows));
+    await click(byText(view.container, 'Done')!);
+    await settle();
+    await view.rerender(home(rows.slice(1)));
+    expect(view.container.textContent).not.toContain('Not in your calendar yet');
+    await click(byText(view.container, 'Undo')!);
+    await view.rerender(home(rows));
+    await act(async () => land(true));
+    await settle();
+    expect(view.container.textContent).toContain('Not in your calendar yet');
+    await view.rerender(home(rows.slice(1)));
+    expect(view.container.textContent).not.toContain('Yesterday');
+    await view.unmount();
+  });
+
   it('keeps an interview offer from a confirmed reply, and says what adding it did', async () => {
     spies.addInvitationAction.mockResolvedValue({ ok: true });
     const offers = [{ jobId: 'job-1', company: 'Acme', title: 'Engineer', invite: invite('add') }];
@@ -691,6 +738,45 @@ describe('Waiting to hear', () => {
     await click(byText(view.container, 'Undo')!);
     await settle();
     expect(spies.bulkUndoNoResponseAction).toHaveBeenCalledWith(changed);
+    await view.unmount();
+  });
+
+  it('follows Back after a search instead of typing it again', async () => {
+    const view = await mount(waiting());
+    const search = view.container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const later = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+    await type(search, 'old');
+    await later();
+    expect(location.search).toBe('?home-q=old');
+    await act(async () => {
+      history.replaceState(null, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(search.value).toBe('');
+    await later();
+    expect([search.value, location.search]).toEqual(['', '']);
+    await view.unmount();
+  });
+
+  it('says what was closed when a later batch fails, with Undo for those and the rest still ticked', async () => {
+    const many = Array.from({ length: 501 }, (_, i) => waitingJob({ id: `old-${i}`, days: 40 }));
+    const changed = many.slice(0, 500).map(({ id }) => ({ id, at: 5 }));
+    spies.bulkMarkNoResponseAction.mockResolvedValueOnce({ changed }).mockRejectedValueOnce(new Error('offline'));
+    spies.bulkUndoNoResponseAction.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ reverted: 500 });
+    const view = await mount(waiting(many));
+    await click(buttons(view.container).find((button) => button.textContent === 'Review')!);
+    await click(byText(view.container, 'Tick all 501')!);
+    await click(byText(view.container, 'Close 501 as no response')!);
+    await settle();
+    expect(view.container.textContent).toContain('500 jobs closed as no response. The other 1 didn’t save. Try again.');
+    expect(byText(view.container, 'Close 1 as no response')).toBeDefined();
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(view.container.textContent).toContain('500 jobs didn’t reopen. Try again.');
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(spies.bulkUndoNoResponseAction.mock.calls).toEqual([[changed], [changed]]);
+    expect(view.container.textContent).toContain('500 jobs are waiting to hear again.');
     await view.unmount();
   });
 

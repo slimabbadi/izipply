@@ -214,7 +214,7 @@ export default async function Home() {
               <div className={styles.waiting}><WaitingJobs jobs={waiting} today={today} /></div>
               <div className={styles.numbers}>
                 <SentChart days={sentDays} />
-                <LatestAnswers answers={rejected.map(({ appliedAt, answeredAt, ...job }) => ({ ...job, applied: dayOrNull(appliedAt), answered: dayOf(answeredAt) }))} />
+                <LatestAnswers answers={rejected.filter((job) => !answering.has(job.id)).map(({ appliedAt, answeredAt, ...job }) => ({ ...job, applied: dayOrNull(appliedAt), answered: dayOf(answeredAt) }))} />
               </div>
             </div>
           </NewMail>
