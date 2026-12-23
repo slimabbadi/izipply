@@ -625,3 +625,70 @@ describe('survey pages are never logged as applications', () => {
     expect(storedApps()[0]).toMatchObject({ company: 'Nordlicht Systems', title: 'Backend Engineer', status: 'applied' });
   });
 });
+
+describe('forms that say nothing about a job', () => {
+  const APP = 'https://bot.example/app';
+  const html = `<main><h1>Luna</h1><form>
+    <label>Name <input name="name"></label><label>Email <input type="email" name="email"></label><label>Message <input name="message"></label>
+    <button type="button">Send</button></form></main>`;
+  const uiRoots: ShadowRoot[] = [];
+
+  beforeEach(() => {
+    uiRoots.length = 0;
+    const attach = Element.prototype.attachShadow;
+    vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, init) {
+      const root = attach.call(this, init);
+      uiRoots.push(root);
+      return root;
+    });
+  });
+  const button = (label: string) => uiRoots.flatMap((root) => [...root.querySelectorAll('button')]).find((el) => el.textContent === label);
+
+  it('asks once instead of logging, and logs the page it asked about when the owner says so', async () => {
+    start(APP, html, 'Luna', true);
+    await settle(0);
+    fire(document.querySelector('main button')!, 'click');
+    await settle(0);
+    expect(storedApps()).toHaveLength(0);
+    const answer = button('Mark as applied');
+    expect(answer).toBeDefined();
+    document.querySelector('h1')!.textContent = 'Something else';
+    answer!.click();
+    await settle();
+    expect(storedApps()).toHaveLength(1);
+    expect(storedApps()[0]).toMatchObject({ title: 'Luna', status: 'applied', url: APP });
+  });
+
+  it('does not ask again for each message sent from the same page', async () => {
+    start(APP, html, 'Luna', true);
+    await settle(0);
+    fire(document.querySelector('form')!, 'submit');
+    await settle(13_000);
+    expect(button('Mark as applied')).toBeUndefined();
+    fire(document.querySelector('form')!, 'submit');
+    await settle(0);
+    expect(button('Mark as applied')).toBeUndefined();
+    expect(storedApps()).toHaveLength(0);
+  });
+
+  it('logs without asking after an izipply fill, which only an application gets', async () => {
+    start(APP, html, 'Luna', true);
+    await settle(0);
+    void send('fill');
+    await settle();
+    fire(document.querySelector('main button')!, 'click');
+    await settle();
+    expect(storedApps()).toMatchObject([{ title: 'Luna', status: 'applied' }]);
+  });
+
+  it('keeps two applications whose posting ID follows the apply step as two jobs', async () => {
+    for (const [id, role] of [['ba5c39d4-db94-42a7-a839-453d1aba1f01', 'Backend Engineer'], ['ba5c39d4-db94-42a7-a839-453d1aba1f02', 'Data Engineer']] as const) {
+      start(`https://nordlicht.example/careers/applications/apply/${id}/form`, html.replace('Luna', role), role, true);
+      await settle(0);
+      fire(document.querySelector('main button')!, 'click');
+      await settle();
+      for (const cleanup of state.cleanups.splice(0)) cleanup();
+    }
+    expect(storedApps().map((app) => app.title).sort()).toEqual(['Backend Engineer', 'Data Engineer']);
+  });
+});
