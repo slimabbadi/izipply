@@ -558,6 +558,12 @@ export async function foundApplications(db: Db): Promise<FoundApplication[]> {
   }));
 }
 
+/** How many found applications wait, grouped as foundApplications groups them. */
+export async function foundApplicationCount(db: Db): Promise<number> {
+  const rows = await db.select({ id: emails.id, company: emails.company }).from(emails).where(eq(emails.state, 'found'));
+  return new Set(rows.map(foundGroupKey)).size;
+}
+
 /** One ignored application, grouped the way the review shows a found one. */
 export interface IgnoredApplication {
   key: string;
@@ -619,6 +625,8 @@ export interface FoundEmailGroup<T extends FoundEmailRow> {
   rows: T[];
 }
 
+const foundGroupKey = (email: { id: string; company: string }) => companyGroupKey(email.company) || `email:${email.id}`;
+
 /**
  * Groups found emails by company (or by email id when the company is unknown), newest last, in the order
  * they arrived. Today and the notifications endpoint both read this, so they never disagree.
@@ -626,7 +634,7 @@ export interface FoundEmailGroup<T extends FoundEmailRow> {
 export function groupFoundEmails<T extends FoundEmailRow>(rows: readonly T[]): FoundEmailGroup<T>[] {
   const groups = new Map<string, FoundEmailGroup<T>>();
   for (const email of rows) {
-    const key = companyGroupKey(email.company) || `email:${email.id}`;
+    const key = foundGroupKey(email);
     const status = suggestedStatus(email) ?? 'applied';
     const kind = settledKind(email);
     const group = groups.get(key);

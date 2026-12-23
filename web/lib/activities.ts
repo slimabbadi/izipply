@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, notInArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, lte, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { ACTIVITY_KINDS, type ActivityKind } from './activity-kind';
 import { jobs, jobActivities } from './db/schema';
@@ -148,12 +148,21 @@ export function dueActivities(db: Db, now = new Date()) {
     jobId: jobs.id, company: jobs.company, title: jobs.title,
   }).from(jobActivities)
     .innerJoin(jobs, eq(jobs.id, jobActivities.jobId))
-    .where(and(
-      isNull(jobActivities.completedAt),
-      isNull(jobs.deletedAt),
-      isNull(jobs.noResponseAt),
-      notInArray(jobs.status, CLOSED_STATUSES),
-      lte(jobActivities.day, until),
-    ))
+    .where(dueBy(until))
     .orderBy(asc(jobActivities.day), sql`${jobActivities.time} asc nulls last`);
+}
+
+const dueBy = (day: string) => and(
+  isNull(jobActivities.completedAt),
+  isNull(jobs.deletedAt),
+  isNull(jobs.noResponseAt),
+  notInArray(jobs.status, CLOSED_STATUSES),
+  lte(jobActivities.day, day),
+);
+
+/** How many items are overdue or due today, for the count on Home's link. */
+export async function dueTodayCount(db: Db, now = new Date()): Promise<number> {
+  const [row] = await db.select({ due: count() }).from(jobActivities)
+    .innerJoin(jobs, eq(jobs.id, jobActivities.jobId)).where(dueBy(dayOf(now)));
+  return row!.due;
 }

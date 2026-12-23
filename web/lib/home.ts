@@ -1,7 +1,41 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { STATUSES, isSent } from '@shared/types';
+import { dueTodayCount, SCHEDULE_AHEAD } from './activities';
 import type { Db } from './db';
-import { dayOf, timeZone } from './dates';
+import { jobs } from './db/schema';
+import { dayOf, dayPlus, timeZone } from './dates';
+import { foundApplicationCount, pendingEmailCount } from './emails';
+import { confirmedInvitationOffers } from './invitations';
+import { pendingProposalCount } from './mcp/proposals';
+import { QUIET_DAYS } from './stages';
+
+/** Applied jobs past the follow-up threshold that nothing else on Home covers: no reply waiting, nothing planned. */
+function quietCount(db: Db, now: Date): Promise<number> {
+  const today = dayOf(now);
+  return db.$count(jobs, and(
+    eq(jobs.status, 'applied'), isNotNull(jobs.appliedAt), isNull(jobs.noResponseAt), isNull(jobs.deletedAt),
+    sql`(greatest(${jobs.appliedAt}, (
+      select max(done.completed_at) from job_activities done where done.job_id = ${jobs.id} and done.kind = 'follow-up'
+    )) at time zone ${timeZone})::date <= ${dayPlus(today, -QUIET_DAYS)}::date`,
+    sql`not exists (select 1 from emails waiting where waiting.job_id = ${jobs.id} and waiting.state = 'pending')`,
+    sql`not exists (
+      select 1 from job_activities planned
+      where planned.job_id = ${jobs.id} and planned.completed_at is null and planned.day <= ${dayPlus(today, SCHEDULE_AHEAD)}::date
+    )`,
+  ));
+}
+
+/**
+ * How many things on Home need the owner now, for the badge on its link. It counts what the page lists:
+ * dates still to come are shown there but don't wait, so they stay out of both.
+ */
+export async function homeWaitingCount(db: Db, now = new Date()): Promise<number> {
+  const counts = await Promise.all([
+    pendingEmailCount(db), foundApplicationCount(db), pendingProposalCount(db), dueTodayCount(db, now), quietCount(db, now),
+    confirmedInvitationOffers(db, now).then((offers) => offers.length),
+  ]);
+  return counts.reduce((sum, count) => sum + count, 0);
+}
 
 function dayOfIn(at: Date, zone: string): string {
   return zone === timeZone

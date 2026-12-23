@@ -7,7 +7,7 @@ import { db } from '@/lib/db';
 import { foundApplications } from '@/lib/emails';
 import { jobCard, listJobCards } from '@/lib/jobs';
 import { isNoResponse } from '@/lib/no-response';
-import { QUIET_DAYS } from '@/lib/stages';
+import { QUIET_DAYS, waitingSince } from '@/lib/stages';
 
 export const metadata: Metadata = { title: 'Jobs' };
 
@@ -26,7 +26,8 @@ export default async function BoardPage() {
   const jobs = list.map((j) => {
     const closed = isNoResponse(j);
     const waited = !closed && j.status === 'applied' && j.appliedAt ? daysSince(j.appliedAt) : 0;
-    const quiet = waited >= QUIET_DAYS;
+    // The card still counts from the day it was sent; a follow-up only resets when it needs another.
+    const quiet = waited > 0 && j.appliedAt !== null && daysSince(waitingSince(j.appliedAt, j.followedUpAt)) >= QUIET_DAYS;
     return {
       ...jobCard(j), when: closed && j.noResponseAt ? ago(j.noResponseAt)
         : quiet ? `${waited} days waiting` : ago(j.appliedAt ?? j.createdAt), quiet,

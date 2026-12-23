@@ -5,7 +5,8 @@ import { launch } from '@shared/tasks';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
-import { HomeOpener, HomeRow, HomeRows, HomeSection, HomeWhen } from '@/components/home-list';
+import { HomeOpener, HomeRow, HomeSection, HomeWhen } from '@/components/home-list';
+import { HomeRows } from '@/components/home-rows';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useAddFound, useIgnore } from '@/components/use-bulk';
 import { useNewMail } from '@/components/whats-new';
@@ -160,6 +161,7 @@ export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mail
   const adding = useAddFound(() => undefined);
   const ignoring = useIgnore('found', (n) => plural(n, 'application'), () => undefined);
   const busy = adding.busy || ignoring.busy;
+  const isSaving = (ids: string[]) => ids.some((id) => adding.saving.has(id) || ignoring.saving.has(id));
   const add = (apps: FoundItem[]) => adding.add(
     apps.map((app) => ({ ids: app.ids, company: app.company.trim(), role: app.role.trim() })), 'the board',
   );
@@ -177,7 +179,7 @@ export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mail
             key={app.key}
             app={app}
             mailbox={mailbox}
-            busy={busy}
+            busy={isSaving(app.ids)}
             onEdit={(change) => setEdits((now) => ({ ...now, [app.key]: { ...now[app.key], ...change } }))}
             onAdd={() => add([app])}
             onIgnore={() => ignoring.ignore(app.ids, 1)}
@@ -209,6 +211,7 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
       name={name}
       sub={named ? app.role : 'No company name found'}
       arrived={arrived}
+      busy={busy}
       what={<><span className={`${styles.status} s-${app.status}`}>Add as {STATUS_LABEL[app.status]}</span><HomeWhen isNew={isNew}>{app.last}</HomeWhen></>}
       note={app.disputed && (
         <p className={styles.flag}>

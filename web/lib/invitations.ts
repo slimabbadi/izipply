@@ -1,5 +1,5 @@
 import ICAL from 'ical.js';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { cleanLine } from '@shared/job-details';
 import windowsZones from './windows-zones.json';
@@ -8,7 +8,7 @@ import {
   emails, interviewInvitationDecisions, interviewInvitations, jobActivities, jobs,
 } from './db/schema';
 import type { InvitationMethod } from './db/schema';
-import { timeZone } from './dates';
+import { dayOf, dayPlus, timeZone } from './dates';
 import { header, type GmailMessage, type GmailPart } from './gmail';
 import { dayTimeIn, zonedMoment } from './zone';
 import {
@@ -17,6 +17,7 @@ import {
 } from './invitation-view';
 import { writeJobs } from './jobs';
 import { clearNoResponse } from './no-response-db';
+import { CLOSED_STATUSES } from './stages';
 import { stripUnprintable } from './unprintable';
 
 /** Bounds applied before any untrusted calendar text reaches the parser. */
@@ -490,6 +491,8 @@ interface CurrentInvitationOptions {
   messageIds?: readonly string[];
   from?: string;
   to?: string;
+  /** Only offers whose email the owner already confirmed, on a job that is still open. */
+  confirmed?: boolean;
 }
 
 /**
@@ -530,6 +533,8 @@ async function currentInvitationRows(db: Db, options: CurrentInvitationOptions) 
     linkedJobId: sql<string | null>`${jobActivities.jobId}`.as('linked_job_id'),
     linkedNotes: sql<string | null>`${jobActivities.notes}`.as('linked_notes'),
     offerAt: sql<Date | null>`coalesce(${interviewInvitations.startsAt}, ${interviewInvitationDecisions.appliedStart})`.as('offer_at'),
+    emailState: sql<string>`${emails.state}`.as('email_state'),
+    jobOpen: sql<boolean>`(${notInArray(jobs.status, CLOSED_STATUSES)} and ${isNull(jobs.noResponseAt)})`.as('job_open'),
     rank: sql<number>`row_number() over (partition by ${emails.jobId}, ${interviewInvitations.uid} order by ${interviewInvitations.sequence} desc, ${emails.receivedAt} desc, ${interviewInvitations.messageId} collate "C" desc)`.as('rank'),
   }).from(interviewInvitations)
     .innerJoin(emails, eq(emails.id, interviewInvitations.messageId))
@@ -550,6 +555,8 @@ async function currentInvitationRows(db: Db, options: CurrentInvitationOptions) 
 
   const conditions = [sql`${ranked.rank} = 1`];
   if (messageIds) conditions.push(inArray(ranked.messageId, messageIds));
+  // Filtered after ranking, so an older confirmed message never stands in for a newer waiting one.
+  if (options.confirmed) conditions.push(sql`${ranked.emailState} = 'accepted'`, sql`${ranked.jobOpen}`);
   if (options.from && options.to) {
     const start = sql`(${options.from}::date::timestamp at time zone ${zone})`;
     const end = sql`((${options.to}::date + 1)::timestamp at time zone ${zone})`;
@@ -649,6 +656,17 @@ export async function invitationOffersInRange(
   now = new Date(),
 ): Promise<CurrentInvitationView[]> {
   return currentInvitationViews(db, { now, from: range.from, to: range.to });
+}
+
+/**
+ * Interview offers left over after their email was confirmed: not added, changed since or cancelled.
+ * Home keeps them until the owner decides, so confirming a reply never hides its interview.
+ */
+export async function confirmedInvitationOffers(db: Db, now = new Date()): Promise<CurrentInvitationView[]> {
+  const from = dayOf(now);
+  const offers = await currentInvitationViews(db, { now, from, to: dayPlus(from, 365), confirmed: true });
+  return offers.filter(({ view }) => view.kind !== 'added')
+    .sort((a, b) => (a.view.day + a.view.time + a.view.uid).localeCompare(b.view.day + b.view.time + b.view.uid));
 }
 
 export type InvitationAction = 'add' | 'update' | 'remove' | 'dismiss';
