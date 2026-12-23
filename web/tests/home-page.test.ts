@@ -4,7 +4,8 @@ import { and, eq } from 'drizzle-orm';
 import { appSettings, emails, gmailAccount, gmailMessages, jobActivities, statusEvents } from '@/lib/db/schema';
 import { addActivity, completeActivity, listJobActivities } from '@/lib/activities';
 import { fileReply } from '@/lib/emails';
-import { homeWaitingCount } from '@/lib/home';
+import { homeLayout, homeWaitingCount, saveHomeLayout } from '@/lib/home';
+import { DEFAULT_HOME_LAYOUT } from '@/lib/home-layout';
 import { respondToInvitation, saveInvitations } from '@/lib/invitations';
 import { addJob, deleteJob, setStatus } from '@/lib/jobs';
 import { proposeAddJob } from '@/lib/mcp/proposals';
@@ -78,8 +79,8 @@ describe('what Home shows', () => {
     const { markup, sections } = await renderHome();
     expect(sections).toEqual(['replies', 'conversation', 'found', 'suggestions', 'schedule', 'waiting', 'sent', 'answers']);
     expect(markup).not.toContain('all caught up');
-    // One query for each list, one for the invitations on its replies, one for offers left after confirming, and the streak.
-    expect(queries).toHaveLength(11);
+    // One query for each list, one for the invitations on its replies, one for offers left after confirming, the streak and the layout.
+    expect(queries).toHaveLength(12);
   });
 
   /** The waiting rows of one group, by company. */
@@ -202,7 +203,7 @@ describe('what Home shows', () => {
     // A reply, one found application from two emails, a suggestion, the follow-up due today and the quiet job.
     queries.length = 0;
     expect(await homeWaitingCount(db)).toBe(5);
-    expect(queries).toHaveLength(6);
+    expect(queries).toHaveLength(7);
     const { markup } = await renderHome();
     const acts = ['>Confirm interview<', '>Add<', '>Accept<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
     expect(acts).toEqual([1, 1, 1, 1, 1]);
@@ -220,12 +221,52 @@ describe('what Home shows', () => {
     expect(stopped.markup).not.toContain('all caught up');
   });
 
-  it('shows everything that waits whatever a layout saved by an older release says, and leaves that layout alone', async () => {
+  it('reads a layout saved by the old optional widgets as the default', async () => {
     await connectGmail();
     await addReply(jobId);
-    const homeLayout = { widgets: [{ id: 'replies', on: false }, { id: 'waiting', on: true }], range: 7 };
-    await db.insert(appSettings).values({ id: 'app', homeLayout }).onConflictDoUpdate({ target: appSettings.id, set: { homeLayout } });
+    const old = { widgets: [{ id: 'replies', on: false }, { id: 'waiting', on: true }], range: 7 };
+    await db.insert(appSettings).values({ id: 'app', homeLayout: old }).onConflictDoUpdate({ target: appSettings.id, set: { homeLayout: old } });
     expect((await renderHome()).sections).toEqual(['replies', 'sent']);
-    expect((await db.select({ saved: appSettings.homeLayout }).from(appSettings))[0]!.saved).toEqual(homeLayout);
+    expect(await homeLayout(db)).toEqual(DEFAULT_HOME_LAYOUT);
+  });
+
+  it('follows the order the owner saved, in the page and beside the waiting list', async () => {
+    await connectGmail();
+    await setStatus(db, await applied('Talking Co', 5), 'interviewing');
+    await addSuggestion();
+    await addActivity(db, jobId, { kind: 'follow-up', day: today, time: null, notes: '' });
+    await applied('Fresh Co', 1);
+    await saveHomeLayout(db, {
+      main: [{ id: 'waiting' }, { id: 'suggestions' }, { id: 'nonsense' }, { id: 'waiting', on: false }, { id: 'due' }],
+      side: [{ id: 'sent' }, { id: 'due' }],
+    });
+    // What the saved order leaves out follows at the end, and each section appears once.
+    expect((await renderHome()).sections).toEqual(['waiting', 'sent', 'schedule', 'suggestions', 'conversation']);
+  });
+
+  it('leaves hidden sections out of the page and the badge, but says what waits in them', async () => {
+    await connectGmail();
+    await applied('Quiet Co', 20);
+    await addSuggestion();
+    expect(await homeWaitingCount(db)).toBe(2);
+    await saveHomeLayout(db, { main: [{ id: 'suggestions', on: false }, { id: 'waiting', on: false }], side: [{ id: 'answers', on: false }] });
+    const { markup, sections } = await renderHome();
+    expect(sections).toEqual(['sent']);
+    expect(markup).toContain('Agent suggestions (1), Waiting to hear (1)');
+    expect(markup).not.toContain('all caught up');
+    expect(await homeWaitingCount(db)).toBe(0);
+  });
+
+  it('never hides an answer, a date or an interview, whatever is saved', async () => {
+    await connectGmail();
+    await addReply(jobId);
+    const talking = await applied('Talking Co', 5);
+    await setStatus(db, talking, 'interviewing');
+    await addActivity(db, talking, { kind: 'interview', day: dayPlus(today, 1), time: '14:00', notes: '' });
+    await saveHomeLayout(db, { main: ['replies', 'conversation', 'waiting'].map((id) => ({ id, on: false })), side: [{ id: 'due', on: false }] });
+    const { markup, sections } = await renderHome();
+    expect(sections).toEqual(['replies', 'schedule', 'sent']);
+    // Its own row is hidden with In conversation, so the interview is back among the dates.
+    expect(markup.slice(markup.indexOf('id="schedule"'))).toContain('Talking Co');
   });
 });

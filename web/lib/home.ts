@@ -3,12 +3,25 @@ import type { Status } from '@shared/types';
 import { STATUSES, isSent } from '@shared/types';
 import { dueTodayCount } from './activities';
 import type { Db } from './db';
-import { jobs, statusEvents } from './db/schema';
+import { appSettings, jobs, statusEvents } from './db/schema';
 import { dayOf, dayPlus, daysBefore, timeZone } from './dates';
 import { foundApplicationCount, pendingEmailCount } from './emails';
+import { hiddenSections, parseHomeLayout, type HomeLayout } from './home-layout';
 import { confirmedInvitationOffers } from './invitations';
 import { pendingProposalCount } from './mcp/proposals';
 import { QUIET_DAYS, UNLIKELY_DAYS } from './stages';
+
+/** The owner's order for Home, or the default until they save one. */
+export async function homeLayout(db: Db): Promise<HomeLayout> {
+  const [row] = await db.select({ layout: appSettings.homeLayout }).from(appSettings).limit(1);
+  return parseHomeLayout(row?.layout);
+}
+
+export async function saveHomeLayout(db: Db, input: unknown): Promise<void> {
+  const layout = parseHomeLayout(input);
+  await db.insert(appSettings).values({ id: 'app', homeLayout: layout })
+    .onConflictDoUpdate({ target: appSettings.id, set: { homeLayout: layout } });
+}
 
 /** When a job got the answer its status stands for. A move whose date the owner doesn't know has none. */
 const answeredAt = sql`max(${statusEvents.at}) filter (where not ${statusEvents.undated})`.mapWith(statusEvents.at);
@@ -55,13 +68,17 @@ function quietCount(db: Db, now: Date): Promise<number> {
 /**
  * How many things on Home need the owner now, for the badge on its link: every row there with something to decide or
  * do. Dates still to come, fresh applications and the folded old ones are on the page but don't wait, so they don't count.
+ * Nor does a section the owner hid: Home names what waits there instead.
  */
 export async function homeWaitingCount(db: Db, now = new Date()): Promise<number> {
-  const counts = await Promise.all([
+  const [layout, replies, found, suggestions, due, waiting, offers] = await Promise.all([
+    homeLayout(db),
     pendingEmailCount(db), foundApplicationCount(db), pendingProposalCount(db), dueTodayCount(db, now), quietCount(db, now),
-    confirmedInvitationOffers(db, now).then((offers) => offers.length),
+    confirmedInvitationOffers(db, now).then((list) => list.length),
   ]);
-  return counts.reduce((sum, count) => sum + count, 0);
+  const hidden = hiddenSections(layout);
+  const optional = Object.entries({ found, suggestions, waiting } as const);
+  return replies + due + offers + optional.reduce((sum, [id, count]) => sum + (hidden.has(id as 'found') ? 0 : count), 0);
 }
 
 function dayOfIn(at: Date, zone: string): string {

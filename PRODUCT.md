@@ -54,7 +54,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   recorded, every dashboard address shows the welcome page, and the popup and side panel only lead there. The answer
   is `consent` in extension storage ([src/lib/consent.ts](src/lib/consent.ts)); anything but `true` counts as no. An
   install from before izipply asked keeps working after an update without being asked.
-- Web app: Home (the landing page: live jobs first, in a fixed order, with whatever is empty left out and each job
+- Web app: Home (the landing page: live jobs first, in the order below unless the owner customizes it, with whatever is empty left out and each job
   in one list only: answers to confirm (each reply drawn from the applied date to the answer, with the days between);
   in conversation (interviewing and offer jobs with their next interview or what is missing);
   Found in your email (past applications discovered in the last 12 months of mail, added to the board when the
@@ -388,7 +388,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Failed sync copy** — A failed sync or sync setting shows fixed, short copy in Settings for what went wrong, never the browser’s raw error text. The raw error is logged in the extension without the device token or pairing code.
 - `favourite` — Optional favourite flag. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Gmail health and reply markers** — Stay web-only: recorded connection state and reply markers are display-only and never sync or export.
-- **Home layout** — Fixed. A layout saved while Home had optional widgets stays in `app_settings`, unread, never synced to the extension and never part of an export.
+- **Home layout** — The order of Home's sections and which of them show. Stays in `app_settings`, web-only: never synced to the extension and never part of an export. Answers to confirm and Due soon always show.
 - `id` — Sync carries it per job.
 - `location` — Sync carries it per job.
 - **No response** — A job closed as no response stays Applied on the extension: `noResponseAt` is web-only and is not a sync field, and the extension keeps reading its unchanged status.

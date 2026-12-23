@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Fragment, type ReactNode } from 'react';
 import { isUnsure } from '@shared/email-status';
 import { isSent } from '@shared/types';
 import { InConversation } from '@/components/conversations';
 import { FoundApplications } from '@/components/found-applications';
 import { GmailHealthRow } from '@/components/gmail-health';
+import { HomeCustomize } from '@/components/home-customize';
 import { HomeKept, UnlessKept } from '@/components/home-kept';
 import { LatestAnswers, SentChart } from '@/components/home-side';
 import { PageHydration } from '@/components/hydration-mark';
@@ -23,7 +25,8 @@ import { ago, agoInline, calendarDay, dayLabel, dayOf, dayPlus, daysSince, longD
 import { db } from '@/lib/db';
 import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
 import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
-import { applicationStreak, jobsInConversation, recentRejections } from '@/lib/home';
+import { applicationStreak, homeLayout, jobsInConversation, recentRejections } from '@/lib/home';
+import { HOME_SECTION_LABEL, hiddenSections, type HomeArea, type HomeSectionId } from '@/lib/home-layout';
 import { confirmedInvitationOffers, invitationViewsForMessages } from '@/lib/invitations';
 import { listJobCards } from '@/lib/jobs';
 import { pendingProposals } from '@/lib/mcp/proposals';
@@ -45,13 +48,13 @@ const inline = (label: string) => label.replace(/^(Today|Tomorrow)/, (word) => w
 /**
  * Home puts what is alive first: answers to confirm, jobs in conversation, then every application still waiting, the
  * fresh ones on top and the ones nobody is likely to answer folded away. A job is in one list only. Whatever is empty
- * stays out.
+ * stays out. That is the default: the owner can put the sections in another order and hide most of them.
  */
 export default async function Home() {
   await requireOwner();
   const now = new Date();
   const today = dayOf(now);
-  const [jobs, emails, found, account, plans, proposals, streak, offers, talking, rejected] = await Promise.all([
+  const [jobs, emails, found, account, plans, proposals, streak, offers, talking, rejected, layout] = await Promise.all([
     listJobCards(db),
     pendingEmails(db),
     foundApplications(db),
@@ -62,7 +65,9 @@ export default async function Home() {
     confirmedInvitationOffers(db, now),
     jobsInConversation(db),
     recentRejections(db, now),
+    homeLayout(db),
   ]);
+  const hidden = hiddenSections(layout);
   const mailbox = account?.email ?? '';
   // What the worker last recorded, so the Gmail row never claims more than happened.
   const health = gmailHealth(account, now);
@@ -78,7 +83,7 @@ export default async function Home() {
     return { ...job, interview };
   });
   // An interview is said on its job's row in conversation, so Due soon leaves it out.
-  const said = new Set(conversations.map((job) => job.interview?.id));
+  const said = new Set(hidden.has('conversation') ? [] : conversations.map((job) => job.interview?.id));
   const until = dayPlus(today, SCHEDULE_AHEAD);
   const due = plans.filter((item) => item.day <= until && !said.has(item.id));
   const later = new Map(plans.filter((item) => item.day > until).reverse().map((item) => [item.jobId, item]));
@@ -97,6 +102,9 @@ export default async function Home() {
 
   const quiet = waiting.filter((job) => job.days >= QUIET_DAYS && job.days <= UNLIKELY_DAYS && !job.planned).length;
   const waits = emails.length + found.length + proposals.length + quiet + offers.length + plans.filter((item) => item.day <= today).length;
+  // The badge leaves out what sits in a hidden section, so Home says what waits there.
+  const unseen = ([['found', found.length], ['suggestions', proposals.length], ['waiting', quiet]] as const)
+    .filter(([id, count]) => count > 0 && hidden.has(id));
   const allClosed = jobs.length > 0 && jobs.every((job) => isClosed(job.status) || isNoResponse(job));
 
   const sentOn = Map.groupBy(jobs.filter((job) => job.appliedAt && isSent(job.status)), (job) => dayOf(job.appliedAt!));
@@ -105,6 +113,101 @@ export default async function Home() {
     return { day, count: sentOn.get(day)?.length ?? 0 };
   });
 
+  const shown = (area: HomeArea) => layout[area].filter((section) => section.on);
+  const side = shown('side');
+  // On a narrow page dates come before the waiting list, as long as the owner keeps them first.
+  const dueFirst = side[0]?.id === 'due';
+  const alone = {
+    // Always mounted, so a row handled last stays in place after the server has nothing left to list.
+    replies: (
+      <ReplyList
+        mailbox={mailbox}
+        emails={emails.map((email) => ({
+          id: email.id,
+          from: email.from,
+          subject: email.subject,
+          excerpt: email.excerpt,
+          phrase: email.phrase,
+          kind: email.kind,
+          jobId: email.jobId,
+          unsure: isUnsure(email.confidence),
+          reason: email.reason,
+          contradicts: contradicts(email) ? { kind: email.wordsKind!, phrase: email.phrase } : null,
+          at: email.receivedAt.getTime(),
+          day: dayOf(email.receivedAt),
+          when: agoInline(email.receivedAt, now),
+          company: email.company,
+          title: email.role,
+          partial: email.partial,
+          invited: email.invited,
+          invites: invites.get(email.id) ?? [],
+        }))}
+        jobs={jobs.map((job) => ({ id: job.id, company: job.company, title: job.title, status: job.status, applied: dayOrNull(job.appliedAt) }))}
+      />
+    ),
+    conversation: (
+      <InConversation jobs={conversations.map(({ interview, appliedAt, answeredAt, ...job }) => ({
+        ...job,
+        applied: dayOrNull(appliedAt),
+        answered: dayOrNull(answeredAt),
+        ago: answeredAt ? agoInline(answeredAt, now) : '',
+        interview: interview ? {
+          id: interview.id,
+          text: interview.day < today ? `Interview was ${agoInline(calendarDay(interview.day), now)}` : `Interview ${inline(dated(interview))}`,
+          notes: interview.notes,
+          over: interview.day < today,
+          now: interview.day <= today,
+        } : null,
+      }))} />
+    ),
+    found: found.length > 0 && (
+      <FoundApplications
+        mailbox={mailbox}
+        found={found.map((app) => ({
+          key: app.key,
+          company: app.company,
+          role: app.role,
+          status: app.status,
+          ids: app.ids,
+          subject: app.subject,
+          disputed: app.disputed,
+          inviteDisagrees: app.inviteDisagrees,
+          last: ago(app.last, now),
+        }))}
+      />
+    ),
+    suggestions: proposals.length > 0 && (
+      <McpProposals proposals={proposals.map(({ createdAt, appliedAt: _applied, status: _status, ...proposal }) => ({ ...proposal, when: ago(createdAt, now) }))} />
+    ),
+    due: (
+      <TodaySchedule offers={offers.map(({ view, jobId, company, jobTitle }) => ({ jobId, company, title: jobTitle, invite: view }))} rows={due.map((item) => ({
+        id: item.id,
+        jobId: item.jobId,
+        kind: KIND[item.kind],
+        company: item.company,
+        title: item.title,
+        at: `${item.day} ${item.time ?? '~'}`,
+        when: dated(item),
+        over: item.day < today,
+        now: item.day <= today,
+      }))} />
+    ),
+    sent: <SentChart days={sentDays} />,
+    answers: (
+      <LatestAnswers answers={rejected.filter((job) => !answering.has(job.id)).map(({ appliedAt, answeredAt, ...job }) => ({ ...job, applied: dayOrNull(appliedAt), answered: dayOf(answeredAt) }))} />
+    ),
+  };
+  const sections: Record<HomeSectionId, ReactNode> = {
+    ...alone,
+    waiting: (
+      <div className={styles.columns}>
+        {dueFirst && <div className={styles.due}>{alone.due}</div>}
+        <div className={styles.waiting}><WaitingJobs jobs={waiting} today={today} /></div>
+        <div className={styles.numbers}>{side.slice(dueFirst ? 1 : 0).map(({ id }) => <Fragment key={id}>{id in alone && alone[id as keyof typeof alone]}</Fragment>)}</div>
+      </div>
+    ),
+  };
+
   return (
     <>
       <div className={`topbar page-head ${styles.head}`}>
@@ -112,11 +215,14 @@ export default async function Home() {
           <h1 className="crumb">Home</h1>
           <p className="page-meta">{longDate(now)}</p>
         </div>
-        {streak.days > 1 && (
-          <p className={styles.streak}>
-            Applied {streak.days} days in a row{streak.extendedToday ? '' : '. Send one today to keep it'}
-          </p>
-        )}
+        <div className={styles.aside}>
+          {streak.days > 1 && (
+            <p className={styles.streak}>
+              Applied {streak.days} days in a row{streak.extendedToday ? '' : '. Send one today to keep it'}
+            </p>
+          )}
+          {(jobs.length > 0 || waits > 0) && <HomeCustomize layout={layout} />}
+        </div>
       </div>
 
       <div className={`content ${styles.page}`}>
@@ -125,7 +231,7 @@ export default async function Home() {
         {jobs.length === 0 && !found.length && <StartGuide />}
 
         <HomeKept>
-          <NewMail replies={emails.map((email) => email.id)} found={found.flatMap((app) => app.ids)}>
+          <NewMail replies={emails.map((email) => email.id)} found={hidden.has('found') ? [] : found.flatMap((app) => app.ids)}>
             {jobs.length > 0 && waits === 0 && !gmailStopped && (
               <UnlessKept>
                 <section className={styles.calm} aria-labelledby="calm-h">
@@ -136,87 +242,15 @@ export default async function Home() {
               </UnlessKept>
             )}
 
-            {/* Always mounted, so a row handled last stays in place after the server has nothing left to list. */}
-            <ReplyList
-              mailbox={mailbox}
-              emails={emails.map((email) => ({
-                id: email.id,
-                from: email.from,
-                subject: email.subject,
-                excerpt: email.excerpt,
-                phrase: email.phrase,
-                kind: email.kind,
-                jobId: email.jobId,
-                unsure: isUnsure(email.confidence),
-                reason: email.reason,
-                contradicts: contradicts(email) ? { kind: email.wordsKind!, phrase: email.phrase } : null,
-                at: email.receivedAt.getTime(),
-                day: dayOf(email.receivedAt),
-                when: agoInline(email.receivedAt, now),
-                company: email.company,
-                title: email.role,
-                partial: email.partial,
-                invited: email.invited,
-                invites: invites.get(email.id) ?? [],
-              }))}
-              jobs={jobs.map((job) => ({ id: job.id, company: job.company, title: job.title, status: job.status, applied: dayOrNull(job.appliedAt) }))}
-            />
+            {shown('main').map(({ id }) => <Fragment key={id}>{sections[id]}</Fragment>)}
+            {/* Without the waiting list its neighbours stand on their own, after everything else. */}
+            {hidden.has('waiting') && <div className={styles.alone}>{side.map(({ id }) => <Fragment key={id}>{sections[id]}</Fragment>)}</div>}
 
-            <InConversation jobs={conversations.map(({ interview, appliedAt, answeredAt, ...job }) => ({
-              ...job,
-              applied: dayOrNull(appliedAt),
-              answered: dayOrNull(answeredAt),
-              ago: answeredAt ? agoInline(answeredAt, now) : '',
-              interview: interview ? {
-                id: interview.id,
-                text: interview.day < today ? `Interview was ${agoInline(calendarDay(interview.day), now)}` : `Interview ${inline(dated(interview))}`,
-                notes: interview.notes,
-                over: interview.day < today,
-                now: interview.day <= today,
-              } : null,
-            }))} />
-
-            {found.length > 0 && (
-              <FoundApplications
-                mailbox={mailbox}
-                found={found.map((app) => ({
-                  key: app.key,
-                  company: app.company,
-                  role: app.role,
-                  status: app.status,
-                  ids: app.ids,
-                  subject: app.subject,
-                  disputed: app.disputed,
-                  inviteDisagrees: app.inviteDisagrees,
-                  last: ago(app.last, now),
-                }))}
-              />
+            {unseen.length > 0 && (
+              <p className={styles.unseen}>
+                Waiting in hidden sections: {unseen.map(([id, count]) => `${HOME_SECTION_LABEL[id]} (${count})`).join(', ')}. Choose Customize to show {unseen.length > 1 ? 'them' : 'it'}.
+              </p>
             )}
-
-            {proposals.length > 0 && (
-              <McpProposals proposals={proposals.map(({ createdAt, appliedAt: _applied, status: _status, ...proposal }) => ({ ...proposal, when: ago(createdAt, now) }))} />
-            )}
-
-            <div className={styles.columns}>
-              <div className={styles.due}>
-                <TodaySchedule offers={offers.map(({ view, jobId, company, jobTitle }) => ({ jobId, company, title: jobTitle, invite: view }))} rows={due.map((item) => ({
-                  id: item.id,
-                  jobId: item.jobId,
-                  kind: KIND[item.kind],
-                  company: item.company,
-                  title: item.title,
-                  at: `${item.day} ${item.time ?? '~'}`,
-                  when: dated(item),
-                  over: item.day < today,
-                  now: item.day <= today,
-                }))} />
-              </div>
-              <div className={styles.waiting}><WaitingJobs jobs={waiting} today={today} /></div>
-              <div className={styles.numbers}>
-                <SentChart days={sentDays} />
-                <LatestAnswers answers={rejected.filter((job) => !answering.has(job.id)).map(({ appliedAt, answeredAt, ...job }) => ({ ...job, applied: dayOrNull(appliedAt), answered: dayOf(answeredAt) }))} />
-              </div>
-            </div>
           </NewMail>
         </HomeKept>
 

@@ -523,8 +523,8 @@ export const appSettings = pgTable('app_settings', {
   /** When the owner chose it. Null exactly when `accent` is. */
   accentUpdatedAt: at('accent_updated_at'),
   /**
-   * The Home layout an owner saved while Home had optional widgets. Nothing reads or writes it now;
-   * the saved values stay. Web-only and never synced.
+   * The order of Home's sections and which of them show, read through parseHomeLayout. Null until the owner saves
+   * one; a layout from the old optional widgets reads as the default. Web-only and never synced.
    */
   homeLayout: jsonb('home_layout'),
 }, (t) => [
