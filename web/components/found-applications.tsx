@@ -142,6 +142,9 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
   );
 }
 
+/** Good news goes first, so it can't sit under a week of receipts. */
+const forward = (app: FoundItem) => app.status === 'interviewing' || app.status === 'offer';
+
 /** From this many ready applications on, one button adds them together. */
 const TOGETHER = 4;
 /** Few enough that the applications under them stay in reach, and all that one button takes. */
@@ -155,7 +158,7 @@ export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mail
   const expansion = useListExpansion(PREVIEW);
   // The company and role as the owner corrected them, so the corrected name is the one that is added.
   const [edits, setEdits] = useState<Record<string, { company?: string; role?: string }>>({});
-  const rows = found.slice(0, expansion.limit('found')).map((app) => ({
+  const rows = [...found].sort((a, b) => Number(forward(b)) - Number(forward(a))).slice(0, expansion.limit('found')).map((app) => ({
     ...app,
     company: edits[app.key]?.company ?? app.company,
     role: edits[app.key]?.role ?? app.role,
@@ -211,10 +214,11 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
   return (
     <HomeRow
       name={name}
-      sub={named ? app.role : 'No company name found'}
+      sub={named ? app.role || app.subject : 'No company name found'}
       arrived={arrived}
       busy={busy}
-      what={<><span className={`${styles.status} s-${app.status}`}>Add as {STATUS_LABEL[app.status]}</span><HomeWhen isNew={isNew}>{app.last}</HomeWhen></>}
+      what={<span className={`${styles.status} s-${app.status}`} data-forward={forward(app) || undefined}>{STATUS_LABEL[app.status]}</span>}
+      when={<HomeWhen isNew={isNew}>{app.last}</HomeWhen>}
       note={app.disputed && (
         <p className={styles.flag}>
           {app.inviteDisagrees ? 'A calendar invite is attached to an email that doesn’t mention one. Read it before adding.' : 'Its emails say different things. Read them before adding.'}
@@ -222,15 +226,15 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
       )}
       act={(
         <>
+          <HomeOpener open={open} panel={panel} onToggle={() => setOpen(!open)} label={`${open ? 'Close' : 'Read or rename'}: ${name}`}>
+            {open ? 'Close' : app.ids.length === 1 ? 'Read email' : `Read ${app.ids.length} emails`}
+          </HomeOpener>
+          <Button variant="quiet" className="h-8" disabled={busy} aria-label={`Ignore ${name}`} onClick={onIgnore}>Ignore</Button>
           {look ? (
             <Button className="h-8 px-3" aria-label={`Check ${name}`} onClick={() => setOpen(true)}>Check</Button>
           ) : (
             <Button className="h-8 px-3" disabled={busy || !named} aria-label={`Add ${name} as ${STATUS_LABEL[app.status]}`} onClick={onAdd}>Add</Button>
           )}
-          <Button variant="quiet" className="h-8" disabled={busy} aria-label={`Ignore ${name}`} onClick={onIgnore}>Ignore</Button>
-          <HomeOpener open={open} panel={panel} onToggle={() => setOpen(!open)} label={`${open ? 'Close' : 'Read or rename'}: ${name}`}>
-            {open ? 'Close' : app.ids.length === 1 ? 'Read email' : `Read ${app.ids.length} emails`}
-          </HomeOpener>
         </>
       )}
       wide={open && (

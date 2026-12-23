@@ -1,19 +1,24 @@
 /* What an agent suggestion would change. The row itself is home-list.module.css. */
 
+.kind[data-kind='delete'] { color: var(--danger); font-weight: 500; }
 .reason, .problem { margin: 0; max-width: 70ch; font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
 .problem { color: var(--attention); }
 
-.changes { display: grid; gap: 8px; margin: 0; }
-.change { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; font-size: 13px; }
+/* Old and new values each start on one edge in every row, so the new ones read straight down. */
+.changes { display: grid; gap: 4px; width: 100%; max-width: 640px; margin: 0; }
+.change { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; font-size: 13px; line-height: 20px; }
 .change dt { color: var(--text-3); }
 /* Every value shows whole: a clipped tail would be text the owner approves without seeing. */
-.change dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; min-width: 0; }
-.value { white-space: pre-wrap; min-width: 0; font-variant-numeric: tabular-nums; }
+.change dd { min-width: 0; margin: 0; }
+.change dd[data-replaces] { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr); gap: 8px; }
+.value { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .value del, .value ins { text-decoration: none; }
 .value del { color: var(--text-3); }
 .value ins { color: var(--text); }
+[data-replaces] .value ins { font-weight: 500; }
 .empty, .arrow { color: var(--text-3); }
 
-@media (max-width: 760px) {
-  .change { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+@container home-section (max-width: 559px) {
+  .change { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .change + .change { margin-top: 4px; }
 }

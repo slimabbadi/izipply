@@ -445,6 +445,18 @@ describe('an application found in the mail', () => {
     await view.unmount();
   });
 
+  it('puts interviews and offers first, and shows the subject when no role is known', async () => {
+    const view = await mountFound(
+      { ...found, key: 'a', ids: ['a'], company: 'Acme' }, { ...found, key: 'b', ids: ['b'], company: 'Globex', role: '', subject: 'Your interview', status: 'interviewing' as never },
+      { ...found, key: 'c', ids: ['c'], company: 'Hooli' }, { ...found, key: 'd', ids: ['d'], company: 'Initech', status: 'rejected' as never },
+      { ...found, key: 'e', ids: ['e'], company: 'Umbrella', status: 'offer' as never },
+    );
+    const rows = [...view.container.querySelectorAll('li')].map((li) => li.textContent!);
+    expect(rows.map((text) => /Acme|Globex|Hooli|Initech|Umbrella/.exec(text)![0])).toEqual(['Globex', 'Umbrella', 'Acme', 'Hooli']);
+    expect(rows[0]).toContain('Your interview');
+    await view.unmount();
+  });
+
   it('has to be opened first when its emails disagree or no company is known', async () => {
     spies.loadFoundEvidenceAction.mockResolvedValue({ messages: [], deciding: null });
     spies.bulkAddFoundAction.mockResolvedValue({ added: [] });
@@ -510,7 +522,7 @@ describe('an agent suggestion', () => {
     spies.acceptProposalsAction.mockResolvedValue([{ ok: true, id: 'p1', kind: 'edit', jobId: 'job-1' }]);
     spies.dismissProposalsAction.mockResolvedValue(['p1']);
     const view = await mountProposals(proposal);
-    expect(view.container.querySelector('dd')!.textContent).toBe('Call backwas empty');
+    expect(view.container.querySelector('dd')!.textContent).toBe('empty→Call back');
     await click(byText(view.container, 'Accept')!);
     await settle();
     expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['p1']);
@@ -518,6 +530,22 @@ describe('an agent suggestion', () => {
     await settle();
     expect(spies.dismissProposalsAction).toHaveBeenCalledWith(['p1']);
     await view.unmount();
+  });
+
+  it('says a role it changes once, and names one agent once', async () => {
+    const role = { ...proposal, changes: [{ label: 'Role', before: 'Engineer', after: 'Senior Engineer' }] };
+    const count = (text: string | null, word: string) => text!.split(word).length - 1;
+    const one = await mountProposals(role, { ...role, id: 'p2' });
+    const row = one.container.querySelector('li')!;
+    expect(row.textContent).toContain('Engineer→Senior Engineer');
+    expect(count(row.textContent, 'Engineer')).toBe(2);
+    expect(count(one.container.textContent, 'Agent')).toBe(2);
+    expect(one.container.textContent).toContain('From Agent');
+    await one.unmount();
+    const two = await mountProposals(role, { ...role, id: 'p2', tokenName: 'Laptop', reason: '' });
+    expect(two.container.textContent).not.toContain('From');
+    expect([...two.container.querySelectorAll('li')].map((li) => li.querySelector('p')!.textContent)).toEqual(['Agent: Title changed', 'Laptop']);
+    await two.unmount();
   });
 
   it('can only be dismissed when it no longer applies', async () => {
