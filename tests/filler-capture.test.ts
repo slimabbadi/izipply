@@ -674,8 +674,9 @@ describe('forms that say nothing about a job', () => {
   it('logs without asking after an izipply fill, which only an application gets', async () => {
     start(APP, html, 'Luna', true);
     await settle(0);
-    void send('fill');
+    const filled = send('fill');
     await settle();
+    await filled;
     fire(document.querySelector('main button')!, 'click');
     await settle();
     expect(storedApps()).toMatchObject([{ title: 'Luna', status: 'applied' }]);
