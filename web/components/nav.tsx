@@ -52,7 +52,7 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
               >
                 <l.icon className="icon" size={16} aria-hidden />
                 <span>{l.label}</span>
-                {'count' in l && l.count ? <span className="badge" aria-label={`${l.count} to check`}>{l.count}</span> : null}
+                {'count' in l && l.count ? <span className="badge" aria-label={`${l.count} waiting`}>{l.count}</span> : null}
               </Link>
             ))}
           </div>

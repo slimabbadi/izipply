@@ -23,11 +23,11 @@ import { db } from '@/lib/db';
 import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
 import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
 import { applicationStreak } from '@/lib/home';
-import { invitationViewsForMessages } from '@/lib/invitations';
+import { confirmedInvitationOffers, invitationViewsForMessages } from '@/lib/invitations';
 import { listJobCards } from '@/lib/jobs';
 import { pendingProposals } from '@/lib/mcp/proposals';
 import { isNoResponse } from '@/lib/no-response';
-import { isClosed, QUIET_DAYS } from '@/lib/stages';
+import { isClosed, QUIET_DAYS, waitingSince } from '@/lib/stages';
 import styles from './home.module.css';
 
 export const metadata: Metadata = { title: 'Home' };
@@ -48,7 +48,7 @@ export default async function Home() {
   await requireOwner();
   const now = new Date();
   const today = dayOf(now);
-  const [jobs, emails, found, account, due, proposals, streak] = await Promise.all([
+  const [jobs, emails, found, account, due, proposals, streak, offers] = await Promise.all([
     listJobCards(db),
     pendingEmails(db),
     foundApplications(db),
@@ -56,6 +56,7 @@ export default async function Home() {
     dueActivities(db),
     pendingProposals(db),
     applicationStreak(db, now),
+    confirmedInvitationOffers(db, now),
   ]);
   const mailbox = account?.email ?? '';
   // What the worker last recorded, so the Gmail row never claims more than happened.
@@ -67,11 +68,12 @@ export default async function Home() {
   const handled = new Set([...emails.map((email) => email.jobId), ...due.map((item) => item.jobId)]);
   const quiet = jobs.flatMap((job) => {
     if (job.status !== 'applied' || !job.appliedAt || isNoResponse(job) || handled.has(job.id)) return [];
-    const days = daysSince(job.appliedAt, now);
-    return days >= QUIET_DAYS ? [{ id: job.id, company: job.company, title: job.title, days }] : [];
+    const since = waitingSince(job.appliedAt, job.followedUpAt);
+    const days = daysSince(since, now);
+    return days >= QUIET_DAYS ? [{ id: job.id, company: job.company, title: job.title, days, followedUp: since !== job.appliedAt }] : [];
   }).sort((a, b) => b.days - a.days);
 
-  const waits = emails.length + found.length + proposals.length + quiet.length + due.filter((item) => item.day <= today).length;
+  const waits = emails.length + found.length + proposals.length + quiet.length + offers.length + due.filter((item) => item.day <= today).length;
   const allClosed = jobs.length > 0 && jobs.every((job) => isClosed(job.status) || isNoResponse(job));
 
   return (
@@ -127,8 +129,8 @@ export default async function Home() {
             />
           )}
 
-          {due.length > 0 && (
-            <TodaySchedule rows={due.map((item) => ({
+          {due.length + offers.length > 0 && (
+            <TodaySchedule offers={offers.map(({ view, jobId, company, jobTitle }) => ({ jobId, company, title: jobTitle, invite: view }))} rows={due.map((item) => ({
               id: item.id,
               jobId: item.jobId,
               kind: item.kind === 'deadline' ? 'Deadline' : ACTIVITY_LABEL[item.kind],

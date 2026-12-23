@@ -1,7 +1,8 @@
 'use client';
 
 import { useActionState, useEffect, useOptimistic, useState } from 'react';
-import { HomeRow, HomeRows, HomeSection } from '@/components/home-list';
+import { HomeRow, HomeSection } from '@/components/home-list';
+import { HomeRows } from '@/components/home-rows';
 import { ScheduleForm } from '@/components/job-schedule';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { useSingleNoResponse } from '@/components/use-bulk';
@@ -12,8 +13,9 @@ export interface QuietJob {
   id: string;
   company: string;
   title: string;
-  /** Days since it was sent. */
+  /** Days since it was sent, or since the last follow-up. */
   days: number;
+  followedUp: boolean;
 }
 
 /**
@@ -31,7 +33,7 @@ export function QuietJobs({ jobs, today }: { jobs: QuietJob[]; today: string }) 
     <HomeSection id="quiet" title="No answer yet" count={listed.length}>
       <HomeRows id="quiet-list">
         {listed.slice(0, expansion.limit('quiet')).map((job) => (
-          <QuietRow key={job.id} job={job} today={today} busy={closing.busy} onClose={() => closing.mark(job.id, job.company || job.title || 'Job')} />
+          <QuietRow key={job.id} job={job} today={today} onClose={() => closing.mark(job.id, job.company || job.title || 'Job')} />
         ))}
       </HomeRows>
       <ShowMore listId="quiet-list" total={listed.length} preview={5} expanded={expansion.isExpanded('quiet')} onToggle={() => expansion.toggle('quiet')} />
@@ -39,7 +41,7 @@ export function QuietJobs({ jobs, today }: { jobs: QuietJob[]; today: string }) 
   );
 }
 
-function QuietRow({ job, today, busy, onClose }: { job: QuietJob; today: string; busy: boolean; onClose: () => void }) {
+function QuietRow({ job, today, onClose }: { job: QuietJob; today: string; onClose: () => void }) {
   const [open, setOpen] = useState(false);
   const [result, action, saving] = useActionState<FormResult | null, FormData>(addActivityAction.bind(null, job.id), null);
   const name = job.company || job.title || 'Unnamed job';
@@ -55,11 +57,11 @@ function QuietRow({ job, today, busy, onClose }: { job: QuietJob; today: string;
       name={name}
       sub={job.company && job.title}
       href={`/jobs/${job.id}`}
-      what={<><strong data-attention>{job.days} days</strong><span>since you applied</span></>}
+      what={<><strong data-attention>{job.days} days</strong><span>{job.followedUp ? 'since you followed up' : 'since you applied'}</span></>}
       act={(
         <>
           <Button className="h-8 px-3" aria-expanded={open} aria-label={`Follow up with ${name}`} onClick={() => setOpen(!open)}>Follow up</Button>
-          <Button variant="quiet" className="h-8" data-lead disabled={busy} aria-label={`Close ${name} as no response`} onClick={onClose}>No response</Button>
+          <Button variant="quiet" className="h-8" data-lead aria-label={`Close ${name} as no response`} onClick={onClose}>No response</Button>
         </>
       )}
       wide={open && <ScheduleForm action={action} busy={saving} today={today} submit="Schedule" result={result?.ok ? null : result} />}

@@ -31,10 +31,6 @@ export function HomeSection({ id, title, count, tool, raised, children }: {
   );
 }
 
-export function HomeRows({ id, children }: { id?: string; children: ReactNode }) {
-  return <ul id={id} className={styles.rows}>{children}</ul>;
-}
-
 /** One row in the shared columns: who it is about, what is going on, what the owner can press. */
 export function HomeRow({ id, name, sub, href, what, note, act, wide, dated, busy, arrived }: {
   id?: string;

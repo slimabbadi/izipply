@@ -8,6 +8,10 @@ export const isClosed = (s: Status) => CLOSED_STATUSES.includes(s);
 /** Days without an answer before a job is worth following up on. */
 export const QUIET_DAYS = 14;
 
+/** Where the wait for an answer counts from: the day it was sent, or the latest follow-up done since. */
+export const waitingSince = (appliedAt: Date, followedUpAt: Date | null): Date =>
+  followedUpAt && followedUpAt > appliedAt ? followedUpAt : appliedAt;
+
 /** Mean days spent in one completed stage, averaged over the spans that ended. */
 export interface StageAverage {
   status: Status;

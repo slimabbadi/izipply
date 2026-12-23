@@ -14,7 +14,8 @@ const FAILED = 'That didn’t save. Check your connection and try again.';
  */
 export function InterviewInvite({ invite, onDone, inline }: {
   invite: InvitationView;
-  onDone?: () => void;
+  /** Runs once a choice is saved, with what it was. */
+  onDone?: (choice: 'add' | 'update' | 'remove' | 'dismiss') => void;
   /** One plain line for a Home row, which already names the job: no box, title or sender. */
   inline?: boolean;
 }) {
@@ -23,7 +24,7 @@ export function InterviewInvite({ invite, onDone, inline }: {
   const acting = useRef(false);
   const ref = { uid: invite.uid, messageId: invite.messageId, sequence: invite.sequence };
 
-  const run = (work: () => Promise<{ ok: true } | { ok: false; message: string }>) => {
+  const run = (choice: 'add' | 'update' | 'remove' | 'dismiss', work: () => Promise<{ ok: true } | { ok: false; message: string }>) => {
     if (acting.current) return;
     acting.current = true;
     setFailed('');
@@ -34,7 +35,7 @@ export function InterviewInvite({ invite, onDone, inline }: {
           setFailed(result.message);
           return;
         }
-        onDone?.();
+        onDone?.(choice);
       } catch {
         setFailed(FAILED);
       } finally {
@@ -43,9 +44,9 @@ export function InterviewInvite({ invite, onDone, inline }: {
     });
   };
 
-  const action = invite.kind === 'add' ? () => run(() => addInvitationAction(ref))
-    : invite.kind === 'update' ? () => run(() => updateInvitationAction(ref))
-      : invite.kind === 'remove' ? () => run(() => removeInvitationAction(ref))
+  const action = invite.kind === 'add' ? () => run('add', () => addInvitationAction(ref))
+    : invite.kind === 'update' ? () => run('update', () => updateInvitationAction(ref))
+      : invite.kind === 'remove' ? () => run('remove', () => removeInvitationAction(ref))
         : null;
   const label = invite.kind === 'add' ? 'Add to calendar'
     : invite.kind === 'update' ? 'Update the time'
@@ -87,7 +88,7 @@ export function InterviewInvite({ invite, onDone, inline }: {
               type="button"
               className="btn quiet"
               disabled={busy}
-              onClick={() => run(() => dismissInvitationAction(ref))}
+              onClick={() => run('dismiss', () => dismissInvitationAction(ref))}
             >
               Dismiss
             </button>

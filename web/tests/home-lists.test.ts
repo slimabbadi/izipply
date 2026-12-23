@@ -8,6 +8,8 @@ import type { InvitationView } from '@/lib/invitation-view';
 const spies = vi.hoisted(() => ({
   loadFoundEvidenceAction: vi.fn(),
   completeActivityAction: vi.fn(),
+  reopenActivityAction: vi.fn(),
+  addInvitationAction: vi.fn(),
   addActivityAction: vi.fn(),
   markNoResponseAction: vi.fn(),
   reopenNoResponseAction: vi.fn(),
@@ -28,8 +30,8 @@ vi.mock('@/lib/actions', () => ({
   reopenNoResponseAction: spies.reopenNoResponseAction,
   acceptProposalsAction: spies.acceptProposalsAction,
   dismissProposalsAction: spies.dismissProposalsAction,
-  addInvitationAction: vi.fn(), updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
-  saveActivityAction: vi.fn(), deleteActivityAction: vi.fn(), reopenActivityAction: vi.fn(),
+  addInvitationAction: spies.addInvitationAction, updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
+  saveActivityAction: vi.fn(), deleteActivityAction: vi.fn(), reopenActivityAction: spies.reopenActivityAction,
 }));
 vi.mock('@/lib/bulk-actions', () => ({
   bulkAcceptRepliesAction: spies.bulkAcceptRepliesAction,
@@ -107,6 +109,24 @@ describe('a reply to check', () => {
     await click(byText(view.container, 'Undo')!);
     await settle();
     expect(spies.bulkUndoAcceptedRepliesAction).toHaveBeenCalledWith(accepted);
+    await view.unmount();
+  });
+
+  it('locks only the reply being saved, so the next one can be confirmed meanwhile', async () => {
+    const finish: ((value: { accepted: [] }) => void)[] = [];
+    spies.bulkAcceptRepliesAction.mockImplementation(() => new Promise((resolve) => { finish.push(resolve); }));
+    const view = await replies(reply(), reply({ id: 'mail-2', jobId: 'job-2' }));
+    const [first, second] = buttons(view.container).filter((button) => button.textContent === 'Confirm');
+    await click(first!);
+    expect(first!.disabled).toBe(true);
+    expect(second!.disabled).toBe(false);
+    // A second press on the row being saved sends nothing.
+    await click(first!);
+    await click(second!);
+    expect(spies.bulkAcceptRepliesAction.mock.calls.map(([items]) => items[0].emailId)).toEqual(['mail-1', 'mail-2']);
+    await act(async () => finish.forEach((resolve) => resolve({ accepted: [] })));
+    await settle();
+    expect(first!.disabled).toBe(false);
     await view.unmount();
   });
 
@@ -378,6 +398,63 @@ describe('Coming up', () => {
     await view.unmount();
   });
 
+  it('offers Undo after Done, which reopens the item and brings its row back', async () => {
+    spies.completeActivityAction.mockResolvedValue(true);
+    spies.reopenActivityAction.mockResolvedValue(true);
+    const view = await mount(createElement(NoticeProvider, null, createElement(TodaySchedule, { rows })));
+    await click(byText(view.container, 'Done')!);
+    await settle();
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(spies.reopenActivityAction).toHaveBeenCalledWith('a1');
+    expect(view.container.querySelectorAll('li')).toHaveLength(2);
+    expect(view.container.textContent).toContain('Follow-up for Acme is open again.');
+    await view.unmount();
+  });
+
+  it('keeps an interview offer from a confirmed reply, and says what adding it did', async () => {
+    spies.addInvitationAction.mockResolvedValue({ ok: true });
+    const offers = [{ jobId: 'job-1', company: 'Acme', title: 'Engineer', invite: invite('add') }];
+    const view = await mount(createElement(NoticeProvider, null, createElement(TodaySchedule, { rows: [], offers })));
+    expect(view.container.textContent).toContain('Not in your calendar yet');
+    expect(spies.addInvitationAction).not.toHaveBeenCalled();
+    await click(byText(view.container, 'Add to calendar')!);
+    await settle();
+    expect(spies.addInvitationAction).toHaveBeenCalledWith({ uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0 });
+    expect(view.container.textContent).toContain('Interview added to your calendar.');
+    await view.unmount();
+  });
+
+  it('gives the keyboard focus to the row that took the finished one’s place, not to its button', async () => {
+    spies.completeActivityAction.mockResolvedValue(true);
+    const view = await mount(createElement(TodaySchedule, { rows }));
+    const done = byText(view.container, 'Done')!;
+    done.focus();
+    await click(done);
+    // Browsers drop focus from a disabled button; jsdom leaves it there.
+    done.blur();
+    await settle();
+    await settle();
+    expect(document.activeElement?.tagName).toBe('LI');
+    expect(document.activeElement?.textContent).toContain('Nordlicht');
+    await view.unmount();
+  });
+
+  it('leaves the focus where the owner moved it while the row was being saved', async () => {
+    let finish = (_done: boolean) => {};
+    spies.completeActivityAction.mockReturnValue(new Promise<boolean>((resolve) => { finish = resolve; }));
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    const view = await mount(createElement(TodaySchedule, { rows }));
+    await click(byText(view.container, 'Done')!);
+    elsewhere.focus();
+    finish(true);
+    await settle();
+    await settle();
+    expect(document.activeElement).toBe(elsewhere);
+    await view.unmount();
+  });
+
   it('keeps the row and says so when Done did not save', async () => {
     spies.completeActivityAction.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(false);
     const view = await mount(createElement(NoticeProvider, null, createElement(TodaySchedule, { rows })));
@@ -392,7 +469,7 @@ describe('Coming up', () => {
 });
 
 it('closes a quiet application as no response, and brings it back when that fails', async () => {
-  const quiet = [{ id: 'job-1', company: 'Acme', title: 'Engineer', days: 25 }];
+  const quiet = [{ id: 'job-1', company: 'Acme', title: 'Engineer', days: 25, followedUp: false }];
   spies.markNoResponseAction.mockRejectedValue(new Error('offline'));
   const view = await mount(createElement(NoticeProvider, null, createElement(QuietJobs, { jobs: quiet, today: '2026-12-22' })));
   await click(byText(view.container, 'No response')!);

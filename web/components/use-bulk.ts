@@ -1,6 +1,6 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useOptimistic, useTransition } from 'react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL } from '@shared/types';
 import type { Selection } from '@shared-ui/useSelection';
@@ -18,19 +18,23 @@ import { TRASH_DAYS } from '@/lib/trash';
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Runs a bulk action as a transition, and says so when it fails. */
+const NONE: ReadonlySet<string> = new Set();
+
+/** Runs a bulk action as a transition, and says so when it fails. `saving` holds the ids it was given until it lands. */
 export function useBulkTask() {
   const [busy, start] = useTransition();
+  const [saving, mark] = useOptimistic(NONE, (now, ids: readonly string[]) => new Set([...now, ...ids]));
   const show = useNotice();
-  const run = (task: () => Promise<void>) =>
+  const run = (task: () => Promise<void>, ids: readonly string[] = []) =>
     start(async () => {
+      if (ids.length) mark(ids);
       try {
         await duringListMutation(task);
       } catch {
         show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
       }
     });
-  return { busy, run, show };
+  return { busy, saving, run, show };
 }
 
 /** Sets emails aside from one list, and puts them back on Undo. */
@@ -38,7 +42,7 @@ export function useIgnore(from: Waiting, name: (n: number) => string, onDone: ()
   ignoreEmails?: (emailIds: string[], from: Waiting) => Promise<{ ignored: string[] }>;
   restoreIgnored?: (emailIds: string[], to: Waiting) => Promise<{ restored: number }>;
 }) {
-  const { busy, run, show } = useBulkTask();
+  const { busy, saving, run, show } = useBulkTask();
   const ignoreEmails = actions?.ignoreEmails ?? bulkIgnoreEmailsAction;
   const restoreIgnored = actions?.restoreIgnored ?? bulkRestoreIgnoredAction;
   const restore = (ids: string[]) => run(async () => {
@@ -49,13 +53,13 @@ export function useIgnore(from: Waiting, name: (n: number) => string, onDone: ()
     const { ignored } = await ignoreEmails(ids, from);
     onDone();
     show(`${name(count)} ignored.`, ignored.length ? () => restore(ignored) : undefined);
-  });
-  return { busy, ignore };
+  }, ids);
+  return { busy, saving, ignore };
 }
 
 /** Adds found applications to the board, and takes them off again on Undo. */
 export function useAddFound(onDone: () => void) {
-  const { busy, run, show } = useBulkTask();
+  const { busy, saving, run, show } = useBulkTask();
   const takeOff = (added: AddedFound[]) => run(async () => {
     const { restored } = await bulkUndoAddedFoundAction(added);
     show(`Took ${plural(restored, 'application')} off the board again.`);
@@ -64,8 +68,8 @@ export function useAddFound(onDone: () => void) {
     const { added } = await bulkAddFoundAction(groups);
     onDone();
     show(`${plural(added.length, 'application')} added to ${to}.`, added.length ? () => takeOff(added) : undefined);
-  });
-  return { busy, add };
+  }, groups.flatMap((group) => group.ids));
+  return { busy, saving, add };
 }
 
 export type JobOptimistic = (change: { ids: string[]; status: Status | 'deleted' } | { ids: string[]; noResponseAt: number | null }) => void;

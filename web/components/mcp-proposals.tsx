@@ -1,6 +1,7 @@
 'use client';
 
-import { HomeRow, HomeRows, HomeSection } from '@/components/home-list';
+import { HomeRow, HomeSection } from '@/components/home-list';
+import { HomeRows } from '@/components/home-rows';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useBulkTask } from '@/components/use-bulk';
 import { Button } from '@/components/ui/button';
@@ -45,7 +46,7 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   const shown = proposals.slice(0, expansion.limit('suggestions'));
   // Accepting together never deletes: a job only goes to Trash from its own row.
   const ready = shown.filter((p) => !p.problem && p.kind !== 'delete');
-  const { busy, run, show } = useBulkTask();
+  const { busy, saving, run, show } = useBulkTask();
 
   const restore = (ids: string[]) => run(async () => {
     const { restored } = await bulkRestoreJobsAction(ids);
@@ -71,12 +72,12 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   const accept = (ids: string[]) => run(async () => {
     const outcomes = await acceptProposalsAction(ids);
     report(outcomes);
-  });
+  }, ids);
 
   const dismiss = (ids: string[]) => run(async () => {
     const dismissed = await dismissProposalsAction(ids);
     show(`${plural(dismissed.length, 'suggestion')} dismissed. Your jobs are unchanged.`);
-  });
+  }, ids);
 
   return (
     <HomeSection id="suggestions" title="Agent suggestions" count={proposals.length} raised
@@ -90,6 +91,7 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
           return (
             <HomeRow
               key={p.id}
+              busy={saving.has(p.id)}
               name={name}
               sub={p.company && p.title}
               href={p.jobId ? `/jobs/${p.jobId}` : undefined}
@@ -121,8 +123,8 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
               )}
               act={(
                 <>
-                  {!p.problem && <Button className="h-8 px-3" disabled={busy} aria-label={`Accept: ${KIND[p.kind]}, ${name}`} onClick={() => accept([p.id])}>Accept</Button>}
-                  <Button variant={p.problem ? 'default' : 'quiet'} className={p.problem ? 'h-8 px-3' : 'h-8'} disabled={busy} aria-label={`Dismiss: ${KIND[p.kind]}, ${name}`} onClick={() => dismiss([p.id])}>Dismiss</Button>
+                  {!p.problem && <Button className="h-8 px-3" disabled={saving.has(p.id)} aria-label={`Accept: ${KIND[p.kind]}, ${name}`} onClick={() => accept([p.id])}>Accept</Button>}
+                  <Button variant={p.problem ? 'default' : 'quiet'} className={p.problem ? 'h-8 px-3' : 'h-8'} disabled={saving.has(p.id)} aria-label={`Dismiss: ${KIND[p.kind]}, ${name}`} onClick={() => dismiss([p.id])}>Dismiss</Button>
                 </>
               )}
             />

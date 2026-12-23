@@ -56,11 +56,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   install from before izipply asked keeps working after an update without being asked.
 - Web app: Home (the landing page: only what needs the owner, in a fixed order, with whatever is empty left out:
   replies to check; coming up (follow-ups, application deadlines and interviews that are overdue, due today or in
-  the next seven days); no answer yet (applied jobs with no answer for 14 days, no reply waiting and nothing
-  planned); Agent suggestions (changes a remote MCP client asked for, each accepted or dismissed by the owner);
+  the next seven days, and interview offers from replies the owner confirmed but has not added or dismissed);
+  no answer yet (applied jobs with no answer for 14 days since they were sent or since the last follow-up marked
+  done, no reply waiting and nothing planned); Agent suggestions (changes a remote MCP client asked for, each accepted or dismissed by the owner);
   Found in your email (past applications discovered in the last 12 months of mail, added to the board when the
   owner confirms); and one line with the number of open jobs per stage. Four or more clear items of one kind can be
   confirmed together, never an uncertain or contradictory one and never a delete. When nothing waits, Home says so.
+  The badge on the Home link counts the same waiting rows, without dates still to come. Marking an item done there offers Undo.
   A Gmail connection that stopped working is named first; one never made is mentioned last), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
@@ -175,7 +177,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   the link is never synced to the extension, sent to a model or an MCP client, and its token hash is never in an export.
 - Interview invitations: when a job email carries real iCalendar data (an inline text/calendar part or
   a `.ics` attachment), izipply reads a timed, non-recurring event and offers Add to calendar on the reply
-  card on Home, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
+  card on Home, under Coming up once that reply is confirmed and until the owner decides or the job closes, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
   Only the owner's click adds, updates or removes the interview on the job's schedule; it never changes the
   job's status or settles the reply. Only named time zones are supported: UTC forms, valid IANA names (including
   vendor-prefixed names such as `/mozilla.org/20070129_1/Europe/Berlin`), the complete CLDR Windows zone

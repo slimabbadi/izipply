@@ -584,7 +584,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Highlight` | [src/ui/ListControls.tsx](src/ui/ListControls.tsx) | Search, filter and sort for a list, and the match highlight inside it. |
 | `HomeOpener` | [web/components/home-list.tsx](web/components/home-list.tsx) | The quiet button with a chevron that opens a Home row in place. |
 | `HomeRow` | [web/components/home-list.tsx](web/components/home-list.tsx) | One Home row: who, what and act in three left-aligned columns, with room for a note and an opened panel. |
-| `HomeRows` | [web/components/home-list.tsx](web/components/home-list.tsx) | The list that holds a Home section's rows. |
+| `HomeRows` | [web/components/home-rows.tsx](web/components/home-rows.tsx) | The rows of one Home section. Gives keyboard focus to the next row when the one acted on leaves. |
 | `HomeSection` | [web/components/home-list.tsx](web/components/home-list.tsx) | A Home section with its heading, count and one tool; raised when it holds decisions. |
 | `HomeWhen` | [web/components/home-list.tsx](web/components/home-list.tsx) | The date on a Home row, marked New when the mail arrived since the last visit. |
 | `HydrationMark` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks the document hydrated for browser tests so actions wait for React. Renders nothing. |
@@ -637,7 +637,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
 | `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup and side panel menu, the problem line outside it and the dashboard sidebar: a dot and a word for the sync state. |
 | `SystemHealthCard` | [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
-| `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Home's Coming up: overdue, today's and the next week's dates. |
+| `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Home's Coming up: interview offers left from confirmed replies, then overdue, today's and the next week's dates. |
 | `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
 | `WeeklyActivity` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |

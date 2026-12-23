@@ -1,8 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { appSettings, emails, gmailAccount } from '@/lib/db/schema';
-import { addActivity } from '@/lib/activities';
-import { addJob } from '@/lib/jobs';
+import { eq } from 'drizzle-orm';
+import { appSettings, emails, gmailAccount, gmailMessages, jobActivities } from '@/lib/db/schema';
+import { addActivity, completeActivity, listJobActivities } from '@/lib/activities';
+import { fileReply } from '@/lib/emails';
+import { homeWaitingCount } from '@/lib/home';
+import { respondToInvitation, saveInvitations } from '@/lib/invitations';
+import { addJob, setStatus } from '@/lib/jobs';
 import { proposeAddJob } from '@/lib/mcp/proposals';
 import { dayMoment, dayOf, dayPlus } from '@/lib/dates';
 import { testDatabase } from './fixtures/database';
@@ -71,8 +75,8 @@ describe('what Home shows', () => {
     const { markup, sections } = await renderHome();
     expect(sections).toEqual(['replies', 'schedule', 'quiet', 'suggestions', 'found', 'board']);
     expect(markup).not.toContain('all caught up');
-    // One query for each list, one for the invitations on its replies, and one for the streak.
-    expect(queries).toHaveLength(8);
+    // One query for each list, one for the invitations on its replies, one for offers left after confirming, and the streak.
+    expect(queries).toHaveLength(9);
   });
 
   it('calls an application quiet from two weeks on, but not while a reply or a plan covers it', async () => {
@@ -87,6 +91,69 @@ describe('what Home shows', () => {
     const quiet = markup.slice(markup.indexOf('id="quiet"'), markup.indexOf('id="board"'));
     expect(quiet).toContain('Quiet Co');
     for (const other of ['Too Early', 'Planned Co', 'Answered Co', 'Acme']) expect(quiet).not.toContain(other);
+  });
+
+  it('starts the two weeks over once a follow-up is done, on Home and in the badge', async () => {
+    await connectGmail();
+    const chased = await applied('Chased Co', 30);
+    await addActivity(db, chased, { kind: 'follow-up', day: today, time: null, notes: '' });
+    const [item] = await listJobActivities(db, chased);
+    await completeActivity(db, item!.id);
+    expect((await renderHome()).sections).toEqual(['board']);
+    expect(await homeWaitingCount(db)).toBe(0);
+
+    // Two weeks after the follow-up it waits again, and says what it counts from.
+    const long = dayMoment(dayPlus(today, -14), new Date());
+    await db.update(jobActivities).set({ completedAt: long }).where(eq(jobActivities.id, item!.id));
+    const { markup } = await renderHome();
+    expect(markup).toContain('14 days');
+    expect(markup).toContain('since you followed up');
+    expect(await homeWaitingCount(db)).toBe(1);
+  });
+
+  it('keeps the interview offer after its reply is confirmed, until it is dismissed or the job closes', async () => {
+    await connectGmail();
+    await addReply(jobId);
+    const start = new Date(Date.now() + 3 * 86_400_000);
+    await db.insert(gmailMessages).values({ id: 'reply', receivedAt: new Date(), fetchedAt: new Date() });
+    await saveInvitations(db, 'reply', [{ uid: 'u1', sequence: 0, method: 'REQUEST', startsAt: start, title: 'Interview', organizer: '' }], new Date());
+    // While the reply waits, its own row carries the offer.
+    expect((await renderHome()).sections).toEqual(['replies', 'board']);
+
+    await fileReply(db, 'reply', jobId, 'interviewing');
+    const confirmed = await renderHome();
+    expect(confirmed.sections).toEqual(['schedule', 'board']);
+    expect(confirmed.markup).toContain('Add to calendar');
+    expect(confirmed.markup).not.toContain('all caught up');
+    expect(await homeWaitingCount(db)).toBe(1);
+
+    await setStatus(db, jobId, 'withdrawn');
+    expect((await renderHome()).markup).not.toContain('Add to calendar');
+    expect(await homeWaitingCount(db)).toBe(0);
+    await setStatus(db, jobId, 'interviewing');
+    expect(await respondToInvitation(db, { uid: 'u1', messageId: 'reply', sequence: 0 }, 'dismiss')).toMatchObject({ ok: true });
+    expect((await renderHome()).sections).toEqual(['board']);
+  });
+
+  it('puts the number of waiting rows in the badge, and leaves out dates still to come', async () => {
+    await connectGmail();
+    await applied('Quiet Co', 14);
+    await applied('Too Early', 13);
+    await addReply(jobId);
+    await db.insert(emails).values(['one', 'two'].map((id) => ({
+      id, from: 'Other <jobs@other.example>', subject: 'Received', excerpt: 'Thank you', kind: 'received' as const, state: 'found' as const,
+      company: 'Other', role: 'Analyst', receivedAt: new Date(), phrase: '',
+    })));
+    await addActivity(db, jobId, { kind: 'follow-up', day: today, time: null, notes: '' });
+    await addActivity(db, jobId, { kind: 'deadline', day: dayPlus(today, 3), time: null, notes: '' });
+    await addSuggestion();
+    // A reply, one found application from two emails, a suggestion, the follow-up due today and the quiet job.
+    queries.length = 0;
+    expect(await homeWaitingCount(db)).toBe(5);
+    expect(queries).toHaveLength(6);
+    const { markup } = await renderHome();
+    const acts = ['>Confirm<', '>Add<', '>Accept<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
+    expect(acts).toEqual([1, 1, 1, 1, 1]);
   });
 
   it('mentions a Gmail connection that was never made last, and one that stopped working first', async () => {

@@ -45,6 +45,17 @@ describe('the toast', () => {
     expect(container.querySelector('.toast')).toBeNull();
   });
 
+  it.each(['Undo', 'Dismiss'])('returns the keyboard focus to where it came from after %s', async (name) => {
+    const container = await toast({ undo: vi.fn() });
+    const go = container.querySelector<HTMLElement>('#go')!;
+    go.focus();
+    const button = buttons(container).find((b) => b.textContent === name)!;
+    button.focus();
+    await click(button);
+    expect(container.querySelector('.toast')).toBeNull();
+    expect(document.activeElement).toBe(go);
+  });
+
   it('keeps a failure up until it is dismissed', async () => {
     const container = await toast({ failed: true });
     await elapse(60_000);

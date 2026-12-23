@@ -9,19 +9,18 @@ import { signOutAction } from '@/lib/actions';
 import { account, requireOwner } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { isDemoMode } from '@/lib/demo/mode';
-import { pendingEmailCount } from '@/lib/emails';
 import { browserSync } from '@/lib/extension-connection';
-import { pendingProposalCount } from '@/lib/mcp/proposals';
+import { homeWaitingCount } from '@/lib/home';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await requireOwner();
   const version = process.env.JOBFILL_TAG || process.env.JOBFILL_VERSION || 'dev';
-  const [user, replies, suggestions, lastSync] = await Promise.all([
-    account(), pendingEmailCount(db), pendingProposalCount(db), browserSync(),
+  const [user, waiting, lastSync] = await Promise.all([
+    account(), homeWaitingCount(db), browserSync(),
   ]);
   return (
     <div className="shell bg-sidebar">
-      <Nav waiting={replies + suggestions}>
+      <Nav waiting={waiting}>
         <ExtensionConnection lastSync={lastSync} now={new Date()} variant="side" />
         <AccountMenu account={user} signOut={signOutAction} />
       </Nav>

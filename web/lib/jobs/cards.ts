@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull, not, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, not, sql } from 'drizzle-orm';
 import { norm } from '@shared/text';
 import type { Db } from '../db';
-import { emails, jobs, jobViews, LINKED_EMAIL_STATES, statusEvents } from '../db/schema';
+import { emails, jobActivities, jobs, jobViews, LINKED_EMAIL_STATES, statusEvents } from '../db/schema';
 import { statusEventOrder } from '../status-event-order';
 import { loadJobTimeline } from './timeline';
 
@@ -39,6 +39,16 @@ export async function companyOptions(db: Db): Promise<{ company: string }[]> {
   return options;
 }
 
+/** When each job's latest follow-up was marked done. The wait for an answer starts over from there. */
+function lastFollowUps(db: Db) {
+  return db.select({
+    jobId: jobActivities.jobId,
+    at: sql`max(${jobActivities.completedAt})`.mapWith(jobActivities.completedAt).as('followed_up_at'),
+  }).from(jobActivities)
+    .where(and(eq(jobActivities.kind, 'follow-up'), isNotNull(jobActivities.completedAt)))
+    .groupBy(jobActivities.jobId).as('last_follow_up');
+}
+
 /** The board and Today need searchable job fields and only metadata from linked mail. */
 export function listJobCards(db: Db) {
   const mail = db.select({
@@ -52,6 +62,7 @@ export function listJobCards(db: Db) {
   }).from(emails).leftJoin(jobViews, eq(jobViews.jobId, emails.jobId))
     .where(and(sql`${emails.jobId} is not null`, inArray(emails.state, LINKED_EMAIL_STATES)))
     .groupBy(emails.jobId, jobViews.viewedAt).as('job_mail');
+  const followUps = lastFollowUps(db);
   return db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location,
     source: jobs.source, status: jobs.status, notes: jobs.notes, salary: jobs.salary,
@@ -59,11 +70,12 @@ export function listJobCards(db: Db) {
     appliedAt: jobs.appliedAt, noResponseAt: jobs.noResponseAt, createdAt: jobs.createdAt,
     updatedAt: sql`greatest(${jobs.updatedAt}, ${mail.latest})`.mapWith(jobs.updatedAt),
     subjects: mail.subjects, disputed: mail.disputed, latestEmail: mail.latest, unread: mail.unread,
-  }).from(jobs).leftJoin(mail, eq(mail.jobId, jobs.id)).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt), jobs.id);
+    followedUpAt: followUps.at,
+  }).from(jobs).leftJoin(mail, eq(mail.jobId, jobs.id)).leftJoin(followUps, eq(followUps.jobId, jobs.id)).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt), jobs.id);
 }
 
 export function jobCard(row: Awaited<ReturnType<typeof listJobCards>>[number]) {
-  const { appliedAt, noResponseAt, createdAt, updatedAt, subjects, disputed, latestEmail, unread, ...job } = row;
+  const { appliedAt, noResponseAt, createdAt, updatedAt, subjects, disputed, latestEmail, unread, followedUpAt: _followedUpAt, ...job } = row;
   return {
     ...job, appliedAt: appliedAt?.getTime() ?? null, noResponseAt: noResponseAt?.getTime() ?? null,
     createdAt: createdAt.getTime(), updatedAt: updatedAt.getTime(),

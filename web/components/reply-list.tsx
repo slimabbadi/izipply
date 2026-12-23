@@ -4,7 +4,8 @@ import { useId, useState } from 'react';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import type { Status } from '@shared/types';
 import { STATUS_LABEL, isSent } from '@shared/types';
-import { HomeOpener, HomeRow, HomeRows, HomeSection, HomeWhen } from '@/components/home-list';
+import { HomeOpener, HomeRow, HomeSection, HomeWhen } from '@/components/home-list';
+import { HomeRows } from '@/components/home-rows';
 import { InterviewInvite } from '@/components/interview-invite';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useBulkTask, useIgnore } from '@/components/use-bulk';
@@ -75,11 +76,12 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
   const expansion = useListExpansion();
   // Only what the owner picked. A reply without an entry still shows its own suggestion.
   const [picked, setPicked] = useState<Record<string, Partial<Choice>>>({});
-  const [deciding, setDeciding] = useState<string | null>(null);
   const byId = new Map(jobs.map((job) => [job.id, job]));
-  const { busy: accepting, run, show } = useBulkTask();
+  const { busy: accepting, saving, run, show } = useBulkTask();
   const ignoring = useIgnore('pending', (n) => plural(n, 'reply', 'replies'), () => undefined);
   const busy = accepting || ignoring.busy;
+  // Only the row being saved waits; the owner can go on with the others.
+  const isSaving = (id: string) => saving.has(id) || ignoring.saving.has(id);
 
   const rows = emails.slice(0, expansion.limit('replies')).map((email) => {
     const reading = replyState(email);
@@ -102,7 +104,6 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
   });
 
   const confirm = (items: { emailId: string; jobId: string; status: Status | null }[]) => {
-    setDeciding(items.length === 1 ? items[0]!.emailId : null);
     return run(async () => {
       const { accepted } = await bulkAcceptRepliesAction(items);
       const [first] = accepted;
@@ -112,7 +113,7 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
         : first.moved && job ? `${nameOf(job)} is now ${STATUS_LABEL[first.moved.to]}.`
           : `Reply added to ${job ? nameOf(job) : 'the job'}.`;
       show(said, () => undo(accepted));
-    });
+    }, items.map((item) => item.emailId));
   };
 
   const pick = (id: string, change: Partial<Choice>) => setPicked((now) => ({ ...now, [id]: { ...now[id], ...change } }));
@@ -134,14 +135,10 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
             next={next}
             decided={decided}
             mailbox={mailbox}
-            busy={busy}
-            deciding={busy && deciding === email.id}
+            busy={isSaving(email.id)}
             onPick={(change) => pick(email.id, change)}
             onConfirm={() => job && next !== undefined && confirm([{ emailId: email.id, jobId: job.id, status: next }])}
-            onIgnore={() => {
-              setDeciding(email.id);
-              ignoring.ignore([email.id], 1);
-            }}
+            onIgnore={() => ignoring.ignore([email.id], 1)}
           />
         ))}
       </HomeRows>
@@ -150,7 +147,7 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
   );
 }
 
-function ReplyRow({ email, reading, job, jobs, next, decided, mailbox, busy, deciding, onPick, onConfirm, onIgnore }: {
+function ReplyRow({ email, reading, job, jobs, next, decided, mailbox, busy, onPick, onConfirm, onIgnore }: {
   email: Reply;
   reading: ReplyState;
   job: ReplyJob | undefined;
@@ -160,8 +157,8 @@ function ReplyRow({ email, reading, job, jobs, next, decided, mailbox, busy, dec
   /** The owner picked the status, so it is no longer a guess. */
   decided: boolean;
   mailbox: string;
+  /** Being saved, so nothing on it can be pressed. */
   busy: boolean;
-  deciding: boolean;
   onPick: (change: Partial<Choice>) => void;
   onConfirm: () => void;
   onIgnore: () => void;
@@ -183,7 +180,7 @@ function ReplyRow({ email, reading, job, jobs, next, decided, mailbox, busy, dec
       name={name}
       sub={company ? title : email.from}
       href={job && `/jobs/${job.id}`}
-      busy={deciding}
+      busy={busy}
       arrived={arrived}
       what={<>{!job ? (
         <label className={styles.job}>

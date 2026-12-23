@@ -38,7 +38,7 @@ import { postingFor } from '@/lib/job-reference';
 import { readJobReference } from '@/lib/references';
 import { readFollowUpTemplates } from '@/lib/template-store';
 import { canFill, safeJobUrl } from '@/lib/job-fill';
-import { isClosed, QUIET_DAYS } from '@/lib/stages';
+import { isClosed, QUIET_DAYS, waitingSince } from '@/lib/stages';
 import { isNoResponse } from '@/lib/no-response';
 import { saveJobReferenceAction } from '@/lib/actions';
 
@@ -109,7 +109,9 @@ export default async function JobPage({ params, searchParams }: {
 
   // How long an application has gone unanswered, so the page says whether it needs a nudge.
   const waited = !noResponse && job.status === 'applied' && job.appliedAt ? daysSince(job.appliedAt) : null;
-  const quiet = waited !== null && waited >= QUIET_DAYS;
+  const followUps = activities.flatMap((a) => (a.kind === 'follow-up' && a.completedAt ? [a.completedAt.getTime()] : []));
+  const followedUpAt = followUps.length ? new Date(Math.max(...followUps)) : null;
+  const quiet = waited !== null && job.appliedAt !== null && daysSince(waitingSince(job.appliedAt, followedUpAt), now) >= QUIET_DAYS;
   const sentOn = job.appliedAt ? shortDate(job.appliedAt) : '';
 
   // Opening the posting is all the web can do; the extension fills it from there. A closed job has nothing left to send.
