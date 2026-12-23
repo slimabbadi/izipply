@@ -34,11 +34,6 @@ const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean }[
     lowercaseOk: false,
   },
   { pattern: /your application was sent to (.+)$/i, lowercaseOk: true },
-  {
-    pattern: /^(?:thanks|thank you) for applying (?:to|at|with) (?!(?:our|us|this|the|join|be|a|an)\b)([^.!?|:]+?)[.!]*$/i,
-    lowercaseOk: true,
-    subjectOnly: true,
-  },
   { pattern: /deine bewerbung (?:wurde )?an (.+?) (?:gesendet|übermittelt)/i, lowercaseOk: true },
   // "applying to the UI/UX Engineer role at Acme", "Your application to Engineer (m/w/d) | Remote at Acme"
   {
@@ -56,6 +51,12 @@ const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean }[
   {
     pattern: /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]|:\s| - | – | als | wurde | und (?:dein|ihr|für|dass)|$)/i,
     lowercaseOk: true,
+  },
+  // Last, for a name written in lowercase: "Thanks for applying to acme", never "… to Data Scientist at Acme".
+  {
+    pattern: /^(?:thanks|thank you) for applying (?:to|at|with) (?!(?:our|us|this|the|join|be|a|an)\b|.*\s(?:at|bei)\s)([^.!?|:]+?)[.!]*$/i,
+    lowercaseOk: true,
+    subjectOnly: true,
   },
 ];
 

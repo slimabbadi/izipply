@@ -195,6 +195,18 @@ describe('the company in a confirmation', () => {
     expect(guess('Workable <noreply@candidates.workablemail.com>', 'Thank you for applying to our team')).toBe('');
   });
 
+  it.each(['Data Scientist', 'Product Owner', 'Tech Lead', 'Solutions Architect'])('reads the employer after the role in "applying to %s at …"', (role) => {
+    expect(guess('Workable <noreply@candidates.workablemail.com>', `Thank you for applying to ${role} at Nordlicht`)).toBe('Nordlicht');
+  });
+
+  it.each([
+    '"Max Beispiel / Engineering Manager" <max.beispiel@mail.linkedin.com>',
+    '"Robin Beispiel / Hiring Manager" <robin.beispiel@greenhouse.io>',
+    '"Anna Beispiel / Hiring Manager" <noreply@greenhouse.io>',
+  ])('never takes the person in %s as the company', (from) => {
+    expect(guess(from, 'Hello')).not.toMatch(/^(?:Max|Robin|Anna) Beispiel$/);
+  });
+
   it('keeps two employers on one Workable address apart', () => {
     const mail = { from: 'Südwind <noreply@candidates.workablemail.com>', subject: 'Software Engineer - Südwind', text: 'We decided not to move forward.' };
     expect(matched(['Workablemail', 'Candidates', 'Nordlicht', 'Südwind'], mail, statedEmployer(mail))).toEqual(['Südwind']);

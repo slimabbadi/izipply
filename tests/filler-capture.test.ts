@@ -671,6 +671,43 @@ describe('forms that say nothing about a job', () => {
     expect(storedApps()).toHaveLength(0);
   });
 
+  it.each([
+    ['Thank you for your interest!', []],
+    ['Successfully submitted!', []],
+    ['Thank you for your application!', [{ title: 'Luna', status: 'applied' }]],
+  ])('after "%s" logs only what the message itself calls an application', async (message, logged) => {
+    start(APP, html, 'Luna', true);
+    await settle(0);
+    fire(document.querySelector('input[name="email"]')!, 'input');
+    fire(document.querySelector('main button')!, 'click');
+    document.querySelector('form')!.outerHTML = `<p>${message}</p>`;
+    await settle();
+    expect(storedApps()).toMatchObject(logged);
+    expect(storedApps()).toHaveLength(logged.length);
+  });
+
+  it('asks when only the confirmation shows that the form was sent', async () => {
+    start(APP, html, 'Luna', true);
+    await settle(0);
+    fire(document.querySelector('input[name="email"]')!, 'input');
+    document.querySelector('form')!.outerHTML = '<p>Thank you for your interest!</p>';
+    await settle();
+    expect(storedApps()).toHaveLength(0);
+    expect(button('Mark as applied')).toBeDefined();
+  });
+
+  it('saves no posting text from the question when the owner turned that off', async () => {
+    state.storage.set('settings', { savePostingText: false });
+    start(APP, `<article>${'A long text about the bot. '.repeat(10)}</article>${html}`, 'Luna', true);
+    await settle(0);
+    fire(document.querySelector('main button')!, 'click');
+    await settle(0);
+    button('Mark as applied')!.click();
+    await settle();
+    expect(storedApps()).toHaveLength(1);
+    expect(storedApps()[0]!.postingText).toBeUndefined();
+  });
+
   it('logs without asking after an izipply fill, which only an application gets', async () => {
     start(APP, html, 'Luna', true);
     await settle(0);

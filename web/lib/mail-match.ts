@@ -265,7 +265,9 @@ export function companyFromDisplay(display: string, sender?: Sender): string {
   let text = plainText(display).trim();
   text = text.replace(/\s+(?:via|from|through|durch)\s+.*$/i, '');
   // Recruitee signs as "Acme/Backend Developer": what stands before a role is a company, not a person.
-  const beforeRole = /^([^/]{2,}?)\s*\/[^/]*\b(?:engineer|developer|entwickler|manager|designer|consultant|architect|analyst)\b/i.exec(text)?.[1];
+  const beforeRole = sender && registrableLabel(sender.domain).startsWith('recruitee')
+    ? /^([^/]{2,}?)\s*\/[^/]*\b(?:engineer|developer|entwickler|manager|designer|consultant|architect|analyst)\b/i.exec(text)?.[1]
+    : undefined;
   text = beforeRole ?? text;
   // "Sahar Example - Acme GmbH": a person signing for a company names it in the part with a legal form.
   const signed = text.split(/\s+[-–|]\s+/);

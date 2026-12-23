@@ -93,7 +93,8 @@ const APPLY_SUFFIX =
 
 /** A path that lists postings rather than naming one, so an ID after its "apply" step is the posting's. */
 const POSTINGS_PATH = /(?:^|\/)(?:careers?|jobs?|karriere|applications?|positions?|public)?$/i;
-const POSTING_ID = /^(?:[0-9a-f]{8}-[0-9a-f-]{27}|[\w-]*\d{4,}[\w-]*)$/i;
+// Two linear checks: one pattern for both backtracks for seconds on a long run of digits.
+const isPostingId = (part: string) => /^[\w-]+$/.test(part) && /\d{4}|^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(part);
 
 /** The posting's own path, without the step of applying: "/careers/apply/<id>/form" keeps the ID. */
 export function postingPathname(pathname: string, steps = APPLY_SUFFIX): string {
@@ -101,7 +102,7 @@ export function postingPathname(pathname: string, steps = APPLY_SUFFIX): string 
   if (!step) return pathname;
   const before = pathname.slice(0, step.index);
   const id = step[2]?.split('/')[1] ?? '';
-  return POSTINGS_PATH.test(before) && POSTING_ID.test(id) ? `${before}/${step[1]}/${id}` : before;
+  return POSTINGS_PATH.test(before) && isPostingId(id) ? `${before}/${step[1]}/${id}` : before;
 }
 
 /** Same posting, same key: whether you're on the description or the form, embed or not. */
@@ -543,8 +544,8 @@ const APPLICANT_SERVICE = /\bjob ?seekers?\b|\b(?:resume|cv|lebenslauf) (?:revie
 export function isApplicationPage(doc: Document, href: string): boolean {
   const url = new URL(href);
   if (detectAts(url, doc) || jsonLdPosting(doc)) return true;
-  if (APPLICANT_SERVICE.test(norm(`${doc.title} ${doc.querySelector('h1')?.textContent ?? ''}`))) return false;
   if (`${url.hostname}${url.pathname}`.toLowerCase().split(/[^a-z]+/).some((word) => JOB_ADDRESS.test(word))) return true;
+  if (APPLICANT_SERVICE.test(norm(`${doc.title} ${doc.querySelector('h1')?.textContent ?? ''}`))) return false;
   const wording = Array.from(doc.querySelectorAll('h1, h2, legend, label, button, input[type="submit"], input[type="file"]')).map((el) =>
     [el.textContent, el.getAttribute('aria-label'), el.getAttribute('name'), (el as HTMLInputElement).type === 'submit' ? el.getAttribute('value') : ''].join(' '));
   return JOB_WORDING.test(norm([doc.title, ...wording].join(' ')));
@@ -607,6 +608,10 @@ const CONFIRMATION =
 export function isConfirmationText(text: string): boolean {
   return CONFIRMATION.test(norm(text.slice(0, 20000)));
 }
+
+/** A confirmation that itself speaks of an application; "Successfully submitted" could be any form. */
+export const confirmsApplication = (text: string) =>
+  /for applying|your application|application (?:has been )?(?:successfully )?(?:submitted|received|sent)|successfully applied|bewerbung/.test(norm(text.slice(0, 20000)));
 
 export function looksLikeConfirmation(doc: Document): boolean {
   return isConfirmationText(doc.body?.textContent ?? '');

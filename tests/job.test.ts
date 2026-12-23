@@ -56,6 +56,13 @@ describe('postings whose ID follows the apply step', () => {
     expect(urlKey(`${base}${uuid(1)}${step}`)).toBe(urlKey(`${base}${uuid(1)}`));
   });
 
+  it('reads a hostile address in linear time', () => {
+    const started = performance.now();
+    urlKey(`https://nordlicht.example/careers/apply/${'0'.repeat(3_000)}!`);
+    urlKey(`https://nordlicht.example/careers/apply/${'0-'.repeat(1_500)}!`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('still drops a session ID after the apply step of a posting that names itself', () => {
     expect(urlKey(`https://nordlicht.example/jobs/backend-engineer/apply/${uuid(1)}`)).toBe('nordlicht.example/jobs/backend-engineer');
     expect(urlKey('https://nordlicht.example/jobs/4711/application/confirmation')).toBe('nordlicht.example/jobs/4711');
@@ -234,6 +241,7 @@ describe('isApplicationPage', () => {
     ['a JobPosting', 'https://nordlicht.example/x', ldScript({ '@type': 'JobPosting', title: 'Engineer' }) + contact, 'Nordlicht'],
     ['a careers address', 'https://karriere.nordlicht.example/x', contact, 'Nordlicht'],
     ['a German path', 'https://nordlicht.example/stellenangebote/dev', contact, 'Nordlicht'],
+    ['a careers address that greets job seekers', 'https://nordlicht.example/careers/apply/1234', contact, 'Careers for Job Seekers'],
     ['its button', 'https://nordlicht.example/join-us', contact.replace('Submit', 'Send application'), 'Join us'],
     ['a résumé field', 'https://nordlicht.example/join-us', `${contact}<label>Résumé <input type="file"></label>`, 'Join us'],
     ['a German CV field', 'https://nordlicht.example/team', `${contact}<label>Lebenslauf <input type="file"></label>`, 'Werde Teil des Teams'],

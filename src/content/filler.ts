@@ -7,7 +7,7 @@ import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confi
 import { launch } from '@/lib/tasks';
 import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 import { onRequest, sendToExtension } from '@/lib/messaging';
-import { extractJob, isApplicationPage, isConfirmationText, isSurveyPage, looksLikeConfirmation, postingPathname } from '@/lib/job';
+import { confirmsApplication, extractJob, isApplicationPage, isConfirmationText, isSurveyPage, looksLikeConfirmation, postingPathname } from '@/lib/job';
 import { linkedInJobId } from '@/lib/linkedin-match';
 import { queryAll, textAll } from '@/lib/shadow-dom';
 import {
@@ -47,7 +47,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   let usedVariantId: string | null | undefined;
   let lastSubmit: { key: string; at: number } | null = null;
   /** The job read while an application form was open in this tab, remembered in page memory only. */
-  let remembered: { info: JobInfo; href: string } | null = null;
+  let remembered: { info: JobInfo; href: string; unsure?: boolean } | null = null;
   /** A LinkedIn Easy Apply dialog the owner opened, with the posting remembered from that moment. */
   let easyApply: {
     info: JobInfo;
@@ -169,7 +169,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       return;
     }
     sawConfirmation = confirmationOnPage();
-    remembered = { info, href: location.href };
+    remembered = { info, href: location.href, unsure: !isApplicationPage(document, location.href) };
   }
 
   async function refresh() {
@@ -363,17 +363,16 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
   let askedAt = '';
   /** Nothing on the page says it is a job, so the owner decides. Once per page: an app's "Send" button is not a question each time. */
-  function askAboutSubmission() {
+  function askAboutSubmission(info = job()) {
     if (askedAt === location.href) return;
     askedAt = location.href;
-    // Read now: the page may show something else by the time the owner answers.
-    const info = job();
     launch('asking about a submitted form', async () => {
       const settings = await getSettings();
       if (!settings.enabled) return;
       ui.toast('Was this a job application? izipply didn’t log it.', {
         label: 'Mark as applied',
-        run: () => logApplied(info, settings, true),
+        // The job was read at the submit: the page may show something else by the time the owner answers.
+        run: () => logApplied(settings.savePostingText ? info : { ...info, postingText: undefined }, settings, true),
       });
     });
   }
@@ -447,9 +446,11 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
           return;
         }
       }
+      const unsure = !easyApply && !filledHere && remembered?.unsure && !confirmsApplication(document.body.textContent ?? '');
       easyApply = null;
       remembered = null;
-      if (info) await logApplied(info, settings);
+      if (info && unsure) askAboutSubmission(info);
+      else if (info) await logApplied(info, settings);
       return;
     }
     sawConfirmation = present;
