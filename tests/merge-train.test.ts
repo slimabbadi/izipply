@@ -26,6 +26,11 @@ type Pr = {
   stacked?: boolean;
   asyncResults?: ('merged' | 'failed')[];
   mergeStateStatusAfterAsyncFailure?: string;
+  /** The branch's commits as [sha, tree], oldest first. */
+  commits?: [string, string][];
+  crossRepository?: boolean;
+  /** Someone pushed to the branch, so GitHub refuses to move it. */
+  refRefused?: boolean;
 };
 
 const STACK_REFUSAL = 'GraphQL: Pull request is part of a stack and must be merged using the asynchronous merge REST API (mergePullRequest)';
@@ -53,7 +58,7 @@ const failingCheck = (name: string, link: string): Check => ({
 
 const RULESET_CMD = 'repos/{owner}/{repo}/rules/branches/master';
 
-function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHECKS) {
+function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHECKS, masterTree = 'tree-of-master') {
   const calls: string[][] = [];
   const pendingUpdates = new Map<number, { pendingPolls: number; newHead: string }>();
   const autoMerging = new Set<number>();
@@ -64,6 +69,19 @@ function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHEC
     const [command, subcommand, prArg] = args;
     if (command === 'api') {
       if (subcommand === RULESET_CMD) return `${rulesetChecks.join('\n')}\n`;
+      if (subcommand === 'repos/{owner}/{repo}/commits/master') return `master-sha ${masterTree}\n`;
+      const listed = /^repos\/\{owner\}\/\{repo\}\/pulls\/(\d+)\/commits$/.exec(args[2] ?? '');
+      if (listed) return (prs[Number(listed[1])]?.commits ?? []).map(([sha, tree]) => `${sha} ${tree}\n`).join('');
+      if (args[3] === 'repos/{owner}/{repo}/git/commits') return JSON.stringify({ sha: 'merged-head' });
+      const ref = /\/git\/refs\/heads\/feature\/(\d+)$/.exec(args[3] ?? '');
+      const moved = ref ? prs[Number(ref[1])] : undefined;
+      if (moved) {
+        if (moved.refRefused) throw new Error('Update is not a fast forward');
+        moved.headRefOid = 'merged-head';
+        moved.mergeable = 'MERGEABLE';
+        moved.mergeStateStatus = 'CLEAN';
+        return '';
+      }
       const path = args.find((arg) => arg.includes('/merge-async')) ?? '';
       const match = /^repos\/\{owner\}\/\{repo\}\/pulls\/(\d+)\/merge-async(?:\/(.+))?$/.exec(path);
       const target = match ? prs[Number(match[1])] : undefined;
@@ -88,6 +106,9 @@ function fakeGh(prs: Record<number, Pr>, rulesetChecks: string[] = REQUIRED_CHEC
     if (command !== 'pr' || !pr) throw new Error(`Unexpected gh command: ${args.join(' ')}`);
     if (subcommand === 'view') {
       const fields = args[args.indexOf('--json') + 1];
+      if (fields === 'headRefName,isCrossRepository') {
+        return JSON.stringify({ headRefName: `feature/${number}`, isCrossRepository: pr.crossRepository ?? false });
+      }
       if (fields === 'state') return JSON.stringify({ state: pr.state ?? 'OPEN' });
       if (fields === 'headRefOid') {
         const update = pendingUpdates.get(number);
@@ -579,6 +600,104 @@ describe('merge-train', () => {
     expect(code).not.toBe(0);
     expect(logs.some((line) => line.includes(`#101: ${message}`))).toBe(true);
     expect(calls.some((args) => args[1] === 'merge')).toBe(false);
+  });
+
+  describe('a PR whose parent was just squashed', () => {
+    const child = (fields: Pr = {}): Pr => ({
+      mergeable: 'CONFLICTING',
+      mergeStateStatus: 'DIRTY',
+      headRefOid: 'child-2',
+      commits: [['parent-1', 'tree-early'], ['parent-2', 'tree-of-master'], ['child-1', 'tree-mid'], ['child-2', 'tree-child']],
+      ...fields,
+    });
+    const run = async (prs: Record<number, Pr>, options = {}, masterTree?: string) => {
+      const { runner, calls } = fakeGh(prs, REQUIRED_CHECKS, masterTree);
+      const logs: string[] = [];
+      const code = await runMergeTrain(Object.keys(prs).map(Number), { runner, log: (line) => logs.push(line), sleep: noSleep, ...options });
+      return { code, calls, logs, writes: calls.filter((args) => args.includes('POST') || args.includes('PATCH') || args[1] === 'merge') };
+    };
+    const merge = [
+      ['api', '-X', 'POST', 'repos/{owner}/{repo}/git/commits',
+        '-f', 'message=Merge master after its squashed parent (same files as parent-2)',
+        '-f', 'tree=tree-child', '-f', 'parents[]=child-2', '-f', 'parents[]=master-sha'],
+      ['api', '-X', 'PATCH', 'repos/{owner}/{repo}/git/refs/heads/feature/102', '-f', 'sha=merged-head'],
+    ];
+
+    it('records the merge with the child\'s own files, waits for checks on it and merges', async () => {
+      const pr = child();
+      const { code, calls, writes, logs } = await run({ 101: { state: 'MERGED' }, 102: pr });
+      expect(logs).toContain('#102: merged');
+      expect(code).toBe(0);
+      expect(writes).toEqual([...merge, ['pr', 'merge', '102', '--squash', '--auto']]);
+      expect(pr.mergeHeadRefOid).toBe('merged-head');
+      const moved = calls.findIndex((args) => args.includes('PATCH'));
+      expect(calls.findIndex((args) => args[1] === 'checks')).toBeGreaterThan(moved);
+    });
+
+    it('does the same when GitHub only finds the conflict while the merge is armed', async () => {
+      const { code, writes } = await run({
+        102: child({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', autoMerge: true, mergeableAfterMerge: 'CONFLICTING' }),
+      });
+      expect(code).toBe(0);
+      const arm = ['pr', 'merge', '102', '--squash', '--auto'];
+      expect(writes).toEqual([arm, ...merge, arm]);
+    });
+
+    // GitHub works out conflicts in the background, so a PR can look clean until the merge itself is refused.
+    it('does the same when the merge command is refused because of the conflict', async () => {
+      const { code, writes } = await run({
+        102: child({
+          mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN',
+          mergeErrors: ['Pull request is not mergeable'], mergeableAfterMergeError: 'CONFLICTING', mergeStateStatusAfterMergeError: 'DIRTY',
+        }),
+      });
+      expect(code).toBe(0);
+      const arm = ['pr', 'merge', '102', '--squash', '--auto'];
+      expect(writes).toEqual([arm, ...merge, arm]);
+    });
+
+    it('does the same when the async merge of a stacked PR fails on the conflict', async () => {
+      const { code, writes, logs } = await run({
+        102: child({
+          mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', stacked: true,
+          asyncResults: ['failed', 'merged'], mergeStateStatusAfterAsyncFailure: 'DIRTY',
+        }),
+      });
+      expect(logs).toContain('#102: merged');
+      expect(code).toBe(0);
+      expect(writes.filter((args) => args[1] !== 'merge')).toEqual(merge);
+    });
+
+    it('stops when a refused merge conflicts with something else', async () => {
+      const { code, writes } = await run({
+        102: child({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', mergeErrors: ['Pull request is not mergeable'], mergeStateStatusAfterMergeError: 'DIRTY' }),
+      }, {}, 'tree-with-another-change');
+      expect(code).toBe(1);
+      expect(writes).toEqual([['pr', 'merge', '102', '--squash', '--auto']]);
+    });
+
+    it('never merges when a check fails on the recorded merge', async () => {
+      const { code, writes } = await run({ 102: child({ checks: [failingCheck('CI result', 'https://example.com/ci')] }) });
+      expect(code).toBe(1);
+      expect(writes).toEqual(merge);
+    });
+
+    it.each([
+      ['master holds anything the child was not built on', child(), {}, 'tree-with-another-change'],
+      ['only the child\'s newest commit has master\'s files', child({ commits: [['child-2', 'tree-of-master']] }), {}, undefined],
+      ['the listed commits do not include the head', child({ headRefOid: 'pushed-later' }), {}, undefined],
+      ['the branch lives in a fork', child({ crossRepository: true }), {}, undefined],
+      ['it is a dry run', child(), { dryRun: true }, undefined],
+    ])('stops and changes nothing when %s', async (_, pr, options, masterTree) => {
+      const { code, writes, logs } = await run({ 102: pr }, options, masterTree);
+      expect(code).toBe(1);
+      expect(writes).toEqual([]);
+      expect(logs).toContain('#102: PR has merge conflicts; stopping train');
+    });
+
+    it('never forces the branch when someone pushed to it meanwhile', async () => {
+      await expect(run({ 102: child({ refRefused: true }) })).rejects.toThrow('not a fast forward');
+    });
   });
 
   it('prints the plan and performs no writes with --dry-run', async () => {
