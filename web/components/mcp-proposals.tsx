@@ -48,6 +48,9 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   const shown = proposals.slice(0, expansion.limit('suggestions'));
   // Accepting together never deletes: a job only goes to Trash from its own row.
   const ready = shown.filter((p) => !p.problem && p.kind !== 'delete');
+  // One agent is named once, in the heading; several are named on their rows.
+  const agents = new Set(proposals.map((p) => p.tokenName));
+  const from = agents.size === 1 ? [...agents][0] : '';
   const { busy, saving, run, show } = useBulkTask();
 
   const restore = (ids: string[]) => run(async () => {
@@ -82,7 +85,7 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   }, ids);
 
   return (
-    <HomeSection id="suggestions" title="Agent suggestions" count={proposals.length} raised
+    <HomeSection id="suggestions" title="Agent suggestions" count={proposals.length} raised by={from}
       tool={ready.length >= TOGETHER && (
         <Button variant="quiet" className="-mr-2" disabled={busy} onClick={() => accept(ready.map((p) => p.id))}>Accept {ready.length} suggestions</Button>
       )}
@@ -95,38 +98,39 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
               key={p.id}
               busy={saving.has(p.id)}
               name={name}
-              sub={p.company && p.title}
+              // A role the suggestion changes is in the change itself, so it isn't said twice.
+              sub={p.company && !p.changes.some((change) => change.label === 'Role') && p.title}
               href={p.jobId ? `/jobs/${p.jobId}` : undefined}
-              what={<><strong>{KIND[p.kind]}</strong><span>{[p.tokenName, p.when].filter(Boolean).join(', ')}</span></>}
-              note={(p.changes.length > 0 || p.reason || p.problem) && (
+              what={<span className={styles.kind} data-kind={p.kind}>{KIND[p.kind]}</span>}
+              when={p.when}
+              note={(p.changes.length > 0 || p.reason || p.problem || !from) && (
                 <>
+                  {(p.reason || !from) && <p className={styles.reason}>{[!from && p.tokenName, p.reason].filter(Boolean).join(': ')}</p>}
                   {p.changes.length > 0 && (
                     <dl className={styles.changes}>
                       {p.changes.map((change) => (
                         <div key={change.label} className={styles.change}>
                           <dt>{change.label}</dt>
-                          <dd>
-                            {change.before && (
+                          <dd data-replaces={change.before !== null || undefined}>
+                            {change.before !== null && (
                               <>
                                 <Value as="del" text={change.before} />
                                 <span className={styles.arrow} role="img" aria-label="changes to">→</span>
                               </>
                             )}
                             <Value as="ins" text={change.after} />
-                            {change.before === '' && <span className={styles.empty}>was empty</span>}
                           </dd>
                         </div>
                       ))}
                     </dl>
                   )}
-                  {p.reason && <p className={styles.reason}>“{p.reason}”</p>}
                   {p.problem && <p className={styles.problem}>{PROBLEM[p.problem]}</p>}
                 </>
               )}
               act={(
                 <>
-                  {!p.problem && <Button className="h-8 px-3" disabled={saving.has(p.id)} aria-label={`Accept: ${KIND[p.kind]}, ${name}`} onClick={() => accept([p.id])}>Accept</Button>}
                   <Button variant={p.problem ? 'default' : 'quiet'} className={p.problem ? 'h-8 px-3' : 'h-8'} disabled={saving.has(p.id)} aria-label={`Dismiss: ${KIND[p.kind]}, ${name}`} onClick={() => dismiss([p.id])}>Dismiss</Button>
+                  {!p.problem && <Button className="h-8 px-3" disabled={saving.has(p.id)} aria-label={`Accept: ${KIND[p.kind]}, ${name}`} onClick={() => accept([p.id])}>Accept</Button>}
                 </>
               )}
             />

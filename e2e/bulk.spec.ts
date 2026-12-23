@@ -821,7 +821,7 @@ test('reviews a found application’s emails in place, without adding it', async
     const blank = page.locator('#found-list > li').filter({ hasText: 'Hooli' });
     // Its emails disagree, so it has to be looked at before it can be added.
     await expect(card).toContainText('Its emails say different things. Read them before adding.');
-    await expect(card).toContainText('Add as Rejected');
+    await expect(card).toContainText('Rejected');
     await expect(card.getByRole('button', { name: /^Add/ })).toHaveCount(0);
     // The list stays narrow: no excerpt is on screen until the row is opened.
     await expect(card.getByText('We received your application')).toHaveCount(0);

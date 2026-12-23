@@ -1,5 +1,6 @@
 /* Applications found in mail, as Home rows. The row itself is home-list.module.css. */
-.status { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+.status { display: inline-flex; align-items: center; gap: 6px; }
+.status[data-forward] { color: var(--s); font-weight: 500; }
 .status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--s); }
 .flag { margin: 0; color: var(--attention); font-size: 13px; }
 

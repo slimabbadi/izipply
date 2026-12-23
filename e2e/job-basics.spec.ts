@@ -205,7 +205,7 @@ test('every update entry says which job it is about, and invents no job for unli
     // Found in your email: no job yet, so a name and the status it would get, and nowhere to link.
     const found = row('found', 'Kestrel Labs');
     await expect(found).toContainText('Data Analyst');
-    await expect(found).toContainText('Add as Rejected');
+    await expect(found).toContainText('Rejected');
     await expect(found.getByRole('link')).toHaveCount(0);
     await shot(page.locator('#found'), testInfo, 'found-applications');
 

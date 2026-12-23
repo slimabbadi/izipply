@@ -8,11 +8,13 @@ import styles from './home-list.module.css';
  * One section of Home. `raised` marks the ones that wait for the owner's decision; the rest sit
  * straight on the page, on the same text edge.
  */
-export function HomeSection({ id, title, count, tool, raised, children }: {
+export function HomeSection({ id, title, count, by, tool, raised, children }: {
   id: string;
   title: string;
   /** How many rows wait, said once, here. */
   count?: number;
+  /** Who sent all of it, when that is one name. */
+  by?: string;
   /** One quiet action or link for the whole section. */
   tool?: ReactNode;
   raised?: boolean;
@@ -24,6 +26,7 @@ export function HomeSection({ id, title, count, tool, raised, children }: {
         <h2 id={`${id}-h`} className={styles.title}>
           {title}{count !== undefined && <> <span className={styles.total}>{count}</span></>}
         </h2>
+        {by && <span className={styles.by}>From {by}</span>}
         {tool}
       </header>
       {children}
@@ -31,18 +34,20 @@ export function HomeSection({ id, title, count, tool, raised, children }: {
   );
 }
 
-/** One row in the shared columns: who it is about, what is going on, what the owner can press. */
-export function HomeRow({ id, name, sub, href, what, note, act, wide, busy, arrived }: {
+/** One decision on one line: who it is about, the move, when it came, what the owner can press. */
+export function HomeRow({ id, name, sub, href, what, when, note, act, wide, busy, arrived }: {
   id?: string;
   name: ReactNode;
   sub?: ReactNode;
   /** The job's page, when the row is about a job on the board. */
   href?: string;
   what?: ReactNode;
-  /** What the owner needs to read before deciding, under the name. */
+  when?: ReactNode;
+  /** What the owner needs to read before deciding, under the line. */
   note?: ReactNode;
+  /** Quiet actions first, the main one last, so it sits on the section's right edge. */
   act?: ReactNode;
-  /** A form the row opened, across all three columns. */
+  /** A form the row opened, across all columns. */
   wide?: ReactNode;
   busy?: boolean;
   /** Came in since the last visit, so it draws the eye once. */
@@ -55,6 +60,7 @@ export function HomeRow({ id, name, sub, href, what, note, act, wide, busy, arri
         {sub && <span className={styles.secondary}>{sub}</span>}
       </div>
       {what && <div className={styles.what}>{what}</div>}
+      {when && <div className={styles.at}>{when}</div>}
       {note && <div className={styles.note}>{note}</div>}
       {act && <div className={styles.act}>{act}</div>}
       {wide && <div className={styles.wide}>{wide}</div>}
@@ -79,7 +85,7 @@ export function HomeOpener({ open, panel, label, disabled, onToggle, children }:
   children: ReactNode;
 }) {
   return (
-    <Button variant="quiet" className={`h-8 gap-1 ${styles.opener}`} data-lead disabled={disabled} aria-expanded={open} aria-controls={open ? panel : undefined} aria-label={label} onClick={onToggle}>
+    <Button variant="quiet" className={`h-8 gap-1 ${styles.opener}`} disabled={disabled} aria-expanded={open} aria-controls={open ? panel : undefined} aria-label={label} onClick={onToggle}>
       {children}<ChevronDown size={16} className="icon" aria-hidden />
     </Button>
   );

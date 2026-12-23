@@ -1,4 +1,4 @@
-import { deleteEmails, insertEmails } from './db';
+import { deleteEmails, deleteProposals, insertEmails, insertProposals } from './db';
 import { expect, test } from './test';
 import { seedJob } from './seed';
 import { forget, push, server } from './sync';
@@ -137,5 +137,31 @@ test('Home’s trails line up, a handled answer moves nothing, and search and so
   } finally {
     await deleteEmails(mail);
     await forget(ids);
+  }
+});
+
+test('found mail and agent suggestions share one line per decision and one set of columns', async ({ page }) => {
+  const run = Date.now().toString(36);
+  const mail = [`home-found-a-${run}`, `home-found-b-${run}`];
+  const agent = `home-agent-${run}`;
+  await insertEmails([
+    { id: mail[0]!, subject: 'Application received', kind: 'received', state: 'found', company: `Edgeco ${run}`, role: 'Engineer' },
+    { id: mail[1]!, subject: 'Your interview', kind: 'interview', state: 'found', company: `Lineco ${run}` },
+  ]);
+  await insertProposals([{ kind: 'add', company: `Rowco ${run}`, title: 'Engineer', tokenName: agent }]);
+  const rows = page.locator('#found-list > li, #suggestions-list > li').filter({ hasText: run });
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${server()}/`);
+    await expect(rows).toHaveCount(3);
+    const edges = await rows.evaluateAll((items) => items.map((li) => {
+      const main = [...li.querySelectorAll(':scope > div:last-child > button')].at(-1)!;
+      const parts = [li.children[0]!, li.children[1]!, main].map((part) => part.getBoundingClientRect());
+      return { left: parts.slice(0, 2).map((box) => Math.round(box.left)), right: Math.round(parts[2]!.right), oneLine: parts[2]!.top < parts[0]!.bottom };
+    }));
+    expect(edges).toEqual(edges.map(() => ({ ...edges[0]!, oneLine: true })));
+  } finally {
+    await deleteEmails(mail);
+    await deleteProposals([agent]);
   }
 });
