@@ -83,9 +83,9 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   const expansion = useListExpansion(PREVIEW);
   const shown = proposals.slice(0, expansion.limit('suggestions'));
   const ready = proposals.filter((p) => !p.problem);
-  const blocked = proposals.length - ready.length;
   // What the dialog lists is what it accepts: a suggestion that arrives while it is open waits for its own decision.
   const [review, setReview] = useState<ProposalCard[] | null>(null);
+  const [left, setLeft] = useState(0);
   const titleId = useId();
   // One agent is named once, in the heading; several are named on their rows.
   const agents = new Set(proposals.map((p) => p.tokenName));
@@ -143,7 +143,7 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   return (
     <HomeSection id="suggestions" title="Agent suggestions" count={proposals.length} raised by={from}
       tool={ready.length >= TOGETHER && (
-        <Button variant="quiet" className="-mr-2" disabled={busy} aria-haspopup="dialog" onClick={() => setReview(ready)}>Accept all</Button>
+        <Button variant="quiet" className="-mr-2" disabled={busy} aria-haspopup="dialog" onClick={() => { setReview(ready); setLeft(proposals.length - ready.length); }}>Accept all</Button>
       )}
     >
       <HomeRows id="suggestions-list">
@@ -184,7 +184,7 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
         hint={[
           review?.some((p) => p.kind === 'delete') && `Jobs in Trash can be brought back for ${TRASH_DAYS} days.`,
           review?.some((p) => p.kind !== 'delete') && 'Other changes have no Undo.',
-          blocked > 0 && `${blocked} more can’t be accepted and ${blocked === 1 ? 'stays' : 'stay'} on Home.`,
+          left > 0 && `${left} more can’t be accepted and ${left === 1 ? 'stays' : 'stay'} on Home.`,
         ].filter(Boolean).join(' ')}
         onClose={() => setReview(null)}
         foot={(

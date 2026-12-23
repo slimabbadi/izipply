@@ -224,6 +224,17 @@ describe('guessing the company an application email is about', () => {
     expect(guessRole(mail('Initech Group <noreply@candidates.workablemail.com>', subject), 'Initech Group')).toBe(role);
   });
 
+  it.each([
+    ['a gap after the German phrase', `für die Stelle${' '.repeat(8000)}!`, ''],
+    ['the German phrase over and over', 'für die Stelle '.repeat(3000), ''],
+    ['a gap before the company', `x${' '.repeat(40_000)} - Initech Group`, ''],
+    ['a gap in the body', 'Hello', `für die Stelle${' '.repeat(1480)}!`],
+  ])('reads hostile mail without stalling: %s', (_, subject, text) => {
+    const started = performance.now();
+    guessRole({ from: 'Initech Group <noreply@candidates.workablemail.com>', subject, text }, 'Initech Group');
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
   it('reads the role a German receipt names', () => {
     const text = 'Ihre Bewerbung für die Stelle Software Engineer, Web Development (all genders) wurde erfolgreich übermittelt.';
     expect(guessRole({ ...mail('Workable <noreply@candidates.workablemail.com>', 'Danke für Ihre Bewerbung bei Initech Group'), text }, 'Initech Group'))

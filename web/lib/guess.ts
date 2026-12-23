@@ -109,7 +109,12 @@ function fromSender(from: string): string {
   return '';
 }
 
-const plainMail = ({ from, subject, text }: Mail): Mail => ({ from: plainText(from), subject: plainText(subject), text: plainText(text) });
+/** Longer than any real subject. The patterns here backtrack, so a sender must not choose how much they read. */
+const SUBJECT_CHARS = 500;
+
+const plainMail = ({ from, subject, text }: Mail): Mail => ({
+  from: plainText(from), subject: plainText(subject).replace(/\s+/g, ' ').slice(0, SUBJECT_CHARS), text: plainText(text),
+});
 
 export function guessCompany(mail: Mail): string {
   const plain = plainMail(mail);
@@ -120,7 +125,7 @@ const ROLE: RegExp[] = [
   /\b(?:bewerbung|application)\s+(?:als|as|for(?: the)?)\s+(.+?)(?:\s+(?:bei|at|position|role)\b|[|!.(]| - | – |$)/i,
   /\bfor the (.+?) (?:position|role)\b/i,
   /\bals (.+?) bei\b/i,
-  /\bfür die (?:stelle|position)\s+(?:als\s+)?(.{2,120}?)\s+(?:wurde|bei|ist)\b/i,
+  /\bfür die (?:stelle|position)\s+(?:als\s+)?(\S.{0,118}?\S)\s+(?:wurde|bei|ist)\b/i,
   new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?(${IN_SENTENCE}+?)\s+(?:(?:role|position)\s+)?at\b`, 'i'),
 ];
 

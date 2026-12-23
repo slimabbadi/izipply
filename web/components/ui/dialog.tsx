@@ -35,6 +35,12 @@ export function Dialog({ open, titleId, title, hint, busy, onClose, foot, childr
         event.preventDefault();
         if (!busy) onClose();
       }}
+      // Chromium closes on a second Escape whatever onCancel says, so the state follows, or a busy dialog comes back.
+      onClose={(event) => {
+        if (!open) return;
+        if (busy) event.currentTarget.showModal();
+        else onClose();
+      }}
       onPointerDown={(event) => { pressedBackdrop.current = event.target === event.currentTarget; }}
       onClick={(event) => {
         if (event.target === event.currentTarget && pressedBackdrop.current && !busy) onClose();

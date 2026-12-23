@@ -726,7 +726,7 @@ describe('mail matching rules', () => {
     it('joins the one application at that company, and moves it on', async () => {
       const job = await applied('Developer', '2026-09-19');
       await found('met', 'interview', at('2026-10-20'));
-      expect(await addFound(db, ['met'], 'Acme GmbH', '')).toBe(job);
+      expect(await addFound(db, ['met'], 'Acme GmbH', ' ')).toBe(job);
       expect(await listJobs(db)).toHaveLength(1);
       expect((await getJob(db, job))!.job).toMatchObject({ title: 'Developer', status: 'interviewing' });
     });

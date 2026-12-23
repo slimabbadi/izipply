@@ -704,7 +704,7 @@ export function addFoundJob(
       const twin = await findDuplicate(tx, '', company, role);
       keepSeparate = !!twin && isNewApplication(first.kind, first.receivedAt, [twin]);
     }
-    const joined = role ? null : await onlyApplication(tx, company, first, last);
+    const joined = role.trim() ? null : await onlyApplication(tx, company, first, last);
     const { id, existed } = joined ? { id: joined, existed: true } : await addJob(
       tx,
       { company, title: role, location: '', url: '', notes: '', appliedAt: first.receivedAt },

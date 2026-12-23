@@ -594,10 +594,21 @@ describe('an agent suggestion', () => {
       spies.acceptProposalsAction.mockResolvedValue([]);
       const view = await mountProposals(...edits);
       await click(byText(view.container, 'Accept all')!);
-      await view.rerender(createElement(McpProposals, { proposals: [...edits, gone] as never }));
+      await view.rerender(createElement(McpProposals, { proposals: [...edits.slice(1), { ...edits[0]!, problem: 'changed' }, gone] as never }));
+      expect(view.container.querySelector('dialog')!.textContent).not.toContain('more can’t be accepted');
       await click(byText(view.container.querySelector('dialog')!, 'Accept 5')!);
       await settle();
       expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['a', 'b', 'c', 'd', 'e']);
+      await view.unmount();
+    });
+
+    it('opens again after the browser closed it by itself', async () => {
+      const view = await mountProposals(...edits);
+      const dialog = view.container.querySelector('dialog')!;
+      await click(byText(view.container, 'Accept all')!);
+      await act(async () => { dialog.close(); dialog.dispatchEvent(new Event('close')); });
+      await click(byText(view.container, 'Accept all')!);
+      expect(dialog.open).toBe(true);
       await view.unmount();
     });
 
