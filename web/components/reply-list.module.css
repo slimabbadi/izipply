@@ -1,52 +1,41 @@
-/* A reply to check on Home: the move the email suggests, and the sentence that says so. Rows are home-list.module.css. */
+/* An answer to confirm on Home. The row itself is answer-row.module.css. */
 
-/* The current status is a fact, so it is plain text. The suggestion is a chip, because the owner can still change it. */
-.move { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 32px; }
-.now { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; }
-.now::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--s, var(--text-3)); }
-.arrow { flex: none; color: var(--text-3); }
-.next :global(.icon) { position: absolute; right: 5px; color: var(--text-3); pointer-events: none; }
-/* The arrow always shows here: it is what says the suggestion can be changed. */
-.next select { height: 28px; padding-right: 26px; font-size: 13px; background-image: none; }
-.same { --s: var(--text-3); }
-/* A guess has an outline and no fill, next to the word "probably". */
-.next[data-probably] select { background-color: transparent; border-style: dashed; border-color: color-mix(in srgb, var(--s) 60%, transparent); }
-
-/* Two readings that contradict each other: neither is picked. */
-.options { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.option {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 9px;
-  border: 1px dashed color-mix(in srgb, var(--s) 60%, transparent);
-  border-radius: var(--radius-xs);
-  background: none;
-  color: color-mix(in srgb, var(--s) 65%, var(--text));
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
+/* The sentence the reading rests on. Pressing it opens the whole email. */
+.opener { display: flex; align-items: center; gap: 8px; width: calc(100% + 16px); min-width: 0; margin-inline: -8px; padding: 6px 8px; border: 0; border-radius: var(--radius-s); background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background-color 120ms; }
+.opener:active { background: var(--bg-active); }
+.opener:disabled { cursor: default; background: none; }
+@media (hover: hover) {
+  .opener:hover:enabled { background: var(--bg-hover); }
 }
-.option::before { content: ''; flex: none; width: 6px; height: 6px; border: 1px solid var(--s); border-radius: 50%; }
-.option:hover { border-style: solid; background: color-mix(in srgb, var(--s) 12%, transparent); }
-.option:disabled { opacity: 0.45; }
-
-.quote { margin: 0; max-width: 70ch; color: var(--text); font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.quote[data-more] { -webkit-line-clamp: 3; }
-.reason, .conflict { margin: 0; max-width: 70ch; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.lines { flex: 1; display: grid; gap: 1px; min-width: 0; line-height: 1.4; }
+.lines > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lines > :last-child { color: var(--text-2); font-size: 12.5px; }
+.lines > .problem { color: var(--danger); white-space: normal; }
 .conflict { color: var(--attention); }
+.opener :global(.icon) { flex: none; color: var(--text-2); }
+.opener[aria-expanded='true'] :global(.icon) { transform: rotate(180deg); }
 
-.email { display: grid; justify-items: start; gap: 4px; max-width: 70ch; font-size: 14px; line-height: 1.5; }
-.email p { margin: 0; overflow-wrap: anywhere; }
+.over { padding-right: 4px; color: var(--text-2); font-size: 13px; }
+.options { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.email { display: grid; justify-items: start; gap: 4px; font-size: 14px; line-height: 1.5; }
+.email > p { max-width: 70ch; margin: 0; overflow-wrap: anywhere; }
 .subject { font-weight: 500; }
-.from { color: var(--text-3); font-size: 13px; }
+.from { color: var(--text-2); font-size: 13px; }
 .full { padding-block: 8px; color: var(--text-2); white-space: pre-line; }
+.tools { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; width: 100%; margin-top: 8px; }
+.tools .job { flex: 0 1 220px; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; }
 
-.job { display: grid; gap: 6px; width: 100%; max-width: 360px; color: var(--text-2); font-size: 13px; }
-.email .job { margin-top: 12px; }
+.job { display: grid; gap: 4px; min-width: 0; color: var(--text-2); font-size: 12.5px; }
 
+@media (prefers-reduced-motion: no-preference) {
+  .opener :global(.icon) { transition: transform 160ms; }
+}
+@container home-section (max-width: 639px) {
+  .lines > * { white-space: normal; }
+  .tools .job { flex-basis: 100%; }
+}
 @media (pointer: coarse) {
-  .option { min-height: 40px; }
+  .opener { min-height: 44px; }
 }

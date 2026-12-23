@@ -13,7 +13,6 @@ import {
   bulkMoveJobsAction, bulkReopenNoResponseAction, bulkRestoreIgnoredAction, bulkRestoreJobsAction, bulkRevertMovesAction,
   bulkUndoAddedFoundAction, bulkUndoNoResponseAction,
 } from '@/lib/bulk-actions';
-import { markNoResponseAction, reopenNoResponseAction } from '@/lib/actions';
 import { TRASH_DAYS } from '@/lib/trash';
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -72,39 +71,7 @@ export function useAddFound(onDone: () => void) {
   return { busy, saving, add };
 }
 
-export type JobOptimistic = (change: { ids: string[]; status: Status | 'deleted' } | { ids: string[]; noResponseAt: number | null }) => void;
-
-/** Closes one waiting job as no response, with an Undo that never overwrites a later change. */
-export function useSingleNoResponse(optimistic: JobOptimistic) {
-  const [busy, start] = useTransition();
-  const show = useNotice();
-  const mark = (id: string, name: string) => start(async () => {
-    optimistic({ ids: [id], noResponseAt: Date.now() });
-    try {
-      const at = await markNoResponseAction(id);
-      if (at === null) {
-        show('That job is no longer waiting to hear.');
-        return;
-      }
-      show(`${name} marked as no response.`, () => start(async () => {
-        optimistic({ ids: [id], noResponseAt: null });
-        try {
-          const reverted = await reopenNoResponseAction(id, at);
-          show(reverted
-            ? `${name} is waiting to hear again.`
-            : `Nothing moved back: ${name} changed since.`);
-        } catch {
-          show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
-        }
-      }));
-    } catch {
-      show('That didn’t save. Check your connection and try again.', undefined, { failed: true });
-    }
-  });
-  return { busy, mark };
-}
-
-type Optimistic = JobOptimistic;
+type Optimistic = (change: { ids: string[]; status: Status | 'deleted' } | { ids: string[]; noResponseAt: number | null }) => void;
 
 /** Moving, closing and deleting the picked jobs on the board, each with Undo. `show` the change at once with `optimistic`. */
 export function useJobBulk(picks: Selection, optimistic: Optimistic) {

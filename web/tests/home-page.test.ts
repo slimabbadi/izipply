@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
-import { appSettings, emails, gmailAccount, gmailMessages, jobActivities } from '@/lib/db/schema';
+import { and, eq } from 'drizzle-orm';
+import { appSettings, emails, gmailAccount, gmailMessages, jobActivities, statusEvents } from '@/lib/db/schema';
 import { addActivity, completeActivity, listJobActivities } from '@/lib/activities';
 import { fileReply } from '@/lib/emails';
 import { homeWaitingCount } from '@/lib/home';
 import { respondToInvitation, saveInvitations } from '@/lib/invitations';
-import { addJob, setStatus } from '@/lib/jobs';
+import { addJob, deleteJob, setStatus } from '@/lib/jobs';
 import { proposeAddJob } from '@/lib/mcp/proposals';
 import { dayMoment, dayOf, dayPlus } from '@/lib/dates';
 import { testDatabase } from './fixtures/database';
@@ -54,16 +54,19 @@ describe('what Home shows', () => {
     jobId = await applied('Acme', 2);
   });
 
-  it('says the owner is caught up when nothing waits, with only the board line under it', async () => {
+  it('says the owner is caught up when nothing needs them, with the waiting applications under it', async () => {
     await connectGmail();
     const { markup, sections } = await renderHome();
-    expect(sections).toEqual(['board']);
+    expect(sections).toEqual(['waiting', 'sent']);
     expect(markup).toContain('You’re all caught up');
+    expect(markup).toContain('Nothing needs you right now.');
   });
 
-  it('puts what waits in order: replies, dates, quiet applications, suggestions, then found mail', async () => {
+  it('puts live jobs in order: answers, conversations, found mail, suggestions, dates, then everything waiting', async () => {
     await connectGmail();
     await applied('Quiet Co', 20);
+    await setStatus(db, await applied('Talking Co', 5), 'interviewing');
+    await setStatus(db, await applied('Refused Co', 5), 'rejected');
     await addReply(jobId);
     await db.insert(emails).values({
       id: 'found', from: 'Other <jobs@other.example>', subject: 'Received', excerpt: 'Thank you', kind: 'received', state: 'found',
@@ -73,24 +76,73 @@ describe('what Home shows', () => {
     await addSuggestion();
     queries.length = 0;
     const { markup, sections } = await renderHome();
-    expect(sections).toEqual(['replies', 'schedule', 'quiet', 'suggestions', 'found', 'board']);
+    expect(sections).toEqual(['replies', 'conversation', 'found', 'suggestions', 'schedule', 'waiting', 'sent', 'answers']);
     expect(markup).not.toContain('all caught up');
     // One query for each list, one for the invitations on its replies, one for offers left after confirming, and the streak.
-    expect(queries).toHaveLength(9);
+    expect(queries).toHaveLength(11);
   });
 
-  it('calls an application quiet from two weeks on, but not while a reply or a plan covers it', async () => {
+  /** The waiting rows of one group, by company. */
+  const group = (markup: string, id: string) => {
+    const start = markup.indexOf(`id="${id}-list"`);
+    return start < 0 ? [] : [...markup.slice(start, markup.indexOf('</ul>', start)).matchAll(/href="\/jobs\/[^"]+">([^<]+)</g)].map((match) => match[1]);
+  };
+
+  it('groups waiting applications by how long, newest first, and lists none that something else covers', async () => {
     await connectGmail();
-    await applied('Too Early', 13);
-    await applied('Quiet Co', 14);
-    const planned = await applied('Planned Co', 30);
-    const answered = await applied('Answered Co', 30);
+    for (const [company, days] of [['Fresh Co', 13], ['Quiet Co', 14], ['Last Call Co', 30], ['Old Co', 31]] as const) await applied(company, days);
+    const planned = await applied('Planned Co', 20);
+    const answered = await applied('Answered Co', 20);
+    const later = await applied('Later Co', 45);
     await addActivity(db, planned, { kind: 'follow-up', day: today, time: '', notes: '' });
+    await addActivity(db, later, { kind: 'follow-up', day: dayPlus(today, 12), time: '', notes: '' });
     await addReply(answered);
     const { markup } = await renderHome();
-    const quiet = markup.slice(markup.indexOf('id="quiet"'), markup.indexOf('id="board"'));
-    expect(quiet).toContain('Quiet Co');
-    for (const other of ['Too Early', 'Planned Co', 'Answered Co', 'Acme']) expect(quiet).not.toContain(other);
+    expect(group(markup, 'fresh')).toEqual(['Acme', 'Fresh Co']);
+    // A follow-up further ahead than Due soon looks is named on the row, so the job isn't given up on.
+    expect(group(markup, 'quiet')).toEqual(['Quiet Co', 'Last Call Co', 'Later Co']);
+    expect(markup.match(/>Follow up</g)).toHaveLength(2);
+    expect(markup).toContain('Follow-up ');
+    expect(markup).toContain('id="unlikely-h"');
+    expect(markup).not.toContain('Old Co');
+    // Answered, due today, and the two worth a follow-up. The folded job and the planned one don't call.
+    expect(await homeWaitingCount(db)).toBe(4);
+  });
+
+  it('draws each conversation from applied to answered with its next interview, which Due soon leaves out', async () => {
+    await connectGmail();
+    const talking = await applied('Talking Co', 10);
+    await addReply(talking);
+    await fileReply(db, 'reply', talking, 'interviewing');
+    await addActivity(db, talking, { kind: 'interview', day: dayPlus(today, 1), time: '14:00', notes: 'Video call' });
+    const { markup, sections } = await renderHome();
+    expect(sections).toEqual(['conversation', 'waiting', 'sent']);
+    const row = markup.slice(markup.indexOf('id="conversation"'), markup.indexOf('id="waiting"'));
+    expect(row).toContain('10 days');
+    expect(row).toContain('Interview tomorrow, 14:00');
+    expect(row).toContain('Video call');
+  });
+
+  it('shows how long the latest rejections took, but not old ones, undated ones or a deleted job', async () => {
+    await connectGmail();
+    const refuse = async (company: string, answeredDaysAgo: number, undated = false) => {
+      const id = await applied(company, 50);
+      await setStatus(db, id, 'rejected');
+      await db.update(statusEvents).set({ at: dayMoment(dayPlus(today, -answeredDaysAgo), new Date()), undated })
+        .where(and(eq(statusEvents.jobId, id), eq(statusEvents.status, 'rejected')));
+      return id;
+    };
+    await refuse('Recent Co', 2);
+    await refuse('Long Ago Co', 40);
+    await refuse('Undated Co', 2, true);
+    await deleteJob(db, await refuse('Deleted Co', 1));
+    // A second email about a refused job is an answer to confirm, and only that.
+    await addReply(await refuse('Again Co', 1));
+    const { markup } = await renderHome();
+    const answers = markup.slice(markup.indexOf('id="answers"'));
+    expect(answers).toContain('Recent Co');
+    expect(answers).toContain('48 days');
+    for (const other of ['Long Ago Co', 'Undated Co', 'Deleted Co', 'Again Co']) expect(answers).not.toContain(other);
   });
 
   it('starts the two weeks over once a follow-up is done, on Home and in the badge', async () => {
@@ -99,7 +151,7 @@ describe('what Home shows', () => {
     await addActivity(db, chased, { kind: 'follow-up', day: today, time: null, notes: '' });
     const [item] = await listJobActivities(db, chased);
     await completeActivity(db, item!.id);
-    expect((await renderHome()).sections).toEqual(['board']);
+    expect(group((await renderHome()).markup, 'fresh')).toEqual(['Chased Co', 'Acme']);
     expect(await homeWaitingCount(db)).toBe(0);
 
     // Two weeks after the follow-up it waits again, and says what it counts from.
@@ -118,11 +170,11 @@ describe('what Home shows', () => {
     await db.insert(gmailMessages).values({ id: 'reply', receivedAt: new Date(), fetchedAt: new Date() });
     await saveInvitations(db, 'reply', [{ uid: 'u1', sequence: 0, method: 'REQUEST', startsAt: start, title: 'Interview', organizer: '' }], new Date());
     // While the reply waits, its own row carries the offer.
-    expect((await renderHome()).sections).toEqual(['replies', 'board']);
+    expect((await renderHome()).sections).toEqual(['replies', 'sent']);
 
     await fileReply(db, 'reply', jobId, 'interviewing');
     const confirmed = await renderHome();
-    expect(confirmed.sections).toEqual(['schedule', 'board']);
+    expect(confirmed.sections).toEqual(['conversation', 'schedule', 'sent']);
     expect(confirmed.markup).toContain('Add to calendar');
     expect(confirmed.markup).not.toContain('all caught up');
     expect(await homeWaitingCount(db)).toBe(1);
@@ -132,7 +184,7 @@ describe('what Home shows', () => {
     expect(await homeWaitingCount(db)).toBe(0);
     await setStatus(db, jobId, 'interviewing');
     expect(await respondToInvitation(db, { uid: 'u1', messageId: 'reply', sequence: 0 }, 'dismiss')).toMatchObject({ ok: true });
-    expect((await renderHome()).sections).toEqual(['board']);
+    expect((await renderHome()).sections).toEqual(['conversation', 'sent']);
   });
 
   it('puts the number of waiting rows in the badge, and leaves out dates still to come', async () => {
@@ -152,16 +204,16 @@ describe('what Home shows', () => {
     expect(await homeWaitingCount(db)).toBe(5);
     expect(queries).toHaveLength(6);
     const { markup } = await renderHome();
-    const acts = ['>Confirm<', '>Add<', '>Accept<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
+    const acts = ['>Confirm interview<', '>Add<', '>Accept<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
     expect(acts).toEqual([1, 1, 1, 1, 1]);
   });
 
   it('mentions a Gmail connection that was never made last, and one that stopped working first', async () => {
     const never = await renderHome();
-    expect(never.sections).toEqual(['board', 'gmail']);
+    expect(never.sections).toEqual(['waiting', 'sent', 'gmail']);
     await connectGmail({ needsReauth: true });
     const stopped = await renderHome();
-    expect(stopped.sections).toEqual(['gmail', 'board']);
+    expect(stopped.sections).toEqual(['gmail', 'waiting', 'sent']);
     expect(stopped.markup).toContain('Gmail needs reconnecting');
     expect(stopped.markup).toContain('Reconnect Gmail');
     // Mail may be missing, so the page can't promise there is nothing to do.
@@ -173,7 +225,7 @@ describe('what Home shows', () => {
     await addReply(jobId);
     const homeLayout = { widgets: [{ id: 'replies', on: false }, { id: 'waiting', on: true }], range: 7 };
     await db.insert(appSettings).values({ id: 'app', homeLayout }).onConflictDoUpdate({ target: appSettings.id, set: { homeLayout } });
-    expect((await renderHome()).sections).toEqual(['replies', 'board']);
+    expect((await renderHome()).sections).toEqual(['replies', 'sent']);
     expect((await db.select({ saved: appSettings.homeLayout }).from(appSettings))[0]!.saved).toEqual(homeLayout);
   });
 });

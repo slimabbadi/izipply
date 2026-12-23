@@ -202,7 +202,7 @@ export function acceptReplies(db: Db, decisions: ReplyDecision[]): Promise<{ acc
   });
 }
 
-/** Sends accepted replies back to Replies to check, and undoes the status each one set. */
+/** Sends accepted replies back to Answers to confirm, and undoes the status each one set. */
 export function undoAcceptedReplies(db: Db, items: AcceptedReply[]): Promise<{ restored: number }> {
   return writeJobs(db, async (tx) => {
     let restored = 0;

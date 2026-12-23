@@ -32,7 +32,7 @@ export function HomeSection({ id, title, count, tool, raised, children }: {
 }
 
 /** One row in the shared columns: who it is about, what is going on, what the owner can press. */
-export function HomeRow({ id, name, sub, href, what, note, act, wide, dated, busy, arrived }: {
+export function HomeRow({ id, name, sub, href, what, note, act, wide, busy, arrived }: {
   id?: string;
   name: ReactNode;
   sub?: ReactNode;
@@ -44,14 +44,12 @@ export function HomeRow({ id, name, sub, href, what, note, act, wide, dated, bus
   act?: ReactNode;
   /** A form the row opened, across all three columns. */
   wide?: ReactNode;
-  /** `what` is a date, short enough to stay beside the name on a phone. */
-  dated?: boolean;
   busy?: boolean;
   /** Came in since the last visit, so it draws the eye once. */
   arrived?: boolean;
 }) {
   return (
-    <li id={id} className={styles.row} data-dated={dated || undefined} data-enter={arrived || undefined} aria-busy={busy || undefined}>
+    <li id={id} className={styles.row} data-enter={arrived || undefined} aria-busy={busy || undefined}>
       <div className={styles.name}>
         {href ? <Link href={href} className={styles.primary}>{name}</Link> : <span className={styles.primary}>{name}</span>}
         {sub && <span className={styles.secondary}>{sub}</span>}

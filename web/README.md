@@ -39,7 +39,7 @@ first, since Next allows one dev server per checkout. Failures leave traces and 
 interview takes a time of day; the other two are date-only. Notes are optional. An open item can be
 edited, marked **Done** or deleted; a done item can be reopened or deleted.
 
-**Coming up** on Home lists open items from every overdue one through the next seven days, soonest first; a row
+**Due soon** on Home lists open items from every overdue one through the next seven days, soonest first; a row
 opens its job. An item leaves that list once you mark it done,
 and every item for a job leaves when the job is deleted, rejected or withdrawn.
 

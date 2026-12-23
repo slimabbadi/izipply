@@ -1,0 +1,72 @@
+/* Home's waiting applications: one 40px line each, with a bar for the wait. The bar runs to 30 days and its mark is day 14. */
+.controls { display: flex; gap: 8px; min-width: 0; }
+.controls > * { height: 32px; font-size: 13px; }
+.controls input { width: 210px; }
+.controls select { width: 170px; }
+
+.sub, .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 200px) 56px 96px; align-items: center; gap: 16px; }
+.sub { align-items: end; min-height: 34px; padding-bottom: 6px; color: var(--text-2); font-size: 12.5px; }
+.sub h3, .oldHead h3 { color: var(--text); font-size: 13px; font-weight: 500; }
+.sub h3 span, .oldHead h3 span { margin-left: 2px; color: var(--text-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.axis { position: relative; height: 18px; }
+.axis span { position: absolute; left: 46.7%; transform: translateX(-50%); white-space: nowrap; }
+.axis span + span { right: 0; left: auto; transform: none; }
+
+.job { border-top: 1px solid var(--line); transition: opacity 160ms; scroll-margin-top: 72px; }
+.job[aria-busy] { opacity: 0.5; }
+.row { min-height: 40px; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.who { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; }
+.who > * { overflow: hidden; text-overflow: ellipsis; }
+.who a { flex: 0 1 auto; max-width: 75%; color: var(--text); font-size: 14px; font-weight: 500; text-decoration: none; }
+.who a:hover { text-decoration: underline; }
+.who a:focus-visible { outline-offset: -2px; }
+.who span { flex: 1 1 0; min-width: 0; }
+.bar { position: relative; height: 4px; border-radius: var(--radius-xxs); background: var(--bg-hover); }
+.bar::after { content: ''; position: absolute; top: -5px; left: 46.7%; width: 1px; height: 14px; background: var(--line-control); }
+.bar i { position: absolute; inset: 0 auto 0 0; min-width: 4px; border-radius: inherit; background: var(--s-applied); }
+.days { color: var(--text); text-align: right; white-space: nowrap; }
+.job[data-quiet] .bar i { background: var(--attention); }
+.job[data-quiet] .days { color: var(--attention); }
+.act { display: flex; justify-content: flex-end; font-size: 12.5px; text-align: right; line-height: 1.3; }
+
+.form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 12px; color: var(--text-2); font-size: 13px; }
+.form label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.form input { height: 32px; font-size: 13px; }
+.form input[type='date'] { width: 150px; }
+.notes { flex: 1 1 180px; }
+.form p { flex-basis: 100%; margin: 0; color: var(--danger); }
+
+.old { margin-top: 16px; border-block: 1px solid var(--line); }
+.oldHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 52px; padding-block: 8px; color: var(--text-2); font-size: 13px; }
+.oldHead h3 { font-size: 14px; }
+.oldHead h3:focus { outline: none; }
+.oldHead button { margin-left: auto; }
+.hint { margin: 0 0 10px; color: var(--text-2); font-size: 13px; }
+.picks { margin: 0; padding: 0; list-style: none; }
+.picks label { display: grid; grid-template-columns: 20px minmax(0, 1fr) 72px; align-items: center; gap: 8px; min-height: 36px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 13px; cursor: pointer; }
+.picks label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.picks label > span:last-child { text-align: right; }
+.picks strong { margin-right: 6px; color: var(--text); font-size: 14px; font-weight: 500; }
+.picks input { width: 16px; height: 16px; margin: 0; }
+@media (hover: hover) {
+  .picks label:hover { background: var(--wash); }
+}
+.close { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 10px; border-top: 1px solid var(--line); }
+.none { display: flex; align-items: center; gap: 4px; margin: 12px 0; color: var(--text-2); font-size: 13px; }
+
+@container home-section (max-width: 559px) {
+  .controls { width: 100%; }
+  .controls input { flex: 1; width: 0; }
+  .controls select { flex: none; width: 160px; }
+  .sub { grid-template-columns: minmax(0, 1fr); }
+  .axis { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding-block: 10px; }
+  .who { display: grid; gap: 0; }
+  .who a { max-width: none; }
+  .bar { grid-row: 2; grid-column: 1 / -1; margin-block: 6px; }
+  .act { grid-column: 1 / -1; justify-content: flex-start; text-align: left; }
+  .act:empty { display: none; }
+}
+@media (pointer: coarse) {
+  .controls > *, .form input, .picks label { min-height: 44px; }
+}

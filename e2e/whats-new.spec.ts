@@ -55,7 +55,7 @@ test('a backlog stays quiet on the first visit, and new mail is marked on its ow
   await expect(mark(page, 'Arrivalco')).toBeVisible();
   await expect(mark(page, 'Foundco')).toBeVisible();
   await expect(mark(page, 'Backlogco')).toHaveCount(0);
-  await expect(said(page)).toHaveText('New since your last visit: 1 reply to check and 1 application found in your email.');
+  await expect(said(page)).toHaveText('New since your last visit: 1 answer to confirm and 1 application found in your email.');
   await expect(row(page, 'Arrivalco')).toHaveAttribute('data-enter', 'true');
   expect(await animation(row(page, 'Arrivalco'))).not.toBe('none');
   // Only one-way hashes are stored: no ids, names or subjects.

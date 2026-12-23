@@ -72,7 +72,8 @@ async function textLines(target: Locator) {
 
 /** Home's rows, found by any text they show. */
 const homeRow = (page: Page, text: string) => page.locator('main li').filter({ hasText: text });
-const quietRow = (page: Page, text: string) => page.getByRole('region', { name: /No answer yet/ }).getByRole('listitem').filter({ hasText: text });
+const waitingRow = (page: Page, text: string) => page.getByRole('region', { name: /Waiting to hear/ }).getByRole('listitem').filter({ hasText: text });
+const reviewUnlikely = (page: Page) => page.getByRole('button', { name: 'Review jobs that probably got no answer' }).click();
 
 test('Home offers a next step after the last open job closes', async ({ page }) => {
   const seed = seedMutation();
@@ -164,21 +165,25 @@ test('a quiet application says so on the board and on its job page, and a short 
 });
 
 test('closes an application as no response from Home, the board and its job page, with Undo', async ({ page }) => {
-  const ids = await seedJobs('no-response', ['Silent GmbH & Co. KG', 'Otherco'], 'applied', [20, 2]);
+  const ids = await seedJobs('no-response', ['Silent GmbH & Co. KG', 'Otherco'], 'applied', [40, 2]);
   const [silent] = ids;
   try {
     await page.goto(server());
-    await expect(quietRow(page, 'Silent')).toContainText('20 days');
-    // Two days is not a wait yet.
-    await expect(quietRow(page, 'Otherco')).toHaveCount(0);
-    await quietRow(page, 'Silent').getByRole('button', { name: 'Close Silent GmbH & Co. KG as no response' }).click();
-    await expect(page.getByText('Silent GmbH & Co. KG marked as no response.')).toBeVisible();
-    await expect(quietRow(page, 'Silent')).toHaveCount(0);
+    await expect(waitingRow(page, 'Otherco')).toContainText('2 days');
+    // Forty days is past an answer: folded until the owner looks, and closed only when they tick it.
+    await expect(waitingRow(page, 'Silent')).toHaveCount(0);
+    await reviewUnlikely(page);
+    await expect(waitingRow(page, 'Silent')).toContainText('40 days');
+    await expect(page.getByRole('button', { name: 'Close as no response' })).toBeDisabled();
+    await waitingRow(page, 'Silent').getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Close 1 as no response' }).click();
+    await expect(page.getByText('1 job closed as no response.')).toBeVisible();
+    await expect(waitingRow(page, 'Silent')).toHaveCount(0);
     // The extension-facing status stays applied.
     await expect.poll(() => statuses([silent!])).toEqual({ [silent!]: 'applied' });
     await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(page.getByText('Silent GmbH & Co. KG is waiting to hear again.')).toBeVisible();
-    await expect(quietRow(page, 'Silent')).toBeVisible();
+    await expect(page.getByText('1 job is waiting to hear again.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Probably no answer 1' })).toBeVisible();
 
     // The board's bulk selection closes it too.
     await page.goto(`${server()}/board?q=Silent`);
@@ -208,20 +213,21 @@ test('closes an application as no response from Home, the board and its job page
     await page.reload();
     await expect(page.getByText(/^Closed as no response on /)).toHaveCount(0);
     await page.goto(server());
-    await expect(quietRow(page, 'Silent')).toBeVisible();
+    await reviewUnlikely(page);
+    await expect(waitingRow(page, 'Silent')).toBeVisible();
   } finally {
     await forget(ids);
   }
 });
 
-test('Home’s board counts and a long job’s breadcrumb keep their text on one line at 320px', async ({ page }) => {
+test('Home’s answer trail and a long job’s breadcrumb keep their text on one line at 320px', async ({ page }) => {
   const ids = await seedJobs('nowrap', ['Sächsische Maschinenbau- und Automatisierungstechnik Aktiengesellschaft'], 'interviewing');
   try {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(server());
-    const count = page.getByRole('region', { name: 'On your board' }).getByRole('link', { name: /Interviewing/ });
-    await expect(count).toBeVisible();
-    expect(await textLines(count)).toBe(1);
+    const trail = page.getByRole('region', { name: /In conversation/ }).getByRole('listitem').filter({ hasText: 'Automatisierungstechnik' });
+    for (const label of ['Applied', 'Interview']) expect(await textLines(trail.getByText(label, { exact: true })), label).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
     await page.goto(`${server()}/jobs/${ids[0]}`);
     const crumb = page.locator('.crumbs a').first();
@@ -417,22 +423,28 @@ test('confirms the clear replies together, leaves the doubtful one, and undoes i
     // Nothing changes until it is confirmed, and an email that contradicts itself can't be yet.
     expect(await statuses(ids)).toEqual(applied);
     const doubtful = homeRow(page, 'Replyco Doubt');
-    await expect(doubtful.getByRole('button', { name: /^Confirm/ })).toBeDisabled();
+    await expect(doubtful.getByRole('button', { name: /^Confirm/ })).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Confirm 4 clear replies' }).click();
-    await expect(page.getByText('4 replies confirmed.')).toBeVisible();
+    await page.getByRole('button', { name: 'Confirm 4 clear answers' }).click();
+    await expect(page.getByText('4 answers confirmed.')).toBeVisible();
     await expect.poll(() => statuses(ids)).toEqual({ [one]: 'interviewing', [two]: 'offer', [three]: 'rejected', [four]: 'rejected', [doubt]: 'applied' });
-    await expect(rows).toHaveCount(1);
+    // Confirmed rows stay where they are until the owner leaves Home.
+    await expect(rows).toHaveCount(5);
+    await expect(homeRow(page, 'Replyco Two')).toContainText('Offer confirmed');
 
-    await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(page.getByText('4 replies back in Replies to check.')).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('4 answers are waiting for you again.')).toBeAttached();
     await expect.poll(() => statuses(ids)).toEqual(applied);
     await expect(rows).toHaveCount(5);
 
     // The owner settles the contradiction, and only that choice is saved.
-    await doubtful.getByRole('group', { name: 'New status for Replyco Doubt' }).getByRole('button', { name: 'Interviewing' }).click();
-    await doubtful.getByRole('button', { name: 'Confirm: Replyco Doubt is Interviewing' }).click();
+    await doubtful.getByRole('group', { name: 'What did Replyco Doubt say?' }).getByRole('button', { name: 'Interview' }).click();
     await expect.poll(() => statuses(ids)).toEqual({ ...applied, [doubt]: 'interviewing' });
+    // The next visit starts clean: the confirmed one has moved to In conversation.
+    await expect(doubtful.getByRole('button', { name: 'Undo, Replyco Doubt' })).toBeVisible();
+    await page.reload();
+    await expect(rows).toHaveCount(4);
+    await expect(page.getByRole('region', { name: /In conversation/ })).toContainText('Replyco Doubt');
   } finally {
     // The emails are not tied to the jobs' lifetime, so later tests would still see them as replies.
     await tool('e2e-emails', ['--delete', JSON.stringify(mail.map((row) => row.id))]);
@@ -466,13 +478,12 @@ test('ignores one reply or found application with an Undo, and every reply opens
     await expect(reply('Soloco interview').getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute('target', '_blank');
 
     await reply('Soloco interview').getByRole('button', { name: /^Ignore/ }).click();
-    await expect(page.getByText('1 reply ignored.')).toBeVisible();
-    await expect(reply('Soloco interview')).toHaveCount(0);
-    // An Undo stays up until it is used or dismissed (WCAG 2.2.1), so the 10 seconds of a plain toast don't apply.
+    await expect(reply('Soloco interview')).toContainText('Email ignored, job unchanged');
+    // An Undo stays up until it is used or the owner leaves (WCAG 2.2.1), so no timer takes it away.
     await page.clock.fastForward(10_500);
-    await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(page.getByText('Brought them back.')).toBeVisible();
-    await expect(reply('Soloco interview')).toBeVisible();
+    await reply('Soloco interview').getByRole('button', { name: /^Undo/ }).click();
+    await expect(page.getByText('The email is waiting for you again.')).toBeAttached();
+    await expect(reply('Soloco interview').getByRole('button', { name: /^Read email/ })).toBeEnabled();
 
     const found = page.locator('#found-list > li').filter({ hasText: 'Soloco' });
     await found.getByRole('button', { name: /^Ignore/ }).click();
@@ -496,7 +507,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       // WCAG 2.4.11: a focused control may overlap the sticky bars, but never sit entirely under them.
       // Start at the bottom of the page and walk back up through the rows.
       await page.keyboard.press('End');
-      const last = page.locator('#replies-list > li').last().getByRole('button', { name: /^Ignore/ });
+      const last = page.locator('#replies-list > li').last().getByRole('button', { name: /^Read email/ });
       await last.focus();
       let walked = 0;
       for (let i = 0; i < 40; i++) {
@@ -540,8 +551,6 @@ test('a reply opens its whole saved excerpt in place, links to the message, and 
     await page.goto(server());
     const first = homeRow(page, 'Excerptco Long');
     const other = homeRow(page, 'Excerptco Short');
-    const status = first.getByLabel('New status for Excerptco Long');
-    await status.selectOption('offer');
     // Closed, the row is short whatever the email's length.
     expect((await first.boundingBox())!.height).toBeLessThan(200);
 
@@ -551,10 +560,12 @@ test('a reply opens its whole saved excerpt in place, links to the message, and 
     await page.keyboard.press('Enter');
     const close = first.getByRole('button', { name: 'Close email: Excerptco long reply' });
     await expect(close).toHaveAttribute('aria-expanded', 'true');
-    await expect(first.getByText('Line 12')).toBeVisible();
+    await expect(first.getByText(long, { exact: true }).last()).toBeVisible();
     await expect(first.getByText('The rest is in Gmail.')).toBeVisible();
     // Opening one row is its own.
     await expect(other.getByRole('button', { name: /^Read email/ })).toHaveAttribute('aria-expanded', 'false');
+
+    await first.getByLabel('New status for Excerptco Long').selectOption('offer');
 
     const link = first.getByRole('link', { name: 'Open in Gmail' });
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -568,10 +579,10 @@ test('a reply opens its whole saved excerpt in place, links to the message, and 
 
     // Reading decides nothing and forgets nothing.
     await close.click();
-    await expect(status).toHaveValue('offer');
+    await expect(first.getByRole('button', { name: 'Confirm offer, Excerptco Long' })).toBeEnabled();
     expect(await statuses(ids)).toEqual(Object.fromEntries(ids.map((id) => [id, 'applied'])));
     await other.getByRole('button', { name: /^Read email/ }).click();
-    await expect(other.getByText('Thanks for applying. Can we talk?')).toBeVisible();
+    await expect(other.getByText('Thanks for applying. Can we talk?', { exact: true })).toBeVisible();
     await expect(other.getByText('The rest is in Gmail.')).toHaveCount(0);
   } finally {
     await tool('e2e-emails', ['--delete', JSON.stringify(mail.map((row) => row.id))]);
@@ -1282,7 +1293,7 @@ test('a reply since the last visit is marked on the board, and opening the job c
     const main = page.getByRole('navigation', { name: 'Main' });
     await main.getByRole('link', { name: 'Home' }).click();
     // The reply itself is untouched: it is still waiting to be checked, and the status is the same.
-    await expect(page.getByRole('region', { name: /Replies to check/ })).toContainText('Replymark Co');
+    await expect(page.getByRole('region', { name: /Answers to confirm/ })).toContainText('Replymark Co');
     await main.getByRole('link', { name: 'Jobs' }).click();
     await expect(boardCard().getByText('New reply')).toHaveCount(0);
     expect(await statuses([id])).toEqual({ [id]: 'applied' });
@@ -1315,6 +1326,8 @@ test('a saved search that hides a new reply leaves it marked until it is shown',
     await search.fill('Offer');
     await expect(page).toHaveURL(/history-q=Offer/);
     await main.getByRole('link', { name: 'Jobs' }).click();
+    // A reload before the click has navigated would load the job page again.
+    await expect(page).toHaveURL(/\/board/);
 
     await tool('e2e-emails', [JSON.stringify([waitingMail(mailId, id, 'Interview on Monday')])]);
     // Back on the job by its own link: the saved search returns and the reply is not on screen.
@@ -1361,10 +1374,18 @@ test.describe('coarse pointer controls', () => {
     });
   });
 
-  test('Home’s section links, calendar arrows, breadcrumbs and the brand meet the 44px touch target', async ({ page }) => {
-    await page.goto(server());
-    for (const name of ['All jobs', 'Connect Gmail', 'Gmail settings']) {
-      expect((await page.getByRole('main').getByRole('link', { name }).boundingBox())!.height, name).toBeGreaterThanOrEqual(44);
+  test('Home’s waiting rows and Gmail links, calendar arrows, breadcrumbs and the brand meet the 44px touch target', async ({ page }) => {
+    const ids = await seedJobs('touch-home', ['Touchco'], 'applied', [20]);
+    try {
+      await page.goto(server());
+      const main = page.getByRole('main');
+      const targets = [
+        main.getByRole('link', { name: 'Connect Gmail' }), main.getByRole('link', { name: 'Gmail settings' }),
+        main.getByRole('button', { name: 'Follow up with Touchco' }), main.getByLabel('Search waiting jobs'), main.getByLabel('Sort waiting jobs'),
+      ];
+      for (const target of targets) expect((await target.boundingBox())!.height, target.toString()).toBeGreaterThanOrEqual(44);
+    } finally {
+      await forget(ids);
     }
 
     await page.goto(`${server()}/calendar`);

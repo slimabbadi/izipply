@@ -64,7 +64,7 @@ async function scheduleItem(page: Page, kind: string, day: string, notes: string
 }
 
 /** Home's rows for scheduled items, soonest first. */
-const scheduleOnHome = (page: Page) => page.getByRole('region', { name: 'Coming up' }).getByRole('listitem');
+const scheduleOnHome = (page: Page) => page.getByRole('region', { name: /Due soon/ }).getByRole('listitem');
 
 test('a follow-up lands on Home, leaves when it is done, and comes back on reopen', async ({ page }, testInfo) => {
   const id = await seedJob(attemptId(testInfo, 'schedule-followup'), 'Followup Co');
@@ -94,13 +94,14 @@ test('a follow-up lands on Home, leaves when it is done, and comes back on reope
   await page.goto(`${server()}/`);
   // Home finishes it too, for good.
   await row.getByRole('button', { name: 'Done: Follow-up, Followup Co' }).click();
-  await expect(row).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Undo: Follow-up, Followup Co' })).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.reload();
   await expect(row).toHaveCount(0);
   expect(await serverStatus(id)).toBe('applied');
 });
 
-test('a follow-up from a quiet row opens prefilled and is saved only when confirmed', async ({ page }, testInfo) => {
+test('a follow-up from a waiting row opens prefilled and is saved only when confirmed', async ({ page }, testInfo) => {
   const id = attemptId(testInfo, 'schedule-quick-followup');
   seeded.push(id);
   const sent = Date.now() - 20 * 86_400_000;
@@ -110,15 +111,14 @@ test('a follow-up from a quiet row opens prefilled and is saved only when confir
   } });
   await page.goto(`${server()}/`);
 
-  const row = page.getByRole('region', { name: /No answer yet/ }).getByRole('listitem').filter({ hasText: 'Quickfollow Co' });
+  const row = page.getByRole('region', { name: /Waiting to hear/ }).getByRole('listitem').filter({ hasText: 'Quickfollow Co' });
   const scheduled = scheduleOnHome(page).filter({ hasText: 'Quickfollow Co' });
   const followUp = row.getByRole('button', { name: 'Follow up with Quickfollow Co' });
   await followUp.click();
 
-  // The schedule form opens filled in for a follow-up on this job, today, and nothing is saved yet.
+  // The form opens filled in for today, and nothing is saved yet.
   const form = row.locator('form');
-  await expect(form.getByLabel('Kind')).toHaveValue('follow-up');
-  await expect(form.getByLabel('When')).toHaveValue(ownerDay(0));
+  await expect(form.getByLabel('Remind me on')).toHaveValue(ownerDay(0));
   await expect(scheduled).toHaveCount(0);
 
   // Closing the form without confirming schedules nothing.
@@ -127,10 +127,10 @@ test('a follow-up from a quiet row opens prefilled and is saved only when confir
   await expect(scheduled).toHaveCount(0);
 
   await followUp.click();
-  await form.getByLabel('Notes', { exact: true }).fill('Nudge about the next step');
-  await form.getByRole('button', { name: 'Schedule' }).click();
+  await form.getByLabel('Note', { exact: true }).fill('Nudge about the next step');
+  await form.getByRole('button', { name: 'Add follow-up' }).click();
 
-  // Planned, it moves from No answer yet to Coming up; the job itself is exactly where it was.
+  // Planned, it moves from Waiting to hear to Due soon; the job itself is exactly where it was.
   await expect(scheduled).toContainText('Today');
   await expect(row).toHaveCount(0);
   expect(await serverStatus(id)).toBe('applied');

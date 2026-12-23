@@ -88,8 +88,8 @@ it('reads nothing stored as a first visit, damaged storage as a fresh start, and
 });
 
 it('sums up what arrived in one plain sentence', () => {
-  expect(summary(1, 0)).toBe('1 reply to check.');
-  expect(summary(2, 1)).toBe('2 replies to check and 1 application found in your email.');
+  expect(summary(1, 0)).toBe('1 answer to confirm.');
+  expect(summary(2, 1)).toBe('2 answers to confirm and 1 application found in your email.');
   expect(summary(0, 3)).toBe('3 applications found in your email.');
 });
 
@@ -106,6 +106,6 @@ it('marks only the mail that came in since the last visit, on its own row, and s
   const view = await mount(home(['old', 'new']));
   await act(async () => { await Promise.resolve(); });
   expect([...view.container.querySelectorAll('li')].map((row) => row.textContent)).toEqual(['old:false', 'new:true']);
-  expect(view.container.querySelector('[role="status"]')!.textContent).toBe('New since your last visit: 1 reply to check.');
+  expect(view.container.querySelector('[role="status"]')!.textContent).toBe('New since your last visit: 1 answer to confirm.');
   await view.unmount();
 });

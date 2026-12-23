@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keySentence, replyState, withoutGreeting } from '@/lib/reply-view';
+import { headline, keySentence, replyState, withoutGreeting } from '@/lib/reply-view';
 
 const reading = { kind: 'rejected' as const, unsure: false, contradicts: null, invited: false };
 
@@ -35,4 +35,12 @@ describe('the sentence shown for a reply', () => {
     expect(keySentence('We chose someone else.', '')).toBe('We chose someone else.');
     expect(withoutGreeting('Hallo Lena,')).toBe('Hallo Lena,');
   });
+});
+
+it('gives a list line to what the email says, not to its thanks', () => {
+  expect(headline('Vielen Dank für Ihre Bewerbung. Wir würden Sie gern kennenlernen.')).toBe('Wir würden Sie gern kennenlernen.');
+  expect(headline('Thank you for applying! can we talk?')).toBe('Can we talk?');
+  // Thanks alone is all there is to show.
+  expect(headline('Thank you for your application.')).toBe('Thank you for your application.');
+  expect(headline('We decided against you.')).toBe('We decided against you.');
 });

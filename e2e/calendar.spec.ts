@@ -155,7 +155,7 @@ test('a scheduled item syncs with its job page, is shown done, and dialog errors
   await expect(schedule.getByRole('button', { name: 'Reopen' })).toBeVisible();
 
   await page.goto(`${server()}/`);
-  await expect(page.getByRole('region', { name: /Schedule \d/ }).getByRole('link', { name: /Schedule Sync Co/ })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: /Due soon/ }).getByRole('link', { name: /Schedule Sync Co/ })).toHaveCount(0);
 
   // Reopen from the calendar, then delete from the calendar; the job's own schedule follows.
   await page.goto(`${server()}/calendar?date=${day}`);

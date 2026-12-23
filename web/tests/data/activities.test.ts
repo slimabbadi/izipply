@@ -109,7 +109,7 @@ describe('scheduled activities', () => {
     const [added] = await listJobActivities(db, id);
     await deleteJob(db, id);
 
-    expect(await addActivity(db, id, item('2026-12-14'))).toBe(false);
+    expect(await addActivity(db, id, item('2026-12-14'))).toBeNull();
     expect(await updateActivity(db, added.id, item('2026-12-14'))).toBe(false);
     expect(await completeActivity(db, added.id)).toBe(false);
     expect(await reopenActivity(db, added.id)).toBe(false);

@@ -48,6 +48,11 @@ export function withoutGreeting(text: string): string {
   return capitalised(rest || text.trim());
 }
 
+const THANKS = /^(?:vielen dank|herzlichen dank|danke|wir danken|thank you|thanks|many thanks)\b[^.!?]*[.!?]\s+(?=\S)/i;
+
+/** One line of an email for a list: every answer opens by thanking for the application, so that sentence gives way. */
+export const headline = (text: string) => capitalised(text.replace(THANKS, ''));
+
 /**
  * The sentence the reading rests on, so one line is enough to confirm it. Without a phrase, or when
  * the phrase is not in the stored excerpt, the email from after its greeting.

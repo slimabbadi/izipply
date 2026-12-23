@@ -73,7 +73,7 @@ describe('calendar server actions', () => {
     expect(await addActivityAction(job, null, form({ kind: 'interview', day: '2026-12-14', time: '', notes: 'Keep this' })))
       .toEqual({ message: 'An interview needs a time of day.' });
     expect(await addActivityAction(job, null, form({ kind: 'follow-up', day: '2026-12-14', time: '', notes: 'Nudge' })))
-      .toEqual({ message: 'Scheduled.', ok: true });
+      .toEqual({ message: 'Scheduled.', ok: true, activityId: expect.any(String) });
     const [item] = await db.select().from(schema.jobActivities);
     expect(await saveActivityAction('not-a-uuid', null, form({ kind: 'follow-up', day: '2026-12-15', time: '', notes: '' }))).toEqual({
       message: 'This scheduled item is no longer on your list.',
