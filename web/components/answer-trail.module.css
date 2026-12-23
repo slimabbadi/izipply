@@ -1,0 +1,24 @@
+/* Applied, the days it took, and the answer. The line stretches; the two ends keep their width, so trails line up. */
+.trail { display: grid; grid-template-columns: 50px minmax(0, 1fr) 66px; align-items: center; gap: 10px; min-width: 0; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; transition: opacity 160ms; }
+.trail[data-unclear] { --s: var(--attention); }
+.trail[data-state='ignored'] { opacity: 0.4; }
+
+.point { display: grid; line-height: 1.4; white-space: nowrap; }
+.point strong { color: var(--text); font-size: 13px; font-weight: 500; }
+
+.line { display: flex; align-items: center; min-width: 0; }
+.line > span { padding-inline: 7px; white-space: nowrap; }
+.rule { flex: 1; min-width: 6px; height: 2px; background: var(--line-focus); }
+.from, .to { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.from { background: var(--s); }
+.to { background: var(--s, var(--text-3)); }
+.trail[data-state='suggested'] .to, .trail[data-state='probably'] .to { width: 11px; height: 11px; border: 2px solid var(--s, var(--text-3)); background: none; }
+/* A guess is dashed, next to the word "probably". */
+.trail[data-state='probably'] .to { width: 13px; height: 13px; border-style: dashed; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .trail[data-state='confirmed'] .to { animation: answer-fill 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+}
+@keyframes answer-fill {
+  from { transform: scale(0.4); }
+}

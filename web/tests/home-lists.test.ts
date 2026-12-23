@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The rows on Home: what each one says, what it offers to press, and what a press sends.
 import { act, createElement } from 'react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EmailKind } from '@/lib/db/schema';
 import type { InvitationView } from '@/lib/invitation-view';
@@ -20,6 +21,9 @@ const spies = vi.hoisted(() => ({
   bulkIgnoreEmailsAction: vi.fn(),
   bulkRestoreIgnoredAction: vi.fn(),
   bulkAddFoundAction: vi.fn(),
+  bulkMarkNoResponseAction: vi.fn(),
+  bulkUndoNoResponseAction: vi.fn(),
+  deleteActivityAction: vi.fn(),
 }));
 
 vi.mock('@/lib/actions', () => ({
@@ -31,7 +35,7 @@ vi.mock('@/lib/actions', () => ({
   acceptProposalsAction: spies.acceptProposalsAction,
   dismissProposalsAction: spies.dismissProposalsAction,
   addInvitationAction: spies.addInvitationAction, updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
-  saveActivityAction: vi.fn(), deleteActivityAction: vi.fn(), reopenActivityAction: spies.reopenActivityAction,
+  saveActivityAction: vi.fn(), deleteActivityAction: spies.deleteActivityAction, reopenActivityAction: spies.reopenActivityAction,
 }));
 vi.mock('@/lib/bulk-actions', () => ({
   bulkAcceptRepliesAction: spies.bulkAcceptRepliesAction,
@@ -39,20 +43,27 @@ vi.mock('@/lib/bulk-actions', () => ({
   bulkIgnoreEmailsAction: spies.bulkIgnoreEmailsAction,
   bulkRestoreIgnoredAction: spies.bulkRestoreIgnoredAction,
   bulkAddFoundAction: spies.bulkAddFoundAction,
-  bulkUndoAddedFoundAction: vi.fn(), bulkDeleteJobsAction: vi.fn(), bulkMarkNoResponseAction: vi.fn(),
+  bulkMarkNoResponseAction: spies.bulkMarkNoResponseAction,
+  bulkUndoNoResponseAction: spies.bulkUndoNoResponseAction,
+  bulkUndoAddedFoundAction: vi.fn(), bulkDeleteJobsAction: vi.fn(),
   bulkMoveJobsAction: vi.fn(), bulkReopenNoResponseAction: vi.fn(), bulkRestoreJobsAction: vi.fn(),
-  bulkRevertMovesAction: vi.fn(), bulkUndoNoResponseAction: vi.fn(),
+  bulkRevertMovesAction: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 
 import { FoundApplications } from '@/components/found-applications';
+import { InConversation } from '@/components/conversations';
+import type { Conversation } from '@/components/conversations';
+import { HomeKept } from '@/components/home-kept';
+import { LatestAnswers, SentChart } from '@/components/home-side';
 import { McpProposals } from '@/components/mcp-proposals';
 import { NoticeProvider } from '@/components/notice';
-import { QuietJobs } from '@/components/quiet-jobs';
 import { ReplyList } from '@/components/reply-list';
 import type { Reply, ReplyJob } from '@/components/reply-list';
 import { TodaySchedule } from '@/components/today-schedule';
 import { buttonVariants } from '@/components/ui/button';
+import { WaitingJobs } from '@/components/waiting-jobs';
+import type { WaitingJob } from '@/components/waiting-jobs';
 import { buttons, click, mount, settle, type } from './fixtures/dom';
 
 const byText = (scope: ParentNode, text: string) => buttons(scope).find((button) => button.textContent?.trim() === text);
@@ -72,73 +83,186 @@ beforeEach(() => {
 const reply = (over: Partial<Reply> = {}): Reply => ({
   id: 'mail-1', from: 'Recruiter <jobs@example.com>', subject: 'Your application',
   excerpt: 'Thank you for your application.', phrase: '', kind: 'rejected' as EmailKind, jobId: 'job-1',
-  unsure: false, reason: '', contradicts: null, when: 'Today', company: '', title: '', partial: false, invited: false, invites: [], ...over,
+  unsure: false, reason: '', contradicts: null, at: 1_000, day: '2026-12-22', when: 'today', company: '', title: '', partial: false, invited: false, invites: [], ...over,
 });
 const invite = (kind: InvitationView['kind']): InvitationView => ({
   uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0, kind, title: 'Interview with Acme', who: 'Anna Weber',
   day: '2027-01-07', time: '14:00', when: 'Thu, 7 Jan 2027, 14:00', calendarHref: '/calendar?date=2027-01-07',
 } as InvitationView);
 const jobs: ReplyJob[] = [
-  { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'applied', noResponse: false },
-  { id: 'job-2', company: 'Nordlicht', title: 'Developer', status: 'offer', noResponse: false },
+  { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'applied', applied: '2026-12-14' },
+  { id: 'job-2', company: 'Nordlicht', title: 'Developer', status: 'offer', applied: '2026-12-01' },
+  { id: 'job-3', company: 'Savedco', title: 'Analyst', status: 'saved', applied: null },
 ];
-const replies = (...emails: Reply[]) => mount(createElement(NoticeProvider, null, createElement(ReplyList, { emails, jobs, mailbox: 'owner@example.com' })));
-const status = (scope: ParentNode) => scope.querySelector<HTMLSelectElement>('select[aria-label^="New status"]');
-const confirmButton = (scope: ParentNode) => byText(scope, 'Confirm')!;
+const page = (emails: Reply[], ...rest: ReactNode[]) => createElement(NoticeProvider, null, createElement(HomeKept, null,
+  createElement(ReplyList, { emails, jobs, mailbox: 'owner@example.com' }), ...rest));
+const replies = (...emails: Reply[]) => mount(page(emails));
+const confirmButton = (scope: ParentNode) => buttons(scope).find((button) => /^Confirm|^Add to job/.test(button.textContent ?? ''))!;
+const opener = (scope: ParentNode) => buttons(scope).find((button) => button.getAttribute('aria-label')?.startsWith('Read email'))!;
+const openEmail = async (scope: ParentNode) => {
+  await click(opener(scope));
+  return scope.querySelector<HTMLSelectElement>('select[aria-label^="New status"]')!;
+};
+const accepted = (emailId = 'mail-1', to = 'rejected') => ({ emailId, jobId: 'job-1', previousJobId: null, moved: { from: 'applied', to } });
+const trail = (scope: ParentNode) => scope.querySelector('#replies-list [data-state]');
 
-describe('a reply to check', () => {
-  const kinds: [EmailKind, string][] = [['received', ''], ['interview', 'interviewing'], ['offer', 'offer'], ['rejected', 'rejected'], ['unsorted', '']];
-  it.each(kinds)('suggests what a clear %s email means for an applied job, and writes nothing by itself', async (kind, expected) => {
+describe('an answer to confirm', () => {
+  const kinds: [EmailKind, string, string][] = [
+    ['received', '', 'Add to job'], ['interview', 'interviewing', 'Confirm interview'], ['offer', 'offer', 'Confirm offer'],
+    ['rejected', 'rejected', 'Confirm rejection'], ['unsorted', '', 'Add to job'],
+  ];
+  it.each(kinds)('names what a clear %s email means on its button, and writes nothing by itself', async (kind, status, label) => {
     const view = await replies(reply({ kind }));
-    expect(status(view.container)!.value).toBe(expected);
-    expect(view.container.textContent).not.toContain('probably');
+    expect(confirmButton(view.container).textContent).toBe(label);
     expect(confirmButton(view.container).classList).toContain('bg-primary');
+    expect(view.container.textContent).not.toContain('Probably');
+    expect((await openEmail(view.container)).value).toBe(status);
     expect(spies.bulkAcceptRepliesAction).not.toHaveBeenCalled();
     await view.unmount();
   });
 
-  it('confirms the suggestion, and Undo sends back exactly what was accepted', async () => {
-    const accepted = [{ emailId: 'mail-1', jobId: 'job-1', previousJobId: null, moved: { from: 'applied', to: 'rejected' } }];
-    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted });
+  it('draws the days from applied to answered, hollow until it is confirmed', async () => {
+    const view = await replies(reply());
+    expect(trail(view.container)!.textContent).toBe('Applied14 Dec8 daysRejected22 Dec');
+    expect(trail(view.container)!.getAttribute('data-state')).toBe('suggested');
+    await view.unmount();
+    // A job never marked as sent has no days to count.
+    const saved = await replies(reply({ kind: 'received', jobId: 'job-3' }));
+    expect(trail(saved.container)!.textContent).toBe('SavedNo dateApplied22 Dec');
+    await saved.unmount();
+  });
+
+  it('confirms where it stands: filled before the save lands, kept once the server drops it, open again on Undo', async () => {
+    let land = (_: unknown) => {};
+    spies.bulkAcceptRepliesAction.mockReturnValue(new Promise((resolve) => { land = resolve; }));
     spies.bulkUndoAcceptedRepliesAction.mockResolvedValue({ restored: 1 });
     const view = await replies(reply());
     await click(confirmButton(view.container));
-    await settle();
     expect(spies.bulkAcceptRepliesAction).toHaveBeenCalledWith([{ emailId: 'mail-1', jobId: 'job-1', status: 'rejected' }]);
-    expect(view.container.textContent).toContain('Acme is now Rejected.');
+    expect(trail(view.container)!.getAttribute('data-state')).toBe('confirmed');
+    expect(view.container.textContent).toContain('Rejection confirmed');
+    expect(byText(view.container, 'Undo')).toBeUndefined();
+
+    await act(async () => land({ accepted: [accepted()] }));
+    await view.rerender(page([]));
+    expect(view.container.textContent).toContain('Moved to Rejected');
+    expect(view.container.textContent).toContain('All done. These rows clear on your next visit.');
+
     await click(byText(view.container, 'Undo')!);
     await settle();
-    expect(spies.bulkUndoAcceptedRepliesAction).toHaveBeenCalledWith(accepted);
+    expect(spies.bulkUndoAcceptedRepliesAction).toHaveBeenCalledWith([accepted()]);
+    // Still drawn before the server lists it again, and only once after.
+    expect(confirmButton(view.container).textContent).toBe('Confirm rejection');
+    await view.rerender(page([reply()]));
+    expect(view.container.querySelectorAll('#replies-list > li')).toHaveLength(1);
+    // A later refresh can take it away: nothing of this visit holds it any more.
+    await view.rerender(page([]));
+    expect(view.container.querySelector('#replies-list')).toBeNull();
     await view.unmount();
   });
 
-  it('locks only the reply being saved, so the next one can be confirmed meanwhile', async () => {
-    const finish: ((value: { accepted: [] }) => void)[] = [];
-    spies.bulkAcceptRepliesAction.mockImplementation(() => new Promise((resolve) => { finish.push(resolve); }));
-    const view = await replies(reply(), reply({ id: 'mail-2', jobId: 'job-2' }));
-    const [first, second] = buttons(view.container).filter((button) => button.textContent === 'Confirm');
-    await click(first!);
-    expect(first!.disabled).toBe(true);
-    expect(second!.disabled).toBe(false);
-    // A second press on the row being saved sends nothing.
-    await click(first!);
-    await click(second!);
-    expect(spies.bulkAcceptRepliesAction.mock.calls.map(([items]) => items[0].emailId)).toEqual(['mail-1', 'mail-2']);
-    await act(async () => finish.forEach((resolve) => resolve({ accepted: [] })));
+  it('puts the row back and says so there when the save fails', async () => {
+    spies.bulkAcceptRepliesAction.mockRejectedValue(new Error('offline'));
+    const view = await replies(reply());
+    await click(confirmButton(view.container));
     await settle();
-    expect(first!.disabled).toBe(false);
+    expect(view.container.querySelector('#replies-list [role="alert"]')!.textContent).toBe('Didn’t save, nothing changed. Try again.');
+    expect(confirmButton(view.container).disabled).toBe(false);
+    expect(trail(view.container)!.getAttribute('data-state')).toBe('suggested');
+    await view.unmount();
+  });
+
+  it('drops the row when the reply was handled somewhere else', async () => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
+    const view = await replies(reply());
+    await click(confirmButton(view.container));
+    await view.rerender(page([]));
+    await settle();
+    expect(view.container.querySelector('#replies-list')).toBeNull();
+    expect(view.container.textContent).toContain('already handled');
+    await view.unmount();
+  });
+
+  it('keeps the row confirmed when Undo finds the job changed since', async () => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted()] });
+    spies.bulkUndoAcceptedRepliesAction.mockResolvedValue({ restored: 0 });
+    const view = await replies(reply());
+    await click(confirmButton(view.container));
+    await settle();
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(trail(view.container)!.getAttribute('data-state')).toBe('confirmed');
+    expect(view.container.textContent).toContain('Nothing moved back: the job changed since.');
+    await view.unmount();
+  });
+
+  it('goes on with the next answer while one saves, with the keyboard on its email and not its button', async () => {
+    const finish: ((value: unknown) => void)[] = [];
+    spies.bulkAcceptRepliesAction.mockImplementation(() => new Promise((resolve) => { finish.push(resolve); }));
+    const view = await replies(reply({ at: 2_000 }), reply({ id: 'mail-2', jobId: 'job-2' }));
+    await click(confirmButton(view.container));
+    expect(document.activeElement).toBe(opener(view.container.querySelector('#reply-mail-2')!));
+    await click(confirmButton(view.container.querySelector('#reply-mail-2')!));
+    expect(spies.bulkAcceptRepliesAction.mock.calls.map(([items]) => items[0].emailId)).toEqual(['mail-1', 'mail-2']);
+    expect(document.activeElement?.id).toBe('replies-h');
+    await act(async () => finish.forEach((resolve, i) => resolve({ accepted: [accepted(`mail-${i + 1}`)] })));
+    await view.unmount();
+  });
+
+  it('keeps a confirmed job out of the other lists until the next visit, except for an interview date', async () => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted('mail-1', 'interviewing')] });
+    const talking = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing' as const, applied: '2026-12-14', answered: '2026-12-22', ago: 'today', interview: null };
+    const others = (interview: Conversation['interview']) => [
+      createElement(InConversation, { key: 'c', jobs: [{ ...talking, interview }] }),
+      createElement(LatestAnswers, { key: 'l', answers: [{ ...talking, status: 'rejected' as const }] }),
+      createElement(WaitingJobs, { key: 'w', jobs: [waitingJob({ id: 'job-1' })], today: '2026-12-22' }),
+    ];
+    const view = await mount(page([reply({ kind: 'interview' })]));
+    await click(confirmButton(view.container));
+    await settle();
+    await view.rerender(page([], ...others(null)));
+    for (const id of ['conversation', 'answers', 'waiting']) expect(view.container.querySelector(`#${id}`), id).toBeNull();
+    await view.rerender(page([], ...others({ id: 'a1', text: 'Interview tomorrow, 14:00', notes: '', over: false, now: false })));
+    expect(view.container.querySelector('#conversation')).not.toBeNull();
+    await view.unmount();
+  });
+
+  it('offers the invite’s interview once confirmed, and adds it from the same row', async () => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted('mail-1', 'interviewing')] });
+    spies.addInvitationAction.mockResolvedValueOnce({ ok: false, message: 'That invitation changed.' }).mockResolvedValueOnce({ ok: true });
+    const view = await replies(reply({ kind: 'interview', invited: true, invites: [invite('add')] }));
+    expect(view.container.textContent).toContain('Invite for Thu 7 Jan, 14:00');
+    expect(byText(view.container, 'Add to calendar')).toBeUndefined();
+    await click(confirmButton(view.container));
+    await settle();
+    await click(byText(view.container, 'Add to calendar')!);
+    await settle();
+    expect(view.container.textContent).toContain('That invitation changed.');
+    await click(byText(view.container, 'Add to calendar')!);
+    await settle();
+    expect(spies.addInvitationAction).toHaveBeenLastCalledWith({ uid: 'uid-1@example.test', messageId: 'mail-1', sequence: 0 });
+    expect(view.container.textContent).toContain('In your calendar: Thu 7 Jan, 14:00');
+    await view.unmount();
+  });
+
+  it('never offers the interview of an email confirmed as a rejection', async () => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted()] });
+    const view = await replies(reply({ invited: true, invites: [invite('add')] }));
+    await click(byText(view.container, 'Rejected')!);
+    await settle();
+    expect(byText(view.container, 'Add to calendar')).toBeUndefined();
     await view.unmount();
   });
 
   it('confirms the owner’s correction instead of the suggestion, and can leave the status alone', async () => {
-    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
+    spies.bulkAcceptRepliesAction.mockRejectedValue(new Error('offline'));
     const view = await replies(reply());
-    await choose(status(view.container)!, 'interviewing');
-    await click(confirmButton(view.container));
+    await choose(await openEmail(view.container), 'interviewing');
+    await click(byText(view.container, 'Confirm interview')!);
     await settle();
     expect(spies.bulkAcceptRepliesAction).toHaveBeenLastCalledWith([{ emailId: 'mail-1', jobId: 'job-1', status: 'interviewing' }]);
-    await choose(status(view.container)!, '');
-    await click(confirmButton(view.container));
+    await choose(await openEmail(view.container), '');
+    await click(byText(view.container, 'Add to job')!);
     await settle();
     expect(spies.bulkAcceptRepliesAction).toHaveBeenLastCalledWith([{ emailId: 'mail-1', jobId: 'job-1', status: null }]);
     await view.unmount();
@@ -146,11 +270,13 @@ describe('a reply to check', () => {
 
   it('says "probably" and why while the model is unsure, and stops once the owner has chosen', async () => {
     const view = await replies(reply({ unsure: true, reason: 'It never says you are out.' }));
-    expect(status(view.container)!.selectedOptions[0]!.textContent).toBe('Rejected, probably');
-    expect(view.container.textContent).toContain('Why “probably”: It never says you are out.');
+    expect(view.container.textContent).toContain('Probably a rejection.');
+    expect(trail(view.container)!.getAttribute('data-state')).toBe('probably');
     expect(confirmButton(view.container).classList).not.toContain('bg-primary');
-    await choose(status(view.container)!, 'offer');
-    expect(view.container.textContent).not.toContain('probably');
+    const status = await openEmail(view.container);
+    expect(view.container.textContent).toContain('Why “probably”: It never says you are out.');
+    await choose(status, 'offer');
+    expect(view.container.textContent).not.toMatch(/probably/i);
     await view.unmount();
   });
 
@@ -159,41 +285,35 @@ describe('a reply to check', () => {
     ['word matching', { unsure: false, invites: [invite('add')] }],
     ['an unsure model', { unsure: true, invites: [invite('add')] }],
     ['word matching, with an invite that has passed', { unsure: false, invites: [] }],
-  ])('picks no status when %s reads a rejection in an email with an invite, until the owner does', async (_judge, read) => {
-    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
+  ])('suggests nothing when %s reads a rejection in an email with an invite, and takes either answer in one press', async (_judge, read) => {
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted('mail-1', 'interviewing')] });
     const view = await replies(reply({ invited: true, ...read }));
-    expect(view.container.textContent).toContain('It reads like a rejection, but a calendar invite is attached. You choose.');
-    expect(status(view.container)).toBeNull();
-    const options = view.container.querySelector('[role="group"][aria-label^="New status"]')!;
-    expect(texts(options)).toEqual(['Rejected', 'Interviewing']);
-    expect(confirmButton(view.container).disabled).toBe(true);
-    await click(confirmButton(view.container));
-    expect(spies.bulkAcceptRepliesAction).not.toHaveBeenCalled();
-
-    await click(byText(options, 'Interviewing')!);
-    expect(confirmButton(view.container).disabled).toBe(false);
-    await click(confirmButton(view.container));
+    expect(view.container.textContent).toContain('Reads like a rejection, but has an invite');
+    expect(trail(view.container)!.textContent).toContain('Which?');
+    expect(confirmButton(view.container)).toBeUndefined();
+    const options = view.container.querySelector('[role="group"]')!;
+    expect(texts(options)).toEqual(['Rejected', 'Interview']);
+    await click(byText(options, 'Interview')!);
     await settle();
     expect(spies.bulkAcceptRepliesAction).toHaveBeenCalledWith([{ emailId: 'mail-1', jobId: 'job-1', status: 'interviewing' }]);
     await view.unmount();
   });
 
-  it('picks no status when word matching disagrees, and quotes the words', async () => {
+  it('suggests nothing when word matching disagrees, and quotes the words', async () => {
     const view = await replies(reply({ kind: 'interview', contradicts: { kind: 'rejected', phrase: 'unfortunately' } }));
     expect(view.container.textContent).toContain('“unfortunately” suggests “rejection”');
-    expect(status(view.container)).toBeNull();
-    expect(confirmButton(view.container).disabled).toBe(true);
+    expect(confirmButton(view.container)).toBeUndefined();
+    expect((await openEmail(view.container)).value).toBe('choose');
     await view.unmount();
   });
 
   it('offers no change instead of a move back for a receipt that carries an invite', async () => {
     spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
     const view = await replies(reply({ kind: 'received', jobId: 'job-2', invited: true }));
-    expect(view.container.textContent).toContain('It reads like a receipt, but a calendar invite is attached. You choose.');
-    const options = view.container.querySelector('[role="group"][aria-label^="New status"]')!;
-    expect(texts(options)).toEqual(['No change', 'Interviewing']);
+    expect(view.container.textContent).toContain('Reads like a receipt, but has an invite');
+    const options = view.container.querySelector('[role="group"]')!;
+    expect(texts(options)).toEqual(['No change', 'Interview']);
     await click(byText(options, 'No change')!);
-    await click(confirmButton(view.container));
     await settle();
     expect(spies.bulkAcceptRepliesAction).toHaveBeenCalledWith([{ emailId: 'mail-1', jobId: 'job-2', status: null }]);
     await view.unmount();
@@ -201,15 +321,16 @@ describe('a reply to check', () => {
 
   it('treats a rejection with a cancelled invite as a rejection', async () => {
     const view = await replies(reply({ invited: false, invites: [invite('remove')] }));
-    expect(status(view.container)!.value).toBe('rejected');
+    expect(confirmButton(view.container).textContent).toBe('Confirm rejection');
     await view.unmount();
   });
 
   it('never suggests moving a job back to Applied because of a receipt, but lets the owner do it', async () => {
     spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
     const view = await replies(reply({ kind: 'received', jobId: 'job-2' }));
-    expect(status(view.container)!.value).toBe('');
-    await choose(status(view.container)!, 'applied');
+    const status = await openEmail(view.container);
+    expect(status.value).toBe('');
+    await choose(status, 'applied');
     await click(confirmButton(view.container));
     await settle();
     expect(spies.bulkAcceptRepliesAction).toHaveBeenCalledWith([{ emailId: 'mail-1', jobId: 'job-2', status: 'applied' }]);
@@ -227,18 +348,24 @@ describe('a reply to check', () => {
     await view.unmount();
   });
 
-  it('offers to confirm together from four clear replies, leaving out every doubtful one', async () => {
-    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [] });
-    const clear = ['a', 'b', 'c'].map((id) => reply({ id }));
+  it('offers to confirm together from four clear answers, leaving out every doubtful one, with one Undo for all', async () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: ids.map((id) => accepted(id)) });
+    spies.bulkUndoAcceptedRepliesAction.mockResolvedValue({ restored: 4 });
+    const clear = ids.slice(0, 3).map((id) => reply({ id }));
     const doubtful = [reply({ id: 'unsure', unsure: true }), reply({ id: 'split', invited: true }), reply({ id: 'no-job', jobId: null })];
     const three = await replies(...clear, ...doubtful);
-    expect(texts(three.container).filter((text) => text?.includes('clear replies'))).toEqual([]);
+    expect(texts(three.container).filter((text) => text?.includes('clear answers'))).toEqual([]);
     await three.unmount();
 
     const four = await replies(...clear, reply({ id: 'd' }), ...doubtful);
-    await click(byText(four.container, 'Confirm 4 clear replies')!);
+    await click(byText(four.container, 'Confirm 4 clear answers')!);
     await settle();
-    expect(spies.bulkAcceptRepliesAction.mock.calls[0]![0].map((item: { emailId: string }) => item.emailId)).toEqual(['a', 'b', 'c', 'd']);
+    expect(spies.bulkAcceptRepliesAction.mock.calls[0]![0].map((item: { emailId: string }) => item.emailId)).toEqual(ids);
+    expect(four.container.textContent).toContain('4 answers confirmed.');
+    await click(byText(four.container.querySelector('.toast')!, 'Undo')!);
+    await settle();
+    expect(spies.bulkUndoAcceptedRepliesAction.mock.calls[0]![0]).toHaveLength(4);
     await four.unmount();
   });
 
@@ -246,7 +373,7 @@ describe('a reply to check', () => {
     const view = await replies(reply({ partial: true, excerpt: 'Dear Lena, first sentence. Unfortunately no. Last sentence.', phrase: 'unfortunately' }));
     expect(view.container.textContent).toContain('Unfortunately no.');
     expect(view.container.textContent).not.toContain('Last sentence.');
-    await click(byText(view.container, 'Read email')!);
+    await openEmail(view.container);
     expect(view.container.textContent).toContain('Dear Lena, first sentence. Unfortunately no. Last sentence.');
     expect(view.container.textContent).toContain('The rest is in Gmail.');
     expect([...view.container.querySelectorAll('a')].find((a) => a.textContent === 'Open in Gmail')!.href)
@@ -254,16 +381,20 @@ describe('a reply to check', () => {
     await view.unmount();
   });
 
-  it('ignores one reply and brings it back on Undo', async () => {
+  it('ignores one email from inside it and brings it back on Undo', async () => {
     spies.bulkIgnoreEmailsAction.mockResolvedValue({ ignored: ['mail-1'] });
     spies.bulkRestoreIgnoredAction.mockResolvedValue({ restored: 1 });
     const view = await replies(reply());
-    await click(byText(view.container, 'Ignore')!);
+    await openEmail(view.container);
+    await click(byText(view.container, 'Ignore email')!);
     await settle();
     expect(spies.bulkIgnoreEmailsAction).toHaveBeenCalledWith(['mail-1'], 'pending');
+    expect(view.container.textContent).toContain('Email ignored, job unchanged');
     await click(byText(view.container, 'Undo')!);
     await settle();
     expect(spies.bulkRestoreIgnoredAction).toHaveBeenCalledWith(['mail-1'], 'pending');
+    // The email stays closed.
+    expect(opener(view.container).getAttribute('aria-expanded')).toBe('false');
     await view.unmount();
   });
 });
@@ -380,35 +511,30 @@ describe('an agent suggestion', () => {
   });
 });
 
-describe('Coming up', () => {
+describe('Due soon', () => {
   const rows = [
-    { id: 'a1', jobId: 'job-1', kind: 'Follow-up', company: 'Acme', title: 'Engineer', when: 'Yesterday', over: true, now: true },
-    { id: 'a2', jobId: 'job-2', kind: 'Interview', company: 'Nordlicht', title: 'Developer', when: 'Friday, 14:30', over: false, now: false },
+    { id: 'a1', jobId: 'job-1', kind: 'Follow-up', company: 'Acme', title: 'Engineer', at: '2026-12-21 ~', when: 'Yesterday', over: true, now: true },
+    { id: 'a2', jobId: 'job-2', kind: 'Interview', company: 'Nordlicht', title: 'Developer', at: '2026-12-25 14:30', when: 'Friday, 14:30', over: false, now: false },
   ];
+  const schedule = (list = rows) => createElement(NoticeProvider, null, createElement(TodaySchedule, { rows: list }));
 
-  it('offers Done only for what is due, and drops the finished row', async () => {
-    spies.completeActivityAction.mockResolvedValue(true);
-    const view = await mount(createElement(TodaySchedule, { rows }));
-    expect(texts(view.container)).toEqual(['Done']);
-    await click(byText(view.container, 'Done')!);
-    await settle();
-    expect(spies.completeActivityAction).toHaveBeenCalledWith('a1');
-    expect(view.container.querySelectorAll('li')).toHaveLength(1);
-    expect(view.container.textContent).not.toContain('Acme');
-    await view.unmount();
-  });
-
-  it('offers Undo after Done, which reopens the item and brings its row back', async () => {
+  it('offers Done only for what is due, and keeps the finished row with an Undo that reopens it', async () => {
     spies.completeActivityAction.mockResolvedValue(true);
     spies.reopenActivityAction.mockResolvedValue(true);
-    const view = await mount(createElement(NoticeProvider, null, createElement(TodaySchedule, { rows })));
+    const view = await mount(schedule());
+    expect(texts(view.container)).toEqual(['Done']);
     await click(byText(view.container, 'Done')!);
+    await view.rerender(schedule(rows.slice(1)));
     await settle();
+    expect(spies.completeActivityAction).toHaveBeenCalledWith('a1');
+    expect(view.container.querySelector('li')!.textContent).toBe('DoneAcmeFollow-upUndo');
+    expect(view.container.querySelector('#schedule-h')!.textContent).toBe('Due soon 1');
     await click(byText(view.container, 'Undo')!);
     await settle();
     expect(spies.reopenActivityAction).toHaveBeenCalledWith('a1');
+    await view.rerender(schedule());
+    expect(texts(view.container)).toEqual(['Done']);
     expect(view.container.querySelectorAll('li')).toHaveLength(2);
-    expect(view.container.textContent).toContain('Follow-up for Acme is open again.');
     await view.unmount();
   });
 
@@ -425,58 +551,164 @@ describe('Coming up', () => {
     await view.unmount();
   });
 
-  it('gives the keyboard focus to the row that took the finished one’s place, not to its button', async () => {
-    spies.completeActivityAction.mockResolvedValue(true);
-    const view = await mount(createElement(TodaySchedule, { rows }));
-    const done = byText(view.container, 'Done')!;
-    done.focus();
-    await click(done);
-    // Browsers drop focus from a disabled button; jsdom leaves it there.
-    done.blur();
-    await settle();
-    await settle();
-    expect(document.activeElement?.tagName).toBe('LI');
-    expect(document.activeElement?.textContent).toContain('Nordlicht');
-    await view.unmount();
-  });
-
-  it('leaves the focus where the owner moved it while the row was being saved', async () => {
-    let finish = (_done: boolean) => {};
-    spies.completeActivityAction.mockReturnValue(new Promise<boolean>((resolve) => { finish = resolve; }));
-    const elsewhere = document.createElement('input');
-    document.body.append(elsewhere);
-    const view = await mount(createElement(TodaySchedule, { rows }));
-    await click(byText(view.container, 'Done')!);
-    elsewhere.focus();
-    finish(true);
-    await settle();
-    await settle();
-    expect(document.activeElement).toBe(elsewhere);
-    await view.unmount();
-  });
-
-  it('keeps the row and says so when Done did not save', async () => {
+  it('keeps the row open and says so when Done did not save', async () => {
     spies.completeActivityAction.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(false);
-    const view = await mount(createElement(NoticeProvider, null, createElement(TodaySchedule, { rows })));
+    const view = await mount(schedule());
     for (const said of ['That didn’t save', 'changed since']) {
       await click(byText(view.container, 'Done')!);
       await settle();
       expect(view.container.textContent).toContain(said);
       expect(view.container.querySelectorAll('li')).toHaveLength(2);
+      expect(byText(view.container, 'Done')).toBeDefined();
     }
     await view.unmount();
   });
 });
 
-it('closes a quiet application as no response, and brings it back when that fails', async () => {
-  const quiet = [{ id: 'job-1', company: 'Acme', title: 'Engineer', days: 25, followedUp: false }];
-  spies.markNoResponseAction.mockRejectedValue(new Error('offline'));
-  const view = await mount(createElement(NoticeProvider, null, createElement(QuietJobs, { jobs: quiet, today: '2026-12-22' })));
-  await click(byText(view.container, 'No response')!);
-  await settle();
-  expect(spies.markNoResponseAction).toHaveBeenCalledWith('job-1');
-  expect(view.container.textContent).toContain('That didn’t save');
-  expect(view.container.textContent).toContain('25 days');
+describe('In conversation', () => {
+  const job: Conversation = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing', applied: '2026-12-14', answered: '2026-12-22', ago: 'yesterday', interview: null };
+  const mountJobs = (...list: Conversation[]) => mount(createElement(NoticeProvider, null, createElement(InConversation, { jobs: list })));
+
+  it('says what comes next and links to where it is done', async () => {
+    const interview = { id: 'a1', text: 'Interview tomorrow, 14:00', notes: 'Video call', over: false, now: false };
+    const view = await mountJobs(job, { ...job, id: 'job-2', interview }, { ...job, id: 'job-3', status: 'offer' });
+    const said = [...view.container.querySelectorAll('li')].map((row) => [row.querySelector('p')!.textContent, [...row.querySelectorAll('a')].at(-1)!.getAttribute('href')]);
+    expect(said).toEqual([
+      ['No interview date yet', '/jobs/job-1#schedule'],
+      ['Interview tomorrow, 14:00', '/jobs/job-2?tab=prep'],
+      ['Offer to decide on', '/jobs/job-3'],
+    ]);
+    await view.unmount();
+  });
+
+  it('ticks off an interview that has been, with Undo', async () => {
+    spies.completeActivityAction.mockResolvedValue(true);
+    spies.reopenActivityAction.mockResolvedValue(true);
+    const view = await mountJobs({ ...job, interview: { id: 'a1', text: 'Interview was yesterday', notes: '', over: true, now: true } });
+    await click(byText(view.container, 'Done')!);
+    await settle();
+    expect(spies.completeActivityAction).toHaveBeenCalledWith('a1');
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(spies.reopenActivityAction).toHaveBeenCalledWith('a1');
+    await view.unmount();
+  });
+});
+
+function waitingJob(over: Partial<WaitingJob> = {}): WaitingJob {
+  return { id: 'job-1', company: 'Acme', title: 'Engineer', days: 3, followedUp: false, planned: null, ...over };
+}
+
+describe('Waiting to hear', () => {
+  const list = [
+    waitingJob({ id: 'new', company: 'Zeta', days: 0 }), waitingJob({ id: 'last-fresh', company: 'Alpha', days: 13 }),
+    waitingJob({ id: 'first-quiet', company: 'Quiet', days: 14 }), waitingJob({ id: 'last-quiet', company: 'Later', days: 30 }),
+    waitingJob({ id: 'first-old', company: 'Older', days: 31 }), waitingJob({ id: 'oldest', company: 'Oldest', days: 80 }),
+    waitingJob({ id: 'planned', company: 'Planned', days: 60, planned: 'Follow-up Tue 12 Jan' }),
+  ];
+  const waiting = (jobs = list) => createElement(NoticeProvider, null, createElement(WaitingJobs, { jobs, today: '2026-12-22' }));
+  const names = (scope: ParentNode, id: string) => [...scope.querySelectorAll(`#${id} > li`)].map((row) => row.querySelector('a, strong')!.textContent);
+  beforeEach(() => {
+    // eslint-disable-next-line jobfill/no-direct-storage -- each case starts without a remembered search
+    sessionStorage.clear();
+    history.replaceState(null, '', '/');
+  });
+
+  it('puts fresh applications first, then the ones worth a follow-up, and folds the unlikely ones', async () => {
+    const view = await mount(waiting());
+    expect(names(view.container, 'fresh-list')).toEqual(['Zeta', 'Alpha']);
+    // Something planned keeps an old job in sight.
+    expect(names(view.container, 'quiet-list')).toEqual(['Quiet', 'Later', 'Planned']);
+    expect(texts(view.container.querySelector('#quiet-list')!)).toEqual(['Follow up', 'Follow up']);
+    expect(view.container.querySelector('#unlikely-h')!.textContent).toBe('Probably no answer 2');
+    expect(view.container.textContent).toContain('Waiting 31 to 80 days');
+    expect(view.container.querySelector('#unlikely-list')).toBeNull();
+    await view.unmount();
+  });
+
+  it('sorts inside the groups and keeps the choice in the address', async () => {
+    const view = await mount(waiting());
+    const sort = view.container.querySelector<HTMLSelectElement>('select')!;
+    await choose(sort, 'applied-oldest');
+    expect(names(view.container, 'fresh-list')).toEqual(['Alpha', 'Zeta']);
+    expect(names(view.container, 'quiet-list')).toEqual(['Planned', 'Later', 'Quiet']);
+    expect(location.search).toBe('?home-sort=applied-oldest');
+    await choose(sort, 'company');
+    expect(names(view.container, 'quiet-list')).toEqual(['Later', 'Planned', 'Quiet']);
+    await view.unmount();
+  });
+
+  it('searches every group, the folded one too, and offers a way out of no match', async () => {
+    const view = await mount(waiting());
+    const search = view.container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await type(search, 'old');
+    expect(names(view.container, 'unlikely-list')).toEqual(['Older', 'Oldest']);
+    expect(view.container.querySelector('#fresh-list')).toBeNull();
+    await type(search, 'nothing like this');
+    expect(view.container.textContent).toContain('No waiting job matches.');
+    await click(byText(view.container, 'Clear search')!);
+    expect(names(view.container, 'fresh-list')).toEqual(['Zeta', 'Alpha']);
+    await view.unmount();
+  });
+
+  it('adds a follow-up from the row, and Undo takes back exactly that one', async () => {
+    spies.addActivityAction.mockResolvedValueOnce({ message: 'Pick a date.' }).mockResolvedValueOnce({ message: 'Scheduled.', ok: true, activityId: 'a9' });
+    spies.deleteActivityAction.mockResolvedValue(true);
+    const view = await mount(waiting([waitingJob({ days: 20 })]));
+    await click(byText(view.container, 'Follow up')!);
+    expect(view.container.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe('2026-12-22');
+    await click(byText(view.container, 'Add follow-up')!);
+    await settle();
+    expect(view.container.querySelector('[role="alert"]')!.textContent).toBe('Pick a date.');
+    await click(byText(view.container, 'Add follow-up')!);
+    await settle();
+    const [jobId, , form] = spies.addActivityAction.mock.calls[1]!;
+    expect([jobId, form.get('kind'), form.get('day')]).toEqual(['job-1', 'follow-up', '2026-12-22']);
+    expect(view.container.querySelector('form')).toBeNull();
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(spies.deleteActivityAction).toHaveBeenCalledWith('a9');
+    await view.unmount();
+  });
+
+  it('closes only the ticked jobs as no response, and Undo sends back what was closed', async () => {
+    const changed = [{ id: 'oldest', at: 5 }];
+    spies.bulkMarkNoResponseAction.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ changed });
+    spies.bulkUndoNoResponseAction.mockResolvedValue({ reverted: 1 });
+    const view = await mount(waiting());
+    await click(buttons(view.container).find((button) => button.textContent === 'Review')!);
+    const boxes = view.container.querySelectorAll<HTMLInputElement>('#unlikely-list input');
+    expect([...boxes].map((box) => box.checked)).toEqual([false, false]);
+    expect(byText(view.container, 'Close as no response')!.disabled).toBe(true);
+    await act(async () => boxes[1]!.click());
+    // A save that fails brings the row back, still ticked.
+    await click(byText(view.container, 'Close 1 as no response')!);
+    await settle();
+    expect(view.container.textContent).toContain('That didn’t save');
+    await click(byText(view.container, 'Close 1 as no response')!);
+    await settle();
+    expect(spies.bulkMarkNoResponseAction.mock.calls).toEqual([[['oldest']], [['oldest']]]);
+    await click(byText(view.container, 'Undo')!);
+    await settle();
+    expect(spies.bulkUndoNoResponseAction).toHaveBeenCalledWith(changed);
+    await view.unmount();
+  });
+
+  it('shows every job before Tick all can close it', async () => {
+    const view = await mount(waiting(Array.from({ length: 12 }, (_, i) => waitingJob({ id: `old-${i}`, days: 40 + i }))));
+    await click(buttons(view.container).find((button) => button.textContent === 'Review')!);
+    expect(view.container.querySelectorAll('#unlikely-list li')).toHaveLength(8);
+    await click(byText(view.container, 'Tick all 12')!);
+    expect(view.container.querySelectorAll('#unlikely-list input:checked')).toHaveLength(12);
+    await view.unmount();
+  });
+});
+
+it('says the chart of sent applications in words, and leaves it out when nothing was sent', async () => {
+  const view = await mount(createElement(SentChart, { days: [{ day: '2026-12-21', count: 1 }, { day: '2026-12-22', count: 3 }] }));
+  expect(view.container.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Applications sent per day since 21 Dec: 4 in total, most on 22 Dec with 3.');
+  await view.rerender(createElement(SentChart, { days: [{ day: '2026-12-22', count: 0 }] }));
+  expect(view.container.textContent).toBe('');
   await view.unmount();
 });
 

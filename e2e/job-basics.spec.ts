@@ -173,25 +173,25 @@ test('every update entry says which job it is about, and invents no job for unli
     await proposals(proposalRows);
     await page.goto(server());
 
-    // Replies to check: a linked reply names the job, links to it and says where it stands now.
+    // Answers to confirm: a linked reply names the job, links to it and says where it stands now.
     // By the row's name, because a reply without a job lists every job in its picker.
     const row = (list: string, name: string) => page.locator(`#${list}-list > li`).filter({ has: page.locator('div:first-child').getByText(name, { exact: true }) });
     const reply = row('replies', 'Nordwind Robotics GmbH');
     await expect(reply.getByRole('link', { name: 'Nordwind Robotics GmbH' })).toHaveAttribute('href', `/jobs/${linked}`);
     await expect(reply).toContainText('Senior Backend Engineer');
     await expect(reply.getByText('Applied', { exact: true }).first()).toBeVisible();
-    await expect(reply.getByLabel('New status for Nordwind Robotics GmbH')).toHaveValue('interviewing');
+    await expect(reply).toContainText('29 days');
+    await expect(reply.getByRole('button', { name: 'Confirm interview, Nordwind Robotics GmbH' })).toBeEnabled();
     // A receipt for a job that was never sent suggests Applied, and says it is only saved so far.
     const savedReply = row('replies', 'Tidewater Analytics');
     await expect(savedReply.getByText('Saved', { exact: true })).toBeVisible();
-    await expect(savedReply.getByLabel('New status for Tidewater Analytics')).toHaveValue('applied');
+    await expect(savedReply.getByRole('button', { name: 'Confirm application, Tidewater Analytics' })).toBeEnabled();
 
     // Unlinked mail shows only what the email said: no link, no status, and nothing to confirm yet.
     const unlinked = row('replies', 'Uplink Studio');
     await expect(unlinked).toContainText('Product Designer');
     await expect(unlinked.getByRole('link')).toHaveCount(0);
-    await expect(unlinked.getByLabel(/^New status/)).toHaveCount(0);
-    await expect(unlinked.getByRole('button', { name: /^Confirm/ })).toBeDisabled();
+    await expect(unlinked.getByRole('button', { name: /^(Confirm|Add to job)/ })).toBeDisabled();
     // Without a company either, the subject stands in for it.
     await expect(row('replies', 'Quick question about the role').getByLabel('Which job is this about?')).toBeVisible();
     // Choosing a job names that job and its status; nothing is saved by choosing.
@@ -199,8 +199,8 @@ test('every update entry says which job it is about, and invents no job for unli
     const chosen = row('replies', longCompany);
     await expect(chosen.getByRole('link', { name: longCompany })).toHaveAttribute('href', `/jobs/${longId}`);
     await expect(chosen).toContainText('Staff Platform Engineer');
-    await expect(chosen.getByRole('button', { name: /^Confirm/ })).toBeEnabled();
-    await shot(page.locator('#replies'), testInfo, 'replies-to-check');
+    await expect(chosen.getByRole('button', { name: /^(Confirm|Add to job)/ })).toBeEnabled();
+    await shot(page.locator('#replies'), testInfo, 'answers-to-confirm');
 
     // Found in your email: no job yet, so a name and the status it would get, and nowhere to link.
     const found = row('found', 'Kestrel Labs');

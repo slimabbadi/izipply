@@ -106,6 +106,8 @@ test.afterAll(async ({ browser }) => {
 const FIXED_TEXT = {
   pageMeta: 'Monday, 1 January',
   time: '1 Jan 2026',
+  /** For a day written without its year, so the text keeps about the width it really has. */
+  shortTime: '1 Jan',
   when: '2 days ago',
   jobBasics: 'Applied 1 Jan 2026 · 2 weeks ago',
   connection: 'Last sync just now',
@@ -117,8 +119,9 @@ const FIXED_TEXT = {
 async function settle(page: Page) {
   await page.evaluate(async (fixed) => {
     let applying = false;
-    const setText = (selector: string, text: string) => {
+    const setText = (selector: string, fixedText: string | ((now: string) => string)) => {
       for (const element of document.querySelectorAll(selector)) {
+        const text = typeof fixedText === 'string' ? fixedText : fixedText(element.textContent ?? '');
         // Keep any child elements (the connection dot) and replace the text beside them.
         const textNodes = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
         const [first, ...rest] = textNodes;
@@ -134,7 +137,7 @@ async function settle(page: Page) {
       // Dates come from the server's clock, so replace their text rather than masking: a mask box grows and shrinks with
       // "Monday, 14 December", which makes the screenshot depend on the day it runs.
       setText('.page-meta', fixed.pageMeta);
-      setText('time', fixed.time);
+      setText('time', (now) => (/^\d{1,2} [A-Z][a-z]{2}$/.test(now) ? fixed.shortTime : fixed.time));
       setText('.when', fixed.when);
       setText('.job-basics-meta', fixed.jobBasics);
       setText('.ext-conn-state', fixed.connection);

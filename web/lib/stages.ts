@@ -8,6 +8,9 @@ export const isClosed = (s: Status) => CLOSED_STATUSES.includes(s);
 /** Days without an answer before a job is worth following up on. */
 export const QUIET_DAYS = 14;
 
+/** Days after which an answer has become unlikely. Home folds these jobs away; only the owner ever closes them. */
+export const UNLIKELY_DAYS = 30;
+
 /** Where the wait for an answer counts from: the day it was sent, or the latest follow-up done since. */
 export const waitingSince = (appliedAt: Date, followedUpAt: Date | null): Date =>
   followedUpAt && followedUpAt > appliedAt ? followedUpAt : appliedAt;

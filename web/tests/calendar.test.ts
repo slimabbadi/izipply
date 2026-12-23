@@ -215,7 +215,7 @@ describe('calendar items', () => {
 describe('calendar entry mutating paths', () => {
   it('adds, edits, completes, reopens and deletes scheduled items on a live job', async () => {
     const job = await add('Acme', new Date('2026-12-01T10:00:00Z'));
-    expect(await addActivity(db, job, { kind: 'interview', day: '2026-12-10', time: '14:30', notes: 'Panel' })).toBe(true);
+    expect(await addActivity(db, job, { kind: 'interview', day: '2026-12-10', time: '14:30', notes: 'Panel' })).not.toBeNull();
     let items = (await calendarItems(db, { from: '2026-12-01', to: '2026-12-31' })).filter((i) => i.source === 'activity');
     const id = items[0]!.activityId!;
     expect(items[0]).toMatchObject({ type: 'interview', time: '14:30', done: false, notes: 'Panel' });
@@ -242,7 +242,7 @@ describe('calendar entry mutating paths', () => {
 
     // A deleted job refuses new and changed schedule items.
     await deleteJob(db, job);
-    expect(await addActivity(db, job, activityInput.parse(item('2026-12-14')))).toBe(false);
+    expect(await addActivity(db, job, activityInput.parse(item('2026-12-14')))).toBeNull();
     expect(await updateActivity(db, id, activityInput.parse(item('2026-12-14')))).toBe(false);
   });
 

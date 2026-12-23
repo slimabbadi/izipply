@@ -150,9 +150,9 @@ describe('no response', () => {
   it('clears when an interview is scheduled, by hand or from an invitation, but not for other items', async () => {
     const id = await add('Acme');
     await markNoResponses(db, [id], closedAt);
-    expect(await addActivity(db, id, { kind: 'follow-up', day: '2026-12-20', time: null, notes: '' })).toBe(true);
+    expect(await addActivity(db, id, { kind: 'follow-up', day: '2026-12-20', time: null, notes: '' })).not.toBeNull();
     expect((await getJob(db, id))!.job.noResponseAt).toEqual(closedAt);
-    expect(await addActivity(db, id, { kind: 'interview', day: '2026-12-20', time: '14:30', notes: '' })).toBe(true);
+    expect(await addActivity(db, id, { kind: 'interview', day: '2026-12-20', time: '14:30', notes: '' })).not.toBeNull();
     expect((await getJob(db, id))!.job.noResponseAt).toBeNull();
 
     const invited = await add('Inviteco');

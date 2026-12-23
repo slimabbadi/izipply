@@ -92,7 +92,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 /** One plain sentence for what arrived. */
 export function summary(replies: number, found: number): string {
   const parts = [
-    replies && `${count(replies, 'reply', 'replies')} to check`,
+    replies && `${count(replies, 'answer', 'answers')} to confirm`,
     found && `${count(found, 'application', 'applications')} found in your email`,
   ].filter(Boolean);
   return `${parts.join(' and ')}.`;

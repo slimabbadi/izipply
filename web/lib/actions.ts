@@ -49,6 +49,8 @@ export interface FormResult {
   jobId?: string;
   /** Set only when the write landed, so callers close a form on the outcome, not on its wording. */
   ok?: boolean;
+  /** The item a schedule form added, so it can be taken back. */
+  activityId?: string;
 }
 
 function readJob(form: FormData) {
@@ -199,10 +201,10 @@ export async function addActivityAction(jobId: string, _: FormResult | null, for
   if (!job.success) return { message: 'Choose a job.' };
   const input = readActivity(form);
   if ('message' in input) return { message: input.message };
-  const added = await addActivity(db, job.data, input.data);
-  if (!added) return { message: 'This job is no longer on your list, so nothing was scheduled.' };
+  const activityId = await addActivity(db, job.data, input.data);
+  if (!activityId) return { message: 'This job is no longer on your list, so nothing was scheduled.' };
   refresh();
-  return { message: 'Scheduled.', ok: true };
+  return { message: 'Scheduled.', ok: true, activityId };
 }
 
 export async function saveActivityAction(activityId: string, _: FormResult | null, form: FormData): Promise<FormResult> {

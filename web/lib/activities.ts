@@ -80,13 +80,15 @@ async function liveJob(db: Db, id: string): Promise<string | null> {
   return row?.jobId ?? null;
 }
 
-export async function addActivity(db: Db, jobId: string, input: ActivityInput): Promise<boolean> {
+/** Adds one scheduled item to a live job. Returns its id, or null when the job is gone. */
+export async function addActivity(db: Db, jobId: string, input: ActivityInput): Promise<string | null> {
   const [job] = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, jobId), isNull(jobs.deletedAt)));
-  if (!job) return false;
-  await db.insert(jobActivities).values({ jobId, ...input, createdAt: new Date(), updatedAt: new Date() });
+  if (!job) return null;
+  const [added] = await db.insert(jobActivities).values({ jobId, ...input, createdAt: new Date(), updatedAt: new Date() })
+    .returning({ id: jobActivities.id });
   // Scheduling an interview means something real happened, so a no-response closure ends.
   if (input.kind === 'interview') await clearNoResponse(db, jobId);
-  return true;
+  return added!.id;
 }
 
 /** Reschedules, or relabels, one item. Done stays done. */
@@ -132,33 +134,32 @@ export function listJobActivities(db: Db, jobId: string) {
     .orderBy(sql`${jobActivities.completedAt} asc nulls first`, jobActivities.day, sql`${jobActivities.time} asc nulls last`);
 }
 
-/** How many days Today looks ahead. */
+/** How many days Home looks ahead. */
 export const SCHEDULE_AHEAD = 7;
 
 /**
  * The open items that need the owner: every overdue one, then today and the next seven days.
  * One query, joined to the jobs it names, and only live jobs still worth acting on — a deleted
- * job is gone, and a closed one needs nothing.
+ * job is gone, and a closed one needs nothing. `ahead` null takes every open item, however far off.
  */
-export function dueActivities(db: Db, now = new Date()) {
-  const until = dayPlus(dayOf(now), SCHEDULE_AHEAD);
+export function dueActivities(db: Db, now = new Date(), ahead: number | null = SCHEDULE_AHEAD) {
   return db.select({
     id: jobActivities.id, kind: jobActivities.kind, day: jobActivities.day, time: jobActivities.time,
     notes: jobActivities.notes,
     jobId: jobs.id, company: jobs.company, title: jobs.title,
   }).from(jobActivities)
     .innerJoin(jobs, eq(jobs.id, jobActivities.jobId))
-    .where(dueBy(until))
+    .where(ahead === null ? stillOpen : dueBy(dayPlus(dayOf(now), ahead)))
     .orderBy(asc(jobActivities.day), sql`${jobActivities.time} asc nulls last`);
 }
 
-const dueBy = (day: string) => and(
+const stillOpen = and(
   isNull(jobActivities.completedAt),
   isNull(jobs.deletedAt),
   isNull(jobs.noResponseAt),
   notInArray(jobs.status, CLOSED_STATUSES),
-  lte(jobActivities.day, day),
 );
+const dueBy = (day: string) => and(stillOpen, lte(jobActivities.day, day));
 
 /** How many items are overdue or due today, for the count on Home's link. */
 export async function dueTodayCount(db: Db, now = new Date()): Promise<number> {

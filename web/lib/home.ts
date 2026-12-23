@@ -1,33 +1,60 @@
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import type { Status } from '@shared/types';
 import { STATUSES, isSent } from '@shared/types';
-import { dueTodayCount, SCHEDULE_AHEAD } from './activities';
+import { dueTodayCount } from './activities';
 import type { Db } from './db';
-import { jobs } from './db/schema';
-import { dayOf, dayPlus, timeZone } from './dates';
+import { jobs, statusEvents } from './db/schema';
+import { dayOf, dayPlus, daysBefore, timeZone } from './dates';
 import { foundApplicationCount, pendingEmailCount } from './emails';
 import { confirmedInvitationOffers } from './invitations';
 import { pendingProposalCount } from './mcp/proposals';
-import { QUIET_DAYS } from './stages';
+import { QUIET_DAYS, UNLIKELY_DAYS } from './stages';
 
-/** Applied jobs past the follow-up threshold that nothing else on Home covers: no reply waiting, nothing planned. */
+/** When a job got the answer its status stands for. A move whose date the owner doesn't know has none. */
+const answeredAt = sql`max(${statusEvents.at}) filter (where not ${statusEvents.undated})`.mapWith(statusEvents.at);
+
+const answers = (db: Db, ...statuses: Status[]) => db.select({
+  id: jobs.id, company: jobs.company, title: jobs.title, status: jobs.status, appliedAt: jobs.appliedAt, answeredAt,
+}).from(jobs)
+  .leftJoin(statusEvents, and(eq(statusEvents.jobId, jobs.id), eq(statusEvents.status, jobs.status)))
+  .where(and(inArray(jobs.status, statuses), isNull(jobs.deletedAt)))
+  .groupBy(jobs.id);
+
+/** Jobs that got a yes so far, latest answer first. */
+export const jobsInConversation = (db: Db) =>
+  answers(db, 'interviewing', 'offer').orderBy(sql`${answeredAt} desc nulls last`, jobs.id);
+
+/** How far back Home still calls a rejection news, and how many it shows. */
+const RECENT_ANSWER_DAYS = 30;
+const RECENT_ANSWERS = 3;
+
+/** The latest rejections with a known date, so Home can show how long each answer took. */
+export const recentRejections = (db: Db, now = new Date()) =>
+  answers(db, 'rejected').having(gte(answeredAt, daysBefore(now, RECENT_ANSWER_DAYS)))
+    .orderBy(desc(answeredAt), jobs.id).limit(RECENT_ANSWERS);
+
+/**
+ * Applications worth a follow-up now: past the threshold, not yet so old that Home folds them away, and with nothing
+ * else on the page about them, neither a reply waiting nor anything planned.
+ */
 function quietCount(db: Db, now: Date): Promise<number> {
   const today = dayOf(now);
   return db.$count(jobs, and(
     eq(jobs.status, 'applied'), isNotNull(jobs.appliedAt), isNull(jobs.noResponseAt), isNull(jobs.deletedAt),
     sql`(greatest(${jobs.appliedAt}, (
       select max(done.completed_at) from job_activities done where done.job_id = ${jobs.id} and done.kind = 'follow-up'
-    )) at time zone ${timeZone})::date <= ${dayPlus(today, -QUIET_DAYS)}::date`,
+    )) at time zone ${timeZone})::date between ${dayPlus(today, -UNLIKELY_DAYS)}::date and ${dayPlus(today, -QUIET_DAYS)}::date`,
     sql`not exists (select 1 from emails waiting where waiting.job_id = ${jobs.id} and waiting.state = 'pending')`,
     sql`not exists (
       select 1 from job_activities planned
-      where planned.job_id = ${jobs.id} and planned.completed_at is null and planned.day <= ${dayPlus(today, SCHEDULE_AHEAD)}::date
+      where planned.job_id = ${jobs.id} and planned.completed_at is null
     )`,
   ));
 }
 
 /**
- * How many things on Home need the owner now, for the badge on its link. It counts what the page lists:
- * dates still to come are shown there but don't wait, so they stay out of both.
+ * How many things on Home need the owner now, for the badge on its link: every row there with something to decide or
+ * do. Dates still to come, fresh applications and the folded old ones are on the page but don't wait, so they don't count.
  */
 export async function homeWaitingCount(db: Db, now = new Date()): Promise<number> {
   const counts = await Promise.all([

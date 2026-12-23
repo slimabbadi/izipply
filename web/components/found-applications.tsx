@@ -144,13 +144,15 @@ function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: strin
 
 /** From this many ready applications on, one button adds them together. */
 const TOGETHER = 4;
+/** Few enough that the applications under them stay in reach, and all that one button takes. */
+const PREVIEW = 4;
 
 /**
  * Applications seen in the mail that aren't on the board. A row with a known company can be added at
  * once; opening it shows the emails and lets the owner correct the names first.
  */
 export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mailbox: string }) {
-  const expansion = useListExpansion();
+  const expansion = useListExpansion(PREVIEW);
   // The company and role as the owner corrected them, so the corrected name is the one that is added.
   const [edits, setEdits] = useState<Record<string, { company?: string; role?: string }>>({});
   const rows = found.slice(0, expansion.limit('found')).map((app) => ({
@@ -186,7 +188,7 @@ export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mail
           />
         ))}
       </HomeRows>
-      <ShowMore listId="found-list" total={found.length} expanded={expansion.isExpanded('found')} onToggle={() => expansion.toggle('found')} />
+      <ShowMore listId="found-list" preview={PREVIEW} total={found.length} expanded={expansion.isExpanded('found')} onToggle={() => expansion.toggle('found')} />
     </HomeSection>
   );
 }

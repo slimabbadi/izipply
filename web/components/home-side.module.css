@@ -1,0 +1,9 @@
+/* The narrow column on Home: what was sent, and the latest answers. */
+.columns { display: flex; align-items: flex-end; gap: 4px; height: 52px; padding-top: 4px; }
+.columns i { flex: 1; border-radius: var(--radius-xxs) var(--radius-xxs) 0 0; background: var(--s-applied); }
+.columns [data-none] { height: 2px; border-radius: 0; background: var(--line-strong); }
+.ends { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+.answers li { display: grid; gap: 6px; padding-block: 9px 11px; border-top: 1px solid var(--line); }
+.answers a { overflow-wrap: anywhere; color: var(--text); font-size: 13px; font-weight: 500; text-decoration: none; }
+.answers a:hover { text-decoration: underline; }

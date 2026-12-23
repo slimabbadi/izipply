@@ -1,0 +1,8 @@
+/* Home's Due soon: a narrow list of dates, so the day comes first. */
+.row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding-block: 6px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.what { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.what a { color: var(--text); font-weight: 500; text-decoration: none; }
+.what a:hover { text-decoration: underline; }
+.what span { color: var(--text-2); font-size: 12.5px; }
+.late, .what .late { color: var(--attention); }
+.offer { display: grid; gap: 4px; padding-block: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.4; }

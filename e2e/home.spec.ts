@@ -80,41 +80,62 @@ test('wide screens use the balanced grids and every layout stays inside the view
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
-test('Home rows share three left edges across sections, and stack on one edge on a phone', async ({ page }) => {
+test('Home’s trails line up, a handled answer moves nothing, and search and sort live in the address', async ({ page }) => {
   const run = Date.now().toString(36);
-  const quiet = `home-quiet-${run}`;
-  const answered = `home-answered-${run}`;
-  const mail = [`home-reply-${run}`, `home-found-${run}`];
+  const ids = ['fresh', 'quiet', 'answered', 'talking'].map((name) => `home-${name}-${run}`);
+  const [fresh, quiet, answered, talking] = ids as [string, string, string, string];
+  const mail = [`home-reply-${run}`, `home-talk-${run}`];
+  await push(appliedJob(fresh, 'Columnco Fresh', Date.now() - 2 * DAY));
   await push(appliedJob(quiet, 'Columnco Quiet', Date.now() - 20 * DAY));
-  await push(appliedJob(answered, 'Columnco Verwaltungs- und Beteiligungsgesellschaft', Date.now() - 2 * DAY));
+  await push(appliedJob(answered, 'Columnco Verwaltungs- und Beteiligungsgesellschaft', Date.now() - 5 * DAY));
+  await push(appliedJob(talking, 'Columnco Talking', Date.now() - 9 * DAY));
   await insertEmails([
     { id: mail[0]!, jobId: answered, subject: 'Interview', kind: 'interview' },
-    { id: mail[1]!, subject: 'Received', kind: 'received', state: 'found', company: 'Columnco Found', role: 'Analyst' },
+    { id: mail[1]!, jobId: talking, subject: 'Rejection', kind: 'rejected' },
   ]);
-  /** Where each row's name, status or date, and first button start, for the reply, the quiet job and the found one. */
-  const edges = () => page.locator('#replies-list > li, #quiet-list > li, #found-list > li').filter({ hasText: 'Columnco' }).evaluateAll((rows) => rows.map((row) => {
-    const left = (element: Element | null) => Math.round(element!.getBoundingClientRect().left);
-    return [left(row.children[0]!.firstElementChild), left(row.children[1]!.firstElementChild), left(row.querySelector('[data-slot="button"], button:not([role])'))];
-  }));
+  const answers = page.locator('#replies-list > li').filter({ hasText: 'Columnco' });
+  /** Where the name and the trail of each answer start, and how tall the page is above the waiting list. */
+  const layout = () => answers.evaluateAll((rows) => rows.map((row) => [...row.children].slice(0, 2).map((part) => Math.round(part.getBoundingClientRect().left))));
+  const waitingTop = () => page.locator('#waiting').evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+  const waiting = page.locator('#fresh-list > li, #quiet-list > li').filter({ hasText: 'Columnco' }).getByRole('link');
   try {
-    for (const width of [1280, 1600]) {
+    for (const width of [1280, 1000]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${server()}/`);
-      const rows = await edges();
-      expect(rows).toHaveLength(3);
-      for (const row of rows) for (const [column, x] of row.entries()) expect(x, `column ${column} at ${width}px`).toBe(rows[0]![column]);
-      const heading = await page.getByRole('heading', { name: /No answer yet/ }).evaluate((el) => Math.round(el.getBoundingClientRect().left));
-      expect(heading, 'headings start on the first column').toBe(rows[0]![0]);
+      await expect(answers).toHaveCount(2);
+      const [first, second] = await layout();
+      expect(second, `columns at ${width}px`).toEqual(first);
+      expect(first![1], `the trail sits beside the name at ${width}px`).toBeGreaterThan(first![0]!);
     }
-    await page.setViewportSize({ width: 390, height: 844 });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${server()}/`);
+      const [row] = await layout();
+      expect(row![1], `one left edge at ${width}px`).toBe(row![0]);
+      // The line that opens the email is the whole row wide, so its chevron sits at the end.
+      const opener = answers.first().getByRole('button', { name: /^Read email/ });
+      expect((await opener.boundingBox())!.width, `opener at ${width}px`).toBeGreaterThan(width - 60);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${server()}/`);
-    const [reply, dated] = await edges();
-    // The whole decision reads down one edge; a date stays beside the name.
-    expect(new Set(reply).size).toBe(1);
-    expect(dated![1]).toBeGreaterThan(dated![0]!);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const before = await waitingTop();
+    await answers.first().getByRole('button', { name: /^Confirm/ }).click();
+    await expect(answers.first().getByRole('button', { name: /^Undo/ })).toBeVisible();
+    expect(await waitingTop(), 'nothing below moved').toBe(before);
+    await expect(answers).toHaveCount(2);
+
+    await expect(waiting).toHaveText(['Columnco Fresh', 'Columnco Quiet']);
+    await page.getByLabel('Sort waiting jobs').selectOption('company');
+    await page.getByLabel('Search waiting jobs').fill('columnco q');
+    await expect(waiting).toHaveText(['Columnco Quiet']);
+    await expect(page).toHaveURL(/home-q=columnco/);
+    await page.reload();
+    await expect(page.getByLabel('Search waiting jobs')).toHaveValue('columnco q');
+    await expect(waiting).toHaveText(['Columnco Quiet']);
   } finally {
     await deleteEmails(mail);
-    await forget([quiet, answered]);
+    await forget(ids);
   }
 });

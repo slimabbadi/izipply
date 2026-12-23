@@ -36,13 +36,15 @@ const Value = ({ as: Tag, text }: { as: 'del' | 'ins'; text: string }) => (
 
 /** From this many ready suggestions on, one button accepts them together. */
 const TOGETHER = 4;
+/** Few enough that the applications under them stay in reach, and all that one button takes. */
+const PREVIEW = 4;
 
 /**
  * Writes an MCP client asked for. Nothing has happened yet: each row shows the whole change, and
  * only Accept applies it.
  */
 export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
-  const expansion = useListExpansion();
+  const expansion = useListExpansion(PREVIEW);
   const shown = proposals.slice(0, expansion.limit('suggestions'));
   // Accepting together never deletes: a job only goes to Trash from its own row.
   const ready = shown.filter((p) => !p.problem && p.kind !== 'delete');
@@ -131,7 +133,7 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
           );
         })}
       </HomeRows>
-      <ShowMore listId="suggestions-list" total={proposals.length} expanded={expansion.isExpanded('suggestions')} onToggle={() => expansion.toggle('suggestions')} />
+      <ShowMore listId="suggestions-list" preview={PREVIEW} total={proposals.length} expanded={expansion.isExpanded('suggestions')} onToggle={() => expansion.toggle('suggestions')} />
     </HomeSection>
   );
 }

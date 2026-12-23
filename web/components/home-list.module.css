@@ -14,7 +14,7 @@
 .section[data-raised] {
   margin-inline: calc(-1 * var(--bleed));
   /* The border is part of the bleed, so names line up with the sections without one. */
-  padding: 18px calc(var(--bleed) - 1px) 4px;
+  padding: 12px calc(var(--bleed) - 1px) 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--bg-raised);
@@ -27,10 +27,10 @@
 .rows { margin: 0; padding: 0; list-style: none; }
 .row {
   display: grid;
-  grid-template: 'name what act' auto 'note what act' 1fr / minmax(0, 1fr) 304px 160px;
+  grid-template: 'name what act' auto 'note what act' 1fr / minmax(0, 1fr) 220px 260px;
   column-gap: 24px;
   align-items: start;
-  padding-block: 16px;
+  padding-block: 12px;
   scroll-margin-top: 72px;
   transition: opacity 160ms;
 }
@@ -41,7 +41,7 @@
 .primary { color: var(--text); font-weight: 500; line-height: 1.4; text-decoration: none; }
 a.primary:hover { text-decoration: underline; }
 .secondary { color: var(--text-2); font-size: 13px; line-height: 1.4; }
-.section[data-raised] .primary { font-size: 15px; font-weight: 600; }
+.section[data-raised] .primary { font-weight: 600; }
 
 .what { grid-area: what; display: grid; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .what strong { color: var(--text); font-weight: 500; }
@@ -65,18 +65,15 @@ a.primary:hover { text-decoration: underline; }
 .go { color: var(--text-2); font-size: 13px; font-weight: 500; text-decoration: none; }
 .go:hover { color: var(--text); text-decoration: underline; }
 /* Show more leads its line, so its icon sits on the edge. */
-.section > :global(.list-more) { margin: 0 0 8px -8px; }
+.section :global(.list-more) { margin: 0 0 8px -8px; }
 
-/* Narrow: a decision stacks on the left edge in reading order. A dated row keeps its date beside the name. */
+/* Narrow: a decision stacks on the left edge in reading order. */
 @container home-section (max-width: 759px) {
   .row { grid-template: 'name' auto 'what' auto 'note' auto 'act' auto / minmax(0, 1fr); }
   .act > [data-lead] { margin-left: 0; }
-  .row > .what { padding-top: 8px; }
   /* The date follows the move on its line, and wraps under it when there is no room. */
-  .row:not([data-dated]) > .what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+  .row > .what { display: flex; padding-top: 8px; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
   .row > .act { padding-top: 12px; }
-  .row[data-dated] { grid-template: 'name what' auto 'act act' auto / minmax(0, 1fr) 112px; column-gap: 16px; }
-  .row[data-dated] > .what { padding-top: 0; }
 }
 
 /* Phones: the raised surface reaches both screen edges, and the text stays where it was. */
@@ -91,7 +88,7 @@ a.primary:hover { text-decoration: underline; }
 
 /* A row that arrived since the last visit washes once. */
 @media (prefers-reduced-motion: no-preference) {
-  .row[data-enter] { animation: home-row-arrive 1800ms ease-out both; }
+  .row[data-enter], .arrives[data-enter] { animation: home-row-arrive 1800ms ease-out both; }
 }
 @keyframes home-row-arrive {
   from { background-color: var(--attention-soft); box-shadow: 0 0 0 8px var(--attention-soft); }

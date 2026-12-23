@@ -54,15 +54,21 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   recorded, every dashboard address shows the welcome page, and the popup and side panel only lead there. The answer
   is `consent` in extension storage ([src/lib/consent.ts](src/lib/consent.ts)); anything but `true` counts as no. An
   install from before izipply asked keeps working after an update without being asked.
-- Web app: Home (the landing page: only what needs the owner, in a fixed order, with whatever is empty left out:
-  replies to check; coming up (follow-ups, application deadlines and interviews that are overdue, due today or in
-  the next seven days, and interview offers from replies the owner confirmed but has not added or dismissed);
-  no answer yet (applied jobs with no answer for 14 days since they were sent or since the last follow-up marked
-  done, no reply waiting and nothing planned); Agent suggestions (changes a remote MCP client asked for, each accepted or dismissed by the owner);
+- Web app: Home (the landing page: live jobs first, in a fixed order, with whatever is empty left out and each job
+  in one list only: answers to confirm (each reply drawn from the applied date to the answer, with the days between);
+  in conversation (interviewing and offer jobs with their next interview or what is missing);
   Found in your email (past applications discovered in the last 12 months of mail, added to the board when the
-  owner confirms); and one line with the number of open jobs per stage. Four or more clear items of one kind can be
-  confirmed together, never an uncertain or contradictory one and never a delete. When nothing waits, Home says so.
-  The badge on the Home link counts the same waiting rows, without dates still to come. Marking an item done there offers Undo.
+  owner confirms); Agent suggestions (changes a remote MCP client asked for, each accepted or dismissed by the owner);
+  waiting to hear (applied jobs with nothing to confirm and nothing due soon, counted since they were sent or since the
+  last follow-up marked done, searchable and sortable: still fresh under 14 days, worth a follow-up from 14 to 30, and
+  probably no answer after 30 with nothing planned, folded until the owner reviews it and closed only by the owner);
+  due soon (follow-ups, application deadlines and interviews that are overdue, due today or in the next seven days, and
+  interview offers from replies the owner confirmed but has not added or dismissed); the applications sent on each of
+  the last 14 days; and the latest rejections from the last 30 days). Four or more clear items of one kind can be
+  confirmed together, never an uncertain or contradictory one and never a delete. A row handled on Home stays in place
+  with Undo until the owner leaves the page. When nothing needs the owner, Home says so.
+  The badge on the Home link counts the rows that need the owner, without dates still to come, fresh applications or the
+  folded ones. Marking an item done there offers Undo.
   A Gmail connection that stopped working is named first; one never made is mentioned last), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
@@ -144,12 +150,12 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   change that would duplicate another saved job. Ignored applications from Found in your email can be restored from
   Settings: one matching a live job's company and role is filed under it, otherwise it returns to Found, and a
   repeat restore changes nothing.
-- No response: the owner can close an application that never got an answer, from the job page, on its row under No answer yet on Home or in bulk selection on the board. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of No answer yet, Quiet, the Home schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
+- No response: the owner can close an application that never got an answer, from the job page, under Probably no answer on Home once it has waited over 30 days, or in bulk selection on the board. Only an applied job can be closed; it is kept as a web-only `noResponseAt` timestamp while its status stays applied, so the extension keeps showing Applied and nothing new is synced. The owner always decides, with at most a hint for quiet waits. It clears itself when anything real happens: any status change (web, bulk, sync push, accepted email, MCP edit), a reply accepted or matched to the job, or an interview scheduled; a sync push that only edits notes leaves it. Undo restores only the closure the action made. It stays out of Waiting to hear, Quiet, the Home schedule and every waiting count; on the board it leaves the Applied column and folds below as No response, still found by filters, with a neutral No response chip and a timeline entry saying when it was closed. Analytics shows it as its own outcome, counted as not answered and never as a rejection. Export and import round-trip it, and Trash erases it.
 - Scheduling is web-only: a follow-up, an application deadline or an interview belongs to one job
   and appears on Home from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension. A row under No answer yet on Home opens the same schedule form prefilled for
+  not synced to the extension. A row under Worth a follow-up on Home opens a short follow-up form prefilled for
   that job and today; nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
   web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
@@ -177,7 +183,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   the link is never synced to the extension, sent to a model or an MCP client, and its token hash is never in an export.
 - Interview invitations: when a job email carries real iCalendar data (an inline text/calendar part or
   a `.ics` attachment), izipply reads a timed, non-recurring event and offers Add to calendar on the reply
-  card on Home, under Coming up once that reply is confirmed and until the owner decides or the job closes, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
+  card on Home, under Due soon once that reply is confirmed and until the owner decides or the job closes, on that email in the job page timeline and as a Suggested entry on its day in Calendar.
   Only the owner's click adds, updates or removes the interview on the job's schedule; it never changes the
   job's status or settles the reply. Only named time zones are supported: UTC forms, valid IANA names (including
   vendor-prefixed names such as `/mozilla.org/20070129_1/Europe/Berlin`), the complete CLDR Windows zone
