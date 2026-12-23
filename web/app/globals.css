@@ -347,7 +347,8 @@ option { background: var(--bg-raised); color: var(--text); }
 .job-head .job-fill { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 16px; }
 .job-head .job-fill .hint { margin: 0; color: var(--text-3); }
 .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.picker .status-pill { font: inherit; font-size: 13px; font-weight: 500; height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: var(--radius-s); border: 1px solid var(--line-strong); background: none; color: var(--text-2); cursor: pointer; transition: background-color 120ms, border-color 120ms, color 120ms; }
+.picker .status-pill { font: inherit; font-size: 13px; font-weight: 500; height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: var(--radius-s); border: 1px solid transparent; background: none; color: var(--text-2); cursor: pointer; transition: background-color 120ms, border-color 120ms, color 120ms; }
+.picker .status-pill[data-likely] { border-color: var(--line-strong); color: var(--text); }
 .picker .status-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--s); opacity: 0.55; }
 .picker .status-pill:hover { background: var(--bg-hover); color: var(--text); }
 .picker .status-pill[aria-pressed='true'] { color: var(--text); border-color: color-mix(in srgb, var(--s) 55%, transparent); background: color-mix(in srgb, var(--s) 14%, transparent); }

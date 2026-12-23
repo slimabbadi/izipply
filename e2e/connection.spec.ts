@@ -1,5 +1,4 @@
 import { expect, test, turnOnSync } from './fixtures';
-import { seedJob } from './seed';
 
 // The web app and the extension each show whether the other is there. The web's never-connected and stale rows
 // can't happen here (global setup already used the sync token), so web/tests/extension-connection.test.ts covers them.
@@ -47,22 +46,24 @@ test('the web app shows the extension synced, in the sidebar and the Settings he
   await expect(page.getByRole('link', { name: 'Connect a browser' })).toHaveCount(0);
 });
 
-test('Fill this application opens the posting, and only for a job that is still open and has an address', async ({ page, context, server, token }) => {
-  await page.goto(`${server}/jobs/${seedJob.id}`);
+test('Fill this application opens the posting, and only for a job that is not sent yet and has an address', async ({ page, context, server, token }) => {
+  const url = 'https://jobs.example.com/to-send';
+  await seed(server, token, 'fill-saved', 'To Send Co', { status: 'saved', url });
+  await page.goto(`${server}/jobs/fill-saved`);
   const fill = page.getByRole('link', { name: 'Fill this application' });
-  await expect(fill).toHaveAttribute('href', seedJob.url);
+  await expect(fill).toHaveAttribute('href', url);
   await expect(fill).toHaveAttribute('target', '_blank');
   await expect(page.getByText('izipply fills it from your saved details')).toBeVisible();
   await expect(fill).toHaveAccessibleDescription('izipply fills it from your saved details');
 
   // The example host isn't reachable from the test, so answer it here and check the new tab lands on the posting.
-  await context.route(seedJob.url, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Posting</title>' }));
+  await context.route(url, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Posting</title>' }));
   const [posting] = await Promise.all([context.waitForEvent('page'), fill.click()]);
-  await posting.waitForURL(seedJob.url);
+  await posting.waitForURL(url);
   await posting.close();
 
-  await seed(server, token, 'fill-rejected', 'Rejected Co', { status: 'rejected', url: 'https://jobs.example.com/rejected' });
-  await page.goto(`${server}/jobs/fill-rejected`);
+  await seed(server, token, 'fill-interviewing', 'Interviewing Co', { status: 'interviewing', url: 'https://jobs.example.com/interviewing' });
+  await page.goto(`${server}/jobs/fill-interviewing`);
   await expect(page.getByRole('heading', { name: 'Engineer' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Fill this application' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open posting' })).toBeVisible();
