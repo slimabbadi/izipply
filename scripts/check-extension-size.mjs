@@ -140,7 +140,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // Picking a job in the side panel and its bottom line with version and update notice: 461,277 -> 465,037. Raised to 466,000.
     // Lining the list up with the page: 465,070 -> 469,072 bytes, most of them the lazy lined-up rows. Raised to 470,000.
     // The job that opens inside the list, its filter and the dated statuses: 471,837 bytes. Raised to 472,500.
-    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 472_500 },
+    // Headings that name a step rather than a role, and posting IDs after the apply step: 472,738 bytes. Raised to 473,300.
+    { name: 'Dashboard and popup (all chunks)', files: ['chunks/*.js'], limit: 473_300 },
     // One budget per content script: each runs on its own pages, so a new script shouldn't eat the form filler's headroom.
     // Earlier raised from 65 KB / 75 KB to 72 KB / 80 KB for company metadata and posting section extraction in extractJob().
     // Issue #170: 70,715 -> 67,416 bytes after compacting shared rules, fill and content code. Tightened to 69,500.
@@ -148,13 +149,15 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // parsing add ~7.6 KB after trimming the shared shadow-DOM helper and reusing the button patterns; raised to 77,500.
     // The sensitive answers it never saves (#260) and the stale LinkedIn title it ignores (#266): 77,165 -> 77,648 bytes.
     // Consent (#264) and the filled-form counts (#258) add about 450 more; raised to 78,500.
-    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 78_500 },
+    // Telling an application from any other form, and asking when unsure: 78,388 -> 80,466 bytes; raised to 81,000.
+    { name: 'Form filler content script', files: ['content-scripts/content.js'], limit: 81_000 },
     // Earlier raised from 80 KB for Workday work history rows, degrees and the row-shortage note on the experience step,
     // then to 82.5 KB for reading the posting text, after trimming that feature by 1.3 KB.
     // Issue #170: 82,456 -> 78,837 bytes after compacting Workday flow and shared rules. Tightened to 80,500.
     // Issue #241: shares the same form-filler additions; raised to 89,000.
     // Same additions as the form filler: 88,583 -> 89,066 bytes; raised to 89,900.
-    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 89_900 },
+    // Same additions as the form filler: 89,811 -> 91,888 bytes; raised to 92,400.
+    { name: 'Workday form filler content script', files: ['content-scripts/workday.js'], limit: 92_400 },
     // Lazy: the background injects it only when someone opens the panel, never on page load.
     // Issue #170: 40,702 -> 39,747 bytes. Tightened from 45,000 to 43,000 (3,253 bytes headroom).
     // Issue #241: LinkedIn findApplication ID matching in the shared store adds ~200 bytes; raised to 43,300.
