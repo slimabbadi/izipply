@@ -286,6 +286,12 @@ export async function runMergeTrain(prNumbers, options = {}) {
       }
       return !!(await waitForNewHead(pr, head, poll));
     };
+    const resolveAndCheck = async (head) => {
+      if (!(await resolveConflict(head))) return false;
+      if (await waitForChecks(pr, poll)) return true;
+      log(`#${pr}: stopping train`);
+      return false;
+    };
     const updateBranch = async (oldHead) => {
       if (branchUpdates >= maxBranchUpdates) {
         log(`#${pr}: branch still behind master after ${maxBranchUpdates} updates; stopping train`);
@@ -334,6 +340,10 @@ export async function runMergeTrain(prNumbers, options = {}) {
           throw error;
         }
         if (current.state === 'MERGED') break;
+        if (current.state === 'OPEN' && conflicting(current)) {
+          if (!(await resolveAndCheck(current.headRefOid))) return 1;
+          continue;
+        }
         if (current.state === 'OPEN' && STACK_MERGE_REFUSAL.test(errorText(error))) {
           log(`#${pr}: part of a stack; merging (squash, async) at ${current.headRefOid}`);
           const outcome = await mergeAsync(pr, current.headRefOid, poll);
@@ -344,6 +354,10 @@ export async function runMergeTrain(prNumbers, options = {}) {
           }
           const after = await viewPr(runner, pr);
           if (after.state === 'MERGED') break;
+          if (after.state === 'OPEN' && conflicting(after)) {
+            if (!(await resolveAndCheck(after.headRefOid))) return 1;
+            continue;
+          }
           if (after.state !== 'OPEN' || after.mergeStateStatus !== 'BEHIND') {
             log(`#${pr}: async merge failed: ${outcome.message}; stopping train`);
             return 1;
@@ -374,11 +388,7 @@ export async function runMergeTrain(prNumbers, options = {}) {
         return 1;
       }
       if (outcome.status === 'conflicting') {
-        if (!(await resolveConflict(outcome.headRefOid))) return 1;
-        if (!(await waitForChecks(pr, poll))) {
-          log(`#${pr}: stopping train`);
-          return 1;
-        }
+        if (!(await resolveAndCheck(outcome.headRefOid))) return 1;
         continue;
       }
       if (outcome.status === 'timeout') {

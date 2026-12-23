@@ -643,6 +643,39 @@ describe('merge-train', () => {
       expect(writes).toEqual([arm, ...merge, arm]);
     });
 
+    // GitHub works out conflicts in the background, so a PR can look clean until the merge itself is refused.
+    it('does the same when the merge command is refused because of the conflict', async () => {
+      const { code, writes } = await run({
+        102: child({
+          mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN',
+          mergeErrors: ['Pull request is not mergeable'], mergeableAfterMergeError: 'CONFLICTING', mergeStateStatusAfterMergeError: 'DIRTY',
+        }),
+      });
+      expect(code).toBe(0);
+      const arm = ['pr', 'merge', '102', '--squash', '--auto'];
+      expect(writes).toEqual([arm, ...merge, arm]);
+    });
+
+    it('does the same when the async merge of a stacked PR fails on the conflict', async () => {
+      const { code, writes, logs } = await run({
+        102: child({
+          mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', stacked: true,
+          asyncResults: ['failed', 'merged'], mergeStateStatusAfterAsyncFailure: 'DIRTY',
+        }),
+      });
+      expect(logs).toContain('#102: merged');
+      expect(code).toBe(0);
+      expect(writes.filter((args) => args[1] !== 'merge')).toEqual(merge);
+    });
+
+    it('stops when a refused merge conflicts with something else', async () => {
+      const { code, writes } = await run({
+        102: child({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', mergeErrors: ['Pull request is not mergeable'], mergeStateStatusAfterMergeError: 'DIRTY' }),
+      }, {}, 'tree-with-another-change');
+      expect(code).toBe(1);
+      expect(writes).toEqual([['pr', 'merge', '102', '--squash', '--auto']]);
+    });
+
     it('never merges when a check fails on the recorded merge', async () => {
       const { code, writes } = await run({ 102: child({ checks: [failingCheck('CI result', 'https://example.com/ci')] }) });
       expect(code).toBe(1);
