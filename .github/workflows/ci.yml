@@ -112,6 +112,8 @@ jobs:
         run: bash deploy/tests/pi-readonly-role.test.sh
       - name: Test the Vercel release script
         run: bash deploy/tests/vercel-release.test.sh
+      - name: Test the extension folder update
+        run: bash deploy/tests/update-extension.test.sh
       - name: Build extension and check JS budgets
         run: |
           pnpm build
