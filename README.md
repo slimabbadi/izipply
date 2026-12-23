@@ -60,6 +60,10 @@ To update, replace the files in the same folder with the new download and click 
 izipply's card on the extensions page. Don't remove the extension or load it from another folder:
 your saved data belongs to that install.
 
+On Linux, `scripts/update-extension.sh <folder>` replaces the files for you when a newer release is
+out, checks them against the release's checksum, and shows a notification asking for the reload. Run
+it from a timer or cron to keep up with every release.
+
 ### Build from source
 
 Requires git, Node 24 or 26 and pnpm 11.11.0.
