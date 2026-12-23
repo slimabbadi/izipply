@@ -224,3 +224,27 @@ test('the owner drags Home’s sections into order, hides one, and finds it that
     await forget([job]);
   }
 });
+
+test('a drag let go outside the Customize dialog keeps the dialog and the new order', async ({ page }) => {
+  const job = `home-drag-${Date.now().toString(36)}`;
+  await push(appliedJob(job, 'Dragco', Date.now() - 2 * DAY));
+  const dialog = page.getByRole('dialog', { name: 'Customize Home' });
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${server()}/`);
+    await page.getByRole('button', { name: 'Customize' }).click();
+    const grip = (await dialog.getByRole('button', { name: 'Move Waiting to hear' }).boundingBox())!;
+    const box = (await dialog.boundingBox())!;
+    await page.mouse.move(grip.x + 10, grip.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 60, box.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('li').first()).toHaveAttribute('data-section', 'waiting');
+    // A click that starts on the backdrop still closes it.
+    await page.mouse.click(box.x - 60, box.y + 40);
+    await expect(dialog).toBeHidden();
+  } finally {
+    await forget([job]);
+  }
+});

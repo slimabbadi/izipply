@@ -221,7 +221,7 @@ export default async function Home() {
               Applied {streak.days} days in a row{streak.extendedToday ? '' : '. Send one today to keep it'}
             </p>
           )}
-          {(jobs.length > 0 || found.length > 0) && <HomeCustomize layout={layout} />}
+          {(jobs.length > 0 || waits > 0) && <HomeCustomize layout={layout} />}
         </div>
       </div>
 

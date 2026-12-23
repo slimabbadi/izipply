@@ -15,6 +15,8 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
   const [error, setError] = useState('');
   const [busy, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
+  // A drag let go outside the dialog also clicks the backdrop, so only a press that began there closes it.
+  const pressedBackdrop = useRef(false);
   const notice = useNotice();
   const titleId = useId();
 
@@ -47,8 +49,9 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
           event.preventDefault();
           if (!busy) close();
         }}
+        onPointerDown={(event) => { pressedBackdrop.current = event.target === event.currentTarget; }}
         onClick={(event) => {
-          if (event.target === event.currentTarget && !busy) close();
+          if (event.target === event.currentTarget && pressedBackdrop.current && !busy) close();
         }}
       >
         {draft && (
@@ -86,6 +89,7 @@ function SectionList({ title, sections, busy, onChange }: {
   const list = useRef<HTMLUListElement>(null);
   const refocus = useRef<HomeSectionId | null>(null);
   const before = useRef(sections);
+  const pointer = useRef(0);
   const titleId = useId();
 
   // Moving a row in the page drops its focus, and the next arrow key has to land on it.
@@ -106,20 +110,24 @@ function SectionList({ title, sections, busy, onChange }: {
   };
 
   // While a row is held, the whole window follows it: the row itself moves in the page, which would end a capture on it.
-  const track = useRef({ move, onChange, sections });
-  useEffect(() => { track.current = { move, onChange, sections }; });
+  const track = useRef({ move, onChange, busy });
+  useEffect(() => { track.current = { move, onChange, busy }; });
   useEffect(() => {
     if (!dragging) return;
+    // Another finger, or a move after Save was pressed, changes nothing.
+    const held = (event: PointerEvent) => event.pointerId === pointer.current;
     const over = (event: PointerEvent) => {
+      if (!held(event) || track.current.busy) return;
       const rows = [...(list.current?.children ?? [])].filter((row) => row.getAttribute('data-section') !== dragging);
       track.current.move(dragging, rows.filter((row) => {
         const box = row.getBoundingClientRect();
         return event.clientY > box.top + box.height / 2;
       }).length);
     };
-    const drop = () => setDragging(null);
-    const abandon = () => {
-      track.current.onChange(before.current);
+    const drop = (event: PointerEvent) => { if (held(event)) setDragging(null); };
+    const abandon = (event: PointerEvent) => {
+      if (!held(event)) return;
+      if (!track.current.busy) track.current.onChange(before.current);
       setDragging(null);
     };
     window.addEventListener('pointermove', over);
@@ -148,6 +156,7 @@ function SectionList({ title, sections, busy, onChange }: {
                 event.preventDefault();
                 event.currentTarget.focus();
                 before.current = sections;
+                pointer.current = event.pointerId;
                 setDragging(id);
               }}
               onKeyDown={(event) => {
