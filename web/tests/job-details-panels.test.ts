@@ -8,6 +8,7 @@ import { JobCompany } from '@/components/job-company';
 import { JobPanel } from '@/components/job-panel';
 import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
+import { StatusPicker } from '@/components/job-status';
 import { JobTimeline } from '@/components/job-timeline';
 import { postingFor } from '@/lib/job-reference';
 import { readStorage, writeStorage } from '@shared/safe-storage';
@@ -17,6 +18,8 @@ const save = vi.hoisted(() => vi.fn());
 const show = vi.hoisted(() => vi.fn());
 const scheduleAction = vi.hoisted(() => vi.fn());
 const removeActivity = vi.hoisted(() => vi.fn());
+const setStatus = vi.hoisted(() => vi.fn());
+const undoStatus = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/actions', () => ({
   saveJobDetailsAction: save,
   addActivityAction: scheduleAction,
@@ -24,6 +27,8 @@ vi.mock('@/lib/actions', () => ({
   completeActivityAction: scheduleAction,
   reopenActivityAction: scheduleAction,
   deleteActivityAction: removeActivity,
+  setStatusAction: setStatus, undoStatusAction: undoStatus,
+  deleteJobAction: vi.fn(), markNoResponseAction: vi.fn(), reopenNoResponseAction: vi.fn(),
   addInvitationAction: vi.fn(), updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
 }));
 vi.mock('@/components/notice', () => ({ useNotice: () => show }));
@@ -413,5 +418,51 @@ describe('the rest of the job page', () => {
     await click(toggle);
     expect(draft.closest('[hidden]')).toBeNull();
     expect(draft.value).toBe('Keep this draft');
+  });
+});
+
+describe('the status picker', () => {
+  const picker = (status: 'applied' | 'interviewing' | 'rejected', undo?: { from: 'applied'; to: 'interviewing' }) =>
+    createElement(StatusPicker, { jobId: 'job-1', status, undo });
+  const likely = (scope: ParentNode) => [...scope.querySelectorAll('[data-likely]')].map((button) => button.textContent);
+  const press = async (scope: ParentNode, label: string) => {
+    await click(buttons(scope).find((button) => button.textContent === label)!);
+    await settle();
+  };
+
+  it('keeps every status in its place and marks only the usual next ones', async () => {
+    const view = await open(picker('applied'));
+    const order = () => [...view.container.querySelectorAll('.status-pill')].map((button) => button.textContent);
+    const before = order();
+    expect(before).toHaveLength(7);
+    expect(likely(view.container)).toEqual(['Interviewing', 'Rejected']);
+    await view.rerender(picker('interviewing'));
+    expect(likely(view.container)).toEqual(['Offer', 'Rejected']);
+    await view.rerender(picker('rejected'));
+    expect(likely(view.container)).toEqual([]);
+    expect(order()).toEqual(before);
+  });
+
+  it('offers Undo for a change made here, not for one made before the page opened', async () => {
+    const undo = { from: 'applied', to: 'interviewing' } as const;
+    const later = await open(picker('interviewing', undo));
+    expect(later.container.textContent).not.toContain('Undo');
+
+    setStatus.mockResolvedValue(undefined);
+    undoStatus.mockResolvedValue('applied');
+    const view = await open(picker('applied'));
+    await press(view.container, 'Interviewing');
+    await view.rerender(picker('interviewing', undo));
+    expect(view.container.textContent).toContain('Moved to Interviewing. Undo back to Applied.');
+    await press(view.container, 'Undo');
+    expect(undoStatus).toHaveBeenCalledWith('job-1', 'interviewing');
+  });
+
+  it('offers no Undo when the change did not save', async () => {
+    setStatus.mockRejectedValue(new Error('offline'));
+    const view = await open(picker('interviewing', { from: 'applied', to: 'interviewing' }));
+    await press(view.container, 'Interviewing');
+    expect(view.container.textContent).toContain('The status didn’t save.');
+    expect(view.container.textContent).not.toContain('Undo');
   });
 });

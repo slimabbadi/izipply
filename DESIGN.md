@@ -634,7 +634,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `Skeleton` | [src/ui/Skeleton.tsx](src/ui/Skeleton.tsx) | A decorative loading placeholder block for route loading states and the extension dashboard. |
 | `SortingSettings` | [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `StartGuide` | [web/components/start-guide.tsx](web/components/start-guide.tsx) | The empty Home and board next steps: add a job, connect the extension or import. |
-| `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status, on the job page. The likely next statuses carry a border; the others keep their place without one. |
 | `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup and side panel menu, the problem line outside it and the dashboard sidebar: a dot and a word for the sync state. |
 | `SystemHealthCard` | [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Home's Coming up: overdue, today's and the next week's dates. |

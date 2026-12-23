@@ -106,7 +106,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   The web app's sidebar footer and Settings header show a Browser extension row from the newest time a `sync` device
   token was used: "Last sync 2 min ago", turning stale after a day, or "No browser connected yet" with a link to
   Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
-- A job page offers Fill this application when the job has a web address and isn't rejected or withdrawn. It opens the
+- A job page offers Fill this application when the job has a web address and hasn't been sent yet. It opens the
   posting in a new tab; the extension fills the form from there, and the web app sends it nothing.
 - Phone app: the web app's manifest and icons are public brand files, served for the private app only and not the
   public site (landing-only mode serves neither). No service worker is registered and nothing is cached offline,
@@ -135,7 +135,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   email's time. Status events at the same instant order by lifecycle (saved, filled, applied, interviewing,
   offer, then rejected or withdrawn), never by id.
 - Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
-  the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
+  the latest change once, stating the status it goes back to; a later change replaces it, and on the web job page
+  the offer ends when the owner leaves the page. The extension works from
   local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
   timeline entry, so the server removes it and both sides agree after sync. Adding a job on the web shows a similar
   job with the same company and role, with a link and Add anyway; editing in the extension warns before saving a
