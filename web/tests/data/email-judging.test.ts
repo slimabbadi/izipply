@@ -6,7 +6,7 @@ import type { Judge, Verdict } from '@/lib/judge';
 import { availableJudges, byWords, chooseJudge, chosenJudge, sortingSettings, storeSortingSettings } from '@/lib/judge';
 import { emptyWordRules, ruleIssues, sanitizeWordRules, type WordRules } from '@/lib/word-rules';
 import { findMeaning, isNoise } from '@/lib/keywords';
-import { addJob, getJob, listJobs, setStatus } from '@/lib/jobs';
+import { addJob, getJob, listJobs, markDeleted, setStatus } from '@/lib/jobs';
 import { blank, dataSuite, rejection } from '../fixtures/data';
 
 const { queries, db, add } = dataSuite();
@@ -712,6 +712,64 @@ describe('mail matching rules', () => {
     expect(second).not.toBe(old);
     expect((await getJob(db, second!))!.job).toMatchObject({ company: 'Acme', title: 'Developer' });
     expect(await listJobs(db)).toHaveLength(2);
+  });
+
+  describe('adding found mail that names no role', () => {
+    const found = (id: string, kind: 'received' | 'interview' | 'rejected', receivedAt: Date, role = '') => db.insert(schema.emails).values({
+      id, from: 'Instaffo <notifications@app.instaffo.com>', subject: 'Acme GmbH wants to meet you', excerpt: '',
+      receivedAt, kind, phrase: '', company: 'Acme GmbH', role, state: 'found',
+    });
+    const applied = async (title: string, day: string) => (await addJob(db, {
+      ...blank, company: 'Acme', title, appliedAt: at(day),
+    }, 'applied', undefined, true)).id;
+
+    it('joins the one application at that company, and moves it on', async () => {
+      const job = await applied('Developer', '2026-09-19');
+      await found('met', 'interview', at('2026-10-20'));
+      expect(await addFound(db, ['met'], 'Acme GmbH', ' ')).toBe(job);
+      expect(await listJobs(db)).toHaveLength(1);
+      expect((await getJob(db, job))!.job).toMatchObject({ title: 'Developer', status: 'interviewing' });
+    });
+
+    it('makes one job of two such mails added one after the other', async () => {
+      await found('first', 'interview', at('2026-09-29'));
+      await found('second', 'interview', at('2026-10-20'));
+      const job = await addFound(db, ['first'], 'Acme GmbH', '');
+      expect(await addFound(db, ['second'], 'Acme GmbH', '')).toBe(job);
+      expect(await listJobs(db)).toHaveLength(1);
+    });
+
+    it('stays a new application when it is a receipt sent more than 14 days later', async () => {
+      const job = await applied('Developer', '2026-09-01');
+      await found('again', 'received', at('2026-11-01'));
+      expect(await addFound(db, ['again'], 'Acme GmbH', '')).not.toBe(job);
+      expect(await listJobs(db)).toHaveLength(2);
+    });
+
+    it('does not guess between two applications, or touch one in Trash', async () => {
+      const first = await applied('Developer', '2026-09-19');
+      const second = await applied('Designer', '2026-09-20');
+      await found('which', 'rejected', at('2026-09-29'));
+      const added = await addFound(db, ['which'], 'Acme GmbH', '');
+      expect([first, second]).not.toContain(added);
+      for (const id of [first, second]) expect((await getJob(db, id))!.job.status).toBe('applied');
+      for (const id of [first, second, added!]) await markDeleted(db, id, at('2026-09-30'));
+      await found('late', 'interview', at('2026-09-30'));
+      expect([first, second, added]).not.toContain(await addFound(db, ['late'], 'Acme GmbH', ''));
+    });
+
+    it('keeps mail from well before the application on the board as an application of its own', async () => {
+      const job = await applied('Developer', '2026-09-19');
+      await found('older', 'interview', at('2026-03-01'));
+      expect(await addFound(db, ['older'], 'Acme GmbH', '')).not.toBe(job);
+      expect((await getJob(db, job))!.emails).toEqual([]);
+    });
+
+    it('joins the same role too when the late mail is an answer, not a receipt', async () => {
+      const job = await applied('Developer', '2026-09-01');
+      await found('answer', 'interview', at('2026-11-01'), 'Developer');
+      expect(await addFound(db, ['answer'], 'Acme', 'Developer')).toBe(job);
+    });
   });
 
   it('accepts lowercase stated employers in explicit phrases, keeps capitals for loose ones, and lets stated ordinary words claim a job', async () => {

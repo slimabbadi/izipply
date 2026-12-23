@@ -554,14 +554,69 @@ describe('an agent suggestion', () => {
     await view.unmount();
   });
 
-  it('never deletes a job as part of accepting several', async () => {
-    spies.acceptProposalsAction.mockResolvedValue([]);
-    const edits = ['a', 'b', 'c', 'd'].map((id) => ({ ...proposal, id }));
-    const view = await mountProposals(...edits, { ...proposal, id: 'gone', kind: 'delete' });
-    await click(byText(view.container, 'Accept 4 suggestions')!);
-    await settle();
-    expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['a', 'b', 'c', 'd']);
-    await view.unmount();
+  describe('accepting all', () => {
+    const edits = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...proposal, id, company: `Edit ${id}` }));
+    const gone = { ...proposal, id: 'gone', kind: 'delete' as const, company: 'Hooli', changes: [] };
+    beforeEach(() => {
+      Object.assign(HTMLDialogElement.prototype, {
+        showModal(this: HTMLDialogElement) { this.open = true; },
+        close(this: HTMLDialogElement) { this.open = false; },
+      });
+    });
+
+    it('lists every change first, the hidden rows and what goes to Trash included, and changes nothing until confirmed', async () => {
+      spies.acceptProposalsAction.mockResolvedValue([
+        ...edits.map(({ id }) => ({ ok: true, id, kind: 'edit', jobId: id })), { ok: true, id: 'gone', kind: 'delete', jobId: 'job-9' },
+      ]);
+      const view = await mountProposals(...edits, gone, { ...proposal, id: 'old', company: 'Stale', problem: 'changed' });
+      const dialog = view.container.querySelector('dialog')!;
+      await click(byText(view.container, 'Accept all')!);
+      expect(dialog.open).toBe(true);
+      expect(dialog.querySelector('h2')!.textContent).toBe('Accept all 6 suggestions?');
+      expect([...dialog.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Move to Trash 1', 'Change 5']);
+      expect(dialog.textContent).toContain('Hooli');
+      expect(dialog.textContent).toContain('Edit e');
+      expect(dialog.textContent).toContain('1 more can’t be accepted and stays on Home.');
+      expect(dialog.textContent).not.toContain('Stale');
+      await click(byText(dialog, 'Cancel')!);
+      expect(dialog.open).toBe(false);
+      expect(spies.acceptProposalsAction).not.toHaveBeenCalled();
+
+      await click(byText(view.container, 'Accept all')!);
+      await click(byText(dialog, 'Accept 6')!);
+      await settle();
+      expect(spies.acceptProposalsAction.mock.calls).toEqual([[['a', 'b', 'c', 'd', 'e', 'gone']]]);
+      expect(dialog.open).toBe(false);
+      await view.unmount();
+    });
+
+    it('accepts only what it listed when another suggestion arrives meanwhile', async () => {
+      spies.acceptProposalsAction.mockResolvedValue([]);
+      const view = await mountProposals(...edits);
+      await click(byText(view.container, 'Accept all')!);
+      await view.rerender(createElement(McpProposals, { proposals: [...edits.slice(1), { ...edits[0]!, problem: 'changed' }, gone] as never }));
+      expect(view.container.querySelector('dialog')!.textContent).not.toContain('more can’t be accepted');
+      await click(byText(view.container.querySelector('dialog')!, 'Accept 5')!);
+      await settle();
+      expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['a', 'b', 'c', 'd', 'e']);
+      await view.unmount();
+    });
+
+    it('opens again after the browser closed it by itself', async () => {
+      const view = await mountProposals(...edits);
+      const dialog = view.container.querySelector('dialog')!;
+      await click(byText(view.container, 'Accept all')!);
+      await act(async () => { dialog.close(); dialog.dispatchEvent(new Event('close')); });
+      await click(byText(view.container, 'Accept all')!);
+      expect(dialog.open).toBe(true);
+      await view.unmount();
+    });
+
+    it('is offered from four suggestions that can be accepted', async () => {
+      const view = await mountProposals(...edits.slice(0, 3), { ...proposal, id: 'old', problem: 'changed' });
+      expect(texts(view.container)).not.toContain('Accept all');
+      await view.unmount();
+    });
   });
 });
 

@@ -1,20 +1,4 @@
-/* The Customize Home dialog: two short lists the owner sorts, each row a handle, a name and whether it shows. */
-.dialog {
-  width: min(440px, calc(100vw - 24px));
-  max-height: calc(100dvh - 32px);
-  margin: auto;
-  padding: 0;
-  overflow: auto;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-l);
-  background: var(--bg-raised);
-  color: var(--text);
-  box-shadow: var(--shadow-pop);
-}
-.dialog::backdrop { background: var(--scrim); }
-.body { display: grid; gap: 16px; padding: 20px; }
-.title { font-size: 17px; font-weight: 500; line-height: 1.25; letter-spacing: -0.011em; }
-.hint { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+/* Inside the Customize Home dialog: two short lists the owner sorts, each row a handle, a name and whether it shows. */
 .group { color: var(--text-2); font-size: 13px; font-weight: 500; }
 
 .list { margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
@@ -44,18 +28,6 @@ label.name { cursor: pointer; }
 .always { color: var(--text-2); font-size: 13px; font-weight: 400; }
 .name input { flex: none; width: 16px; min-width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
 
-.foot, .foot > span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.foot { justify-content: space-between; }
-.foot > span { margin-left: auto; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .dialog[open] { animation: home-customize-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
-}
-@keyframes home-customize-in { from { opacity: 0; transform: translateY(8px); } }
-
-@media (max-width: 760px) {
-  .body { padding: 16px; }
-}
 @media (pointer: coarse) {
   .handle { width: 44px; height: 44px; }
   .name { min-height: 44px; }

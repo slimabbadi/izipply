@@ -1,0 +1,32 @@
+/* The modal shell: raised ground, title, one hint, content and a foot of buttons. */
+.dialog {
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+}
+.dialog::backdrop { background: var(--scrim); }
+.body { display: grid; gap: 16px; padding: 20px; }
+.title { font-size: 17px; font-weight: 500; line-height: 1.25; letter-spacing: -0.011em; }
+.hint { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+
+.foot, .foot > span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* A long list scrolls under the buttons, so the answer is always in reach. */
+.foot { position: sticky; bottom: 0; justify-content: space-between; margin: -12px 0 -20px; padding: 12px 0 20px; background: var(--bg-raised); }
+.foot > span { margin-left: auto; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] { animation: dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+}
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px); } }
+
+@media (max-width: 760px) {
+  .body { padding: 16px; }
+  .foot { margin-bottom: -16px; padding-bottom: 16px; }
+}

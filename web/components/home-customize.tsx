@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { Icon } from '@shared-ui/icons';
 import { useNotice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import { saveHomeLayoutAction } from '@/lib/actions';
 import { alwaysShown, DEFAULT_HOME_LAYOUT, HOME_SECTION_LABEL, type HomeLayout, type HomeSectionId, type HomeSectionSetting } from '@/lib/home-layout';
 import { keepDraft, SAVE_FAILED } from '@/lib/keep-draft';
@@ -14,22 +15,14 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
   const [draft, setDraft] = useState<HomeLayout | null>(null);
   const [error, setError] = useState('');
   const [busy, start] = useTransition();
-  const dialog = useRef<HTMLDialogElement>(null);
-  // A drag let go outside the dialog also clicks the backdrop, so only a press that began there closes it.
-  const pressedBackdrop = useRef(false);
   const notice = useNotice();
   const titleId = useId();
 
-  // The dialog element stays in the page, so closing it gives the focus back to the button.
   const open = () => {
     setDraft(layout);
     setError('');
-    dialog.current?.showModal();
   };
-  const close = () => {
-    dialog.current?.close();
-    setDraft(null);
-  };
+  const close = () => setDraft(null);
   const save = () => start(async () => {
     setError('');
     const saved = await keepDraft(saveHomeLayoutAction(draft).then(() => true), false);
@@ -41,38 +34,31 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
   return (
     <>
       <Button variant="quiet" className="h-8 -mr-2" aria-haspopup="dialog" onClick={open}>Customize</Button>
-      <dialog
-        ref={dialog}
-        className={styles.dialog}
-        aria-labelledby={titleId}
-        onCancel={(event) => {
-          event.preventDefault();
-          if (!busy) close();
-        }}
-        onPointerDown={(event) => { pressedBackdrop.current = event.target === event.currentTarget; }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget && pressedBackdrop.current && !busy) close();
-        }}
+      <Dialog
+        open={!!draft}
+        titleId={titleId}
+        title="Customize Home"
+        hint="Drag a section by its handle, or press the up and down arrow keys on it. An empty section stays out until it has something to show."
+        busy={busy}
+        onClose={close}
+        foot={(
+          <>
+            <Button variant="quiet" className="-ml-2" disabled={busy} onClick={() => setDraft(DEFAULT_HOME_LAYOUT)}>Reset to default</Button>
+            <span>
+              <Button disabled={busy} onClick={close}>Cancel</Button>
+              <Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save layout'}</Button>
+            </span>
+          </>
+        )}
       >
         {draft && (
-          <div className={styles.body}>
-            <header>
-              <h2 id={titleId} className={styles.title}>Customize Home</h2>
-              <p className={styles.hint}>Drag a section by its handle, or press the up and down arrow keys on it. An empty section stays out until it has something to show.</p>
-            </header>
+          <>
             <SectionList title="Sections" sections={draft.main} busy={busy} onChange={(main) => setDraft({ ...draft, main })} />
             <SectionList title="Beside Waiting to hear" sections={draft.side} busy={busy} onChange={(side) => setDraft({ ...draft, side })} />
             {error && <p role="alert" className="problem">{error}</p>}
-            <div className={styles.foot}>
-              <Button variant="quiet" className="-ml-2" disabled={busy} onClick={() => setDraft(DEFAULT_HOME_LAYOUT)}>Reset to default</Button>
-              <span>
-                <Button disabled={busy} onClick={close}>Cancel</Button>
-                <Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save layout'}</Button>
-              </span>
-            </div>
-          </div>
+          </>
         )}
-      </dialog>
+      </Dialog>
     </>
   );
 }
