@@ -1,7 +1,8 @@
 // Merges ready pull requests one at a time under the master ruleset, which requires an up-to-date branch plus the
 // "CI result" check, the three PR-guard checks and "Secret history". There is no merge queue, so each PR is updated,
 // waited on and merged before the next one starts. Stacked PRs merge in the order given: each waits until GitHub has
-// moved its base onto master, and merges through the async merge API that GitHub requires for stacks. Usage: node scripts/merge-train.mjs [--dry-run] <PR> [<PR> ...]
+// moved its base onto master, and merges through the async merge API that GitHub requires for stacks. Squashing a parent
+// makes its child conflict with its own commits; that conflict alone is resolved here (see mergeSquashedParent). Usage: node scripts/merge-train.mjs [--dry-run] <PR> [<PR> ...]
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -24,6 +25,7 @@ const BASE_BRANCH = 'master';
 const STACK_MERGE_REFUSAL = /asynchronous merge REST API/i;
 const CHECKS_VIEW_FIELDS = 'name,state,bucket,link';
 const RULESET_CHECKS_JQ = '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context';
+const COMMIT_JQ = '.sha + " " + .commit.tree.sha';
 const PENDING_STATES = new Set(['PENDING', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED']);
 const FAILED_STATES = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE']);
 
@@ -154,6 +156,8 @@ async function waitForMasterBase(pr, info, { runner, log, sleep, now, pollInterv
   }
 }
 
+const conflicting = (info) => info.mergeable === 'CONFLICTING' || info.mergeStateStatus === 'DIRTY';
+
 function errorText(error) {
   return `${error?.stderr ?? ''}${error?.message ?? ''}`;
 }
@@ -174,14 +178,46 @@ async function mergeAsync(pr, head, { runner, sleep, now, pollIntervalMs, timeou
   }
 }
 
+function parseCommits(output) {
+  return output.split('\n').map((line) => line.trim().split(' ')).filter(([sha, tree]) => sha && tree)
+    .map(([sha, tree]) => ({ sha, tree }));
+}
+
+/**
+ * A child PR still carries its parent's commits, so once the parent is squashed git sees the same lines added twice.
+ * When master's files equal, byte for byte, the files at a commit the child was built on, the child already holds all
+ * of master and its own files are the merge result. Records that merge and returns the new head. Returns null and
+ * changes nothing in every other case: that conflict is real and needs a person.
+ */
+async function mergeSquashedParent(pr, head, { runner, log }) {
+  const { headRefName, isCrossRepository } = JSON.parse(
+    await runner(['pr', 'view', String(pr), '--json', 'headRefName,isCrossRepository']),
+  );
+  if (isCrossRepository) return null;
+  const [master] = parseCommits(await runner(['api', `repos/{owner}/{repo}/commits/${BASE_BRANCH}`, '--jq', COMMIT_JQ]));
+  const commits = parseCommits(await runner(['api', '--paginate', `repos/{owner}/{repo}/pulls/${pr}/commits`, '--jq', `.[] | ${COMMIT_JQ}`]));
+  const tip = commits.find((commit) => commit.sha === head);
+  const parent = master && commits.find((commit) => commit.sha !== head && commit.tree === master.tree);
+  if (!tip || !parent) return null;
+  log(`#${pr}: conflicts only with its own squashed parent: master has exactly the files of ${parent.sha}; recording the merge`);
+  const merged = JSON.parse(await runner([
+    'api', '-X', 'POST', 'repos/{owner}/{repo}/git/commits',
+    '-f', `message=Merge master after its squashed parent (same files as ${parent.sha.slice(0, 8)})`,
+    '-f', `tree=${tip.tree}`, '-f', `parents[]=${head}`, '-f', `parents[]=${master.sha}`,
+  ]));
+  // Not forced: GitHub refuses it if someone pushed to the branch meanwhile.
+  await runner(['api', '-X', 'PATCH', `repos/{owner}/{repo}/git/refs/heads/${headRefName}`, '-f', `sha=${merged.sha}`]);
+  return merged.sha;
+}
+
 async function waitForMerged(pr, { runner, sleep, now, pollIntervalMs, timeoutMs }) {
   const deadline = now() + timeoutMs;
   for (;;) {
     const info = await viewPr(runner, pr);
     if (info.state === 'MERGED') return { status: 'merged' };
     if (info.state === 'CLOSED') return { status: 'closed' };
-    if (info.mergeable === 'CONFLICTING' || info.mergeStateStatus === 'DIRTY') {
-      return { status: 'conflicting' };
+    if (conflicting(info)) {
+      return { status: 'conflicting', headRefOid: info.headRefOid };
     }
     if (info.mergeStateStatus === 'BEHIND') {
       return { status: 'behind', headRefOid: info.headRefOid };
@@ -227,7 +263,7 @@ export async function runMergeTrain(prNumbers, options = {}) {
       log(`#${pr}: PR is a draft; stopping train`);
       return 1;
     }
-    if (info.mergeable === 'CONFLICTING' || info.mergeStateStatus === 'DIRTY') {
+    if (conflicting(info) && (dryRun || info.baseRefName !== BASE_BRANCH)) {
       log(`#${pr}: PR has merge conflicts; stopping train`);
       return 1;
     }
@@ -239,6 +275,17 @@ export async function runMergeTrain(prNumbers, options = {}) {
     }
     const stale = info.mergeStateStatus === 'BEHIND';
     let branchUpdates = 0;
+    let parentMerged = false;
+    // At most once per PR: a second conflict is with something else.
+    const resolveConflict = async (head) => {
+      const newHead = parentMerged ? null : await mergeSquashedParent(pr, head, poll);
+      parentMerged = true;
+      if (!newHead) {
+        log(`#${pr}: PR has merge conflicts; stopping train`);
+        return false;
+      }
+      return !!(await waitForNewHead(pr, head, poll));
+    };
     const updateBranch = async (oldHead) => {
       if (branchUpdates >= maxBranchUpdates) {
         log(`#${pr}: branch still behind master after ${maxBranchUpdates} updates; stopping train`);
@@ -262,7 +309,9 @@ export async function runMergeTrain(prNumbers, options = {}) {
       continue;
     }
 
-    if (stale) {
+    if (conflicting(info)) {
+      if (!(await resolveConflict(info.headRefOid))) return 1;
+    } else if (stale) {
       if (!(await updateBranch(info.headRefOid))) return 1;
     } else {
       log(`#${pr}: branch is up to date with master`);
@@ -325,8 +374,12 @@ export async function runMergeTrain(prNumbers, options = {}) {
         return 1;
       }
       if (outcome.status === 'conflicting') {
-        log(`#${pr}: PR has merge conflicts; stopping train`);
-        return 1;
+        if (!(await resolveConflict(outcome.headRefOid))) return 1;
+        if (!(await waitForChecks(pr, poll))) {
+          log(`#${pr}: stopping train`);
+          return 1;
+        }
+        continue;
       }
       if (outcome.status === 'timeout') {
         log(`#${pr}: PR did not merge; stopping train`);
