@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Moves this server to the newest GitHub release (or the tag given), using the images CI built.
 # Backs up the database first and goes back to the previous version if the new one isn't healthy.
-# Run from cron; safe to run often, it does nothing when already up to date.
+# Run from cron; safe to run often, it does nothing when already up to date. A release that failed
+# is tried again only when its tag is passed as an argument; a newer release is still installed.
 set -euo pipefail
 
 main() {
@@ -19,18 +20,33 @@ main() {
 
   local want=${1:-$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')}
-  local current
+  local current before
   current=$(sed -n 's/^JOBFILL_TAG=//p' .env)
-  if [[ "$want" == "$current" ]]; then
+  # The last update that did not end healthy: "started" if it was cut off (power loss, a kill),
+  # "failed" if it was rolled back. `restore` is the dump from before the first such attempt.
+  local record=$backups/.update-state status='' tried='' from_tag='' from_commit='' restore=''
+  if [[ -f $record ]]; then
+    { read -r status; read -r tried; read -r from_tag; read -r from_commit; read -r restore; } <"$record" || {
+      echo "$(date -Is) cannot read $record; not updating" >&2
+      exit 1
+    }
+  fi
+  if [[ $status == started ]]; then
+    # .env and the checkout may already name the new version, so trust the record instead.
+    echo "$(date -Is) the update to $tried was cut off; continuing from there"
+    current=$from_tag
+  elif [[ "$want" == "$current" ]]; then
     if [[ -n ${1:-} ]]; then echo "$(date -Is) already on $want; not updating"; fi
     exit 0
+  elif [[ $status == failed && $tried == "$want" && -z ${1:-} ]]; then
+    echo "$(date -Is) $want failed before; not retrying it. To retry, run: deploy/pi-update.sh $want" >&2
+    exit 1
   fi
   echo "$(date -Is) updating ${current:-local build} -> $want"
 
   local compose=(docker compose -f docker-compose.prod.yml)
   if [[ -f compose.loopback.yml ]]; then compose+=(-f compose.loopback.yml); fi
-  local before
-  before=$(git rev-parse HEAD)
+  if [[ $status == started ]]; then before=$from_commit; else before=$(git rev-parse HEAD); fi
 
   mkdir -p "$backups" && chmod 700 "$backups"
   # Share backup.sh's lock so a nightly backup never dumps mid-update, and hold it until the end.
@@ -60,17 +76,24 @@ main() {
     echo "pg_dump did not produce a custom-format archive" >&2
     exit 1
   fi
-  mv -f -- "$dump" "$backups/before-$want.dump"
+  # An unfinished attempt may have migrated the database, so never replace a dump it left.
+  local saved=$backups/before-$want.dump
+  if [[ -n $status && -e $saved ]]; then saved=$backups/before-$want-$(date +%Y%m%dT%H%M%S).dump; fi
+  mv -f -- "$dump" "$saved"
   trap - EXIT
+  if [[ ! -e $restore ]]; then restore=$saved; fi
 
   git fetch -q --tags origin
-  git checkout -q "refs/tags/$want"
-  set_tag "$want"
-  if "${compose[@]}" pull -q && "${compose[@]}" up -d --no-build --wait --wait-timeout 300 && published_reachable; then
+  sync -- "$saved"
+  write_record started "$want" "$current" "$before" "$restore"
+  local migrating=''
+  if git checkout -q "refs/tags/$want" && set_tag "$want" && "${compose[@]}" pull -q && migrating=1 \
+    && "${compose[@]}" up -d --no-build --wait --wait-timeout 300 && published_reachable; then
+    rm -f -- "$record"
     echo "$(date -Is) running $want"
     docker image prune -f >/dev/null
     # Only after a healthy update, so a failed one never costs a restore point.
-    prune_before_dumps "$backups" "$keep_before" "before-$want.dump" \
+    prune_before_dumps "$backups" "$keep_before" "${saved##*/}" \
       || echo "$(date -Is) WARNING: could not prune old before-*.dump files" >&2
     # A failing smoke check only logs here; the update already passed its health gate, so it is not rolled back.
     JOBFILL_APP_DIR="$PWD" bash deploy/pi-smoke.sh \
@@ -79,11 +102,33 @@ main() {
   fi
 
   echo "$(date -Is) $want did not come up healthy; going back to ${current:-$before}" >&2
-  git checkout -q "$before"
-  set_tag "$current"
-  if [[ -n "$current" ]]; then "${compose[@]}" up -d --no-build --wait; else "${compose[@]}" up -d --build --wait; fi
-  echo "If a migration ran, restore $backups/before-$want.dump (see web/DEPLOY.md)." >&2
+  # Every step runs even if one fails, so the outcome below is always recorded.
+  local build=--no-build back=1
+  if [[ -z $current ]]; then build=--build; fi
+  git checkout -q "$before" || back=0
+  set_tag "$current" || back=0
+  "${compose[@]}" up -d "$build" --wait || back=0
+  if ((back == 0)); then echo "$(date -Is) ERROR: going back to ${current:-$before} failed too; check the server" >&2; fi
+
+  if [[ -n $migrating ]]; then
+    write_record failed "$want" "$current" "$before" "$restore"
+    echo "If a migration ran, restore $restore (see web/DEPLOY.md)." >&2
+    if [[ $restore != "$saved" ]]; then
+      echo "If you already restored the database before this attempt, use $saved instead." >&2
+    fi
+  elif [[ -n $status ]]; then
+    write_record "$status" "$tried" "$from_tag" "$from_commit" "$restore"
+  elif ((back == 1)); then
+    # Nothing of the new version ran, for example because a download failed. The next run retries.
+    rm -f -- "$record"
+  fi
   exit 1
+}
+
+# Replaces the record of an unfinished update in one step, and onto the disk, so that a power cut
+# leaves the old or the new one. One value per line. Uses main's `record`.
+write_record() {
+  printf '%s\n' "$@" >"$record.new" && sync -- "$record.new" && mv -f -- "$record.new" "$record"
 }
 
 # `up --wait` only checks the web container's own /api/health. Caddy and Tailscale reach it through
