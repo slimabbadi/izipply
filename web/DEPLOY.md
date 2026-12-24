@@ -289,6 +289,8 @@ Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use
    `JOBFILL_KEEP_BEFORE_DUMPS` (a positive integer) to change that. A failed update prunes
    nothing. Pruning only removes regular files named `before-*.dump` directly in that folder,
    never the nightly `jobfill-*.dump` files, R2 copies or the database.
+   It also removes old `jobfill-web` and `jobfill-worker` release images, keeping the newest 3 of
+   each plus the new and previous version. Going back further downloads the images again.
 
 When another update already holds the update lock, the script logs why it stopped and exits 0.
 When the server is already on the requested version, it says so only if a version was passed as

@@ -69,6 +69,9 @@ main() {
   if "${compose[@]}" pull -q && "${compose[@]}" up -d --no-build --wait --wait-timeout 300 && published_reachable; then
     echo "$(date -Is) running $want"
     docker image prune -f >/dev/null
+    # Each release leaves two tagged images behind, which would otherwise fill the disk.
+    prune_release_images 3 "$want" "$current" \
+      || echo "$(date -Is) WARNING: could not prune old release images" >&2
     # Only after a healthy update, so a failed one never costs a restore point.
     prune_before_dumps "$backups" "$keep_before" "before-$want.dump" \
       || echo "$(date -Is) WARNING: could not prune old before-*.dump files" >&2
@@ -106,6 +109,26 @@ prune_before_dumps() {
       rm -f -- "$dir/$name" && echo "$(date -Is) pruned $name"
     fi
   done < <(find "$dir" -maxdepth 1 -type f -name 'before-*.dump' -printf '%T@\t%f\0' | sort -z -r)
+}
+
+# Removes old jobfill web and worker release images. Keeps the newest $1 of each (docker lists newest
+# first) and always the tags $2 and $3, the new and previous version. Without --force, docker also
+# refuses to remove an image a container uses.
+prune_release_images() {
+  local keep=$1 new=$2 previous=$3 image repo tags tag n failed=0
+  for image in web worker; do
+    repo=ghcr.io/slimabbadi/jobfill-$image
+    tags=$(docker image ls --format '{{.Tag}}' "$repo") || return 1
+    n=0
+    while IFS= read -r tag; do
+      [[ $tag == v* ]] || continue
+      n=$((n + 1))
+      if ((n > keep)) && [[ $tag != "$new" && $tag != "$previous" ]]; then
+        docker image rm "$repo:$tag" >/dev/null && echo "$(date -Is) pruned $repo:$tag" || failed=1
+      fi
+    done <<<"$tags"
+  done
+  return "$failed"
 }
 
 set_tag() {
