@@ -438,6 +438,17 @@ PULL_FAILS=1 server_run v2
 LATEST_TAG=v2 server_run
 [[ $rc == 1 && ! -s $srv/docker.log ]]
 
+# Nor does an earlier failure hide that going back was incomplete: the next run still knows which
+# commit the running version came from.
+new_server
+LATEST_TAG=v2 BAD=v2 server_run
+LATEST_TAG=v3 PULL_FAILS=1 CHECKOUT_FAILS=commit-v1 server_run
+[[ $rc == 1 && $(cat "$srv/head") == refs/tags/v3 ]]
+LATEST_TAG=v3 BAD=v3 server_run
+[[ $rc == 1 ]]
+server_is v1 commit-v1
+grep -q "restore $srv/backups/before-v2.dump" "$srv/log"
+
 # When going back fails as well, cron does not keep restarting the server, and says so.
 new_server
 LATEST_TAG=v2 BAD='v1 v2' server_run

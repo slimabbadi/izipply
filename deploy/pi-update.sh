@@ -116,11 +116,13 @@ main() {
     if [[ $restore != "$saved" ]]; then
       echo "If you already restored the database before this attempt, use $saved instead." >&2
     fi
-  elif [[ -n $status ]]; then
-    write_record "$status" "$tried" "$from_tag" "$from_commit" "$restore"
   elif ((back == 1)); then
     # Nothing of the new version ran, for example because a download failed. The next run retries.
-    rm -f -- "$record"
+    if [[ -n $status ]]; then
+      write_record "$status" "$tried" "$from_tag" "$from_commit" "$restore"
+    else
+      rm -f -- "$record"
+    fi
   fi
   exit 1
 }
