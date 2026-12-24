@@ -317,4 +317,151 @@ if PATH="$work/retain-bin:$PATH" JOBFILL_KEEP_BEFORE_DUMPS=3 SMOKE_EXIT=1 UPDATE
 fi
 ! grep -q 'smoke output' "$work/log"
 
+# Retrying after an update that did not end healthy. This server has state: starting a version
+# migrates the database, a checkout moves HEAD, and pg_dump writes what the database holds.
+srv="$work/server"
+mkdir -p "$work/server-bin"
+cat > "$work/server-bin/docker" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$SRV/docker.log"
+tag=$(sed -n 's/^JOBFILL_TAG=//p' "$SRV/app/.env")
+case "$*" in
+  *pg_dump*) printf 'PGDMP %s' "$(cat "$SRV/db")" ;;
+  *' pull '*)
+    if [[ ${KILL_AT:-} == pull ]]; then kill -9 "$PPID"; exit 1; fi
+    if [[ -n ${PULL_FAILS:-} ]]; then exit 1; fi ;;
+  *' up -d '*)
+    if [[ $tag != v1 ]]; then echo "schema $tag" >"$SRV/db"; fi
+    if [[ ${KILL_AT:-} == up ]]; then kill -9 "$PPID"; exit 1; fi
+    if [[ " ${BAD:-} " == *" $tag "* ]]; then exit 1; fi
+    echo "$tag" >"$SRV/running" ;;
+esac
+exit 0
+EOF
+cat > "$work/server-bin/git" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  rev-parse) cat "$SRV/head" ;;
+  checkout)
+    if [[ $3 == "${CHECKOUT_FAILS:-none}" ]]; then exit 1; fi
+    echo "$3" >"$SRV/head" ;;
+esac
+EOF
+chmod +x "$work/server-bin/docker" "$work/server-bin/git"
+new_server() {
+  rm -rf "$srv"; mkdir -p "$srv/app/deploy" "$srv/backups"
+  cp "$work/app/deploy/pi-smoke.sh" "$srv/app/deploy/"
+  echo 'JOBFILL_TAG=v1' >"$srv/app/.env"
+  echo 'schema v1' >"$srv/db"; echo commit-v1 >"$srv/head"; echo v1 >"$srv/running"
+}
+server_run() { # args: tag, or none for a cron run that finds release $LATEST_TAG
+  : >"$srv/docker.log"
+  rc=0
+  # The subshell keeps bash's "Killed" notice out of the test output.
+  (PATH="$work/server-bin:$PATH" SRV="$srv" JOBFILL_APP_DIR="$srv/app" JOBFILL_BACKUP_DIR="$srv/backups" \
+    bash "$root/deploy/pi-update.sh" "$@" >"$srv/log" 2>&1; exit $?) 2>/dev/null || rc=$?
+}
+server_is() { # args: tag, HEAD
+  [[ $(cat "$srv/running") == "$1" && $(cat "$srv/app/.env") == "JOBFILL_TAG=$1" && $(cat "$srv/head") == "$2" ]]
+}
+dumps() { (cd "$srv/backups" && ls before-*.dump); }
+
+# A release that fails after migrating is rolled back, and the next cron run leaves the server and
+# the dump from before the migration alone.
+new_server
+LATEST_TAG=v2 BAD=v2 server_run
+[[ $rc == 1 && $(cat "$srv/db") == 'schema v2' ]]
+server_is v1 commit-v1
+grep -q "restore $srv/backups/before-v2.dump" "$srv/log"
+LATEST_TAG=v2 BAD=v2 server_run
+[[ $rc == 1 && ! -s $srv/docker.log ]]
+grep -q 'v2 failed before; not retrying it' "$srv/log"
+[[ $(cat "$srv/backups/before-v2.dump") == 'PGDMP schema v1' ]]
+
+# Passing the tag retries it. The new dump gets its own name, and both dumps are named on failure.
+BAD=v2 server_run v2
+[[ $rc == 1 && $(dumps | wc -l) == 2 ]]
+[[ $(cat "$srv/backups/before-v2.dump") == 'PGDMP schema v1' ]]
+grep -q "restore $srv/backups/before-v2.dump" "$srv/log"
+grep -q "use $srv/backups/before-v2-[0-9T]*.dump instead" "$srv/log"
+
+# A newer release is installed without being asked for. If it fails too, the restore point is still
+# the dump from before the first failure, because the database never went back.
+LATEST_TAG=v3 BAD='v2 v3' server_run
+[[ $rc == 1 && $(cat "$srv/backups/before-v3.dump") == 'PGDMP schema v2' ]]
+grep -q "restore $srv/backups/before-v2.dump" "$srv/log"
+LATEST_TAG=v4 server_run
+[[ $rc == 0 ]]
+server_is v4 refs/tags/v4
+# Once healthy, the earlier failure is forgotten: going back to v2 works and starts a new record.
+server_run v2
+[[ $rc == 0 && ! -e $srv/backups/.update-state ]]
+server_is v2 refs/tags/v2
+
+# An update cut off at any point is finished by the next cron run, although .env may already name
+# the new version, and the first dump stays as it was.
+for cut in pull up; do
+  new_server
+  LATEST_TAG=v2 KILL_AT=$cut server_run
+  [[ $rc == 137 && $(cat "$srv/app/.env") == JOBFILL_TAG=v2 && $(cat "$srv/running") == v1 ]]
+  LATEST_TAG=v2 server_run
+  [[ $rc == 0 && $(cat "$srv/backups/before-v2.dump") == 'PGDMP schema v1' ]]
+  server_is v2 refs/tags/v2
+  LATEST_TAG=v2 server_run
+  [[ $rc == 0 && ! -s $srv/log && ! -s $srv/docker.log ]]
+
+  # If finishing it fails, the server goes back to the version from before the cut, not to v2.
+  new_server
+  LATEST_TAG=v2 KILL_AT=$cut server_run
+  LATEST_TAG=v2 BAD=v2 server_run
+  [[ $rc == 1 && $(cat "$srv/backups/before-v2.dump") == 'PGDMP schema v1' ]]
+  server_is v1 commit-v1
+done
+
+# A download or checkout that fails before the new version starts is not the release's fault: the
+# next cron run tries again, and its fresh dump takes the place of the unused one.
+new_server
+LATEST_TAG=v2 PULL_FAILS=1 server_run
+[[ $rc == 1 && ! -e $srv/backups/.update-state ]]
+server_is v1 commit-v1
+echo 'schema v1, more jobs' >"$srv/db"
+LATEST_TAG=v2 CHECKOUT_FAILS=refs/tags/v2 server_run
+[[ $rc == 1 && $(dumps) == before-v2.dump && $(cat "$srv/backups/before-v2.dump") == 'PGDMP schema v1, more jobs' ]]
+server_is v1 commit-v1
+LATEST_TAG=v2 server_run
+[[ $rc == 0 ]]
+server_is v2 refs/tags/v2
+# But it does not clear an earlier failure, or cron would start the bad release again.
+new_server
+LATEST_TAG=v2 BAD=v2 server_run
+PULL_FAILS=1 server_run v2
+LATEST_TAG=v2 server_run
+[[ $rc == 1 && ! -s $srv/docker.log ]]
+
+# Nor does an earlier failure hide that going back was incomplete: the next run still knows which
+# commit the running version came from.
+new_server
+LATEST_TAG=v2 BAD=v2 server_run
+LATEST_TAG=v3 PULL_FAILS=1 CHECKOUT_FAILS=commit-v1 server_run
+[[ $rc == 1 && $(cat "$srv/head") == refs/tags/v3 ]]
+LATEST_TAG=v3 BAD=v3 server_run
+[[ $rc == 1 ]]
+server_is v1 commit-v1
+grep -q "restore $srv/backups/before-v2.dump" "$srv/log"
+
+# When going back fails as well, cron does not keep restarting the server, and says so.
+new_server
+LATEST_TAG=v2 BAD='v1 v2' server_run
+[[ $rc == 1 && $(cat "$srv/app/.env") == JOBFILL_TAG=v1 ]]
+grep -q 'ERROR: going back to v1 failed too' "$srv/log"
+LATEST_TAG=v2 server_run
+[[ $rc == 1 && ! -s $srv/docker.log ]]
+
+# A damaged record stops the update with a message.
+new_server
+echo started >"$srv/backups/.update-state"
+LATEST_TAG=v2 server_run
+[[ $rc == 1 && ! -s $srv/docker.log ]]
+grep -q 'cannot read' "$srv/log"
+
 echo 'pi-update backup fixture cases passed'
