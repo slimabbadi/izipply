@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, 'wip/**']
+    branches: [master]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (startsWith(github.ref, 'refs/heads/wip/') && github.ref) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/wip/') }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
@@ -237,31 +237,3 @@ jobs:
           exit 1
       - name: Every needed job passed
         run: echo "${{ join(needs.*.result, ', ') }}"
-
-  ci-summary:
-    name: CI timing summary
-    if: always()
-    needs: [lint, test-extension, test-web, demo-freeze, e2e, worker-image]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    steps:
-      - name: Write job timing summary
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          {
-            echo "### CI job timings"
-            echo ""
-            echo "| Job | Status | Duration |"
-            echo "| --- | --- | --- |"
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name != "CI timing summary") | [
-                .name,
-                (.conclusion // .status),
-                (if .started_at and .completed_at then
-                  (((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) | tostring) + "s"
-                else "—" end)
-              ] | "| \(.[0]) | \(.[1]) | \(.[2]) |"' || true
-          } >> "$GITHUB_STEP_SUMMARY"

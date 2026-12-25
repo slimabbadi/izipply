@@ -8,7 +8,7 @@ comes from sharing one machine with other agents and handing work back.
 - Read-only investigation may share a checkout. Do not fetch, switch branches, install, generate files or run tests there. Use your own worktree for edits, builds, tests and other writes.
 - Test data only: PGlite tests and the throwaway Postgres that `pnpm e2e` starts. The owner's database, `.env.local`,
   running containers, Gmail, dev server and production server belong to the owner.
-- For implementation, use the prepared branch or create the branch the lead names. Leave a local commit. Only push if explicitly authorized, and only to your own `wip/<branch>`. A wip push runs full CI, so reserve it for a specific need before a PR. The lead opens the PR.
+- For implementation, use the prepared branch or create the branch the lead names. Leave a local commit. Only push if explicitly authorized, and only to your own branch. CI runs once the PR is open; the lead opens it.
 - Follow the [verification plan](agent-checks.md#local-verification) in the brief. Run one heavy command at a time. Full checks and browser runs take shared slots automatically.
 
 ## How you build
