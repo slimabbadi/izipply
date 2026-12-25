@@ -50,8 +50,6 @@ jobs:
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/jobfill-${{ matrix.target }}:${{ github.ref_name }}-${{ matrix.platform.arch }}
           build-args: JOBFILL_VERSION=${{ github.ref_name }}
-          cache-from: type=gha,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
 
   # izipply.com's download button points at this zip on the latest release (DOWNLOAD_URL in web/lib/site.ts).
   extension:

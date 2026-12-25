@@ -9,6 +9,7 @@
 //   6. No Playwright `--repeat-each`: the e2e tests share one database per run, so a repeat sees the
 //      data its first pass left and fails for that, not for flakiness
 //   7. Every action is pinned to a full commit SHA, local `./` ones excepted: a tag can be moved to other code
+//   8. No `cache-to` in a workflow that tags trigger: only that same tag could ever read the cache
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -117,16 +118,21 @@ export function checkWorkflowContent(file, content) {
   const onBlock = topLevelBlock(lines, 'on');
   let hasPullRequest = false;
   let hasPush = false;
+  let runsOnTags = false;
   if (onBlock) {
     if (onBlock.inline) {
       const inlineTriggers = onBlock.inline.replace(/^\[|\]$/g, '').split(',').map((s) => s.trim());
       hasPullRequest = inlineTriggers.includes('pull_request');
       hasPush = inlineTriggers.includes('push');
+      runsOnTags = hasPush;
     } else {
       const triggers = childBlocks(onBlock.body);
       hasPullRequest = triggers.some((t) => t.key === 'pull_request');
       const pushTrigger = triggers.find((t) => t.key === 'push');
       hasPush = Boolean(pushTrigger);
+      const filters = childBlocks(pushTrigger?.body ?? []).map((c) => c.key);
+      // A push trigger runs for tags when it names tags, or filters no branches.
+      runsOnTags = hasPush && (filters.some((f) => f.startsWith('tags')) || !filters.some((f) => f.startsWith('branches')));
       if (hasPullRequest && pushTrigger) {
         const pushChildren = childBlocks(pushTrigger.body);
         const branches = pushChildren.find((c) => c.key === 'branches');
@@ -218,6 +224,10 @@ export function checkWorkflowContent(file, content) {
     if (used && !unquote(used).startsWith('./') && !/@[0-9a-f]{40}$/.test(unquote(used))) {
       problems.push(`${file}: "${unquote(used)}" is not pinned to a full commit SHA; write owner/repo@<sha> # <version>`);
     }
+  }
+
+  if (runsOnTags && lines.some((line) => /(?:^|[\s{,])(?:--)?cache-to\b/.test(line))) {
+    problems.push(`${file}: writes a cache (cache-to) on a tag run, which only the same tag can read; drop it`);
   }
 
   if (lines.some((line) => /--repeat-each\b/.test(line))) {

@@ -149,6 +149,28 @@ jobs:
     expect(checkWorkflowContent('called.yml', reusable)).toEqual([expect.stringContaining('is not pinned')]);
   });
 
+  it('rejects cache-to in a workflow that tags trigger', () => {
+    const tagged = (on: string, step: string) => `on:${on}
+concurrency: release
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      ${step}
+`;
+    const action = `- uses: docker/build-push-action@${SHA}
+        with:
+          cache-to: type=gha,scope=web`;
+    for (const on of ["\n  push:\n    tags: ['v*']", ' push', '\n  push:']) {
+      for (const step of [action, '- run: docker buildx build --cache-to=type=gha .']) {
+        expect(checkWorkflowContent('release.yml', tagged(on, step)), on).toEqual([expect.stringContaining('cache-to')]);
+      }
+    }
+    expect(checkWorkflowContent('master.yml', tagged('\n  push:\n    branches: [master]', action))).toEqual([]);
+    expect(checkWorkflowContent('release.yml', tagged("\n  push:\n    tags: ['v*']", '- run: echo build'))).toEqual([]);
+  });
+
   it('grants the release CI job the read permissions its reusable workflow needs', () => {
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     const testJob = /^  test:\r?\n((?: {4}[^\r\n]+\r?\n)+)/m.exec(release)?.[1] ?? '';
