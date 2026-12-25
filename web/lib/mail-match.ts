@@ -145,15 +145,20 @@ export function fromSlug(slug: string): string {
     .join(' ');
 }
 
+/** Longer than any real sender name, and the longest address mail allows (RFC 5321). A stranger chooses both. */
+const DISPLAY_CHARS = 300;
+const ADDRESS_CHARS = 320;
+
 export function parseSender(from: string): Sender {
   const raw = plainText(from).trim();
   const bracketed = /<([^<>]+)>[^<>]*$/.exec(raw);
-  const address = (bracketed?.[1] ?? raw).trim().replace(/^"|"$/g, '').toLowerCase();
+  const written = (bracketed?.[1] ?? raw).trim().replace(/^"|"$/g, '').toLowerCase();
+  const address = written.length <= ADDRESS_CHARS ? written : '';
   const at = address.lastIndexOf('@');
   const local = at >= 0 ? address.slice(0, at) : '';
   const domain = at >= 0 ? address.slice(at + 1).replace(/\.$/, '') : '';
   const shown = bracketed ? raw.slice(0, bracketed.index) : '';
-  const display = shown.trim().replace(/^"(.*)"$/, '$1').trim();
+  const display = shown.trim().replace(/^"(.*)"$/, '$1').trim().slice(0, DISPLAY_CHARS);
   return { address, local, domain, display };
 }
 
@@ -262,11 +267,12 @@ function localLooksLikeName(local: string, name: string): boolean {
  */
 export function companyFromDisplay(display: string, sender?: Sender): string {
   if (!display.trim()) return '';
-  let text = plainText(display).trim();
-  text = text.replace(/\s+(?:via|from|through|durch)\s+.*$/i, '');
+  // One space between words first: the patterns below then never search a long run of them.
+  let text = plainText(display).replace(/\s+/g, ' ').trim();
+  text = text.replace(/ (?:via|from|through|durch) .*$/i, '');
   // Recruitee signs as "Acme/Backend Developer": what stands before a role is a company, not a person.
   const beforeRole = sender && registrableLabel(sender.domain).startsWith('recruitee')
-    ? /^([^/]{2,}?)\s*\/[^/]*\b(?:engineer|developer|entwickler|manager|designer|consultant|architect|analyst)\b/i.exec(text)?.[1]
+    ? /^([^/]{2,})\/[^/]*\b(?:engineer|developer|entwickler|manager|designer|consultant|architect|analyst)\b/i.exec(text)?.[1]
     : undefined;
   text = beforeRole ?? text;
   // "Sahar Example - Acme GmbH": a person signing for a company names it in the part with a legal form.
