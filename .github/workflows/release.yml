@@ -108,7 +108,7 @@ jobs:
             image="$REPO/jobfill-$target"
             docker buildx imagetools create -t "$image:$TAG" -t "$image:latest" "$image:$TAG-amd64" "$image:$TAG-arm64"
           done
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: izipply-chrome
       # Created last, so a release only exists once its images and the extension do.

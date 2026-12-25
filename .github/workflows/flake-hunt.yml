@@ -139,13 +139,13 @@ jobs:
           cache: pnpm
       - name: Download unit results
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: flake-unit
           path: flake-results/unit
       - name: Download e2e results
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: flake-e2e
           path: flake-results/e2e
