@@ -130,12 +130,35 @@ export function collectFailures(dir, root = process.cwd()) {
   return order.map((item) => item.unreadable ?? formatFailure(item.name, failures.get(item.name), passCount));
 }
 
+const NO_NAMES = 'No failing test name was reported; the run failed before the tests produced results.';
+
+/** Each list item in a report or issue body as a test name and its label; items that name no test have no label. */
+export function parseFailures(markdown) {
+  return new Map([...String(markdown).matchAll(/^- (.+?)\r?$/gm)].map(([, item]) => {
+    const match = /^(.+) — (fails every pass|flaky) \(.*\)$/.exec(item);
+    return match ? [match[1], match[2]] : [item, null];
+  }));
+}
+
+/** What changed since the last nightly report, or '' when the same tests fail the same way. */
+export function changeComment(previous, current, runUrl) {
+  const before = parseFailures(previous);
+  const now = parseFailures(current);
+  const lines = [];
+  const section = (title, names) => { if (names.length) lines.push('', `**${title}**`, '', ...names.map((name) => `- ${name}`)); };
+  const changed = [...now].filter(([name, label]) => !before.has(name) || before.get(name) !== label);
+  const describe = ([name]) => (before.has(name) ? `${name} (was: ${before.get(name) ?? 'no label'})` : name);
+  section('Fails every pass', changed.filter(([, label]) => label === 'fails every pass').map(describe));
+  section('Flaky', changed.filter(([, label]) => label === 'flaky').map(describe));
+  section('Not a named test', changed.filter(([, label]) => label === null).map(describe));
+  section('No longer listed (passed, or did not run)', [...before.keys()].filter((name) => !now.has(name)));
+  if (!lines.length) return '';
+  const total = now.size ? `Failing now: ${now.size}. The full list is in the issue description.` : 'Every test passed in every pass.';
+  return [`The failing tests changed: ${runUrl}`, ...lines, '', total, ''].join('\n');
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [dir = 'flake-results', root = process.cwd()] = process.argv.slice(2);
   const failures = collectFailures(dir, root);
-  if (!failures.length) {
-    console.log('- No failing test name was reported; the run failed before the tests produced results.');
-  } else {
-    for (const failure of failures) console.log(`- ${failure}`);
-  }
+  for (const failure of failures.length ? failures : [NO_NAMES]) console.log(`- ${failure}`);
 }
