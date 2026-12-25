@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkWorkflowContent, checkWorkflowsDir } from '../scripts/check-workflows.mjs';
 
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+
 const validWorkflow = `name: CI
 
 on:
@@ -20,8 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@${SHA} # v7.0.1
+      - uses: actions/setup-node@${SHA} # v7.2.0
         with:
           node-version: 26
           cache: pnpm
@@ -140,6 +142,22 @@ jobs:
   it('rejects --repeat-each, which reruns e2e tests on their own leftover data', () => {
     const repeated = validWorkflow.replace('      - run: pnpm test\n', '      - run: pnpm exec playwright test --repeat-each=3\n');
     expect(checkWorkflowContent('hunt.yml', repeated)).toEqual([expect.stringContaining('uses --repeat-each')]);
+  });
+
+  it('rejects an action that is not pinned to a full commit SHA, wherever uses: stands', () => {
+    const checkout = `- uses: actions/checkout@${SHA} # v7.0.1`;
+    for (const [unpinned, name] of [
+      ['- uses: actions/checkout@v7', 'actions/checkout@v7'],
+      ['- uses: actions/checkout@3d3c42e # v7.0.1', 'actions/checkout@3d3c42e'],
+      ["- uses: 'actions/checkout@main'", 'actions/checkout@main'],
+      ['- { uses: actions/checkout@v7 }', 'actions/checkout@v7'],
+      ['- uses: docker://alpine:3', 'docker://alpine:3'],
+    ] as const) {
+      expect(checkWorkflowContent('tag.yml', validWorkflow.replace(checkout, unpinned)), unpinned)
+        .toEqual([expect.stringContaining(`"${name}" is not pinned`)]);
+    }
+    const reusable = validWorkflow.replace('uses: ./.github/workflows/other.yml', 'uses: owner/repo/.github/workflows/other.yml@v2');
+    expect(checkWorkflowContent('called.yml', reusable)).toEqual([expect.stringContaining('is not pinned')]);
   });
 
   it('grants the release CI job the read permissions its reusable workflow needs', () => {

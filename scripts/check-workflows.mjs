@@ -8,6 +8,7 @@
 //   5. A `ci-result` gate job, where present, needs every other job that does not run `if: always()`
 //   6. No Playwright `--repeat-each`: the e2e tests share one database per run, so a repeat sees the
 //      data its first pass left and fails for that, not for flakiness
+//   7. Every action is pinned to a full commit SHA, local `./` ones excepted: a tag can be moved to other code
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -211,6 +212,13 @@ export function checkWorkflowContent(file, content) {
     }
   }
 
+  for (const line of lines) {
+    const used = /(?:^\s*(?:-\s+)?|[{,]\s*)["']?uses["']?\s*:\s*([^\s,{}]+)/.exec(line)?.[1];
+    if (used && !unquote(used).startsWith('./') && !/@[0-9a-f]{40}$/.test(unquote(used))) {
+      problems.push(`${file}: "${unquote(used)}" is not pinned to a full commit SHA; write owner/repo@<sha> # <version>`);
+    }
+  }
+
   if (lines.some((line) => /--repeat-each\b/.test(line))) {
     problems.push(`${file}: uses --repeat-each, which reruns e2e tests on the data their first pass left; run the suite again instead`);
   }
@@ -233,6 +241,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const problem of problems) console.error(`::error title=Workflow guard::${problem}`);
     process.exitCode = 1;
   } else {
-    console.log('All workflow files pass CI guard checks (concurrency, triggers, timeout-minutes, setup-node cache).');
+    console.log('All workflow files pass CI guard checks (concurrency, triggers, timeout-minutes, setup-node cache, pinned actions).');
   }
 }
