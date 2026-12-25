@@ -40,22 +40,8 @@ jobs:
         run: node scripts/check-workflows.mjs
       - name: Check import cycles
         run: node scripts/check-import-cycles.mjs
-      - name: Check Pi update script
-        run: bash deploy/tests/pi-update.test.sh
-      - name: Check Pi smoke script
-        run: bash deploy/tests/pi-smoke.test.sh
-      - name: Check PR preflight script
-        run: bash deploy/tests/pr-preflight.test.sh
-      - name: Check pre-push hook
-        run: bash deploy/tests/pre-push.test.sh
-      - name: Check Pi query script
-        run: bash deploy/tests/pi-query.test.sh
-      - name: Check Pi read-only role
-        run: bash deploy/tests/pi-readonly-role.test.sh
-      - name: Test the Vercel release script
-        run: bash deploy/tests/vercel-release.test.sh
-      - name: Test the extension folder update
-        run: bash deploy/tests/update-extension.test.sh
+      - name: Check the deploy and helper scripts
+        run: deploy/tests/run-all.sh
       - name: Build extension and check JS budgets
         run: |
           pnpm build

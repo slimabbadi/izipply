@@ -10,6 +10,8 @@
 /scripts/local-checks.mjs @slimabbadi
 /scripts/check-release-commit.sh @slimabbadi
 /tests/release-commit.test.ts @slimabbadi
+/deploy/tests/run-all.sh @slimabbadi
+/tests/deploy-test-runner.test.ts @slimabbadi
 /.githooks/pre-push @slimabbadi
 /.github/workflows/ @slimabbadi
 /.github/actions/ @slimabbadi

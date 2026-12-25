@@ -35,6 +35,8 @@ export const GUARD_FILES = [
   'scripts/local-checks.mjs',
   'scripts/check-release-commit.sh',
   'tests/release-commit.test.ts',
+  'deploy/tests/run-all.sh',
+  'tests/deploy-test-runner.test.ts',
   '.githooks/pre-push',
   '.github/workflows/',
   '.github/actions/',
