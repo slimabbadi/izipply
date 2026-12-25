@@ -76,6 +76,16 @@ it('lints everything when a lint rule changes, and CSS when a stylesheet does', 
   expect(calls).toContain('lint:css');
 });
 
+it('leaves types and lint to the check whose result the push hook reuses once everything is committed', () => {
+  write('src/kept.ts', 'changed\n');
+  const full = 'exec node scripts/local-checks.mjs';
+  expect(check().calls).not.toContain(full);
+  git('commit', '-qam', 'work');
+  const { calls } = check();
+  expect(calls).toContain(full);
+  expect(calls.filter((call) => /eslint|typecheck/.test(call))).toEqual([]);
+});
+
 it('runs the tests that import a change together with every test that reads files from disk', () => {
   write('tests/inventory.test.ts', "readFileSync('DESIGN.md');\n");
   write('tests/plain.test.ts');
@@ -109,9 +119,13 @@ it('takes the same machine-wide slot as the full check', () => {
   for (const name of ['check', 'check:fast']) expect(scripts[name]).toMatch(/^node scripts\/heavy-lock\.mjs --check /);
 });
 
-it.each(['typecheck', 'eslint', 'vitest list', 'vitest run'])('fails and shows the output when %s fails', (failOn) => {
+it.each(['typecheck', 'eslint', 'vitest list', 'vitest run', 'local-checks'])('fails and shows the output when %s fails', (failOn) => {
   write('src/kept.ts', 'changed\n');
   write('tests/reads.test.ts', "readFileSync('a');\n");
+  if (failOn === 'local-checks') {
+    git('add', '.');
+    git('commit', '-qm', 'work');
+  }
   process.env.FAIL_ON = failOn;
   try {
     const result = check();

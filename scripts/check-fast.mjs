@@ -5,9 +5,13 @@
 //
 //   pnpm check:fast [base]
 //
+// With everything committed, it checks types and lints every file the way `pnpm check` does and saves
+// the result, so the pre-push hook does not repeat them. The hook only reuses it on a clean tree.
+//
 // Vitest selects tests by import, so every test that reads files from disk (design inventory, docs
 // structure) always runs too. CI still runs everything. Not covered here: tests that only start a
-// script as a process, typed lint rules that fail in an unchanged file, and the deploy shell tests.
+// script as a process, the deploy shell tests and, with uncommitted changes, typed lint rules that
+// fail in an unchanged file.
 import { spawn, spawnSync } from 'node:child_process';
 import { join, relative } from 'node:path';
 
@@ -104,8 +108,10 @@ async function main() {
     return run(`${name}, ${selected.length} files`, [...workspace.pnpm, 'exec', 'vitest', 'run', ...selected]);
   };
 
+  const committed = git('status', '--porcelain') === '';
   // Typed lint reads types that the typecheck generates, so it goes second.
   const typesThenLint = async () => {
+    if (committed) return run('typecheck and lint (everything)', ['exec', 'node', 'scripts/local-checks.mjs']);
     const types = await run('typecheck', ['-r', '--include-workspace-root', 'run', 'typecheck']);
     if (!files.length) return types;
     const label = files[0] === '.' ? 'lint (everything)' : `lint (${files.length} changed)`;
