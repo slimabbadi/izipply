@@ -20,13 +20,31 @@ interface WorkerFixtures {
   _extensionId: string;
 }
 
+/**
+ * Turns sync off the way the owner does. A run still in flight writes its state back after storage is cleared, and
+ * the next test then starts connected; the extension's own pause waits for that write and makes the run stop.
+ */
+async function stopSync(anchor: Page, context: BrowserContext, extensionId: string) {
+  const worker = context.serviceWorkers().find((w) => new URL(w.url()).host === extensionId)
+    ?? await context.waitForEvent('serviceworker');
+  const connected = await worker.evaluate(async () => {
+    const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState?: { token?: string } };
+    return Boolean(syncState?.token);
+  });
+  if (!connected) return;
+  await anchor.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await anchor.evaluate(() => chrome.runtime.sendMessage({ type: 'sync-pause' }));
+}
+
 async function resetExtensionContext(context: BrowserContext, extensionId: string) {
   await context.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.setOffline(false);
   await context.clearCookies();
   await context.clearPermissions();
 
   const pages = context.pages();
   const anchor = pages[0] ?? await context.newPage();
+  await stopSync(anchor, context, extensionId);
   for (const page of pages.slice(1)) {
     if (!page.isClosed()) await page.close();
   }
@@ -121,15 +139,13 @@ export async function openJobs(page: Page) {
 }
 
 /**
- * Points sync at a closed port and makes one attempt, so the dashboard shows the full local board again while
- * this browser can't reach the server. Changes made now wait in the queue.
+ * Takes the browser offline and makes one attempt, so the dashboard shows the full local board again while it can't
+ * reach the server. Changes made now wait in the queue. The network is cut rather than the stored address changed:
+ * a sync still finishing would write its own copy of that address back.
  */
 export async function loseServer(page: Page) {
-  await page.evaluate(async () => {
-    const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState: { url: string } };
-    await chrome.storage.local.set({ syncState: { ...syncState, lostUrl: syncState.url, url: 'http://127.0.0.1:9', retryAt: undefined } });
-  });
-  // A sync still finishing for the last change answers busy, so keep asking until a run fails on the closed port.
+  await page.context().setOffline(true);
+  // A sync still finishing for the last change answers busy, so keep asking until a run fails on the network.
   await expect.poll(async () => {
     const result = await page.evaluate(async () => {
       await chrome.runtime.sendMessage({ type: 'sync-now' });
@@ -141,13 +157,18 @@ export async function loseServer(page: Page) {
   await expect(page.getByText('Couldn’t reach your server, so this is the copy saved in this browser.')).toBeVisible();
 }
 
-/** Puts the real address back, forgets the failed attempts and syncs, so what waited in the queue is sent. */
+/** Goes back online, forgets the failed attempts and syncs, so what waited in the queue is sent. */
 export async function regainServer(page: Page) {
+  // Until its next attempt is due, Sync now answers waiting: no run is in flight that could overwrite this edit.
+  await expect.poll(() => page.evaluate(async () => {
+    const reply: { waiting?: boolean } = await chrome.runtime.sendMessage({ type: 'sync-now' });
+    return Boolean(reply.waiting);
+  })).toBe(true);
   await page.evaluate(async () => {
-    const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState: { lostUrl: string } };
-    const { lostUrl, ...rest } = syncState;
-    await chrome.storage.local.set({ syncState: { ...rest, url: lostUrl, error: undefined, failures: undefined, retryAt: undefined } });
+    const { syncState } = (await chrome.storage.local.get('syncState')) as { syncState: object };
+    await chrome.storage.local.set({ syncState: { ...syncState, error: undefined, failures: undefined, retryAt: undefined } });
   });
+  await page.context().setOffline(false);
   await page.reload();
   await expect(page.getByText('Couldn’t reach your server')).toBeHidden();
 }
