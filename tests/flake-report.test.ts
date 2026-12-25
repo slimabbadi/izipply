@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { collectFailures, playwrightFailures, vitestFailures } from '../scripts/flake-report.mjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { changeComment, collectFailures, playwrightFailures, vitestFailures } from '../scripts/flake-report.mjs';
 
 describe('flake-report failure extraction', () => {
   const root = '/repo';
@@ -129,5 +130,94 @@ describe('flake-report failure extraction', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+const RUN = 'https://example.com/runs/2';
+const always = '- a.spec.ts › saves — fails every pass (pass 1, position 4; pass 2, position 4)';
+const flaky = '- b.spec.ts › loads — flaky (pass 2, position 9)';
+
+describe('the comment about changed failures', () => {
+  it('stays silent when the same tests fail the same way in other passes and positions', () => {
+    expect(changeComment(`Failing tests:\n\n${flaky}\n`, '- b.spec.ts › loads — flaky (pass 1, position 3)', RUN)).toBe('');
+  });
+
+  it('separates a test that fails every pass from a flaky one, and names what left the list', () => {
+    const comment = changeComment('- old.spec.ts › gone — flaky (pass 1, position 1)', `${always}\n${flaky}`, RUN);
+    expect(comment).toBe([
+      `The failing tests changed: ${RUN}`,
+      '', '**Fails every pass**', '', '- a.spec.ts › saves',
+      '', '**Flaky**', '', '- b.spec.ts › loads',
+      '', '**No longer listed (passed, or did not run)**', '', '- old.spec.ts › gone',
+      '', 'Failing now: 2. The full list is in the issue description.', '',
+    ].join('\n'));
+  });
+
+  it('speaks up when a flaky test starts to fail every pass', () => {
+    const comment = changeComment(flaky, flaky.replace('flaky (', 'fails every pass ('), RUN);
+    expect(comment).toContain('**Fails every pass**\n\n- b.spec.ts › loads (was: flaky)');
+  });
+
+  it('reads a body GitHub returns with Windows line endings', () => {
+    expect(changeComment(`Failing tests:\r\n\r\n${flaky}\r\n`, flaky, RUN)).toBe('');
+  });
+});
+
+describe('updating the flaky tests issue', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'flake-issue-'));
+    mkdirSync(join(dir, 'bin'));
+    mkdirSync(join(dir, 'results'));
+    const gh = join(dir, 'bin/gh');
+    writeFileSync(gh, '#!/bin/sh\nif [ "$2" = list ]; then cat "$DIR/issues"; exit 0; fi\necho "$2 $3" >> "$DIR/calls"\ncase "$*" in *--body-file*) cat > "$DIR/$2.md";; esac\n');
+    chmodSync(gh, 0o755);
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const TITLE = 'Flaky tests found by the nightly run';
+  function update(issues: object[], result: string, failing: boolean) {
+    writeFileSync(join(dir, 'calls'), '');
+    writeFileSync(join(dir, 'issues'), JSON.stringify(issues));
+    if (failing) {
+      writeFileSync(join(dir, 'results/e2e-1.json'), JSON.stringify({
+        suites: [{ title: 'b.spec.ts', file: 'b.spec.ts', specs: [{ title: 'loads', ok: false, file: 'b.spec.ts' }] }],
+      }));
+    }
+    const run = spawnSync(process.execPath, ['scripts/flake-issue.mjs', join(dir, 'results')], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, DIR: dir, RUN_URL: RUN, UNIT_RESULT: 'success', E2E_RESULT: result },
+    });
+    expect(run.status, run.stderr).toBe(0);
+    return readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').filter(Boolean);
+  }
+  const sent = (file: string) => readFileSync(join(dir, `${file}.md`), 'utf8');
+  const issue = (state: string, body: string) => ({ number: 103, title: TITLE, state, body });
+
+  it('comments before it edits when a new test fails, and only edits when nothing changed', () => {
+    expect(update([issue('OPEN', always)], 'failure', true)).toEqual(['comment 103', 'edit 103']);
+    expect(sent('comment')).toContain('- b.spec.ts › loads');
+    expect(sent('edit')).toContain('- b.spec.ts › loads — flaky (pass 1, position 1)');
+    expect(update([issue('OPEN', sent('edit'))], 'failure', true)).toEqual(['edit 103']);
+  });
+
+  it('says so when a clean night empties the list, then stays quiet', () => {
+    expect(update([issue('OPEN', flaky)], 'success', false)).toEqual(['comment 103', 'edit 103']);
+    expect(sent('comment')).toContain('Every test passed in every pass.');
+    expect(update([issue('OPEN', sent('edit'))], 'success', false)).toEqual(['edit 103']);
+    expect(update([issue('CLOSED', flaky)], 'success', false)).toEqual([]);
+  });
+
+  it.each(['failure', 'cancelled', 'skipped'])('does not call a night clean when the e2e job is %s without results', (result) => {
+    expect(update([issue('OPEN', '')], result, false)).toEqual(['comment 103', 'edit 103']);
+    expect(sent('comment')).toContain(`e2e: ${result}`);
+    expect(sent('comment')).not.toContain('Every test passed');
+  });
+
+  it('reopens a closed issue with a comment even when the same test failed before, and opens one when none exists', () => {
+    expect(update([issue('CLOSED', '- b.spec.ts › loads — flaky (pass 1, position 1)')], 'failure', true))
+      .toEqual(['reopen 103', 'comment 103', 'edit 103']);
+    expect(update([{ ...issue('OPEN', ''), title: 'Something else' }], 'failure', true)).toEqual(['create --title']);
+    expect(sent('create')).toContain('- b.spec.ts › loads');
   });
 });

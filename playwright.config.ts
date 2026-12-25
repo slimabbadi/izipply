@@ -18,7 +18,9 @@ export default defineConfig({
   // Shards and local workers split tests across files and within files (bulk.spec.ts carries the bulk of the run).
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // The retry tells a flaky test from a broken one. It does not excuse it: a test that needed it fails the run.
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
   timeout: 60_000,
   expect: {
     timeout: 15_000,
