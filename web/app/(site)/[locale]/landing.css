@@ -15,7 +15,7 @@
 
 .ln-small { font-size: 14px; color: var(--text-2); }
 .ln-center { text-align: center; }
-.site .ln-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--accent-text); }
+.site .ln-link { transition: color 120ms; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--accent-text); }
 /* Dots drawn in CSS, not ● or ○: Geist has neither, and a fallback font renders differently on every machine */
 .ln-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; vertical-align: 0.08em; }
 .ln-dot.is-hollow { background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
@@ -29,8 +29,10 @@
 
 /* Tabs: a row of plain buttons over a rule, the pressed one underlined in the accent */
 .ln-tabs { display: flex; align-items: center; border-bottom: 1px solid var(--line-strong); }
-.ln-tabs button { -webkit-tap-highlight-color: transparent; min-height: 46px; padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: 500 15px var(--font); cursor: pointer; }
-.ln-tabs button[aria-pressed='true'] { color: var(--text); border-color: var(--accent); }
+.ln-tabs button { position: relative; transition: color 120ms; -webkit-tap-highlight-color: transparent; min-height: 46px; padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: 500 15px var(--font); cursor: pointer; }
+.ln-tabs button[aria-pressed='true'] { color: var(--text); }
+/* The chosen tab's underline, over the button's own transparent border. It travels between tabs (motion.tsx). */
+.ln-tab-line { position: absolute; inset: auto 0 -2px; border-bottom: 2px solid var(--accent); pointer-events: none; }
 @media (hover: hover) { .ln-tabs button:hover { color: var(--accent-text); } }
 
 /* ---------- Hero ---------- */
@@ -118,7 +120,8 @@
 #try { padding: 76px 0 92px; }
 .ln-tour-tabs { gap: 34px; margin: 23px 0 24px; }
 .site .ln-tour-toggle { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 14px; }
-.ln-views { min-height: 530px; }
+/* Tall enough for the longest view, so the tour turning on its own never moves the page */
+.ln-views { min-height: 566px; }
 .ln-inbox { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; align-items: start; }
 .ln-inbox.is-single { grid-template-columns: 1fr; }
 .ln-inbox-side { display: grid; gap: 18px; }
@@ -151,7 +154,8 @@
 .site .ln-tour-note { margin-top: 20px; font-size: 14px; }
 
 .ln-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.ln-column { min-height: 330px; padding: 18px; background: var(--bg-raised); border-top: 2px solid var(--s); }
+/* As tall as three jobs, so the board keeps its height when one of them moves */
+.ln-column { min-height: 388px; padding: 18px; background: var(--bg-raised); border-top: 2px solid var(--s); }
 .ln-column h3 { margin-bottom: 18px; font-size: 21px; }
 .ln-column-jobs { display: grid; gap: 10px; }
 .ln-job-slot { border-radius: var(--radius); scroll-margin: 160px; }
@@ -189,7 +193,7 @@
 .ln-side-strip { display: flex; gap: 5px; align-items: flex-end; height: 20px; margin: 22px 24px 20px; }
 .ln-side-strip i { position: relative; flex: 1; height: 7px; border-radius: 99px; background: var(--ink); }
 .ln-side-strip i.is-new { height: 20px; border-radius: var(--radius-xs); }
-.ln-side-strip i[data-open]::after { content: ""; position: absolute; inset: auto 0 -7px; height: 3px; border-radius: 99px; background: var(--text); }
+.ln-side-strip b { position: absolute; inset: auto 0 -7px; height: 3px; border-radius: 99px; background: var(--text); }
 .ln-side ul { margin: 0; padding: 0; list-style: none; }
 .ln-side li { border-top: 1px solid var(--line); }
 .ln-side li button { -webkit-tap-highlight-color: transparent; border: 0; background: transparent; color: var(--text-2); font: 13px/1.45 var(--font); text-align: left; cursor: pointer; }
@@ -218,8 +222,8 @@
 .ln-story-section { padding: 95px 0; }
 .site .ln-story-lede { margin: 15px 0 36px; }
 .ln-progress { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line-strong); }
-.ln-progress button { -webkit-tap-highlight-color: transparent; min-height: 46px; padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: 500 15px var(--font); cursor: pointer; white-space: nowrap; }
-.ln-progress button[aria-pressed='true'] { color: var(--text); border-color: var(--accent); }
+.ln-progress button { position: relative; transition: color 120ms; -webkit-tap-highlight-color: transparent; min-height: 46px; padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: 500 15px var(--font); cursor: pointer; white-space: nowrap; }
+.ln-progress button[aria-pressed='true'] { color: var(--text); }
 @media (hover: hover) { .ln-progress button:hover { color: var(--accent-text); } }
 .ln-progress button > .ln-dot { color: var(--dot); }
 .ln-progress .is-accent { --dot: var(--accent); }
@@ -245,7 +249,7 @@
 .ln-form-langs { gap: 4px; border: 0; }
 .site .ln-form-langs button { padding: 0 12px; font-size: 14px; }
 .ln-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 14px; }
-.ln-field { height: 44px; margin-top: 5px; padding: 10px; border: 1px solid var(--line-control); border-radius: var(--radius-s); background: var(--bg); }
+.ln-field { transition: border-color 160ms; height: 44px; margin-top: 5px; padding: 10px; border: 1px solid var(--line-control); border-radius: var(--radius-s); background: var(--bg); }
 .ln-field.is-filled { border-color: var(--success); }
 .ln-field > span { display: flex; align-items: center; justify-content: space-between; }
 .ln-field b { font-weight: 500; }
@@ -338,7 +342,30 @@
 
 /* ---------- Motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
-  .ln-enter { animation: ln-appear 0.32s ease-out both; }
+  .ln-enter { display: inline-block; animation: ln-appear 0.32s ease-out both; }
+  .ln-field .ln-enter { display: flex; }
+  /* The row's own words stay where they were; what opening adds fades in under them. */
+  .ln-side-open > :not(.ln-side-top), .ln-side-top button { animation: ln-appear 0.22s ease-out both; }
+  .wl-error, .wl-done > * { animation: ln-appear 0.22s ease-out both; }
+  /* The one entrance: the application's route is drawn to the dashboard, lighting each stage as it gets there. */
+  .ln-route { animation: ln-draw 1.5s 0.2s cubic-bezier(0.4, 0, 0.2, 1) both; }
+  .ln-route g { transform-box: fill-box; transform-origin: center; animation: ln-stage 0.36s cubic-bezier(0.2, 0, 0, 1) both; }
+  .ln-route .is-filled { animation-delay: 0.45s; }
+  .ln-route .is-applied { animation-delay: 0.68s; }
+  .ln-route .is-interviewing { animation-delay: 0.85s; }
+  /* Fifteen quiet days pass as the bar fills. */
+  .ln-follow-bar { transform-origin: left; animation: ln-pass 0.7s 0.1s cubic-bezier(0.2, 0, 0, 1) both; }
+  .site .ln-reply .status { transition: background-color 160ms, box-shadow 160ms, color 160ms; }
+  /* The picture is a link to the demo: pointing at it turns the window towards you. */
+  .ln-preview-window { transition: transform 420ms cubic-bezier(0.2, 0, 0, 1); }
+  .ln-preview-window:has(.ln-preview-link:focus-visible) { transform: rotateY(-6deg) rotateX(3deg) rotateZ(0.3deg) scale(0.925); }
+  /* Presses, on this site only: the shared .btn has no scale in the apps. */
+  .site .btn { transition: background-color 120ms, border-color 120ms, box-shadow 120ms, scale 120ms ease-out; }
+  .site .btn:not(:disabled):active { scale: 0.96; }
+  /* Folds open to their content's height where the browser can animate to it; elsewhere they open at once. */
+  .ln-details, .lp-cloud { interpolate-size: allow-keywords; }
+  .ln-details::details-content, .lp-cloud::details-content { block-size: 0; overflow-y: clip; opacity: 0; transition: block-size 240ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms ease-out, content-visibility 240ms allow-discrete; }
+  .ln-details[open]::details-content, .lp-cloud[open]::details-content { block-size: auto; opacity: 1; }
   .ln-flow.is-visible .ln-flow-dash { animation: ln-flow 2s linear 2; }
   /* The story's first step invites a press three times once it is on screen, and stops on hover or focus. */
   .ln-step.is-prompt.is-seen::after {
@@ -348,10 +375,17 @@
   .ln-step:is(:hover, :focus-within)::after { display: none; }
 }
 @keyframes ln-appear { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ln-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes ln-stage { from { opacity: 0; transform: scale(0.25); } }
+@keyframes ln-pass { from { transform: scaleX(0); } }
 @keyframes ln-flow { to { stroke-dashoffset: -56; } }
 @keyframes ln-invite {
   0% { opacity: 0.85; transform: scale(1); }
   85%, 100% { opacity: 0; transform: scale(1.13, 1.42); }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .ln-preview-window:has(.ln-preview-link:hover) { transform: rotateY(-6deg) rotateX(3deg) rotateZ(0.3deg) scale(0.925); }
 }
 
 /* ---------- Narrower screens ---------- */
@@ -366,7 +400,7 @@
   .ln-preview, .ln-route { display: none; }
   .ln-inbox, .ln-discover, .ln-story, .ln-plans, .ln-agent-band, .ln-install { grid-template-columns: 1fr; gap: 32px; }
   .ln-board, .ln-calendar { grid-template-columns: 1fr; }
-  .ln-day { min-height: 0; }
+  .ln-day, .ln-views { min-height: 0; }
   .site .ln-event { margin-top: 12px !important; }
   .ln-column { min-height: 0; }
   .ln-flow { grid-template-columns: 1fr; gap: 24px; }

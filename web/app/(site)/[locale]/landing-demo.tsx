@@ -1,10 +1,11 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowLeftRight, ArrowRight, Calendar, ChartColumn, ChevronDown, ChevronUp, Circle, Inbox, Pause, Play, Send, Settings, SquareArrowOutUpRight, SquareKanban, X } from 'lucide-react';
 import { Lockup } from '@shared-ui/brand';
 import { DEMO_URL } from '@/lib/site';
 import type { LandingCopy, SampleStatus } from './landing-copy';
+import { Glide, prefersReducedMotion, TabLine, Travel, useFadeOnChange } from './motion';
 
 /** The real app's sidebar icons (web/components/nav.tsx), in the preview's nav order: Home, Jobs, Calendar, Analytics, Settings. */
 const PREVIEW_NAV_ICONS = [Inbox, SquareKanban, Calendar, ChartColumn, Settings];
@@ -42,8 +43,6 @@ function useDemo(): Demo {
   return demo;
 }
 
-const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 /**
  * The sample data shared by the hero picture, the dashboard tour and the side panel example:
  * confirming a reply in the tour updates the hero's counts and moves the job on the board.
@@ -54,10 +53,11 @@ export function LandingDemo({ copy, children }: { copy: LandingCopy; children: R
   const [paused, setPaused] = useState(false);
   const [focusJob, setFocusJob] = useState(0);
 
-  // Without motion the tour never turns on its own; the visitor picks each view.
+  // Without motion the tour never turns on its own; the visitor picks each view. Nor does it in one column,
+  // where the views differ by hundreds of pixels and a turn would move the page under the reader.
   useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (motion.matches) setPaused(true);
+    if (motion.matches || window.matchMedia('(max-width: 900px)').matches) setPaused(true);
     const stop = () => setPaused(true);
     motion.addEventListener('change', stop);
     return () => motion.removeEventListener('change', stop);
@@ -174,6 +174,41 @@ const JOBS: { company: string; role: string; status: SampleStatus }[] = [
 const LINKED_JOB = 2;
 const COLUMNS = ['applied', 'interviewing', 'rejected'] as const;
 
+/** The board's columns. It opens on where the jobs were and moves the ones a reply has changed since. */
+function SampleBoard({ copy, statuses, was, onShown, linkedJob }: { copy: LandingCopy; statuses: SampleStatus[]; was: SampleStatus[]; onShown: (statuses: SampleStatus[]) => void; linkedJob: RefObject<HTMLDivElement | null> }) {
+  const tour = copy.tour;
+  // Runs before the browser paints: the old places are only measured, never shown or announced.
+  useLayoutEffect(() => { if (was !== statuses) onShown(statuses); }, [was, statuses, onShown]);
+  const column = (name: (typeof COLUMNS)[number]) => {
+    const jobs = JOBS.map((_, i) => i).filter((i) => was[i] === name);
+    // A job a reply just moved lands at the top of its new column.
+    const moved = (i: number) => was[i] !== JOBS[i]!.status;
+    return [...jobs.filter(moved), ...jobs.filter((i) => !moved(i))];
+  };
+  return (
+    <Travel watch={was} staged className="ln-board">
+      {COLUMNS.map((name) => (
+        <div key={name} className={`ln-column s-${name}`}>
+          <h3>{tour.columns[name]}</h3>
+          <div className="ln-column-jobs">
+            {column(name).map((i) => {
+              const job = JOBS[i]!;
+              return (
+                <div key={job.company} className="ln-job-slot" data-travel={job.company} ref={i === LINKED_JOB ? linkedJob : undefined} tabIndex={i === LINKED_JOB ? -1 : undefined}>
+                  <article className="ln-job">
+                    <div className="ln-job-info"><strong>{job.company}</strong><span>{job.role}</span></div>
+                    <div className="ln-job-foot"><Chip status={name} label={copy.statuses[name]} /><span>{tour.dates[i]}</span></div>
+                  </article>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </Travel>
+  );
+}
+
 /** "What needs me today?": the dashboard's views in turn, with sample replies to confirm, ignore and undo. */
 export function DashboardTour() {
   const { copy, replies, setReply, reset, tab, choose, advance, paused, setPaused, focusJob } = useDemo();
@@ -181,6 +216,9 @@ export function DashboardTour() {
   const section = useRef<HTMLDivElement>(null);
   const views = useRef<HTMLDivElement>(null);
   const linkedJob = useRef<HTMLDivElement>(null);
+  const count = useRef<HTMLSpanElement>(null);
+  // Where each job stood when the board was last open, so a confirmed reply is seen moving its job.
+  const [boardWas, setBoardWas] = useState<SampleStatus[]>(() => JOBS.map((job) => job.status));
   const [visible, setVisible] = useState(false);
   const [engaged, setEngaged] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -227,30 +265,26 @@ export function DashboardTour() {
     queueMicrotask(() => setEngaged(!!node?.matches(':hover, :focus-within')));
   }, []);
 
-  const statusOf = (job: number): SampleStatus => (job < 2 && replies[job] === 'marked' ? tour.rows[job]!.to : JOBS[job]!.status);
-  const column = (name: (typeof COLUMNS)[number]) => {
-    const jobs = JOBS.map((_, i) => i).filter((i) => statusOf(i) === name);
-    // A job a reply just moved lands at the top of its new column.
-    return [...jobs.filter((i) => i < 2 && replies[i] === 'marked'), ...jobs.filter((i) => !(i < 2 && replies[i] === 'marked'))];
-  };
+  const statuses = useMemo(() => JOBS.map((job, i) => (i < 2 && replies[i] === 'marked' ? tour.rows[i]!.to : job.status)), [replies, tour]);
   const left = replies.filter((state) => state === 'pending').length;
+  useFadeOnChange(count, left);
 
   return (
     <div ref={section} onPointerEnter={engage} onPointerLeave={engage} onFocus={engage} onBlur={engage}>
-      <div className="ln-tabs ln-tour-tabs" role="group" aria-label={tour.tabsLabel}>
+      <Travel watch={tab} className="ln-tabs ln-tour-tabs" role="group" aria-label={tour.tabsLabel}>
         {tour.tabs.map((label, i) => (
-          <button key={label} type="button" aria-pressed={tab === i} onClick={() => choose(i)}>{label}</button>
+          <button key={label} type="button" aria-pressed={tab === i} onClick={() => choose(i)}>{label}{tab === i && <TabLine />}</button>
         ))}
         <button type="button" className="ln-tour-toggle" onClick={() => setPaused(!paused)}>
           {paused ? <Play className="icon" size={14} aria-hidden="true" /> : <Pause className="icon" size={14} aria-hidden="true" />}{paused ? tour.play : tour.pause}
         </button>
-      </div>
-      <div className="ln-views" ref={views} onClick={() => setPaused(true)}>
+      </Travel>
+      <div className="ln-views" ref={views} onClick={() => setPaused(true)}><Glide watch={tab} swap={tab}>
         {tab <= 1 && (
           <div className={tab === 1 ? 'ln-inbox is-single' : 'ln-inbox'}>
             <div className="ln-panel">
               <div className="ln-panel-head">
-                <h3>{tour.replies} <span className="ln-count" aria-live="polite">{left}</span></h3>
+                <h3>{tour.replies} <span ref={count} className="ln-count" aria-live="polite">{left}</span></h3>
                 <button type="button" className="btn quiet" onClick={() => { pendingFocus.current = null; reset(); }}>{tour.reset}</button>
               </div>
               {tour.rows.map((row, i) => {
@@ -263,9 +297,9 @@ export function DashboardTour() {
                     </div>
                     <div className="ln-reply-subject">{row.subject}</div>
                     <p>{row.body}</p>
-                    <div className="ln-reply-foot">
+                    <Glide watch={state} className="ln-reply-foot">
                       {state === 'marked' ? <Chip status={row.to} label={copy.statuses[row.to]} /> : <Chip status="applied" label={copy.statuses.applied} />}
-                      <span className="ln-reply-notice" aria-live="polite">{state === 'marked' ? row.moved : state === 'ignored' ? tour.ignored : ''}</span>
+                      <span className="ln-reply-notice" aria-live="polite">{state !== 'pending' && <span className="ln-enter">{state === 'marked' ? row.moved : tour.ignored}</span>}</span>
                       {state === 'pending' ? (
                         <div className="ln-reply-actions">
                           <button type="button" className="btn quiet" onClick={() => act(i, 'ignored')}>{tour.ignore}</button>
@@ -274,7 +308,7 @@ export function DashboardTour() {
                       ) : (
                         <button type="button" className="btn" data-focus={`undo-${i}`} onClick={() => act(i, 'pending')}>{tour.undo}</button>
                       )}
-                    </div>
+                    </Glide>
                   </article>
                 );
               })}
@@ -306,27 +340,7 @@ export function DashboardTour() {
         {tab <= 1 && <p className="ln-small ln-tour-note">{tour.note}</p>}
         {tab === 2 && (
           <div>
-            <div className="ln-board">
-              {COLUMNS.map((name) => (
-                <div key={name} className={`ln-column s-${name}`}>
-                  <h3>{tour.columns[name]}</h3>
-                  <div className="ln-column-jobs">
-                    {column(name).map((i) => {
-                      const job = JOBS[i]!;
-                      const status = statusOf(i);
-                      return (
-                        <div key={job.company} className="ln-job-slot" ref={i === LINKED_JOB ? linkedJob : undefined} tabIndex={i === LINKED_JOB ? -1 : undefined}>
-                          <article className="ln-job">
-                            <div className="ln-job-info"><strong>{job.company}</strong><span>{job.role}</span></div>
-                            <div className="ln-job-foot"><Chip status={status} label={copy.statuses[status]} /><span>{tour.dates[i]}</span></div>
-                          </article>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <SampleBoard copy={copy} statuses={statuses} was={boardWas} onShown={setBoardWas} linkedJob={linkedJob} />
             <p className="ln-tour-note">{tour.boardNote}</p>
           </div>
         )}
@@ -343,7 +357,7 @@ export function DashboardTour() {
             </div>
           </div>
         )}
-      </div>
+      </Glide></div>
     </div>
   );
 }
@@ -377,12 +391,12 @@ export function SidePanelExample() {
     <div ref={root} className="ln-side" role="group" aria-label={copy.label}>
       <Lockup className="ln-side-lockup" />
       <h3>{copy.headline}</h3>
-      <div className="ln-side-strip" aria-hidden="true">
-        {copy.listings.map((item, i) => <i key={`${item.place} ${item.role}`} className={`is-${item.tone}`} data-open={i === picked || undefined} />)}
-      </div>
+      <Travel watch={picked} className="ln-side-strip" aria-hidden="true">
+        {copy.listings.map((item, i) => <i key={`${item.place} ${item.role}`} className={`is-${item.tone}`}>{i === picked && <b data-travel="open" />}</i>)}
+      </Travel>
       <ul>
         {copy.listings.map((item, i) => (
-          <li key={`${item.place} ${item.role}`} className={`is-${item.tone}`}>
+          <li key={`${item.place} ${item.role}`} className={`is-${item.tone}`}><Glide watch={i === picked}>
             {i === picked ? (
               <div className="ln-side-open">
                 <div className="ln-side-top">
@@ -403,7 +417,7 @@ export function SidePanelExample() {
                 <ChevronDown className="icon" size={14} aria-hidden="true" />
               </button>
             )}
-          </li>
+          </Glide></li>
         ))}
       </ul>
     </div>
