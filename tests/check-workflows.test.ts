@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkWorkflowContent, checkWorkflowsDir } from '../scripts/check-workflows.mjs';
+import { checkActionContent, checkWorkflowContent, checkWorkflowsDir } from '../scripts/check-workflows.mjs';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 
@@ -190,6 +192,36 @@ jobs:
     expect(workflow('security')).toContain("format('type=gha,mode=max,scope=security-{0}', matrix.target)");
     expect(workflow('security')).toContain('target: [web, worker]');
     expect(workflow('security')).toMatch(/\n  push:\n    branches: \[master\]\n/);
+  });
+
+  it('holds local actions to the pin and cache rules, and refuses a cache write in one', () => {
+    const action = `runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@${SHA} # v7.2.0
+      with:
+        cache: pnpm
+    - run: pnpm install
+      shell: bash
+`;
+    expect(checkActionContent('action.yml', action)).toEqual([]);
+    expect(checkActionContent('action.yml', action.replace(`@${SHA}`, '@v7'))).toEqual([expect.stringContaining('is not pinned')]);
+    expect(checkActionContent('action.yml', action.replace('        cache: pnpm\n', '        node-version: 26\n')))
+      .toEqual([expect.stringContaining('without a cache')]);
+    expect(checkActionContent('action.yml', action.replace('pnpm install', 'docker buildx build --cache-to=type=gha .')))
+      .toEqual([expect.stringContaining('cache-to')]);
+
+    const root = mkdtempSync(join(tmpdir(), 'workflows-'));
+    try {
+      mkdirSync(join(root, 'workflows'));
+      mkdirSync(join(root, 'actions/setup'), { recursive: true });
+      writeFileSync(join(root, 'workflows/ci.yml'), validWorkflow);
+      writeFileSync(join(root, 'actions/setup/action.yml'), action.replace(`@${SHA}`, '@v7'));
+      expect(checkWorkflowsDir(join(root, 'workflows')))
+        .toEqual([expect.stringContaining('.github/actions/setup/action.yml: "actions/setup-node@v7" is not pinned')]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('grants the release CI job the read permissions its reusable workflow needs', () => {

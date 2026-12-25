@@ -52,8 +52,8 @@ it('reads the sync section of the real PRODUCT.md, subheadings included, and acc
   expect(syncBoundaryProblem(['src/lib/sync-client.ts'], '# Product\n', before)).toBeUndefined();
 });
 
-// Listed before they exist: the Oxlint and knip settings and the first local action arrive with other changes.
-const NOT_YET = ['.oxlintrc.json', 'knip.json', '.github/actions/'];
+// Listed before they exist: the Oxlint and knip settings arrive with another change.
+const NOT_YET = ['.oxlintrc.json', 'knip.json'];
 
 it('watches files that exist, so a rename cannot silently disarm the guard', () => {
   for (const file of [...SYNC_FILES, ...GUARD_FILES]) {

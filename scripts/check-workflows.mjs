@@ -1,4 +1,5 @@
-// Mechanical guard for .github/workflows/*.yml so CI stays lean and bounded.
+// Mechanical guard for .github/workflows/*.yml so CI stays lean and bounded. Local actions in .github/actions get
+// the checks that concern their steps (4, 7 and no cache writes).
 // Checks every workflow for:
 //   1. Top-level `concurrency` (and never unconditional `cancel-in-progress: true` on `push` workflows)
 //   2. No duplicate PR + wildcard-branch `push` triggers: with `pull_request` present, push is limited to `master`
@@ -110,6 +111,47 @@ function stepItems(lines) {
   return items;
 }
 
+/** How many `actions/setup-node` steps under `steps:` set no `cache:` in their `with:`. */
+function uncachedSetupNodes(stepsBody) {
+  return stepItems(stepsBody).filter((item) => {
+    if (!/(?:^|\n)\s*(?:-\s+)?uses\s*:\s*actions\/setup-node@/m.test(item.join('\n'))) return false;
+    const withIdx = item.findIndex((line) => /^\s*(?:-\s+)?with\s*:/.test(line));
+    if (withIdx < 0) return true;
+    const withIndent = indentOf(item[withIdx].replace(/^(\s*)-\s+/, '$1  '));
+    for (let i = withIdx + 1; i < item.length; i += 1) {
+      const line = item[i];
+      if (!line.trim()) continue;
+      if (indentOf(line) <= withIndent) break;
+      if (/^\s*cache\s*:\s*\S+/.test(line)) return false;
+    }
+    return true;
+  }).length;
+}
+
+function unpinnedUses(file, lines) {
+  return lines.flatMap((line) => {
+    const used = unquote(/(?:^\s*(?:-\s+)?|[{,]\s*)["']?uses["']?\s*:\s*([^\s,{}]+)/.exec(line)?.[1] ?? './');
+    if (used.startsWith('./') || /@[0-9a-f]{40}$/.test(used)) return [];
+    return [`${file}: "${used}" is not pinned to a full commit SHA; write owner/repo@<sha> # <version>`];
+  });
+}
+
+const CACHE_WRITE = /(?:^|[\s{,])(?:--)?cache-to\b/;
+
+/** Checks a local composite action: its steps run inside the workflows that call it, so their rules apply here too. */
+export function checkActionContent(file, content) {
+  const lines = content.split(/\r?\n/).map(stripComment);
+  const problems = unpinnedUses(file, lines);
+  const steps = childBlocks(topLevelBlock(lines, 'runs')?.body ?? []).find((f) => f.key === 'steps');
+  for (let i = uncachedSetupNodes(steps?.body ?? []); i > 0; i -= 1) {
+    problems.push(`${file}: uses actions/setup-node without a cache (e.g. cache: pnpm)`);
+  }
+  if (lines.some((line) => CACHE_WRITE.test(line))) {
+    problems.push(`${file}: writes a cache (cache-to), but an action cannot know which run calls it; write it in the workflow`);
+  }
+  return problems;
+}
+
 /** Checks a single workflow YAML string and returns a list of human-readable problems. */
 export function checkWorkflowContent(file, content) {
   const problems = [];
@@ -175,29 +217,8 @@ export function checkWorkflowContent(file, content) {
       }
 
       const stepsField = fields.find((f) => f.key === 'steps');
-      if (!stepsField) continue;
-      for (const item of stepItems(stepsField.body)) {
-        const text = item.join('\n');
-        const usesSetupNode = /(?:^|\n)\s*(?:-\s+)?uses\s*:\s*actions\/setup-node@/m.test(text);
-        if (!usesSetupNode) continue;
-        // Check that `with:` contains a non-empty `cache:` key.
-        const withIdx = item.findIndex((line) => /^\s*(?:-\s+)?with\s*:/.test(line));
-        let hasCache = false;
-        if (withIdx >= 0) {
-          const withIndent = indentOf(item[withIdx].replace(/^(\s*)-\s+/, '$1  '));
-          for (let i = withIdx + 1; i < item.length; i += 1) {
-            const line = item[i];
-            if (!line.trim()) continue;
-            if (indentOf(line) <= withIndent) break;
-            if (/^\s*cache\s*:\s*\S+/.test(line)) {
-              hasCache = true;
-              break;
-            }
-          }
-        }
-        if (!hasCache) {
-          problems.push(`${file}: job "${job.key}" uses actions/setup-node without a cache (e.g. cache: pnpm)`);
-        }
+      for (let i = uncachedSetupNodes(stepsField?.body ?? []); i > 0; i -= 1) {
+        problems.push(`${file}: job "${job.key}" uses actions/setup-node without a cache (e.g. cache: pnpm)`);
       }
     }
     // 5. The required gate must wait for every job, or a new job could fail without blocking a merge.
@@ -220,14 +241,9 @@ export function checkWorkflowContent(file, content) {
     }
   }
 
-  for (const line of lines) {
-    const used = /(?:^\s*(?:-\s+)?|[{,]\s*)["']?uses["']?\s*:\s*([^\s,{}]+)/.exec(line)?.[1];
-    if (used && !unquote(used).startsWith('./') && !/@[0-9a-f]{40}$/.test(unquote(used))) {
-      problems.push(`${file}: "${unquote(used)}" is not pinned to a full commit SHA; write owner/repo@<sha> # <version>`);
-    }
-  }
+  problems.push(...unpinnedUses(file, lines));
 
-  const cacheWrites = lines.filter((line) => /(?:^|[\s{,])(?:--)?cache-to\b/.test(line));
+  const cacheWrites = lines.filter((line) => CACHE_WRITE.test(line));
   if (runsOnTags && cacheWrites.length) {
     problems.push(`${file}: writes a cache (cache-to) on a tag run, which only the same tag can read; drop it`);
   }
@@ -243,12 +259,18 @@ export function checkWorkflowContent(file, content) {
   return problems;
 }
 
-/** Checks every workflow file in `workflowsDir` and returns all problems found. */
+/** Checks every workflow file in `workflowsDir` and every local action in `actions/` beside it. */
 export function checkWorkflowsDir(workflowsDir) {
   const files = globSync(['*.yml', '*.yaml'], { cwd: workflowsDir }).sort();
   if (!files.length) return [`No workflow files found in ${workflowsDir}`];
-  return files.flatMap((name) =>
-    checkWorkflowContent(`.github/workflows/${name}`, readFileSync(join(workflowsDir, name), 'utf8')));
+  const actionsDir = join(workflowsDir, '..', 'actions');
+  const actions = globSync('**/action.{yml,yaml}', { cwd: actionsDir }).sort();
+  return [
+    ...files.flatMap((name) =>
+      checkWorkflowContent(`.github/workflows/${name}`, readFileSync(join(workflowsDir, name), 'utf8'))),
+    ...actions.flatMap((name) =>
+      checkActionContent(`.github/actions/${name}`, readFileSync(join(actionsDir, name), 'utf8'))),
+  ];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -258,6 +280,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const problem of problems) console.error(`::error title=Workflow guard::${problem}`);
     process.exitCode = 1;
   } else {
-    console.log('All workflow files pass CI guard checks (concurrency, triggers, timeout-minutes, setup-node cache, pinned actions).');
+    console.log('All workflow and action files pass CI guard checks (concurrency, triggers, timeout-minutes, setup-node cache, pinned actions).');
   }
 }
