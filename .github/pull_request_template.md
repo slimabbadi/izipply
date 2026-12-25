@@ -28,7 +28,7 @@ Does this change what data leaves the browser or what syncs between the extensio
 New column/table derived from existing data? yes/no — if yes, the migration backfills it and a migration test proves it
 <!-- Required when the PR adds a web/drizzle/*.sql file that creates a table or adds a column. Replace "yes/no — …" with "no" or "yes, backfilled in <migration file this PR adds>, tested in <test>". Without a backfill every existing row looks new after deploy. Migrations already on the base branch can't be edited. -->
 
-Changing the PR guards (scripts/pr-guards.mjs, the pr-guards workflow, this template, CODEOWNERS)? Add a line `Guard change acknowledged: <why>` here; the owner reviews it.
+Changing the checks (the PR guards, a workflow or local action, a lint, type or test setting)? Add a line `Guard change acknowledged: <why>` here.
 
 ## Closing the issue
 

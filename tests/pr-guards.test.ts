@@ -52,8 +52,27 @@ it('reads the sync section of the real PRODUCT.md, subheadings included, and acc
   expect(syncBoundaryProblem(['src/lib/sync-client.ts'], '# Product\n', before)).toBeUndefined();
 });
 
+// Listed before they exist: the Oxlint and knip settings and the first local action arrive with other changes.
+const NOT_YET = ['.oxlintrc.json', 'knip.json', '.github/actions/'];
+
 it('watches files that exist, so a rename cannot silently disarm the guard', () => {
-  for (const file of [...SYNC_FILES, ...GUARD_FILES]) expect(existsSync(file), file).toBe(true);
+  for (const file of [...SYNC_FILES, ...GUARD_FILES]) {
+    if (!NOT_YET.includes(file)) expect(existsSync(file), file).toBe(true);
+  }
+});
+
+it('covers every workflow and local action, and the lint, type and test settings', () => {
+  const workflows = globSync('.github/{workflows,actions}/**/*.{yml,yaml}');
+  expect(workflows.length).toBeGreaterThan(3);
+  const settings = globSync([
+    '{,web/,inbound/}{tsconfig.json,vitest.config.*}',
+    '{eslint,stylelint,playwright}.config.*',
+    '{eslint,stylelint}-rules/*',
+  ]);
+  expect(settings.length).toBeGreaterThan(10);
+  for (const file of [...workflows, ...settings, '.oxlintrc.json', 'knip.json', '.github/actions/new/action.yml']) {
+    expect(guardChangeProblem([file], ''), file).toContain(GUARD_MESSAGE);
+  }
 });
 
 /** Imports and re-exports that bring a value out of the protocol module; `import type` can't send or accept anything. */
@@ -85,7 +104,7 @@ it('watches every module that imports from the protocol, so a new sender or rece
 });
 
 it('protects the guards themselves: the list names them, CODEOWNERS assigns them to the owner, and the workflow runs every command', () => {
-  for (const file of ['scripts/pr-guards.mjs', 'tests/pr-guards.test.ts', 'scripts/check-extension-size.mjs', '.github/workflows/pr-guards.yml', '.github/pull_request_template.md', '.github/CODEOWNERS']) {
+  for (const file of ['scripts/pr-guards.mjs', 'tests/pr-guards.test.ts', 'scripts/check-extension-size.mjs', '.github/workflows/', '.github/pull_request_template.md', '.github/CODEOWNERS']) {
     expect(GUARD_FILES).toContain(file);
   }
   const owners = readFileSync('.github/CODEOWNERS', 'utf8').split('\n').filter((line) => !line.startsWith('#'));
