@@ -10,6 +10,7 @@
 //      data its first pass left and fails for that, not for flakiness
 //   7. Every action is pinned to a full commit SHA, local `./` ones excepted: a tag can be moved to other code
 //   8. No `cache-to` in a workflow that tags trigger: only that same tag could ever read the cache
+//   9. With a `pull_request` trigger, `cache-to` is written only on master: a PR's cache serves that PR alone
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -226,8 +227,13 @@ export function checkWorkflowContent(file, content) {
     }
   }
 
-  if (runsOnTags && lines.some((line) => /(?:^|[\s{,])(?:--)?cache-to\b/.test(line))) {
+  const cacheWrites = lines.filter((line) => /(?:^|[\s{,])(?:--)?cache-to\b/.test(line));
+  if (runsOnTags && cacheWrites.length) {
     problems.push(`${file}: writes a cache (cache-to) on a tag run, which only the same tag can read; drop it`);
+  }
+  const masterOnly = /^\s*(?:-\s+)?cache-to\s*:\s*\$\{\{\s*github\.ref == 'refs\/heads\/master' && /;
+  if (hasPullRequest && cacheWrites.some((line) => !masterOnly.test(line))) {
+    problems.push(`${file}: a PR run would write a cache; write it on master only: cache-to: \${{ github.ref == 'refs/heads/master' && '...' || '' }}`);
   }
 
   if (lines.some((line) => /--repeat-each\b/.test(line))) {

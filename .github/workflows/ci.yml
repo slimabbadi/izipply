@@ -201,8 +201,8 @@ jobs:
           target: worker
           load: true
           tags: jobfill-ci-worker:${{ github.run_id }}-${{ github.run_attempt }}
-          cache-from: type=gha,scope=ci-worker
-          cache-to: type=gha,mode=max,scope=ci-worker
+          # The layers security.yml saves on master. No cache-to: this workflow never runs on a push to master.
+          cache-from: type=gha,scope=security-worker
       - name: Check worker image size and migration tooling
         run: |
           image="jobfill-ci-worker:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

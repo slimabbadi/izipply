@@ -171,6 +171,27 @@ jobs:
     expect(checkWorkflowContent('release.yml', tagged("\n  push:\n    tags: ['v*']", '- run: echo build'))).toEqual([]);
   });
 
+  it('rejects a cache-to that a pull_request run would write', () => {
+    const building = (cacheTo: string) => validWorkflow.replace('      - run: pnpm test\n',
+      `      - uses: docker/build-push-action@${SHA}\n        with:\n          cache-to: ${cacheTo}\n`);
+    expect(checkWorkflowContent('pr.yml', building("${{ github.ref == 'refs/heads/master' && 'type=gha' || '' }}"))).toEqual([]);
+    for (const cacheTo of [
+      'type=gha,mode=max,scope=web',
+      "${{ github.ref != 'refs/heads/master' && 'type=gha' || '' }}",
+      "${{ github.event_name == 'pull_request' && 'type=gha' || '' }}",
+    ]) {
+      expect(checkWorkflowContent('pr.yml', building(cacheTo)), cacheTo).toEqual([expect.stringContaining('PR run would write a cache')]);
+    }
+  });
+
+  it('has the CI worker image read a cache the security workflow writes on master', () => {
+    const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
+    expect(workflow('ci')).toContain('cache-from: type=gha,scope=security-worker');
+    expect(workflow('security')).toContain("format('type=gha,mode=max,scope=security-{0}', matrix.target)");
+    expect(workflow('security')).toContain('target: [web, worker]');
+    expect(workflow('security')).toMatch(/\n  push:\n    branches: \[master\]\n/);
+  });
+
   it('grants the release CI job the read permissions its reusable workflow needs', () => {
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     const testJob = /^  test:\r?\n((?: {4}[^\r\n]+\r?\n)+)/m.exec(release)?.[1] ?? '';
