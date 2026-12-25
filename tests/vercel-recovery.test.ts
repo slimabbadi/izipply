@@ -401,7 +401,7 @@ describe('release recovery workflow guards', () => {
 
   it('uploads only the non-secret deployment state between prepare and promote', () => {
     const prepare = release.indexOf('deploy/vercel-release.sh --prepare');
-    const upload = release.indexOf('uses: actions/upload-artifact@v7', prepare);
+    const upload = release.indexOf('uses: actions/upload-artifact@', prepare);
     const promote = release.indexOf('deploy/vercel-release.sh --promote');
     const recover = release.indexOf('deploy/vercel-release.sh --recover');
     expect(prepare).toBeGreaterThan(0);

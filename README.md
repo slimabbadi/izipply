@@ -8,7 +8,7 @@
 **Open-source job application autofill and tracker.** Save your details once, fill application
 forms with a keypress, and keep every job you applied to on one board.
 
-[![CI](https://github.com/slimabbadi/izipply/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/slimabbadi/izipply/actions/workflows/ci.yml)
+[![Release build](https://github.com/slimabbadi/izipply/actions/workflows/release.yml/badge.svg)](https://github.com/slimabbadi/izipply/actions/workflows/release.yml)
 [![Release](https://img.shields.io/github/v/release/slimabbadi/izipply)](https://github.com/slimabbadi/izipply/releases)
 [![License: AGPL-3.0-only](https://img.shields.io/github/license/slimabbadi/izipply)](LICENSE)
 
@@ -209,7 +209,7 @@ changes to the guards follow the checks described in `AGENTS.md`. `pnpm install`
 pre-push hook, which refuses pushes of the checked-out commit that fail the type check or lint.
 A clean checkout can reuse the successful typecheck and lint pair from `pnpm check` in the same worktree.
 The hook compares source and generated types, installed dependency metadata, Node and pnpm versions.
-Missing or mismatched evidence runs both checks. CI always runs its own checks on code changes.
+Missing or mismatched evidence runs both checks. CI always runs its own checks on every pull request.
 
 ## License
 

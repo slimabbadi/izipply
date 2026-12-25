@@ -1,7 +1,7 @@
 name: Nightly flake hunt
 
-# Repeats the unit and browser suites three times with no retries so intermittent failures are tracked instead of
-# absorbed by CI's retry. Runs nightly, not on pull requests.
+# CI already fails a test that only passes on its retry, but it runs each test once. This repeats the browser suite
+# three times with no retries to find what a single run misses. Runs nightly, not on pull requests.
 
 on:
   schedule:
@@ -16,64 +16,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  unit:
-    name: Unit tests x3
+  # PR runs can only read caches written on master, and CI does not run there. A job saves its caches only when it
+  # succeeds, so this one runs no tests.
+  caches:
+    name: Save the caches PR runs read
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # lint-probes.test.mjs requires generated workspace types to verify typed ESLint rules.
-      - name: Generate workspace types
-        run: pnpm --filter jobfill-web --filter jobfill-inbound run types
-      - name: Run extension, web and inbound unit tests three times
-        env:
-          RESULTS_DIR: ${{ github.workspace }}/flake-results
-        run: |
-          mkdir -p "$RESULTS_DIR"
-          status=0
-          for run in 1 2 3; do
-            pnpm run test --reporter=default --reporter=json --outputFile.json="$RESULTS_DIR/unit-extension-$run.json" || status=1
-            pnpm --filter jobfill-web run test --reporter=default --reporter=json --outputFile.json="$RESULTS_DIR/unit-web-$run.json" || status=1
-            pnpm --filter jobfill-inbound run test --reporter=default --reporter=json --outputFile.json="$RESULTS_DIR/unit-inbound-$run.json" || status=1
-          done
-          exit "$status"
-      - name: Upload unit results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: flake-unit
-          path: flake-results
-          retention-days: 7
-          if-no-files-found: ignore
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium
 
   e2e:
     name: Playwright e2e x3
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       - name: Resolve Playwright version
         id: pw
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright Chromium
         id: pw-cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
@@ -103,7 +80,7 @@ jobs:
           exit "$status"
       - name: Upload e2e failure evidence
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flake-e2e-results
           path: e2e/output/results
@@ -111,7 +88,7 @@ jobs:
           if-no-files-found: ignore
       - name: Upload e2e results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flake-e2e
           path: flake-results
@@ -120,32 +97,27 @@ jobs:
 
   report:
     name: Report flaky tests
-    needs: [unit, e2e]
-    # A clean night reports too, so the list never keeps failures that are gone.
-    if: always()
+    needs: [e2e, caches]
+    # A clean night reports too, so the list never keeps failures that are gone. The list is master's: a run from
+    # another branch, or one cancelled by hand, leaves it alone.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.11.0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: pnpm
-      - name: Download unit results
-        continue-on-error: true
-        uses: actions/download-artifact@v7
-        with:
-          name: flake-unit
-          path: flake-results/unit
       - name: Download e2e results
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: flake-e2e
           path: flake-results/e2e
@@ -153,6 +125,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          UNIT_RESULT: ${{ needs.unit.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          CACHES_RESULT: ${{ needs.caches.result }}
         run: node scripts/flake-issue.mjs flake-results

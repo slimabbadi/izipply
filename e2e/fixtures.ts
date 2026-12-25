@@ -33,7 +33,9 @@ async function stopSync(anchor: Page, context: BrowserContext, extensionId: stri
   });
   if (!connected) return;
   await anchor.goto(`chrome-extension://${extensionId}/dashboard.html`);
-  await anchor.evaluate(() => chrome.runtime.sendMessage({ type: 'sync-pause' }));
+  const reply: { ok?: boolean; error?: string } | undefined = await anchor.evaluate(() => chrome.runtime.sendMessage({ type: 'sync-pause' }));
+  // Going on with sync still on would fail some later test instead of this reset.
+  if (reply?.ok !== true) throw new Error(`Could not turn sync off between tests: ${reply?.error ?? 'no reply'}`);
 }
 
 async function resetExtensionContext(context: BrowserContext, extensionId: string) {
