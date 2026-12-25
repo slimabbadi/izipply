@@ -121,7 +121,8 @@ jobs:
   report:
     name: Report flaky tests
     needs: [unit, e2e]
-    if: always() && (needs.unit.result == 'failure' || needs.e2e.result == 'failure')
+    # A clean night reports too, so the list never keeps failures that are gone.
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -148,34 +149,10 @@ jobs:
         with:
           name: flake-e2e
           path: flake-results/e2e
-      - name: Build the issue body
-        env:
-          RESULTS_DIR: flake-results
-        run: |
-          failures="$RUNNER_TEMP/failures.md"
-          if ! node scripts/flake-report.mjs "$RESULTS_DIR" > "$failures"; then
-            echo '- No failing test name was reported; the run failed before the tests produced results.' > "$failures"
-          fi
-          {
-            echo "The nightly flake hunt failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            echo ""
-            echo "Failing tests:"
-            echo ""
-            cat "$failures"
-          } > "$RUNNER_TEMP/issue.md"
-      - name: Open or update the flaky tests issue
+      - name: Update the flaky tests issue, and comment when the failing tests changed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          body="$RUNNER_TEMP/issue.md"
-          existing=$(gh issue list --state all --limit 100 --search 'in:title "Flaky tests found by the nightly run"' \
-            --json number,title \
-            --jq '.[] | select(.title == "Flaky tests found by the nightly run") | .number')
-          number=${existing%%$'\n'*}
-          if [ -n "$number" ]; then
-            state=$(gh issue view "$number" --json state --jq .state)
-            gh issue edit "$number" --body-file "$body"
-            if [ "$state" = "CLOSED" ]; then gh issue reopen "$number"; fi
-          else
-            gh issue create --title 'Flaky tests found by the nightly run' --body-file "$body"
-          fi
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: node scripts/flake-issue.mjs flake-results
