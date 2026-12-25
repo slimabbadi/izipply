@@ -14,7 +14,8 @@ export default defineConfig({
   testIgnore: process.env.CI || process.env.JOBFILL_E2E_VISUAL === '1' ? [] : ['**/00-visual.spec.ts'],
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? 'e2e/output/results',
   globalSetup: './e2e/global-setup.ts',
-  workers: process.env.CI ? 1 : localWorkers(),
+  // CI's 4-vCPU runners take 2 workers each; ci.yml splits the suite across 4 of them.
+  workers: process.env.CI ? 2 : localWorkers(),
   // Shards and local workers split tests across files and within files (bulk.spec.ts carries the bulk of the run).
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
