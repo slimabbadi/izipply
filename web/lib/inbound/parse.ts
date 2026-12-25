@@ -69,7 +69,7 @@ function sender(address: Address | undefined): string {
 const FORWARD_MARKER = /^(?:-{2,} *(?:forwarded message|weitergeleitete nachricht|original message|ursprüngliche nachricht) *-{2,}|begin forwarded message:|weitergeleitete nachricht:)$/i;
 const FORWARD_SUBJECT = /^(?:fw|fwd|wg)\s*:/i;
 const REPLY_HEADER = /^(?:on .+ wrote:|am .+ schrieb(?: .*)?:)$/i;
-const INLINE_HEADER = /^(from|von|date|datum|sent|gesendet|subject|betreff|to|an|cc|bcc|reply-to):\s*(.*)$/i;
+const INLINE_HEADER = /^(from|von|date|datum|sent|gesendet|subject|betreff|to|an|cc|bcc|reply-to):(.*)$/i;
 
 function* unquotedLines(text: string, offset = 0) {
   while (offset < text.length) {
@@ -103,8 +103,8 @@ function unwrapForward(subject: string, text: string, outerOffset: string | unde
     if (!line && !headers.size) continue;
     const header = INLINE_HEADER.exec(line);
     if (!header) break;
-    const [, label, value] = header;
-    const key = label.toLowerCase();
+    const key = header[1].toLowerCase();
+    const value = header[2].trim();
     if (value.length > MAX_INLINE_VALUE_CHARS || headers.has(key)) return null;
     headers.set(key, value);
     bodyStart = next;

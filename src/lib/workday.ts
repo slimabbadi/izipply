@@ -54,7 +54,7 @@ export function workdayDateValue(value: string) {
 }
 
 export function workdayPhone(value: string) {
-  const international = /^(?:\+|00)\s*(.*)$/.exec(value);
+  const international = /^(?:\+|00)(.*)$/s.exec(value);
   if (!international?.[1]) return { number: value.replace(/\D/g, ''), dial: '' };
   const digits = international[1].replace(/\(0\)/g, '').replace(/\D/g, '');
   const dial = /^(?:[17]|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1-46]|9[0-58]|[2-689]\d{2})/.exec(digits)?.[0] ?? '';

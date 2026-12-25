@@ -82,6 +82,7 @@ function withoutComments(text) {
 
 /** Fenced blocks; an unclosed one runs to the end, as on GitHub. */
 const withoutFences = (text) =>
+  // eslint-disable-next-line regexp/no-super-linear-backtracking -- GitHub caps a description at 65,536 characters, and the job has a time limit
   text.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n(?:[\s\S]*?^[ \t]*\1[`~]*[ \t]*$|[\s\S]*)/gm, '');
 
 /** Indented code blocks: four spaces or a tab after a blank line, outside a list, where the indent continues an item. */
@@ -136,6 +137,7 @@ export function closedIssues(body, repository = '') {
   return [...numbers];
 }
 
+// eslint-disable-next-line regexp/no-super-linear-backtracking -- GitHub caps an issue at 65,536 characters, and the job has a time limit
 const CRITERION = /^[ \t]*[-*][ \t]+\[([ x])\][ \t]+(.+?)[ \t]*$/gm;
 
 /** Every `- [ ]` or `- [x]` criterion in an issue body with its tick state; comments are ignored. */
