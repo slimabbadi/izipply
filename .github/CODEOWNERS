@@ -8,6 +8,8 @@
 /scripts/check-workflows.d.mts @slimabbadi
 /tests/check-workflows.test.ts @slimabbadi
 /scripts/local-checks.mjs @slimabbadi
+/scripts/check-release-commit.sh @slimabbadi
+/tests/release-commit.test.ts @slimabbadi
 /.githooks/pre-push @slimabbadi
 /.github/workflows/ @slimabbadi
 /.github/actions/ @slimabbadi

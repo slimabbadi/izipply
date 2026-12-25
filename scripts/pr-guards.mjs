@@ -33,6 +33,8 @@ export const GUARD_FILES = [
   'scripts/check-workflows.d.mts',
   'tests/check-workflows.test.ts',
   'scripts/local-checks.mjs',
+  'scripts/check-release-commit.sh',
+  'tests/release-commit.test.ts',
   '.githooks/pre-push',
   '.github/workflows/',
   '.github/actions/',
