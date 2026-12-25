@@ -219,11 +219,12 @@ failure. A single run cannot catch a problem that builds up with use, like leake
 Five runs create 70 of the 200 visitor schemas, so an immediate rerun of the job still fits. The site
 check is unaffected.
 
-The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN` for one Vercel project
-and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
-(Account Settings, Tokens) with that single project as scope. Their dates, rotation steps and
-verification checklist are in [docs/CREDENTIALS.md](../docs/CREDENTIALS.md), and a daily workflow
-opens an issue 30 days before expiry.
+The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN`, an environment secret
+for one Vercel project, and are open to `v*` tags only. Both tokens expire on 2027-12-17 and nothing
+reminds you, so keep the date in your calendar; an expired token fails the deploy job of the next
+release. To rotate one, create a token in Vercel (Account Settings, Tokens) with that single project as
+scope, replace the environment's `VERCEL_TOKEN`, and revoke the old token once a release has deployed
+with the new one. An unused `github-release-izipply-demo` token may still be listed there; revoke it.
 
 ### What demo mode does
 
