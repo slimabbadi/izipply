@@ -281,7 +281,8 @@ Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use
 1. Checks that both release images (`jobfill-web:<tag>` and `jobfill-worker:<tag>`) exist on
    GHCR, after taking the backup lock. If either is missing, it names the image and exits 1
    without dumping the database or changing the checkout, `.env` or containers.
-2. Dumps PostgreSQL to `before-<tag>.dump`.
+2. Dumps PostgreSQL to `before-<tag>.dump`. After an update that failed or was cut off, it never
+   replaces an existing dump: the new one becomes `before-<tag>-<time>.dump`.
 3. Checks out the tag, sets `JOBFILL_TAG` in `.env`, then pulls the images.
 4. Restarts the stack and waits for it to be healthy.
 5. Only once it is healthy, deletes older `before-*.dump` files in the backup folder. It keeps
@@ -295,9 +296,14 @@ Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use
 When another update already holds the update lock, the script logs why it stopped and exits 0.
 When the server is already on the requested version, it says so only if a version was passed as
 an argument; a no-argument cron run stays silent. If the stack doesn't become healthy, it
-switches back to the previous version and exits with an error. Run `deploy/pi-update.sh v1.1.0`
-to move to a specific release, including going back to an older one. The image check is part of
-the script itself, so it first applies to the update after the one that installs it.
+switches back to the previous version and exits with an error that names the dump to restore if a
+migration ran. Cron doesn't try that release again: each run logs `<tag> failed before` and exits 1
+until a newer release appears or you retry it with `deploy/pi-update.sh <tag>`. A failure before the
+new version starts, such as a broken download, is retried by the next run. So is an update that was
+cut off, for example by a power loss. The script keeps track of this in `.update-state` in the
+backup folder and deletes that file after a healthy update. Run `deploy/pi-update.sh v1.1.0`
+to move to a specific release, including going back to an older one. All of this is part of the
+script itself, so a change to it first applies to the update after the one that installs it.
 
 When `compose.loopback.yml` exists, the updater passes it in every Compose command and verifies
 `/api/health` on the published port from the host before it counts the update as healthy;
@@ -492,7 +498,7 @@ rm -rf "$work"
 
 If the Pi is fine and you only need a recent copy, skip R2 and the key: use a plain dump from
 `/opt/jobfill/backups` (`jobfill-YYYY-MM-DD.dump`, or the `before-<tag>.dump` that
-`deploy/pi-update.sh` writes) in place of `"$work/restore.dump"`.
+`deploy/pi-update.sh` writes and names in its error) in place of `"$work/restore.dump"`.
 
 The migration adds sync metadata to older dumps. The SQL then rotates the sync epoch, which
 a dump otherwise restores to its saved value. Resume sync in the same browser profiles.
