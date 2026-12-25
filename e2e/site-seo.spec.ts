@@ -246,17 +246,23 @@ test('the public pages set no cookies and load nothing from another server', asy
     const url = req.url();
     if (!url.startsWith('data:') && new URL(url).origin !== origin) elsewhere.push(url);
   });
+  // The test drives the page's timers, so a request put off until later is made now instead of waited for.
+  // The clock also fakes animation frames; the scroll below needs real ones to load lazy content.
+  await page.addInitScript(() => { Object.assign(window, { realFrame: window.requestAnimationFrame.bind(window) }); });
+  await page.clock.install();
   for (const path of ['/en', '/de', '/en/how-it-works', '/de/how-it-works', ...LEGAL.en, ...LEGAL.de]) {
     await page.goto(`${server()}${path}`);
-    await page.waitForLoadState('networkidle');
     // Scroll through, so anything loaded lazily is loaded too.
     await page.evaluate(async () => {
+      const { realFrame } = window as unknown as { realFrame: typeof requestAnimationFrame };
       for (let y = 0; y < document.body.scrollHeight; y += 600) {
         window.scrollTo(0, y);
-        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await new Promise((resolve) => realFrame(resolve));
       }
     });
-    await page.waitForLoadState('networkidle');
+    await page.clock.runFor(60_000);
+    // Requests are reported in the order they start, so once this one is answered the earlier ones are listed.
+    await page.evaluate(() => fetch('/api/health'));
   }
   expect(elsewhere).toEqual([]);
   expect(await context.cookies()).toEqual([]);
