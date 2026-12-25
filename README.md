@@ -209,7 +209,7 @@ changes to the guards follow the checks described in `AGENTS.md`. `pnpm install`
 pre-push hook, which refuses pushes of the checked-out commit that fail the type check or lint.
 A clean checkout can reuse the successful typecheck and lint pair from `pnpm check` in the same worktree.
 The hook compares source and generated types, installed dependency metadata, Node and pnpm versions.
-Missing or mismatched evidence runs both checks. CI always runs its own checks on code changes.
+Missing or mismatched evidence runs both checks. CI always runs its own checks on every pull request.
 
 ## License
 

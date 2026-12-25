@@ -5,7 +5,8 @@
 //      and `wip/**`
 //   3. `timeout-minutes` on every non-reusable job (jobs without job-level `uses:`)
 //   4. `cache:` on every `actions/setup-node` step
-//   5. A `ci-result` gate job, where present, needs every other job that does not run `if: always()`
+//   5. A `ci-result` gate job, where present, needs every other job that does not run `if: always()`, and no job
+//      it needs has an `if:` condition: GitHub counts a skipped job as passed, so every one of them always runs
 //   6. No Playwright `--repeat-each`: the e2e tests share one database per run, so a repeat sees the
 //      data its first pass left and fails for that, not for flakiness
 //   7. Every action is pinned to a full commit SHA, local `./` ones excepted: a tag can be moved to other code
@@ -204,7 +205,11 @@ export function checkWorkflowContent(file, content) {
       const listed = new Set((needs?.inline ?? '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean));
       for (const job of jobs) {
         if (job.key === gate.key) continue;
-        const runsAlways = childBlocks(job.body).some((f) => f.key === 'if' && /^always\(\)$/.test(f.inline.trim()));
+        const condition = childBlocks(job.body).find((f) => f.key === 'if');
+        if (condition && listed.has(job.key)) {
+          problems.push(`${file}: job "${job.key}" has an if: condition, but the ci-result gate needs it; CI jobs always run, so filter inside a step or move the job out of this workflow`);
+        }
+        const runsAlways = /^always\(\)$/.test(condition?.inline ?? '');
         if (!runsAlways && !listed.has(job.key)) {
           problems.push(`${file}: the ci-result gate does not need job "${job.key}", so its failure would not block a merge`);
         }

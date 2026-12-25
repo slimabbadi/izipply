@@ -185,8 +185,7 @@ limits shaped the code, and anyone changing demo storage or connections needs to
   (`web/lib/demo/mode.ts`), never at build time; the build must also succeed when they are unset or
   `[SENSITIVE]`.
 
-CI runs `scripts/demo-freeze-check.sh` against a throwaway Postgres when demo connection code, the
-check or its dependencies change.
+CI runs `scripts/demo-freeze-check.sh` against a throwaway Postgres on every pull request and release.
 
 ### Automatic deploys of the demo and izipply.com
 

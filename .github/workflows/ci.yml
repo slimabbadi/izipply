@@ -15,67 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/wip/') }}
 
 jobs:
-  changes:
-    name: Detect changed paths
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    outputs:
-      code: ${{ steps.filter.outputs.code }}
-      demo_freeze: ${{ steps.filter.outputs.demo_freeze }}
-      e2e: ${{ steps.filter.outputs.e2e }}
-      worker_image: ${{ steps.filter.outputs.worker_image }}
-    steps:
-      - name: Classify changed files
-        id: filter
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "demo_freeze=true" >> "$GITHUB_OUTPUT"
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-            echo "worker_image=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename'); then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "demo_freeze=true" >> "$GITHUB_OUTPUT"
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-            echo "worker_image=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          code=false
-          demo_freeze=false
-          e2e=false
-          worker_image=false
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$) ]]; then
-              code=true
-            fi
-            if [[ "$f" =~ ^(scripts/demo-freeze-check\.sh$|web/scripts/demo-freeze-check\.ts$|web/lib/demo/|web/lib/db/schema\.ts$|web/lib/dates\.ts$|web/lib/activity-kind\.ts$|web/lib/effort-kind\.ts$|src/lib/accent\.ts$|src/lib/calendar-day\.ts$|src/lib/email-status\.ts$|src/lib/job\.ts$|src/lib/job-details\.ts$|src/lib/posting-sections\.ts$|src/lib/text\.ts$|src/lib/types\.ts$|web/drizzle/|web/tsconfig\.json$|package\.json$|web/package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.github/workflows/ci\.yml$) ]]; then
-              demo_freeze=true
-            fi
-            if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$|inbound/|deploy/) ]]; then
-              e2e=true
-            fi
-            if [[ "$f" =~ ^(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmfile\.cjs|src/lib/|web/|worker-runtime/|\.github/workflows/ci\.yml$) ]]; then
-              worker_image=true
-            fi
-          done <<< "$files"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "demo_freeze=$demo_freeze" >> "$GITHUB_OUTPUT"
-          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
-          echo "worker_image=$worker_image" >> "$GITHUB_OUTPUT"
-
   lint:
     name: Typecheck & lint
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -121,8 +62,6 @@ jobs:
 
   test-extension:
     name: Unit tests (extension & inbound)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -145,8 +84,6 @@ jobs:
 
   test-web:
     name: Unit tests (web ${{ matrix.shard }}/2)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -168,10 +105,8 @@ jobs:
 
   demo-freeze:
     # Runs the real DemoPool against a throwaway Postgres to catch idle-session leaks after Vercel
-    # freezes an instance. Path-filtered to demo connection code, the check and its dependencies.
+    # freezes an instance.
     name: Demo freeze check
-    needs: changes
-    if: needs.changes.outputs.demo_freeze == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -191,8 +126,6 @@ jobs:
     # The real extension in a real browser against the real web app, so a change to the sync
     # protocol can't pass on either side alone. Sharded across 7 runners for wall-time speed.
     name: E2E (${{ matrix.shard }}/7)
-    needs: changes
-    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -253,8 +186,6 @@ jobs:
 
   worker-image:
     name: Worker image
-    needs: changes
-    if: needs.changes.outputs.worker_image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -290,27 +221,27 @@ jobs:
           echo "$output"
           grep -q 'DATABASE_URL is not set' <<<"$output"
 
-  # The one CI check the master ruleset requires. Path filters skip jobs, and a skipped matrix job
-  # reports under its unexpanded name, so the ruleset can't require those jobs directly.
+  # The one CI check the master ruleset requires: a matrix job reports one check per value, so the ruleset
+  # can't require those jobs directly. A skipped job counts as passed on GitHub, so here it fails.
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
+    needs: [lint, test-extension, test-web, demo-freeze, e2e, worker-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Fail when a needed job failed or was cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Fail when a needed job failed, was cancelled or was skipped
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: |
-          echo "A CI job failed or was cancelled: ${{ join(needs.*.result, ', ') }}"
+          echo "A CI job did not pass: ${{ join(needs.*.result, ', ') }}"
           exit 1
-      - name: Every needed job passed or was skipped by its path filter
+      - name: Every needed job passed
         run: echo "${{ join(needs.*.result, ', ') }}"
 
   ci-summary:
     name: CI timing summary
     if: always()
-    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
+    needs: [lint, test-extension, test-web, demo-freeze, e2e, worker-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
