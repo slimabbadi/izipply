@@ -1,8 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: [master]
+  # No push trigger for master: the ruleset requires up-to-date branches with no bypass, so what lands there is
+  # what the PR run tested, and a release runs all of this again. Bring back `push: branches: [master]` if
+  # "require branches to be up to date" is ever switched off.
   pull_request:
   workflow_dispatch:
   workflow_call:
