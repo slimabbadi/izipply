@@ -20,7 +20,7 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
 
   await page.goto(`${server()}/settings`);
   await page.getByRole('link', { name: 'Export & data' }).click();
-  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('button', { name: 'Choose spreadsheet (CSV)' })).toBeVisible();
   const picker = () => page.locator('input[type=file][accept*="csv"]');
   const search = () => page.getByRole('searchbox', { name: 'Search jobs' });
 
@@ -65,7 +65,6 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
 
   // Both landed on the board; the applied one kept its status and the other stayed saved.
   await page.goto(`${server()}/board`);
-  await page.waitForLoadState('networkidle');
   await search().fill(applied);
   await expect(page.getByText(applied).first()).toBeVisible();
   const appliedColumn = page.getByRole('region', { name: 'Applied', exact: true });
@@ -100,7 +99,6 @@ test('spreadsheet import reviews, rejects and writes a file', async ({ page }) =
 
   // The cancelled file was never written.
   await page.goto(`${server()}/board`);
-  await page.waitForLoadState('networkidle');
   await search().fill(cancelled);
   await expect(page.getByText(cancelled)).toHaveCount(0);
   await expect(page.getByText(/No jobs match/)).toBeVisible();
