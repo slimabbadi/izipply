@@ -251,6 +251,53 @@ jobs:
     }
   });
 
+  it('rejects continue-on-error on a job the gate needs, but not on one of its steps', () => {
+    const gated = `${validWorkflow}
+  ci-result:
+    if: always()
+    needs: [test, reusable]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo ok
+`;
+    for (const value of ['true', 'false', '${{ matrix.experimental }}']) {
+      const tolerated = gated.replace('  test:\n', `  test:\n    continue-on-error: ${value}\n`);
+      expect(checkWorkflowContent('gate.yml', tolerated), value)
+        .toEqual([expect.stringContaining('job "test" has continue-on-error')]);
+    }
+    const step = gated.replace('      - run: pnpm test\n', '      - run: pnpm test\n        continue-on-error: true\n');
+    expect(checkWorkflowContent('gate.yml', step)).toEqual([]);
+  });
+
+  it('reads quoted keys as the plain ones, so quoting cannot slip past a rule', () => {
+    const gated = `${validWorkflow}
+  ci-result:
+    if: always()
+    needs: [test, reusable]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo ok
+`;
+    const inJob = (line: string) => gated.replace('  test:\n', `  test:\n    ${line}\n`);
+    const extra = '  extra:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: false\n';
+    for (const quote of ['"', "'"]) {
+      const q = (key: string) => `${quote}${key}${quote}`;
+      for (const [content, problem] of [
+        [inJob(`${q('if')}: false`), 'has an if: condition'],
+        [inJob(`${q('continue-on-error')}: true`), 'has continue-on-error'],
+        [gated + extra.replace('extra:', `${q('extra')}:`), 'does not need job "extra"'],
+        [gated.replace('      - run: pnpm test\n', `      - run: pnpm test\n        with:\n          ${q('cache-to')}: type=gha\n`), 'would write a cache'],
+        [gated.replace('jobs:', `${q('jobs')}:`).replace('    timeout-minutes: 10\n', ''), 'missing a positive timeout-minutes'],
+        [gated.replace('          cache: pnpm\n', '').replace(`- uses: actions/setup-node`, `- ${q('uses')}: actions/setup-node`), 'without a cache'],
+        [gated.replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", `${q('cancel-in-progress')}: true`), 'cancel-in-progress: true'],
+      ] as const) {
+        expect(checkWorkflowContent('quoted.yml', content), `${quote} ${problem}`).toEqual([expect.stringContaining(problem)]);
+      }
+    }
+  });
+
   it('fails the CI result when a needed job failed, was cancelled or was skipped', () => {
     const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
     const gate = ci.slice(ci.indexOf('\n  ci-result:'));

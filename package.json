@@ -21,7 +21,7 @@
     "test:web": "pnpm --filter jobfill-web exec vitest run",
     "check:fast": "node scripts/check-fast.mjs",
     "check": "node scripts/heavy-lock.mjs --check pnpm run check:workspace",
-    "check:workspace": "node scripts/local-checks.mjs && pnpm lint:css && node scripts/check-workflows.mjs && node scripts/check-import-cycles.mjs && bash deploy/tests/pi-update.test.sh && bash deploy/tests/pi-smoke.test.sh && bash deploy/tests/pr-preflight.test.sh && bash deploy/tests/pre-push.test.sh && bash deploy/tests/pi-query.test.sh && bash deploy/tests/pi-readonly-role.test.sh && bash deploy/tests/vercel-release.test.sh && bash deploy/tests/update-extension.test.sh && pnpm -r --include-workspace-root run test",
+    "check:workspace": "node scripts/local-checks.mjs && pnpm lint:css && node scripts/check-workflows.mjs && node scripts/check-import-cycles.mjs && deploy/tests/run-all.sh && pnpm -r --include-workspace-root run test",
     "check:full": "pnpm check && pnpm e2e && node scripts/check-extension-size.mjs",
     "e2e": "node scripts/heavy-lock.mjs playwright test",
     "e2e:visual": "JOBFILL_E2E_VISUAL=1 node scripts/heavy-lock.mjs bash scripts/visual-baselines.sh",

@@ -11,8 +11,9 @@ permissions:
 concurrency: release
 
 jobs:
-  # Only merged code is released. A tag that edits this workflow skips the check: a tag ruleset on GitHub is the
-  # guard against that.
+  # Only merged code is released: this fails a tag on a commit that is not on master, and every other job waits for
+  # it. It catches an honest mistake. A tag runs its own copy of this workflow, so one that edits it can drop the job.
+  # A tag ruleset on GitHub stops v* tags being moved or deleted. A new tag can still be created on any commit.
   on-master:
     name: The tagged commit is on master
     runs-on: ubuntu-24.04
@@ -120,7 +121,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" izipply-chrome.zip --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+        run: |
+          # A second check behind the tag ruleset: had the tag moved while this run built, the release would name other
+          # code than its images hold. This endpoint follows an annotated tag to its commit.
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error title=Release commit::$TAG now points to $tagged, but this run built $GITHUB_SHA."
+            exit 1
+          fi
+          gh release create "$TAG" izipply-chrome.zip --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
 
   # Runs last and on its own: a failure here leaves the release and the Pi alone.
   vercel:

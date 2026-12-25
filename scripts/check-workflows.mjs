@@ -6,7 +6,8 @@
 //   3. `timeout-minutes` on every non-reusable job (jobs without job-level `uses:`)
 //   4. `cache:` on every `actions/setup-node` step
 //   5. A `ci-result` gate job, where present, needs every other job that does not run `if: always()`, and no job
-//      it needs has an `if:` condition: GitHub counts a skipped job as passed, so every one of them always runs
+//      it needs has an `if:` condition or `continue-on-error`: GitHub counts a skipped job as passed, and a job
+//      allowed to fail reports success, so every one of them always runs and can turn the result red
 //   6. No Playwright `--repeat-each`: the e2e tests share one database per run, so a repeat sees the
 //      data its first pass left and fails for that, not for flakiness
 //   7. Every action is pinned to a full commit SHA, local `./` ones excepted: a tag can be moved to other code
@@ -52,10 +53,10 @@ function yamlList(field) {
 
 /** Extracts lines belonging to a top-level YAML block (`key:`), excluding blank/comment-only lines. */
 function topLevelBlock(lines, key) {
-  const header = new RegExp(`^${key}\\s*:(.*)$`);
+  const header = new RegExp(`^(["']?)${key}\\1\\s*:(.*)$`);
   const start = lines.findIndex((line) => header.test(line));
   if (start < 0) return undefined;
-  const inline = header.exec(lines[start])[1].trim();
+  const inline = header.exec(lines[start])[2].trim();
   const body = [];
   for (let i = start + 1; i < lines.length; i += 1) {
     const line = lines[i];
@@ -77,9 +78,9 @@ function childBlocks(lines) {
     if (!line.trim()) continue;
     const indent = indentOf(line);
     if (indent === baseIndent) {
-      const match = /^([A-Za-z0-9_.-]+)\s*:(.*)$/.exec(line.trim());
+      const match = /^(["']?)([A-Za-z0-9_.-]+)\1\s*:(.*)$/.exec(line.trim());
       if (match) {
-        current = { key: match[1], inline: match[2].trim(), body: [] };
+        current = { key: match[2], inline: match[3].trim(), body: [] };
         entries.push(current);
       } else {
         current = undefined;
@@ -114,7 +115,7 @@ function stepItems(lines) {
 /** How many `actions/setup-node` steps under `steps:` set no `cache:` in their `with:`. */
 function uncachedSetupNodes(stepsBody) {
   return stepItems(stepsBody).filter((item) => {
-    if (!/(?:^|\n)\s*(?:-\s+)?uses\s*:\s*actions\/setup-node@/m.test(item.join('\n'))) return false;
+    if (!/(?:^|\n)\s*(?:-\s+)?["']?uses["']?\s*:\s*["']?actions\/setup-node@/m.test(item.join('\n'))) return false;
     const withIdx = item.findIndex((line) => /^\s*(?:-\s+)?with\s*:/.test(line));
     if (withIdx < 0) return true;
     const withIndent = indentOf(item[withIdx].replace(/^(\s*)-\s+/, '$1  '));
@@ -136,7 +137,7 @@ function unpinnedUses(file, lines) {
   });
 }
 
-const CACHE_WRITE = /(?:^|[\s{,])(?:--)?cache-to\b/;
+const CACHE_WRITE = /(?:^|[\s{,])["']?(?:--)?cache-to\b/;
 
 /** Checks a local composite action: its steps run inside the workflows that call it, so their rules apply here too. */
 export function checkActionContent(file, content) {
@@ -196,8 +197,8 @@ export function checkWorkflowContent(file, content) {
   if (!concurrency) {
     problems.push(`${file}: missing top-level concurrency group`);
   } else if (hasPush) {
-    const cancelLine = concurrency.body.find((line) => /^\s*cancel-in-progress\s*:/.test(line));
-    if (cancelLine && /^\s*cancel-in-progress\s*:\s*true\s*$/i.test(cancelLine)) {
+    const cancel = childBlocks(concurrency.body).find((f) => f.key === 'cancel-in-progress');
+    if (cancel && /^true$/i.test(cancel.inline)) {
       problems.push(`${file}: cancel-in-progress: true on a push workflow would cancel master/release runs; gate it on github.event_name == 'pull_request'`);
     }
   }
@@ -229,7 +230,11 @@ export function checkWorkflowContent(file, content) {
       const listed = new Set((needs?.inline ?? '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean));
       for (const job of jobs) {
         if (job.key === gate.key) continue;
-        const condition = childBlocks(job.body).find((f) => f.key === 'if');
+        const fields = childBlocks(job.body);
+        const condition = fields.find((f) => f.key === 'if');
+        if (listed.has(job.key) && fields.some((f) => f.key === 'continue-on-error')) {
+          problems.push(`${file}: job "${job.key}" has continue-on-error, so the ci-result gate would pass when it fails; remove it`);
+        }
         if (condition && listed.has(job.key)) {
           problems.push(`${file}: job "${job.key}" has an if: condition, but the ci-result gate needs it; CI jobs always run, so filter inside a step or move the job out of this workflow`);
         }
@@ -247,7 +252,7 @@ export function checkWorkflowContent(file, content) {
   if (runsOnTags && cacheWrites.length) {
     problems.push(`${file}: writes a cache (cache-to) on a tag run, which only the same tag can read; drop it`);
   }
-  const masterOnly = /^\s*(?:-\s+)?cache-to\s*:\s*\$\{\{\s*github\.ref == 'refs\/heads\/master' && /;
+  const masterOnly = /^\s*(?:-\s+)?["']?cache-to["']?\s*:\s*\$\{\{\s*github\.ref == 'refs\/heads\/master' && /;
   if (hasPullRequest && cacheWrites.some((line) => !masterOnly.test(line))) {
     problems.push(`${file}: a PR run would write a cache; write it on master only: cache-to: \${{ github.ref == 'refs/heads/master' && '...' || '' }}`);
   }

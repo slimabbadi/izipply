@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -83,6 +83,38 @@ describe('the release commit check', () => {
   });
 });
 
+describe('creating the release', () => {
+  const release = readFileSync('.github/workflows/release.yml', 'utf8');
+  const block = /- name: Create the GitHub release\n[\s\S]*?\n {8}run: \|\n((?:(?: {10}.*)?\n)+)/.exec(release)![1]!;
+  const step = block.replace(/^ {10}/gm, '');
+  const built = 'a'.repeat(40);
+
+  /** Runs the workflow's own step, as Actions runs `run:`, with a `gh` that answers the tag lookup with `lookup`. */
+  function publish(lookup: string) {
+    const dir = mkdtempSync(join(scratch, 'publish-'));
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'bin/gh'), `#!/bin/sh\nif [ "$1" = api ]; then echo "$2" > "${dir}/asked"; ${lookup}; fi\ntouch "${dir}/created"\n`);
+    chmodSync(join(dir, 'bin/gh'), 0o755);
+    const result = spawnSync('bash', ['-e', '-c', step], {
+      cwd: dir, encoding: 'utf8',
+      env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, TAG: 'v1.0.0', GITHUB_SHA: built, GITHUB_REPOSITORY: 'o/r' },
+    });
+    return { status: result.status, created: existsSync(join(dir, 'created')), asked: readFileSync(join(dir, 'asked'), 'utf8').trim() };
+  }
+
+  it('releases when the tag still points to the built commit', () => {
+    expect(publish(`echo ${built}; exit 0`)).toEqual({ status: 0, created: true, asked: 'repos/o/r/commits/refs/tags/v1.0.0' });
+  });
+
+  it('releases nothing when the tag moved, or the lookup fails or says nothing', () => {
+    for (const lookup of [`echo ${'b'.repeat(40)}; exit 0`, `echo ${built}; exit 1`, 'echo "{}"; exit 1', 'exit 0']) {
+      const result = publish(lookup);
+      expect(result.status, lookup).not.toBe(0);
+      expect(result.created, lookup).toBe(false);
+    }
+  });
+});
+
 it('is the first job of the release, and every other job needs it without a condition of its own', () => {
   const release = readFileSync('.github/workflows/release.yml', 'utf8');
   const jobs = new Map(release.split('\njobs:\n')[1]!.split(/^(?= {2}[\w-]+:\n)/m).filter((block) => /^ {2}[\w-]+:/.test(block))
@@ -96,6 +128,7 @@ it('is the first job of the release, and every other job needs it without a cond
   expect(jobs.size).toBeGreaterThan(4);
   for (const [name, block] of jobs) {
     if (name !== 'on-master') expect(reaches(name), name).toBe(true);
-    expect(block, name).not.toMatch(/^ {4}if:|continue-on-error/m);
+    expect(block, name).not.toMatch(/^ {4}if:/m);
+    expect(block, name).not.toContain('continue-on-error');
   }
 });
