@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -39,7 +39,7 @@ beforeEach(() => {
   mkdirSync(join(scratch, 'bin'));
   mkdirSync(repo);
   const pnpm = join(scratch, 'bin/pnpm');
-  writeFileSync(pnpm, '#!/bin/sh\necho "$*" >> "$CALLS"\ncase "$*" in *"$FAIL_ON"*) [ -n "$FAIL_ON" ] && echo "boom from $FAIL_ON" && exit 1;; esac\nexit 0\n');
+  writeFileSync(pnpm, '#!/bin/sh\necho "$*" >> "$CALLS"\ncase "$*" in *"$FAIL_ON"*) [ -n "$FAIL_ON" ] && echo "boom from $FAIL_ON" && exit 1;; esac\ncase "$*" in *"vitest list"*) case "$*" in *jobfill-web*) echo "${LIST_WEB:-[]}";; *) echo "[]";; esac;; esac\nexit 0\n');
   chmodSync(pnpm, 0o755);
   git('init', '-q', '-b', 'master');
   for (const file of ['src/kept.ts', 'src/gone.ts', 'src/committed.ts']) write(file);
@@ -64,7 +64,7 @@ it('lints committed, uncommitted and new files, and tests every workspace agains
   expect(result.status, result.stdout + result.stderr).toBe(0);
   const lint = result.calls.find((call) => call.includes('eslint'));
   expect(lint).toBe('exec eslint --no-warn-ignored src/committed.ts src/kept.ts web/new file.tsx');
-  expect(result.calls.filter((call) => call.includes(`vitest run --changed ${base}`))).toHaveLength(3);
+  expect(result.calls.filter((call) => call.includes(`vitest list --filesOnly --json --changed ${base}`))).toHaveLength(3);
   expect(result.calls).not.toContain('lint:css');
 });
 
@@ -76,8 +76,42 @@ it('lints everything when a lint rule changes, and CSS when a stylesheet does', 
   expect(calls).toContain('lint:css');
 });
 
-it.each(['typecheck', 'eslint', 'jobfill-web'])('fails and shows the output when %s fails', (failOn) => {
+it('runs the tests that import a change together with every test that reads files from disk', () => {
+  write('tests/inventory.test.ts', "readFileSync('DESIGN.md');\n");
+  write('tests/plain.test.ts');
+  write('web/tests/data/deep.test.ts', "readdirSync('app');\n");
+  process.env.LIST_WEB = JSON.stringify(['imports', 'data/deep'].map((name) => ({ file: join(realpathSync(repo), `web/tests/${name}.test.ts`) })));
+  try {
+    const result = check();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.calls.filter((call) => call.includes('vitest run')).sort()).toEqual([
+      '--filter jobfill-web exec vitest run tests/data/deep.test.ts tests/imports.test.ts',
+      'exec vitest run tests/inventory.test.ts',
+    ]);
+  } finally {
+    delete process.env.LIST_WEB;
+  }
+});
+
+it('fails when Vitest cannot say which tests a change affects', () => {
+  process.env.LIST_WEB = 'not json';
+  try {
+    const result = check();
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('could not list changed tests');
+  } finally {
+    delete process.env.LIST_WEB;
+  }
+});
+
+it('takes the same machine-wide slot as the full check', () => {
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+  for (const name of ['check', 'check:fast']) expect(scripts[name]).toMatch(/^node scripts\/heavy-lock\.mjs --check /);
+});
+
+it.each(['typecheck', 'eslint', 'vitest list', 'vitest run'])('fails and shows the output when %s fails', (failOn) => {
   write('src/kept.ts', 'changed\n');
+  write('tests/reads.test.ts', "readFileSync('a');\n");
   process.env.FAIL_ON = failOn;
   try {
     const result = check();

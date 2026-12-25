@@ -183,7 +183,7 @@ Read the full [privacy policy](PRIVACY.md).
 pnpm dev         # Chrome with live reload
 pnpm test        # field matching and job detection tests
 pnpm typecheck
-pnpm check:fast  # while editing: types, plus lint and tests for what changed on this branch
+pnpm check:fast  # while editing and before most pushes: types, plus lint and tests for what changed
 pnpm check       # workspace typechecks, lint, Pi update fixtures and unit tests
 pnpm check:full  # also rebuild the extension, run browser tests and check bundle size
 ```

@@ -1,17 +1,26 @@
 #!/usr/bin/env node
-// The check to run while editing: types, plus lint and tests for what changed since `base`
-// (default: where this branch left origin/master), uncommitted and new files included.
+// The check to run while editing and before a push that is not Critical (docs/agent-checks.md):
+// types, plus lint and tests for what changed since `base` (default: where this branch left
+// origin/master), uncommitted and new files included.
 //
-//   node scripts/check-fast.mjs [base]
+//   pnpm check:fast [base]
 //
-// It does not replace `pnpm check`. Vitest follows imports, so tests that read files from disk
-// (design inventory, docs structure, lint probes) are not selected by those files, and typed lint
-// rules can fail in an unchanged file. The deploy shell tests never run here.
+// Vitest selects tests by import, so every test that reads files from disk (design inventory, docs
+// structure) always runs too. CI still runs everything. Not covered here: tests that only start a
+// script as a process, typed lint rules that fail in an unchanged file, and the deploy shell tests.
 import { spawn, spawnSync } from 'node:child_process';
+import { join, relative } from 'node:path';
 
 const LINTED = /\.(?:ts|tsx|mts|mjs)$/;
 // A change to the linter itself can fail any file.
 const LINTS_EVERYTHING = /^(?:eslint\.config\.mjs|eslint-rules\/|package\.json|pnpm-lock\.yaml|\.pnpmfile\.cjs)/;
+
+const READS_FILES = 'readFileSync|readdirSync|globSync|readFile\\(';
+const WORKSPACES = [
+  { name: 'extension', dir: '', pnpm: [] },
+  { name: 'web', dir: 'web/', pnpm: ['--filter', 'jobfill-web'] },
+  { name: 'inbound', dir: 'inbound/', pnpm: ['--filter', 'jobfill-inbound'] },
+];
 
 function git(...args) {
   const result = spawnSync('git', args, { encoding: 'utf8' });
@@ -19,6 +28,38 @@ function git(...args) {
     throw new Error(`git ${args.join(' ')} failed: ${(result.stderr || result.error?.message || '').trim()}`);
   }
   return result.stdout;
+}
+
+/** The workspace's tests that read files from disk, as paths inside the workspace. */
+function fileReadingTests(dir) {
+  const args = ['grep', '-lzE', '--untracked', READS_FILES, '--', `${dir}tests/*.test.*`];
+  const result = spawnSync('git', args, { encoding: 'utf8' });
+  // Exit 1 means no match.
+  if (result.error || result.status > 1) {
+    throw new Error(`git grep failed: ${(result.stderr || result.error?.message || '').trim()}`);
+  }
+  return result.stdout.split('\0').filter(Boolean).map((file) => file.slice(dir.length));
+}
+
+/** Asks Vitest which tests import a changed file. Throws when it cannot tell. */
+function importingTests({ dir, pnpm }, base) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('pnpm', [...pnpm, 'exec', 'vitest', 'list', '--filesOnly', '--json', '--changed', base],
+      { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.once('error', reject);
+    child.once('close', (code) => {
+      try {
+        if (code !== 0) throw new Error(`exit ${code}`);
+        resolve(JSON.parse(stdout).map(({ file }) => relative(join(process.cwd(), dir), file)));
+      } catch (error) {
+        reject(new Error(`could not list changed tests: ${error.message}\n${stdout}${stderr}`));
+      }
+    });
+  });
 }
 
 /** Runs one check with its output held back, so parallel checks do not interleave. */
@@ -47,7 +88,21 @@ async function main() {
     ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0'),
   ].filter(Boolean);
   const files = changed.some((file) => LINTS_EVERYTHING.test(file)) ? ['.'] : changed.filter((file) => LINTED.test(file));
-  const tests = ['exec', 'vitest', 'run', '--changed', base, '--passWithNoTests'];
+  const runTests = async (workspace) => {
+    const name = `tests (${workspace.name})`;
+    let selected;
+    try {
+      selected = [...new Set([...await importingTests(workspace, base), ...fileReadingTests(workspace.dir)])].sort();
+    } catch (error) {
+      console.log(`${error.message}\nFAIL  ${name}`);
+      return false;
+    }
+    if (!selected.length) {
+      console.log(`pass  ${name}  none affected`);
+      return true;
+    }
+    return run(`${name}, ${selected.length} files`, [...workspace.pnpm, 'exec', 'vitest', 'run', ...selected]);
+  };
 
   // Typed lint reads types that the typecheck generates, so it goes second.
   const typesThenLint = async () => {
@@ -59,12 +114,10 @@ async function main() {
   const results = await Promise.all([
     typesThenLint(),
     ...(changed.some((file) => file.endsWith('.css')) ? [run('lint:css', ['lint:css'])] : []),
-    run('tests (extension)', tests),
-    run('tests (web)', ['--filter', 'jobfill-web', ...tests]),
-    run('tests (inbound)', ['--filter', 'jobfill-inbound', ...tests]),
+    ...WORKSPACES.map(runTests),
   ]);
   const ok = results.every(Boolean);
-  if (ok) console.log('Changed files pass. `pnpm check` is still the full check.');
+  if (ok) console.log('Changed files pass. Critical changes still need `pnpm check` before a push.');
   process.exitCode = ok ? 0 : 1;
 }
 
