@@ -1,7 +1,7 @@
 name: Nightly flake hunt
 
-# Repeats the browser suite three times with no retries so intermittent failures are tracked instead of
-# absorbed by CI's retry. Runs nightly, not on pull requests.
+# CI already fails a test that only passes on its retry, but it runs each test once. This repeats the browser suite
+# three times with no retries to find what a single run misses. Runs nightly, not on pull requests.
 
 on:
   schedule:
@@ -97,9 +97,10 @@ jobs:
 
   report:
     name: Report flaky tests
-    needs: [e2e]
-    # A clean night reports too, so the list never keeps failures that are gone.
-    if: always()
+    needs: [e2e, caches]
+    # A clean night reports too, so the list never keeps failures that are gone. The list is master's: a run from
+    # another branch, or one cancelled by hand, leaves it alone.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -125,4 +126,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          CACHES_RESULT: ${{ needs.caches.result }}
         run: node scripts/flake-issue.mjs flake-results

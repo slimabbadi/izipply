@@ -176,7 +176,7 @@ describe('updating the flaky tests issue', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   const TITLE = 'Flaky tests found by the nightly run';
-  function update(issues: object[], result: string, failing: boolean) {
+  function update(issues: object[], result: string, failing: boolean, caches = 'success') {
     writeFileSync(join(dir, 'calls'), '');
     writeFileSync(join(dir, 'issues'), JSON.stringify(issues));
     if (failing) {
@@ -186,7 +186,7 @@ describe('updating the flaky tests issue', () => {
     }
     const run = spawnSync(process.execPath, ['scripts/flake-issue.mjs', join(dir, 'results')], {
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, DIR: dir, RUN_URL: RUN, E2E_RESULT: result },
+      env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, DIR: dir, RUN_URL: RUN, E2E_RESULT: result, CACHES_RESULT: caches },
     });
     expect(run.status, run.stderr).toBe(0);
     return readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').filter(Boolean);
@@ -212,6 +212,25 @@ describe('updating the flaky tests issue', () => {
     expect(update([issue('OPEN', '')], result, false)).toEqual(['comment 103', 'edit 103']);
     expect(sent('comment')).toContain(`e2e: ${result}`);
     expect(sent('comment')).not.toContain('Every test passed');
+  });
+
+  it('names every job that failed without results, beside the tests that failed', () => {
+    update([issue('OPEN', '')], 'failure', true, 'failure');
+    expect(sent('edit')).toContain('- b.spec.ts › loads');
+    expect(sent('edit')).toContain('- The caches job did not pass, so PR runs may miss their caches (caches: failure)');
+    rmSync(join(dir, 'results/e2e-1.json'));
+    update([issue('OPEN', '')], 'failure', false, 'cancelled');
+    expect(sent('edit')).toContain('(e2e: failure)');
+    expect(sent('edit')).toContain('(caches: cancelled)');
+  });
+
+  it('writes the list from master only, never after a cancel, and reads the result of every job it waits for', () => {
+    const workflow = readFileSync('.github/workflows/flake-hunt.yml', 'utf8');
+    const report = workflow.slice(workflow.indexOf('\n  report:\n'));
+    expect(report).toContain("\n    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}\n");
+    const needed = /\n {4}needs: \[(.+)\]\n/.exec(report)![1]!.split(', ');
+    expect(needed).toEqual(['e2e', 'caches']);
+    for (const job of needed) expect(report).toContain(`${job.toUpperCase()}_RESULT: \${{ needs.${job}.result }}`);
   });
 
   it('reopens a closed issue with a comment even when the same test failed before, and opens one when none exists', () => {
