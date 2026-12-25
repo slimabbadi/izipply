@@ -113,6 +113,28 @@ describe('the e2e hydration guard', () => {
   });
 });
 
+// Silence and elapsed time say nothing about the page: both pass on a slow run before the work has happened.
+describe('the e2e waiting guard', () => {
+  const blindWaits = (source: string) => source.split('\n')
+    .flatMap((line, index) => (/networkidle|waitForTimeout\s*\(/.test(line) ? [`${index + 1}: ${line.trim()}`] : []));
+
+  it('no spec waits for a quiet network or a fixed time', () => {
+    const specs = readdirSync(join(root, 'e2e')).filter((name) => name.endsWith('.spec.ts'));
+    const offenders = specs.flatMap((name) => blindWaits(read(join('e2e', name))).map((found) => `e2e/${name}:${found}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it('reports each form of both waits', () => {
+    const source = [
+      "await page.waitForLoadState('networkidle');",
+      "await page.goto('/x', { waitUntil: 'networkidle' });",
+      'await other.waitForTimeout(1_100);',
+      'await expect(page.getByRole(\'status\')).toBeVisible();',
+    ].join('\n');
+    expect(blindWaits(source).map((found) => Number.parseInt(found, 10))).toEqual([1, 2, 3]);
+  });
+});
+
 it('invalidates a cached web build when only a shared stylesheet changes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'web-build-'));
   try {

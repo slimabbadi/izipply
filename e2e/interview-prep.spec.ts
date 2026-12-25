@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { formatCalendarDay } from '../src/lib/calendar-day';
+import { eventSequence } from '../web/lib/ics';
 import { expect, test } from './test';
 import { forget, ownerDay, seedJob as pushJob, server } from './sync';
 
@@ -123,8 +124,8 @@ test('a rescheduled interview downloads with a higher SEQUENCE, also after a rel
   await expect(prep(page).getByRole('button', { name: 'Export .ics' })).toBeVisible();
   const first = await sequence();
 
-  // The revision counts whole seconds, so the reschedule has to land in a later one.
-  await page.waitForTimeout(1_100);
+  // The revision counts whole seconds, so the reschedule has to land in a later one. The server runs on this clock.
+  await expect.poll(() => eventSequence(Date.now())).toBeGreaterThan(first);
   await page.getByRole('link', { name: 'Timeline' }).click();
   await schedule(page).getByRole('button', { name: 'Edit' }).click();
   await schedule(page).getByLabel('Day', { exact: true }).fill(secondDay);
