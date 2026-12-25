@@ -186,7 +186,7 @@ describe('updating the flaky tests issue', () => {
     }
     const run = spawnSync(process.execPath, ['scripts/flake-issue.mjs', join(dir, 'results')], {
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, DIR: dir, RUN_URL: RUN, UNIT_RESULT: 'success', E2E_RESULT: result },
+      env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, DIR: dir, RUN_URL: RUN, E2E_RESULT: result },
     });
     expect(run.status, run.stderr).toBe(0);
     return readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').filter(Boolean);
