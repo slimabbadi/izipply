@@ -128,6 +128,18 @@ describe('the legal pages', () => {
     },
   );
 
+  it.each([['en', 'privacy'], ['de', 'datenschutz']])('/%s/%s discloses the visit counter in the demo only', async (locale, legal) => {
+    const elsewhere = await render(locale, legal);
+    expect(elsewhere).not.toContain('PostHog');
+    vi.stubEnv('JOBFILL_DEMO', '1');
+    const demo = await render(locale, legal);
+    expect(demo).toContain('PostHog');
+    expect(demo).not.toContain('We use no analytics tools');
+    expect(demo).not.toContain('Wir verwenden keine Analysewerkzeuge');
+    expect(demo).not.toContain('This website sets no cookies');
+    expect(demo).not.toContain('Diese Website setzt keine Cookies');
+  });
+
   it('matches the committed operator: noindex exactly while a required field is empty', async () => {
     for (const [locale, legal, page] of PAGES) {
       const complete = missingFields(page, OPERATOR).length === 0;

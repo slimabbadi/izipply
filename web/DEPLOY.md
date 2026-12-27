@@ -150,6 +150,10 @@ self-hosted server above, and needs no worker, Google credentials, Gmail or mode
    combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, when it has no demo database URL, or when
    `JOBFILL_DEMO` is a value other than `1` or `0`.
 
+In demo mode every page carries an inline script (`web/lib/demo/counter.ts`) that loads the visit
+counter from `stats.slim-abbadi.com`, only when the browser's address is `demo.izipply.com`. It
+drops pages and links it does not know, because a visitor may have typed them.
+
 ### How the hosting behaves
 
 Demo mode runs on Vercel's serverless functions against a small managed PostgreSQL database. These

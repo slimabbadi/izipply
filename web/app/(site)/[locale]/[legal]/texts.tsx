@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatCalendarDay } from '@shared/calendar-day';
 import { PRIVACY_UPDATED, type LegalPage, type Operator } from '@/lib/legal';
+import { isDemoMode } from '@/lib/demo/mode';
 import { isLandingOnly, REPO_URL, repoFile, webAnalyticsToken } from '@/lib/site';
 import type { WaitlistLocale } from '@/lib/waitlist';
 
@@ -109,7 +110,23 @@ function german(page: LegalPage, operator: Operator): LegalText {
         <Contact operator={operator} labels={contact} />
 
         <h2>Cookies und Website-Statistik</h2>
-        <p>Diese Website setzt keine Cookies. Schriften und Bilder werden von dieser Website geladen.</p>
+        <p>
+          {isDemoMode()
+            ? 'Die Demo setzt ein Cookie mit bis zu sieben Tagen Laufzeit, damit deine Änderungen deiner Demo zugeordnet bleiben.'
+            : 'Diese Website setzt keine Cookies. Schriften und Bilder werden von dieser Website geladen.'}
+        </p>
+        {isDemoMode() && (
+          <p>
+            Auf demo.izipply.com zählen wir Besuche mit einem eigenen Zähler, ohne Cookies und ohne etwas in deinem Browser zu
+            speichern. Er übermittelt den Seitenpfad ohne alles nach einem „?“, angeklickte Links zu izipply.com oder zum Quellcode, dass ein
+            E-Mail-Link angeklickt wurde,
+            die Website, von der du kommst, dein Land, ob das Fenster schmal ist, und eine Zufallskennung, die nur bis zum nächsten
+            Laden der Seite gilt. Der Zähler läuft bei Cloudflare, Inc. Deine IP-Adresse nutzt er nur, um Missbrauch zu begrenzen,
+            und gibt sie nicht weiter. Die Zahlen gehen an PostHog in der EU. Sendet dein Browser „Do Not Track“ oder „Global
+            Privacy Control“, wirst du nicht gezählt. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Unser berechtigtes Interesse
+            ist zu wissen, ob die Demo genutzt wird.
+          </p>
+        )}
         {webAnalyticsToken() ? (
           <p>
             Auf den Startseiten nutzen wir Cloudflare Web Analytics, um Besuche und Ladezeiten zu messen. Dein Browser lädt dazu
@@ -117,7 +134,7 @@ function german(page: LegalPage, operator: Operator): LegalText {
             Browserspeicher. Wir nutzen die Statistik, um die Website zu verbessern.
             Weitere Informationen findest du in der <a href="https://www.cloudflare.com/privacypolicy/">Datenschutzerklärung von Cloudflare</a>.
           </p>
-        ) : <p>Wir verwenden keine Analysewerkzeuge. Auch Skripte werden von dieser Website geladen.</p>}
+        ) : !isDemoMode() && <p>Wir verwenden keine Analysewerkzeuge. Auch Skripte werden von dieser Website geladen.</p>}
 
         <h2>Hosting und Server-Protokolle</h2>
         <p>
@@ -225,7 +242,21 @@ function english(page: LegalPage, operator: Operator): LegalText {
         <Contact operator={operator} labels={contact} />
 
         <h2>Cookies and website analytics</h2>
-        <p>This website sets no cookies. It serves fonts and images itself.</p>
+        <p>
+          {isDemoMode()
+            ? 'The demo uses a cookie that lasts up to seven days to keep your changes associated with your demo.'
+            : 'This website sets no cookies. It serves fonts and images itself.'}
+        </p>
+        {isDemoMode() && (
+          <p>
+            On demo.izipply.com we count visits with our own counter, without cookies and without storing anything in your browser.
+            It passes on the page path without anything after a “?”, clicked links to izipply.com or the source code, that an email link
+            was clicked, the site you came from, your country, whether the window is narrow, and a random ID that lasts only until the page is loaded again.
+            The counter runs on Cloudflare, Inc. It uses your IP address only to limit abuse and does not pass it on. The numbers
+            go to PostHog in the EU. If your browser sends “Do Not Track” or “Global Privacy Control”, you are not counted. The
+            legal basis is Art. 6(1)(f) GDPR. Our legitimate interest is knowing whether the demo is used.
+          </p>
+        )}
         {webAnalyticsToken() ? (
           <p>
             We use Cloudflare Web Analytics on the landing pages to measure visits and page load times. Your browser loads a
@@ -233,7 +264,7 @@ function english(page: LegalPage, operator: Operator): LegalText {
             storage. We use these measurements to improve the site.
             See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a> for more information.
           </p>
-        ) : <p>We use no analytics tools. This website also serves its own scripts.</p>}
+        ) : !isDemoMode() && <p>We use no analytics tools. This website also serves its own scripts.</p>}
 
         <h2>Hosting and server logs</h2>
         <p>

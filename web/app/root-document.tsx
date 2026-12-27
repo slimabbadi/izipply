@@ -5,6 +5,7 @@ import type { Accent } from '@shared/accent';
 import { AccentCache } from '@/components/accent-cache';
 import { HydrationMark } from '@/components/hydration-mark';
 import { DemoBanner } from '@/lib/demo/banner';
+import { DEMO_COUNTER_SCRIPT } from '@/lib/demo/counter';
 import { isDemoMode } from '@/lib/demo/mode';
 
 /**
@@ -31,6 +32,7 @@ export function RootDocument({ lang, ownerAccent = false, accent = null, childre
       <head>
         <link rel="preload" href={geistFont} as="font" type="font/woff2" crossOrigin="anonymous" />
         {fromBrowser && <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT_SCRIPT }} />}
+        {isDemoMode() && <script dangerouslySetInnerHTML={{ __html: DEMO_COUNTER_SCRIPT }} />}
       </head>
       <body>
         {isDemoMode() && <DemoBanner />}
