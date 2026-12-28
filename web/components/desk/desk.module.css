@@ -140,6 +140,27 @@
 @media (hover: hover) { .row:hover { background: var(--bg-hover); } }
 .rowName { font-weight: 500; overflow-wrap: anywhere; }
 
+.candidate { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; padding: 14px 16px 14px 10px; }
+.candidateBody { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.candidateHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.candidateHead h3 { font-size: 15px; font-weight: 600; line-height: 1.8; }
+.candidateHead > button { flex: none; }
+.flags { display: flex; flex-wrap: wrap; gap: 6px; }
+.contents { font-size: 13px; }
+.contents summary { color: var(--text-2); cursor: pointer; }
+.contents[open] { display: grid; gap: 8px; }
+.contents h4 { margin-top: 8px; font-size: 13px; font-weight: 600; }
+.contents li + li { border-top: 0; }
+.contents ul:not(.points) { padding-left: 18px; list-style: disc; }
+.change { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.change del { color: var(--text-2); }
+.change ins { text-decoration: none; }
+.approve { position: sticky; bottom: 16px; z-index: 1; border: 1px solid var(--line-strong); border-radius: var(--radius-l); }
+.approve > [role='status'] { flex: 1 1 auto; font-variant-numeric: tabular-nums; }
+.refused { flex: 1 1 240px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.refused ul { padding-left: 18px; }
+.caution { color: color-mix(in srgb, var(--tone) 65%, var(--text)); }
+
 .form { display: grid; gap: 12px; overflow-wrap: anywhere; }
 .form p, .form h3 { margin: 0; }
 .form h3 { font-size: 15px; font-weight: 600; }
@@ -182,7 +203,7 @@
   /* Above the phone's tab bar. */
   .tray input { flex-basis: 100%; order: 1; }
   .tray > span { flex: 1; }
-  .tray { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1; }
+  .tray, .approve { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1; }
   .top > :global(.segmented) button { flex: 1; min-width: 0; padding-inline: 4px; }
   .entry { grid-template-columns: minmax(0, 1fr); justify-items: stretch; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 }

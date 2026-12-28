@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import { launch } from '@shared/tasks';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import type { DeskDecision, DeskJob, DeskLogEntry, DeskMemory } from '@/lib/prolife/desk-contract';
+import type { DeskDecision, DeskJob, DeskLogEntry, DeskMemory, DeskReviewRow } from '@/lib/prolife/desk-contract';
 import { readLog, readMemory, troubleOf } from '@/lib/prolife/desk-read';
-import { countOf, openQuestions, PUSHBACK, REASONS, type DeskEvent } from '@/lib/prolife/desk-view';
+import { countOf, openQuestions, PUSHBACK, REASONS, salaryOf, type DeskEvent } from '@/lib/prolife/desk-view';
 import styles from './desk.module.css';
 
 /** Sends a decision. Resolves to null when it is settled, otherwise to what to fix in the open dialog. */
@@ -112,6 +112,51 @@ export function DecisionDialog({ event, job, unsaved, words, onWords, send, onCl
         )}
         {problem && <p className="problem" role="alert">{problem}</p>}
       </form>
+    </Dialog>
+  );
+}
+
+/** Confirms the ticked applications, naming each one with its salary. */
+export function BatchDialog({ rows, send, onClose }: { rows: DeskReviewRow[]; send: SendDecision; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const submit = async () => {
+    setBusy(true);
+    setProblem(null);
+    const failed = await send({ event: 'approve-batch', jobs: rows.map(({ id, version }) => ({ id, version })) });
+    setBusy(false);
+    setProblem(failed);
+  };
+  return (
+    <Dialog
+      open
+      titleId="desk-approve-h"
+      title={rows.length === 1 ? 'Apply to this job?' : `Apply to these ${rows.length} jobs?`}
+      busy={busy}
+      onClose={onClose}
+      foot={(
+        <span>
+          <Button disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={busy} onClick={() => launch('approving several applications', submit)}>
+            {busy ? 'Sending…' : 'Approve and apply'}
+          </Button>
+        </span>
+      )}
+    >
+      <div className={styles.form}>
+        <ul className={styles.log}>
+          {rows.map((row) => (
+            <li key={row.id}>
+              <strong>{row.title}</strong>
+              <span>Salary: {salaryOf(row)}</span>
+              {row.warnings.length > 0 && <span className={styles.caution} data-tone="warn">{row.warnings.join('. ')}</span>}
+            </li>
+          ))}
+        </ul>
+        <p>Scout sends each one once, as soon as its form is complete. This can’t be undone.</p>
+        <p className="hint">This covers the consent needed to process each application, but no optional consents.</p>
+        {problem && <p className="problem" role="alert">{problem}</p>}
+      </div>
     </Dialog>
   );
 }
