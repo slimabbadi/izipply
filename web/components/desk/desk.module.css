@@ -156,6 +156,8 @@
 .change del { color: var(--text-2); }
 .change ins { text-decoration: none; }
 .approve { position: sticky; bottom: 16px; z-index: 1; border: 1px solid var(--line-strong); border-radius: var(--radius-l); }
+/* The toast sits above the bar. */
+body:has(.approve) :global(.toast-area) { bottom: calc(88px + env(safe-area-inset-bottom)); }
 .approve > [role='status'] { flex: 1 1 auto; font-variant-numeric: tabular-nums; }
 .refused { flex: 1 1 240px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .refused ul { padding-left: 18px; }
@@ -204,6 +206,7 @@
   .tray input { flex-basis: 100%; order: 1; }
   .tray > span { flex: 1; }
   .tray, .approve { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1; }
+  body:has(.approve) :global(.toast-area) { bottom: calc(180px + env(safe-area-inset-bottom)); }
   .top > :global(.segmented) button { flex: 1; min-width: 0; padding-inline: 4px; }
   .entry { grid-template-columns: minmax(0, 1fr); justify-items: stretch; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 }
