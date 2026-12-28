@@ -246,7 +246,7 @@ One neutral family does the work; weight and the three text colours carry hierar
 - **Page title** (600, 24px, -0.02em): the job title on a job page and the title of a full-page message. One per screen.
 - **Page header** (600, 17px on a 24px line): the title of Home, Jobs, Calendar, Analytics and Settings, with a meta line (13px, `--text-2`) beside it.
 - **Jobs count** (600, 40px, -0.045em): the side panel's count of new jobs on a results page. One per panel, nowhere else.
-- **Stat** (500, 30px, tabular): the values of the stat strip on Analytics and the extension dashboard. The label sits above the value.
+- **Stat** (500, 30px, tabular): the values of the extension dashboard's stat strip. The label sits above the value. Analytics uses 22px, so its first chart starts higher.
 - **Title** (600, 15px): section, group and setting headings. On Home, section headings and row names share this step.
 - **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
 - **Label** (500, 13px): buttons, status chips, fields' values in chips.
@@ -270,11 +270,15 @@ From 761px the main area, in the web app and the extension dashboard, is an inse
 
 **The Say It Once Rule.** A fact that the column, the heading or the header already gives is not written again beside it. Make a dense screen by removing the repeat and letting short facts share a line, never by shrinking text or a touch target. Two counts on one page have to add up: name what each one counts, or show only one.
 
+**The Hollow Rule.** What hasn't been answered or confirmed yet is an outline: the open dot on Home's trail, the "No reply yet" part of Analytics' bars. Filled colour is kept for what happened, so the news stands out and the difference never rests on colour alone. A control that only changes how one chart is drawn sits in that chart's heading, not beside the page's range.
+
 **The Same Window Rule.** Judge density by the whole items visible without scrolling, before and after, in the same window with the same data. Put both numbers in the PR.
 
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 52px high with a mouse, and every target in them is 44px on touch. A phone shows at least three answers to confirm on its first screen, each with the sentence the owner decides from.
 
 Home puts live jobs first. The default order is answers to confirm, in conversation, found in your email, agent suggestions, then waiting to hear beside a narrow column with due soon, the applications sent in the last 14 days and the latest answers. A job is in one list only. In conversation runs by what comes next: interviews and offer deadlines ahead, soonest first; offers without a date; interviews that have been and wait for an outcome, latest first; then jobs without a date (`nextFirst`). Waiting to hear is grouped by how likely an answer still is: still fresh (under 14 days), worth a follow-up (14 to 30) and probably no answer (over 30, folded to one line until the owner reviews it). An empty section is left out, and when nothing needs the owner the page says so in one sentence. There is no lead card or stat strip; the other numbers live on Analytics. Customize, a quiet button in the header, opens a dialog where the owner drags sections into order (or uses the arrow keys on a handle) and hides them, in two lists: the page, and the column beside Waiting to hear. Answers to confirm and Due soon can't be hidden, because that could cost an answer or a date. A hidden section leaves the badge, and one line at the end of Home names what waits there. A stopped Gmail connection is the first section, a missing one the last.
+
+**The Ahead Rule.** On the calendar, colour follows time, not kind. Only an interview or deadline still ahead is tinted, and it leads its day's cell and the list. Records (applied, status changes, emails, anything past or done) keep a neutral face with their icon. Orange means the owner has to act: a deadline coming, an invitation to answer, a scheduled item not ticked off (`calendarUrgency`). A control that hides things says so while closed ("2 hidden").
 
 The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Home’s Waiting to hear; the job page, its timeline and the analytics outcomes name it in neutral tone.
 
@@ -662,6 +666,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `PageHydration` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks one page's own client tree hydrated so the shell's HydrationMark waits for the streamed page too. Renders nothing visible. |
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `ProlifeImport` | [web/components/prolife-import.tsx](web/components/prolife-import.tsx) | One ProLife batch beside the board: add, link, mark as applied or dismiss each application. |
+| `RangePicker` | [web/components/range-picker.tsx](web/components/range-picker.tsx) | Analytics: the four ranges and Custom, which opens the two dates in the same row and names the range when closed. |
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Home's Answers to confirm: one press per answer, handled rows kept in place with Undo. |
 | `ReviewDesk` | [web/components/desk/review-desk.tsx](web/components/desk/review-desk.tsx) | The Scout page: the strip of applications, the open one and its decision, and the two sides with a draggable divider. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a follow-up on Home. |

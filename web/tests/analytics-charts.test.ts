@@ -127,8 +127,7 @@ describe('Weekly activity', () => {
     expect(container.querySelector('svg')!.getAttribute('data-chart')).toBe('bars');
     expect(container.querySelectorAll('[data-part]').length).toBeGreaterThan(0);
     expect(container.querySelector('[aria-label="Chart key"]')!.textContent).toContain('Heard back, no interview');
-    expect(container.textContent).toContain('Average 1.5 sent a week');
-    expect(container.querySelector('details summary')!.textContent).toBe('Show weekly numbers');
+    expect([...container.querySelectorAll('[aria-label="Chart key"] li')].map((item) => item.textContent)).toEqual(['Interviewed', 'Heard back, no interview', 'No reply yet', 'Average sent a week']);
 
     await click(buttons(container).find((button) => button.textContent?.trim() === 'Line')!);
     expect(container.querySelector('svg')!.getAttribute('data-chart')).toBe('line');
@@ -138,7 +137,7 @@ describe('Weekly activity', () => {
     const sentLine = container.querySelector('svg [data-series="sent"]')!.getAttribute('d')!;
     expect(sentLine).toBe('M105.75 68L257.25 126L408.75 184L560.25 10');
     expect(container.querySelector('[aria-label="Chart key"]')!.textContent)
-      .toBe('SentHeard backInterviewedAverage 1.5 sent a week');
+      .toBe('SentHeard backInterviewedAverage sent a week');
     expect(container.querySelector('svg')!.getAttribute('aria-label'))
       .toBe('Applications sent each week. Use the left and right arrow keys to move between weeks.');
     expect([...container.querySelectorAll('svg a[data-index]')].map((week) => week.getAttribute('aria-label'))).toEqual([
@@ -159,8 +158,6 @@ describe('Weekly activity', () => {
 
     await click(buttons(container).find((button) => button.textContent?.trim() === 'Table')!);
     expect(container.querySelector('svg')).toBeNull();
-    expect(container.querySelector('details')).toBeNull();
-    expect(container.textContent).not.toContain('Show weekly numbers');
     const rows = [...container.querySelectorAll('tbody tr')];
     expect(rows).toHaveLength(4);
     expect([...rows[0]!.querySelectorAll('th, td')].map((cell) => cell.textContent)).toEqual(['5 Jan', '2', '1', '1']);

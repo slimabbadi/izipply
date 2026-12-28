@@ -4,12 +4,13 @@ import { STATUS_LABEL } from '@shared/types';
 import { sourceLabel } from '@shared/list-view';
 import { ChartTypePicker, OutcomeBreakdown, WeeklyActivity } from '@/components/AnalyticsCharts';
 import { PageHydration } from '@/components/hydration-mark';
+import { RangePicker } from '@/components/range-picker';
 import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { analytics, durationLabel, rangeLabel, rangePresets, resolveRange, weekDays, weekJobs, weekLabel } from '@/lib/analytics';
 import { oneDecimal, percent, width } from '@/lib/analytics-format';
 import { requireOwner } from '@/lib/auth';
-import { dayOf, shortDate, timeZone } from '@/lib/dates';
+import { dayOf, shortDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import styles from './analytics.module.css';
 
@@ -35,7 +36,6 @@ export default async function Analytics({
   const rangeQuery = `from=${range.from}&to=${range.to}`;
 
   const today = dayOf(now);
-  const zone = timeZone.replace(/_/g, ' ');
   const endYear = Number(range.to.slice(0, 4));
   const presets = rangePresets(now).map((preset) => ({
     ...preset,
@@ -57,7 +57,7 @@ export default async function Analytics({
   // Sent is the denominator; every later stage counts a job once, however far it got.
   const steps = [
     { key: 'sent', label: 'Sent', count: data.sent, tone: 's-applied', from: null },
-    { key: 'heard', label: 'Heard back', count: data.heard, tone: styles.neutral, from: { label: 'sent', count: data.sent, missing: 'without a reply' } },
+    { key: 'heard', label: 'Heard back', count: data.heard, tone: styles.neutral, from: { label: null, count: data.sent, missing: 'without a reply' } },
     { key: 'interviewing', label: 'Interviewed', count: data.interviewing, tone: 's-interviewing', from: { label: 'heard back', count: data.heard, missing: 'without an interview' } },
     { key: 'offers', label: 'Offer', count: data.offers, tone: 's-offer', from: { label: 'interviewed', count: data.interviewing, missing: 'without an offer' } },
   ];
@@ -83,7 +83,7 @@ export default async function Analytics({
         <div>
           <h1 className="crumb">Analytics</h1>
           <p className="page-meta">
-            {rangeLabel(range)} · {plural(data.weeks.length, 'week')} · weeks start Monday in {zone}.
+            {rangeLabel(range)} · {plural(data.weeks.length, 'week')}
           </p>
         </div>
         <div className="topbar-actions">
@@ -92,38 +92,8 @@ export default async function Analytics({
       </div>
 
       <div className={`content ${styles.page}`}>
-        <header className={styles.lede}>
-          <div className={styles.controls}>
-            <div className={styles.viewControls}>
-              <nav className={styles.presets} aria-label="Quick ranges">
-                {presets.map((preset) => (
-                  <Link key={preset.label} href={preset.href} aria-current={preset.current ? 'true' : undefined}>
-                    {preset.label}
-                  </Link>
-                ))}
-              </nav>
-              <ChartTypePicker />
-            </div>
-            {/* Keyed by the range: a preset is a client navigation, which would keep the old input values. */}
-            <form
-              key={`${range.from}:${range.to}`}
-              className={styles.range}
-              method="get"
-              action="/analytics"
-              aria-label="Date range"
-            >
-              <label className={`field ${styles.dateField}`}>
-                <span>From</span>
-                <input type="date" name="from" defaultValue={range.from} max={today} />
-              </label>
-              <label className={`field ${styles.dateField}`}>
-                <span>To</span>
-                <input type="date" name="to" defaultValue={range.to} max={today} />
-              </label>
-              <Button type="submit">Show</Button>
-            </form>
-          </div>
-        </header>
+        {/* Keyed by the range: a preset is a client navigation, which would keep the old dates. */}
+        <RangePicker key={`${range.from}:${range.to}`} presets={presets} from={range.from} to={range.to} today={today} label={rangeLabel(range)} />
 
         {data.sent === 0 ? (
           <section className={styles.empty} aria-labelledby="analytics-empty-h">
@@ -136,7 +106,7 @@ export default async function Analytics({
           </section>
         ) : (
           <>
-            <dl className="stats">
+            <dl className={`stats ${styles.strip}`}>
               <div className="stat">
                 <dt>Sent</dt>
                 <dd>{data.sent}<span>{data.summary.active} still open</span></dd>
@@ -150,23 +120,23 @@ export default async function Analytics({
                 <dd>{percent(data.interviewing, data.sent)}<span>{data.interviewing} of {data.sent}</span></dd>
               </div>
               <div className="stat">
-                <dt>Avg / week</dt>
-                <dd>{oneDecimal(data.summary.perWeek)}<span>over {plural(data.weeks.length, 'week')}</span></dd>
+                <dt>Sent a week</dt>
+                <dd>{oneDecimal(data.summary.perWeek)}<span>on average</span></dd>
               </div>
             </dl>
 
-            <SectionCard titleId="weekly-h" title="Weekly activity" description="What you sent each week, and how far those applications have got. Recent weeks have had less time to hear back.">
+            <SectionCard titleId="weekly-h" title="Weekly activity" action={<ChartTypePicker />} aria-describedby="weekly-note">
               <WeeklyActivity
                 key={`${range.from}:${range.to}`}
                 weeks={weeks}
                 average={data.summary.perWeek}
                 label={chartLabel}
               />
+              <p className={styles.caption} id="weekly-note">Each week starts on the Monday shown. Recent weeks have had less time to hear back.</p>
             </SectionCard>
 
             <div className={styles.grid}>
-              <SectionCard titleId="outcomes-h" aria-describedby="outcomes-note" title="What came back" description={<>Of the {plural(data.sent, 'application')} sent in this range.</>}>
-
+              <SectionCard titleId="outcomes-h" aria-describedby="outcomes-note" className={styles.outcomesPanel} title="What came back">
                 <ol className={styles.funnel}>
                   {steps.map((step) => (
                     <li key={step.key} className={`${styles.step} ${step.tone}`} data-step={step.key}>
@@ -187,7 +157,7 @@ export default async function Analytics({
                       </span>
                       {step.from && step.from.count > 0 && (
                         <p className={styles.drop}>
-                          {percent(step.count, step.from.count)} of {step.from.label}, {step.from.count - step.count} {step.from.missing}
+                          {step.from.label && `${percent(step.count, step.from.count)} of ${step.from.label}, `}{step.from.count - step.count} {step.from.missing}
                         </p>
                       )}
                     </li>
@@ -209,15 +179,12 @@ export default async function Analytics({
                 </div>
 
                 <p className={styles.note} id="outcomes-note">
-                  Heard back is counted from the status changes you confirmed — a job that ever reached
-                  interviewing, offer or rejected — not from every email reply. A rejection alone
-                  doesn’t count as an interview; interviewed includes offers. No response is applications
-                  you closed as no response: not answered, and never counted as a rejection. Each job
-                  counts once, and deleted jobs and jobs you never sent stay out.
+                  Heard back comes from the status changes you confirmed, not from every email reply. A rejection
+                  alone doesn’t count as an interview. No response means you closed the job without an answer.
                 </p>
               </SectionCard>
 
-              <SectionCard titleId="sources-h" title="Sources" description="Where you applied, and how often each one wrote back.">
+              <SectionCard titleId="sources-h" title="Sources">
                 <table className={styles.sources}>
                   <thead>
                     <tr>
@@ -266,12 +233,11 @@ export default async function Analytics({
                   </tbody>
                 </table>
                 <p className={styles.note}>
-                  Interviewed is the share that reached interviewing or offer; a rejection without an
-                  interview doesn’t count. Each source is the posting’s site, as recorded when the job was added.
+                  A source is the posting’s site, as recorded when you added the job.
                 </p>
               </SectionCard>
 
-              <SectionCard titleId="stages-h" className={styles.stagesPanel} title="Average time in stage" description="How long these applications sat in each stage before the next confirmed change.">
+              <SectionCard titleId="stages-h" className={styles.stagesPanel} title="Average time in stage" description="Until the next change you confirmed. A stage still running isn’t counted.">
                 {data.stages.length ? (
                   <ul className={styles.stages}>
                     {data.stages.map((stage) => (
@@ -287,11 +253,6 @@ export default async function Analytics({
                 ) : (
                   <p className={styles.note}>No stage has been completed yet in this range.</p>
                 )}
-                <p className={styles.note}>
-                  Time in stage is worked out from the status timeline: the gap between one confirmed
-                  change and the next. A stage that is still running has no end yet, so it isn’t
-                  counted. Nothing is stored, so a corrected date moves the average too.
-                </p>
               </SectionCard>
             </div>
 

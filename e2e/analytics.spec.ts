@@ -75,7 +75,7 @@ const outcomes = (page: Page) => page.getByRole('region', { name: 'What came bac
 const step = (page: Page, key: string) => outcomes(page).locator(`[data-step="${key}"]`);
 /** A week's table cells: sent, heard back, interviewed. */
 const cells = (page: Page, week: string) => chart(page).locator(`[data-week="${week}"]`).getByRole('cell');
-const showNumbers = (page: Page) => page.getByText('Show weekly numbers').click();
+const showNumbers = (page: Page) => page.getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Table' }).click();
 
 test('weekly volume and conversions come from sent applications in the chosen range', async ({ page }) => {
   await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
@@ -130,15 +130,24 @@ test('the date controls redraw the range', async ({ page }) => {
   await expect(chart(page)).toHaveCount(0);
 });
 
-test('a quick range moves the date fields with it', async ({ page }) => {
+test('a quick range moves the dates under Custom with it, and a custom range is always named', async ({ page }) => {
   await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
   const ranges = page.getByRole('navigation', { name: 'Quick ranges' });
   const from = page.getByRole('textbox', { name: 'From', exact: true });
   await expect(ranges.locator('[aria-current]')).toHaveCount(0);
+  const custom = ranges.getByRole('button', { name: /^Custom/ });
+
+  // On a custom range the dates are open. Closed, the button says which range it is.
+  await expect(from).toBeVisible();
+  await custom.click();
+  await expect(from).toHaveCount(0);
+  await expect(custom).toHaveText('Custom: 7 Jan – 3 Feb 2019');
 
   await ranges.getByRole('link', { name: '1 year' }).click();
   await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
   await expect(ranges.getByRole('link', { name: '1 year' })).toHaveAttribute('aria-current', 'true');
+  await expect(from).toHaveCount(0);
+  await custom.click();
   await expect(from).toHaveValue(new URL(page.url()).searchParams.get('from')!);
 
   // The default range keeps a clean address, and the fields still follow.
@@ -146,7 +155,20 @@ test('a quick range moves the date fields with it', async ({ page }) => {
   await ranges.getByRole('link', { name: '12 weeks' }).click();
   await expect(page).toHaveURL(/\/analytics$/);
   await expect(ranges.getByRole('link', { name: '12 weeks' })).toHaveAttribute('aria-current', 'true');
+  await custom.click();
   await expect(from).not.toHaveValue(yearStart);
+});
+
+test('the weekly chart is whole at 1280 × 800 and starts on a phone’s first screen', async ({ page }) => {
+  const box = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
+    return (await page.locator('[data-chart]').boundingBox())!;
+  };
+  const wide = await box(1280, 800);
+  expect(wide.y + wide.height).toBeLessThan(700);
+  // Above the tab bar, with room for some of the bars.
+  expect((await box(390, 844)).y).toBeLessThan(640);
 });
 
 test('the weekly chart answers the pointer and the arrow keys, and sources are compared', async ({ page }) => {

@@ -159,7 +159,7 @@ test('at 390px the tab bar stays as it was, the avatar sits in the brand bar, an
 /** What sits above the data on each page, and the first piece of data where its place doesn't depend on what is stored. */
 const PLACEHOLDERS: [path: string, places: string[]][] = [
   ['/', ['.page-head', '.page-head + .content']],
-  ['/analytics', ['.page-head', '.page-head + .content', '.stats']],
+  ['/analytics', ['.page-head', '.page-head + .content', '.stats', '.stats + *']],
   ['/calendar', ['.page-head', '.page-head + .content', '[class*="weekdays"]']],
   ['/settings', ['.page-head', '.settings-tabs', '.setting']],
   ['/board', ['.page-head', '.list-toolbar', '.stage-tabs', '.board', '.board .skeleton-card, .board .card']],
