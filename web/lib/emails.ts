@@ -5,12 +5,12 @@ import { STATUSES } from '@shared/types';
 import { cleanTitle, norm } from '@shared/text';
 import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
-import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/schema';
+import { emails, gmailMessages, interviewInvitationDecisions, jobs, mcpProposals } from './db/schema';
 import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole, statedEmployer } from './guess';
 import { addJob, findDuplicate, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
-import { companyGroupKey, isNewApplication, matchMail, namesAgree, REAPPLICATION_DAYS, searchableCompany } from './mail-match';
+import { companyGroupKey, isNewApplication, matchMail, namesAgree, REAPPLICATION_DAYS, rolesAgree, searchableCompany } from './mail-match';
 import { clearNoResponse } from './no-response-db';
 import { findMeaning, isAutomatedSender, isNoise, mentionsJob } from './keywords';
 import { errorLabel } from './mcp/errors';
@@ -405,6 +405,7 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   }
   // Applications found earlier whose company is on the board now become replies to check.
   const jobsNow = await loadCompanies(db);
+  const separated = await separatedEmails(db);
   for (const email of await db.select().from(emails).where(eq(emails.state, 'found'))) {
     const mail = { ...email, text: `${email.company}\n${email.excerpt}` };
     // The company found earlier is the employer read from this email, so a job at it claims the email first.
@@ -414,7 +415,11 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
     if (!found.length || isNoise(mail, sorting.wordRules)) continue;
     // A found receipt after an older application is a new one, never a reply to the old job.
     if (email.kind === 'received' && isNewApplication(email.kind, email.receivedAt, found)) continue;
-    if (await linkFound(db, email.id, pickJob(found, mail)?.id ?? null, now)) filed++;
+    const job = pickJob(found, mail);
+    // A receipt says nothing new about a job already sent, so it is filed like one that arrives now. One that names
+    // another role, or that the owner kept apart from the suggestion, is still theirs to place.
+    const settled = !!job && isReceipt(email) && isSent(job.status) && rolesAgree(email.role, job.title) && !separated.has(email.id);
+    if (await linkFound(db, email.id, job?.id ?? null, now, settled)) filed++;
   }
   return filed;
 }
@@ -430,17 +435,41 @@ export async function rematchAfterRestore(db: Db, restored: string[]): Promise<v
     .catch((error) => console.error('Could not match cached mail after restoring from Trash:', errorLabel(error)));
 }
 
+/** A plain receipt: nothing in it disagrees, and it asks nothing of the owner. */
+const isReceipt = (email: { kind: EmailKind; wordsKind: EmailKind | null; invited: boolean }) =>
+  email.kind === 'received' && !email.invited && !disputed(email);
+
+/** Emails the owner said are not the receipt of the application an agent suggested. */
+async function separatedEmails(db: Db): Promise<Set<string>> {
+  const rows = await db.select({ ids: mcpProposals.separated }).from(mcpProposals)
+    .where(sql`jsonb_array_length(${mcpProposals.separated}) > 0`);
+  return new Set(rows.flatMap((row) => row.ids));
+}
+
+/** Files the receipts of an application the owner, or their setting, just accepted. Anything else stays where it is. */
+export async function fileReceipts(tx: Db, ids: string[], jobId: string): Promise<void> {
+  if (!ids.length) return;
+  const rows = await tx
+    .select({ id: emails.id, kind: emails.kind, wordsKind: emails.wordsKind, invited: emails.invited })
+    .from(emails).where(and(inArray(emails.id, ids), eq(emails.state, 'found'))).orderBy(emails.id).for('update');
+  const receipts = rows.filter(isReceipt).map((row) => row.id);
+  if (!receipts.length) return;
+  await tx.update(emails).set({ state: 'accepted', jobId }).where(inArray(emails.id, receipts));
+  await seeMail(tx, jobId, receipts);
+  await clearNoResponse(tx, jobId);
+}
+
 /**
- * Turns a found application into a reply to check, and says whether it did. Under writeJobs, because adding the
+ * Turns a found application into a reply to check, or files it when there is nothing to check, and says whether it did. Under writeJobs, because adding the
  * same application (addFoundJob) locks the email and then the job, the reverse of the order here.
  */
-function linkFound(db: Db, emailId: string, jobId: string | null, now: Date): Promise<boolean> {
+function linkFound(db: Db, emailId: string, jobId: string | null, now: Date, settled: boolean): Promise<boolean> {
   return writeJobs(db, async (tx) => {
     if (jobId && !(await lockBoardJob(tx, jobId))) return false;
     const linked = await tx
       .update(emails)
       // Linking it to a job is when the owner can first see it there, so that is when it was filed.
-      .set({ state: 'pending', jobId, ...(jobId && { filedAt: now }) })
+      .set({ state: settled ? 'accepted' : 'pending', jobId, ...(jobId && { filedAt: now }) })
       .where(and(eq(emails.id, emailId), eq(emails.state, 'found')))
       .returning({ id: emails.id });
     if (linked.length && jobId) await clearNoResponse(tx, jobId);
@@ -544,6 +573,10 @@ export interface FoundApplication {
   last: Date;
   subject: string;
   subjects: string[];
+  /** Every role its emails name. */
+  roles: string[];
+  /** Nothing but plain receipts, so it asks nothing beyond being added. */
+  receipt: boolean;
   /** Two readings of one of its emails disagree. */
   disputed: boolean;
   /** One of its emails reads as closed or received while it carries a calendar invitation. */
@@ -620,6 +653,8 @@ export async function foundApplications(db: Db): Promise<FoundApplication[]> {
     last: group.last,
     subject: group.rows[group.rows.length - 1]!.subject,
     subjects: group.rows.map((row) => row.subject),
+    roles: [...new Set(group.rows.map((row) => row.role).filter(Boolean))],
+    receipt: group.rows.every(isReceipt),
     disputed: group.rows.some(disputed),
     inviteDisagrees: group.rows.some(inviteDisagrees),
   }));

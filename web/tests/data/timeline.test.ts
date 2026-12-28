@@ -577,6 +577,31 @@ describe('status timeline', () => {
     expect((await memory.query('select id, invited from gmail_messages order by id')).rows).toEqual(expected);
   });
 
+  it('links suggestions that waited before the update to their token in the migration, when only one has that name', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'agent-auto-add-migration-'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    mkdirSync(join(folder, 'meta'));
+    const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8'));
+    const target = journal.entries.findIndex((entry: { tag: string }) => entry.tag.endsWith('_agent_auto_add'));
+    expect(target).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, target);
+    writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
+    for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(folder, `${tag}.sql`));
+    const memory = new PGlite();
+    onTestFinished(() => memory.close());
+    const old = drizzle(memory, { schema });
+    await migrate(old, { migrationsFolder: folder });
+    await memory.exec(`
+      INSERT INTO device_tokens (id, hash, name, scope) VALUES
+        ('t1', 'h1', 'Scout', 'mcp'), ('t2', 'h2', 'Twin', 'mcp'), ('t3', 'h3', 'Twin', 'mcp'), ('t4', 'h4', 'Scout', 'sync');
+      INSERT INTO mcp_proposals (id, kind, payload, token_name) VALUES ('one', 'add', '{}', 'Scout'), ('two', 'add', '{}', 'Twin'), ('three', 'add', '{}', 'Gone');
+    `);
+    await migrate(old, { migrationsFolder: 'drizzle' });
+    expect((await memory.query('select id, token_id from mcp_proposals order by id')).rows)
+      .toEqual([{ id: 'one', token_id: 't1' }, { id: 'three', token_id: null }, { id: 'two', token_id: null }]);
+    expect((await memory.query('select distinct auto_add from device_tokens')).rows).toEqual([{ auto_add: 'ask' }]);
+  });
+
   it('repairs late applied events once in the migration without touching status', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'applied-event-migration-'));
     onTestFinished(() => rmSync(folder, { recursive: true, force: true }));

@@ -79,8 +79,9 @@ describe('what Home shows', () => {
     const { markup, sections } = await renderHome();
     expect(sections).toEqual(['replies', 'conversation', 'found', 'suggestions', 'schedule', 'waiting', 'sent', 'answers']);
     expect(markup).not.toContain('all caught up');
-    // One query for each list, one for the invitations on its replies, one for offers left after confirming, the streak and the layout.
-    expect(queries).toHaveLength(12);
+    // One query for each list, one for the invitations on its replies, one for offers left after confirming, the streak, the layout
+    // and what an agent added by itself.
+    expect(queries).toHaveLength(13);
   });
 
   /** The waiting rows of one group, by company. */
@@ -227,10 +228,12 @@ describe('what Home shows', () => {
     // A reply, one found application from two emails, a suggestion, the follow-up due today and the quiet job.
     queries.length = 0;
     expect(await homeWaitingCount(db)).toBe(5);
-    expect(queries).toHaveLength(7);
+    // Seven counts, and the two lists it takes to see that none of them are the same application.
+    expect(queries).toHaveLength(9);
     const { markup } = await renderHome();
-    const acts = ['>Confirm interview<', '>Add<', '>Accept<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
-    expect(acts).toEqual([1, 1, 1, 1, 1]);
+    const acts = ['>Confirm interview<', '>Add<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
+    // Found mail and the suggested job are both added.
+    expect(acts).toEqual([1, 2, 1, 1]);
   });
 
   it('mentions a Gmail connection that was never made last, and one that stopped working first', async () => {
@@ -266,6 +269,23 @@ describe('what Home shows', () => {
     });
     // What the saved order leaves out follows at the end, and each section appears once.
     expect((await renderHome()).sections).toEqual(['waiting', 'sent', 'schedule', 'suggestions', 'conversation']);
+  });
+
+  it('shows a suggested application and its receipt as one row, and as two when suggestions are hidden', async () => {
+    await connectGmail();
+    await proposeAddJob(db, { ...blank, company: 'Blaufeld', title: 'Engineer', appliedAt: new Date() }, 'applied', { tokenName: 'Agent' });
+    await db.insert(emails).values({
+      id: 'found', from: 'Blaufeld <jobs@blaufeld.example>', subject: 'Received', excerpt: 'Thank you', kind: 'received', state: 'found',
+      company: 'Blaufeld GmbH', role: '', receivedAt: new Date(), phrase: '',
+    });
+    const { markup, sections } = await renderHome();
+    expect(sections).toEqual(['suggestions', 'waiting', 'sent']);
+    expect(markup).toContain('Sent today');
+    expect(markup).not.toContain('No receipt yet');
+    expect(await homeWaitingCount(db)).toBe(1);
+    await saveHomeLayout(db, { main: [{ id: 'suggestions', on: false }], side: [] });
+    expect((await renderHome()).sections).toContain('found');
+    expect(await homeWaitingCount(db)).toBe(1);
   });
 
   it('leaves hidden sections out of the page and the badge, but says what waits in them', async () => {

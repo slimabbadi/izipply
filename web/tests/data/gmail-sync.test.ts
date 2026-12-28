@@ -250,7 +250,7 @@ describe('syncing Gmail', () => {
     expect(await foundApplications(db)).toEqual([]);
   });
 
-  it('turns a found application into a reply to check when its company is added', async () => {
+  it('files a found receipt under its job when its company is added, with nothing left to check', async () => {
     const gmail = fakeGmail([]);
     await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('thanks', 'Thank you for applying to Initech!', ['INBOX'], 'Thank you for applying to Initech!');
@@ -258,7 +258,8 @@ describe('syncing Gmail', () => {
     await add('Initech');
     expect(await rematchCached(db, later(2))).toBe(1);
     expect(await foundApplications(db)).toEqual([]);
-    expect(await pendingEmails(db)).toHaveLength(1);
+    expect(await pendingEmails(db)).toEqual([]);
+    expect(await db.select({ state: schema.emails.state }).from(schema.emails)).toEqual([{ state: 'accepted' }]);
   });
 
   it('rolls back the job and status history when a found email cannot be filed', async () => {

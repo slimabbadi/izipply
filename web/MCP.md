@@ -175,7 +175,7 @@ Over `/api/mcp`, a write tool checks its input and returns
 appears under **Agent suggestions** on Home with the token's name, the reason, and every old and new
 value. **Accept** applies it through the same functions the app uses; **Dismiss** discards it. From
 four suggestions on, **Accept all** lists every change, deletions included, and applies them together
-once you confirm. There is no tool to accept, dismiss or list suggestions, so an agent
+once you confirm. When all of them are new applications, **Add all** adds them at once, with Undo. There is no tool to accept, dismiss or list suggestions, so an agent
 finds out by reading the job.
 
 - A duplicate addition, a stale `revision`, a missing job or a change that changes nothing is refused
@@ -186,6 +186,12 @@ finds out by reading the job.
 - A waiting suggestion is never rewritten. The same request again returns it; a different one for the
   same job and kind replaces it under a new id, so an Accept on the old card applies nothing. A second
   edit drawn from the same revision keeps the fields of the first.
+- A new application and the employer's receipt for it are one row, and accepting it files the receipt under the job.
+  If you added that mail yourself first, accepting fills in the link and whatever else the job is missing.
+- **Let a client add by itself.** Settings → Device tokens has **Applications it sent** for each MCP client: ask every
+  time (the default), add when the employer's receipt arrives, or add right away. Only an `add_job` with the status
+  `applied` and a date up to today counts, at most 50 a day per token, and never one you dismissed, undid or deleted before. The tool then
+  returns `{ "queued": false, "status": "accepted", "jobId": "…" }`, and Home lists the job under **Added for you** with Undo.
 - At most 200 suggestions wait at a time. Beyond that, a new one is refused with `queue_full`.
 - Suggestions stay in the web app: they are not synced to the extension and not part of an export.
 

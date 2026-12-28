@@ -1,4 +1,4 @@
-import { norm } from '@shared/text';
+import { cleanTitle, norm } from '@shared/text';
 
 /**
  * Pure rules for deciding which company an email is from, and which job it can claim.
@@ -419,6 +419,13 @@ export function matchMail<T extends MatchableJob>(
   }
   const isSender = found.length > 0 && found.some((job) => senderMatchesCompany(sender, job.company));
   return { found, isSender, sender, statedEmployer: effectiveStated, matchedBy, statedNotOnBoard, senderMatched };
+}
+
+/** One role worded shorter than the other, or not known at all: every word of the shorter one is in the longer one. */
+export function rolesAgree(one: string, other: string): boolean {
+  const words = (role: string) => norm(cleanTitle(role)).split(' ').filter(Boolean);
+  const [left, right] = [words(one), words(other)];
+  return left.every((word) => right.includes(word)) || right.every((word) => left.includes(word));
 }
 
 export const REAPPLICATION_DAYS = 14;

@@ -1,19 +1,27 @@
 'use client';
 
+import { Mail } from 'lucide-react';
 import { useId, useState } from 'react';
-import { HomeRow, HomeSection } from '@/components/home-list';
+import { AddedForYou, type AddedItem } from '@/components/added-for-you';
+import { FoundEvidence } from '@/components/found-applications';
+import { HomeOpener, HomeRow, HomeSection } from '@/components/home-list';
 import { HomeRows } from '@/components/home-rows';
 import { ShowMore, useListExpansion } from '@/components/list-expansion';
 import { plural, useBulkTask } from '@/components/use-bulk';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { acceptProposalsAction, dismissProposalsAction } from '@/lib/actions';
+import { acceptProposalsAction, dismissProposalsAction, separateReceiptsAction, undoAdditionsAction } from '@/lib/actions';
 import { bulkRestoreJobsAction } from '@/lib/bulk-actions';
-import type { AcceptOutcome, PendingProposal, Refusal } from '@/lib/mcp/proposals';
+import type { AcceptOutcome, PendingProposal, Receipts, Refusal } from '@/lib/mcp/proposals';
+import { STATUS_LABEL } from '@shared/types';
 import { TRASH_DAYS } from '@/lib/trash';
 import styles from './mcp-proposals.module.css';
 
-export type ProposalCard = Omit<PendingProposal, 'createdAt' | 'appliedAt' | 'status'> & { when: string };
+export type ProposalCard = Omit<PendingProposal, 'createdAt' | 'appliedAt' | 'separated'> & {
+  when: string;
+  /** The employer's receipt for this application, waiting in the mail. */
+  receipt?: { ids: string[] };
+};
 
 const KIND: Record<ProposalCard['kind'], string> = { add: 'Add this job', edit: 'Change this job', delete: 'Move to Trash' };
 
@@ -74,12 +82,24 @@ const GROUPS: { kind: ProposalCard['kind']; title: string }[] = [
   { kind: 'add', title: 'Add' },
 ];
 
+const receiptsOf = (cards: ProposalCard[]): Receipts =>
+  Object.fromEntries(cards.flatMap((card) => (card.receipt ? [[card.id, card.receipt.ids]] : [])));
+
+/** What an addition's row says about the employer's side. Without a mailbox nobody knows. */
+function Move({ card, mailbox }: { card: ProposalCard; mailbox: string }) {
+  if (card.receipt) return <span className={styles.receipt}><Mail size={14} aria-hidden />Receipt</span>;
+  if (card.kind === 'add' && card.status && card.status !== 'applied') return <>Add as {STATUS_LABEL[card.status].toLowerCase()}</>;
+  if (card.kind === 'add' && card.status && mailbox) return <>No receipt yet</>;
+  return <span className={styles.kind} data-kind={card.kind}>{KIND[card.kind]}</span>;
+}
+
 /**
- * Writes an MCP client asked for. Nothing has happened yet: each row shows the whole change, and
- * only Accept applies it. Accept all first lists every change it makes, the rows under Show more and
- * the jobs that go to Trash included.
+ * Writes an MCP client asked for. Nothing has happened yet: only Accept applies a change, and the row shows all of
+ * it. A new application takes one line, with its details and the employer's receipt behind Details, because adding
+ * it has an Undo. Accept all first lists every change it makes, the rows under Show more and the jobs that go to
+ * Trash included. What the owner lets an agent add by itself is said on top.
  */
-export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
+export function McpProposals({ proposals, mailbox, added = [] }: { proposals: ProposalCard[]; mailbox: string; added?: AddedItem[] }) {
   const expansion = useListExpansion(PREVIEW);
   const shown = proposals.slice(0, expansion.limit('suggestions'));
   const ready = proposals.filter((p) => !p.problem);
@@ -91,10 +111,19 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
   const agents = new Set(proposals.map((p) => p.tokenName));
   const from = agents.size === 1 ? [...agents][0] : '';
   const { busy, saving, run, show } = useBulkTask();
+  const onlyAdds = proposals.every((p) => p.kind === 'add');
+  // The same sentence on every row is said once.
+  const shared = onlyAdds && proposals.length > 1 && from && proposals.every((p) => p.reason === proposals[0]!.reason) ? proposals[0]!.reason : '';
 
   const restore = (ids: string[]) => run(async () => {
     const { restored } = await bulkRestoreJobsAction(ids);
     show(restored.length ? `Brought back ${plural(restored.length, 'job')}.` : 'Those jobs were added again, so nothing came back.');
+  });
+
+  const takeBack = (ids: string[]) => run(async () => {
+    const { undone } = await undoAdditionsAction(ids, 'pending');
+    const left = ids.length - undone.length;
+    show(`Took ${plural(undone.length, 'application')} off the board again.${left ? ` ${left} changed since, so ${left === 1 ? 'it stays' : 'they stay'}.` : ''}`);
   });
 
   const report = (outcomes: AcceptOutcome[]) => {
@@ -107,24 +136,27 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
     const skipped = refused.length ? ` ${refused.length} couldn’t be applied.` : '';
     // Undo only when every accepted change is a deletion, so it never leaves half of them in place.
     const deleted = done.every((o) => o.kind === 'delete') ? done.map((o) => o.jobId) : [];
+    // The same goes for additions: one that completed a job already there has nothing to take back.
+    const fresh = done.every((o) => o.kind === 'add' && !o.joined) ? done.map((o) => o.id) : [];
     const trashed = done.filter((o) => o.kind === 'delete').length;
     const where = trashed && trashed < done.length ? ` ${plural(trashed, 'job is', 'jobs are')} in Trash.` : '';
     show(
-      `${plural(done.length, 'suggestion')} accepted.${where}${skipped}`,
-      deleted.length ? () => restore(deleted) : undefined,
+      done.every((o) => o.kind === 'add')
+        ? `${plural(done.length, 'application')} added to the board.${skipped}`
+        : `${plural(done.length, 'suggestion')} accepted.${where}${skipped}`,
+      deleted.length ? () => restore(deleted) : fresh.length ? () => takeBack(fresh) : undefined,
     );
   };
 
-  const accept = (ids: string[]) => run(async () => {
-    const outcomes = await acceptProposalsAction(ids);
-    report(outcomes);
-  }, ids);
+  const accept = (card: ProposalCard) => run(async () => {
+    report(await acceptProposalsAction([card.id], receiptsOf([card])));
+  }, [card.id]);
 
   const acceptAll = (all: ProposalCard[]) => {
     setReview(null);
     const ids = all.map((p) => p.id);
     run(async () => {
-      report(await acceptProposalsAction(ids));
+      report(await acceptProposalsAction(ids, receiptsOf(all)));
       // The button that had the focus goes with the last suggestion.
       const focused = document.activeElement;
       if (focused && focused !== document.body && !focused.matches(':disabled')) return;
@@ -140,41 +172,42 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
     show(`${plural(dismissed.length, 'suggestion')} dismissed. Your jobs are unchanged.`);
   }, ids);
 
+  const separate = (card: ProposalCard) => run(async () => {
+    await separateReceiptsAction(card.id, card.receipt!.ids);
+    show('The email has its own row again, in Found in your email.');
+  }, [card.id]);
+
+  const all = () => {
+    // New applications can be taken back together, so they need no list first.
+    if (ready.every((p) => p.kind === 'add')) return acceptAll(ready);
+    setReview(ready);
+    setLeft(proposals.length - ready.length);
+  };
+
+  if (!proposals.length) return <AddedForYou items={added} />;
   return (
+    <>
+    <AddedForYou items={added} />
     <HomeSection id="suggestions" title="Agent suggestions" count={proposals.length} raised by={from}
       tool={ready.length >= TOGETHER && (
-        <Button variant="quiet" className="-mr-2" disabled={busy} aria-haspopup="dialog" onClick={() => { setReview(ready); setLeft(proposals.length - ready.length); }}>Accept all</Button>
+        <Button variant="quiet" className="-mr-2" disabled={busy} aria-haspopup={onlyAdds ? undefined : 'dialog'} onClick={all}>{onlyAdds ? `Add all ${ready.length}` : 'Accept all'}</Button>
       )}
     >
+      {shared && <p className={styles.shared}>{shared}</p>}
       <HomeRows id="suggestions-list">
-        {shown.map((p) => {
-          const name = nameOf(p);
-          return (
-            <HomeRow
-              key={p.id}
-              busy={saving.has(p.id)}
-              name={name}
-              // A role the suggestion changes is in the change itself, so it isn't said twice.
-              sub={p.company && !p.changes.some((change) => change.label === 'Role') && p.title}
-              href={p.jobId ? `/jobs/${p.jobId}` : undefined}
-              what={<span className={styles.kind} data-kind={p.kind}>{KIND[p.kind]}</span>}
-              when={p.when}
-              note={(p.changes.length > 0 || p.reason || p.problem || !from) && (
-                <>
-                  {(p.reason || !from) && <p className={styles.reason}>{[!from && p.tokenName, p.reason].filter(Boolean).join(': ')}</p>}
-                  <Changes changes={p.changes} />
-                  {p.problem && <p className={styles.problem}>{PROBLEM[p.problem]}</p>}
-                </>
-              )}
-              act={(
-                <>
-                  <Button variant={p.problem ? 'default' : 'quiet'} className={p.problem ? 'h-8 px-3' : 'h-8'} disabled={saving.has(p.id)} aria-label={`Dismiss: ${KIND[p.kind]}, ${name}`} onClick={() => dismiss([p.id])}>Dismiss</Button>
-                  {!p.problem && <Button className="h-8 px-3" disabled={saving.has(p.id)} aria-label={`Accept: ${KIND[p.kind]}, ${name}`} onClick={() => accept([p.id])}>Accept</Button>}
-                </>
-              )}
-            />
-          );
-        })}
+        {shown.map((p) => (
+          <SuggestionRow
+            key={p.id}
+            card={p}
+            mailbox={mailbox}
+            saving={saving.has(p.id)}
+            from={from ? '' : p.tokenName}
+            reason={shared ? '' : p.reason}
+            onAccept={() => accept(p)}
+            onDismiss={() => dismiss([p.id])}
+            onSeparate={() => separate(p)}
+          />
+        ))}
       </HomeRows>
       <ShowMore listId="suggestions-list" preview={PREVIEW} total={proposals.length} expanded={expansion.isExpanded('suggestions')} onToggle={() => expansion.toggle('suggestions')} />
       <Dialog
@@ -212,5 +245,67 @@ export function McpProposals({ proposals }: { proposals: ProposalCard[] }) {
         })}
       </Dialog>
     </HomeSection>
+    </>
+  );
+}
+
+function SuggestionRow({ card, mailbox, saving, from, reason, onAccept, onDismiss, onSeparate }: {
+  card: ProposalCard;
+  mailbox: string;
+  saving: boolean;
+  /** The agent, when the heading doesn't name it. */
+  from: string;
+  reason: string;
+  onAccept: () => void;
+  onDismiss: () => void;
+  onSeparate: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const name = nameOf(card);
+  const add = card.kind === 'add';
+  // An application folds to one line. Notes are the agent's own words, so they are read before adding.
+  const folded = add && !card.problem;
+  const visible = folded ? card.changes.filter((change) => change.label === 'Notes') : card.changes;
+  const why = [from, reason].filter(Boolean).join(': ');
+  const verb = add ? 'Add' : 'Accept';
+  return (
+    <HomeRow
+      busy={saving}
+      name={name}
+      // A role the suggestion changes is in the change itself, so it isn't said twice.
+      sub={card.company && !card.changes.some((change) => change.label === 'Role') && card.title}
+      href={card.jobId ? `/jobs/${card.jobId}` : undefined}
+      what={<Move card={card} mailbox={mailbox} />}
+      when={card.when}
+      note={(visible.length > 0 || why || card.problem) && (
+        <>
+          {why && <p className={styles.reason}>{why}</p>}
+          <Changes changes={visible} />
+          {card.problem && <p className={styles.problem}>{PROBLEM[card.problem]}</p>}
+        </>
+      )}
+      act={(
+        <>
+          {folded && <HomeOpener open={open} panel={panel} onToggle={() => setOpen(!open)} label={`${open ? 'Close' : 'Details'}: ${name}`}>{open ? 'Close' : 'Details'}</HomeOpener>}
+          <Button variant={card.problem ? 'default' : 'quiet'} className={card.problem ? 'h-8 px-3' : 'h-8'} disabled={saving} aria-label={`Dismiss: ${KIND[card.kind]}, ${name}`} onClick={onDismiss}>Dismiss</Button>
+          {!card.problem && <Button className="h-8 px-3" disabled={saving} aria-label={`${verb}: ${KIND[card.kind]}, ${name}`} onClick={onAccept}>{verb}</Button>}
+        </>
+      )}
+      wide={open && folded && (
+        <div id={panel} className={styles.details}>
+          <Changes changes={card.changes} />
+          {card.receipt && (
+            <>
+              <FoundEvidence key={card.receipt.ids.join('|')} ids={card.receipt.ids} mailbox={mailbox} status="applied" />
+              <p className={styles.apart}>
+                Adding files {card.receipt.ids.length === 1 ? 'this email' : 'these emails'} under the job.{' '}
+                <Button variant="quiet" className="h-8" disabled={saving} onClick={onSeparate}>Not this application</Button>
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    />
   );
 }

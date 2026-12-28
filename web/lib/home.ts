@@ -5,10 +5,11 @@ import { dueTodayCount } from './activities';
 import type { Db } from './db';
 import { appSettings, jobs, statusEvents } from './db/schema';
 import { dayOf, dayPlus, daysBefore, timeZone } from './dates';
-import { foundApplicationCount, pendingEmailCount } from './emails';
+import { foundApplicationCount, foundApplications, pendingEmailCount } from './emails';
 import { hiddenSections, parseHomeLayout, type HomeLayout } from './home-layout';
 import { confirmedInvitationOffers } from './invitations';
-import { pendingProposalCount } from './mcp/proposals';
+import { pendingProposalCount, pendingProposals } from './mcp/proposals';
+import { pairReceipts } from './mcp/receipts';
 import { QUIET_DAYS, UNLIKELY_DAYS } from './stages';
 
 /** The owner's order for Home, or the default until they save one. */
@@ -77,7 +78,10 @@ export async function homeWaitingCount(db: Db, now = new Date()): Promise<number
     confirmedInvitationOffers(db, now).then((list) => list.length),
   ]);
   const hidden = hiddenSections(layout);
-  const optional = Object.entries({ found, suggestions, waiting } as const);
+  // An application an agent suggested and its receipt are one row there.
+  const paired = found && suggestions && !hidden.has('suggestions') && !hidden.has('found')
+    ? pairReceipts(...await Promise.all([pendingProposals(db), foundApplications(db)])).size : 0;
+  const optional = Object.entries({ found: found - paired, suggestions, waiting } as const);
   return replies + due + offers + optional.reduce((sum, [id, count]) => sum + (hidden.has(id as 'found') ? 0 : count), 0);
 }
 

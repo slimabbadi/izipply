@@ -211,7 +211,7 @@ test('every update entry says which job it is about, and invents no job for unli
 
     // Agent suggestions: an addition is not on the board yet, a deletion links to the job it would remove.
     const addition = row('suggestions', longCompany);
-    await expect(addition).toContainText('Add this job');
+    await expect(addition).toContainText('Add as saved');
     await expect(addition).toContainText('Platform Engineer');
     await expect(addition.getByRole('link')).toHaveCount(0);
     const deletion = row('suggestions', 'Nordwind Robotics GmbH');
