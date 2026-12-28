@@ -61,7 +61,7 @@ describe('reading', () => {
   it('refuses everyone but the owner before the desk hears anything', async () => {
     for (const who of ['none', 'stranger']) {
       viewer.mockResolvedValue(who);
-      for (const path of ['queue', 'job/4', 'clean/4']) expect((await open(path)).status).toBe(401);
+      for (const path of ['queue', 'review', 'job/4', 'clean/4']) expect((await open(path)).status).toBe(401);
     }
     requireOwner.mockRejectedValue(new Error('NEXT_REDIRECT'));
     await expect(decideDeskAction(skip)).rejects.toThrow('NEXT_REDIRECT');
@@ -76,7 +76,7 @@ describe('reading', () => {
   });
 
   it.each([
-    'decision', 'desk.js', '', 'queue/1', 'job', 'job/0', 'job/x', 'job/4/0', 'job/-4', 'job/4%2F..', 'clean/4/0/light', 'clean/4/0/dark/1',
+    'decision', 'desk.js', '', 'queue/1', 'review/4', 'job', 'job/0', 'job/x', 'job/4/0', 'job/-4', 'job/4%2F..', 'clean/4/0/light', 'clean/4/0/dark/1',
     'attachment/4', 'attachment10/4', '../queue', 'clean/../queue', 'clean/99999999999', 'changes/4/1000',
   ])('refuses the unlisted address “%s” itself', async (path) => {
     expect((await open(path)).status).toBe(404);
@@ -96,6 +96,9 @@ describe('reading', () => {
     ]);
     expect(await (await open('memory')).json()).toEqual({ digest: 'bank-1', floor: 70000, target: 85000, answers: [['Work permit', 'EU citizen']] });
     expect(await (await open('decisions')).json()).toMatchObject([{ subject: 'skip', reason: 'Pay', title: 'A: B' }]);
+    const review = await (await open('review')).text();
+    expect(review).not.toContain('secret');
+    expect(JSON.parse(review)).toMatchObject([{ id: 4, version: 3, chosen: [['Source', 'LinkedIn']], salary: { value: '80000', scout: true } }]);
     expect(desk.received.every(({ method, headers }) => method === 'GET' && headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
   });
 
@@ -169,10 +172,29 @@ describe('deciding', () => {
     ]);
   });
 
+  const batch = { event: 'approve-batch', jobs: [{ id: 4, version: 3 }, { id: 5, version: 1 }] } satisfies DeskDecision;
+
+  it('sends a batch once and passes on which were approved and which refused', async () => {
+    desk.answer = (_, response) => response.writeHead(200).end(JSON.stringify({ approved: [5], refused: [{ id: 4, error: 'Stale\n decision' }], message: 'Sent to Scout' }));
+    expect(await decideDeskAction(batch)).toEqual({
+      ok: true, message: 'Sent to Scout', reload: false, batch: { approved: [5], refused: [{ id: 4, error: 'Stale decision' }] },
+    });
+    expect(sent()).toEqual([{ method: 'POST', path: '/decision', body: batch }]);
+  });
+
+  it.each([
+    ['leaves one out', { approved: [5], refused: [], message: '' }], ['counts one twice', { approved: [4, 5], refused: [{ id: 5, error: '' }], message: '' }],
+    ['names another', { approved: [4, 6], refused: [], message: '' }], ['says only that it saved', { message: 'Saved and sent' }],
+  ])('calls a batch unknown when the answer %s', async (_, body) => {
+    desk.answer = (__, response) => response.writeHead(200).end(JSON.stringify(body));
+    expect(await decideDeskAction(batch)).toMatchObject({ ok: false, kind: 'unknown' });
+    expect(desk.received).toHaveLength(1);
+  });
+
   it.each([
     ['one of Scout’s own events', { event: 'claim', id: 4, version: 3, reason: '' }], ['no version', { event: 'approve', id: 4, reason: '' }],
     ['an extra field', { ...skip, state: 'submitted' }], ['no feedback', { event: 'revise', id: 4, version: 3, reason: ' ' }],
-    ['several applications', { ...skip, id: [4, 5] }], ['a long pushback note', { event: 'pushback', id: 4, requirements: ['A'], note: 'x'.repeat(2001) }],
+    ['several applications', { ...skip, id: [4, 5] }], ['an empty batch', { ...batch, jobs: [] }], ['the same application twice', { ...batch, jobs: [{ id: 4, version: 3 }, { id: 4, version: 2 }] }], ['a long pushback note', { event: 'pushback', id: 4, requirements: ['A'], note: 'x'.repeat(2001) }],
     ['settings without the bank they came from', { event: 'settings', floor: null, target: null, answers: [] }], ['a pushback on nothing', { event: 'pushback', id: 4, requirements: [], note: '' }],
   ])('refuses %s before the desk hears it', async (_, decision) => {
     expect(await decideDeskAction(decision as DeskDecision)).toMatchObject({ ok: false, kind: 'refused' });

@@ -286,11 +286,19 @@ async function fileAgainstCompanies(
 async function discoverApplication(
   db: Db, email: IncomingEmail, sorting: Sorting, readInvited: () => Promise<boolean>, origin: Origin,
 ): Promise<Outcome> {
+  const row = readApplication(email, sorting);
+  if (!row) return 'no_match';
+  const stored = await storeEmail(db, { ...row, invited: await readInvited() }, origin);
+  return stored ? 'found' : 'duplicate';
+}
+
+/** The found application an email to a company off the board is about, or null without a clear sign of one. */
+function readApplication(email: IncomingEmail, sorting: Sorting) {
   // Only clear signs of an application: a receipt, interview, offer or rejection.
   const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, sorting.wordRules);
-  if (!meaning) return 'no_match';
+  if (!meaning) return null;
   const company = guessCompany(email);
-  const stored = await storeEmail(db, {
+  return {
     id: email.id,
     from: email.from,
     subject: email.subject,
@@ -299,13 +307,72 @@ async function discoverApplication(
     kind: meaning.meaning,
     phrase: meaning.phrase,
     wordsKind: meaning.meaning,
-    invited: await readInvited(),
     jobId: null,
     company,
     role: guessRole(email, company),
     state: 'found',
-  }, origin);
-  return stored ? 'found' : 'duplicate';
+  } satisfies typeof emails.$inferInsert;
+}
+
+export interface RereadReport {
+  dryRun: boolean;
+  /** Downloaded emails that were never filed. */
+  scanned: number;
+  /** Left alone because they name a company on the board. */
+  onBoard: number;
+  /** Emails that read as an application now. */
+  emails: number;
+  /** Rows they would add to Found in your email, beyond the ones already there. */
+  newApplications: number;
+  /** Emails written. Always 0 in a dry run, or when there were more new applications than allowed. */
+  stored: number;
+  refused: boolean;
+}
+
+/**
+ * Reads downloaded mail that was never filed once more, after the word lists learned something. It only adds
+ * applications to Found in your email: no job, status or filed email changes, and no model is asked. Mail that
+ * names a company on the board is left alone. An email it stored is filed, so a second run finds nothing.
+ */
+export async function rereadUnfiled(
+  db: Db, { apply = false, limit = 40, now = new Date() }: { apply?: boolean; limit?: number; now?: Date } = {},
+): Promise<RereadReport> {
+  const messages = await db
+    .select({ message: gmailMessages })
+    .from(gmailMessages)
+    .leftJoin(emails, eq(emails.id, gmailMessages.id))
+    .where(and(
+      isNull(emails.id), isNotNull(gmailMessages.fetchedAt), isNull(gmailMessages.erasedAt),
+      or(ne(gmailMessages.subject, ''), ne(gmailMessages.text, '')),
+      gte(gmailMessages.receivedAt, new Date(now.getTime() - KEEP_DAYS * 86_400_000)),
+    ))
+    .orderBy(asc(gmailMessages.receivedAt), asc(gmailMessages.id));
+  const companies = await loadCompanies(db);
+  const sorting = await sortingSettings(db);
+  const report: RereadReport = {
+    dryRun: !apply, scanned: messages.length, onBoard: 0, emails: 0, newApplications: 0, stored: 0, refused: false,
+  };
+  const rows: (typeof emails.$inferInsert & { id: string })[] = [];
+  for (const { message: { receivedAt, ...message } } of messages) {
+    if (!receivedAt) continue;
+    const email = { ...message, receivedAt };
+    if (isNoise(email, sorting.wordRules)) continue;
+    if (matchMail(companies, email, statedEmployer(email)).found.length) {
+      report.onBoard++;
+      continue;
+    }
+    // A phrase is job wording, so the check fileAgainstCompanies makes for automated senders is covered.
+    const row = readApplication(email, sorting);
+    if (row) rows.push({ ...row, invited: message.invited });
+  }
+  const waiting = await db.select({ id: emails.id, company: emails.company }).from(emails).where(eq(emails.state, 'found'));
+  const shown = new Set(waiting.map(foundGroupKey));
+  report.emails = rows.length;
+  report.newApplications = new Set(rows.map((row) => foundGroupKey({ id: row.id, company: row.company ?? '' })).filter((key) => !shown.has(key))).size;
+  report.refused = apply && report.newApplications > limit;
+  if (!apply || report.refused) return report;
+  for (const row of rows) if (await storeEmail(db, row, { cached: true })) report.stored++;
+  return report;
 }
 
 /**

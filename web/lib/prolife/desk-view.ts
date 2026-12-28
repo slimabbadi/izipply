@@ -1,4 +1,4 @@
-import type { DeskJob, DeskPushback, DeskQuestion, DeskQueueJob } from './desk-contract';
+import type { DeskJob, DeskPushback, DeskQuestion, DeskQueueJob, DeskReviewRow } from './desk-contract';
 
 /** What the review desk shows for what its computer sent. No state rule lives here: the desk decides those. */
 
@@ -58,6 +58,13 @@ export function nextUp(queue: DeskQueueJob[], after: number | null): DeskQueueJo
   return order.find((job) => ['questions', 'review'].includes(job.state))
     ?? order.find((job) => job.state === 'prepared') ?? order[0];
 }
+
+export const readyIn = (queue: DeskQueueJob[]) => queue.filter((job) => job.state === 'review');
+
+/** A tick belongs to one exact version, so an application that changed has to be ticked again. */
+export const tickOf = (row: { id: number; version: number }) => `${row.id}:${row.version}`;
+export const ticked = (rows: DeskReviewRow[], ticks: ReadonlySet<string>) => rows.filter((row) => ticks.has(tickOf(row)));
+export const salaryOf = ({ salary }: DeskReviewRow) => !salary ? 'Not asked' : salary.value ? money(salary.value) : 'Not set';
 
 const NEXT_STEP: Record<string, string> = {
   held: 'Start the assessment, or skip it.',
@@ -129,7 +136,7 @@ export type FitTone = 'bad' | 'warn' | 'good';
 const SEVERITY = { GAP: 0, MITIGABLE: 1, PARTIAL: 2, MATCH: 3 };
 export const isBlocker = (row: Requirement) => row.blocking && row.status !== 'MATCH';
 export const fitTone = (row: Requirement): FitTone => isBlocker(row) || row.status === 'GAP' ? 'bad' : row.status === 'MATCH' ? 'good' : 'warn';
-export const fitLabel = (row: Requirement) => row.status === 'MITIGABLE' ? 'Learnable' : capital(row.status.toLowerCase());
+export const fitLabel = (row: Pick<Requirement, 'status'>) => row.status === 'MITIGABLE' ? 'Learnable' : capital(row.status.toLowerCase());
 export const ranked = (rows: Requirement[]) => [...rows].sort((a, b) => Number(isBlocker(b)) - Number(isBlocker(a))
   || SEVERITY[a.status] - SEVERITY[b.status] || Number(b.category === 'hard') - Number(a.category === 'hard'));
 

@@ -1,5 +1,5 @@
 import type { DeskTrouble } from './desk';
-import type { DeskJob, DeskLogEntry, DeskMemory, DeskQueueJob } from './desk-contract';
+import type { DeskJob, DeskLogEntry, DeskMemory, DeskQueueJob, DeskReviewRow } from './desk-contract';
 
 /** What stands in the way of showing something, in words for the owner. */
 export interface Trouble { kind: DeskTrouble | 'offline'; text: string }
@@ -46,6 +46,7 @@ async function json<T>(path: string, signal?: AbortSignal): Promise<T> {
 export const readQueue = (signal?: AbortSignal) => json<DeskQueueJob[]>('queue', signal);
 export const readJob = (id: number, signal?: AbortSignal) => json<DeskJob>(`job/${id}`, signal);
 export const readMemory = (signal?: AbortSignal) => json<DeskMemory>('memory', signal);
+export const readReview = (signal?: AbortSignal) => json<DeskReviewRow[]>('review', signal);
 export const readLog = (signal?: AbortSignal) => json<DeskLogEntry[]>('decisions', signal);
 
 /** One page of a document as an image, or null after its last page. */

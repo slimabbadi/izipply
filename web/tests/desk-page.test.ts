@@ -6,7 +6,7 @@ import { NoticeProvider } from '@/components/notice';
 import type { DeskResult } from '@/lib/desk-actions';
 import { deskAnswers } from '@/lib/prolife/desk-contract';
 import { buttons, click, mount, settle, submit, type } from './fixtures/dom';
-import { rawDetail, rawJob } from './fixtures/desk';
+import { rawDetail, rawJob, rawReview } from './fixtures/desk';
 
 const { decideDeskAction } = vi.hoisted(() => ({ decideDeskAction: vi.fn() }));
 vi.mock('@/lib/desk-actions', () => ({ decideDeskAction }));
@@ -17,12 +17,16 @@ let details: Record<number, Record<string, unknown>>;
 let away: string | null;
 let pageFails: boolean;
 let bank: string;
+let reviewAway: boolean;
+/** What the list of ready applications holds, when it isn't simply the ones in the queue. */
+let rows: unknown[] | null;
 let view: Awaited<ReturnType<typeof mount>>;
 
 const answer = (body: unknown, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status });
 const reply = (path: string): Response => {
   if (away) return answer({ error: away, kind: 'away' }, 503);
   if (path === 'queue') return answer(deskAnswers.queue.parse({ jobs }));
+  if (path === 'review') return reviewAway ? answer({ error: 'Not there.', kind: 'gone' }, 404) : answer(deskAnswers.review.parse(rows ?? jobs.filter((job) => job.state === 'review').map((job) => rawReview(job))));
   if (path === 'memory') return answer({ digest: bank, floor: 70000, target: 85000, answers: [['Work permit', 'EU']] });
   const id = Number(path.split('/')[1]);
   if (path.startsWith('job/')) return answer(deskAnswers.job.parse({ ...rawDetail(jobs.find((job) => job.id === id)), ...details[id] }));
@@ -56,13 +60,16 @@ beforeEach(() => {
   away = null;
   pageFails = false;
   bank = 'bank-1';
+  reviewAway = false;
+  rows = null;
   decideDeskAction.mockReset().mockResolvedValue(ok());
   vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(reply(url.replace('/api/prolife/desk/', '')))));
   URL.createObjectURL = vi.fn(() => 'blob:page');
   URL.revokeObjectURL = vi.fn();
   HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
   HTMLDialogElement.prototype.close = function close() { this.open = false; };
-  window.history.replaceState(null, '', '/desk');
+  // Two are ready, which would open the list of them.
+  window.history.replaceState(null, '', '/desk#4');
 });
 afterEach(async () => {
   await view.unmount();
@@ -73,6 +80,8 @@ afterEach(async () => {
 
 describe('opening the desk', () => {
   it('opens the first application that needs the owner, with counts and a state in words', async () => {
+    window.history.replaceState(null, '', '/desk');
+    jobs[1] = rawJob({ id: 2, title: 'Blue Ferry: Engineer', state: 'held' }) as Raw;
     await open();
     expect(text()).toContain('Needs you 2');
     expect(text()).toContain('Done 1');
@@ -346,5 +355,149 @@ describe('pushing back on a rating', () => {
     expect(text()).not.toContain('selected');
     await press(/^#4 Paper Kestrel/);
     expect(text()).not.toContain('selected');
+  });
+});
+
+describe('approving several at once', () => {
+  const boxes = () => [...view.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  const dialog = () => view.container.querySelector('dialog')!;
+  const approve = () => buttons(dialog()).find((one) => one.textContent === 'Approve and apply')!;
+  const list = async () => {
+    window.history.replaceState(null, '', '/desk');
+    await open();
+    await settle();
+  };
+  const batch = (approved: number[], refused: { id: number; error: string }[] = []) => ok({ message: 'Sent to Scout', batch: { approved, refused } });
+
+  it('lists the ready ones with nothing ticked, and says what each would send', async () => {
+    rows = [rawReview({ id: 4 }), rawReview({ id: 2, title: 'Blue Ferry: Engineer', warnings: ['Has a blocker'], changes: null, salary: null })];
+    await list();
+    expect(window.location.hash).toBe('#needs');
+    expect(boxes().map((box) => box.checked)).toEqual([false, false]);
+    expect(button('Approve and apply').disabled).toBe(true);
+    expect(text()).toContain('0 of 2 ticked');
+    for (const shown of ['No warnings', 'Has a blocker', 'Salary€80k from their range', 'SalaryNot asked', 'Résumé1 change', 'Résumé, Cover letter to apply.example', 'Source: LinkedIn', 'This résumé has no list of changes']) {
+      expect(text()).toContain(shown);
+    }
+  });
+
+  it('sends only the ticked versions, after a confirmation that names each job and its salary', async () => {
+    rows = [rawReview({ id: 4 }), rawReview({ id: 2, title: 'Blue Ferry: Engineer', version: 7, warnings: ['Has a blocker'] }), rawReview({ id: 9, title: 'Third: Role' })];
+    await list();
+    await press('Tick all 2 without warnings');
+    expect(boxes().map((box) => box.checked)).toEqual([true, false, true]);
+    await click(boxes()[2]!);
+    await click(boxes()[1]!);
+    await press('Approve and apply to 2');
+    expect(decideDeskAction).not.toHaveBeenCalled();
+    expect(dialog().textContent).toMatch(/Paper Kestrel: Frontend DeveloperSalary: €80k.*Blue Ferry: EngineerSalary: €80kHas a blocker/);
+    expect(dialog().textContent).not.toContain('Third');
+    decideDeskAction.mockImplementation(() => {
+      jobs = jobs.map((job) => job.id === 4 ? { ...job, state: 'authorized' } : job);
+      rows = [rawReview({ id: 2, title: 'Blue Ferry: Engineer', version: 8 })];
+      return Promise.resolve(batch([4], [{ id: 2, error: 'Stale decision.' }]));
+    });
+    await click(approve());
+    await settle();
+    await settle();
+    expect(decideDeskAction.mock.calls).toEqual([[{ event: 'approve-batch', jobs: [{ id: 4, version: 3 }, { id: 2, version: 7 }] }]]);
+    expect(text()).toContain('1 approved. Sent to Scout');
+    expect(text()).toContain('Blue Ferry: Engineer: Stale decision.');
+    expect(boxes().map((box) => box.checked)).toEqual([false]);
+  });
+
+  it('drops the tick of a version that changed, and keeps the others while one is opened', async () => {
+    await list();
+    for (const box of boxes()) await click(box);
+    await press('Open Paper Kestrel: Frontend Developer');
+    expect(window.location.hash).toBe('#4');
+    jobs = jobs.map((job) => job.id === 4 ? { ...job, version: 4 } : job);
+    await press('Needs you 2');
+    await settle();
+    expect(boxes()).toHaveLength(2);
+    expect(boxes().filter((box) => box.checked)).toHaveLength(1);
+    expect(text()).toContain('1 of 2 ticked');
+  });
+
+  it('reloads after an unknown result, unticked, and does not send it again', async () => {
+    await list();
+    await click(boxes()[0]!);
+    await press('Approve and apply');
+    decideDeskAction.mockResolvedValue({ ok: false, kind: 'unknown', message: 'It may or may not have been saved.' });
+    vi.mocked(fetch).mockClear();
+    await click(approve());
+    await settle();
+    await settle();
+    expect(decideDeskAction).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('It may or may not have been saved.');
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/api/prolife/desk/queue', '/api/prolife/desk/review']);
+    expect(boxes().some((box) => box.checked)).toBe(false);
+  });
+
+  it('won’t approve over an answer that was typed but not saved', async () => {
+    details[4] = { form: { url: 'https://apply.example', fields: { Motivation: '' } } };
+    await open();
+    await press('Questions (1)');
+    await type(view.container.querySelector('fieldset textarea')!, 'Because');
+    await press('Needs you 2');
+    await settle();
+    for (const box of boxes()) await click(box);
+    await press('Approve and apply to 2');
+    expect(text()).toContain('Save or clear the answer you typed for Paper Kestrel: Frontend Developer first.');
+    expect(dialog()).toBeNull();
+  });
+
+  it('comes back to the list after a decision on one that was opened from it', async () => {
+    await list();
+    await press('Open Blue Ferry: Engineer');
+    await press('Skip');
+    decideDeskAction.mockImplementation(() => {
+      jobs = jobs.map((job) => job.id === 2 ? { ...job, state: 'skipped' } : job);
+      return Promise.resolve(ok());
+    });
+    await submit(view.container.querySelector('#desk-decision')!);
+    await settle();
+    expect(window.location.hash).toBe('#needs');
+    expect(boxes()).toHaveLength(1);
+  });
+
+  it('says so when the list can’t be loaded, and still opens each application', async () => {
+    reviewAway = true;
+    await list();
+    expect(text()).toContain('This list couldn’t be loaded. Not there.');
+    await press(/^#2 Blue Ferry/);
+    expect(window.location.hash).toBe('#2');
+  });
+
+  it('approves nothing from an old list after the computer went away', async () => {
+    await list();
+    await click(boxes()[0]!);
+    await press('Approve and apply');
+    decideDeskAction.mockImplementation(() => {
+      away = 'Your computer isn’t reachable.';
+      return Promise.resolve({ ok: false, kind: 'unknown', message: 'It may or may not have been saved.' });
+    });
+    await click(approve());
+    await settle();
+    await settle();
+    await click(boxes()[0]!);
+    expect(text()).toContain('may be out of date');
+    expect(button('Approve and apply').disabled).toBe(true);
+  });
+
+  it('opens one that became ready after the queue was read, and drops the refused ones then', async () => {
+    rows = [rawReview({ id: 4 }), rawReview({ id: 9, title: 'Late: Role' })];
+    await list();
+    await click(boxes()[0]!);
+    await press('Approve and apply');
+    decideDeskAction.mockResolvedValue(batch([], [{ id: 4, error: 'Stale decision.' }]));
+    await click(approve());
+    await settle();
+    expect(text()).toContain('Not approved.');
+    jobs = [...jobs, rawJob({ id: 9, title: 'Late: Role' }) as Raw];
+    await press('Open Late: Role');
+    await settle();
+    expect(window.location.hash).toBe('#9');
+    expect(text()).not.toContain('Not approved.');
   });
 });

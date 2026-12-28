@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { DeskConfig } from './desk-config';
-import { deskAnswers, deskDone, type deskDecision } from './desk-contract';
+import { deskAnswers, deskBatchDone, deskDone, type DeskBatchResult, type deskDecision } from './desk-contract';
 
 /**
  * - `away`: the computer or the desk on it can't be reached. A decision was not sent.
@@ -33,6 +33,8 @@ const NEVER_CONNECTED = new Set([
 const AWAY = 'Your computer isn’t reachable. It may be off, asleep or not running the review desk.';
 const UNKNOWN = 'Your computer didn’t confirm this, so it may or may not have been saved. Check the application before you try again.';
 const UNREADABLE = 'Your computer sent an answer izipply can’t read.';
+
+const oneLine = (text: string) => text.replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, 300);
 
 const codeOf = (error: unknown): unknown => {
   const cause = error instanceof Error ? error.cause : undefined;
@@ -109,6 +111,7 @@ export function deskClient(config: DeskConfig, signal?: AbortSignal, fetcher: ty
     queue: () => json('/queue', deskAnswers.queue),
     memory: () => json('/queue', deskAnswers.memory),
     decisions: () => json('/decisions', deskAnswers.decisions),
+    review: () => json('/review', deskAnswers.review),
     job: (job: number) => json(`/job/${job}`, deskAnswers.job),
 
     async pdf(document: DeskDocument, job: number): Promise<Buffer> {
@@ -122,7 +125,7 @@ export function deskClient(config: DeskConfig, signal?: AbortSignal, fetcher: ty
       file(`${pathOf(document, job)}/${page}${dark ? '/dark' : ''}`, 15 * MB, '\x89PNG'),
 
     /** Sends one decision, once. `unknown` is the honest answer whenever the desk did not say what happened. */
-    async decide(decision: z.output<typeof deskDecision>): Promise<z.output<typeof deskDone>> {
+    async decide(decision: z.output<typeof deskDecision>): Promise<z.output<typeof deskDone> & { batch?: DeskBatchResult }> {
       const body = JSON.stringify(
         decision.event === 'settings' ? { ...decision, answers: Object.fromEntries(decision.answers) }
           : decision.event === 'revise' ? { ...decision, feedback: decision.reason } : decision,
@@ -148,7 +151,15 @@ export function deskClient(config: DeskConfig, signal?: AbortSignal, fetcher: ty
       }
       if (response.status === 409) {
         const why = z.object({ error: z.string() }).safeParse(answer);
-        throw new DeskProblem('refused', (why.success && why.data.error.replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, 300)) || 'Your computer refused that.');
+        throw new DeskProblem('refused', (why.success && oneLine(why.data.error)) || 'Your computer refused that.');
+      }
+      if (response.status === 200 && decision.event === 'approve-batch') {
+        const done = deskBatchDone.safeParse(answer);
+        // Every application has to be accounted for, once. Otherwise nobody can say what was approved.
+        const settled = done.success ? [...done.data.approved, ...done.data.refused.map((one) => one.id)].sort((a, b) => a - b) : [];
+        if (!done.success || settled.join() !== decision.jobs.map((job) => job.id).sort((a, b) => a - b).join()) throw new DeskProblem('unknown', UNKNOWN);
+        const { approved, refused, message, reload } = done.data;
+        return { message, reload, batch: { approved, refused: refused.map((one) => ({ id: one.id, error: oneLine(one.error) })) } };
       }
       const done = deskDone.safeParse(answer);
       if (response.status !== 200 || !done.success) throw new DeskProblem('unknown', UNKNOWN);

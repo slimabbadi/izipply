@@ -453,7 +453,7 @@ describe('an application found in the mail', () => {
     );
     const rows = [...view.container.querySelectorAll('li')].map((li) => li.textContent!);
     expect(rows.map((text) => /Acme|Globex|Hooli|Initech|Umbrella/.exec(text)![0])).toEqual(['Globex', 'Umbrella', 'Acme', 'Hooli']);
-    expect(rows[0]).toContain('Your interview');
+    expect(rows[0]).toContain('No role found: “Your interview”');
     await view.unmount();
   });
 
