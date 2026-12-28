@@ -174,7 +174,7 @@ function Facts({ job, onEvidence }: { job: DeskJob; onEvidence: () => void }) {
   );
 }
 
-type Open = { kind: 'decision'; event: DeskEvent; job: DeskJob } | { kind: 'bank' } | { kind: 'log' };
+type Open = { kind: 'decision'; event: DeskEvent; job: DeskJob; failed: number } | { kind: 'bank' } | { kind: 'log' };
 const NO_PICKS = { points: [], note: '', busy: false, problem: null };
 const typedKey = (job: number, name: string) => `${job}\n${name}`;
 
@@ -203,6 +203,8 @@ export function ReviewDesk() {
   const turn = useRef(0);
   const jobTurn = useRef(0);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+  /** How many answers could not be saved. A dialog remembers the number it opened with. */
+  const failedSaves = useRef(0);
   const page = useRef<AbortController | null>(null);
 
   const loadQueue = useCallback(async (): Promise<DeskQueueJob[] | null> => {
@@ -322,7 +324,10 @@ export function ReviewDesk() {
   };
 
   const openView = async (next: DeskView) => {
+    const mine = jobTurn.current;
     const found = await loadQueue() ?? queue;
+    // The owner opened an application meanwhile, and that is what they want to see.
+    if (mine !== jobTurn.current) return;
     const first = next === 'needs' && found ? nextUp(found, null) : undefined;
     if (first) await showJob(first);
     else showList(next);
@@ -362,8 +367,12 @@ export function ReviewDesk() {
     await Promise.all([loadQueue(), shown.current === id ? loadJob(id) : null]);
   };
 
-  const decide = (decided: DeskJob): SendDecision => async (decision) => {
+  const decide = (decided: DeskJob, failed: number): SendDecision => async (decision) => {
     await saving.current;
+    // Approving now would send the application with the answer from before.
+    if (decision.event === 'approve' && failedSaves.current !== failed) {
+      return 'An answer you gave wasn’t saved, so nothing was sent. Close this and check the questions first.';
+    }
     const result = await send(decision);
     if (!result.ok && result.kind !== 'unknown') return result.message;
     setDialog(null);
@@ -387,6 +396,7 @@ export function ReviewDesk() {
     const work = saving.current.then(async () => {
       const result = await send({ event: 'answer', id: asked.id, version: asked.version, question: question.name, answer });
       if (!result.ok) {
+        failedSaves.current++;
         if (result.kind === 'unknown') await checkAgain(asked.id, result.message);
         return result.message;
       }
@@ -405,7 +415,7 @@ export function ReviewDesk() {
         launch('refreshing the review desk', loadQueue);
         if (question.stop && question.stop === answer && shown.current === asked.id) {
           setTyped((was) => ({ ...was, [typedKey(asked.id, ':skip')]: `${question.name}: ${answer}` }));
-          setDialog({ kind: 'decision', event: 'skip', job: asked });
+          setDialog({ kind: 'decision', event: 'skip', job: asked, failed: failedSaves.current });
         }
       }
       return null;
@@ -471,7 +481,7 @@ export function ReviewDesk() {
   const stale = !!job && !jobTrouble && (!listed || listed.version !== job.version);
   const forward = job && FORWARD[job.state];
   const left = job ? openQuestions(job).length : 0;
-  const choose = (event: DeskEvent) => job && setDialog({ kind: 'decision', event, job });
+  const choose = (event: DeskEvent) => job && setDialog({ kind: 'decision', event, job, failed: failedSaves.current });
   const name = nameOf(job?.title ?? listed?.title ?? '');
 
   return (
@@ -579,7 +589,7 @@ export function ReviewDesk() {
           unsaved={unsaved(dialog.job)}
           words={typed[typedKey(dialog.job.id, `:${dialog.event}`)] ?? ''}
           onWords={(words) => setText(typedKey(dialog.job.id, `:${dialog.event}`), words)}
-          send={decide(dialog.job)}
+          send={decide(dialog.job, dialog.failed)}
           onClose={() => setDialog(null)}
         />
       )}

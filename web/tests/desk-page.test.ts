@@ -117,6 +117,19 @@ describe('opening the desk', () => {
   });
 });
 
+describe('moving around', () => {
+  it('stays on an application opened while a view was still loading', async () => {
+    await open();
+    let release = () => {};
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(reply('queue')); }));
+    await click(button('Done 1'));
+    await press(/^#2 Blue Ferry/);
+    await act(async () => release());
+    await settle();
+    expect(window.location.hash).toBe('#2');
+  });
+});
+
 describe('deciding', () => {
   it('approves the version on screen from the dialog’s button only, then opens the next one', async () => {
     await open();
@@ -220,6 +233,33 @@ describe('questions', () => {
     await press('Approve and apply');
     expect(text()).toContain('Save or clear the answer you typed for “Salary” first.');
     expect(view.container.querySelector<HTMLButtonElement>('button[form="desk-decision"]')!.disabled).toBe(true);
+  });
+
+  it('won’t approve when an answer given just before fails to save', async () => {
+    let fail = (_: DeskResult) => {};
+    decideDeskAction.mockImplementationOnce(() => new Promise<DeskResult>((resolve) => { fail = resolve; }));
+    await open();
+    await press('Questions (1)');
+    await press('€90k');
+    await press('Approve and apply');
+    await submit(view.container.querySelector('#desk-decision')!);
+    await act(async () => fail({ ok: false, kind: 'away', message: 'Nothing was sent.' }));
+    await settle();
+    expect(answered()).toEqual([{ event: 'answer', id: 4, version: 3, question: 'Salary', answer: '90000' }]);
+    expect(text()).toContain('An answer you gave wasn’t saved, so nothing was sent.');
+    await press('Cancel');
+    await press('Approve and apply');
+    await submit(view.container.querySelector('#desk-decision')!);
+    expect(answered().at(-1)).toMatchObject({ event: 'approve' });
+  });
+
+  it('settles a typed answer that is the saved one already', async () => {
+    await open();
+    await press('Questions (1)');
+    await type(view.container.querySelector('[data-question="Salary"] textarea')!, '80000');
+    await submit(view.container.querySelector('[data-question="Salary"] form')!);
+    expect(view.container.querySelector('[data-question="Salary"]')?.textContent).not.toContain('Not saved yet');
+    expect(answered()).toEqual([]);
   });
 
   it('offers to skip after an answer that rules the job out, and leaves that to the owner', async () => {

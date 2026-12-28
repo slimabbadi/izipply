@@ -176,7 +176,9 @@ function Question({ question, typed, save }: { question: DeskQuestion; typed: Ty
   const draft = typed.get(name);
   const text = draft ?? other;
   const send = async (next: string) => {
-    if (!next.trim() || next.trim() === value) return;
+    if (!next.trim()) return;
+    // Already saved: typing the same answer again leaves nothing to save.
+    if (next.trim() === value) return typed.set(name, null);
     setBusy(next);
     setProblem(null);
     const failed = await save(question, next.trim());
