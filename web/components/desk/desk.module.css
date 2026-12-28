@@ -140,6 +140,27 @@
 @media (hover: hover) { .row:hover { background: var(--bg-hover); } }
 .rowName { font-weight: 500; overflow-wrap: anywhere; }
 
+/* Done: one entry, drawn as a row in the list and as a card in the grid. */
+.done { max-width: 1104px; }
+.grid li + li { border-top: 0; }
+.doneHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.doneEntry { display: grid; width: 100%; height: 100%; gap: 4px 12px; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.rows .doneEntry { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'tile who chip' 'tile who when'; grid-template-rows: auto 1fr; padding: 10px 16px; background: none; }
+.rows .doneEntry:focus-visible { outline-offset: -2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.grid .doneEntry { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'tile chip' 'who who' 'when when'; grid-template-rows: auto 1fr auto; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
+@media (hover: hover) { .rows .doneEntry:hover, .grid .doneEntry:hover { background: var(--bg-hover); } }
+.tile { grid-area: tile; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg-control); font-weight: 600; }
+.who { grid-area: who; display: grid; align-content: start; min-width: 0; }
+.company { font-weight: 500; }
+.role { font-size: 13px; }
+.chip { grid-area: chip; justify-self: end; align-self: start; }
+.grid .chip { align-self: center; }
+.when { grid-area: when; justify-self: end; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.grid .when { justify-self: start; }
+@media (min-width: 1440px) { .done { max-width: 1280px; } }
+@media (min-width: 1800px) { .done { max-width: 1480px; } }
+
 .candidate { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; padding: 14px 16px 14px 10px; }
 .candidateBody { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .candidateHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -199,6 +220,8 @@ body:has(.approve) :global(.toast-area) { bottom: calc(88px + env(safe-area-inse
   .bar { padding: 0 8px; }
   .scroll { overflow: visible; padding: 16px 16px 40px; }
   .row { grid-template-columns: minmax(0, 1fr); padding-block: 10px; }
+  .rows .doneEntry { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: 'tile who who' '. chip when'; grid-template-rows: auto; }
+  .rows .chip, .rows .when { justify-self: start; align-self: center; }
 }
 @media (max-width: 760px) {
   /* Title and tools on one line, the views under them. It scrolls away: pinned, it would take a sixth of the screen. */

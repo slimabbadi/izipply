@@ -17,6 +17,7 @@ import { DeskBatch } from './desk-batch';
 import { AnswerBankDialog, BatchDialog, DecisionDialog, DecisionLogDialog, type BatchEvent, type BatchRow, type SendDecision } from './desk-dialogs';
 import { DeskDetails, type DetailTab, type Pushing, type SaveAnswer, type Typed } from './desk-details';
 import { DeskDocument } from './desk-document';
+import { DeskDone } from './desk-done';
 import styles from './desk.module.css';
 
 const POLL = 20_000;
@@ -141,7 +142,7 @@ function List({ id = 'desk-list-h', view, title, text, jobs, onOpen, children }:
             <li key={job.id}>
               <button type="button" className={styles.row} onClick={() => onOpen(job.id)}>
                 <span className={styles.rowName}>{job.title}</span>
-                <span className={styles.muted}>{view === 'done' || job.state === 'approved' ? job.location || 'Location not stated' : nextStep(job.state)}</span>
+                <span className={styles.muted}>{job.state === 'approved' ? job.location || 'Location not stated' : nextStep(job.state)}</span>
                 <span className={styles.state} data-tone={toneOf(job.state)}>{stateLabel(job)}</span>
               </button>
             </li>
@@ -565,7 +566,8 @@ export function ReviewDesk() {
           <Button size="sm" disabled={refreshing} onClick={reload}>{refreshing ? 'Trying…' : 'Try again'}</Button>
         </div>
       )}
-      {queue.length > 0 && <Strip queue={queue} open={open} onOpen={go} />}
+      {/* The Done list already names every application the strip would. */}
+      {queue.length > 0 && !(open === null && view === 'done') && <Strip queue={queue} open={open} onOpen={go} />}
       {refused.length > 0 && (
         <div className={styles.away} role="alert">
           <div className={styles.refused}>
@@ -600,7 +602,7 @@ export function ReviewDesk() {
           onLater={startBatch('approve-later-batch')}
         />
       )}
-      {open === null ? (!sections || waiting.length > 0) && (
+      {open === null && view === 'done' ? <DeskDone jobs={waiting} onOpen={go} /> : open === null ? (!sections || waiting.length > 0) && (
         <List view={view} title={sections ? 'Also waiting' : VIEW_LABEL[view]} jobs={waiting} onOpen={go} />
       ) : (
         <>
