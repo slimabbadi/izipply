@@ -1408,7 +1408,7 @@ test.describe('coarse pointer controls', () => {
       expect(dot.height).toBeGreaterThanOrEqual(40);
       expect(dot.y).toBeGreaterThanOrEqual(link.y + link.height);
       const sort = (await page.getByLabel('Sort jobs').boundingBox())!;
-      const toggle = (await page.getByRole('group', { name: 'View' }).boundingBox())!;
+      const toggle = (await page.getByRole('group', { name: 'View', exact: true }).boundingBox())!;
       expect(Math.abs((sort.y + sort.height / 2) - (toggle.y + toggle.height / 2))).toBeLessThan(2);
     } finally {
       await forget(ids);
