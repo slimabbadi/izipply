@@ -15,16 +15,13 @@ export function SettingsTabs({ initialTab, panels }: { initialTab: SettingsTabId
   const [active, setActive] = useState(initialTab);
 
   useEffect(() => {
-    const syncHash = () => {
-      const section = window.location.hash.slice(1);
-      setActive(settingsTabForSection(section) ?? initialTab);
-    };
     const syncUrl = () => {
       const section = window.location.hash.slice(1);
       const queryTab = parseSettingsTab(new URLSearchParams(window.location.search).get('tab') ?? undefined);
       setActive(settingsTabForSection(section) ?? queryTab ?? initialTab);
     };
-    syncHash();
+    // A save that ends after a tab switch brings the page back for the old address, so the current one decides.
+    syncUrl();
     window.addEventListener('hashchange', syncUrl);
     window.addEventListener('popstate', syncUrl);
     return () => {

@@ -29,6 +29,14 @@ afterEach(async () => {
 });
 
 describe('Settings link tabs', () => {
+  it('stays on the tab opened while a save was running, when the saved page comes back for the old one', async () => {
+    window.history.replaceState(null, '', '/settings?tab=connection');
+    const { container, rerender } = await open('appearance');
+    const panels = (['appearance', 'connection'] as const).map((id) => ({ id, content: id }));
+    await rerender(createElement(SettingsTabs, { initialTab: 'sorting', panels }));
+    expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
+  });
+
   it('opens Appearance by default, selects a tab by its link, and hides the other panel', async () => {
     expect(initialSettingsTab({})).toBe('appearance');
     expect(initialSettingsTab({ tab: 'sorting' })).toBe('sorting');
