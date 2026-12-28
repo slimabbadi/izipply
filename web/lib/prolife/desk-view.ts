@@ -62,7 +62,7 @@ export function nextUp(queue: DeskQueueJob[], after: number | null): DeskQueueJo
 const NEXT_STEP: Record<string, string> = {
   held: 'Start the assessment, or skip it.',
   prepared: 'Prepared earlier. Request a review.',
-  borderline: 'Set aside, borderline fit. Allow tailoring to bring it back.',
+  borderline: 'Borderline fit. Allow tailoring to bring it back.',
   review: 'Check the changes, then approve or request changes.',
   questions: 'Answer the employer’s questions.',
   queued: 'Waiting for Scout to assess.',
