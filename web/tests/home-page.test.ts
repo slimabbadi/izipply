@@ -124,6 +124,30 @@ describe('what Home shows', () => {
     expect(row).toContain('Video call');
   });
 
+  it('puts what comes next on top, and leaves in Due soon only the dates no row says', async () => {
+    await connectGmail();
+    const talking = async (company: string, status: 'interviewing' | 'offer', ...plans: ['interview' | 'deadline', number][]) => {
+      const id = await applied(company, 10);
+      await setStatus(db, id, status);
+      for (const [kind, days] of plans) await addActivity(db, id, { kind, day: dayPlus(today, days), time: kind === 'interview' ? '14:00' : '', notes: '' });
+    };
+    await talking('Later Co', 'interviewing', ['interview', 5], ['interview', -4]);
+    await talking('Past Co', 'interviewing', ['interview', -2]);
+    await talking('Open Co', 'interviewing');
+    await talking('Offer Co', 'offer', ['deadline', 3]);
+    await talking('Plain Offer Co', 'offer');
+    await talking('Tomorrow Co', 'interviewing', ['interview', 1]);
+    const { markup } = await renderHome();
+    const start = markup.indexOf('id="conversation-list"');
+    const rows = markup.slice(start, markup.indexOf('</ul>', start)).split('<li').slice(1);
+    expect(rows.map((row) => />([^<]+)<\/a>/.exec(row)![1])).toEqual(['Tomorrow Co', 'Offer Co', 'Later Co', 'Plain Offer Co', 'Past Co', 'Open Co']);
+    expect(markup).toContain('Offer to decide on by ');
+    const due = markup.slice(markup.indexOf('id="schedule"'), markup.indexOf('id="waiting"'));
+    // The interview Later Co had before is still unticked, so it stays among the dates.
+    expect(due).toContain('Later Co');
+    for (const company of ['Offer Co', 'Past Co', 'Tomorrow Co']) expect(due).not.toContain(company);
+  });
+
   it('shows how long the latest rejections took, but not old ones, undated ones or a deleted job', async () => {
     await connectGmail();
     const refuse = async (company: string, answeredDaysAgo: number, undated = false) => {

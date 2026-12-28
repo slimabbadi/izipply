@@ -59,8 +59,11 @@ it('names a stored day for the owner: today, tomorrow, a date, or overdue', () =
   expect(dayLabel('2026-12-14', now)).toBe('Mon 14 Dec');
   expect(dayLabel('2026-12-10', now)).toBe('Yesterday');
   expect(dayLabel('2026-12-08', now)).toBe('3 days overdue');
-  // The year is kept when the day is not in this one.
-  expect(dayLabel('2027-01-04', now)).toBe('4 Jan 2027');
+  // New Year alone doesn't make a day unclear. The year comes in once the day is far off.
+  expect(dayLabel('2027-01-04', now)).toBe('Mon 4 Jan');
+  expect(dayLabel('2027-06-08', now)).toBe('Tue 8 Jun');
+  expect(dayLabel('2027-06-09', now)).toBe('9 Jun 2027');
+  expect(dayLabel('2026-12-31', new Date('2026-01-02T10:00:00Z'))).toBe('Thu 31 Dec');
 });
 
 it('keeps a real far-east timestamp and a same-day edit straight', () => {
