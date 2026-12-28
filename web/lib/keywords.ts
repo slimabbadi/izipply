@@ -175,8 +175,10 @@ export const KEYWORDS = {
     // "haben … erhalten", never "sobald wir Ihre Bewerbungsunterlagen erhalten".
     'haben deine Bewerbungsunterlagen erhalten',
     'haben Ihre Bewerbungsunterlagen erhalten',
-    'den Eingang deiner Bewerbungsunterlagen',
-    'den Eingang Ihrer Bewerbungsunterlagen',
+    'bestätigen * den Eingang deiner Bewerbungsunterlagen',
+    'bestätigen * den Eingang Ihrer Bewerbungsunterlagen',
+    'den Eingang deiner Bewerbungsunterlagen * bestätigen',
+    'den Eingang Ihrer Bewerbungsunterlagen * bestätigen',
     'Bewerbungsunterlagen sind eingegangen',
     'Bewerbungsunterlagen sind bei uns eingegangen',
     // A job board or applicant system says it passed the application on.
@@ -210,8 +212,11 @@ export const KEYWORDS = {
 
 export type Meaning = keyof typeof KEYWORDS;
 
-const toPattern = (phrase: string) =>
-  new RegExp(`(?:^| )${phrase.split('*').map(norm).join('(?: [a-z0-9]+){0,8} ')}(?= |$)`, 'g');
+/** The words a * stands for. In a receipt none of them may say "not": "wurde an Acme nicht übermittelt". */
+const GAP = '(?: [a-z0-9]+){0,8} ';
+const GAP_WITHOUT_NOT = '(?: (?!(?:nicht|not) )[a-z0-9]+){0,8} ';
+const toPattern = (phrase: string, meaning: Meaning) =>
+  new RegExp(`(?:^| )${phrase.split('*').map(norm).join(meaning === 'received' ? GAP_WITHOUT_NOT : GAP)}(?= |$)`, 'g');
 
 /** Copy that lists or recommends jobs: its "Zusage" or "Arbeitsvertrag" is an advert, not an offer. */
 const JOB_AD =
@@ -226,7 +231,7 @@ const RULES = (Object.keys(KEYWORDS) as Meaning[]).flatMap((meaning) =>
     key: phraseKey(phrase),
     adProne: AD_PRONE.has(norm(phrase)),
     literal: phrase.includes('*') ? null : norm(phrase),
-    pattern: toPattern(phrase),
+    pattern: toPattern(phrase, meaning),
   })),
 );
 type Rule = (typeof RULES)[number];

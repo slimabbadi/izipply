@@ -127,8 +127,9 @@ const ROLE: RegExp[] = [
   /\bals (.+?) bei\b/i,
   /\bfür die (?:stelle|position)\s+(?:als\s+)?(\S.{0,118}?\S)\s+(?:wurde|bei|ist)\b/i,
   new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?(${IN_SENTENCE}+?)\s+(?:(?:role|position)\s+)?at\b`, 'i'),
+  // The role stands on the same line: the next one may start with any capital word.
   // "Deine Bewerbung auf die Position X (m/w/d)", "Interesse an der Stelle als X". Last: the ones above know where X ends.
-  /\b(?:auf|für|um|an)\s(?:die|der)\s(?:(?:offene|ausgeschriebene)n?\s)?(?:stelle|position)\s(?:als\s)?["„“]?([^\s"„“].{0,118}?)(?:\s(?:bei|beworben|erhalten|eingegangen)\b|["“”|!(\n]|\.(?:\s|$)| - | – |$)/i,
+  /\b(?:auf|für|um|an)\s(?:die|der)\s(?:(?:offene|ausgeschriebene)n?\s)?(?:stelle|position)[ \t](?:als[ \t])?["„“]?([^\s"„“].{0,118}?)(?:\s(?:bei|beworben|erhalten|eingegangen)\b|["“”|!(\n]|\.(?:\s|$)| - | – |$)/i,
 ];
 
 const JOB_TITLE =
@@ -143,7 +144,7 @@ const PROSE_TAIL = new RegExp(
 );
 
 /** "… als Developer wurde erfolgreich versendet", "… als Developer und dein Interesse": the sentence goes on after the role. */
-const GERMAN_TAIL = /\s(?:(?:wurde|ist)|und\s(?:deine?|ihre?|für|dass|die))\b.*$/i;
+const GERMAN_TAIL = /\s(?:(?:wurde|ist)|und\s(?:[Dd]eine?|[Ii]hre?|für|dass))\b.*$/;
 
 function cleanRole(sentence: string): string {
   const raw = sentence.replace(GERMAN_TAIL, '');

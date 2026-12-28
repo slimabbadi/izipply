@@ -61,6 +61,10 @@ describe('reading what an email means', () => {
     ['Sobald wir Ihre Bewerbungsunterlagen erhalten haben, melden wir uns.', undefined],
     ['Nach Eingang Ihrer Bewerbungsunterlagen rufen wir Sie an.', undefined],
     ['Deine Bewerbung bei Initech wurde noch nicht abgeschickt.', undefined],
+    ['Deine Bewerbung wurde an Initech nicht übermittelt.', undefined],
+    ['Deine Bewerbung wurde an den Arbeitgeber noch nicht gesendet.', undefined],
+    ['Your application to Initech has not been successfully submitted.', undefined],
+    ['Wir freuen uns auf den Eingang Ihrer Bewerbungsunterlagen.', undefined],
     ['Du erhältst diesen Newsletter, weil du dich einmal bei uns beworben hast.', undefined],
     ['Vielen Dank für dein Interesse an unserem Newsletter.', undefined],
     ['Wir haben Ihre Unterlagen erhalten und prüfen Ihren Antrag.', undefined],
@@ -265,7 +269,10 @@ describe('guessing the company an application email is about', () => {
     ['Deine Bewerbung bei Initech - Wir haben deine Bewerbung erhalten', 'Danke für deine Bewerbung auf die Stelle Senior Frontend Entwickler:in und dein Interesse.', 'Senior Frontend Entwickler:in'],
     ['Deine Bewerbung', 'Vielen Dank für dein Interesse an der Position Product Owner bei Initech.', 'Product Owner'],
     ['Deine Bewerbung', 'Danke für deine Bewerbung als Leiter Vertrieb und Marketing und dein Interesse.', 'Leiter Vertrieb und Marketing'],
+    ['Deine Bewerbung als SAP IST Consultant (m/w/d)', '', 'SAP IST Consultant'],
+    ['Deine Bewerbung als Leiter Einkauf und die Logistik (m/w/d)', '', 'Leiter Einkauf und die Logistik'],
     // The mail never says which role.
+    ['Deine Bewerbung', 'Danke für dein Interesse an der Stelle\nWir melden uns bald.', ''],
     ['Deine Bewerbung bei Initech - Wir haben deine Bewerbung erhalten', 'Wir melden uns, sobald die Stelle besetzt ist.', ''],
     ['Deine Bewerbung', 'Wir haben viele Bewerbungen auf die Stelle erhalten.', ''],
   ])('reads the role of "%s" / "%s" as "%s"', (subject, text, role) => {

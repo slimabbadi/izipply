@@ -179,6 +179,8 @@ describe('the company in a confirmation', () => {
     ['Blaue Laterne GmbH <jobs@bl-gruppe.example>', 'Blaue Laterne GmbH'],
     ['Blaue Laterne Studios <jobs@bl-gruppe.example>', 'Blaue Laterne Studios'],
     ['Laterne <jobs@bl-gruppe.example>', 'Laterne'],
+    ['Blaue Laterne <jobs@bl-gruppe.example>', 'Blaue Laterne'],
+    ['Nord Licht <karriere@nl.example>', 'Nord Licht'],
     // An applicant system's domain says nothing about the employer.
     ['Blaue Laterne <noreply@candidates.workablemail.com>', 'Blaue Laterne'],
   ])('tells the employer from a recruiter in %s: %s', (from, company) => {
