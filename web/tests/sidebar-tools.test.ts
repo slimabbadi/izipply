@@ -10,7 +10,7 @@ import { click, mount } from './fixtures/dom';
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('next/link', () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => createElement('a', { href, ...rest }, children),
+  default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: React.ReactNode; prefetch?: boolean }) => createElement('a', { href, ...rest }, children),
 }));
 
 const views: Awaited<ReturnType<typeof mount>>[] = [];

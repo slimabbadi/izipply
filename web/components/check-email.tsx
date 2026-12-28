@@ -60,7 +60,8 @@ export function CheckEmail({ mail, demo, check }: { mail: GmailCheck | null; dem
   if (!demo && (!mail || mail.reconnect)) {
     const label = mail ? 'Reconnect email' : 'Connect email';
     return (
-      <Link href={GMAIL_PATH} className="sidebar-tool" data-attention={mail ? true : undefined} title={label} aria-keyshortcuts="Alt+M">
+      // On every page and rarely pressed, so it doesn't load Settings ahead of time.
+      <Link href={GMAIL_PATH} prefetch={false} className="sidebar-tool" data-attention={mail ? true : undefined} title={label} aria-keyshortcuts="Alt+M">
         <Mail className="icon" size={16} aria-hidden />
         <span>{label}</span>
       </Link>
