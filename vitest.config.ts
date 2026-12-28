@@ -3,5 +3,6 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  test: { environment: 'jsdom', include: ['tests/**/*.test.{ts,mjs}'] },
+  // jsdom's own address is localhost, where the extension records nothing.
+  test: { environment: 'jsdom', environmentOptions: { jsdom: { url: 'https://jobs.example.com/' } }, include: ['tests/**/*.test.{ts,mjs}'] },
 });

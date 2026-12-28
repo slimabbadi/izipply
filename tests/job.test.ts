@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectAts, extractJob, isApplicationPage, isSurveyPage, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
+import { detectAts, extractJob, isApplicationPage, isLoopbackPage, isSurveyPage, looksLikeConfirmation, parsePostingSections, urlKey } from '../src/lib/job';
 import { DETAIL_LIMITS } from '../src/lib/job-details';
 import { syncApplication } from '../src/lib/sync-protocol';
 import { WORKDAY_MATCHES } from '../src/lib/workday-hosts';
@@ -230,6 +230,15 @@ describe('steps of applying', () => {
     expect(extractJob(doc('<h1>Application Engineer</h1>'), FORM).title).toBe('Application Engineer');
     expect(extractJob(doc('<h1>Registration Officer</h1>'), FORM).title).toBe('Registration Officer');
   });
+});
+
+describe('isLoopbackPage', () => {
+  it.each(['http://127.0.0.1:8764/#10', 'http://127.8.9.1/jobs/1/apply', 'http://127.1/', 'http://localhost:3000/', 'https://app.localhost/', 'http://localhost./', 'http://[::1]:5173/careers'])(
+    'is this computer: %s', (href) => expect(isLoopbackPage(href)).toBe(true),
+  );
+  it.each(['https://127.0.0.1.example.com/', 'https://localhost.example.com/', 'https://notlocalhost/', 'http://192.168.1.5/', 'https://jobs.example.com/127.0.0.1', 'not a url'])(
+    'is not: %s', (href) => expect(isLoopbackPage(href)).toBe(false),
+  );
 });
 
 describe('isApplicationPage', () => {
