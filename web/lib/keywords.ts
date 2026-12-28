@@ -179,6 +179,8 @@ export const KEYWORDS = {
     'bestätigen * den Eingang Ihrer Bewerbungsunterlagen',
     'den Eingang deiner Bewerbungsunterlagen * bestätigen',
     'den Eingang Ihrer Bewerbungsunterlagen * bestätigen',
+    'haben deine Bewerbung für die Position * erhalten',
+    'haben Ihre Bewerbung für die Position * erhalten',
     'Bewerbungsunterlagen sind eingegangen',
     'Bewerbungsunterlagen sind bei uns eingegangen',
     // A job board or applicant system says it passed the application on.
@@ -201,6 +203,10 @@ export const KEYWORDS = {
     'application * was submitted successfully',
     'application * was successfully submitted',
     'application * has been successfully submitted',
+    // Personio's own English receipt says neither "thank you" nor "received".
+    'we are carefully reviewing applications',
+    'we are carefully reviewing your application',
+    'we are currently reviewing your application',
     'thank you for submitting your application',
     'thanks for submitting your application',
     'thank you for applying',

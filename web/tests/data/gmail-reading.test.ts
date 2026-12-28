@@ -56,7 +56,11 @@ describe('reading what an email means', () => {
     ['Deine Bewerbung als Developer wurde erfolgreich versendet.', 'received'],
     ['Alex, your application was sent to Initech', 'received'],
     ['Vielen Dank für die Zusendung deiner Bewerbungsunterlagen. Leider müssen wir dir absagen.', 'rejected'],
+    ['We appreciate your interest in our company and the time you invested in this application. We are carefully reviewing applications currently.', 'received'],
+    ['We appreciate the time you invested in this application. Unfortunately, we will not be moving forward.', 'rejected'],
+    ['Wir haben deine Bewerbung für die Position bei Schöne Dinge Für Alle GmbH erhalten', 'received'],
     // The same words when nobody has applied yet.
+    ['We are carefully reviewing the feedback on our newsletter.', undefined],
     ['Vielen Dank für Ihr Interesse. Wir bitten um Zusendung Ihrer Bewerbungsunterlagen.', undefined],
     ['Sobald wir Ihre Bewerbungsunterlagen erhalten haben, melden wir uns.', undefined],
     ['Nach Eingang Ihrer Bewerbungsunterlagen rufen wir Sie an.', undefined],

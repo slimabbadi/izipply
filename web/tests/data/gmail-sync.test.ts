@@ -225,6 +225,19 @@ describe('syncing Gmail', () => {
     expect(await foundApplications(db)).toMatchObject([{ company: 'Nordwerft', role: 'Fullstack Developer', status: 'applied' }]);
   });
 
+  it('finds receipts Personio and JOIN send with their own wording', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('personio', 'Dear Alex,\n\nWe appreciate your interest in our company and the time you invested in this application. We are carefully reviewing applications currently.\n\nSent on behalf of Nordwerft via Personio.',
+      ['INBOX'], 'Your application as Senior Software Engineer, Python + React (m/f/d)', 'Nordwerft <jobs@nordwerft.example>');
+    gmail.arrive('join', 'Hallo Alex,\n\nwir schauen uns alles in Ruhe an.',
+      ['INBOX'], 'Wir haben deine Bewerbung für die Position bei Schöne Dinge Für Alle GmbH erhalten', '"Schöne Dinge Für Alle GmbH" <no-reply@msg.join.com>');
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ downloaded: 2, filed: 2 });
+    expect((await foundApplications(db)).map(({ company, role }) => [company, role]).sort()).toEqual([
+      ['Nordwerft', 'Senior Software Engineer, Python + React'], ['Schöne Dinge Für Alle GmbH', ''],
+    ]);
+  });
+
   it('leaves newsletters, job alerts and a recruiter asking for documents out of Found', async () => {
     const gmail = fakeGmail([]);
     await syncGmail(db, () => gmail.client, { ...quick, now: start });
