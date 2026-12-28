@@ -21,6 +21,7 @@ colors:
   attention: "#f49d3a"
   danger: "#f0625b"
   success: "#60b46f"
+  progress: "#e6c84a"
   status-saved: "#8f8e94"
   status-filled: "#a48bfa"
   status-applied: "#5a9df7"
@@ -219,6 +220,7 @@ All other readable text also meets WCAG AA (4.5:1 small, 3:1 large). Check a new
 ### Attention, danger and success
 - **Attention orange** (#f49d3a, soft 14%): reserved for "needs you": the Home count badge, overdue follow-ups and quiet waits, mail marked New, an email that contradicts itself.
 - **Danger coral** (#f0625b, soft 12%): destructive actions, error text, the "rejected" status.
+- **Progress yellow** (`--progress`, #e6c84a): work under way or a partial fit, on the review desk only. It is close to the Yellow accent theme, so it always sits beside its label.
 - **Success green** (#60b46f): confirmation and the "offer" status. Its hue (148°) is kept clear of the teal accent (178°).
 
 ### Status
@@ -340,6 +342,9 @@ Both sidebars group their links under quiet labels. The web app uses Daily, Revi
 - **Answer trail:** one answer drawn as a line: a dot and date for applied, the days between, a dot and date for the answer. The second dot takes the status color. It is hollow while the answer is a suggestion, dashed when it is only probable, orange and labelled "Which?" when the email contradicts itself, and filled once the owner confirms. A date nobody knows reads "No date", and then no days are shown.
 - **Answer row:** who, the trail, what the email says or what comes next, then one action. The button names what it does: Confirm rejection, Confirm interview, Add to job. A contradictory email offers its two readings as equal buttons. The sentence opens the whole email in place, which holds the status select, the wrong-job picker, the Gmail link and Ignore. A confirmed row stays where it is with Undo until the owner leaves Home, so nothing moves under the pointer; a save that fails says so on its own row.
 - **Waiting row:** company and role, a bar that fills over 30 days, the days in words, and Follow up from 14 days on. The bar is neutral while fresh and orange once a follow-up is worth it. Search and sort work inside the groups and stay in the address.
+
+### Review desk
+The Scout page, only on a server connected to a desk. A strip holds one button per application, tinted at 12% with a dot and its state in words: ready green, waiting gray, processing yellow, done blue. Under it sit the open application's facts on the left and its decision on the right, with one primary button. The two sides below, details and résumé, scroll on their own beside a 9px divider that can be dragged, moved with the arrow keys or reset with a double-click. Under 861px of room only one side shows, chosen with a segmented control, and the page scrolls as one. Marked wording in a posting is neutral (a raised ground or a dotted underline), never accent or orange. Answer choices are pressed buttons, not radios, because arrow keys must not save an answer.
 
 ### Pick box and selection bar
 A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, accent when checked or partly checked. On board cards it appears on hover, on focus, once anything is picked, and always where there is no hover. A picked card gets an accent border. While anything is picked, a floating bar at the bottom of the canvas shows the count, an optional note about rows an action will leave alone, the actions, Select all and Clear. The primary action carries its count ("Move 5"). On Home only Probably no answer has pick boxes, in place under its heading; from four clear items on, one quiet button in a section heading confirms them together. Escape clears; Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
@@ -551,6 +556,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `AccentCache` | [web/components/accent-cache.tsx](web/components/accent-cache.tsx) | Keeps this browser's copy of the owner's accent for the sign-in page. Renders nothing. |
 | `AccentPicker` | [src/ui/AccentPicker.tsx](src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
 | `AccountMenu` | [web/components/account-menu.tsx](web/components/account-menu.tsx) | The signed-in owner's picture, name and email at the bottom of the sidebar (avatar only in the phone brand bar), with Settings, Trash on phones and Sign out. |
+| `AnswerBankDialog` | [web/components/desk/desk-dialogs.tsx](web/components/desk/desk-dialogs.tsx) | The review desk's salary range and reusable answers. |
 | `AnswerRow` | [web/components/answer-row.tsx](web/components/answer-row.tsx) | One Home row about an answer: who, the trail, what it says or what comes next, and the action. |
 | `AnswerTrail` | [web/components/answer-trail.tsx](web/components/answer-trail.tsx) | Applied, the days it took, and the answer, as dot, line, dot. Hollow until the owner confirms. |
 | `AppearanceSettings` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -571,8 +577,12 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ConsentGate` | [src/ui/ConsentGate.tsx](src/ui/ConsentGate.tsx) | Around the popup and the side panel: until the owner agrees on the welcome page it shows one headline and a button that opens it, and mounts nothing else. |
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `CsvImport` | [web/components/csv-import.tsx](web/components/csv-import.tsx) | Importing a spreadsheet in Settings: column mapping, dry run and confirmed write. |
+| `DecisionDialog` | [web/components/desk/desk-dialogs.tsx](web/components/desk/desk-dialogs.tsx) | Confirms one review desk decision for the version on screen, with optional reasons. |
+| `DecisionLogDialog` | [web/components/desk/desk-dialogs.tsx](web/components/desk/desk-dialogs.tsx) | Everything the owner decided on the review desk, newest first. |
 | `DeleteJob` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
 | `DemoLinkGuard` | [web/components/demo-link-guard.tsx](web/components/demo-link-guard.tsx) | Keeping demo and landing mini-demo visitors in place: prevents external http(s) links and shows a small redirect pill with the domain. |
+| `DeskDetails` | [web/components/desk/desk-details.tsx](web/components/desk/desk-details.tsx) | One side of the review desk: the vacancy, the fit and evidence with Push back, and the employer's questions. |
+| `DeskDocument` | [web/components/desk/desk-document.tsx](web/components/desk/desk-document.tsx) | The other side of the review desk: the résumé with changes or clean, and attachments, page by page. |
 | `DesktopNotifications` | [web/components/desktop-notifications.tsx](web/components/desktop-notifications.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `Dialog` | [web/components/ui/dialog.tsx](web/components/ui/dialog.tsx) | A modal over the page: title, one hint, content and a foot of buttons that stays in reach while a long list scrolls. |
 | `EffortsReport` | [web/components/efforts-report.tsx](web/components/efforts-report.tsx) | Proof of efforts: month or date-range report, own entry add/edit/delete dialogs, A4 print sheet and CSV download. |
@@ -633,6 +643,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `ProlifeImport` | [web/components/prolife-import.tsx](web/components/prolife-import.tsx) | One ProLife batch beside the board: add, link, mark as applied or dismiss each application. |
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Home's Answers to confirm: one press per answer, handled rows kept in place with Undo. |
+| `ReviewDesk` | [web/components/desk/review-desk.tsx](web/components/desk/review-desk.tsx) | The Scout page: the strip of applications, the open one and its decision, and the two sides with a draggable divider. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a follow-up on Home. |
 | `SectionCard` | [web/components/section-card.tsx](web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |

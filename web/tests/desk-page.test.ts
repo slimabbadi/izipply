@@ -1,0 +1,270 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReviewDesk } from '@/components/desk/review-desk';
+import { NoticeProvider } from '@/components/notice';
+import type { DeskResult } from '@/lib/desk-actions';
+import { deskAnswers } from '@/lib/prolife/desk-contract';
+import { buttons, click, mount, settle, submit, type } from './fixtures/dom';
+import { rawDetail, rawJob } from './fixtures/desk';
+
+const { decideDeskAction } = vi.hoisted(() => ({ decideDeskAction: vi.fn() }));
+vi.mock('@/lib/desk-actions', () => ({ decideDeskAction }));
+
+type Raw = ReturnType<typeof rawJob>;
+let jobs: Raw[];
+let details: Record<number, Record<string, unknown>>;
+let away: string | null;
+let pageFails: boolean;
+let view: Awaited<ReturnType<typeof mount>>;
+
+const answer = (body: unknown, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status });
+const reply = (path: string): Response => {
+  if (away) return answer({ error: away, kind: 'away' }, 503);
+  if (path === 'queue') return answer(deskAnswers.queue.parse({ jobs }));
+  if (path === 'memory') return answer({ floor: 70000, target: 85000, answers: [['Work permit', 'EU']] });
+  const id = Number(path.split('/')[1]);
+  if (path.startsWith('job/')) return answer(deskAnswers.job.parse({ ...rawDetail(jobs.find((job) => job.id === id)), ...details[id] }));
+  if (/\/0(\/dark)?$/.test(path)) return new Response('page');
+  return pageFails ? answer({ error: 'Your computer isn’t reachable.', kind: 'away' }, 503) : answer(null, 204);
+};
+const ok = (change: Partial<Extract<DeskResult, { ok: true }>> = {}): DeskResult => ({ ok: true, message: 'Saved.', reload: false, ...change });
+
+const text = () => view.container.textContent ?? '';
+const button = (name: string | RegExp) => {
+  const found = buttons(view.container).find((one) => {
+    const label = one.getAttribute('aria-label') ?? one.textContent ?? '';
+    return typeof name === 'string' ? label === name : name.test(label);
+  });
+  if (!found) throw new Error(`no button ${String(name)} among: ${buttons(view.container).map((one) => one.textContent).join(' | ')}`);
+  return found;
+};
+const press = async (name: string | RegExp) => {
+  await click(button(name));
+  await settle();
+};
+const open = async () => {
+  view = await mount(createElement(NoticeProvider, null, createElement(ReviewDesk)));
+  await settle();
+  await settle();
+};
+
+beforeEach(() => {
+  jobs = [rawJob({ id: 1, state: 'submitted', title: 'Harbor Lab: Engineer' }), rawJob({ id: 2, title: 'Blue Ferry: Engineer' }), rawJob({ id: 4 })] as Raw[];
+  details = {};
+  away = null;
+  pageFails = false;
+  decideDeskAction.mockReset().mockResolvedValue(ok());
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(reply(url.replace('/api/prolife/desk/', '')))));
+  URL.createObjectURL = vi.fn(() => 'blob:page');
+  URL.revokeObjectURL = vi.fn();
+  HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+  HTMLDialogElement.prototype.close = function close() { this.open = false; };
+  window.history.replaceState(null, '', '/desk');
+});
+afterEach(async () => {
+  await view.unmount();
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('opening the desk', () => {
+  it('opens the first application that needs the owner, with counts and a state in words', async () => {
+    await open();
+    expect(text()).toContain('Needs you 2');
+    expect(text()).toContain('Done 1');
+    expect(window.location.hash).toBe('#4');
+    expect(view.container.querySelector('[aria-current]')?.textContent).toBe('#4 Paper KestrelReady, 1 question');
+  });
+
+  it('says that the computer is away instead of showing an empty queue, and tries again', async () => {
+    away = 'Your computer isn’t reachable.';
+    await open();
+    expect(text()).toContain('isn’t reachable');
+    expect(text()).not.toMatch(/Nothing needs you|Needs you 0/);
+    away = null;
+    await press('Try again');
+    await settle();
+    expect(text()).toContain('Needs you 2');
+  });
+
+  it('keeps what it had when the computer goes away later', async () => {
+    await open();
+    away = 'Your computer isn’t reachable.';
+    await press('Refresh');
+    expect(text()).toContain('may be out of date');
+    expect(text()).toContain('Needs you 2');
+  });
+
+  it('shows a posting’s HTML as text', async () => {
+    details[4] = { posting: '<img src=x onerror="alert(1)">\n- <script>alert(1)</script> [go](javascript:alert(1))' };
+    await open();
+    expect(text()).toContain('<img src=x onerror="alert(1)">');
+    expect(view.container.querySelectorAll('script, img[src="x"], a[href^="javascript"]')).toHaveLength(0);
+  });
+
+  it('says in its place when a page of the résumé fails to load', async () => {
+    pageFails = true;
+    await open();
+    expect(view.container.querySelectorAll('img')).toHaveLength(1);
+    expect(text()).toContain('Page 2 couldn’t be loaded');
+    pageFails = false;
+    await press('Load again');
+    expect(text()).not.toContain('couldn’t be loaded');
+  });
+});
+
+describe('deciding', () => {
+  it('approves the version on screen from the dialog’s button only, then opens the next one', async () => {
+    await open();
+    await press('Approve and apply');
+    expect(decideDeskAction).not.toHaveBeenCalled();
+    expect(text()).toContain('Scout sends the clean résumé, Cover letter to apply.example as soon as you answer the last 1 question.');
+    decideDeskAction.mockImplementation(() => {
+      jobs = jobs.map((job) => job.id === 4 ? { ...job, state: 'discovery', version: 4 } : job);
+      return Promise.resolve(ok());
+    });
+    await press('Like the stack');
+    await submit(view.container.querySelector('#desk-decision')!);
+    await settle();
+    expect(decideDeskAction.mock.calls).toEqual([[{ event: 'approve', id: 4, version: 3, reason: 'Like the stack' }]]);
+    expect(text()).toContain('Paper Kestrel moved to Processing. Saved.');
+    expect(window.location.hash).toBe('#2');
+  });
+
+  it('stays on an approved application that still has questions, and shows them', async () => {
+    await open();
+    await press('Approve and apply');
+    decideDeskAction.mockImplementation(() => {
+      jobs = jobs.map((job) => job.id === 4 ? { ...job, state: 'questions', version: 4 } : job);
+      details[4] = { approved: true };
+      return Promise.resolve(ok());
+    });
+    await submit(view.container.querySelector('#desk-decision')!);
+    await settle();
+    expect(window.location.hash).toBe('#4');
+    expect(text()).toContain('Scout applies as soon as the last question is answered.');
+  });
+
+  it('keeps the dialog and what was typed when the desk refuses', async () => {
+    decideDeskAction.mockResolvedValue({ ok: false, kind: 'refused', message: 'Stale decision. Reload the page.' });
+    await open();
+    await press('Request changes');
+    await type(view.container.querySelector('#desk-decision textarea')!, 'Shorter profile');
+    await submit(view.container.querySelector('#desk-decision')!);
+    expect(text()).toContain('Stale decision.');
+    await press('Cancel');
+    await press('Request changes');
+    expect(view.container.querySelector<HTMLTextAreaElement>('#desk-decision textarea')!.value).toBe('Shorter profile');
+  });
+
+  it('reloads the application after an unknown result and does not send it again', async () => {
+    decideDeskAction.mockResolvedValue({ ok: false, kind: 'unknown', message: 'It may or may not have been saved.' });
+    await open();
+    await press('Skip');
+    const before = vi.mocked(fetch).mock.calls.length;
+    await submit(view.container.querySelector('#desk-decision')!);
+    await settle();
+    expect(decideDeskAction).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('may or may not have been saved');
+    expect(vi.mocked(fetch).mock.calls.slice(before).map(([url]) => url)).toEqual(expect.arrayContaining(['/api/prolife/desk/queue', '/api/prolife/desk/job/4']));
+    expect(view.container.querySelector('#desk-decision')).toBeNull();
+  });
+
+  it('announces a newer version instead of swapping it under the owner', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await open();
+    details[4] = { version: 9, title: 'Paper Kestrel: Another role' };
+    jobs = jobs.map((job) => job.id === 4 ? { ...job, version: 9 } : job);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await settle();
+    expect(text()).toContain('This application changed on your computer.');
+    expect(text()).not.toContain('Another role');
+    await press('Show the latest');
+    expect(text()).toContain('Another role');
+  });
+});
+
+describe('questions', () => {
+  const answered = () => decideDeskAction.mock.calls.map(([decision]) => decision as unknown);
+
+  it('saves a clicked choice and keeps it visible and editable, salary first among the answered', async () => {
+    await open();
+    await press('Questions (1)');
+    expect([...view.container.querySelectorAll('[data-question]')].map((one) => one.getAttribute('data-question'))).toEqual(['Source', 'Salary', 'constructor']);
+    expect(view.container.querySelector('[data-question="Salary"] [aria-pressed="true"]')?.textContent).toBe('€80k Suggested');
+    expect(view.container.querySelector('[data-question="Salary"]')?.textContent).toContain('Filled in for you');
+    await press('LinkedIn Suggested');
+    expect(answered()).toEqual([{ event: 'answer', id: 4, version: 3, question: 'Source', answer: 'LinkedIn' }]);
+    expect(view.container.querySelector('[data-question="Source"]')?.textContent).toContain('Saved');
+    expect(text()).toContain('All questions answered');
+  });
+
+  it('does not count a failed answer as saved', async () => {
+    decideDeskAction.mockResolvedValue({ ok: false, kind: 'refused', message: 'Stale question. Reload the page.' });
+    await open();
+    await press('Questions (1)');
+    await press('LinkedIn Suggested');
+    expect(view.container.querySelector('[data-question="Source"]')?.textContent).toContain('Stale question.');
+    expect(text()).toContain('1 question left');
+  });
+
+  it('won’t approve over an answer that was typed but not saved', async () => {
+    await open();
+    await press('Questions (1)');
+    await type(view.container.querySelector('[data-question="Salary"] textarea')!, '95000');
+    expect(view.container.querySelector('[data-question="Salary"]')?.textContent).toContain('Not saved yet');
+    await press('Approve and apply');
+    expect(text()).toContain('Save or clear the answer you typed for “Salary” first.');
+    expect(view.container.querySelector<HTMLButtonElement>('button[form="desk-decision"]')!.disabled).toBe(true);
+  });
+
+  it('offers to skip after an answer that rules the job out, and leaves that to the owner', async () => {
+    await open();
+    await press('Questions (1)');
+    await press('A friend');
+    expect(text()).toContain('Skip this application');
+    expect(view.container.querySelector<HTMLTextAreaElement>('#desk-decision textarea')!.value).toBe('Source: A friend');
+    expect(answered()).toHaveLength(1);
+  });
+});
+
+describe('pushing back on a rating', () => {
+  const pushback = (result: string, reply = '') => ({ pushbacks: [{ id: 1, job: 4, requirement: 'GraphQL', note: null, rating: 'GAP', result, reply }] });
+
+  it('sends the picked ratings together, shows them as being checked, and then the reply as text', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await open();
+    await press('Push back on: GraphQL');
+    expect(text()).toContain('1 point selected');
+    await type(view.container.querySelector('input[aria-label="Why the rating is wrong"]')!, 'I used it for a year');
+    details[4] = pushback('checking');
+    await submit(view.container.querySelector('form[aria-label="Push back"]')!);
+    await settle();
+    expect(decideDeskAction.mock.calls).toEqual([[{ event: 'pushback', id: 4, requirements: ['GraphQL'], note: 'I used it for a year' }]]);
+    expect(text()).toContain('Scout is checking this');
+    expect(text()).not.toMatch(/Push back(?!:)|selected/);
+
+    details[4] = pushback('kept', '<b>Still a gap</b>');
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await settle();
+    expect(text()).toContain('Rating kept: <b>Still a gap</b>');
+    expect(button('Push back on: GraphQL')).toBeTruthy();
+  });
+
+  it('is offered in the evidence too, but never on a match', async () => {
+    await open();
+    await press('Fit and evidence');
+    expect(buttons(view.container).filter((one) => one.textContent === 'Push back').map((one) => one.getAttribute('aria-label'))).toEqual(['Push back on: GraphQL']);
+  });
+
+  it('forgets the selection when another application opens', async () => {
+    await open();
+    await press('Push back on: GraphQL');
+    await press(/^#2 Blue Ferry/);
+    expect(text()).not.toContain('selected');
+    await press(/^#4 Paper Kestrel/);
+    expect(text()).not.toContain('selected');
+  });
+});

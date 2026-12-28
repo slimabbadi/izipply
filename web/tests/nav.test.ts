@@ -49,6 +49,16 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
+describe('the review desk link', () => {
+  it('shows only on a server connected to one', async () => {
+    const { container, rerender } = await open();
+    expect(navLink(container, '/desk')).toBeNull();
+    nextMock.path = '/desk';
+    await rerender(createElement(Nav, { waiting: 2, desk: true }));
+    expect(navLink(container, '/desk').getAttribute('aria-current')).toBe('page');
+  });
+});
+
 describe('navigation pending feedback', () => {
   it('marks the clicked link and shows the top bar immediately, then clears when the path arrives', async () => {
     const { container, rerender } = await open();
