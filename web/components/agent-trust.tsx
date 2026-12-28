@@ -21,12 +21,12 @@ export function AgentTrust({ id, name, value }: { id: string; name: string; valu
     show(`Saved.${added ? ` ${plural(added, 'waiting application')} added to the board.` : ''}`);
   });
   return (
-    <label className="field">
+    <label className="field mt-3">
       <span>Applications it sent</span>
       <select value={chosen} disabled={busy} aria-label={`Applications sent by ${name}`} onChange={(event) => change(event.target.value as AutoAdd)}>
         {Object.entries(CHOICES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
-      <small>{chosen === 'ask' ? 'Each one waits on Home.' : 'Home lists what was added, with Undo.'} Changes and deletions always wait for you.</small>
+      <small className="hint">{chosen === 'ask' ? 'Each one waits on Home.' : 'Home lists what was added, with Undo.'} Changes and deletions always wait for you.</small>
     </label>
   );
 }
