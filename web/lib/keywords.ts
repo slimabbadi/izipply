@@ -152,10 +152,62 @@ export const KEYWORDS = {
     'Dank für deine Bewerbung',
     'Dank für Ihre Bewerbung',
     'danke für deine Bewerbung',
+    // Thanks for the documents, or for the interest and the application together. A request ("wir bitten um
+    // Zusendung Ihrer Bewerbungsunterlagen") names the same things, so the thanks is part of each phrase.
+    'Dank für deine Bewerbungsunterlagen',
+    'Dank für Ihre Bewerbungsunterlagen',
+    'Dank für die Zusendung deiner Bewerbung',
+    'Dank für die Zusendung Ihrer Bewerbung',
+    'Dank für die Zusendung deiner Bewerbungsunterlagen',
+    'Dank für die Zusendung Ihrer Bewerbungsunterlagen',
+    'Dank für die Übersendung deiner Bewerbungsunterlagen',
+    'Dank für die Übersendung Ihrer Bewerbungsunterlagen',
+    'Dank für * und die Zusendung deiner Bewerbung',
+    'Dank für * und die Zusendung Ihrer Bewerbung',
+    'Dank für * und die Zusendung deiner Bewerbungsunterlagen',
+    'Dank für * und die Zusendung Ihrer Bewerbungsunterlagen',
+    'Dank für dein Interesse * und deine Bewerbung',
+    'Dank für Ihr Interesse * und Ihre Bewerbung',
+    'Dank dass du dich * beworben hast',
+    'Dank dass Sie sich * beworben haben',
+    'danke dass du dich * beworben hast',
+    'danke dass Sie sich * beworben haben',
+    // "haben … erhalten", never "sobald wir Ihre Bewerbungsunterlagen erhalten".
+    'haben deine Bewerbungsunterlagen erhalten',
+    'haben Ihre Bewerbungsunterlagen erhalten',
+    'bestätigen * den Eingang deiner Bewerbungsunterlagen',
+    'bestätigen * den Eingang Ihrer Bewerbungsunterlagen',
+    'den Eingang deiner Bewerbungsunterlagen * bestätigen',
+    'den Eingang Ihrer Bewerbungsunterlagen * bestätigen',
+    'haben deine Bewerbung für die Position * erhalten',
+    'haben Ihre Bewerbung für die Position * erhalten',
+    'Bewerbungsunterlagen sind eingegangen',
+    'Bewerbungsunterlagen sind bei uns eingegangen',
+    // A job board or applicant system says it passed the application on.
+    'Bewerbung * wurde erfolgreich übermittelt',
+    'Bewerbung * wurde erfolgreich versendet',
+    'Bewerbung * wurde erfolgreich gesendet',
+    'Bewerbung * wurde erfolgreich eingereicht',
+    'Bewerbung wurde erfolgreich an',
+    'Bewerbung * wurde übermittelt',
+    'Bewerbung * wurde versendet',
+    'Bewerbung * wurde abgeschickt',
+    'Bewerbung wurde an * gesendet',
+    'Bewerbung wurde an * übermittelt',
     // English
     'received your application',
     'application has been received',
     'application was received',
+    'application was sent to',
+    'application was submitted',
+    'application * was submitted successfully',
+    'application * was successfully submitted',
+    'application * has been successfully submitted',
+    // Personio's own English receipt says neither "thank you" nor "received".
+    // Both sentences together: "we are reviewing applications" alone also invites people to apply.
+    'time you invested in this application we are carefully reviewing applications',
+    'thank you for submitting your application',
+    'thanks for submitting your application',
     'thank you for applying',
     'thanks for applying',
     'thank you for your application',
@@ -165,8 +217,11 @@ export const KEYWORDS = {
 
 export type Meaning = keyof typeof KEYWORDS;
 
-const toPattern = (phrase: string) =>
-  new RegExp(`(?:^| )${phrase.split('*').map(norm).join('(?: [a-z0-9]+){0,8} ')}(?= |$)`, 'g');
+/** The words a * stands for. In a receipt none of them may say "not": "wurde an Acme nicht übermittelt". */
+const GAP = '(?: [a-z0-9]+){0,8} ';
+const GAP_WITHOUT_NOT = '(?: (?!(?:nicht|not) )[a-z0-9]+){0,8} ';
+const toPattern = (phrase: string, meaning: Meaning) =>
+  new RegExp(`(?:^| )${phrase.split('*').map(norm).join(meaning === 'received' ? GAP_WITHOUT_NOT : GAP)}(?= |$)`, 'g');
 
 /** Copy that lists or recommends jobs: its "Zusage" or "Arbeitsvertrag" is an advert, not an offer. */
 const JOB_AD =
@@ -181,7 +236,7 @@ const RULES = (Object.keys(KEYWORDS) as Meaning[]).flatMap((meaning) =>
     key: phraseKey(phrase),
     adProne: AD_PRONE.has(norm(phrase)),
     literal: phrase.includes('*') ? null : norm(phrase),
-    pattern: toPattern(phrase),
+    pattern: toPattern(phrase, meaning),
   })),
 );
 type Rule = (typeof RULES)[number];
