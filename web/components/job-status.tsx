@@ -15,6 +15,17 @@ interface Undo {
   to: Status;
 }
 
+/** Where each status usually goes next. These stand out; every other status stays in its place, just quieter. */
+const LIKELY: Record<Status, readonly Status[]> = {
+  saved: ['applied'],
+  filled: ['applied'],
+  applied: ['interviewing', 'rejected'],
+  interviewing: ['offer', 'rejected'],
+  offer: ['rejected', 'withdrawn'],
+  rejected: [],
+  withdrawn: [],
+};
+
 export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 'Job' }: {
   jobId: string;
   status: Status;
@@ -26,6 +37,8 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
 }) {
   const [shown, show] = useOptimistic(status);
   const [failed, setFailed] = useState('');
+  // Undo belongs to a change made here, so opening the job later doesn't bring the offer back.
+  const [changedTo, setChangedTo] = useState<Status | null>(null);
   const [working, start] = useTransition();
   const [reverting, revert] = useTransition();
   const notice = useNotice();
@@ -36,6 +49,7 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
       setFailed('');
       try {
         await setStatusAction(jobId, next);
+        setChangedTo(next);
       } catch {
         setFailed('The status didn’t save. Check your connection and try again.');
       }
@@ -84,12 +98,12 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
     <>
       <div className="picker" role="group" aria-label="Status">
         {STATUSES.map((s) => (
-          <button key={s} type="button" className={`status-pill s-${s}`} aria-pressed={shown === s} onClick={() => pick(s)}>
+          <button key={s} type="button" className={`status-pill s-${s}`} aria-pressed={shown === s} data-likely={LIKELY[shown].includes(s) || undefined} onClick={() => pick(s)}>
             {STATUS_LABEL[s]}
           </button>
         ))}
         {status === 'applied' && !closed && (
-          <Button disabled={working} onClick={mark}>No response</Button>
+          <Button variant="quiet" disabled={working} onClick={mark}>No response</Button>
         )}
         {closed && (
           <Button disabled={working} onClick={reopen}>Reopen</Button>
@@ -101,7 +115,7 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
           <span className="hint">This job is closed as no response. It stays out of Waiting to hear.</span>
         </div>
       )}
-      {undo && shown === undo.to && (
+      {undo && shown === undo.to && changedTo === undo.to && (
         <p className="status-undo" role="note">
           <span>
             Moved to {STATUS_LABEL[undo.to]}.{' '}

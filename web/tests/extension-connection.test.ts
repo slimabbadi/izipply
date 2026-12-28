@@ -70,14 +70,14 @@ describe('a passing mention of the extension', () => {
 });
 
 describe('Fill this application', () => {
-  const open: Status[] = ['saved', 'filled', 'applied', 'interviewing', 'offer'];
-  const closed: Status[] = ['rejected', 'withdrawn'];
+  const unsent: Status[] = ['saved', 'filled'];
+  const sent: Status[] = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn'];
 
-  it.each(open)('is offered for a %s job with a posting address', (status) => {
+  it.each(unsent)('is offered for a %s job with a posting address', (status) => {
     expect(canFill({ url: 'https://jobs.acme.test/1', status })).toBe(true);
   });
 
-  it.each(closed)('is not offered for a %s job', (status) => {
+  it.each(sent)('is not offered for a %s job', (status) => {
     expect(canFill({ url: 'https://jobs.acme.test/1', status })).toBe(false);
   });
 
