@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from 'react';
 import type { FormEvent } from 'react';
-import { formatCalendarDay } from '@shared/calendar-day';
 import { ArrowRightLeft, Bell, Check, ChevronRight, Flag, Mail, MessageSquare, Mic, Plus, Send, StickyNote, Undo2, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { FormResult } from '@/lib/actions';

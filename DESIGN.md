@@ -243,7 +243,8 @@ A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, a
 One neutral family does the work; weight and the three text colours carry hierarchy more than size does.
 
 ### Hierarchy
-- **Page title** (600, 24px, -0.02em): Home, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
+- **Page title** (600, 24px, -0.02em): the job title on a job page and the title of a full-page message. One per screen.
+- **Page header** (600, 17px on a 24px line): the title of Home, Jobs, Calendar, Analytics and Settings, with a meta line (13px, `--text-2`) beside it.
 - **Jobs count** (600, 40px, -0.045em): the side panel's count of new jobs on a results page. One per panel, nowhere else.
 - **Stat** (500, 30px, tabular): the values of the stat strip on Analytics and the extension dashboard. The label sits above the value.
 - **Title** (600, 15px): section, group and setting headings. On Home, section headings and row names share this step.
@@ -261,11 +262,11 @@ One neutral family does the work; weight and the three text colours carry hierar
 
 An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the extension dashboard) beside a fluid canvas.
 
-Index pages (Home, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
+Index pages (Home, Jobs, Calendar, Analytics, Settings) open with a page header that scrolls with the content: title and meta line on the left, actions on the right, all on one line. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
 
 From 761px the main area, in the web app and the extension dashboard, is an inset panel on the sidebar ground: 8px margin (none on the sidebar side), 14px radius, a hairline border. At 760px and below it fills the screen.
 
-**The compact header.** `page-head compact` puts the title (headline size) and the meta on one line, with the controls in one row under it, so data starts within about 120px of the panel's top edge on desktop. Jobs uses it; Home, Analytics, Calendar and Settings still have the taller header.
+**The One Header Rule.** Every index page uses the same `page-head`: 52px on desktop, title and meta sharing a line, page controls in one row under it. The title sits at the same height on every page, so moving between pages moves nothing. On a phone the meta may wrap under the title while the actions stay beside it. The loading placeholder holds the same places (`PageHeadSkeleton`); `e2e/sidebar.spec.ts` checks both.
 
 **The Say It Once Rule.** A fact that the column, the heading or the header already gives is not written again beside it. Make a dense screen by removing the repeat and letting short facts share a line, never by shrinking text or a touch target. Two counts on one page have to add up: name what each one counts, or show only one.
 
@@ -405,7 +406,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Board | `.column-head` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-note` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Count and badge | `.count` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
-| Page header | `.crumb` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.crumb` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Button | `.danger` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
 | Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
 | Drawer | `.drawer` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
@@ -469,7 +470,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Shared next step | `.next-switch` | [src/ui/next-step.css](src/ui/next-step.css) | The switches inside the corner menu. |
 | Shared next step | `.next-top` | [src/ui/next-step.css](src/ui/next-step.css) | The row that holds the status line and Back to list. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
-| Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Pairing state | `.pair-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Pairing state | `.pair-progress-note` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Pairing state | `.pair-progress-title` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
@@ -542,8 +543,8 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Toast | `.toast` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
 | Toast | `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
-| Page header | `.topbar` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
-| Page header | `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.topbar` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
+| Page header | `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Résumé outcomes | `.variant-meter` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats-section` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
@@ -647,6 +648,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
 | `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `PageHeadSkeleton` | [web/components/page-head-skeleton.tsx](web/components/page-head-skeleton.tsx) | The page header's loading placeholder, on the header's own classes so nothing moves when the page arrives. |
 | `PageHydration` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks one page's own client tree hydrated so the shell's HydrationMark waits for the streamed page too. Renders nothing visible. |
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `ProlifeImport` | [web/components/prolife-import.tsx](web/components/prolife-import.tsx) | One ProLife batch beside the board: add, link, mark as applied or dismiss each application. |
