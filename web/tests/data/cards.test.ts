@@ -28,6 +28,19 @@ describe('jobs', () => {
     expect(queries[0]).not.toMatch(/"(excerpt|revision|url_key|posting_text|company_meta|requirements|tasks)"/);
   });
 
+  it('gives each job the day of its next interview, and none for one that is done or past', async () => {
+    const [ahead, past] = [await add('Ahead'), await add('Past')];
+    await db.insert(schema.jobActivities).values([
+      { jobId: ahead, kind: 'interview', day: '2027-01-09' },
+      { jobId: ahead, kind: 'interview', day: '2027-01-05' },
+      { jobId: ahead, kind: 'interview', day: '2027-01-03', completedAt: new Date('2027-01-03T12:00:00Z') },
+      { jobId: past, kind: 'interview', day: '2026-12-30' },
+      { jobId: past, kind: 'follow-up', day: '2027-01-04' },
+    ]);
+    const cards = await listJobCards(db, '2027-01-01');
+    expect(Object.fromEntries(cards.map((card) => [card.id, card.interviewDay]))).toMatchObject({ [ahead]: '2027-01-05', [past]: null });
+  });
+
   it('marks a reply as new until the owner opens the job, and never touches its state', async () => {
     const id = await add('Acme');
     const receivedAt = new Date('2026-12-01T08:00:00Z');

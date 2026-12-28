@@ -10,11 +10,18 @@ import { hiddenSections, parseHomeLayout, type HomeLayout } from './home-layout'
 import { confirmedInvitationOffers } from './invitations';
 import { pendingProposalCount } from './mcp/proposals';
 import { QUIET_DAYS, UNLIKELY_DAYS } from './stages';
+import { templatesOrDefaults, type FollowUpTemplates } from './templates';
 
 /** The owner's order for Home, or the default until they save one. */
 export async function homeLayout(db: Db): Promise<HomeLayout> {
   const [row] = await db.select({ layout: appSettings.homeLayout }).from(appSettings).limit(1);
   return parseHomeLayout(row?.layout);
+}
+
+/** What Home draws from the settings row, in one read: the layout and the follow-up messages. */
+export async function homeSettings(db: Db): Promise<{ layout: HomeLayout; templates: FollowUpTemplates }> {
+  const [row] = await db.select({ layout: appSettings.homeLayout, templates: appSettings.followUpTemplates }).from(appSettings).limit(1);
+  return { layout: parseHomeLayout(row?.layout), templates: templatesOrDefaults(row?.templates) };
 }
 
 export async function saveHomeLayout(db: Db, input: unknown): Promise<void> {

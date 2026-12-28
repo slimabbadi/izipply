@@ -538,6 +538,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Skeleton | `.skeleton-card` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-row` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-stack` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
+| Skip link | `.skip-link` | [web/app/globals.css](web/app/globals.css) | The first stop for the keyboard in the web app: past the sidebar to the page. |
 | Pairing state | `.spinner` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Job metadata | `.stage-span-count` | [web/app/globals.css](web/app/globals.css) | The change count beside a stage average on the job timeline. |
 | Navigation | `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
@@ -613,6 +614,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
 | `ExtensionLink` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
 | `FixDetailsForm` | [src/ui/NextStepView.tsx](src/ui/NextStepView.tsx) | The small inline Company and Role editor used by Fix details and a Check name row. |
+| `FollowUpMessage` | [web/components/follow-up-message.tsx](web/components/follow-up-message.tsx) | The saved follow-up message filled in for one job, to edit and copy; on a job page and Home's waiting rows. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundActions` | [web/components/job-list.tsx](web/components/job-list.tsx) | Ignore, Add or Name it for a rejection found in the mail, as small buttons on board cards and list rows. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Home's Found in your email: past applications found in mail, added or ignored by the owner. |
@@ -669,6 +671,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `RangePicker` | [web/components/range-picker.tsx](web/components/range-picker.tsx) | Analytics: the four ranges and Custom, which opens the two dates in the same row and names the range when closed. |
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Home's Answers to confirm: one press per answer, handled rows kept in place with Undo. |
 | `ReviewDesk` | [web/components/desk/review-desk.tsx](web/components/desk/review-desk.tsx) | The Scout page: the strip of applications, the open one and its decision, and the two sides with a draggable divider. |
+| `RouteChange` | [web/components/route-change.tsx](web/components/route-change.tsx) | On a page change inside the web app: drops the last page's toast and gives a lost keyboard focus to the page. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a follow-up on Home. |
 | `SectionCard` | [web/components/section-card.tsx](web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |

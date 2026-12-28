@@ -79,8 +79,9 @@ describe('what Home shows', () => {
     const { markup, sections } = await renderHome();
     expect(sections).toEqual(['replies', 'conversation', 'found', 'suggestions', 'schedule', 'waiting', 'sent', 'answers']);
     expect(markup).not.toContain('all caught up');
-    // One query for each list, one for the invitations on its replies, one for offers left after confirming, the streak and the layout.
-    expect(queries).toHaveLength(12);
+    // One query for each list, one for the invitations on its replies, one for offers left after confirming, the streak,
+    // the settings row and the posting addresses of the quiet rows.
+    expect(queries).toHaveLength(13);
   });
 
   /** The waiting rows of one group, by company. */
@@ -199,8 +200,11 @@ describe('what Home shows', () => {
 
     await fileReply(db, 'reply', jobId, 'interviewing');
     const confirmed = await renderHome();
-    expect(confirmed.sections).toEqual(['conversation', 'schedule', 'sent']);
+    // The job's row in conversation carries the offer, so it is said once and not as a missing date too.
+    expect(confirmed.sections).toEqual(['conversation', 'sent']);
     expect(confirmed.markup).toContain('Add to calendar');
+    expect(confirmed.markup).toContain('Not in your calendar yet');
+    expect(confirmed.markup).not.toContain('No interview date yet');
     expect(confirmed.markup).not.toContain('all caught up');
     expect(await homeWaitingCount(db)).toBe(1);
 

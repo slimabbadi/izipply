@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { matchesText } from '@shared/list-view';
+import { FollowUpMessage } from '@/components/follow-up-message';
 import { useKeptJobs } from '@/components/home-kept';
 import { HomeRows } from '@/components/home-rows';
 import { HomeSection } from '@/components/home-list';
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { addActivityAction, deleteActivityAction } from '@/lib/actions';
 import { bulkMarkNoResponseAction, bulkUndoNoResponseAction } from '@/lib/bulk-actions';
 import { QUIET_DAYS, UNLIKELY_DAYS } from '@/lib/stages';
+import type { FollowUpTemplates } from '@/lib/templates';
 import styles from './waiting-jobs.module.css';
 
 export interface WaitingJob {
@@ -24,6 +26,8 @@ export interface WaitingJob {
   followedUp: boolean;
   /** The next thing planned, further ahead than Due soon looks: "Follow-up Tue 12 Jan". */
   planned: string | null;
+  /** The posting's address, for the follow-up message. */
+  link?: string;
 }
 
 const PREVIEW = 8;
@@ -49,7 +53,13 @@ function order(sort: string) {
  * Every application without an answer, the live ones first: fresh, then worth a follow-up, then the ones past the
  * point where an answer is likely, folded away. Nothing here closes a job unless the owner ticks it.
  */
-export function WaitingJobs({ jobs, today }: { jobs: WaitingJob[]; today: string }) {
+export function WaitingJobs({ jobs, today, remind, templates }: {
+  jobs: WaitingJob[];
+  today: string;
+  /** The day a reminder starts on. */
+  remind: string;
+  templates: FollowUpTemplates;
+}) {
   const { view, update, busy } = useListView('home-', 'home-waiting');
   const [query, setQuery] = useSearch(view.query, (next) => update({ query: next }), busy);
   const expansion = useListExpansion(PREVIEW);
@@ -78,7 +88,7 @@ export function WaitingJobs({ jobs, today }: { jobs: WaitingJob[]; today: string
       {fresh.length > 0 && (
         <Group id="fresh" title="Still fresh" count={fresh.length} axis>
           <HomeRows id="fresh-list">
-            {fresh.slice(0, searching ? undefined : expansion.limit('fresh')).map((job) => <WaitingRow key={job.id} job={job} today={today} />)}
+            {fresh.slice(0, searching ? undefined : expansion.limit('fresh')).map((job) => <WaitingRow key={job.id} job={job} today={today} remind={remind} templates={templates} />)}
           </HomeRows>
           {!searching && <ShowMore listId="fresh-list" total={fresh.length} expanded={expansion.isExpanded('fresh')} onToggle={() => expansion.toggle('fresh')} />}
         </Group>
@@ -86,7 +96,7 @@ export function WaitingJobs({ jobs, today }: { jobs: WaitingJob[]; today: string
       {quiet.length > 0 && (
         <Group id="quiet" title="Worth a follow-up" count={quiet.length} axis={!fresh.length}>
           <HomeRows id="quiet-list">
-            {quiet.slice(0, searching ? undefined : expansion.limit('quiet')).map((job) => <WaitingRow key={job.id} job={job} today={today} />)}
+            {quiet.slice(0, searching ? undefined : expansion.limit('quiet')).map((job) => <WaitingRow key={job.id} job={job} today={today} remind={remind} templates={templates} />)}
           </HomeRows>
           {!searching && <ShowMore listId="quiet-list" total={quiet.length} expanded={expansion.isExpanded('quiet')} onToggle={() => expansion.toggle('quiet')} />}
         </Group>
@@ -132,7 +142,7 @@ function Group({ id, title, count, axis, children }: { id: string; title: string
   );
 }
 
-function WaitingRow({ job, today }: { job: WaitingJob; today: string }) {
+function WaitingRow({ job, today, remind, templates }: { job: WaitingJob; today: string; remind: string; templates: FollowUpTemplates }) {
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState('');
   const { busy, run, show } = useBulkTask();
@@ -171,9 +181,14 @@ function WaitingRow({ job, today }: { job: WaitingJob; today: string }) {
         </div>
       </div>
       {open && (
+        <div className={styles.message}>
+          <FollowUpMessage templates={templates} values={{ company: job.company, role: job.title, link: job.link ?? '' }} filledIn />
+        </div>
+      )}
+      {open && (
         <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void add(new FormData(event.currentTarget)); }}>
           <input type="hidden" name="kind" value="follow-up" />
-          <label><span>Remind me on</span><input type="date" name="day" defaultValue={today} min={today} required autoFocus /></label>
+          <label><span>Remind me on</span><input type="date" name="day" defaultValue={remind} min={today} required /></label>
           <label className={styles.notes}><span>Note</span><input type="text" name="notes" placeholder="Optional" maxLength={2_000} /></label>
           <Button type="submit" className="h-8 px-3" disabled={busy}>{busy ? 'Saving…' : 'Add follow-up'}</Button>
           <Button variant="quiet" className="h-8" onClick={() => { setOpen(false); opener.current?.focus(); }}>Cancel</Button>

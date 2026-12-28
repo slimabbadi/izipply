@@ -6,6 +6,7 @@ import { sanitizeCompanyMeta } from '@shared/job-details';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GmailPrompt } from '@/components/gmail-prompt';
+import { InterviewInvite } from '@/components/interview-invite';
 import { PageHydration } from '@/components/hydration-mark';
 import { InterviewPrep } from '@/components/interview-prep';
 import { JobAtsFit } from '@/components/job-ats-fit';
@@ -19,17 +20,18 @@ import { JobRequirements } from '@/components/job-requirements';
 import { JobSchedule } from '@/components/job-schedule';
 import { DeleteJob, StatusPicker } from '@/components/job-status';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
+import { nextStep } from '@/lib/next-step';
 import { ARRANGEMENT_LABEL } from '@shared/types';
 import { stageDurations } from '@/lib/analytics';
 import { requireOwner } from '@/lib/auth';
 import { FILL_COPY } from '@shared/vocab';
 import { ACTIVITY_LABEL } from '@/lib/activity-kind';
 import { listJobActivities } from '@/lib/activities';
-import { dayOf, dayLabel, daysSince, clockTime, shortDate, timeZone } from '@/lib/dates';
+import { dayOf, activityDayLabel, daysSince, clockTime, shortDate, timeZone } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { connectedMailbox } from '@/lib/gmail-account';
 import { gmailJobSearchUrl, gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
-import { invitationViewsForMessages } from '@/lib/invitations';
+import { confirmedInvitationOffers, invitationViewsForMessages } from '@/lib/invitations';
 import { companyOptions, getJob, importedAppliedEvent } from '@/lib/jobs';
 import { initialJobTab } from '@/lib/job-tabs';
 import { jobBasics } from '@/lib/job-basics';
@@ -52,6 +54,12 @@ export async function generateMetadata({ params }: PageProps<'/jobs/[id]'>): Pro
   return { title: name || 'Job' };
 }
 
+const NEXT_STEP = {
+  'follow-up': { href: '#prep-message-h', label: 'Follow up' },
+  prepare: { href: '#prep-h', label: 'Prepare' },
+  'add-date': { href: '#schedule', label: 'Add interview date' },
+} as const;
+
 export default async function JobPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -62,7 +70,7 @@ export default async function JobPage({ params, searchParams }: {
   if (!found) notFound();
   const now = new Date();
   const { job, events, emails, undo } = found;
-  const [mailbox, activities, reference, prepNotes, templates, invites, companies] = await Promise.all([
+  const [mailbox, activities, reference, prepNotes, templates, invites, companies, offers] = await Promise.all([
     connectedMailbox(db),
     listJobActivities(db, id),
     readJobReference(db, id),
@@ -70,6 +78,7 @@ export default async function JobPage({ params, searchParams }: {
     readFollowUpTemplates(db),
     invitationViewsForMessages(db, emails.map((email) => email.id), now),
     companyOptions(db),
+    confirmedInvitationOffers(db, now),
   ]);
   const activeTab = initialJobTab({ tab: queryParams.tab });
   const query = new URLSearchParams();
@@ -117,6 +126,13 @@ export default async function JobPage({ params, searchParams }: {
   // Opening the posting is all the web can do; the extension fills it from there. A closed job has nothing left to send.
   const postingUrl = safeJobUrl(job.url);
   const fillable = canFill(job);
+  // The same rule Home reads, so the row and this page name one next step.
+  const open = activities.filter((a) => a.kind === 'interview' && !a.completedAt);
+  const coming = open.some((a) => a.day >= today);
+  const offered = offers.find((offer) => offer.jobId === job.id && offer.view.kind === 'add')?.view;
+  const step = nextStep({
+    status: job.status, noResponse, quiet, invite: !!offered, interview: coming ? 'coming' : open.length ? 'past' : null,
+  });
   const search = mailbox && !emails.length ? gmailJobSearchUrl(job, mailbox) : null;
   // An older add wrote its own date as the first status. The owner can put the job's own date
   // back, one job at a time.
@@ -128,13 +144,13 @@ export default async function JobPage({ params, searchParams }: {
   const schedule = activities.map((a) => ({
     id: a.id, kind: a.kind, day: a.day, time: a.time, notes: a.notes, done: !!a.completedAt,
     label: a.time ? `${ACTIVITY_LABEL[a.kind]} at ${a.time}` : ACTIVITY_LABEL[a.kind],
-    when: dayLabel(a.day, now),
+    when: activityDayLabel(a.day, !!a.completedAt, now),
     over: !a.completedAt && a.day < today,
   }));
   const interviews = activities.filter((a) => a.kind === 'interview').map((a) => ({
     id: a.id, day: a.day, time: a.time, notes: a.notes, done: !!a.completedAt,
     label: a.time ? `${ACTIVITY_LABEL[a.kind]} at ${a.time}` : ACTIVITY_LABEL[a.kind],
-    when: dayLabel(a.day, now),
+    when: activityDayLabel(a.day, !!a.completedAt, now),
     // The row's own moment, so the downloaded file's revision follows the schedule across reloads.
     updatedAt: a.updatedAt.getTime(),
   }));
@@ -200,6 +216,19 @@ export default async function JobPage({ params, searchParams }: {
             <StatusPicker jobId={job.id} status={job.status} undo={undo} noResponseAt={job.noResponseAt?.getTime() ?? null} name={job.company || job.title || 'Job'} />
           </div>
           </div>
+          {(step === 'follow-up' || step === 'prepare' || step === 'add-date') && (
+            <div className="job-fill desk:mt-0 desk:self-start">
+              {/* Plain anchors: the hash opens the tab that holds the section. */}
+              <Button asChild variant="primary">
+                <a href={NEXT_STEP[step].href}>{NEXT_STEP[step].label}</a>
+              </Button>
+            </div>
+          )}
+          {step === 'add-invite' && offered && (
+            <div className="job-fill desk:mt-0 desk:max-w-64 desk:self-start">
+              <InterviewInvite invite={offered} />
+            </div>
+          )}
           {fillable && postingUrl && (
             <div className="job-fill desk:mt-0 desk:max-w-64 desk:flex-col desk:items-end desk:self-start desk:text-right">
               <Button asChild variant="primary">
@@ -228,6 +257,8 @@ export default async function JobPage({ params, searchParams }: {
                     <JobSchedule
                       jobId={job.id}
                       closed={isClosed(job.status) || noResponse}
+                      // A job waiting on an interview date is most likely here to add it.
+                      startKind={step === 'add-date' || step === 'add-invite' ? 'interview' : 'follow-up'}
                       today={today}
                       items={schedule}
                     />
