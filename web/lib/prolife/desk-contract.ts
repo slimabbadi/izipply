@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { listedIn } from './desk-view';
 
 /**
  * What the review desk sends, reduced to what the page shows. Unknown fields are dropped here, so file paths,
@@ -37,8 +38,24 @@ const job = z.object({ id, version, title: z.string(), location: words, state: z
 });
 const isOpen = (value: string) => !value.trim();
 
-const queue = z.object({ jobs: z.array(job) }).transform(({ jobs }) => jobs.map((one) => ({
+/** A queue entry also carries what the Done list shows. An odd value there is left out, never a reason to refuse the queue. */
+const listed = job.extend({
+  notes: words.catch(''),
+  scores: z.object({ overall_score: score }).nullish().catch(null),
+  /** What Scout read from the posting. Older applications have none, only notes. */
+  vacancy: z.object({ workMode: words.catch(''), language: words.catch(''), salary: words.catch('') }).nullish().catch(null),
+  submittedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
+});
+const stated = (value = '') => /^(salary )?not (stated|listed)$/i.test(value.trim()) ? '' : value;
+
+const queue = z.object({ jobs: z.array(listed) }).transform(({ jobs }) => jobs.map((one) => ({
   id: one.id, version: one.version, title: one.title, location: one.location, state: one.state, hold: one.hold,
+  workMode: stated(one.vacancy?.workMode),
+  language: stated(one.vacancy?.language) || listedIn(one.notes).language,
+  /** The salary the posting names. */
+  listed: stated(one.vacancy?.salary) || listedIn(one.notes).salary,
+  fit: one.scores?.overall_score ?? null,
+  sentAt: one.submittedAt ?? null,
   /** The salary this application names, or null when the employer doesn't ask. */
   salary: one.form?.salary ? { value: one.form.fields[one.form.salary.field] ?? '' } : null,
   /** How many of the employer's questions still have no answer. */

@@ -187,10 +187,18 @@ export function gapLine(rows: Requirement[]): { text: string; tone: FitTone } | 
 }
 
 const SPEAKS = /english|german|deutsch|englisch/i;
+const speaks = (note: string) => SPEAKS.test(note) || /language/i.test(note);
+const notesOf = (notes: string) => notes.split(';').map((note) => note.trim()).filter(Boolean);
+
+/** What a list shows from Scout's notes: the languages asked for, and the salary if the posting names one. */
+export function listedIn(text: string): { language: string; salary: string } {
+  const notes = notesOf(text);
+  return { language: notes.filter(speaks).join('; '), salary: notes.find((note) => note.includes('€')) ?? '' };
+}
+
 /** Scout's notes ("a; b"), with what they say about languages apart. */
 export function noteFacts(job: DeskJob): { language: string; languageFit: Requirement | null; other: string } {
-  const notes = job.notes.split(';').map((note) => note.trim()).filter(Boolean);
-  const speaks = (note: string) => SPEAKS.test(note) || /language/i.test(note);
+  const notes = notesOf(job.notes);
   return {
     language: notes.filter(speaks).join('; '),
     languageFit: ranked(job.requirements).find((row) => SPEAKS.test(row.requirement)) ?? null,

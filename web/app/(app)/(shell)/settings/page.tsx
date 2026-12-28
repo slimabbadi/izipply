@@ -4,6 +4,7 @@ import { CONNECTION_CONNECT } from '@shared/vocab';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { CalendarSubscription } from '@/components/calendar-subscription';
 import { ConnectBrowser } from '@/components/connect-browser';
+import { AgentTrust } from '@/components/agent-trust';
 import { CreateDeviceToken } from '@/components/create-device-token';
 import { CsvImport } from '@/components/csv-import';
 import { DesktopNotifications } from '@/components/desktop-notifications';
@@ -179,6 +180,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                                 <p className="hint">
                                   Created {shortDate(device.createdAt)}. {device.lastUsedAt ? `Last used ${shortDate(device.lastUsedAt)}.` : 'Never used.'}
                                 </p>
+                                {device.scope === 'mcp' && <AgentTrust id={device.id} name={device.name} value={device.autoAdd} />}
                               </div>
                               <form action={revokeDeviceTokenAction}>
                                 <input type="hidden" name="id" value={device.id} />

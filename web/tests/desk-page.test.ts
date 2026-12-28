@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeStorage } from '@shared/safe-storage';
 import { ReviewDesk } from '@/components/desk/review-desk';
 import { NoticeProvider } from '@/components/notice';
 import type { DeskResult } from '@/lib/desk-actions';
@@ -147,6 +148,48 @@ describe('moving around', () => {
     await act(async () => release());
     await settle();
     expect(window.location.hash).toBe('#processing');
+  });
+});
+
+describe('the Done list', () => {
+  beforeEach(() => {
+    writeStorage('local', 'izipply:desk-done', 'list');
+    window.history.replaceState(null, '', '/desk#done');
+    jobs = [
+      rawJob({ id: 1, state: 'submitted', title: 'Harbor Lab: Engineer', location: 'Munich · hybrid', vacancy: { workMode: 'hybrid', language: 'German C1', salary: null }, submittedAt: '2026-12-24T09:00:00+00:00' }),
+      rawJob({ id: 2, state: 'skipped', title: 'Blue Ferry: Designer', notes: '', submittedAt: '2026-12-20T09:00:00+00:00' }),
+      rawJob({ id: 3, state: 'ineligible', title: 'Developer', scores: null }),
+    ] as Raw[];
+  });
+  const entries = () => [...view.container.querySelectorAll('li button')].map((one) => [...one.children].map((part) => part.textContent));
+  const chips = () => [...view.container.querySelectorAll('li .status')].map((one) => one.className.split(' ')[1]);
+
+  it('shows each application’s initials, facts, state and sent date, without the strip', async () => {
+    await open();
+    expect(view.container.querySelector('nav[aria-label="Applications"]')).toBeNull();
+    expect(entries()).toEqual([
+      ['D', 'DeveloperMunich · Asked €80kLanguage: English, German B2', 'Ineligible', ''],
+      ['BF', 'Blue FerryDesignerMunich · Asked €80k', 'Skipped', 'Fit 77%'],
+      ['HL', 'Harbor LabEngineerMunich · hybrid · Asked €80kLanguage: German C1', 'Submitted', 'Sent 24 Dec 2026 · Fit 77%'],
+    ]);
+    expect(chips()).toEqual(['s-rejected', 's-saved', 's-applied']);
+  });
+
+  it('keeps the chosen view in this browser', async () => {
+    await open();
+    await press('Grid');
+    await view.unmount();
+    document.body.innerHTML = '';
+    await open();
+    expect(button('Grid').getAttribute('aria-pressed')).toBe('true');
+    expect(entries()).toHaveLength(3);
+  });
+
+  it('opens an application from its entry, and the strip comes back with it', async () => {
+    await open();
+    await press(/Blue Ferry/);
+    expect(window.location.hash).toBe('#2');
+    expect(view.container.querySelector('nav[aria-label="Applications"]')).not.toBeNull();
   });
 });
 

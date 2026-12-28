@@ -3,7 +3,7 @@ import { guessCompany, statedEmployer } from '@/lib/guess';
 import { isAutomatedSender } from '@/lib/keywords';
 import {
   companyFromDisplay, isNewApplication, matchMail, namesAgree, ORDINARY_COMPANY_WORDS, parseSender,
-  registrableLabel, searchableCompany, type MatchableJob,
+  registrableLabel, rolesAgree, searchableCompany, type MatchableJob,
 } from '@/lib/mail-match';
 
 const job = (company: string, id = company, title = 'Developer', appliedAt: Date | null = null): MatchableJob =>
@@ -250,5 +250,18 @@ describe('re-application threshold', () => {
       { appliedAt: new Date(received.getTime() - 60 * day) },
       { appliedAt: new Date(received.getTime() - 30 * day) },
     ])).toBe(true);
+  });
+});
+
+describe('one role in two wordings', () => {
+  it.each([
+    ['React Senior Developer', 'React Senior Developer (Full-Stack, Inhouse)', true],
+    ['Softwareentwickler (m/w/d)', 'Softwareentwickler', true],
+    ['', 'Software Engineer', true],
+    ['Software Engineer', 'Software Architect', false],
+    ['Fullstack-Entwickler', 'Senior Fullstack Developer', false],
+  ])('%s and %s: %s', (one, other, same) => {
+    expect(rolesAgree(one, other)).toBe(same);
+    expect(rolesAgree(other, one)).toBe(same);
   });
 });

@@ -20,7 +20,7 @@ import { effortsCsvFileName } from './efforts-report';
 import { dayMoment, shortDate } from './dates';
 import { db } from './db';
 import { calendarFeedBaseUrl, createCalendarFeed, removeCalendarFeed } from './calendar-feed';
-import { createDeviceToken, revokeDeviceToken, type TokenScope } from './device-tokens';
+import { createDeviceToken, revokeDeviceToken, setAutoAdd, type TokenScope } from './device-tokens';
 import { restoreIgnoredFound, restoreJobs } from './bulk';
 import { addFound, foundEmailEvidence, ignoreFound, rematchAfterRestore, rematchCached } from './emails';
 import { forgetAccount, getAccount, gmailClient, revoke, unseal } from './gmail-account';
@@ -38,7 +38,9 @@ import type { TemplatesSaveResult } from './templates';
 import * as store from './jobs';
 import { purgeJobs } from './purge-jobs';
 import { errorLabel } from './mcp/errors';
-import { MAX_PENDING_PROPOSALS, acceptProposals, dismissProposals } from './mcp/proposals';
+import { AUTO_ADD, type AutoAdd } from './db/schema';
+import { addAutomatically, markAdditionsSeen } from './mcp/automatic';
+import { MAX_PENDING_PROPOSALS, acceptProposals, dismissProposals, separateReceipts, undoAdditions, type Receipts } from './mcp/proposals';
 
 // Actions are public endpoints: check who is calling, and what they sent, in each one.
 const id = z.string().min(1).max(200);
@@ -599,10 +601,14 @@ export async function restoreIgnoredFoundAction(form: FormData): Promise<void> {
 
 const proposalIds = z.array(id).min(1).max(MAX_PENDING_PROPOSALS).transform((ids) => [...new Set(ids)]);
 
-/** Applies the agent suggestions the owner approved. Each result says whether it was applied. */
-export async function acceptProposalsAction(ids: string[]) {
+const receiptIds = z.array(id).min(1).max(500);
+/** What was added by itself can pile up past the queue's limit while the owner is away. */
+const additionIds = z.array(id).min(1).max(5000);
+
+/** Applies the agent suggestions the owner approved, with the receipts they saw on them. Each result says whether it was applied. */
+export async function acceptProposalsAction(ids: string[], receipts: Receipts = {}) {
   await requireOwner();
-  const outcomes = await acceptProposals(db, proposalIds.parse(ids));
+  const outcomes = await acceptProposals(db, proposalIds.parse(ids), z.record(id, receiptIds).parse(receipts));
   if (outcomes.some((outcome) => outcome.ok && outcome.kind !== 'delete')) {
     // The jobs are already saved, so a failed mail match must not be reported as a lost change.
     await currentJudge(db)
@@ -619,6 +625,38 @@ export async function dismissProposalsAction(ids: string[]) {
   const dismissed = await dismissProposals(db, proposalIds.parse(ids));
   refresh();
   return dismissed;
+}
+
+/** Takes accepted additions back, to wait again or to be turned down. Returns the ones nobody had changed since. */
+export async function undoAdditionsAction(ids: string[], to: 'pending' | 'dismissed') {
+  await requireOwner();
+  const result = await undoAdditions(db, additionIds.parse(ids), z.enum(['pending', 'dismissed']).parse(to));
+  refresh();
+  return result;
+}
+
+/** These emails are not this suggestion's receipt, so they get a row of their own again. */
+export async function separateReceiptsAction(proposalId: string, emailIds: string[]): Promise<void> {
+  await requireOwner();
+  await separateReceipts(db, id.parse(proposalId), receiptIds.parse(emailIds));
+  refresh();
+}
+
+/** The owner has seen what was added without a click. */
+export async function markAdditionsSeenAction(ids: string[]): Promise<void> {
+  await requireOwner();
+  await markAdditionsSeen(db, additionIds.parse(ids));
+  refresh();
+}
+
+/** Whether one MCP client's sent applications wait for the owner. What already waits follows the new choice at once. */
+export async function setAutoAddAction(tokenId: string, autoAdd: AutoAdd): Promise<{ added: number }> {
+  await requireOwner();
+  if (isDemoMode()) return { added: 0 };
+  if (!(await setAutoAdd(db, z.uuid().parse(tokenId), z.enum(AUTO_ADD).parse(autoAdd)))) return { added: 0 };
+  const added = await addAutomatically(db);
+  refresh();
+  return { added: added.size };
 }
 
 export async function saveSortingSettingsAction(input: unknown): Promise<SortingSaveResult> {

@@ -30,7 +30,9 @@ import { applicationStreak, homeSettings, jobsInConversation, recentRejections }
 import { HOME_SECTION_LABEL, hiddenSections, type HomeArea, type HomeSectionId } from '@/lib/home-layout';
 import { confirmedInvitationOffers, invitationViewsForMessages } from '@/lib/invitations';
 import { jobLinks, listJobCards } from '@/lib/jobs';
+import { automaticAdditions } from '@/lib/mcp/automatic';
 import { pendingProposals } from '@/lib/mcp/proposals';
+import { pairReceipts } from '@/lib/mcp/receipts';
 import { isNoResponse } from '@/lib/no-response';
 import { nextStep } from '@/lib/next-step';
 import { isClosed, QUIET_DAYS, UNLIKELY_DAYS, waitingSince } from '@/lib/stages';
@@ -56,13 +58,14 @@ export default async function Home() {
   await requireOwner();
   const now = new Date();
   const today = dayOf(now);
-  const [jobs, emails, found, account, plans, proposals, streak, offers, talking, rejected, { layout, templates }] = await Promise.all([
+  const [jobs, emails, mail, account, plans, proposals, added, streak, offers, talking, rejected, { layout, templates }] = await Promise.all([
     listJobCards(db),
     pendingEmails(db),
     foundApplications(db),
     gmailHealthRow(db),
     dueActivities(db, now, null),
     pendingProposals(db),
+    automaticAdditions(db),
     applicationStreak(db, now),
     confirmedInvitationOffers(db, now),
     jobsInConversation(db),
@@ -70,6 +73,10 @@ export default async function Home() {
     homeSettings(db),
   ]);
   const hidden = hiddenSections(layout);
+  // An application an agent suggested and the employer's receipt for it are one decision, so they are one row.
+  const receipts = hidden.has('suggestions') ? new Map<string, never>() : pairReceipts(proposals, mail);
+  const paired = new Set([...receipts.values()].map((app) => app.key));
+  const found = mail.filter((app) => !paired.has(app.key));
   const mailbox = account?.email ?? '';
   // What the worker last recorded, so the Gmail row never claims more than happened.
   const health = gmailHealth(account, now);
@@ -114,9 +121,11 @@ export default async function Home() {
   const links = await jobLinks(db, waiting.filter((job) => job.days >= QUIET_DAYS && !job.planned).map((job) => job.id));
 
   const quiet = waiting.filter((job) => job.days >= QUIET_DAYS && job.days <= UNLIKELY_DAYS && !job.planned).length;
-  const waits = emails.length + found.length + proposals.length + quiet + offers.length + plans.filter((item) => item.day <= today).length;
+  // A suggestion that can't be accepted any more asks for no decision, so it calls nobody to Home.
+  const suggested = proposals.filter((proposal) => !proposal.problem).length;
+  const waits = emails.length + found.length + suggested + quiet + offers.length + plans.filter((item) => item.day <= today).length;
   // The badge leaves out what sits in a hidden section, so Home says what waits there.
-  const unseen = ([['found', found.length], ['suggestions', proposals.length], ['waiting', quiet]] as const)
+  const unseen = ([['found', found.length], ['suggestions', suggested], ['waiting', quiet]] as const)
     .filter(([id, count]) => count > 0 && hidden.has(id));
   const allClosed = jobs.length > 0 && jobs.every((job) => isClosed(job.status) || isNoResponse(job));
 
@@ -185,8 +194,16 @@ export default async function Home() {
         }))}
       />
     ),
-    suggestions: proposals.length > 0 && (
-      <McpProposals proposals={proposals.map(({ createdAt, appliedAt: _applied, status: _status, ...proposal }) => ({ ...proposal, when: ago(createdAt, now) }))} />
+    suggestions: (proposals.length > 0 || added.length > 0) && (
+      <McpProposals
+        mailbox={mailbox}
+        proposals={proposals.map(({ createdAt, appliedAt, separated: _separated, ...proposal }) => ({
+          ...proposal,
+          when: proposal.kind === 'add' && appliedAt ? `Sent ${agoInline(appliedAt, now)}` : ago(createdAt, now),
+          receipt: receipts.has(proposal.id) ? { ids: receipts.get(proposal.id)!.ids } : undefined,
+        }))}
+        added={added.map(({ addedAt, ...item }) => ({ ...item, when: ago(addedAt, now) }))}
+      />
     ),
     due: (
       <TodaySchedule offers={offers.filter(({ view }) => !invited.has(view.uid)).map(({ view, jobId, company, jobTitle }) => ({ jobId, company, title: jobTitle, invite: view }))} rows={due.map((item) => ({
@@ -238,10 +255,10 @@ export default async function Home() {
       <div className={`content ${styles.page}`}>
         {gmailStopped && <GmailHealthRow health={health} />}
 
-        {jobs.length === 0 && !found.length && <StartGuide />}
+        {jobs.length === 0 && !mail.length && <StartGuide />}
 
         <HomeKept>
-          <NewMail replies={emails.map((email) => email.id)} found={hidden.has('found') ? [] : found.flatMap((app) => app.ids)}>
+          <NewMail replies={emails.map((email) => email.id)} found={hidden.has('found') ? [] : mail.flatMap((app) => app.ids)}>
             {jobs.length > 0 && waits === 0 && !gmailStopped && (
               <UnlessKept>
                 <section className={styles.calm} aria-labelledby="calm-h">

@@ -33,7 +33,7 @@ export interface FoundItem {
 }
 
 /** The emails behind one row, loaded only once the owner opens it, so the list itself stays narrow. */
-function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: string; status: Status }) {
+export function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: string; status: Status }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [messages, setMessages] = useState<FoundEmail[] | null>(null);

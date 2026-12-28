@@ -1,14 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { appSettings, emails, gmailAccount, gmailMessages, jobActivities, statusEvents } from '@/lib/db/schema';
+import { appSettings, emails, gmailAccount, gmailMessages, jobActivities, jobs, statusEvents } from '@/lib/db/schema';
 import { addActivity, completeActivity, listJobActivities } from '@/lib/activities';
 import { fileReply } from '@/lib/emails';
 import { homeLayout, homeWaitingCount, saveHomeLayout } from '@/lib/home';
 import { DEFAULT_HOME_LAYOUT } from '@/lib/home-layout';
 import { respondToInvitation, saveInvitations } from '@/lib/invitations';
 import { addJob, deleteJob, setStatus } from '@/lib/jobs';
-import { proposeAddJob } from '@/lib/mcp/proposals';
+import { proposeAddJob, proposeDeleteJob } from '@/lib/mcp/proposals';
 import { dayMoment, dayOf, dayPlus } from '@/lib/dates';
 import { testDatabase } from './fixtures/database';
 
@@ -80,8 +80,8 @@ describe('what Home shows', () => {
     expect(sections).toEqual(['replies', 'conversation', 'found', 'suggestions', 'schedule', 'waiting', 'sent', 'answers']);
     expect(markup).not.toContain('all caught up');
     // One query for each list, one for the invitations on its replies, one for offers left after confirming, the streak,
-    // the settings row and the posting addresses of the quiet rows.
-    expect(queries).toHaveLength(13);
+    // the settings row, what an agent added by itself and the posting addresses of the quiet rows.
+    expect(queries).toHaveLength(14);
   });
 
   /** The waiting rows of one group, by company. */
@@ -231,10 +231,12 @@ describe('what Home shows', () => {
     // A reply, one found application from two emails, a suggestion, the follow-up due today and the quiet job.
     queries.length = 0;
     expect(await homeWaitingCount(db)).toBe(5);
-    expect(queries).toHaveLength(7);
+    // Seven counts, and the two lists it takes to see that none of them are the same application.
+    expect(queries).toHaveLength(9);
     const { markup } = await renderHome();
-    const acts = ['>Confirm interview<', '>Add<', '>Accept<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
-    expect(acts).toEqual([1, 1, 1, 1, 1]);
+    const acts = ['>Confirm interview<', '>Add<', '>Done<', '>Follow up<'].map((label) => markup.split(label).length - 1);
+    // Found mail and the suggested job are both added.
+    expect(acts).toEqual([1, 2, 1, 1]);
   });
 
   it('mentions a Gmail connection that was never made last, and one that stopped working first', async () => {
@@ -272,6 +274,23 @@ describe('what Home shows', () => {
     expect((await renderHome()).sections).toEqual(['waiting', 'sent', 'schedule', 'suggestions', 'conversation']);
   });
 
+  it('shows a suggested application and its receipt as one row, and as two when suggestions are hidden', async () => {
+    await connectGmail();
+    await proposeAddJob(db, { ...blank, company: 'Blaufeld', title: 'Engineer', appliedAt: new Date() }, 'applied', { tokenName: 'Agent' });
+    await db.insert(emails).values({
+      id: 'found', from: 'Blaufeld <jobs@blaufeld.example>', subject: 'Received', excerpt: 'Thank you', kind: 'received', state: 'found',
+      company: 'Blaufeld GmbH', role: '', receivedAt: new Date(), phrase: '',
+    });
+    const { markup, sections } = await renderHome();
+    expect(sections).toEqual(['suggestions', 'waiting', 'sent']);
+    expect(markup).toContain('Sent today');
+    expect(markup).not.toContain('No receipt yet');
+    expect(await homeWaitingCount(db)).toBe(1);
+    await saveHomeLayout(db, { main: [{ id: 'suggestions', on: false }], side: [] });
+    expect((await renderHome()).sections).toContain('found');
+    expect(await homeWaitingCount(db)).toBe(1);
+  });
+
   it('leaves hidden sections out of the page and the badge, but says what waits in them', async () => {
     await connectGmail();
     await applied('Quiet Co', 20);
@@ -283,6 +302,18 @@ describe('what Home shows', () => {
     expect(markup).toContain('Agent suggestions (1), Waiting to hear (1)');
     expect(markup).not.toContain('all caught up');
     expect(await homeWaitingCount(db)).toBe(0);
+  });
+
+  it('does not count a suggestion that can no longer be accepted', async () => {
+    await connectGmail();
+    const [{ revision }] = await db.select({ revision: jobs.revision }).from(jobs).where(eq(jobs.id, jobId));
+    await proposeDeleteJob(db, jobId, revision, { tokenName: 'Agent' });
+    expect(await homeWaitingCount(db)).toBe(1);
+    await setStatus(db, jobId, 'interviewing');
+    expect(await homeWaitingCount(db)).toBe(0);
+    const { markup, sections } = await renderHome();
+    expect(sections).toContain('suggestions');
+    expect(markup).toContain('all caught up');
   });
 
   it('never hides an answer, a date or an interview, whatever is saved', async () => {

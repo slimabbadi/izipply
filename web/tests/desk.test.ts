@@ -86,7 +86,7 @@ describe('reading', () => {
   it('sends the token and hands the browser only what the page shows', async () => {
     const queue = await open('queue');
     expect(queue.headers.get('cache-control')).toBe('private, no-store');
-    expect(await queue.json()).toEqual([{ id: 4, version: 3, title: 'Paper Kestrel: Frontend Developer', location: 'Munich', state: 'review', hold: false, salary: { value: '80000' }, open: 1 }]);
+    expect(await queue.json()).toEqual([{ id: 4, version: 3, title: 'Paper Kestrel: Frontend Developer', location: 'Munich', state: 'review', hold: false, salary: { value: '80000' }, open: 1, workMode: '', language: 'English, German B2', listed: '', fit: 77, sentAt: null }]);
     const text = await (await open('job/4')).text();
     expect(text).not.toMatch(/secret|synthetic|127\.0\.0\.1/);
     expect((JSON.parse(text) as DeskJob).form!.questions).toMatchObject([
@@ -253,7 +253,7 @@ describe('deciding', () => {
 });
 
 describe('what the page makes of it', () => {
-  const queue = (...states: string[]): DeskQueueJob[] => states.map((state, i) => ({ id: i + 1, version: 1, title: `Company ${i + 1}: Role`, location: '', state, hold: false, salary: null, open: 0 }));
+  const queue = (...states: string[]): DeskQueueJob[] => states.map((state, i) => ({ id: i + 1, version: 1, title: `Company ${i + 1}: Role`, location: '', state, hold: false, salary: null, open: 0, workMode: '', language: '', listed: '', fit: null, sentAt: null }));
 
   it('sorts every state into a view, and an unknown one into Processing', () => {
     expect(['held', 'review', 'questions', 'unconfirmed'].map(viewOf)).toEqual(['needs', 'needs', 'needs', 'needs']);
@@ -321,6 +321,27 @@ describe('what the page makes of it', () => {
     const job = (result?: 'checking' | 'kept') => ({ pushbacks: result ? [{ id: 1, requirement: 'GraphQL', note: '', result, reply: '' }] : [] }) as unknown as DeskJob;
     expect([job(), job('kept'), job('checking')].map((one) => canPushBack(one, row))).toEqual([true, true, false]);
     expect(canPushBack(job(), { ...row, status: 'MATCH' })).toBe(false);
+  });
+
+  it('takes the language and salary from the posting, then from the notes, and leaves odd values out', async () => {
+    const read = { workMode: 'remote', language: 'German C1', salary: '€70,000/year' };
+    desk.jobs = [
+      rawJob({ id: 1, notes: 'German (good); €61,000–€82,000/year', vacancy: null }),
+      rawJob({ id: 2, notes: 'not stated; salary not listed', vacancy: { language: 'not stated', salary: null } }),
+      rawJob({ id: 3, vacancy: read, submittedAt: '2026-12-24T09:00:00.123456+00:00' }),
+      rawJob({ id: 5, notes: '', vacancy: { workMode: 'remote', language: 'German C1', salary: 75000 } }),
+      rawJob({ id: 6, notes: '', vacancy: { salary: ' salary not listed ' } }),
+      rawJob({ id: 4, notes: 7, vacancy: 'gone', scores: { overall_score: 'high' }, submittedAt: 'yesterday' }),
+    ];
+    const rows = (await (await open('queue')).json()) as DeskQueueJob[];
+    expect(rows.map(({ language, listed, workMode, fit, sentAt }) => [language, listed, workMode, fit, sentAt])).toEqual([
+      ['', '', '', null, null],
+      ['', '', '', 77, null],
+      ['German C1', '', 'remote', 77, null],
+      ['German C1', '€70,000/year', 'remote', 77, '2026-12-24T09:00:00.123456+00:00'],
+      ['', '', '', 77, null],
+      ['German (good)', '€61,000–€82,000/year', '', 77, null],
+    ]);
   });
 
   it('counts open questions only while the desk takes answers', async () => {
