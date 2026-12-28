@@ -1,18 +1,31 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
-import { Calendar, ChartColumn, FileCheck2, Inbox, Plus, Settings, SquareKanban, Trash2 } from 'lucide-react';
+import { Calendar, ChartColumn, FileCheck2, Inbox, PanelLeft, Plus, Settings, SquareKanban, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
   NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_DESK, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_HOME, NAV_JOBS,
   NAV_SETTINGS, NAV_TRASH,
 } from '@shared/vocab';
+import { SIDEBAR_COOKIE } from '@/lib/sidebar';
+import { useShortcut } from './shortcut';
 
-/** `desk` shows the review desk, which only a server connected to one has. */
-export function Nav({ waiting, desk = false, children }: { waiting: number; desk?: boolean; children?: React.ReactNode }) {
+/**
+ * `desk` shows the review desk, which only a server connected to one has. `rail` starts the sidebar as icons
+ * only: the server reads it from the cookie, so the page never draws wide first and then jumps.
+ */
+export function Nav({ waiting, desk = false, rail: startsAsRail = false, children }: {
+  waiting: number; desk?: boolean; rail?: boolean; children?: React.ReactNode;
+}) {
+  const [rail, setRail] = useState(startsAsRail);
+  const toggle = useCallback(() => {
+    setRail(!rail);
+    document.cookie = `${SIDEBAR_COOKIE}=${rail ? 'wide' : 'rail'}; path=/; max-age=31536000; samesite=lax`;
+  }, [rail]);
+  useShortcut('mod+b', toggle);
   const path = usePathname();
   // The clicked link stays marked until the new pathname arrives; clicks are never blocked or deferred.
   const [pending, setPending] = useState<string | null>(null);
@@ -40,11 +53,24 @@ export function Nav({ waiting, desk = false, children }: { waiting: number; desk
     { label: NAV_GROUP_WORKSPACE, links: [{ href: '/settings', label: NAV_SETTINGS, icon: Settings, on: path === '/settings' }] },
   ] satisfies { label: string; links: { href: string; label: string; icon: LucideIcon; on: boolean; count?: number }[] }[];
   return (
-    <header className="sidebar border-r-0">
+    <header className="sidebar border-r-0" data-rail={rail || undefined}>
       <span className="nav-progress" data-pending={pending !== null || undefined} aria-hidden="true" />
-      <Link href="/" className="wordmark" aria-label="izipply" data-pending={pending === '/' || undefined} onNavigate={() => begin('/')}>
-        <Lockup />
-      </Link>
+      <div className="sidebar-head">
+        <Link href="/" className="wordmark" aria-label="izipply" data-pending={pending === '/' || undefined} onNavigate={() => begin('/')}>
+          <Lockup />
+        </Link>
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label="Sidebar labels"
+          aria-expanded={!rail}
+          aria-keyshortcuts="Control+B Meta+B"
+          title={rail ? 'Show sidebar labels (Ctrl+B)' : 'Show only icons (Ctrl+B)'}
+          onClick={toggle}
+        >
+          <PanelLeft className="icon" size={16} aria-hidden />
+        </button>
+      </div>
       <nav aria-label="Main">
         {groups.map((group) => (
           <div key={group.label} className="nav-group" role="group" aria-label={group.label}>
@@ -54,6 +80,7 @@ export function Nav({ waiting, desk = false, children }: { waiting: number; desk
                 key={l.href}
                 href={l.href}
                 aria-current={l.on ? 'page' : undefined}
+                title={rail ? l.label : undefined}
                 data-pending={pending === l.href || undefined}
                 onNavigate={() => begin(l.href)}
               >
@@ -70,6 +97,7 @@ export function Nav({ waiting, desk = false, children }: { waiting: number; desk
           href="/trash"
           className="sidebar-trash"
           aria-current={path === '/trash' ? 'page' : undefined}
+          title={rail ? NAV_TRASH : undefined}
           data-pending={pending === '/trash' || undefined}
           onNavigate={() => begin('/trash')}
         >

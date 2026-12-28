@@ -87,6 +87,7 @@ describe('the API routes', () => {
     'api/prolife/desk/[...path]/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/prolife/resume/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/sync/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
+    'api/version/route.ts': { how: 'the owner’s session', shows: OWNER },
   };
 
   it('are all listed, with the way in each one shows', () => {

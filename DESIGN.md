@@ -337,7 +337,11 @@ Settings → Connect a browser shows the server address and the code in two inse
 Two to four buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List, the calendar's Month / Week / List, Analytics' Bars / Line / Area / Table or Bar / Donut), not what is shown.
 
 ### Navigation
-Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Home count, and only a count that needs action, is the orange badge; inventory counts such as the extension's Jobs and Saved answers sit in the neutral count chip. The web sidebar ends with Trash, the Browser extension row and the owner's account row (a round Google picture or initials, name over email, opening Settings and Sign out); on phones the account row becomes an avatar at the right of the brand bar whose menu also holds Trash. On phones the current tab's icon takes the accent.
+Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Home count, and only a count that needs action, is the orange badge; inventory counts such as the extension's Jobs and Saved answers sit in the neutral count chip. The web sidebar ends with Trash, its tools (Check email, Check for updates), the Browser extension row and the owner's account row (a round Google picture or initials, name over email, opening Settings and Sign out); on phones the account row becomes an avatar at the right of the brand bar whose menu also holds Trash. On phones the current tab's icon takes the accent.
+
+**Folding.** From 761px the web sidebar folds to a 64px rail of icons with the button beside the brand or Ctrl/Cmd+B. The choice is a cookie the server reads, so the page never draws wide and then jumps. In the rail names become tooltips and stay readable to screen readers, the Home badge sits on its icon, the extension row keeps its dot, and groups are parted by a hairline.
+
+**Sidebar tools.** A tool is something to do from any page. It is a 34px row like a link, with its state in quiet 12px text at the end (the last check's time, the running version) and its full answer in the toast. It says a thing is done only when the server has recorded it. Check email also answers Alt+M and is an icon in the phone brand bar. Shortcuts carry a modifier, take no key from a field being typed in, and are named in the tooltip.
 
 ### Cards, lists and panels
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
@@ -518,7 +522,12 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Side panel | `.side-strip` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | A results page at a glance: one bar per job in page order, tall in the accent when it is new, short in its status colour when not. The open job's bar is underlined. |
 | Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-head` | [web/app/globals.css](web/app/globals.css) | The brand and the fold button at the top of the web sidebar. |
+| Navigation | `.sidebar-toggle` | [web/app/globals.css](web/app/globals.css) | Folds the web sidebar to icons and back. |
+| Navigation | `.sidebar-tool` | [web/app/globals.css](web/app/globals.css) | An action in the web sidebar that works from any page; an icon in the rail and the phone brand bar. |
+| Navigation | `.sidebar-tool-state` | [web/app/globals.css](web/app/globals.css) | The quiet state at the end of a sidebar tool. |
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-update` | [web/app/globals.css](web/app/globals.css) | The update check, which phones leave out. |
 | Side panel | `.sidepanel` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
 | Side panel | `.sidepanel-fields` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
 | Skeleton | `.skeleton` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
@@ -581,6 +590,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `CardHeader` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The top row of a card: title and description on the left, `CardAction` on the right. |
 | `CardTitle` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | A card's heading, in the Title style. |
 | `ChartTypePicker` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `CheckEmail` | [web/components/check-email.tsx](web/components/check-email.tsx) | Asks for a Gmail check from any page and says how it ended; becomes Connect or Reconnect Gmail when that is what is needed. |
 | `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `ConsentGate` | [src/ui/ConsentGate.tsx](src/ui/ConsentGate.tsx) | Around the popup and the side panel: until the owner agrees on the welcome page it shows one headline and a button that opens it, and mounts nothing else. |
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -671,6 +681,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Home's Due soon: interview offers left from confirmed replies, then overdue, today's and the next week's dates. |
 | `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
 | `UnlessKept` | [web/components/home-kept.tsx](web/components/home-kept.tsx) | Shows its children only while no row was handled on this visit. |
+| `UpdateCheck` | [web/components/update-check.tsx](web/components/update-check.tsx) | The running version, and a check for a newer one when the owner asks. |
 | `WaitingJobs` | [web/components/waiting-jobs.tsx](web/components/waiting-jobs.tsx) | Home's Waiting to hear: search, sort, wait bars, follow-up in place, and closing jobs that probably got no answer. |
 | `WeeklyActivity` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |

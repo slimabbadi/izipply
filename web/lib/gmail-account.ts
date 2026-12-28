@@ -1,10 +1,12 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { ago, clockTime, dayOf } from './dates';
 import type { Db } from './db';
 import { gmailAccount } from './db/schema';
 import { deleteMail } from './emails';
 import { sameConnection, type Connection } from './gmail-connection';
 import type { GmailClient } from './gmail-sync';
 import { GmailProblem, HistoryGone } from './gmail-sync';
+import type { GmailCheck } from './sidebar';
 
 export const STATE_COOKIE = 'jobfill_gmail_state';
 export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
@@ -253,6 +255,26 @@ export async function gmailSettingsRow(db: Db) {
     .select({ ...healthColumns, lastRunAt: gmailAccount.lastRunAt, watchExpiresAt: gmailAccount.watchExpiresAt })
     .from(gmailAccount).limit(1);
   return account ?? null;
+}
+
+/** What the sidebar's Check email button says and waits for. Null when Gmail isn't connected; never the token. */
+export async function gmailCheck(db: Db, now = new Date()): Promise<GmailCheck | null> {
+  const [account] = await db
+    .select({
+      lastRunAt: gmailAccount.lastRunAt, pausedUntil: gmailAccount.pausedUntil,
+      needsReauth: gmailAccount.needsReauth, problem: gmailAccount.problem,
+    })
+    .from(gmailAccount).limit(1);
+  if (!account) return null;
+  const { lastRunAt, pausedUntil } = account;
+  const today = lastRunAt && dayOf(lastRunAt) === dayOf(now);
+  return {
+    ranAt: lastRunAt?.getTime() ?? null,
+    ran: !lastRunAt ? '' : today ? clockTime(lastRunAt) : ago(lastRunAt, now),
+    paused: pausedUntil && pausedUntil > now ? { until: pausedUntil.getTime(), at: clockTime(pausedUntil) } : null,
+    reconnect: account.needsReauth,
+    problem: account.problem,
+  };
 }
 
 /** The connected Gmail address, without selecting the refresh token. Empty when Gmail isn't connected. */

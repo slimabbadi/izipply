@@ -53,6 +53,8 @@ export const FILL_COPY = {
 
 /** Where the web app's Settings explains how to pair a browser. */
 export const CONNECT_PATH = '/settings?tab=connection#devices-h';
+/** Where the web app's Settings connects Gmail. */
+export const GMAIL_PATH = '/settings?tab=connection#gmail-h';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

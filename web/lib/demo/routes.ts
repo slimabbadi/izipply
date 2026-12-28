@@ -22,6 +22,7 @@ export const DEMO_API_ROUTES = {
   'api/prolife/desk/[...path]': 'blocked',
   'api/prolife/resume': 'blocked',
   'api/sync': 'blocked',
+  'api/version': 'blocked',
 } as const satisfies Record<string, 'blocked' | 'quiet' | 'open'>;
 
 export type DemoApiDecision = (typeof DEMO_API_ROUTES)[keyof typeof DEMO_API_ROUTES];

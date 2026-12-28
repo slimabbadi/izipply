@@ -1,31 +1,41 @@
+import { cookies } from 'next/headers';
 import { AccountMenu } from '@/components/account-menu';
+import { CheckEmail } from '@/components/check-email';
 import { DemoLinkGuard } from '@/components/demo-link-guard';
 import { ExtensionConnection } from '@/components/extension-connection';
 import { BrowserConnected } from '@/components/extension-link';
 import { LiveRefresh } from '@/components/live-refresh';
 import { Nav } from '@/components/nav';
 import { NoticeProvider } from '@/components/notice';
-import { signOutAction } from '@/lib/actions';
+import { UpdateCheck } from '@/components/update-check';
+import { signOutAction, syncGmailAction } from '@/lib/actions';
 import { account, requireOwner } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { isDemoMode } from '@/lib/demo/mode';
 import { browserSync } from '@/lib/extension-connection';
+import { gmailCheck } from '@/lib/gmail-account';
 import { homeWaitingCount } from '@/lib/home';
 import { deskConfig } from '@/lib/prolife/desk-config';
+import { SIDEBAR_COOKIE } from '@/lib/sidebar';
+import { release } from '@/lib/telemetry';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await requireOwner();
-  const version = process.env.JOBFILL_TAG || process.env.JOBFILL_VERSION || 'dev';
-  const [user, waiting, lastSync] = await Promise.all([
-    account(), homeWaitingCount(db), browserSync(),
+  const version = release();
+  const demo = isDemoMode();
+  const [user, waiting, lastSync, mail, jar] = await Promise.all([
+    account(), homeWaitingCount(db), browserSync(), demo ? null : gmailCheck(db), cookies(),
   ]);
   return (
     <div className="shell bg-sidebar">
-      <Nav waiting={waiting} desk={deskConfig() !== null}>
-        <ExtensionConnection lastSync={lastSync} now={new Date()} variant="side" />
-        <AccountMenu account={user} signOut={signOutAction} />
-      </Nav>
+      {/* The sidebar's tools say how they went in the same toast as the pages. */}
       <NoticeProvider>
+        <Nav waiting={waiting} desk={deskConfig() !== null} rail={jar.get(SIDEBAR_COOKIE)?.value === 'rail'}>
+          <CheckEmail mail={mail} demo={demo} check={syncGmailAction} />
+          <UpdateCheck version={version} demo={demo} />
+          <ExtensionConnection lastSync={lastSync} now={new Date()} variant="side" />
+          <AccountMenu account={user} signOut={signOutAction} />
+        </Nav>
         <BrowserConnected value={lastSync !== null}>
           {/* From 761px the page sits as an inset panel on the sidebar ground (shadcn's inset sidebar). */}
           <main className="main desk:m-2 desk:ml-0 desk:overflow-clip desk:rounded-lg desk:border desk:border-border desk:bg-background">
@@ -39,8 +49,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </main>
         </BrowserConnected>
       </NoticeProvider>
-      {!isDemoMode() && <LiveRefresh />}
-      {isDemoMode() && <DemoLinkGuard />}
+      {!demo && <LiveRefresh />}
+      {demo && <DemoLinkGuard />}
     </div>
   );
 }
