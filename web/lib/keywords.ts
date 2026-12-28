@@ -204,9 +204,8 @@ export const KEYWORDS = {
     'application * was successfully submitted',
     'application * has been successfully submitted',
     // Personio's own English receipt says neither "thank you" nor "received".
-    'we are carefully reviewing applications',
-    'we are carefully reviewing your application',
-    'we are currently reviewing your application',
+    // Both sentences together: "we are reviewing applications" alone also invites people to apply.
+    'time you invested in this application we are carefully reviewing applications',
     'thank you for submitting your application',
     'thanks for submitting your application',
     'thank you for applying',
