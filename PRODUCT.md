@@ -315,6 +315,14 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   refused. A résumé variant deleted or edited while a restore is running stays: a backup that would bring a
   deleted variant back or overwrite the change is refused with a message that nothing was changed, and a
   nonconflicting deletion or edit is kept. Sync and web imports send only the job list.
+- ProLife import (optional, off by default): when the server names one private GitHub repository and a read-only
+  token, Settings offers to compare its finished batches with the board. izipply reads GitHub only while the signed-in
+  owner reviews, never writes to it and never polls. The owner adds, links, marks as applied or dismisses each
+  application; nothing is matched, merged or changed automatically, and only a submission ProLife confirmed can be
+  added as applied, dated when it was sent. An answer accepted from Gmail, a corrected date or an undone status is
+  never overwritten. A job in Trash or erased is not offered again; after an erase only two opaque GitHub numbers
+  remain. The résumé that was sent is read at its recorded commit, checked against its SHA-256 and passed to the owner
+  without being stored. The import is off in the demo and with development sign-in.
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
@@ -402,6 +410,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Posting text** — Sync carries it per job when saved with the job (pasted, edited, or read from the posting); posting text saved on the web job page stays web-only.
 - **Preparation notes** — Stay web-only.
 - **Profile** — Never syncs.
+- **ProLife records** — Which private GitHub record a job came from, and the ones set aside, stay web-only: never synced, exported, sent to a model or shown to an MCP client. A job the owner adds from one syncs like any other job.
 - `requirements` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - **Resume** — Never syncs. The résumé and cover letter keep their files in their own extension storage keys (`resumeFile`, `coverLetterFile`), apart from their name and size, so ordinary reads never load the bytes. Local backups still carry each file inline, and a restore splits it back out.
 - **Resume text** — Never syncs.

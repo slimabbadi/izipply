@@ -29,13 +29,14 @@ type Viewer = 'owner' | 'stranger' | 'nobody';
 
 const isLoopbackUrl = (url: string | undefined) => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url ?? '');
 
-const skipSignIn = () =>
-  process.env.DEV_SKIP_SIGN_IN === '1'
-  && (process.env.NODE_ENV === 'development' || isLoopbackUrl(process.env.BETTER_AUTH_URL));
+/** True while development treats every visitor as the owner, without a Google account behind it. */
+export const signInSkipped = (env: Record<string, string | undefined> = process.env) =>
+  env.DEV_SKIP_SIGN_IN === '1'
+  && (env.NODE_ENV === 'development' || isLoopbackUrl(env.BETTER_AUTH_URL));
 
 /** Decoded once per request: viewer, requireOwner and the sidebar account row read the same session. */
 const readSession = cache(async () => {
-  if (isDemoMode() || skipSignIn()) return null;
+  if (isDemoMode() || signInSkipped()) return null;
   const requestHeaders = await headers();
   return getAuth().api.getSession({ headers: requestHeaders });
 });
@@ -47,7 +48,7 @@ export async function viewer(): Promise<Viewer> {
     await headers();
     return 'owner';
   }
-  if (skipSignIn()) return 'owner';
+  if (signInSkipped()) return 'owner';
   const session = await readSession();
   if (!session) return 'nobody';
   const owner = process.env.OWNER_EMAIL?.trim().toLowerCase();

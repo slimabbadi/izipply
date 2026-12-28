@@ -19,6 +19,7 @@ export const DEMO_API_ROUTES = {
   'api/mcp': 'blocked',
   'api/notifications': 'blocked',
   'api/pair': 'blocked',
+  'api/prolife/resume': 'blocked',
   'api/sync': 'blocked',
 } as const satisfies Record<string, 'blocked' | 'quiet' | 'open'>;
 

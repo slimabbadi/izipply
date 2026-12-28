@@ -66,6 +66,9 @@ services:
     environment:
       <<: *app-env
       OWNER_EMAIL: ${OWNER_EMAIL:?Set OWNER_EMAIL in .env}
+      PROLIFE_REPOSITORY: ${PROLIFE_REPOSITORY:-}
+      PROLIFE_GITHUB_TOKEN: ${PROLIFE_GITHUB_TOKEN:-}
+      PROLIFE_AUTHORS: ${PROLIFE_AUTHORS:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
