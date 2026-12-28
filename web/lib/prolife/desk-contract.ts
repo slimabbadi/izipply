@@ -29,13 +29,18 @@ const form = z.object({
 });
 
 /** The states in which the desk accepts an answer. */
-const ANSWERING = ['queued', 'revision', 'review', 'questions', 'authorized'];
+const ANSWERING = ['queued', 'revision', 'review', 'questions', 'approved', 'authorized'];
 
-const job = z.object({ id, version, title: z.string(), location: words, state: z.string().min(1), form: form.nullish() });
+const job = z.object({ id, version, title: z.string(), location: words, state: z.string().min(1), form: form.nullish(),
+  /** Approved for later: the desk sends nothing until the owner submits it. */
+  hold: z.boolean().nullish().transform(Boolean),
+});
 const isOpen = (value: string) => !value.trim();
 
 const queue = z.object({ jobs: z.array(job) }).transform(({ jobs }) => jobs.map((one) => ({
-  id: one.id, version: one.version, title: one.title, location: one.location, state: one.state,
+  id: one.id, version: one.version, title: one.title, location: one.location, state: one.state, hold: one.hold,
+  /** The salary this application names, or null when the employer doesn't ask. */
+  salary: one.form?.salary ? { value: one.form.fields[one.form.salary.field] ?? '' } : null,
   /** How many of the employer's questions still have no answer. */
   open: ANSWERING.includes(one.state) ? Object.values(one.form?.fields ?? {}).filter(isOpen).length : 0,
 })).reverse());
@@ -70,7 +75,7 @@ const detail = job.extend({
 }).transform(({ form: asked, answers, scores, requirements, visits, ...one }) => ({
   id: one.id, version: one.version, title: one.title, location: one.location, state: one.state,
   url: one.url, notes: one.notes, review: one.review || scores?.review_reason || '', posting: one.posting,
-  resumeVersion: one.resumeVersion, pdf: one.pdf, approved: one.approved,
+  resumeVersion: one.resumeVersion, pdf: one.pdf, approved: one.approved, hold: one.hold,
   verdict: scores?.verdict ?? '', hard: scores?.hard_score ?? null, overall: scores?.overall_score ?? null,
   constraints: scores?.blocking_constraints ?? [],
   requirements: requirements ?? [],
@@ -137,7 +142,7 @@ const euros = z.int().positive().nullable();
 
 /** Everything the owner can send to the desk. Nothing else is forwarded. */
 export const deskDecision = z.discriminatedUnion('event', [
-  z.strictObject({ event: z.enum(['start', 'allow', 'approve', 'skip']), ...seen, reason }),
+  z.strictObject({ event: z.enum(['start', 'allow', 'approve', 'approve-later', 'skip']), ...seen, reason }),
   z.strictObject({ event: z.literal('revise'), ...seen, reason: reason.min(1) }),
   z.strictObject({ event: z.literal('answer'), ...seen, question: z.string().min(1).max(5_000), answer: said }),
   // No version: it changes nothing about the application. Each requirement is matched as written, so it isn't trimmed.
@@ -149,14 +154,15 @@ export const deskDecision = z.discriminatedUnion('event', [
     event: z.literal('settings'), digest: z.string().min(1).max(200), floor: euros, target: euros,
     answers: z.array(z.tuple([said, said])).max(200),
   }),
-  // Each application stands alone: the desk approves the versions named here and refuses any that changed.
+  // Each application stands alone: the desk takes the versions named here and refuses any that changed. Approving for
+  // later has its own name, so a desk that doesn't know it refuses. A flag it ignored would send the application.
   z.strictObject({
-    event: z.literal('approve-batch'),
+    event: z.enum(['approve-batch', 'approve-later-batch', 'submit-batch']),
     jobs: z.array(z.strictObject(seen)).min(1).max(100).refine((jobs) => new Set(jobs.map((job) => job.id)).size === jobs.length),
   }),
 ]);
 export type DeskDecision = z.input<typeof deskDecision>;
 export const deskDone = z.object({ message: z.string().max(500), reload: z.boolean().nullish().transform(Boolean) });
-/** What became of each application in a batch. */
+/** What became of each application in a batch. `approved` holds the ones that went through, submitted ones included. */
 export const deskBatchDone = deskDone.extend({ approved: z.array(id), refused: z.array(z.object({ id, error: words })) });
 export type DeskBatchResult = Pick<z.output<typeof deskBatchDone>, 'approved' | 'refused'>;

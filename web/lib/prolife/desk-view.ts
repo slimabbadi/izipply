@@ -14,7 +14,7 @@ export const VIEW_TEXT: Record<DeskView, { some: string; none: string }> = {
   done: { some: 'Submitted, skipped, set aside and ruled out.', none: 'Nothing finished yet.' },
 };
 
-const NEEDS = ['held', 'prepared', 'review', 'questions', 'duplicate check', 'unconfirmed'];
+const NEEDS = ['held', 'prepared', 'review', 'approved', 'questions', 'duplicate check', 'unconfirmed'];
 const DONE = ['submitted', 'skipped', 'ineligible', 'borderline'];
 export const viewOf = (state: string): DeskView => NEEDS.includes(state) ? 'needs' : DONE.includes(state) ? 'done' : 'processing';
 
@@ -29,7 +29,7 @@ export function nameOf(title: string): { company: string; role: string } {
 
 const STATE_LABEL: Record<string, string> = {
   authorized: 'Applying', submitting: 'Applying', questions: 'Approved, needs you', queued: 'In progress', borderline: 'Set aside',
-  revision: 'Being revised', discovery: 'Checking the form', review: 'Ready',
+  revision: 'Being revised', discovery: 'Checking the form', review: 'Ready', approved: 'Approved, not submitted',
 };
 export const stateLabel = ({ state, open }: { state: string; open: number }) =>
   `${STATE_LABEL[state] ?? capital(state)}${state === 'review' && open ? `, ${countOf(open, 'question')}` : ''}`;
@@ -51,26 +51,35 @@ export function strip(queue: DeskQueueJob[], open: number | null): DeskQueueJob[
     .filter((job, i) => tone !== 'done' || i < DONE_SHOWN || job.id === open));
 }
 
-/** The application to open next: from the queue after this one and around, the ones only the owner can finish first. */
+/**
+ * The application to open next: from the queue after this one and around, the ones only the owner can finish first.
+ * An approved one is decided already. It waits in the list to be submitted with the others.
+ */
 export function nextUp(queue: DeskQueueJob[], after: number | null): DeskQueueJob | undefined {
   const at = queue.findIndex((job) => job.id === after);
-  const order = [...queue.slice(at + 1), ...queue.slice(0, at + 1)].filter((job) => viewOf(job.state) === 'needs' && job.id !== after);
+  const order = [...queue.slice(at + 1), ...queue.slice(0, at + 1)].filter((job) => viewOf(job.state) === 'needs' && job.state !== 'approved' && job.id !== after);
   return order.find((job) => ['questions', 'review'].includes(job.state))
     ?? order.find((job) => job.state === 'prepared') ?? order[0];
 }
 
 export const readyIn = (queue: DeskQueueJob[]) => queue.filter((job) => job.state === 'review');
+export const approvedIn = (queue: DeskQueueJob[]) => queue.filter((job) => job.state === 'approved');
+/** Approved for later too, but the form is still being checked or has open questions, so they can't be submitted yet. */
+export const unfinishedIn = (queue: DeskQueueJob[]) => queue.filter((job) => job.hold && ['discovery', 'questions'].includes(job.state));
+/** Needs you opens as a list when there is something to do for several at once. Otherwise its one application opens. */
+export const opensList = (queue: DeskQueueJob[]) => readyIn(queue).length > 1 || approvedIn(queue).length > 0;
 
 /** A tick belongs to one exact version, so an application that changed has to be ticked again. */
 export const tickOf = (row: { id: number; version: number }) => `${row.id}:${row.version}`;
 export const ticked = (rows: DeskReviewRow[], ticks: ReadonlySet<string>) => rows.filter((row) => ticks.has(tickOf(row)));
-export const salaryOf = ({ salary }: DeskReviewRow) => !salary ? 'Not asked' : salary.value ? money(salary.value) : 'Not set';
+export const salaryOf = ({ salary }: { salary: { value: string } | null }) => !salary ? 'Not asked' : salary.value ? money(salary.value) : 'Not set';
 
 const NEXT_STEP: Record<string, string> = {
   held: 'Start the assessment, or skip it.',
   prepared: 'Prepared earlier. Request a review.',
   borderline: 'Borderline fit. Allow tailoring to bring it back.',
   review: 'Check the changes, then approve or request changes.',
+  approved: 'Nothing is sent until you submit it from Needs you.',
   questions: 'Answer the employer’s questions.',
   queued: 'Waiting for Scout to assess.',
   revision: 'Scout is revising the résumé.',
@@ -102,18 +111,21 @@ const NO_RESUME: Record<string, string> = {
 };
 export const noResume = (state: string) => NO_RESUME[state] ?? 'No résumé for this application yet.';
 
-export type DeskEvent = 'start' | 'allow' | 'approve' | 'skip' | 'revise';
+export type DeskEvent = 'start' | 'allow' | 'approve' | 'approve-later' | 'skip' | 'revise';
+export const isApproval = (event: string) => event === 'approve' || event === 'approve-later';
 export const FORWARD: Record<string, { event: DeskEvent; label: string } | undefined> = {
   held: { event: 'start', label: 'Start assessment' },
   prepared: { event: 'start', label: 'Request review' },
   borderline: { event: 'allow', label: 'Allow tailoring' },
   review: { event: 'approve', label: 'Approve and apply' },
 };
-export const canSkip = (state: string) => !!FORWARD[state] || ['duplicate check', 'questions', 'authorized', 'discovery', 'queued', 'revision'].includes(state);
-export const canRevise = (state: string) => ['review', 'questions', 'authorized'].includes(state);
+export const canSkip = (state: string) => !!FORWARD[state] || ['duplicate check', 'questions', 'approved', 'authorized', 'discovery', 'queued', 'revision'].includes(state);
+export const canRevise = (state: string) => ['review', 'questions', 'approved', 'authorized'].includes(state);
 
+const LIKED = ['Like the stack', 'Like the product', 'Like the company', 'Good location', 'Good pay'];
 export const REASONS: Partial<Record<DeskEvent, string[]>> = {
-  approve: ['Like the stack', 'Like the product', 'Like the company', 'Good location', 'Good pay'],
+  approve: LIKED,
+  'approve-later': LIKED,
   skip: ['Location or office days', 'Pay', 'Stack', 'Seniority', 'Language', 'Company or product', 'Already applied'],
   revise: ['Too long', 'Wrong focus', 'Not accurate', 'Wording', 'Layout'],
 };

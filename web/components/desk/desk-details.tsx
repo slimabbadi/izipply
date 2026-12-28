@@ -267,7 +267,7 @@ function Questions({ job, typed, save }: { job: DeskJob; typed: Typed; save: Sav
       <h3 role="status">{left ? `${countOf(left, 'question')} left` : 'All questions answered'}</h3>
       <p className={styles.muted}>
         {job.approved
-          ? 'You approved this one. Scout applies as soon as the last question is answered.'
+          ? job.hold ? 'You approved this one for later. Nothing is sent until you submit it.' : 'You approved this one. Scout applies as soon as the last question is answered.'
           : 'Each answer saves when you pick it. Nothing is sent before you approve.'}
       </p>
       {form.missing && <p className={styles.alert} data-tone="warn">Not ready to submit. {form.missing}</p>}

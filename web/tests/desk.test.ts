@@ -6,7 +6,7 @@ import { decideDeskAction } from '@/lib/desk-actions';
 import { deskConfig } from '@/lib/prolife/desk-config';
 import type { DeskDecision, DeskJob, DeskQueueJob } from '@/lib/prolife/desk-contract';
 import {
-  canPushBack, canSkip, FORWARD, highlight, money, nextUp, readPosting, stateLabel, strip, toneOf, viewOf,
+  canPushBack, canSkip, FORWARD, highlight, money, nextUp, opensList, readPosting, stateLabel, strip, toneOf, viewOf,
 } from '@/lib/prolife/desk-view';
 import { fakeDesk, rawDetail, rawJob, TOKEN } from './fixtures/desk';
 
@@ -86,7 +86,7 @@ describe('reading', () => {
   it('sends the token and hands the browser only what the page shows', async () => {
     const queue = await open('queue');
     expect(queue.headers.get('cache-control')).toBe('private, no-store');
-    expect(await queue.json()).toEqual([{ id: 4, version: 3, title: 'Paper Kestrel: Frontend Developer', location: 'Munich', state: 'review', open: 1 }]);
+    expect(await queue.json()).toEqual([{ id: 4, version: 3, title: 'Paper Kestrel: Frontend Developer', location: 'Munich', state: 'review', hold: false, salary: { value: '80000' }, open: 1 }]);
     const text = await (await open('job/4')).text();
     expect(text).not.toMatch(/secret|synthetic|127\.0\.0\.1/);
     expect((JSON.parse(text) as DeskJob).form!.questions).toMatchObject([
@@ -182,6 +182,14 @@ describe('deciding', () => {
     expect(sent()).toEqual([{ method: 'POST', path: '/decision', body: batch }]);
   });
 
+  it.each(['approve-later-batch', 'submit-batch'] as const)('sends %s under its own name, so a desk that doesn’t know it refuses instead of submitting', async (event) => {
+    desk.answer = (_, response) => response.writeHead(200).end(JSON.stringify({ approved: [4, 5], refused: [], message: 'Saved' }));
+    expect(await decideDeskAction({ ...batch, event })).toMatchObject({ ok: true, batch: { approved: [4, 5] } });
+    expect(sent().map(({ body }) => body)).toEqual([{ ...batch, event }]);
+    desk.answer = (_, response) => response.writeHead(200).end(JSON.stringify({ message: 'Saved' }));
+    expect(await decideDeskAction({ ...batch, event })).toMatchObject({ ok: false, kind: 'unknown' });
+  });
+
   it.each([
     ['leaves one out', { approved: [5], refused: [], message: '' }], ['counts one twice', { approved: [4, 5], refused: [{ id: 5, error: '' }], message: '' }],
     ['names another', { approved: [4, 6], refused: [], message: '' }], ['says only that it saved', { message: 'Saved and sent' }],
@@ -245,7 +253,7 @@ describe('deciding', () => {
 });
 
 describe('what the page makes of it', () => {
-  const queue = (...states: string[]): DeskQueueJob[] => states.map((state, i) => ({ id: i + 1, version: 1, title: `Company ${i + 1}: Role`, location: '', state, open: 0 }));
+  const queue = (...states: string[]): DeskQueueJob[] => states.map((state, i) => ({ id: i + 1, version: 1, title: `Company ${i + 1}: Role`, location: '', state, hold: false, salary: null, open: 0 }));
 
   it('sorts every state into a view, and an unknown one into Processing', () => {
     expect(['held', 'review', 'questions', 'unconfirmed'].map(viewOf)).toEqual(['needs', 'needs', 'needs', 'needs']);
@@ -259,6 +267,13 @@ describe('what the page makes of it', () => {
     expect(nextUp(queue('review', 'held', 'review', 'prepared'), 3)?.id).toBe(1);
     expect(nextUp(queue('held', 'review', 'prepared', 'queued'), 2)?.id).toBe(3);
     expect(nextUp(queue('review', 'queued'), 1)).toBeUndefined();
+  });
+
+  it('keeps an approved one under Needs you, but never opens it by itself', () => {
+    expect(viewOf('approved')).toBe('needs');
+    expect(nextUp(queue('approved', 'held'), null)?.id).toBe(2);
+    expect(nextUp(queue('approved', 'queued'), null)).toBeUndefined();
+    expect([queue('review'), queue('review', 'review'), queue('review', 'approved')].map(opensList)).toEqual([false, true, true]);
   });
 
   it('keeps the strip to the latest finished ones and the open one', () => {

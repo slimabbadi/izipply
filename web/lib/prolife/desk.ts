@@ -153,7 +153,7 @@ export function deskClient(config: DeskConfig, signal?: AbortSignal, fetcher: ty
         const why = z.object({ error: z.string() }).safeParse(answer);
         throw new DeskProblem('refused', (why.success && oneLine(why.data.error)) || 'Your computer refused that.');
       }
-      if (response.status === 200 && decision.event === 'approve-batch') {
+      if (response.status === 200 && 'jobs' in decision) {
         const done = deskBatchDone.safeParse(answer);
         // Every application has to be accounted for, once. Otherwise nobody can say what was approved.
         const settled = done.success ? [...done.data.approved, ...done.data.refused.map((one) => one.id)].sort((a, b) => a - b) : [];

@@ -168,6 +168,20 @@ describe('deciding', () => {
     expect(window.location.hash).toBe('#2');
   });
 
+  it('approves one for later without submitting it, then opens the next one', async () => {
+    await open();
+    await press('Approve, submit later');
+    expect(text()).toContain('Nothing is sent now. It waits under Needs you until you choose Submit approved.');
+    decideDeskAction.mockImplementation(() => {
+      jobs = jobs.map((job) => job.id === 4 ? { ...job, state: 'approved', version: 4 } : job);
+      return Promise.resolve(ok());
+    });
+    await submit(view.container.querySelector('#desk-decision')!);
+    await settle();
+    expect(decideDeskAction.mock.calls).toEqual([[{ event: 'approve-later', id: 4, version: 3, reason: '' }]]);
+    expect(window.location.hash).toBe('#2');
+  });
+
   it('stays on an approved application that still has questions, and shows them', async () => {
     await open();
     await press('Approve and apply');
@@ -404,6 +418,47 @@ describe('approving several at once', () => {
     expect(text()).toContain('1 approved. Sent to Scout');
     expect(text()).toContain('Blue Ferry: Engineer: Stale decision.');
     expect(boxes().map((box) => box.checked)).toEqual([false]);
+  });
+
+  it('approves the ticked ones for later, and says that nothing is sent', async () => {
+    await list();
+    await click(boxes()[0]!);
+    await press('Approve, submit later');
+    expect(dialog().textContent).toContain('Nothing is sent now.');
+    decideDeskAction.mockImplementation(() => {
+      jobs = jobs.map((job) => job.id === 2 ? { ...job, state: 'approved', version: 4 } : job);
+      return Promise.resolve(batch([2]));
+    });
+    await click(buttons(dialog()).find((one) => one.textContent === 'Approve')!);
+    await settle();
+    await settle();
+    expect(decideDeskAction.mock.calls).toEqual([[{ event: 'approve-later-batch', jobs: [{ id: 2, version: 3 }] }]]);
+    expect(text()).toContain('Approved, not submitted');
+    expect(button('Submit approved (1)')).toBeTruthy();
+  });
+
+  it('submits every approved one and nothing else, after naming them with their salary', async () => {
+    jobs = [
+      rawJob({ id: 1, state: 'questions', hold: true, title: 'Open Question: Role' }), rawJob({ id: 2, title: 'Blue Ferry: Engineer' }),
+      rawJob({ id: 3, state: 'approved', hold: true, version: 6, title: 'Third: Role' }), rawJob({ id: 4, state: 'approved', hold: true }),
+    ] as unknown as Raw[];
+    await list();
+    expect(window.location.hash).toBe('#needs');
+    expect(text()).toContain('1 more approved one isn’t complete yet and won’t be sent now.');
+    await press('Submit approved (2)');
+    expect(decideDeskAction).not.toHaveBeenCalled();
+    expect(dialog().textContent).toMatch(/Submit these 2 jobs\?.*Paper Kestrel: Frontend DeveloperSalary: €80k.*Third: RoleSalary: €80k/);
+    expect(dialog().textContent).not.toMatch(/Blue Ferry|Open Question/);
+    decideDeskAction.mockImplementation(() => {
+      jobs = jobs.map((job) => job.id === 4 ? { ...job, state: 'authorized' } : job);
+      return Promise.resolve(batch([4], [{ id: 3, error: 'Documents changed.' }]));
+    });
+    await click(buttons(dialog()).find((one) => one.textContent === 'Submit approved')!);
+    await settle();
+    await settle();
+    expect(decideDeskAction.mock.calls).toEqual([[{ event: 'submit-batch', jobs: [{ id: 4, version: 3 }, { id: 3, version: 6 }] }]]);
+    expect(text()).toContain('1 submitted. Sent to Scout');
+    expect(text()).toContain('Not submitted. Open it and check what changed:Third: Role: Documents changed.');
   });
 
   it('drops the tick of a version that changed, and keeps the others while one is opened', async () => {

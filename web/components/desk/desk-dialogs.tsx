@@ -4,24 +4,25 @@ import { useEffect, useState } from 'react';
 import { launch } from '@shared/tasks';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import type { DeskDecision, DeskJob, DeskLogEntry, DeskMemory, DeskReviewRow } from '@/lib/prolife/desk-contract';
+import type { DeskDecision, DeskJob, DeskLogEntry, DeskMemory } from '@/lib/prolife/desk-contract';
 import { readLog, readMemory, troubleOf } from '@/lib/prolife/desk-read';
-import { countOf, openQuestions, PUSHBACK, REASONS, salaryOf, type DeskEvent } from '@/lib/prolife/desk-view';
+import { countOf, isApproval, openQuestions, PUSHBACK, REASONS, salaryOf, type DeskEvent } from '@/lib/prolife/desk-view';
 import styles from './desk.module.css';
 
 /** Sends a decision. Resolves to null when it is settled, otherwise to what to fix in the open dialog. */
 export type SendDecision = (decision: DeskDecision) => Promise<string | null>;
 
 const TITLE: Record<DeskEvent, string> = {
-  start: 'Start the review', allow: 'Allow borderline tailoring', approve: 'Approve and apply', skip: 'Skip this application', revise: 'Request changes',
+  start: 'Start the review', allow: 'Allow borderline tailoring', approve: 'Approve and apply', 'approve-later': 'Approve, submit later', skip: 'Skip this application', revise: 'Request changes',
 };
 const CONFIRM: Record<DeskEvent, string> = {
-  start: 'Start', allow: 'Allow tailoring', approve: 'Approve and apply', skip: 'Skip', revise: 'Send feedback',
+  start: 'Start', allow: 'Allow tailoring', approve: 'Approve and apply', 'approve-later': 'Approve', skip: 'Skip', revise: 'Send feedback',
 };
 
 function explain(event: DeskEvent, job: DeskJob): string {
   if (event === 'skip') return 'This takes the application out of the queue.';
   if (event === 'revise') return 'What should change?';
+  if (event === 'approve-later') return 'Nothing is sent now. It waits under Needs you until you choose Submit approved.';
   if (event !== 'approve') return 'This starts the work. Nothing is sent to the employer.';
   const { form } = job;
   const files = ['the clean résumé', ...(form?.attachments ?? [])].join(', ');
@@ -49,7 +50,7 @@ export function DecisionDialog({ event, job, unsaved, words, onWords, send, onCl
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const reasons = REASONS[event];
-  const blocked = event === 'approve' && unsaved.length > 0;
+  const blocked = isApproval(event) && unsaved.length > 0;
   const submit = async () => {
     const reason = [...picked, words.trim()].filter(Boolean).join('; ');
     if (event === 'revise' && !reason) return setProblem('Pick or describe what should change.');
@@ -116,14 +117,22 @@ export function DecisionDialog({ event, job, unsaved, words, onWords, send, onCl
   );
 }
 
-/** Confirms the ticked applications, naming each one with its salary. */
-export function BatchDialog({ rows, send, onClose }: { rows: DeskReviewRow[]; send: SendDecision; onClose: () => void }) {
+export type BatchEvent = 'approve-batch' | 'approve-later-batch' | 'submit-batch';
+export interface BatchRow { id: number; version: number; title: string; salary: { value: string } | null; warnings?: string[] }
+const BATCH: Record<BatchEvent, { ask: string; confirm: string; what: string }> = {
+  'approve-batch': { ask: 'Apply to', confirm: 'Approve and apply', what: 'Scout sends each one once, as soon as its form is complete. This can’t be undone.' },
+  'approve-later-batch': { ask: 'Approve', confirm: 'Approve', what: 'Nothing is sent now. They wait under Needs you until you choose Submit approved.' },
+  'submit-batch': { ask: 'Submit', confirm: 'Submit approved', what: 'Scout sends each one once. This can’t be undone.' },
+};
+
+/** Confirms one decision about several applications, naming each one with its salary. */
+export function BatchDialog({ event, rows, send, onClose }: { event: BatchEvent; rows: BatchRow[]; send: SendDecision; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const submit = async () => {
     setBusy(true);
     setProblem(null);
-    const failed = await send({ event: 'approve-batch', jobs: rows.map(({ id, version }) => ({ id, version })) });
+    const failed = await send({ event, jobs: rows.map(({ id, version }) => ({ id, version })) });
     setBusy(false);
     setProblem(failed);
   };
@@ -131,14 +140,14 @@ export function BatchDialog({ rows, send, onClose }: { rows: DeskReviewRow[]; se
     <Dialog
       open
       titleId="desk-approve-h"
-      title={rows.length === 1 ? 'Apply to this job?' : `Apply to these ${rows.length} jobs?`}
+      title={`${BATCH[event].ask} ${rows.length === 1 ? 'this job' : `these ${rows.length} jobs`}?`}
       busy={busy}
       onClose={onClose}
       foot={(
         <span>
           <Button disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy} onClick={() => launch('approving several applications', submit)}>
-            {busy ? 'Sending…' : 'Approve and apply'}
+          <Button variant="primary" disabled={busy} onClick={() => launch('deciding on several applications', submit)}>
+            {busy ? 'Sending…' : BATCH[event].confirm}
           </Button>
         </span>
       )}
@@ -149,11 +158,11 @@ export function BatchDialog({ rows, send, onClose }: { rows: DeskReviewRow[]; se
             <li key={row.id}>
               <strong>{row.title}</strong>
               <span>Salary: {salaryOf(row)}</span>
-              {row.warnings.length > 0 && <span className={styles.caution} data-tone="warn">{row.warnings.join('. ')}</span>}
+              {!!row.warnings?.length && <span className={styles.caution} data-tone="warn">{row.warnings.join('. ')}</span>}
             </li>
           ))}
         </ul>
-        <p>Scout sends each one once, as soon as its form is complete. This can’t be undone.</p>
+        <p>{BATCH[event].what}</p>
         <p className="hint">This covers the consent needed to process each application, but no optional consents.</p>
         {problem && <p className="problem" role="alert">{problem}</p>}
       </div>
@@ -262,7 +271,7 @@ export function AnswerBankDialog({ send, onClose }: { send: SendDecision; onClos
 }
 
 const DID: Record<string, string> = {
-  approve: 'Approved', skip: 'Skipped', revise: 'Asked for changes', authorize: 'Authorized submission', allow: 'Allowed tailoring', start: 'Started the review',
+  approve: 'Approved', 'approve-later': 'Approved for later', submit: 'Submitted', skip: 'Skipped', revise: 'Asked for changes', authorize: 'Authorized submission', allow: 'Allowed tailoring', start: 'Started the review',
 };
 const LOG_SHOWN = 200;
 const moment = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
