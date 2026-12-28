@@ -4,14 +4,15 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
-import { Calendar, ChartColumn, Inbox, Plus, Settings, SquareKanban, Trash2 } from 'lucide-react';
+import { Calendar, ChartColumn, FileCheck2, Inbox, Plus, Settings, SquareKanban, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
-  NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_HOME, NAV_JOBS, NAV_SETTINGS,
-  NAV_TRASH,
+  NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_DESK, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_HOME, NAV_JOBS,
+  NAV_SETTINGS, NAV_TRASH,
 } from '@shared/vocab';
 
-export function Nav({ waiting, children }: { waiting: number; children?: React.ReactNode }) {
+/** `desk` shows the review desk, which only a server connected to one has. */
+export function Nav({ waiting, desk = false, children }: { waiting: number; desk?: boolean; children?: React.ReactNode }) {
   const path = usePathname();
   // The clicked link stays marked until the new pathname arrives; clicks are never blocked or deferred.
   const [pending, setPending] = useState<string | null>(null);
@@ -29,7 +30,13 @@ export function Nav({ waiting, children }: { waiting: number; children?: React.R
         { href: '/jobs/new', label: NAV_ADD_JOB, icon: Plus, on: path === '/jobs/new' },
       ],
     },
-    { label: NAV_GROUP_REVIEW, links: [{ href: '/analytics', label: NAV_ANALYTICS, icon: ChartColumn, on: path.startsWith('/analytics') }] },
+    {
+      label: NAV_GROUP_REVIEW,
+      links: [
+        ...(desk ? [{ href: '/desk', label: NAV_DESK, icon: FileCheck2, on: path === '/desk' }] : []),
+        { href: '/analytics', label: NAV_ANALYTICS, icon: ChartColumn, on: path.startsWith('/analytics') },
+      ],
+    },
     { label: NAV_GROUP_WORKSPACE, links: [{ href: '/settings', label: NAV_SETTINGS, icon: Settings, on: path === '/settings' }] },
   ] satisfies { label: string; links: { href: string; label: string; icon: LucideIcon; on: boolean; count?: number }[] }[];
   return (

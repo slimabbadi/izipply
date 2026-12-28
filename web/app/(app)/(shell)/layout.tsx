@@ -11,6 +11,7 @@ import { db } from '@/lib/db';
 import { isDemoMode } from '@/lib/demo/mode';
 import { browserSync } from '@/lib/extension-connection';
 import { homeWaitingCount } from '@/lib/home';
+import { deskConfig } from '@/lib/prolife/desk-config';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await requireOwner();
@@ -20,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   return (
     <div className="shell bg-sidebar">
-      <Nav waiting={waiting}>
+      <Nav waiting={waiting} desk={deskConfig() !== null}>
         <ExtensionConnection lastSync={lastSync} now={new Date()} variant="side" />
         <AccountMenu account={user} signOut={signOutAction} />
       </Nav>
