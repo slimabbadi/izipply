@@ -7,7 +7,7 @@ import { confirmUpload, dismissUploadConfirmation } from '@/content/upload-confi
 import { launch } from '@/lib/tasks';
 import { ACCENT_CSS, applyAccent } from '@/ui/apply-accent';
 import { onRequest, sendToExtension } from '@/lib/messaging';
-import { confirmsApplication, extractJob, isApplicationPage, isConfirmationText, isSurveyPage, looksLikeConfirmation, postingPathname } from '@/lib/job';
+import { confirmsApplication, extractJob, isApplicationPage, isConfirmationText, isLoopbackPage, isSurveyPage, looksLikeConfirmation, postingPathname } from '@/lib/job';
 import { linkedInJobId } from '@/lib/linkedin-match';
 import { queryAll, textAll } from '@/lib/shadow-dom';
 import {
@@ -85,6 +85,9 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
   const job = (settings?: { savePostingText?: boolean }) => extractJob(document, location.href, settings?.savePostingText);
 
+  /** Pages that are never recorded as a job. One on this computer can still be filled. */
+  const neverAJob = () => isLoopbackPage(location.href) || isSurveyPage(document, location.href);
+
   const isLinkedIn = () => /(^|\.)linkedin\.com$/i.test(location.hostname);
   const eventElement = (e: Event): Element | null => {
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
@@ -156,7 +159,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
     && !easyApplyDialogOpen();
 
   function rememberFormJob() {
-    if (isSurveyPage(document, location.href) || easyApply) return;
+    if (neverAJob() || easyApply) return;
     if (!looksLikeApplication(document)) return;
     if (remembered && remembered.href === location.href) return;
     const info = job();
@@ -294,11 +297,11 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       usedVariantId = attachedId;
       try {
         const info = job(data.settings);
-        if (!isSurveyPage(document, location.href) && !easyApplyDialogOpen()) {
+        if (!neverAJob() && !easyApplyDialogOpen()) {
           sawConfirmation = confirmationOnPage();
           remembered = { info, href: location.href };
         }
-        await recordJob(info, 'filled', attachedId);
+        if (!isLoopbackPage(location.href)) await recordJob(info, 'filled', attachedId);
       } catch (error) {
         console.error('izipply: could not track the filled job:', error);
         untracked = ' Couldn’t add this job to your tracker.';
@@ -331,7 +334,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   async function logApplied(info: JobInfo, settings: Settings, manual = false): Promise<boolean> {
     // Submitting ends the fill: the values on the page are the applicant's act now.
     clearUndo();
-    if (isSurveyPage(document, location.href)) return false;
+    if (neverAJob()) return false;
     const key = postingIdentity(info);
     const now = Date.now();
     if (lastSubmit && lastSubmit.key === key && now - lastSubmit.at < 10_000) return false;
@@ -356,7 +359,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   /** Called when the applicant submits, or says they did. */
   async function submitted(manual = false) {
     const settings = await getSettings();
-    if (!settings.enabled || isSurveyPage(document, location.href)) return;
+    if (!settings.enabled || neverAJob()) return;
     const info = job(settings);
     if (await logApplied(info, settings, manual)) remembered = null;
   }
@@ -379,7 +382,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
 
   /** The applicant submitted the form. A failure here would leave the job unlogged, so say so. */
   function logSubmission() {
-    if (isSurveyPage(document, location.href) || easyApplyDialogOpen()) return;
+    if (neverAJob() || easyApplyDialogOpen()) return;
     if (!filledHere && !isApplicationPage(document, location.href)) {
       askAboutSubmission();
       return;
@@ -652,9 +655,10 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       case 'mark-applied':
         if (!isTop) return undefined;
         lastSubmit = null;
-        return submitted(true).then(() => true);
+        return submitted(true).then(() => !isLoopbackPage(location.href));
       case 'save-job':
         if (!isTop) return undefined;
+        if (isLoopbackPage(location.href)) return Promise.resolve(false);
         return getSettings().then((settings) => settings.enabled ? recordJob(job(settings), 'saved') : undefined);
       case 'open-panel':
         // The popup's trigger lands in every frame; only the top page owns the panel.
