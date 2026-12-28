@@ -80,7 +80,7 @@ function Row({ row, checked, onTick, onOpen }: { row: DeskReviewRow; checked: bo
  * Every résumé waiting for approval, to tick and approve together. Nothing is ticked at first. The page keeps the
  * ticks, so opening one application and coming back loses none.
  */
-export function DeskBatch({ queue, old, ticks, onTicks, onOpen, onApprove }: {
+export function DeskBatch({ queue, old, ticks, onTicks, onOpen, onApprove, onLater }: {
   /** Read again whenever the page has a new queue, so a warning is never older than the queue beside it. */
   queue: DeskQueueJob[];
   /** The queue couldn't be read again, so nothing can be approved from what is shown. */
@@ -89,6 +89,8 @@ export function DeskBatch({ queue, old, ticks, onTicks, onOpen, onApprove }: {
   onTicks: (ticks: ReadonlySet<string>) => void;
   onOpen: (id: number) => void;
   onApprove: (rows: DeskReviewRow[]) => void;
+  /** Approves without submitting. */
+  onLater: (rows: DeskReviewRow[]) => void;
 }) {
   const [rows, setRows] = useState<DeskReviewRow[] | null>(null);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
@@ -136,6 +138,7 @@ export function DeskBatch({ queue, old, ticks, onTicks, onOpen, onApprove }: {
                 {clear.length === 1 ? 'Tick the one without warnings' : `Tick all ${clear.length} without warnings`}
               </Button>
             )}
+            <Button disabled={!picked.length || !!trouble || old} onClick={() => onLater(picked)}>Approve, submit later</Button>
             <Button variant="primary" disabled={!picked.length || !!trouble || old} onClick={() => onApprove(picked)}>
               {picked.length > 1 ? `Approve and apply to ${picked.length}` : 'Approve and apply'}
             </Button>

@@ -159,6 +159,10 @@
 /* The toast sits above the bar. */
 body:has(.approve) :global(.toast-area) { bottom: calc(88px + env(safe-area-inset-bottom)); }
 .approve > [role='status'] { flex: 1 1 auto; font-variant-numeric: tabular-nums; }
+.submit { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
+.submit p { flex: 1 1 240px; margin-right: auto; }
+/* Only the last list keeps room for the sticky bar. */
+.listing:has(+ .listing) { padding-bottom: 32px; }
 .refused { flex: 1 1 240px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .refused ul { padding-left: 18px; }
 .caution { color: color-mix(in srgb, var(--tone) 65%, var(--text)); }

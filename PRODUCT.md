@@ -327,7 +327,9 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   computer, the Scout page shows its applications and sends the owner's decisions to it. The desk is the only store and
   keeps every rule about states and versions. A decision needs the signed-in owner's own click, names the version on
   screen and is sent once. Several ready applications can be approved together: nothing is ticked at first, a tick
-  belongs to one version, and a confirmation names each job with its salary. When the desk doesn't confirm a decision, the page says so and reloads instead of sending it again.
+  belongs to one version, and a confirmation names each job with its salary. An application can also be approved for
+  later: the desk sends nothing until the owner presses Submit approved and confirms the list. One whose form is still
+  incomplete is left out. When the desk doesn't confirm a decision, the page says so and reloads instead of sending it again.
   No MCP tool, background job or bulk action on the job board can reach it. While the computer is off the page says that, never an
   empty queue. Answers and résumés pass through the izipply server in transit, which the owner must approve before
   connecting real data. It is off in the demo, on the landing-only site and with development sign-in.
