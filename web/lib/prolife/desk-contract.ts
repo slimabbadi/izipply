@@ -109,7 +109,20 @@ const decisions = z.array(z.object({
   context: z.object({ title: words }).nullish(),
 })).transform((rows) => rows.map(({ context, ...row }) => ({ ...row, title: context?.title ?? '' })));
 
-export const deskAnswers = { queue, job: detail, memory, decisions };
+/** One row per résumé waiting for approval: what will be sent, what changed and what deserves a look. */
+const review = z.array(z.object({
+  id, version, title: z.string(), location: words, warnings: list, hard: score, review: words,
+  changes: z.array(z.object({ where: words, before: words, after: words })).nullish().transform((value) => value ?? null),
+  points: z.array(z.object({ requirement: z.string(), status: z.enum(['MATCH', 'PARTIAL', 'MITIGABLE', 'GAP']) })).nullish().transform((value) => value ?? []),
+  salary: z.object({ value: words, listed: z.boolean().nullish().transform(Boolean), scout: z.boolean().nullish().transform(Boolean) })
+    .nullish().transform((value) => value ?? null),
+  chosen: z.record(z.string(), z.string()).nullish().transform((value) => Object.entries(value ?? {})),
+  site: words,
+  documents: list,
+}));
+
+export const deskAnswers = { queue, job: detail, memory, decisions, review };
+export type DeskReviewRow = z.output<typeof review>[number];
 export type DeskQueueJob = z.output<typeof queue>[number];
 export type DeskJob = z.output<typeof detail>;
 export type DeskPushback = z.output<typeof pushback>;
@@ -136,6 +149,14 @@ export const deskDecision = z.discriminatedUnion('event', [
     event: z.literal('settings'), digest: z.string().min(1).max(200), floor: euros, target: euros,
     answers: z.array(z.tuple([said, said])).max(200),
   }),
+  // Each application stands alone: the desk approves the versions named here and refuses any that changed.
+  z.strictObject({
+    event: z.literal('approve-batch'),
+    jobs: z.array(z.strictObject(seen)).min(1).max(100).refine((jobs) => new Set(jobs.map((job) => job.id)).size === jobs.length),
+  }),
 ]);
 export type DeskDecision = z.input<typeof deskDecision>;
 export const deskDone = z.object({ message: z.string().max(500), reload: z.boolean().nullish().transform(Boolean) });
+/** What became of each application in a batch. */
+export const deskBatchDone = deskDone.extend({ approved: z.array(id), refused: z.array(z.object({ id, error: words })) });
+export type DeskBatchResult = Pick<z.output<typeof deskBatchDone>, 'approved' | 'refused'>;

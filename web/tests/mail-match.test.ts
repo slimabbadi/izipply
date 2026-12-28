@@ -170,6 +170,27 @@ describe('the company in a confirmation', () => {
   });
 
   it.each([
+    // Not a first name the list knows: the domain tells the recruiter from the employer.
+    ['Robin Beispiel <candidate-7f3k2q@karriere.nordwerft.example>', 'Nordwerft'],
+    ['"Robin van Beispiel" <bewerbung@nordwerft.example>', 'Nordwerft'],
+    // Initials that only begin the domain's name are a coincidence, and a name in another script has none.
+    ['Noel Ortiz <candidate-1@nordwerft.example>', 'Nordwerft'],
+    ['Иван Пример <candidate-1@nordwerft.example>', 'Nordwerft'],
+    // The display names the company: its domain is close, or a word says so.
+    ['Concept Reply <jobs@reply.example>', 'Concept Reply'],
+    ['Nordlicht Handel <jobs@nordlicht-handel.example>', 'Nordlicht Handel'],
+    ['Blaue Laterne GmbH <jobs@bl-gruppe.example>', 'Blaue Laterne GmbH'],
+    ['Blaue Laterne Studios <jobs@bl-gruppe.example>', 'Blaue Laterne Studios'],
+    ['Laterne <jobs@bl-gruppe.example>', 'Laterne'],
+    ['Blaue Laterne <jobs@bl-gruppe.example>', 'Blaue Laterne'],
+    ['Nord Licht <karriere@nl.example>', 'Nord Licht'],
+    // An applicant system's domain says nothing about the employer.
+    ['Blaue Laterne <noreply@candidates.workablemail.com>', 'Blaue Laterne'],
+  ])('tells the employer from a recruiter in %s: %s', (from, company) => {
+    expect(guess(from, 'Deine Bewerbung')).toBe(company);
+  });
+
+  it.each([
     ['Schön, dass du dich auf die Stelle bei der Nordlicht GmbH beworben hast.', 'Nordlicht GmbH'],
     ['Danke für deine Bewerbung bei der Nordlicht Gruppe und deine Mühen.', 'Nordlicht Gruppe'],
     ['Danke für dein Interesse an der Nordlicht Gruppe und deine Mühen.', 'Nordlicht Gruppe'],

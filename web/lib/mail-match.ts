@@ -290,6 +290,24 @@ export function companyFromDisplay(display: string, sender?: Sender): string {
   return name;
 }
 
+/**
+ * A company's own domain names the employer when the display is only a few plain words that share nothing with it:
+ * "Robin Beispiel <candidate-7f3k@karriere.nordwerft.example>" is a recruiter, whatever the mailbox is called.
+ * A legal form, a team word, a word such as "Labs" or a domain made of its initials ("Blaue Laterne" at bl.example)
+ * makes the display a company, and then it stands.
+ */
+export function displayIsStranger(sender: Sender): boolean {
+  const label = registrableLabel(sender.domain);
+  if (!label || NOT_EMPLOYERS.has(label)) return false;
+  const words = plainText(sender.display).split(/\s+/).filter(Boolean);
+  if (words.length < 2 || !words.every((word) => /^\p{L}[\p{L}.'’-]*$/u.test(word))) return false;
+  const isCompany = LEGAL_FORM.test(sender.display) || new RegExp(SENDER_NOISE.source, 'i').test(sender.display)
+    || words.some((word) => COMPANY_WORDS.test(word));
+  const domain = norm(label).replace(/ /g, '');
+  const initials = companyWords(sender.display).map((word) => word[0]).join('');
+  return !isCompany && norm(label).split(' ')[0] !== initials && !companyWords(sender.display).some((word) => word.length > 2 && domain.includes(word));
+}
+
 /** The company slug an applicant system uses: Personio's local part or a known subdomain. */
 export function systemSlugCompany(sender: Sender): string {
   const label = registrableLabel(sender.domain);

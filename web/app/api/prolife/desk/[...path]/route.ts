@@ -18,6 +18,7 @@ function reader(path: string): ((desk: Desk) => Promise<Response>) | null {
   if (path === 'queue') return (desk) => json(desk.queue());
   if (path === 'memory') return (desk) => json(desk.memory());
   if (path === 'decisions') return (desk) => json(desk.decisions());
+  if (path === 'review') return (desk) => json(desk.review());
   const [, kind, number, page, dark] = /^(job|clean|changes|attachment\d)\/([1-9]\d{0,9})(?:\/(\d{1,3})(\/dark)?)?$/.exec(path) ?? [];
   if (!kind) return null;
   const job = Number(number);

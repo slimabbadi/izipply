@@ -3,9 +3,9 @@
 import { requireOwner } from './auth';
 import { deskClient, DeskProblem, type DeskTrouble } from './prolife/desk';
 import { deskConfig } from './prolife/desk-config';
-import { deskDecision, type DeskDecision } from './prolife/desk-contract';
+import { deskDecision, type DeskBatchResult, type DeskDecision } from './prolife/desk-contract';
 
-export type DeskResult = { ok: true; message: string; reload: boolean } | { ok: false; kind: DeskTrouble; message: string };
+export type DeskResult = { ok: true; message: string; reload: boolean; batch?: DeskBatchResult } | { ok: false; kind: DeskTrouble; message: string };
 
 /**
  * Sends one decision of the signed-in owner to the review desk. This is the only caller of the desk's decision
