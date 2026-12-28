@@ -1,3 +1,4 @@
+import { clearGmailAccount, setGmailAccount, tellPages } from './db';
 import { expect, test } from './test';
 import { seedJob } from './seed';
 
@@ -7,9 +8,9 @@ test('the sidebar bottom orders Trash, the extension row and the account row, an
   await page.goto(`${server()}/`);
   const sidebar = page.locator('.shell .sidebar');
   const bottom = sidebar.locator('.sidebar-bottom');
-  await expect(bottom.locator(':scope > *')).toHaveCount(3);
+  await expect(bottom.locator(':scope > *')).toHaveCount(5);
   const order = await bottom.locator(':scope > *').evaluateAll((elements) => elements.map((element) => element.className));
-  expect(order).toEqual(['sidebar-trash', 'ext-conn ext-conn-side', 'account']);
+  expect(order).toEqual(['sidebar-trash', 'sidebar-tool', 'sidebar-tool sidebar-update', 'ext-conn ext-conn-side', 'account']);
 
   const trash = bottom.locator('.sidebar-trash');
   await expect(trash).toBeVisible();
@@ -200,5 +201,54 @@ test('a loading placeholder holds the places the page then fills', async ({ brow
     } finally {
       await Promise.all([still!.close(), live!.close()]);
     }
+  }
+});
+
+test('the sidebar folds to icons, stays folded after a reload, and gives its width to the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${server()}/board`);
+  const sidebar = page.locator('.shell .sidebar');
+  const main = page.locator('main');
+  const wide = (await main.boundingBox())!.width;
+  await page.getByRole('button', { name: 'Sidebar labels' }).click();
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(64);
+  expect((await main.boundingBox())!.width).toBe(wide + 184);
+
+  await page.reload({ waitUntil: 'commit' });
+  await expect(sidebar).toHaveAttribute('data-rail', 'true');
+  // Links keep their names without their labels, and the account menu opens over the page.
+  await page.getByRole('link', { name: 'Calendar' }).click();
+  await expect(page).toHaveURL(`${server()}/calendar`);
+  await page.getByRole('button', { name: 'Account: Signed in' }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(`${server()}/settings`);
+
+  await page.keyboard.press('Control+b');
+  await expect(sidebar).not.toHaveAttribute('data-rail');
+  // A phone never folds, whatever this browser remembers.
+  await page.keyboard.press('Control+b');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect((await sidebar.boundingBox())!.width).toBe(390);
+  await expect(sidebar.locator('nav a span', { hasText: 'Calendar' })).toBeVisible();
+});
+
+test('an email check asked for from any page ends when the worker has recorded it', async ({ page }) => {
+  const now = Date.now();
+  await setGmailAccount({ lastRunAt: now - 60_000, lastSuccessAt: now - 60_000 });
+  try {
+    await page.goto(`${server()}/calendar`);
+    const tool = page.locator('.sidebar-tool').first();
+    await expect(tool).toContainText('Check email');
+    await page.keyboard.press('Alt+m');
+    await expect(tool).toHaveText('Checking email');
+    await expect(page.locator('.toast')).toHaveCount(0);
+    // What the worker does at the end of a check.
+    await setGmailAccount({ lastRunAt: now, lastSuccessAt: now });
+    await tellPages();
+    await expect(page.locator('.toast')).toContainText('Email checked.');
+    await expect(tool).toContainText('Check email');
+  } finally {
+    await clearGmailAccount();
   }
 });

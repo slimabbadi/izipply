@@ -4,13 +4,13 @@ import * as schema from '@/lib/db/schema';
 import { purgeJobs } from '@/lib/purge-jobs';
 import { restoreJobs } from '@/lib/bulk';
 import { addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rematchCached } from '@/lib/emails';
-import { forgetAccount, gmailHealth, gmailHealthRow, gmailSettingsRow, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
+import { forgetAccount, gmailCheck, gmailHealth, gmailHealthRow, gmailSettingsRow, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
 import type { GmailClient } from '@/lib/gmail-sync';
 import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, pruneExpired, syncGmail } from '@/lib/gmail-sync';
 import type { Judge } from '@/lib/judge';
 import { byWords } from '@/lib/judge';
 import { emptyWordRules } from '@/lib/word-rules';
-import { dayMoment } from '@/lib/dates';
+import { clockTime, dayMoment } from '@/lib/dates';
 import { addJob, deleteJob, getJob, listJobs, setStatus } from '@/lib/jobs';
 import { blank, dataSuite, rejection } from '../fixtures/data';
 
@@ -994,6 +994,23 @@ describe('syncing Gmail', () => {
     expect(queries[0]).toMatch(/^select "email", "last_success_at", "needs_reauth", "problem", "last_run_at", "watch_expires_at" from "gmail_account"/);
     expect(queries[0]).not.toMatch(/refresh_token/);
   });
+
+  it('gives the sidebar when the last check ran and what stands in the way, in one query without the token', async () => {
+    queries.length = 0;
+    expect(await gmailCheck(db, start)).toEqual({ ranAt: null, ran: '', paused: null, reconnect: false, problem: '' });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).not.toMatch(/refresh_token/);
+
+    await db.update(schema.gmailAccount).set({ lastRunAt: start, pausedUntil: later(1), problem: 'Slow down.', needsReauth: true });
+    expect(await gmailCheck(db, start)).toEqual({
+      ranAt: start.getTime(), ran: clockTime(start), paused: { until: later(1).getTime(), at: clockTime(later(1)) },
+      reconnect: true, problem: 'Slow down.',
+    });
+    expect(await gmailCheck(db, later(24 * 60))).toMatchObject({ paused: null });
+    await db.delete(schema.gmailAccount);
+    expect(await gmailCheck(db, start)).toBeNull();
+  });
+
   it('never downloads or suggests the mail of an erased job again', async () => {
     const jobId = await add('Acme');
     const gmail = fakeGmail(['m1']);
