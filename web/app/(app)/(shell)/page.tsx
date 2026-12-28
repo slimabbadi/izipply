@@ -213,10 +213,13 @@ export default async function Home() {
       <div className={`topbar page-head ${styles.head}`}>
         <div>
           <h1 className="crumb">Home</h1>
-          <p className="page-meta">{longDate(now)}</p>
+          {/* A phone has room for one of the two beside the title and shows the date itself, so there the streak wins. */}
+          <p className={`page-meta ${streak.days > 1 ? 'max-desk:hidden' : ''}`}>{longDate(now)}</p>
           {streak.days > 1 && (
             <p className={styles.streak}>
-              Applied {streak.days} days in a row{streak.extendedToday ? '' : '. Send one today to keep it'}
+              {streak.extendedToday ? `Applied ${streak.days} days in a row` : (
+                <><span className="max-desk:hidden">Applied </span>{streak.days} days in a row. Send one today<span className="max-desk:hidden"> to keep it</span></>
+              )}
             </p>
           )}
         </div>
