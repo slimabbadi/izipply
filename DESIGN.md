@@ -226,14 +226,14 @@ All other readable text also meets WCAG AA (4.5:1 small, 3:1 large). Check a new
 ### Status
 Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewing #4cc0d9, offer #60b46f, rejected #f0625b, withdrawn #5d5c63.
 
-A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough. A web-only **No response** closure is not a status: its chip uses the neutral `--text-3` tone with its name.
+A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough, and a board card under such a head keeps only the dot (see Board card). A web-only **No response** closure is not a status: its chip uses the neutral `--text-3` tone with its name.
 
 ### Named rules
 **The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The Nest mark in the app lockup is its one brand use.
 
 **The Orange Is Attention Rule.** If the owner does not have to do something, it is not orange.
 
-**The Dot And Label Rule.** Status is never colour alone: every status carries its name, with its dot.
+**The Dot And Label Rule.** Status is never colour alone: every status carries its name, with its dot. On a board card the column head is that name.
 
 ## Typography
 
@@ -264,6 +264,12 @@ An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the 
 Index pages (Home, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
 
 From 761px the main area, in the web app and the extension dashboard, is an inset panel on the sidebar ground: 8px margin (none on the sidebar side), 14px radius, a hairline border. At 760px and below it fills the screen.
+
+**The compact header.** `page-head compact` puts the title (headline size) and the meta on one line, with the controls in one row under it, so data starts within about 120px of the panel's top edge on desktop. Jobs uses it; Home, Analytics, Calendar and Settings still have the taller header.
+
+**The Say It Once Rule.** A fact that the column, the heading or the header already gives is not written again beside it. Make a dense screen by removing the repeat and letting short facts share a line, never by shrinking text or a touch target. Two counts on one page have to add up: name what each one counts, or show only one.
+
+**The Same Window Rule.** Judge density by the whole items visible without scrolling, before and after, in the same window with the same data. Put both numbers in the PR.
 
 Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
 
@@ -334,7 +340,7 @@ Both sidebars group their links under quiet labels. The web app uses Daily, Revi
 
 ### Cards, lists and panels
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
-- **Board card:** raised, 10px, company over role, a foot with the status select and the date. Hover lifts it.
+- **Board card:** a step darker than its column, 10px, company over role, then place, work arrangement, salary and tags (`#frontend`) sharing lines, then a foot with the status and the date. The status select has no tint here: a dot and an arrow where the column names the status, and the dot with its name in To send, which holds two. The name stays in the control for screen readers and in its options. Each fact wraps as a whole and no line starts or ends on a separator dot. Hover lifts the card.
 - **List:** one raised container, 14px, rows divided by hairlines.
 - **Job table:** a list container holding a table: company (the row's link, stretched over the whole row), role, location, the status select, applied, last activity, source. 52px rows, hairline-divided, a header row in caption weight and faint text. A reply is marked by a small count-style chip beside the company; a wait past the follow-up threshold is orange. Withdrawn rows sit below a fold row. The layout follows the table's own width, so the sidebar counts, and company and role keep room for a long ordinary word at every width. Below 1040px of table width cells take the 8px compact padding. Below 936px source drops out (below 1000px on touch) and location moves beneath role. Below 800px role, location and the applied date move under the company and only the status keeps its own column. Below 400px a row whose status leaves too little room for the name puts it on its own line.
 - **Panel and setting:** raised, 14px, 20px padding; settings add a faintly lighter footer for actions.
@@ -391,9 +397,9 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Selection | `.bulk-note` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Card | `.card` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
 | Card | `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
-| Job metadata | `.card-meta` | [web/app/globals.css](web/app/globals.css) | Optional salary and work arrangement on board cards. |
+| Job metadata | `.card-meta` | [web/app/globals.css](web/app/globals.css) | Place, work arrangement, salary and tags on board cards, sharing lines. |
 | Job metadata | `.card-star` | [web/app/globals.css](web/app/globals.css) | The favourite star on board cards and list rows. |
-| Job metadata | `.card-tags` | [web/app/globals.css](web/app/globals.css) | Free-form tags on board cards. |
+| Job metadata | `.card-tag` | [web/app/globals.css](web/app/globals.css) | One free-form tag in a board card's facts, marked with #. |
 | Fold | `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Board | `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-head` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |

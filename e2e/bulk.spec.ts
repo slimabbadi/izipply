@@ -279,6 +279,35 @@ test('a long unbroken job word stays inside its board card at 1280 and 390', asy
   }
 });
 
+test('a board card keeps its status one step away by keyboard, and says its name only in To send', async ({ page }) => {
+  const [applied, saved] = [await seedJobs('dot-card', ['Dotco']), await seedJobs('named-card', ['Namedco'], 'saved')];
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${server()}/board`);
+    const dot = page.getByLabel('Status of Dotco');
+    const named = page.getByLabel('Status of Namedco');
+    await expect(dot).toHaveValue('applied');
+    const look = (select: Locator) => select.evaluate((el) => {
+      const { color, backgroundImage } = getComputedStyle(el);
+      return { nameShown: color !== 'rgba(0, 0, 0, 0)', arrow: backgroundImage !== 'none' };
+    });
+    // The arrow shows at rest: a dot alone does not look like something to press.
+    expect(await look(dot)).toEqual({ nameShown: false, arrow: true });
+    expect(await look(named)).toEqual({ nameShown: true, arrow: true });
+    // Its options stay readable although the closed control hides its own text.
+    expect(await dot.locator('option').first().evaluate((el) => getComputedStyle(el).color)).not.toBe('rgba(0, 0, 0, 0)');
+
+    await page.locator('.card', { hasText: 'Dotco' }).getByRole('link').focus();
+    await page.keyboard.press('Tab');
+    await expect(dot).toBeFocused();
+    await page.keyboard.type('Int');
+    await expect(page.getByText(/^Dotco moved to Interviewing\./)).toBeVisible();
+    await expect.poll(() => statuses(applied)).toEqual({ [applied[0]!]: 'interviewing' });
+  } finally {
+    await forget([...applied, ...saved]);
+  }
+});
+
 test('the phone tab bar keeps each label on one line inside its tab on a 300px phone', async ({ page }) => {
   await page.setViewportSize({ width: 300, height: 640 });
   await page.goto(server());
@@ -1366,6 +1395,24 @@ test.describe('coarse pointer controls', () => {
     await expect(toggle).toBeVisible();
     const box = await toggle.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(40);
+  });
+
+  test('a card’s status dot is a 44px target that stays off the link above it, and the sort shares a row with the view toggle', async ({ page }) => {
+    const ids = await seedJobs('touch-dot', ['Dottouch']);
+    try {
+      await page.goto(`${server()}/board?q=Dottouch`);
+      await page.getByRole('group', { name: 'Stage' }).getByRole('button', { name: /^Applied/ }).click();
+      const dot = (await page.getByLabel('Status of Dottouch').boundingBox())!;
+      const link = (await page.locator('.card', { hasText: 'Dottouch' }).getByRole('link').boundingBox())!;
+      expect(dot.width).toBeGreaterThanOrEqual(44);
+      expect(dot.height).toBeGreaterThanOrEqual(44);
+      expect(dot.y).toBeGreaterThanOrEqual(link.y + link.height);
+      const sort = (await page.getByLabel('Sort jobs').boundingBox())!;
+      const toggle = (await page.getByRole('group', { name: 'View' }).boundingBox())!;
+      expect(Math.abs((sort.y + sort.height / 2) - (toggle.y + toggle.height / 2))).toBeLessThan(2);
+    } finally {
+      await forget(ids);
+    }
   });
 
   test('the list never splits an ordinary word or scrolls sideways with the larger touch controls', async ({ page }) => {

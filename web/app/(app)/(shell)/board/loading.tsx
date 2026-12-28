@@ -6,7 +6,7 @@ const CARDS = [0, 1, 2];
 export default function BoardLoading() {
   return (
     <>
-      <div className="topbar page-head wide" aria-hidden="true">
+      <div className="topbar page-head compact wide" aria-hidden="true">
         <div className="skeleton-stack">
           <Skeleton width={72} height={24} />
           <Skeleton width={220} height={14} />
