@@ -324,9 +324,9 @@ export function ReviewDesk() {
   };
 
   const openView = async (next: DeskView) => {
-    const mine = jobTurn.current;
+    const mine = ++jobTurn.current;
     const found = await loadQueue() ?? queue;
-    // The owner opened an application meanwhile, and that is what they want to see.
+    // The owner opened something else meanwhile, and that is what they want to see.
     if (mine !== jobTurn.current) return;
     const first = next === 'needs' && found ? nextUp(found, null) : undefined;
     if (first) await showJob(first);
@@ -398,6 +398,8 @@ export function ReviewDesk() {
       if (!result.ok) {
         failedSaves.current++;
         if (result.kind === 'unknown') await checkAgain(asked.id, result.message);
+        // Said for the whole page too: the question may no longer be on screen when its save fails.
+        else notice(`Your answer to “${question.name}” wasn’t saved. ${result.message}`, undefined, { failed: true });
         return result.message;
       }
       setJob((now) => now?.id !== asked.id || now.version !== asked.version || !now.form ? now : {

@@ -128,6 +128,17 @@ describe('moving around', () => {
     await settle();
     expect(window.location.hash).toBe('#2');
   });
+
+  it('shows the view that was clicked last', async () => {
+    await open();
+    let release = () => {};
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(reply('queue')); }));
+    await click(button('Done 1'));
+    await press('Processing 0');
+    await act(async () => release());
+    await settle();
+    expect(window.location.hash).toBe('#processing');
+  });
 });
 
 describe('deciding', () => {
@@ -251,6 +262,18 @@ describe('questions', () => {
     await press('Approve and apply');
     await submit(view.container.querySelector('#desk-decision')!);
     expect(answered().at(-1)).toMatchObject({ event: 'approve' });
+  });
+
+  it('says that an answer wasn’t saved even after its question left the screen', async () => {
+    let fail = (_: DeskResult) => {};
+    decideDeskAction.mockImplementationOnce(() => new Promise<DeskResult>((resolve) => { fail = resolve; }));
+    await open();
+    await press('Questions (1)');
+    await press('€90k');
+    await press('Vacancy');
+    await act(async () => fail({ ok: false, kind: 'away', message: 'Nothing was sent.' }));
+    await settle();
+    expect(text()).toContain('Your answer to “Salary” wasn’t saved. Nothing was sent.');
   });
 
   it('settles a typed answer that is the saved one already', async () => {
