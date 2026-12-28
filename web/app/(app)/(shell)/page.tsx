@@ -21,6 +21,7 @@ import { NewMail } from '@/components/whats-new';
 import { dueActivities, SCHEDULE_AHEAD } from '@/lib/activities';
 import { ACTIVITY_LABEL } from '@/lib/activity-kind';
 import { requireOwner } from '@/lib/auth';
+import { nextFirst } from '@/lib/conversation-order';
 import { ago, agoInline, calendarDay, dayLabel, dayOf, dayPlus, daysSince, longDate } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
@@ -77,13 +78,15 @@ export default async function Home() {
   const dated = (item: { day: string; time: string | null }) => `${dayLabel(item.day, now)}${item.time ? `, ${item.time}` : ''}`;
 
   const answering = new Set(emails.map((email) => email.jobId));
-  const conversations = talking.filter((job) => !answering.has(job.id)).map((job) => {
-    // The plans come soonest first.
-    const interview = plans.find((item) => item.jobId === job.id && item.kind === 'interview');
-    return { ...job, interview };
-  });
-  // An interview is said on its job's row in conversation, so Due soon leaves it out.
-  const said = new Set(hidden.has('conversation') ? [] : conversations.map((job) => job.interview?.id));
+  const conversations = nextFirst(talking.filter((job) => !answering.has(job.id)), plans, now);
+  // A date is said on its job's row in conversation, so Due soon leaves it out.
+  const said = new Set(hidden.has('conversation') ? [] : conversations.map((row) => row.next?.id));
+  /** "Interview tomorrow, 14:00", "Offer to decide on by Thu 31 Dec", or when it was. */
+  const nextText = (next: (typeof plans)[number], over: boolean) => {
+    const was = `${agoInline(calendarDay(next.day), now)}${next.day === today && next.time ? `, ${next.time}` : ''}`;
+    if (next.kind === 'deadline') return over ? `Offer deadline was ${was}` : `Offer to decide on by ${inline(dated(next))}`;
+    return over ? `Interview was ${was}` : `Interview ${inline(dated(next))}`;
+  };
   const until = dayPlus(today, SCHEDULE_AHEAD);
   const due = plans.filter((item) => item.day <= until && !said.has(item.id));
   const later = new Map(plans.filter((item) => item.day > until).reverse().map((item) => [item.jobId, item]));
@@ -146,18 +149,12 @@ export default async function Home() {
       />
     ),
     conversation: (
-      <InConversation jobs={conversations.map(({ interview, appliedAt, answeredAt, ...job }) => ({
+      <InConversation jobs={conversations.map(({ job: { appliedAt, answeredAt, ...job }, next, over }) => ({
         ...job,
         applied: dayOrNull(appliedAt),
         answered: dayOrNull(answeredAt),
         ago: answeredAt ? agoInline(answeredAt, now) : '',
-        interview: interview ? {
-          id: interview.id,
-          text: interview.day < today ? `Interview was ${agoInline(calendarDay(interview.day), now)}` : `Interview ${inline(dated(interview))}`,
-          notes: interview.notes,
-          over: interview.day < today,
-          now: interview.day <= today,
-        } : null,
+        next: next ? { id: next.id, kind: KIND[next.kind], text: nextText(next, over), notes: next.notes, over, now: next.day <= today } : null,
       }))} />
     ),
     found: found.length > 0 && (

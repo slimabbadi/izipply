@@ -237,9 +237,9 @@ describe('an answer to confirm', () => {
 
   it('keeps a confirmed job out of the other lists until the next visit, except for an interview date', async () => {
     spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted('mail-1', 'interviewing')] });
-    const talking = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing' as const, applied: '2026-12-14', answered: '2026-12-22', ago: 'today', interview: null };
-    const others = (interview: Conversation['interview']) => [
-      createElement(InConversation, { key: 'c', jobs: [{ ...talking, interview }] }),
+    const talking = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing' as const, applied: '2026-12-14', answered: '2026-12-22', ago: 'today', next: null };
+    const others = (next: Conversation['next']) => [
+      createElement(InConversation, { key: 'c', jobs: [{ ...talking, next }] }),
       createElement(LatestAnswers, { key: 'l', answers: [{ ...talking, status: 'rejected' as const }] }),
       createElement(WaitingJobs, { key: 'w', jobs: [waitingJob({ id: 'job-1' })], today: '2026-12-22' }),
     ];
@@ -248,7 +248,7 @@ describe('an answer to confirm', () => {
     await settle();
     await view.rerender(page([], ...others(null)));
     for (const id of ['conversation', 'answers', 'waiting']) expect(view.container.querySelector(`#${id}`), id).toBeNull();
-    await view.rerender(page([], ...others({ id: 'a1', text: 'Interview tomorrow, 14:00', notes: '', over: false, now: false })));
+    await view.rerender(page([], ...others({ id: 'a1', kind: 'Interview', text: 'Interview tomorrow, 14:00', notes: '', over: false, now: false })));
     expect(view.container.querySelector('#conversation')).not.toBeNull();
     await view.unmount();
   });
@@ -696,12 +696,12 @@ describe('Due soon', () => {
 });
 
 describe('In conversation', () => {
-  const job: Conversation = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing', applied: '2026-12-14', answered: '2026-12-22', ago: 'yesterday', interview: null };
+  const job: Conversation = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing', applied: '2026-12-14', answered: '2026-12-22', ago: 'yesterday', next: null };
   const mountJobs = (...list: Conversation[]) => mount(createElement(NoticeProvider, null, createElement(InConversation, { jobs: list })));
 
   it('says what comes next and links to where it is done', async () => {
-    const interview = { id: 'a1', text: 'Interview tomorrow, 14:00', notes: 'Video call', over: false, now: false };
-    const view = await mountJobs(job, { ...job, id: 'job-2', interview }, { ...job, id: 'job-3', status: 'offer' });
+    const next = { id: 'a1', kind: 'Interview', text: 'Interview tomorrow, 14:00', notes: 'Video call', over: false, now: false };
+    const view = await mountJobs(job, { ...job, id: 'job-2', next }, { ...job, id: 'job-3', status: 'offer' });
     const said = [...view.container.querySelectorAll('li')].map((row) => [row.querySelector('p')!.textContent, [...row.querySelectorAll('a')].at(-1)!.getAttribute('href')]);
     expect(said).toEqual([
       ['No interview date yet', '/jobs/job-1#schedule'],
@@ -711,10 +711,21 @@ describe('In conversation', () => {
     await view.unmount();
   });
 
+  it('opens the job for an offer with a deadline, but prepares for an interview that comes before it', async () => {
+    const next = { id: 'a1', kind: 'Deadline', text: 'Offer to decide on by Thu 31 Dec', notes: '', over: false, now: false };
+    const view = await mountJobs(
+      { ...job, status: 'offer', next },
+      { ...job, id: 'job-2', status: 'offer', next: { ...next, kind: 'Interview', text: 'Interview tomorrow, 14:00' } },
+      { ...job, id: 'job-3', status: 'offer', next: { ...next, text: 'Offer deadline was yesterday', over: true, now: true } },
+    );
+    expect([...view.container.querySelectorAll('li')].map((row) => [...row.querySelectorAll('a, button')].slice(1).map((press) => press.textContent))).toEqual([['Open job'], ['Prepare'], ['Open job', 'Done']]);
+    await view.unmount();
+  });
+
   it('ticks off an interview that has been, with Undo', async () => {
     spies.completeActivityAction.mockResolvedValue(true);
     spies.reopenActivityAction.mockResolvedValue(true);
-    const view = await mountJobs({ ...job, interview: { id: 'a1', text: 'Interview was yesterday', notes: '', over: true, now: true } });
+    const view = await mountJobs({ ...job, next: { id: 'a1', kind: 'Interview', text: 'Interview was yesterday', notes: '', over: true, now: true } });
     await click(byText(view.container, 'Done')!);
     await settle();
     expect(spies.completeActivityAction).toHaveBeenCalledWith('a1');
