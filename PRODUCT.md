@@ -161,8 +161,8 @@ A remote MCP client never writes to the job list by itself: its additions, edits
   and appears on Home from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension. A row under Worth a follow-up on Home opens a short follow-up form prefilled for
-  that job and today; nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
+  not synced to the extension. A row under Worth a follow-up on Home opens the owner's follow-up message for
+  that job with a reminder a week ahead; nothing is sent from izipply, and nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
   web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
