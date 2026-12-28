@@ -618,6 +618,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundActions` | [web/components/job-list.tsx](web/components/job-list.tsx) | Ignore, Add or Name it for a rejection found in the mail, as small buttons on board cards and list rows. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Home's Found in your email: past applications found in mail, added or ignored by the owner. |
+| `FoundEvidence` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | The emails behind a found application or an agent's suggestion, loaded when opened. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
 | `GmailHealthRow` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail section, shown only while mail is not being read, with the reconnect path. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
