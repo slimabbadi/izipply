@@ -43,17 +43,17 @@ const listed = job.extend({
   notes: words.catch(''),
   scores: z.object({ overall_score: score }).nullish().catch(null),
   /** What Scout read from the posting. Older applications have none, only notes. */
-  vacancy: z.object({ workMode: words, language: words, salary: words }).nullish().catch(null),
+  vacancy: z.object({ workMode: words.catch(''), language: words.catch(''), salary: words.catch('') }).nullish().catch(null),
   submittedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
 });
-const stated = (value = '') => /^not (stated|listed)$/i.test(value) ? '' : value;
+const stated = (value = '') => /^(salary )?not (stated|listed)$/i.test(value.trim()) ? '' : value;
 
 const queue = z.object({ jobs: z.array(listed) }).transform(({ jobs }) => jobs.map((one) => ({
   id: one.id, version: one.version, title: one.title, location: one.location, state: one.state, hold: one.hold,
   workMode: stated(one.vacancy?.workMode),
   language: stated(one.vacancy?.language) || listedIn(one.notes).language,
   /** The salary the posting names. */
-  listed: stated(one.vacancy?.salary) || listedIn(one.notes).salary.replace(/^salary not listed$/i, ''),
+  listed: stated(one.vacancy?.salary) || listedIn(one.notes).salary,
   fit: one.scores?.overall_score ?? null,
   sentAt: one.submittedAt ?? null,
   /** The salary this application names, or null when the employer doesn't ask. */

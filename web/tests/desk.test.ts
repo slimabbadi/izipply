@@ -329,11 +329,15 @@ describe('what the page makes of it', () => {
       rawJob({ id: 1, notes: 'German (good); €61,000–€82,000/year', vacancy: null }),
       rawJob({ id: 2, notes: 'not stated; salary not listed', vacancy: { language: 'not stated', salary: null } }),
       rawJob({ id: 3, vacancy: read, submittedAt: '2026-12-24T09:00:00.123456+00:00' }),
+      rawJob({ id: 5, notes: '', vacancy: { workMode: 'remote', language: 'German C1', salary: 75000 } }),
+      rawJob({ id: 6, notes: '', vacancy: { salary: ' salary not listed ' } }),
       rawJob({ id: 4, notes: 7, vacancy: 'gone', scores: { overall_score: 'high' }, submittedAt: 'yesterday' }),
     ];
     const rows = (await (await open('queue')).json()) as DeskQueueJob[];
     expect(rows.map(({ language, listed, workMode, fit, sentAt }) => [language, listed, workMode, fit, sentAt])).toEqual([
       ['', '', '', null, null],
+      ['', '', '', 77, null],
+      ['German C1', '', 'remote', 77, null],
       ['German C1', '€70,000/year', 'remote', 77, '2026-12-24T09:00:00.123456+00:00'],
       ['', '', '', 77, null],
       ['German (good)', '€61,000–€82,000/year', '', 77, null],
