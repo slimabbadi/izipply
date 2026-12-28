@@ -749,6 +749,14 @@ describe('In conversation', () => {
     await view.unmount();
   });
 
+  it('offers no Done for a past interview the invite has taken the line of', async () => {
+    const next = { id: 'a1', kind: 'Interview', text: 'Interview was yesterday', notes: '', over: true, now: true };
+    const view = await mountJobs({ ...job, next, invite: { uid: 'u1', messageId: 'mail-1', sequence: 0, when: 'Wed, 30 Dec 2026, 14:00' } });
+    expect(byText(view.container, 'Add to calendar')).toBeDefined();
+    expect(byText(view.container, 'Done')).toBeUndefined();
+    await view.unmount();
+  });
+
   it('ticks off an interview that has been, with Undo', async () => {
     spies.completeActivityAction.mockResolvedValue(true);
     spies.reopenActivityAction.mockResolvedValue(true);

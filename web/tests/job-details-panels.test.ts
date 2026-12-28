@@ -458,6 +458,13 @@ describe('the status picker', () => {
     expect(undoStatus).toHaveBeenCalledWith('job-1', 'interviewing');
   });
 
+  it('brings no old Undo back when the current status is pressed again', async () => {
+    setStatus.mockResolvedValue(undefined);
+    const view = await open(picker('interviewing', { from: 'applied', to: 'interviewing' }));
+    await press(view.container, 'Interviewing');
+    expect(view.container.textContent).not.toContain('Undo');
+  });
+
   it('offers no Undo when the change did not save', async () => {
     setStatus.mockRejectedValue(new Error('offline'));
     const view = await open(picker('interviewing', { from: 'applied', to: 'interviewing' }));

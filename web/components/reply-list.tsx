@@ -149,7 +149,9 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
   useEffect(() => {
     const back = returnTo.current;
     if (!back) return;
-    const button = document.getElementById(`reply-${back.id}`)?.querySelector<HTMLButtonElement>('[data-act] button:not(:disabled)');
+    // A reply with no job yet has Confirm disabled, so its own line takes the keyboard.
+    const button = document.getElementById(`reply-${back.id}`)?.querySelector<HTMLButtonElement>('[data-act] button:not(:disabled)')
+      ?? document.getElementById(openerId(back.id));
     if (!button) return;
     returnTo.current = null;
     if (document.activeElement === back.from || document.activeElement === document.body) button.focus({ preventScroll: true });

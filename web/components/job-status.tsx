@@ -49,7 +49,8 @@ export function StatusPicker({ jobId, status, undo, noResponseAt = null, name = 
       setFailed('');
       try {
         await setStatusAction(jobId, next);
-        setChangedTo(next);
+        // Pressing the status it already has changes nothing, so it brings no Undo back.
+        if (next !== status) setChangedTo(next);
       } catch {
         setFailed('The status didn’t save. Check your connection and try again.');
       }

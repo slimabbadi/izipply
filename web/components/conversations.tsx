@@ -72,7 +72,7 @@ export function InConversation({ jobs }: { jobs: Conversation[] }) {
                       <Button variant="quiet" className="h-8" disabled={invites.saving.has(job.id)} aria-label={`Dismiss the invite, ${name}`} onClick={() => answer(job, 'dismiss')}>Dismiss</Button>
                     </>
                   )}
-                  {next?.now && (
+                  {next?.now && !invite && (
                     <Button variant={next.over && !offer ? 'default' : 'quiet'} className={next.over && !offer ? 'h-8 px-3' : 'h-8'} disabled={saving.has(next.id)} aria-label={`Done: ${next.kind}, ${name}`}
                       onClick={() => finish({ id: next.id, kind: next.kind, name })}>Done</Button>
                   )}

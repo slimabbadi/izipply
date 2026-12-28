@@ -327,7 +327,7 @@ export default async function JobPage({ params, searchParams }: {
               content: (
                 <div className={styles.single} id="prep">
                   <InterviewPrep
-                    talked={job.status !== 'applied'}
+                    talked={!['saved', 'filled', 'applied'].includes(job.status)}
                     jobId={job.id}
                     company={job.company}
                     role={job.title}

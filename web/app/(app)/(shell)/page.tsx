@@ -88,7 +88,7 @@ export default async function Home() {
   // An invite is said on its job's row in conversation too, so Due soon leaves it out.
   const invited = new Set(hidden.has('conversation') ? [] : conversations.flatMap((row) => row.invite?.uid ?? []));
   // A date is said on its job's row in conversation, so Due soon leaves it out.
-  const said = new Set(hidden.has('conversation') ? [] : conversations.map((row) => row.next?.id));
+  const said = new Set(hidden.has('conversation') ? [] : conversations.filter((row) => !row.invite).map((row) => row.next?.id));
   /** "Interview tomorrow, 14:00", "Offer to decide on by Thu 31 Dec", or when it was. */
   const nextText = (next: (typeof plans)[number], over: boolean) => {
     const was = `${agoInline(calendarDay(next.day), now)}${next.day === today && next.time ? `, ${next.time}` : ''}`;
