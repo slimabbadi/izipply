@@ -191,7 +191,7 @@ export function JobTimeline({ jobId, unseenThrough, basics, timeline, added, tim
               </li>
             ))}
           </ul>
-          <p className="hint">Worked out from the status changes below. The current stage has no end yet.</p>
+          <p className="hint">Worked out from the status changes above. The current stage has no end yet.</p>
         </div>
       )}
       {footer}

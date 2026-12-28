@@ -2,10 +2,16 @@
 
 import { useActionState } from 'react';
 import { createDeviceTokenAction } from '@/lib/actions';
+import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { Button, SETTING_ACTION } from '@/components/ui/button';
 
+type TokenResult = Parameters<typeof createDeviceTokenAction>[0];
+
 export function CreateDeviceToken() {
-  const [result, create, pending] = useActionState(createDeviceTokenAction, null);
+  const [result, create, pending] = useActionState(
+    (previous: TokenResult, form: FormData) => keepDraft<TokenResult>(createDeviceTokenAction(previous, form), { message: SAVE_FAILED }),
+    null,
+  );
   const created = result && 'token' in result ? result : undefined;
   return (
     <form action={create}>

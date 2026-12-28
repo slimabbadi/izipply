@@ -98,6 +98,13 @@ export function dayLabel(day: string, now = new Date()): string {
   return over === 1 ? 'Yesterday' : `${over} days overdue`;
 }
 
+/**
+ * The day of a scheduled item. A finished one says when it was due, never how many days it is overdue.
+ */
+export function activityDayLabel(day: string, done: boolean, now = new Date()): string {
+  return done ? `due ${dayWords.format(new Date(`${day}T12:00:00Z`))}` : dayLabel(day, now);
+}
+
 const shortDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' });
 const dayAndMonthFormat = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' });
 const longDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long' });

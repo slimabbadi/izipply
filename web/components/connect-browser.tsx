@@ -6,8 +6,9 @@ import { CONNECTION_CONNECT } from '@shared/vocab';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 import { createPairingCodeAction, pairingStatusAction } from '@/lib/actions';
-import type { PairingView } from '@/lib/actions';
+import type { PairingResult, PairingView } from '@/lib/actions';
 import { clockTime } from '@/lib/dates';
+import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { Button, SETTING_ACTION } from '@/components/ui/button';
 import styles from './connect-browser.module.css';
 
@@ -16,7 +17,10 @@ const POLL_MS = 2000;
 /** Shows the address and a one-time code for the extension, and says when a browser has used it. */
 export function ConnectBrowser() {
   const router = useRouter();
-  const [result, create, pending] = useActionState(createPairingCodeAction, null);
+  const [result, create, pending] = useActionState(
+    (previous: PairingResult, form: FormData) => keepDraft<PairingResult>(createPairingCodeAction(previous, form), { message: SAVE_FAILED }),
+    null,
+  );
   const created = result && 'code' in result ? result : undefined;
   const [seen, setSeen] = useState<{ id: string; view: PairingView }>();
   const [pollFailed, setPollFailed] = useState<string>();

@@ -72,7 +72,8 @@ A remote MCP client never writes to the job list by itself: its additions, edits
   several jobs at once there: its dialog names each job that goes to Trash before anything happens. A row handled on Home stays in place
   with Undo until the owner leaves the page. When nothing needs the owner, Home says so.
   The badge on the Home link counts the rows that need the owner, without dates still to come, fresh applications or the
-  folded ones. Marking an item done there offers Undo.
+  folded ones. A suggestion that can't be accepted any more folds to one line saying why, with its changes behind Details,
+  and is not counted. Marking an item done there offers Undo.
   A Gmail connection that stopped working is named first; one never made is mentioned last), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
@@ -118,7 +119,7 @@ A remote MCP client never writes to the job list by itself: its additions, edits
   The web app's sidebar footer and Settings header show a Browser extension row from the newest time a `sync` device
   token was used: "Last sync 2 min ago", turning stale after a day, or "No browser connected yet" with a link to
   Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
-- A job page offers Fill this application when the job has a web address and isn't rejected or withdrawn. It opens the
+- A job page offers Fill this application when the job has a web address and hasn't been sent yet. It opens the
   posting in a new tab; the extension fills the form from there, and the web app sends it nothing.
 - Phone app: the web app's manifest and icons are public brand files, served for the private app only and not the
   public site (landing-only mode serves neither). No service worker is registered and nothing is cached offline,
@@ -147,7 +148,8 @@ A remote MCP client never writes to the job list by itself: its additions, edits
   email's time. Status events at the same instant order by lifecycle (saved, filled, applied, interviewing,
   offer, then rejected or withdrawn), never by id.
 - Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
-  the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
+  the latest change once, stating the status it goes back to; a later change replaces it, and on the web job page
+  the offer ends when the owner leaves the page. The extension works from
   local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
   timeline entry, so the server removes it and both sides agree after sync. Adding a job on the web shows a similar
   job with the same company and role, with a link and Add anyway; editing in the extension warns before saving a
@@ -159,8 +161,8 @@ A remote MCP client never writes to the job list by itself: its additions, edits
   and appears on Home from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension. A row under Worth a follow-up on Home opens a short follow-up form prefilled for
-  that job and today; nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
+  not synced to the extension. A row under Worth a follow-up on Home opens the owner's follow-up message for
+  that job with a reminder a week ahead; nothing is sent from izipply, and nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
   web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes

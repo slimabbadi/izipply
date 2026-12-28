@@ -241,6 +241,16 @@ export function pendingProposalCount(db: Db): Promise<number> {
   return db.$count(mcpProposals, pending);
 }
 
+/**
+ * The suggestions that still wait for a decision: not the ones whose job has changed or left the list. The same rule as
+ * `problem` below, in SQL, for the badge.
+ */
+export function actionableProposalCount(db: Db): Promise<number> {
+  return db.$count(mcpProposals, and(pending, sql`(${mcpProposals.kind} = 'add' or exists (
+    select 1 from jobs where jobs.id = ${mcpProposals.jobId} and jobs.deleted_at is null and jobs.revision = ${mcpProposals.expectedRevision}
+  ))`));
+}
+
 export interface ProposalChange {
   label: string;
   /** Null for an addition, which replaces nothing. */

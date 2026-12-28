@@ -6,15 +6,20 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 type Show = (text: string, undo?: () => void, options?: { failed?: boolean }) => void;
 
 const NoticeContext = createContext<Show>(() => undefined);
+const ClearContext = createContext<() => void>(() => undefined);
 
 /** Says what just happened, with an Undo when there is one. Reaches every page, so one toast is ever up. */
 export const useNotice = () => useContext(NoticeContext);
+
+/** Drops the toast about the page just left. A failure stays until it's dismissed. */
+export const useClearNotice = () => useContext(ClearContext);
 
 const SHOWN_FOR = 10_000;
 
 export function NoticeProvider({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState<{ text: string; undo?: () => void; failed?: boolean } | null>(null);
   const show = useCallback<Show>((text, undo, options) => setNotice({ text, undo, failed: options?.failed }), []);
+  const clear = useCallback(() => setNotice((now) => (now?.failed ? now : null)), []);
 
   // The toast's buttons go away when pressed, so the keyboard focus returns to where it came from.
   const cameFrom = useRef<HTMLElement | null>(null);
@@ -36,7 +41,7 @@ export function NoticeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <NoticeContext value={show}>
-      {children}
+      <ClearContext value={clear}>{children}</ClearContext>
       <div role="status" className="toast-area">
         {notice && (
           <div

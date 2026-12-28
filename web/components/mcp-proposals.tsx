@@ -264,10 +264,12 @@ function SuggestionRow({ card, mailbox, saving, from, reason, onAccept, onDismis
   const panel = useId();
   const name = nameOf(card);
   const add = card.kind === 'add';
-  // An application folds to one line. Notes are the agent's own words, so they are read before adding.
-  const folded = add && !card.problem;
-  const visible = folded ? card.changes.filter((change) => change.label === 'Notes') : card.changes;
+  // An application folds to one line. Notes are the agent's own words, so they are read before adding. A suggestion
+  // that can't be accepted folds too: its line says why, and what it would have changed waits behind Details.
+  const dead = !!card.problem;
+  const visible = dead ? [] : add ? card.changes.filter((change) => change.label === 'Notes') : card.changes;
   const why = [from, reason].filter(Boolean).join(': ');
+  const folded = dead ? card.changes.length > 0 || !!why : add;
   const verb = add ? 'Add' : 'Accept';
   return (
     <HomeRow
@@ -278,11 +280,10 @@ function SuggestionRow({ card, mailbox, saving, from, reason, onAccept, onDismis
       href={card.jobId ? `/jobs/${card.jobId}` : undefined}
       what={<Move card={card} mailbox={mailbox} />}
       when={card.when}
-      note={(visible.length > 0 || why || card.problem) && (
+      note={card.problem ? <p className={styles.problem}>{PROBLEM[card.problem]}</p> : (visible.length > 0 || why) && (
         <>
           {why && <p className={styles.reason}>{why}</p>}
           <Changes changes={visible} />
-          {card.problem && <p className={styles.problem}>{PROBLEM[card.problem]}</p>}
         </>
       )}
       act={(
@@ -294,6 +295,7 @@ function SuggestionRow({ card, mailbox, saving, from, reason, onAccept, onDismis
       )}
       wide={open && folded && (
         <div id={panel} className={styles.details}>
+          {dead && why && <p className={styles.reason}>{why}</p>}
           <Changes changes={card.changes} />
           {card.receipt && (
             <>

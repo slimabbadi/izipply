@@ -7,6 +7,7 @@ import { BrowserConnected } from '@/components/extension-link';
 import { LiveRefresh } from '@/components/live-refresh';
 import { Nav } from '@/components/nav';
 import { NoticeProvider } from '@/components/notice';
+import { RouteChange } from '@/components/route-change';
 import { UpdateCheck } from '@/components/update-check';
 import { signOutAction, syncGmailAction } from '@/lib/actions';
 import { account, requireOwner } from '@/lib/auth';
@@ -30,6 +31,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="shell bg-sidebar">
       {/* The sidebar's tools say how they went in the same toast as the pages. */}
       <NoticeProvider>
+        <a href="#main" className="skip-link">Skip to content</a>
+        <RouteChange />
         <Nav waiting={waiting} desk={deskConfig() !== null} rail={jar.get(SIDEBAR_COOKIE)?.value === 'rail'}>
           <CheckEmail mail={mail} demo={demo} check={syncGmailAction} />
           <UpdateCheck version={version} demo={demo} />
@@ -38,7 +41,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Nav>
         <BrowserConnected value={lastSync !== null}>
           {/* From 761px the page sits as an inset panel on the sidebar ground (shadcn's inset sidebar). */}
-          <main className="main desk:m-2 desk:ml-0 desk:overflow-clip desk:rounded-lg desk:border desk:border-border desk:bg-background">
+          <main id="main" tabIndex={-1} className="main desk:m-2 desk:ml-0 desk:overflow-clip desk:rounded-lg desk:border desk:border-border desk:bg-background">
             {children}
             <footer className="app-footer">
               <div className="app-footer-inner">

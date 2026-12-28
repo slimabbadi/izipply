@@ -24,6 +24,18 @@ describe('filling in a follow-up template', () => {
     expect(filled.body).not.toMatch(/\{(company|role|link)\}/);
   });
 
+  it('thanks nobody for a conversation that never happened', () => {
+    for (const language of ['de', 'en'] as const) {
+      const filled = fillTemplate(DEFAULT_FOLLOW_UP_TEMPLATES[language], values, { talked: false }).body;
+      expect(filled).not.toMatch(/Gespräch|conversation/);
+      expect(filled).not.toContain('\n\n\n');
+      expect(filled).toContain(values.link);
+    }
+    // The owner's own wording is never cut.
+    const own = { subject: 's', body: 'Danke für das nette Telefonat.' };
+    expect(fillTemplate(own, values, { talked: false }).body).toBe(own.body);
+  });
+
   it('fills the English template with company, role and link', () => {
     const filled = fillTemplate(DEFAULT_FOLLOW_UP_TEMPLATES.en, values);
     expect(filled.subject).toBe('Following up on my application for Senior Engineer at Acme GmbH');

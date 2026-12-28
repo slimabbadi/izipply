@@ -5,7 +5,7 @@ export { findDuplicate, similarJobs } from './jobs/duplicates';
 export { jobInput, jobDetailsInput } from './jobs/input';
 export type { JobInput } from './jobs/input';
 export { addJob, deleteJob, markDeleted, updateJob, updateJobDetails } from './jobs/write';
-export { COMPANY_LIMIT, companyOptions, getJob, jobCard, listJobCards, listJobs, markJobViewed, seeJob, seeMail } from './jobs/cards';
+export { COMPANY_LIMIT, companyOptions, getJob, jobCard, jobLinks, listJobCards, listJobs, markJobViewed, seeJob, seeMail } from './jobs/cards';
 export {
   correctImportedAppliedDate, importedAppliedEvent, latestStatusChange, repairLateAppliedEvent, retimeAppliedEvent, retimeResponseEvent,
 } from './jobs/timeline';

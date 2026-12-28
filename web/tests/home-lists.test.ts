@@ -62,6 +62,8 @@ import { InConversation } from '@/components/conversations';
 import type { Conversation } from '@/components/conversations';
 import { HomeKept, UnlessKept } from '@/components/home-kept';
 import { LatestAnswers, SentChart } from '@/components/home-side';
+import { nextStep } from '@/lib/next-step';
+import { DEFAULT_FOLLOW_UP_TEMPLATES } from '@/lib/templates';
 import { McpProposals } from '@/components/mcp-proposals';
 import { NoticeProvider } from '@/components/notice';
 import { ReplyList } from '@/components/reply-list';
@@ -241,13 +243,25 @@ describe('an answer to confirm', () => {
     await view.unmount();
   });
 
+  it('brings the keyboard back to the button of a reply that did not save', async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    spies.bulkAcceptRepliesAction.mockImplementation(() => new Promise((_, reject) => { refuse = reject; }));
+    const view = await replies(reply({ at: 2_000 }), reply({ id: 'mail-2', jobId: 'job-2' }));
+    confirmButton(view.container).focus();
+    await click(confirmButton(view.container));
+    await act(async () => refuse(new Error('offline')));
+    await settle();
+    expect(document.activeElement).toBe(confirmButton(view.container.querySelector('#reply-mail-1')!));
+    await view.unmount();
+  });
+
   it('keeps a confirmed job out of the other lists until the next visit, except for an interview date', async () => {
     spies.bulkAcceptRepliesAction.mockResolvedValue({ accepted: [accepted('mail-1', 'interviewing')] });
-    const talking = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing' as const, applied: '2026-12-14', answered: '2026-12-22', ago: 'today', next: null };
+    const talking = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing' as const, applied: '2026-12-14', answered: '2026-12-22', ago: 'today', next: null, step: 'add-date' as const, invite: null };
     const others = (next: Conversation['next']) => [
-      createElement(InConversation, { key: 'c', jobs: [{ ...talking, next }] }),
+      createElement(InConversation, { key: 'c', jobs: [stepped({ ...talking, next })] }),
       createElement(LatestAnswers, { key: 'l', answers: [{ ...talking, status: 'rejected' as const }] }),
-      createElement(WaitingJobs, { key: 'w', jobs: [waitingJob({ id: 'job-1' })], today: '2026-12-22' }),
+      createElement(WaitingJobs, { key: 'w', jobs: [waitingJob({ id: 'job-1' })], today: '2026-12-22', remind: '2026-12-29', templates: DEFAULT_FOLLOW_UP_TEMPLATES }),
     ];
     const view = await mount(page([reply({ kind: 'interview' })]));
     await click(confirmButton(view.container));
@@ -554,9 +568,14 @@ describe('an agent suggestion', () => {
     await two.unmount();
   });
 
-  it('can only be dismissed when it no longer applies', async () => {
+  it('folds to why it no longer applies, and can only be dismissed', async () => {
     const view = await mountProposals({ ...proposal, problem: 'changed' });
-    expect(texts(view.container)).toEqual(['Dismiss']);
+    expect(texts(view.container)).toEqual(['Details', 'Dismiss']);
+    expect(view.container.textContent).toContain('The job changed after this was suggested');
+    expect(view.container.textContent).not.toContain('Call back');
+    await click(byText(view.container, 'Details')!);
+    expect(view.container.textContent).toContain('Title changed');
+    expect(view.container.textContent).toContain('Call back');
     await view.unmount();
   });
 
@@ -782,8 +801,8 @@ describe('Due soon', () => {
 });
 
 describe('In conversation', () => {
-  const job: Conversation = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing', applied: '2026-12-14', answered: '2026-12-22', ago: 'yesterday', next: null };
-  const mountJobs = (...list: Conversation[]) => mount(createElement(NoticeProvider, null, createElement(InConversation, { jobs: list })));
+  const job: Conversation = { id: 'job-1', company: 'Acme', title: 'Engineer', status: 'interviewing', applied: '2026-12-14', answered: '2026-12-22', ago: 'yesterday', next: null, step: 'add-date', invite: null };
+  const mountJobs = (...list: Conversation[]) => mount(createElement(NoticeProvider, null, createElement(InConversation, { jobs: list.map(stepped) })));
 
   it('says what comes next and links to where it is done', async () => {
     const next = { id: 'a1', kind: 'Interview', text: 'Interview tomorrow, 14:00', notes: 'Video call', over: false, now: false };
@@ -808,6 +827,27 @@ describe('In conversation', () => {
     await view.unmount();
   });
 
+  it('offers the invite instead of asking for a date the job already has', async () => {
+    spies.addInvitationAction.mockResolvedValue({ ok: true, action: 'added' });
+    const offered = { uid: 'u1', messageId: 'mail-1', sequence: 0, when: 'Wed, 30 Dec 2026, 14:00' };
+    const view = await mountJobs({ ...job, invite: offered });
+    expect(view.container.textContent).toContain('Interview Wed, 30 Dec 2026, 14:00');
+    expect(view.container.textContent).not.toContain('No interview date yet');
+    expect(byText(view.container, 'Dismiss')).toBeDefined();
+    await click(byText(view.container, 'Add to calendar')!);
+    await settle();
+    expect(spies.addInvitationAction).toHaveBeenCalledWith({ uid: 'u1', messageId: 'mail-1', sequence: 0 });
+    await view.unmount();
+  });
+
+  it('offers no Done for a past interview the invite has taken the line of', async () => {
+    const next = { id: 'a1', kind: 'Interview', text: 'Interview was yesterday', notes: '', over: true, now: true };
+    const view = await mountJobs({ ...job, next, invite: { uid: 'u1', messageId: 'mail-1', sequence: 0, when: 'Wed, 30 Dec 2026, 14:00' } });
+    expect(byText(view.container, 'Add to calendar')).toBeDefined();
+    expect(byText(view.container, 'Done')).toBeUndefined();
+    await view.unmount();
+  });
+
   it('ticks off an interview that has been, with Undo', async () => {
     spies.completeActivityAction.mockResolvedValue(true);
     spies.reopenActivityAction.mockResolvedValue(true);
@@ -822,6 +862,12 @@ describe('In conversation', () => {
   });
 });
 
+/** The row as Home's server draws it: the step follows from the status and the date. */
+function stepped(row: Conversation): Conversation {
+  const interview = row.next?.kind === 'Interview' ? (row.next.over ? 'past' as const : 'coming' as const) : null;
+  return { ...row, step: nextStep({ status: row.status, interview, invite: !!row.invite }) };
+}
+
 function waitingJob(over: Partial<WaitingJob> = {}): WaitingJob {
   return { id: 'job-1', company: 'Acme', title: 'Engineer', days: 3, followedUp: false, planned: null, ...over };
 }
@@ -833,7 +879,7 @@ describe('Waiting to hear', () => {
     waitingJob({ id: 'first-old', company: 'Older', days: 31 }), waitingJob({ id: 'oldest', company: 'Oldest', days: 80 }),
     waitingJob({ id: 'planned', company: 'Planned', days: 60, planned: 'Follow-up Tue 12 Jan' }),
   ];
-  const waiting = (jobs = list) => createElement(NoticeProvider, null, createElement(WaitingJobs, { jobs, today: '2026-12-22' }));
+  const waiting = (jobs = list) => createElement(NoticeProvider, null, createElement(WaitingJobs, { jobs, today: '2026-12-22', remind: '2026-12-29', templates: DEFAULT_FOLLOW_UP_TEMPLATES }));
   const names = (scope: ParentNode, id: string) => [...scope.querySelectorAll(`#${id} > li`)].map((row) => row.querySelector('a, strong')!.textContent);
   beforeEach(() => {
     // eslint-disable-next-line jobfill/no-direct-storage -- each case starts without a remembered search
@@ -883,18 +929,35 @@ describe('Waiting to hear', () => {
     spies.deleteActivityAction.mockResolvedValue(true);
     const view = await mount(waiting([waitingJob({ days: 20 })]));
     await click(byText(view.container, 'Follow up')!);
-    expect(view.container.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe('2026-12-22');
+    // The message comes first, filled in, so following up is one Copy away.
+    expect(view.container.querySelector('textarea')!.value).toContain('Engineer');
+    expect(byText(view.container, 'Copy message')).toBeDefined();
+    expect(view.container.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe('2026-12-29');
     await click(byText(view.container, 'Add follow-up')!);
     await settle();
     expect(view.container.querySelector('[role="alert"]')!.textContent).toBe('Pick a date.');
     await click(byText(view.container, 'Add follow-up')!);
     await settle();
     const [jobId, , form] = spies.addActivityAction.mock.calls[1]!;
-    expect([jobId, form.get('kind'), form.get('day')]).toEqual(['job-1', 'follow-up', '2026-12-22']);
+    expect([jobId, form.get('kind'), form.get('day')]).toEqual(['job-1', 'follow-up', '2026-12-29']);
     expect(view.container.querySelector('form')).toBeNull();
     await click(byText(view.container, 'Undo')!);
     await settle();
     expect(spies.deleteActivityAction).toHaveBeenCalledWith('a9');
+    await view.unmount();
+  });
+
+  it('opens the next message in the language used last', async () => {
+    // eslint-disable-next-line jobfill/no-direct-storage -- the case sets what an earlier message remembered
+    localStorage.setItem('jobfill-follow-up-language', 'en');
+    const view = await mount(waiting([waitingJob({ days: 20 })]));
+    await click(byText(view.container, 'Follow up')!);
+    expect(view.container.querySelector('textarea')!.value).toContain('I am following up');
+    await click(byText(view.container, 'Deutsch')!);
+    // eslint-disable-next-line jobfill/no-direct-storage -- reads back what the pick stored
+    expect(localStorage.getItem('jobfill-follow-up-language')).toBe('de');
+    // eslint-disable-next-line jobfill/no-direct-storage -- later cases start without it
+    localStorage.clear();
     await view.unmount();
   });
 
