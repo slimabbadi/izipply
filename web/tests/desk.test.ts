@@ -6,7 +6,7 @@ import { decideDeskAction } from '@/lib/desk-actions';
 import { deskConfig } from '@/lib/prolife/desk-config';
 import type { DeskDecision, DeskJob, DeskQueueJob } from '@/lib/prolife/desk-contract';
 import {
-  canPushBack, highlight, money, nextUp, readPosting, stateLabel, strip, toneOf, viewOf,
+  canPushBack, canSkip, FORWARD, highlight, money, nextUp, readPosting, stateLabel, strip, toneOf, viewOf,
 } from '@/lib/prolife/desk-view';
 import { fakeDesk, rawDetail, rawJob, TOKEN } from './fixtures/desk';
 
@@ -228,20 +228,32 @@ describe('what the page makes of it', () => {
   it('sorts every state into a view, and an unknown one into Processing', () => {
     expect(['held', 'review', 'questions', 'unconfirmed'].map(viewOf)).toEqual(['needs', 'needs', 'needs', 'needs']);
     expect(['queued', 'authorized', 'a new state'].map(viewOf)).toEqual(['processing', 'processing', 'processing']);
-    expect(['submitted', 'skipped', 'ineligible'].map(viewOf)).toEqual(['done', 'done', 'done']);
+    expect(['submitted', 'skipped', 'ineligible', 'borderline'].map(viewOf)).toEqual(['done', 'done', 'done', 'done']);
     expect(['review', 'questions', 'queued', 'skipped'].map(toneOf)).toEqual(['ready', 'waiting', 'processing', 'done']);
     expect(stateLabel({ state: 'review', open: 2 })).toBe('Ready, 2 questions');
   });
 
   it('opens the ones only the owner can finish first, after this one and around', () => {
-    expect(nextUp(queue('review', 'held', 'review', 'borderline'), 3)?.id).toBe(1);
-    expect(nextUp(queue('held', 'review', 'borderline', 'queued'), 2)?.id).toBe(3);
+    expect(nextUp(queue('review', 'held', 'review', 'prepared'), 3)?.id).toBe(1);
+    expect(nextUp(queue('held', 'review', 'prepared', 'queued'), 2)?.id).toBe(3);
     expect(nextUp(queue('review', 'queued'), 1)).toBeUndefined();
   });
 
   it('keeps the strip to the latest finished ones and the open one', () => {
     const jobs = queue('review', ...Array.from({ length: 12 }, () => 'submitted'), 'held');
     expect(strip(jobs, 13).map((job) => job.id)).toEqual([1, 14, 2, 3, 4, 5, 6, 7, 8, 9, 13]);
+  });
+
+  it('leaves a borderline one set aside: gray, never opened by itself, and still there to bring back', () => {
+    const jobs = queue('borderline', 'submitted', 'held', 'queued', 'review');
+    expect(toneOf('borderline')).toBe('waiting');
+    expect(stateLabel({ state: 'borderline', open: 0 })).toBe('Set aside');
+    expect(strip(jobs, null).map((job) => job.id)).toEqual([5, 3, 1, 4, 2]);
+    expect(strip(queue(...Array.from({ length: 10 }, () => 'borderline')), null)).toHaveLength(10);
+    expect(nextUp(queue('borderline', 'queued'), null)).toBeUndefined();
+    expect(nextUp(queue('borderline', 'held'), 1)?.id).toBe(2);
+    expect(FORWARD.borderline).toEqual({ event: 'allow', label: 'Allow tailoring' });
+    expect(canSkip('borderline')).toBe(true);
   });
 
   it('reads a hostile posting as plain text', () => {
