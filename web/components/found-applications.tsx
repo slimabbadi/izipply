@@ -214,7 +214,7 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
   return (
     <HomeRow
       name={name}
-      sub={named ? app.role || app.subject : 'No company name found'}
+      sub={named ? app.role || `No role found: “${app.subject || 'No subject'}”` : 'No company name found'}
       arrived={arrived}
       busy={busy}
       what={<span className={`${styles.status} s-${app.status}`} data-forward={forward(app) || undefined}>{STATUS_LABEL[app.status]}</span>}
