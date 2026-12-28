@@ -70,7 +70,7 @@ describe('route loading skeletons', () => {
 
   it('Board mirrors the toolbar and five board columns with cards', () => {
     const host = render(BoardLoading);
-    expect(host.querySelector('.topbar.page-head.wide')).not.toBeNull();
+    expect(host.querySelector('.topbar.page-head.compact.wide')).not.toBeNull();
     expect(host.querySelector('.list-toolbar')).not.toBeNull();
     expect(host.querySelector('.stage-tabs')).not.toBeNull();
     const columns = host.querySelectorAll('.board > section');

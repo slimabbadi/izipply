@@ -72,7 +72,7 @@ test('every page shares one title top edge and one shell column grid', async ({ 
   await page.setViewportSize({ width: 1280, height: 900 });
   const headPages: [string, string | null][] = [
     ['/', 'Home'],
-    ['/board', 'Jobs'],
+    // Jobs is left out while it is the only page on the compact header, whose title sits higher.
     ['/calendar', null],
     ['/analytics', 'Analytics'],
     ['/analytics/efforts', 'Proof of efforts'],
@@ -153,4 +153,48 @@ test('at 390px the tab bar stays as it was, the avatar sits in the brand bar, an
   const after = (await menu.boundingBox())!;
   expect(after.x).toBeGreaterThanOrEqual(0);
   expect(after.x + after.width).toBeLessThanOrEqual(390);
+});
+
+/** What sits above the data on each page, and the first piece of data where its place doesn't depend on what is stored. */
+const PLACEHOLDERS: [path: string, places: string[]][] = [
+  ['/board', ['.page-head', '.list-toolbar', '.stage-tabs', '.board', '.board .skeleton-card, .board .card']],
+];
+
+test('a loading placeholder holds the places the page then fills', async ({ browser }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width === 390;
+    // Without JavaScript the streamed placeholder is never replaced, so it can be measured.
+    const [still, live] = await Promise.all([false, true].map((javaScriptEnabled) =>
+      browser.newContext({ viewport, hasTouch: phone, isMobile: phone, javaScriptEnabled })));
+    try {
+      const [placeholder, page] = [await still!.newPage(), await live!.newPage()];
+      for (const [path, places] of PLACEHOLDERS) {
+        await Promise.all([placeholder.goto(`${server()}${path}`), page.goto(`${server()}${path}`)]);
+        await page.waitForSelector('html[data-hydrated="true"]', { state: 'attached' });
+        // The shell's own placeholder comes first and the page's arrives hidden behind it; put that one in its place.
+        await placeholder.evaluate(() => {
+          const inner = document.querySelector('[hidden] .loading-content');
+          const outer = [...document.querySelectorAll('.loading-content')].find((element) => !element.closest('[hidden]'));
+          if (!outer) throw new Error('No loading placeholder was streamed');
+          if (!inner) return;
+          const arrived = inner.closest('[hidden]')!;
+          outer.previousElementSibling?.remove();
+          outer.replaceWith(...arrived.childNodes);
+        });
+        const tops = (on: typeof page) => on.evaluate((selectors) => selectors.map((selector) => {
+          const shown = [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length > 0);
+          return shown ? shown.getBoundingClientRect().top : null;
+        }), places);
+        const [held, filled] = [await tops(placeholder), await tops(page)];
+        expect(filled.some((top) => top !== null), `${path} has something to compare`).toBe(true);
+        for (const [i, place] of places.entries()) {
+          const where = `${place} on ${path} at ${viewport.width}px: placeholder ${held[i]}, page ${filled[i]}`;
+          if (held[i] === null || filled[i] === null) expect(held[i], where).toBe(filled[i]);
+          else expect(Math.abs(held[i]! - filled[i]!), where).toBeLessThanOrEqual(1);
+        }
+      }
+    } finally {
+      await Promise.all([still!.close(), live!.close()]);
+    }
+  }
 });
