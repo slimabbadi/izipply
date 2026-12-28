@@ -11,11 +11,11 @@ export const VIEW_TEXT: Record<DeskView, { some: string; none: string }> = {
     some: 'Scout is working on these. One comes back to Needs you if Scout has a question.',
     none: 'Nothing in progress. Applications move here when you approve them.',
   },
-  done: { some: 'Submitted, skipped and ruled out.', none: 'Nothing finished yet.' },
+  done: { some: 'Submitted, skipped, set aside and ruled out.', none: 'Nothing finished yet.' },
 };
 
-const NEEDS = ['held', 'prepared', 'borderline', 'review', 'questions', 'duplicate check', 'unconfirmed'];
-const DONE = ['submitted', 'skipped', 'ineligible'];
+const NEEDS = ['held', 'prepared', 'review', 'questions', 'duplicate check', 'unconfirmed'];
+const DONE = ['submitted', 'skipped', 'ineligible', 'borderline'];
 export const viewOf = (state: string): DeskView => NEEDS.includes(state) ? 'needs' : DONE.includes(state) ? 'done' : 'processing';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -28,20 +28,26 @@ export function nameOf(title: string): { company: string; role: string } {
 }
 
 const STATE_LABEL: Record<string, string> = {
-  authorized: 'Applying', submitting: 'Applying', questions: 'Approved, needs you', queued: 'In progress',
+  authorized: 'Applying', submitting: 'Applying', questions: 'Approved, needs you', queued: 'In progress', borderline: 'Set aside',
   revision: 'Being revised', discovery: 'Checking the form', review: 'Ready',
 };
 export const stateLabel = ({ state, open }: { state: string; open: number }) =>
   `${STATE_LABEL[state] ?? capital(state)}${state === 'review' && open ? `, ${countOf(open, 'question')}` : ''}`;
 
 export type DeskTone = 'ready' | 'waiting' | 'processing' | 'done';
-export const toneOf = (state: string): DeskTone => state === 'review' ? 'ready' : viewOf(state) === 'needs' ? 'waiting' : viewOf(state) as DeskTone;
+/** One set aside is done, but stays gray: the owner can still bring it back. */
+export function toneOf(state: string): DeskTone {
+  if (state === 'review') return 'ready';
+  const view = viewOf(state);
+  return view === 'needs' || state === 'borderline' ? 'waiting' : view;
+}
 
 const TONES: DeskTone[] = ['ready', 'waiting', 'processing', 'done'];
 const DONE_SHOWN = 8;
-/** One button per application: ready first, then waiting, processing, and the latest finished ones. */
+/** One button per application: ready first, then waiting, set aside, processing, and the latest finished ones. */
 export function strip(queue: DeskQueueJob[], open: number | null): DeskQueueJob[] {
-  return TONES.flatMap((tone) => queue.filter((job) => toneOf(job.state) === tone)
+  const ordered = [...queue.filter((job) => job.state !== 'borderline'), ...queue.filter((job) => job.state === 'borderline')];
+  return TONES.flatMap((tone) => ordered.filter((job) => toneOf(job.state) === tone)
     .filter((job, i) => tone !== 'done' || i < DONE_SHOWN || job.id === open));
 }
 
@@ -50,13 +56,13 @@ export function nextUp(queue: DeskQueueJob[], after: number | null): DeskQueueJo
   const at = queue.findIndex((job) => job.id === after);
   const order = [...queue.slice(at + 1), ...queue.slice(0, at + 1)].filter((job) => viewOf(job.state) === 'needs' && job.id !== after);
   return order.find((job) => ['questions', 'review'].includes(job.state))
-    ?? order.find((job) => ['borderline', 'prepared'].includes(job.state)) ?? order[0];
+    ?? order.find((job) => job.state === 'prepared') ?? order[0];
 }
 
 const NEXT_STEP: Record<string, string> = {
   held: 'Start the assessment, or skip it.',
   prepared: 'Prepared earlier. Request a review.',
-  borderline: 'Borderline fit. Tailoring needs your OK.',
+  borderline: 'Borderline fit. Allow tailoring to bring it back.',
   review: 'Check the changes, then approve or request changes.',
   questions: 'Answer the employer’s questions.',
   queued: 'Waiting for Scout to assess.',
