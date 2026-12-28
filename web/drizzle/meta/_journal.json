@@ -267,6 +267,13 @@
       "when": 1798460992614,
       "tag": "20261228122952_prolife_records",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798495223489,
+      "tag": "20261228220023_agent_auto_add",
+      "breakpoints": true
     }
   ]
 }

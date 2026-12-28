@@ -50,20 +50,20 @@ describe('browser connection', () => {
 
     // First use is always written at once, so lastBrowserSync sees it right away.
     queries.length = 0;
-    expect(await verifyDeviceToken(db, token, 'sync', start)).toEqual({ name: 'Throttled laptop' });
+    expect(await verifyDeviceToken(db, token, 'sync', start)).toMatchObject({ name: 'Throttled laptop' });
     expect(queries.filter((query) => /^update /i.test(query))).toHaveLength(1);
     expect((await db.select().from(schema.deviceTokens))[0]!.lastUsedAt).toEqual(start);
     expect(await lastBrowserSync(db)).toEqual(start);
 
     queries.length = 0;
-    expect(await verifyDeviceToken(db, token, 'sync', new Date(start.getTime() + 4 * 60_000))).toEqual({ name: 'Throttled laptop' });
+    expect(await verifyDeviceToken(db, token, 'sync', new Date(start.getTime() + 4 * 60_000))).toMatchObject({ name: 'Throttled laptop' });
     expect(queries.filter((query) => /^update /i.test(query))).toEqual([]);
     expect(queries.every((query) => /^select /i.test(query))).toBe(true);
     expect((await db.select().from(schema.deviceTokens))[0]!.lastUsedAt).toEqual(start);
 
     const later = new Date(start.getTime() + 5 * 60_000);
     queries.length = 0;
-    expect(await verifyDeviceToken(db, token, 'sync', later)).toEqual({ name: 'Throttled laptop' });
+    expect(await verifyDeviceToken(db, token, 'sync', later)).toMatchObject({ name: 'Throttled laptop' });
     expect(queries.filter((query) => /^update /i.test(query))).toHaveLength(1);
     expect((await db.select().from(schema.deviceTokens))[0]!.lastUsedAt).toEqual(later);
   });

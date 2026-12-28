@@ -16,6 +16,9 @@ const spies = vi.hoisted(() => ({
   reopenNoResponseAction: vi.fn(),
   acceptProposalsAction: vi.fn(),
   dismissProposalsAction: vi.fn(),
+  separateReceiptsAction: vi.fn(),
+  undoAdditionsAction: vi.fn(),
+  markAdditionsSeenAction: vi.fn(),
   bulkAcceptRepliesAction: vi.fn(),
   bulkUndoAcceptedRepliesAction: vi.fn(),
   bulkIgnoreEmailsAction: vi.fn(),
@@ -34,6 +37,9 @@ vi.mock('@/lib/actions', () => ({
   reopenNoResponseAction: spies.reopenNoResponseAction,
   acceptProposalsAction: spies.acceptProposalsAction,
   dismissProposalsAction: spies.dismissProposalsAction,
+  separateReceiptsAction: spies.separateReceiptsAction,
+  undoAdditionsAction: spies.undoAdditionsAction,
+  markAdditionsSeenAction: spies.markAdditionsSeenAction,
   addInvitationAction: spies.addInvitationAction, updateInvitationAction: vi.fn(), removeInvitationAction: vi.fn(), dismissInvitationAction: vi.fn(),
   saveActivityAction: vi.fn(), deleteActivityAction: spies.deleteActivityAction, reopenActivityAction: spies.reopenActivityAction,
 }));
@@ -516,7 +522,7 @@ describe('an agent suggestion', () => {
     id: 'p1', kind: 'edit' as 'edit' | 'delete', jobId: 'job-1', company: 'Acme', title: 'Engineer', reason: 'Title changed',
     tokenName: 'Agent', problem: null as 'changed' | null, when: 'Today', changes: [{ label: 'Notes', before: '', after: 'Call back' }],
   };
-  const mountProposals = (...items: (typeof proposal)[]) => mount(createElement(McpProposals, { proposals: items as never }));
+  const mountProposals = (...items: (typeof proposal)[]) => mount(createElement(McpProposals, { proposals: items as never, mailbox: 'owner@example.com' }));
 
   it('shows the whole change, then accepts or dismisses it', async () => {
     spies.acceptProposalsAction.mockResolvedValue([{ ok: true, id: 'p1', kind: 'edit', jobId: 'job-1' }]);
@@ -525,7 +531,7 @@ describe('an agent suggestion', () => {
     expect(view.container.querySelector('dd')!.textContent).toBe('empty→Call back');
     await click(byText(view.container, 'Accept')!);
     await settle();
-    expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['p1']);
+    expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['p1'], {});
     await click(byText(view.container, 'Dismiss')!);
     await settle();
     expect(spies.dismissProposalsAction).toHaveBeenCalledWith(['p1']);
@@ -551,6 +557,86 @@ describe('an agent suggestion', () => {
   it('can only be dismissed when it no longer applies', async () => {
     const view = await mountProposals({ ...proposal, problem: 'changed' });
     expect(texts(view.container)).toEqual(['Dismiss']);
+    await view.unmount();
+  });
+
+  describe('that adds an application', () => {
+    const details = [{ label: 'Location', before: null, after: 'Munich' }, { label: 'Link', before: null, after: 'https://jobs.example/1' }];
+    const addition = (id: string, over: object = {}) => ({
+      ...proposal, id, kind: 'add', jobId: null, company: `New ${id}`, reason: 'Sent and confirmed', status: 'applied', changes: details, when: 'Sent today', ...over,
+    }) as unknown as typeof proposal;
+    const withNotice = (...items: (typeof proposal)[]) => mount(createElement(NoticeProvider, null, createElement(McpProposals, { proposals: items as never, mailbox: 'owner@example.com' })));
+
+    it('is one line with its details behind a button, and says a shared reason once', async () => {
+      const view = await mountProposals(addition('a'), addition('b', { changes: [...details, { label: 'Notes', before: null, after: 'Ask about travel' }] }));
+      const [plain, noted] = [...view.container.querySelectorAll('li')];
+      expect(view.container.textContent!.split('Sent and confirmed')).toHaveLength(2);
+      expect(plain!.textContent).toContain('No receipt yet');
+      expect(plain!.textContent).not.toContain('Munich');
+      // The agent's own words are read before adding.
+      expect(noted!.textContent).toContain('Ask about travel');
+      await click(byText(plain!, 'Details')!);
+      expect(plain!.textContent).toContain('https://jobs.example/1');
+      await view.unmount();
+    });
+
+    it('files the receipt it shows, or gives it back its own row', async () => {
+      spies.loadFoundEvidenceAction.mockResolvedValue({ messages: [], deciding: null });
+      spies.acceptProposalsAction.mockResolvedValue([{ ok: true, id: 'a', kind: 'add', jobId: 'job-1', joined: false }]);
+      const view = await withNotice(addition('a', { receipt: { ids: ['m1', 'm2'] } }));
+      expect(view.container.querySelector('li')!.textContent).toContain('Receipt');
+      await click(byText(view.container, 'Details')!);
+      await settle();
+      expect(spies.loadFoundEvidenceAction).toHaveBeenCalledWith(['m1', 'm2']);
+      await click(byText(view.container, 'Not this application')!);
+      await settle();
+      expect(spies.separateReceiptsAction).toHaveBeenCalledWith('a', ['m1', 'm2']);
+      await click(byText(view.container, 'Add')!);
+      await settle();
+      expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['a'], { a: ['m1', 'm2'] });
+      await view.unmount();
+    });
+
+    it('is added with all the others in one press, with Undo', async () => {
+      const ids = ['a', 'b', 'c', 'd', 'e'];
+      spies.acceptProposalsAction.mockResolvedValue(ids.map((id) => ({ ok: true, id, kind: 'add', jobId: id, joined: false })));
+      spies.undoAdditionsAction.mockResolvedValue({ undone: ids.slice(1) });
+      const view = await withNotice(...ids.map((id) => addition(id, id === 'a' ? { receipt: { ids: ['m1'] } } : {})));
+      await click(byText(view.container, 'Add all 5')!);
+      await settle();
+      expect(spies.acceptProposalsAction).toHaveBeenCalledWith(ids, { a: ['m1'] });
+      expect(document.body.textContent).toContain('5 applications added to the board.');
+      await click(byText(document.body, 'Undo')!);
+      await settle();
+      expect(spies.undoAdditionsAction).toHaveBeenCalledWith(ids, 'pending');
+      expect(document.body.textContent).toContain('Took 4 applications off the board again. 1 changed since, so it stays.');
+      await view.unmount();
+    });
+
+    it('offers no Undo when it completed a job that was already there', async () => {
+      spies.acceptProposalsAction.mockResolvedValue([{ ok: true, id: 'a', kind: 'add', jobId: 'job-1', joined: true }]);
+      const view = await withNotice(addition('a'));
+      await click(byText(view.container, 'Add')!);
+      await settle();
+      expect(byText(document.body, 'Undo')).toBeUndefined();
+      await view.unmount();
+    });
+  });
+
+  it('that the owner let through is listed until they have seen it, each with Undo', async () => {
+    spies.undoAdditionsAction.mockResolvedValue({ undone: ['x'] });
+    const item = (id: string) => ({ id, jobId: `job-${id}`, company: `Auto ${id}`, title: 'Engineer', tokenName: 'Agent', when: 'Today', receipt: id === 'x' });
+    const view = await mount(createElement(NoticeProvider, null, createElement(McpProposals, { proposals: [], mailbox: '', added: [item('x'), item('y')] })));
+    expect(view.container.querySelector('h2')!.textContent).toBe('Added for you 2');
+    expect(view.container.querySelector('li')).toBeNull();
+    await click(byText(view.container, 'Review')!);
+    expect(view.container.querySelector('li a')!.getAttribute('href')).toBe('/jobs/job-x');
+    await click(byText(view.container.querySelector('li')!, 'Undo')!);
+    await settle();
+    expect(spies.undoAdditionsAction).toHaveBeenCalledWith(['x'], 'dismissed');
+    await click(byText(view.container, 'Got it')!);
+    await settle();
+    expect(spies.markAdditionsSeenAction).toHaveBeenCalledWith(['x', 'y']);
     await view.unmount();
   });
 
@@ -585,7 +671,7 @@ describe('an agent suggestion', () => {
       await click(byText(view.container, 'Accept all')!);
       await click(byText(dialog, 'Accept 6')!);
       await settle();
-      expect(spies.acceptProposalsAction.mock.calls).toEqual([[['a', 'b', 'c', 'd', 'e', 'gone']]]);
+      expect(spies.acceptProposalsAction.mock.calls).toEqual([[['a', 'b', 'c', 'd', 'e', 'gone'], {}]]);
       expect(dialog.open).toBe(false);
       await view.unmount();
     });
@@ -594,11 +680,11 @@ describe('an agent suggestion', () => {
       spies.acceptProposalsAction.mockResolvedValue([]);
       const view = await mountProposals(...edits);
       await click(byText(view.container, 'Accept all')!);
-      await view.rerender(createElement(McpProposals, { proposals: [...edits.slice(1), { ...edits[0]!, problem: 'changed' }, gone] as never }));
+      await view.rerender(createElement(McpProposals, { proposals: [...edits.slice(1), { ...edits[0]!, problem: 'changed' }, gone] as never, mailbox: 'owner@example.com' }));
       expect(view.container.querySelector('dialog')!.textContent).not.toContain('more can’t be accepted');
       await click(byText(view.container.querySelector('dialog')!, 'Accept 5')!);
       await settle();
-      expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['a', 'b', 'c', 'd', 'e']);
+      expect(spies.acceptProposalsAction).toHaveBeenCalledWith(['a', 'b', 'c', 'd', 'e'], {});
       await view.unmount();
     });
 

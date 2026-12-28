@@ -112,12 +112,18 @@ export const prolifeRecords = pgTable('prolife_records', {
   decidedAt: at('decided_at').notNull().defaultNow(),
 }, (t) => [uniqueIndex('prolife_records_job').on(t.jobId)]);
 
+/** `ask`: every suggestion waits. `receipt`: added once the employer's receipt is here too. `sent`: added at once. */
+export const AUTO_ADD = ['ask', 'receipt', 'sent'] as const;
+export type AutoAdd = (typeof AUTO_ADD)[number];
+
 export const deviceTokens = pgTable('device_tokens', {
   id: text('id').primaryKey(),
   hash: text('hash').notNull().unique(),
   name: text('name').notNull(),
   // The default keeps every token issued before scopes existed working for the extension, and only for it.
   scope: text('scope').$type<TokenScope>().notNull().default('sync'),
+  /** Whether sent applications an MCP client suggests are added without a click. Only the owner changes it, in Settings. */
+  autoAdd: text('auto_add', { enum: AUTO_ADD }).notNull().default('ask'),
   createdAt: at('created_at').notNull().defaultNow(),
   lastUsedAt: at('last_used_at'),
 });
@@ -502,6 +508,12 @@ export const mcpProposals = pgTable(
     snapshot: jsonb('snapshot'),
     status: text('status', { enum: ['pending', 'accepted', 'dismissed'] }).notNull().default('pending'),
     tokenName: text('token_name').notNull().default(''),
+    /** The token that sent it, whose setting decides whether it waits. A revoked token's suggestions always wait. */
+    tokenId: text('token_id').references(() => deviceTokens.id, { onDelete: 'set null' }),
+    /** Set when the owner's setting accepted it: `new` until they have seen it on Home. Null when they accepted it. */
+    autoAdded: text('auto_added', { enum: ['new', 'seen'] }),
+    /** Emails the owner said are not this application's receipt. */
+    separated: jsonb('separated').$type<string[]>().notNull().default([]),
     createdAt: at('created_at').notNull().defaultNow(),
     resolvedAt: at('resolved_at'),
   },

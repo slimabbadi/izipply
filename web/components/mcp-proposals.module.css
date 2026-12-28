@@ -4,6 +4,12 @@
 .reason, .problem { margin: 0; max-width: 70ch; font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
 .problem { color: var(--attention); }
 
+/* An addition folded to one line, and what is behind it. */
+.receipt { display: inline-flex; align-items: center; gap: 6px; }
+.shared { margin: 0; max-width: 70ch; padding-bottom: 4px; font-size: 13px; color: var(--text-2); }
+.details { display: grid; gap: 12px; }
+.apart { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 13px; color: var(--text-2); }
+
 /* Old and new values each start on one edge in every row, so the new ones read straight down. */
 .changes { display: grid; gap: 4px; width: 100%; max-width: 640px; margin: 0; }
 .change { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; font-size: 13px; line-height: 20px; }

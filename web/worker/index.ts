@@ -14,6 +14,8 @@ import { discoverCached } from '../lib/emails';
 import { pruneExpired, syncGmail } from '../lib/gmail-sync';
 import { currentJudge } from '../lib/judge';
 import { CHANNEL, notify } from '../lib/live';
+import { addAutomatically } from '../lib/mcp/automatic';
+import { errorLabel } from '../lib/mcp/errors';
 import { purgeDueJobs } from '../lib/purge-jobs';
 import { deleteStalePairingCodes } from '../lib/pairing';
 import { logError, logInfo, pingHeartbeat, reportError } from '../lib/telemetry';
@@ -73,6 +75,11 @@ async function checkOnce(reason: string): Promise<void> {
   // Emails downloaded before discovery existed: checked once each, a few per check.
   const past: Awaited<ReturnType<typeof discoverCached>> =
     result.state === 'done' ? await discoverCached(db, judge) : { checked: 0, found: 0, left: 0 };
+  // Mail that just arrived can be the receipt an agent's application was waiting for.
+  await addAutomatically(db, judge).catch((error) => {
+    logError('worker.auto_add_failed', { service: 'worker', error: errorLabel(error) });
+    return reportError(error, { service: 'worker', event: 'worker.auto_add_failed' });
+  });
   logInfo('worker.check', {
     service: 'worker',
     reason,

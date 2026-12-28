@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { urlKey } from '@shared/job';
 import { norm } from '@shared/text';
 import { STATUSES, type Status } from '@shared/types';
-import { dayOf } from '../dates';
+import { dayOf, dayPlus } from '../dates';
 import type { Db } from '../db';
-import { jobs, mcpProposals, type ProposalKind } from '../db/schema';
-import { jobInput, writeJobs, type JobInput } from '../jobs';
+import { emails, jobActivities, jobPrepNotes, jobReferences, jobs, mcpProposals, type ProposalKind } from '../db/schema';
+import { fileReceipts } from '../emails';
+import { isSent, jobInput, markDeleted, writeJobs, type JobInput } from '../jobs';
 import { CHANNEL, notify } from '../live';
+import { namesAgree, rolesAgree } from '../mail-match';
 import { addDuplicates, createJob, editJob, readJob, softDeleteJob, type JobDetail, type JobPatch } from './jobs';
 import type { ValidationDuplicate } from './validation';
 
@@ -38,6 +40,7 @@ const TEXT_FIELDS = Object.keys(LABELS) as (keyof typeof LABELS)[];
 
 export interface ProposalSource {
   tokenName: string;
+  tokenId?: string;
   reason?: string;
 }
 
@@ -61,7 +64,7 @@ const pending = eq(mcpProposals.status, 'pending');
  */
 async function enqueue(
   tx: Db,
-  row: Pick<typeof mcpProposals.$inferInsert, 'kind' | 'jobId' | 'expectedRevision' | 'payload' | 'snapshot' | 'tokenName'>,
+  row: Pick<typeof mcpProposals.$inferInsert, 'kind' | 'jobId' | 'expectedRevision' | 'payload' | 'snapshot' | 'tokenName' | 'tokenId' | 'separated'>,
   replaces: { id: string; same: boolean } | undefined,
 ): Promise<Queued | { ok: false; reason: 'queue_full' }> {
   if (replaces?.same) return { ok: true, proposalId: replaces.id };
@@ -89,11 +92,11 @@ export function proposeAddJob(db: Db, input: JobInput, status: Status, source: P
     const duplicates = await addDuplicates(tx, job);
     if (duplicates.length) return { ok: false, reason: 'duplicate', duplicates };
     const waiting = await tx
-      .select({ id: mcpProposals.id, payload: mcpProposals.payload })
+      .select({ id: mcpProposals.id, payload: mcpProposals.payload, separated: mcpProposals.separated })
       .from(mcpProposals)
       .where(and(pending, eq(mcpProposals.kind, 'add')));
     const key = job.url ? urlKey(job.url) : '';
-    let replaces: { id: string; same: boolean } | undefined;
+    let replaces: { id: string; same: boolean; separated: string[] } | undefined;
     for (const row of waiting) {
       const other = PAYLOAD.add.safeParse(row.payload).data;
       if (!other) continue;
@@ -102,11 +105,16 @@ export function proposeAddJob(db: Db, input: JobInput, status: Status, source: P
       const sameRole = !!job.company && !!job.title &&
         norm(other.job.company) === norm(job.company) && norm(other.job.title) === norm(job.title);
       if (same || sameLink || sameRole) {
-        replaces = { id: row.id, same };
+        replaces = { id: row.id, same, separated: row.separated };
         break;
       }
     }
-    return enqueue(tx, { kind: 'add', payload, tokenName: source.tokenName }, replaces);
+    return enqueue(
+      tx,
+      // The owner's word on which emails are not its receipt outlives a reworded suggestion.
+      { kind: 'add', payload, tokenName: source.tokenName, tokenId: source.tokenId, separated: replaces?.separated },
+      replaces,
+    );
   });
 }
 
@@ -170,7 +178,7 @@ export function proposeEditJob(
     const same = sameBase && !!earlier && JSON.stringify(earlier) === JSON.stringify(payload);
     return enqueue(
       tx,
-      { kind: 'edit', jobId: id, expectedRevision, payload, snapshot: before, tokenName: source.tokenName },
+      { kind: 'edit', jobId: id, expectedRevision, payload, snapshot: before, tokenName: source.tokenName, tokenId: source.tokenId },
       waiting && { id: waiting.id, same },
     );
   });
@@ -190,7 +198,7 @@ export function proposeDeleteJob(db: Db, id: string, expectedRevision: number, s
       tx,
       {
         kind: 'delete', jobId: id, expectedRevision, payload,
-        snapshot: { company: job.company, title: job.title }, tokenName: source.tokenName,
+        snapshot: { company: job.company, title: job.title }, tokenName: source.tokenName, tokenId: source.tokenId,
       },
       waiting && { id: waiting.id, same },
     );
@@ -217,6 +225,16 @@ export async function deleteAdditionsOf(
       (!!(gone.company || gone.title) && norm(job.company) === norm(gone.company) && norm(job.title) === norm(gone.title)));
   }).map((row) => row.id);
   if (ids.length) await tx.delete(mcpProposals).where(inArray(mcpProposals.id, ids));
+}
+
+/** The additions the owner turned down, by what they were for. */
+export async function refusedAdditions(db: Db): Promise<{ company: string; title: string; urlKey: string }[]> {
+  const rows = await db.select({ payload: mcpProposals.payload }).from(mcpProposals)
+    .where(and(eq(mcpProposals.kind, 'add'), eq(mcpProposals.status, 'dismissed')));
+  return rows.flatMap((row) => {
+    const job = PAYLOAD.add.safeParse(row.payload).data?.job;
+    return job ? [{ company: job.company, title: job.title, urlKey: job.url ? urlKey(job.url) : '' }] : [];
+  });
 }
 
 export function pendingProposalCount(db: Db): Promise<number> {
@@ -247,6 +265,8 @@ export interface PendingProposal {
   /** Why it can't be accepted any more, if it can't. */
   problem: 'changed' | 'gone' | 'unreadable' | null;
   changes: ProposalChange[];
+  /** Emails the owner said are not its receipt. */
+  separated: string[];
 }
 
 type ProposalRow = {
@@ -304,6 +324,7 @@ export async function pendingProposals(db: Db): Promise<PendingProposal[]> {
       snapshot: mcpProposals.snapshot,
       tokenName: mcpProposals.tokenName,
       createdAt: mcpProposals.createdAt,
+      separated: mcpProposals.separated,
       company: jobs.company,
       title: jobs.title,
       status: jobs.status,
@@ -335,6 +356,7 @@ export async function pendingProposals(db: Db): Promise<PendingProposal[]> {
       appliedAt: row.kind === 'add' ? proposed?.appliedAt ?? null : row.appliedAt,
       problem: !said ? 'unreadable' : gone ? 'gone' : moved ? 'changed' : null,
       changes: said?.changes ?? [],
+      separated: row.separated,
     };
   });
 }
@@ -342,20 +364,68 @@ export async function pendingProposals(db: Db): Promise<PendingProposal[]> {
 export type Refusal = 'handled' | 'stale' | 'gone' | 'duplicate' | 'unreadable';
 
 export type AcceptOutcome =
-  | { ok: true; id: string; kind: ProposalKind; jobId: string }
+  /** `joined`: an addition completed the job the owner had already made from its mail, so nothing new was added. */
+  | { ok: true; id: string; kind: ProposalKind; jobId: string; joined: boolean }
   | { ok: false; id: string; reason: Refusal };
 
-type Applied = { jobId: string } | { refused: Refusal };
+type Applied = { jobId: string; joined?: boolean } | { refused: Refusal };
+
+/** A receipt can take a while, but one much later is another application. */
+const RECEIPT_DAYS = 14;
+
+/**
+ * The job the owner already made from this application's mail, or null. Mail knows no link and often no role, so
+ * without this the suggestion would add the same application a second time. Only a job without a link that has mail
+ * filed under it counts, and only when it is the one that fits.
+ */
+async function jobFromMail(
+  tx: Db, job: { company: string; title: string; url: string; appliedAt: string | null }, status: Status, separated: string[],
+) {
+  if (status !== 'applied' || !job.appliedAt || !job.company) return null;
+  const key = job.url ? urlKey(job.url) : '';
+  if (key && (await tx.$count(jobs, and(eq(jobs.urlKey, key), isNull(jobs.deletedAt))))) return null;
+  const sent = dayOf(new Date(job.appliedAt));
+  const rows = await tx
+    .select({
+      id: jobs.id, company: jobs.company, title: jobs.title, location: jobs.location, notes: jobs.notes,
+      status: jobs.status, appliedAt: jobs.appliedAt, revision: jobs.revision,
+      mail: sql<string[]>`array_agg(${emails.id})`,
+    })
+    .from(jobs)
+    .innerJoin(emails, and(eq(emails.jobId, jobs.id), eq(emails.state, 'accepted')))
+    .where(and(isNull(jobs.deletedAt), eq(jobs.url, '')))
+    .groupBy(jobs.id);
+  const fits = rows.filter((row) => {
+    const day = row.appliedAt && dayOf(row.appliedAt);
+    return !!day && isSent(row.status) && day >= dayPlus(sent, -1) && day <= dayPlus(sent, RECEIPT_DAYS) &&
+      namesAgree(row.company, job.company) && rolesAgree(row.title, job.title) && !row.mail.some((id) => separated.includes(id));
+  });
+  return fits.length === 1 ? fits[0]! : null;
+}
 
 /** Writes one proposal through the same functions, and revision checks, a direct write uses. */
 async function apply(
   tx: Db,
-  row: { kind: ProposalKind; jobId: string | null; expectedRevision: number | null; payload: unknown },
+  row: { kind: ProposalKind; jobId: string | null; expectedRevision: number | null; payload: unknown; separated: string[] },
+  automatic: boolean,
 ): Promise<Applied> {
   if (row.kind === 'add') {
     const read = PAYLOAD.add.safeParse(row.payload);
     if (!read.success) return { refused: 'unreadable' };
     const { job, status } = read.data;
+    const known = await jobFromMail(tx, job, status, row.separated);
+    if (known) {
+      // The owner made that job, so changing it is theirs to accept.
+      if (automatic) return { refused: 'duplicate' };
+      // Only what the mail left empty: whatever the job says already is the owner's.
+      const outcome = await editJob(tx, known.id, Number(known.revision), {
+        url: job.url,
+        ...(!known.title && { title: job.title }),
+        ...(!known.location && { location: job.location }),
+        ...(!known.notes && { notes: job.notes }),
+      });
+      return outcome.ok ? { jobId: known.id, joined: true } : { refused: 'stale' };
+    }
     const added = await createJob(tx, { ...job, appliedAt: job.appliedAt ? new Date(job.appliedAt) : null }, status);
     return added.existed ? { refused: 'duplicate' } : { jobId: added.id };
   }
@@ -373,8 +443,11 @@ async function apply(
   return { refused: outcome.reason === 'stale' ? 'stale' : 'gone' };
 }
 
-/** Applies one pending proposal and marks it, or neither. A refused one stays pending. */
-function acceptIn(tx: Db, id: string): Promise<AcceptOutcome> {
+/** The receipts the owner saw on each addition they accept, by suggestion. */
+export type Receipts = Record<string, string[]>;
+
+/** Applies one pending proposal with its receipts and marks it, or none of it. A refused one stays pending. */
+export function acceptIn(tx: Db, id: string, receipts: string[] = [], automatic = false): Promise<AcceptOutcome> {
   return writeJobs(tx, async (inner) => {
     const [row] = await inner
       .select({
@@ -382,20 +455,22 @@ function acceptIn(tx: Db, id: string): Promise<AcceptOutcome> {
         jobId: mcpProposals.jobId,
         expectedRevision: mcpProposals.expectedRevision,
         payload: mcpProposals.payload,
+        separated: mcpProposals.separated,
       })
       .from(mcpProposals)
       .where(and(eq(mcpProposals.id, id), pending))
       .for('update');
     if (!row) return { ok: false, id, reason: 'handled' };
-    const result = await apply(inner, row);
+    const result = await apply(inner, row, automatic);
     if ('refused' in result) return { ok: false, id, reason: result.refused };
+    if (row.kind === 'add') await fileReceipts(inner, receipts.filter((email) => !row.separated.includes(email)), result.jobId);
     // An addition gets its job's id, so erasing that job takes the suggestion with it.
     await inner
       .update(mcpProposals)
-      .set({ status: 'accepted', jobId: result.jobId, resolvedAt: sql`now()` })
+      .set({ status: 'accepted', jobId: result.jobId, resolvedAt: sql`now()`, autoAdded: automatic ? 'new' : null })
       .where(eq(mcpProposals.id, id));
     await notify(inner, CHANNEL.changed);
-    return { ok: true, id, kind: row.kind, jobId: result.jobId };
+    return { ok: true, id, kind: row.kind, jobId: result.jobId, joined: !!result.joined };
   });
 }
 
@@ -404,7 +479,7 @@ export function acceptProposal(db: Db, id: string): Promise<AcceptOutcome> {
 }
 
 /** Accepts several in one transaction, oldest first. One that can't apply is skipped and stays pending. */
-export function acceptProposals(db: Db, ids: string[]): Promise<AcceptOutcome[]> {
+export function acceptProposals(db: Db, ids: string[], receipts: Receipts = {}): Promise<AcceptOutcome[]> {
   return writeJobs(db, async (tx) => {
     const rows = await tx
       .select({ id: mcpProposals.id })
@@ -413,7 +488,7 @@ export function acceptProposals(db: Db, ids: string[]): Promise<AcceptOutcome[]>
       .orderBy(mcpProposals.createdAt, mcpProposals.id);
     const known = new Set(rows.map((row) => row.id));
     const outcomes: AcceptOutcome[] = [];
-    for (const id of [...known, ...ids.filter((id) => !known.has(id))]) outcomes.push(await acceptIn(tx, id));
+    for (const id of [...known, ...ids.filter((id) => !known.has(id))]) outcomes.push(await acceptIn(tx, id, receipts[id]));
     return outcomes;
   });
 }
@@ -433,4 +508,51 @@ export function dismissProposals(db: Db, ids: string[]): Promise<string[]> {
 
 export async function dismissProposal(db: Db, id: string): Promise<boolean> {
   return (await dismissProposals(db, [id])).length > 0;
+}
+
+/** Keeps emails apart from an addition they are not the receipt of, for as long as the suggestion exists. */
+export async function separateReceipts(db: Db, id: string, emailIds: string[]): Promise<void> {
+  await db.update(mcpProposals)
+    .set({ separated: sql`${mcpProposals.separated} || ${JSON.stringify(emailIds)}::jsonb` })
+    .where(and(eq(mcpProposals.id, id), pending));
+}
+
+/**
+ * Takes accepted additions back: the job goes to Trash, its receipts wait in Found in your email again, and the
+ * suggestion waits once more (`pending`) or is turned down (`dismissed`). Only a job nobody has touched since: one
+ * that was edited, moved on or got an answer keeps all of it.
+ */
+export function undoAdditions(db: Db, ids: string[], to: 'pending' | 'dismissed'): Promise<{ undone: string[] }> {
+  return writeJobs(db, async (tx) => {
+    const rows = await tx
+      .select({ id: mcpProposals.id, jobId: jobs.id, company: jobs.company, updatedAt: jobs.updatedAt })
+      .from(mcpProposals)
+      .innerJoin(jobs, eq(jobs.id, mcpProposals.jobId))
+      .where(and(
+        inArray(mcpProposals.id, ids), eq(mcpProposals.kind, 'add'), eq(mcpProposals.status, 'accepted'),
+        isNull(jobs.deletedAt), eq(jobs.updatedAt, jobs.createdAt),
+        sql`not exists (
+          select 1 from ${emails} where ${emails.jobId} = ${jobs.id}
+          and (${emails.state} = 'pending' or (${emails.state} = 'accepted' and ${emails.kind} <> 'received'))
+        )`,
+        // A plan, a saved posting or notes are the owner's too, and none of them touches the job's own row.
+        ...[jobActivities, jobReferences, jobPrepNotes].map((table) =>
+          sql`not exists (select 1 from ${table} where ${table.jobId} = ${jobs.id})`),
+      ))
+      .orderBy(jobs.id)
+      .for('update', { of: jobs });
+    for (const row of rows) {
+      await tx.update(emails)
+        .set({ state: 'found', jobId: null, company: sql`coalesce(nullif(${emails.company}, ''), ${row.company})` })
+        .where(and(eq(emails.jobId, row.jobId), eq(emails.state, 'accepted')));
+      await markDeleted(tx, row.jobId, new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)));
+      await tx.update(mcpProposals)
+        .set(to === 'pending'
+          ? { status: 'pending', jobId: null, resolvedAt: null, autoAdded: null }
+          : { status: 'dismissed', jobId: null, resolvedAt: sql`now()`, autoAdded: 'seen' })
+        .where(eq(mcpProposals.id, row.id));
+    }
+    if (rows.length) await notify(tx, CHANNEL.changed);
+    return { undone: rows.map((row) => row.id) };
+  });
 }
