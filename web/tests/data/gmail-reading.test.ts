@@ -47,6 +47,23 @@ describe('reading what an email means', () => {
     ['Thanks for applying! In the meantime, we invite you to learn more about us on our website.', 'received'],
     ['We would like to invite you for a short call next week.', 'interview'],
     ['Our office moved to a new address.', undefined],
+    // Receipts that thank for the documents, for the interest, or for having applied.
+    ['Vielen Dank für dein Interesse an unserer Agentur und die Zusendung deiner Bewerbungsunterlagen.', 'received'],
+    ['Herzlichen Dank für die Zusendung Ihrer Bewerbungsunterlagen.', 'received'],
+    ['Vielen Dank für Ihr Interesse an Initech und Ihre Bewerbung.', 'received'],
+    ['Danke, dass du dich bei uns beworben hast!', 'received'],
+    ['Wir bestätigen den Eingang Ihrer Bewerbungsunterlagen.', 'received'],
+    ['Deine Bewerbung als Developer wurde erfolgreich versendet.', 'received'],
+    ['Alex, your application was sent to Initech', 'received'],
+    ['Vielen Dank für die Zusendung deiner Bewerbungsunterlagen. Leider müssen wir dir absagen.', 'rejected'],
+    // The same words when nobody has applied yet.
+    ['Vielen Dank für Ihr Interesse. Wir bitten um Zusendung Ihrer Bewerbungsunterlagen.', undefined],
+    ['Sobald wir Ihre Bewerbungsunterlagen erhalten haben, melden wir uns.', undefined],
+    ['Nach Eingang Ihrer Bewerbungsunterlagen rufen wir Sie an.', undefined],
+    ['Deine Bewerbung bei Initech wurde noch nicht abgeschickt.', undefined],
+    ['Du erhältst diesen Newsletter, weil du dich einmal bei uns beworben hast.', undefined],
+    ['Vielen Dank für dein Interesse an unserem Newsletter.', undefined],
+    ['Wir haben Ihre Unterlagen erhalten und prüfen Ihren Antrag.', undefined],
   ])('%s', (text, meaning) => {
     expect(findMeaning(text)?.meaning).toBe(meaning);
   });
@@ -227,6 +244,8 @@ describe('guessing the company an application email is about', () => {
   it.each([
     ['a gap after the German phrase', `für die Stelle${' '.repeat(8000)}!`, ''],
     ['the German phrase over and over', 'für die Stelle '.repeat(3000), ''],
+    ['a gap after the applied-for position', `Bewerbung auf die Position${' '.repeat(8000)}!`, ''],
+    ['the applied-for position over and over', 'auf die Position '.repeat(3000), ''],
     ['a gap before the company', `x${' '.repeat(40_000)} - Initech Group`, ''],
     ['a gap in the body', 'Hello', `für die Stelle${' '.repeat(1480)}!`],
   ])('reads hostile mail without stalling: %s', (_, subject, text) => {
@@ -239,6 +258,18 @@ describe('guessing the company an application email is about', () => {
     const text = 'Ihre Bewerbung für die Stelle Software Engineer, Web Development (all genders) wurde erfolgreich übermittelt.';
     expect(guessRole({ ...mail('Workable <noreply@candidates.workablemail.com>', 'Danke für Ihre Bewerbung bei Initech Group'), text }, 'Initech Group'))
       .toBe('Software Engineer, Web Development');
+  });
+
+  it.each([
+    ['Deine Bewerbung auf die Position Fullstack Developer (m/w/d) - E-Commerce mit Initech', '', 'Fullstack Developer'],
+    ['Deine Bewerbung bei Initech - Wir haben deine Bewerbung erhalten', 'Danke für deine Bewerbung auf die Stelle Senior Frontend Entwickler:in und dein Interesse.', 'Senior Frontend Entwickler:in'],
+    ['Deine Bewerbung', 'Vielen Dank für dein Interesse an der Position Product Owner bei Initech.', 'Product Owner'],
+    ['Deine Bewerbung', 'Danke für deine Bewerbung als Leiter Vertrieb und Marketing und dein Interesse.', 'Leiter Vertrieb und Marketing'],
+    // The mail never says which role.
+    ['Deine Bewerbung bei Initech - Wir haben deine Bewerbung erhalten', 'Wir melden uns, sobald die Stelle besetzt ist.', ''],
+    ['Deine Bewerbung', 'Wir haben viele Bewerbungen auf die Stelle erhalten.', ''],
+  ])('reads the role of "%s" / "%s" as "%s"', (subject, text, role) => {
+    expect(guessRole(mail('Initech <jobs@initech.example>', subject, text), 'Initech')).toBe(role);
   });
 
   it('reads the role, and not the company, from the subject', () => {

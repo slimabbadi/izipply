@@ -211,6 +211,32 @@ describe('syncing Gmail', () => {
     expect(await foundApplications(db)).toEqual([]);
   });
 
+  it('finds an application whose confirmation thanks for the documents and is signed by a recruiter', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive(
+      'documents',
+      'Lieber Alex,\n\nvielen Dank für dein Interesse an unserer Agentur und die Zusendung deiner Bewerbungsunterlagen. Bitte hab Verständnis, dass die Prüfung deiner Unterlagen etwas Zeit in Anspruch nimmt. Wir werden uns diese ansehen und uns dann umgehend bei dir melden.\n\nRobin Beispiel\nNordwerft Agentur für digitale Medien GmbH',
+      ['INBOX'],
+      'Deine Bewerbung auf die Position Fullstack Developer (m/w/d) - E-Commerce mit Initech',
+      'Robin Beispiel <candidate-7f3k2q@karriere.nordwerft.example>',
+    );
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 1, downloaded: 1, filed: 1 });
+    expect(await foundApplications(db)).toMatchObject([{ company: 'Nordwerft', role: 'Fullstack Developer', status: 'applied' }]);
+  });
+
+  it('leaves newsletters, job alerts and a recruiter asking for documents out of Found', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    const arrive = (id: string, from: string, subject: string, text: string) => gmail.arrive(id, text, ['INBOX'], subject, from);
+    arrive('newsletter', 'Nordwerft <news@nordwerft.example>', 'Karriere-News', 'Du erhältst diese Mail, weil du dich einmal bei uns beworben hast. Tipps für deine Bewerbungsunterlagen.');
+    arrive('alert', 'Jobbörse <alerts@jobs.example>', 'Neue Jobs für dich', 'Fullstack Developer bei Nordwerft. Jetzt Bewerbungsunterlagen hochladen.');
+    arrive('outreach', 'Robin Beispiel <robin@nordwerft.example>', 'Position Fullstack Developer', 'Vielen Dank für Ihr Interesse. Wir bitten um Zusendung Ihrer Bewerbungsunterlagen.');
+    arrive('insurer', 'Versicherung <service@versicherung.example>', 'Ihr Antrag', 'Vielen Dank für die Zusendung Ihrer Unterlagen. Wir haben Ihre Unterlagen erhalten.');
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ downloaded: 4, filed: 0 });
+    expect(await foundApplications(db)).toEqual([]);
+  });
+
   it('turns a found application into a reply to check when its company is added', async () => {
     const gmail = fakeGmail([]);
     await syncGmail(db, () => gmail.client, { ...quick, now: start });

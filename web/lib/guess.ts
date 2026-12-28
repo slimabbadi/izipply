@@ -3,7 +3,7 @@
  * the sender. Only a suggestion: the owner checks it before a job is added.
  */
 import {
-  ARROW, cleanCompany, companyFromDisplay, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, NOT_EMPLOYERS, parseSender,
+  ARROW, cleanCompany, companyFromDisplay, CONFIRMATION_END, CONFIRMATION_LEAD, displayIsStranger, isNotCompany, NOT_EMPLOYERS, parseSender,
   plainText, registrableLabel, systemSlugCompany, tidy, fromSlug,
 } from './mail-match';
 import { cleanTitle } from '@shared/text';
@@ -101,7 +101,7 @@ function fromSender(from: string): string {
   if (registrableLabel(sender.domain) === 'linkedin' && sender.local.startsWith('inmail')) return '';
   const slug = systemSlugCompany(sender);
   if (slug) return slug;
-  const display = companyFromDisplay(sender.display, sender);
+  const display = displayIsStranger(sender) ? '' : companyFromDisplay(sender.display, sender);
   if (display) return display;
   const label = registrableLabel(sender.domain);
   // A platform or applicant system's own domain never names the employer.
@@ -127,6 +127,8 @@ const ROLE: RegExp[] = [
   /\bals (.+?) bei\b/i,
   /\bfür die (?:stelle|position)\s+(?:als\s+)?(\S.{0,118}?\S)\s+(?:wurde|bei|ist)\b/i,
   new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?(${IN_SENTENCE}+?)\s+(?:(?:role|position)\s+)?at\b`, 'i'),
+  // "Deine Bewerbung auf die Position X (m/w/d)", "Interesse an der Stelle als X". Last: the ones above know where X ends.
+  /\b(?:auf|für|um|an)\s(?:die|der)\s(?:(?:offene|ausgeschriebene)n?\s)?(?:stelle|position)\s(?:als\s)?["„“]?([^\s"„“].{0,118}?)(?:\s(?:bei|beworben|erhalten|eingegangen)\b|["“”|!(\n]|\.(?:\s|$)| - | – |$)/i,
 ];
 
 const JOB_TITLE =
@@ -140,7 +142,11 @@ const PROSE_TAIL = new RegExp(
   'i',
 );
 
-function cleanRole(raw: string): string {
+/** "… als Developer wurde erfolgreich versendet", "… als Developer und dein Interesse": the sentence goes on after the role. */
+const GERMAN_TAIL = /\s(?:(?:wurde|ist)|und\s(?:deine?|ihre?|für|dass|die))\b.*$/i;
+
+function cleanRole(sentence: string): string {
+  const raw = sentence.replace(GERMAN_TAIL, '');
   const role = raw.replace(PROSE_TAIL, '');
   return tidy(role === raw || JOB_TITLE.test(role) ? role : '');
 }
