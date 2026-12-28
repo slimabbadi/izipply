@@ -159,7 +159,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
 
   return (
     <>
-      <div className="topbar page-head compact wide">
+      <div className="topbar page-head wide">
         <div>
           <h1 className="crumb">Jobs</h1>
           <p className="page-meta">

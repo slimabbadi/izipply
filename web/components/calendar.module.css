@@ -5,40 +5,6 @@
 
 /* Header: the shell's page head, querying its own column width for the compact toolbar. */
 .header { container-type: inline-size; }
-.headMain { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.todayTile {
-  display: grid;
-  flex: none;
-  min-width: 52px;
-  width: max-content;
-  overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  text-align: center;
-}
-.todayTile span {
-  padding: 3px 0;
-  white-space: nowrap;
-  background: var(--bg-active);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-.todayTile strong {
-  padding: 4px 0 6px;
-  white-space: nowrap;
-  color: var(--text);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-.titleBlock { min-width: 0; }
-.title { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
-.range { margin-top: 4px; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .headActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .navGroup { display: inline-flex; align-items: center; gap: 4px; }
 .iconButton { width: 36px; padding: 0; }
@@ -376,10 +342,11 @@
 }
 
 @container (max-width: 760px) {
-  .headActions { width: 100%; }
-  .viewSwitch { flex: 1 1 100%; justify-content: center; }
-  .viewSwitch button { flex: 1; white-space: nowrap; }
-  .addButton { flex: 1 1 100%; }
+  /* The month steps sit beside the title, and the views share the row below with Add entry. */
+  .header > .headTitle { flex-basis: calc(100% - 190px); }
+  .headActions { display: contents; }
+  .viewSwitch { flex: 1 1 calc(100% - 140px); justify-content: center; }
+  .viewSwitch button { flex: 1; min-width: 0; white-space: nowrap; }
 
   .weekday { padding: 6px 0; text-align: center; font-size: 11px; letter-spacing: 0; white-space: nowrap; }
   .day { align-items: center; gap: 2px; min-height: 64px; padding: 4px 2px; }
