@@ -33,7 +33,7 @@ a:hover { text-decoration-color: currentColor; }
 .ext-conn-link, .ext-link { color: var(--accent-text); text-underline-offset: 3px; }
 .ext-conn-link { justify-self: start; padding-left: 26px; }
 .ext-conn-side { padding: 12px 10px 0; border-top: 1px solid var(--line); }
-.ext-conn-head { justify-items: end; text-align: right; }
+.ext-conn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .ext-conn-head .ext-conn-link { padding-left: 0; }
 
 /* Shell: sidebar and canvas */
@@ -114,19 +114,15 @@ a:hover { text-decoration-color: currentColor; }
 .crumbs a:hover { color: var(--text); }
 .crumbs [aria-current] { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-/* A page header: title over a meta line, actions on the right. It scrolls with the page. */
-.topbar.page-head { position: static; flex-wrap: wrap; align-items: flex-start; min-height: 0; padding: calc(32px + env(safe-area-inset-top)) calc(32px + env(safe-area-inset-right)) 0 calc(32px + env(safe-area-inset-left)); background: none; border: 0; backdrop-filter: none; }
-.page-head .crumb { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
-/* Title and meta share one line, so the page's data starts right under its controls. */
-.topbar.page-head.compact { align-items: center; padding-top: calc(16px + env(safe-area-inset-top)); }
-.page-head.compact > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
-.page-head.compact .crumb { font-size: 17px; letter-spacing: -0.011em; }
-.page-meta { margin-top: var(--space-sm); color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+/* A page header: title and meta on one line, actions on the right. It scrolls with the page. Its height and the title's
+   line are fixed, so the title sits at the same height on every page, whatever is beside it. */
+.topbar.page-head { position: static; flex-wrap: wrap; row-gap: 8px; min-height: calc(52px + env(safe-area-inset-top)); padding: calc(16px + env(safe-area-inset-top)) calc(32px + env(safe-area-inset-right)) 0 calc(32px + env(safe-area-inset-left)); background: none; border: 0; backdrop-filter: none; }
+.page-head > :first-child { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 0; }
+.page-head .crumb { font-size: 17px; line-height: 24px; letter-spacing: -0.011em; }
+.page-meta { color: var(--text-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
 
 .content { width: 100%; max-width: var(--content-max); margin: 0 auto; padding: 32px calc(32px + env(safe-area-inset-right)) 96px calc(32px + env(safe-area-inset-left)); display: grid; gap: 32px; align-content: start; }
-.page-head + .content { padding-top: 24px; }
-.page-head.compact .page-meta { margin-top: 0; font-size: 13px; }
-.page-head.compact + .content { padding-top: 12px; }
+.page-head + .content { padding-top: 12px; }
 .content.wide { max-width: none; }
 .page-head { width: 100%; max-width: var(--content-max); margin-inline: auto; }
 
@@ -446,7 +442,6 @@ option { background: var(--bg-raised); color: var(--text); }
   .shell .account-menu { top: calc(100% + 6px); right: 0; bottom: auto; left: auto; }
   .shell .nav-group { display: contents; }
   .ext-conn-side { display: none; }
-  .ext-conn-head { justify-items: start; text-align: left; }
   .shell .nav-label { display: none; }
   .shell .sidebar nav { position: fixed; inset: auto 0 0; z-index: 4; flex-direction: row; gap: 0; padding: 6px calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); background: color-mix(in srgb, var(--bg-sidebar) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
   .shell .sidebar nav { overflow: visible; }
@@ -456,10 +451,11 @@ option { background: var(--bg-raised); color: var(--text); }
   .shell .sidebar nav a .icon { width: 20px; height: 20px; }
   .shell .badge { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
   .topbar { top: calc(52px + env(safe-area-inset-top)); padding: 8px calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left)); }
-  .topbar.page-head { padding: 24px calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
+  .topbar.page-head { min-height: 40px; padding: 16px calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
   .page-head .btn.primary { display: none; }
   .content { padding: 24px calc(16px + env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); gap: 32px; }
   .topbar-actions { flex: 1; width: auto; }
+  .page-head .topbar-actions { flex: none; }
   .settings-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .settings-tab { justify-content: center; padding-inline: 8px; text-align: center; white-space: normal; line-height: 1.25; }
   /* Filters, sort and Board / List share one row; a sort too long for it is written out in its chip below. */

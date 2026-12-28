@@ -1,4 +1,5 @@
 import { Skeleton } from '@shared-ui/Skeleton';
+import { PageHeadSkeleton } from '@/components/page-head-skeleton';
 
 const TABS = [0, 1, 2, 3, 4, 5];
 const SETTINGS = [0, 1, 2];
@@ -6,14 +7,15 @@ const SETTINGS = [0, 1, 2];
 export default function SettingsLoading() {
   return (
     <>
-      <div className="topbar page-head narrow" aria-hidden="true">
-        <Skeleton width={96} height={24} />
-        <Skeleton width={160} height={14} />
-      </div>
+      <PageHeadSkeleton title={68} className="narrow">
+        <Skeleton width={230} height={13} />
+      </PageHeadSkeleton>
       <div className="content narrow loading-content" aria-busy="true">
         <p role="status" className="sr-only">Loading…</p>
         <div className="settings-tabs" aria-hidden="true">
-          {TABS.map((i) => <Skeleton key={i} width={86} height={34} />)}
+          {TABS.map((i) => (
+            <div key={i} className="h-8.5 w-21.5 max-desk:w-auto pointer-coarse:h-11"><Skeleton height="100%" /></div>
+          ))}
         </div>
         <div className="settings-panel" aria-hidden="true">
           {SETTINGS.map((i) => (

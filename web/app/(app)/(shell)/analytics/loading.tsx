@@ -1,31 +1,31 @@
 import { Skeleton } from '@shared-ui/Skeleton';
+import { PageHeadSkeleton } from '@/components/page-head-skeleton';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import styles from './analytics.module.css';
 
 export default function AnalyticsLoading() {
   return (
     <>
-      <div className="topbar page-head" aria-hidden="true">
-        <div className="skeleton-stack">
-          <Skeleton width={112} height={24} />
-          <Skeleton width={280} height={14} />
-        </div>
-        <div className="topbar-actions">
-          <Skeleton width={84} height={36} />
-        </div>
-      </div>
+      <PageHeadSkeleton title={82} meta={[240, 120]}>
+        <div className="topbar-actions h-9 w-18 pointer-coarse:h-11"><Skeleton width="100%" height="100%" /></div>
+      </PageHeadSkeleton>
       <div className={`content ${styles.page} loading-content`} aria-busy="true">
         <p role="status" className="sr-only">Loading…</p>
         <header className={styles.lede} aria-hidden="true">
           <div className={styles.controls}>
             <div className={styles.viewControls}>
-              <Skeleton width={224} height={32} />
-              <Skeleton width={160} height={32} />
+              <div className="h-8.5 w-76 max-desk:w-full pointer-coarse:h-12.5"><Skeleton height="100%" /></div>
+              <div className="h-8.5 w-55 max-desk:w-full pointer-coarse:h-12.5"><Skeleton height="100%" /></div>
             </div>
             <div className={styles.range}>
-              <Skeleton width={150} height={36} />
-              <Skeleton width={150} height={36} />
-              <Skeleton width={64} height={36} />
+              {/* The dates carry a label above the field. */}
+              {[0, 1].map((i) => (
+                <div key={i} className="flex h-15.75 w-34 flex-col justify-between pointer-coarse:h-17.75">
+                  <Skeleton width={34} height={13} />
+                  <div className="h-9 pointer-coarse:h-11"><Skeleton height="100%" /></div>
+                </div>
+              ))}
+              <div className="h-9 w-16 pointer-coarse:h-11"><Skeleton height="100%" /></div>
             </div>
           </div>
         </header>

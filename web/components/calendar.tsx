@@ -235,7 +235,6 @@ export function Calendar({
   const isToday = (day: string) => day === today;
   const title = monthYearLabel(date);
   const rangeText = calendarRangeLabel(calendarRange(view, date));
-  const todayTileMonth = formatCalendarDay(today, { month: 'short' });
   const detailItem = dialog?.kind === 'detail' || dialog?.kind === 'edit'
     ? items.find((item) => item.key === dialog.key)
     : undefined;
@@ -243,15 +242,9 @@ export function Calendar({
   return (
     <>
       <header className={`topbar page-head ${styles.header}`}>
-        <div className={styles.headMain}>
-          <div className={styles.todayTile} aria-hidden="true">
-            <span>{todayTileMonth}</span>
-            <strong>{dayOfMonth(today)}</strong>
-          </div>
-          <div className={styles.titleBlock}>
-            <h1 className={styles.title}>{title}</h1>
-            <p className={styles.range}>{rangeText}</p>
-          </div>
+        <div className={styles.headTitle}>
+          <h1 className="crumb">{title}</h1>
+          <p className="page-meta">{rangeText}</p>
         </div>
         <div className={styles.headActions}>
           <div className={styles.navGroup} role="group" aria-label="Move through the calendar">

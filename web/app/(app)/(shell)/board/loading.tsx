@@ -1,4 +1,5 @@
 import { Skeleton } from '@shared-ui/Skeleton';
+import { PageHeadSkeleton } from '@/components/page-head-skeleton';
 
 const COLUMNS = [0, 1, 2, 3, 4];
 const CARDS = [0, 1, 2];
@@ -6,16 +7,9 @@ const CARDS = [0, 1, 2];
 export default function BoardLoading() {
   return (
     <>
-      <div className="topbar page-head compact wide" aria-hidden="true">
-        {/* As tall as the title beside its meta line. */}
-        <div style={{ height: 21.5, alignItems: 'center' }}>
-          <Skeleton width={40} height={17} />
-          <Skeleton width={190} height={13} />
-        </div>
-        <div className="topbar-actions max-desk:hidden">
-          <Skeleton width={112} height={36} />
-        </div>
-      </div>
+      <PageHeadSkeleton title={40} meta={[190]} className="wide">
+        <div className="topbar-actions max-desk:hidden"><Skeleton width={112} height={36} /></div>
+      </PageHeadSkeleton>
       <div className="content wide board-content loading-content" aria-busy="true">
         <p role="status" className="sr-only">Loading…</p>
         <div className="list-tools" aria-hidden="true">

@@ -71,7 +71,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <>
       <div className="topbar page-head narrow">
-        <h1 className="crumb">Settings</h1>
+        <div><h1 className="crumb">Settings</h1></div>
         <ExtensionConnection lastSync={lastSync} now={new Date()} variant="head" />
       </div>
       <div className="content narrow">

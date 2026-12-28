@@ -72,7 +72,7 @@ test('every page shares one title top edge and one shell column grid', async ({ 
   await page.setViewportSize({ width: 1280, height: 900 });
   const headPages: [string, string | null][] = [
     ['/', 'Home'],
-    // Jobs is left out while it is the only page on the compact header, whose title sits higher.
+    ['/board', 'Jobs'],
     ['/calendar', null],
     ['/analytics', 'Analytics'],
     ['/analytics/efforts', 'Proof of efforts'],
@@ -157,6 +157,10 @@ test('at 390px the tab bar stays as it was, the avatar sits in the brand bar, an
 
 /** What sits above the data on each page, and the first piece of data where its place doesn't depend on what is stored. */
 const PLACEHOLDERS: [path: string, places: string[]][] = [
+  ['/', ['.page-head', '.page-head + .content']],
+  ['/analytics', ['.page-head', '.page-head + .content', '.stats']],
+  ['/calendar', ['.page-head', '.page-head + .content', '[class*="weekdays"]']],
+  ['/settings', ['.page-head', '.settings-tabs', '.setting']],
   ['/board', ['.page-head', '.list-toolbar', '.stage-tabs', '.board', '.board .skeleton-card, .board .card']],
 ];
 

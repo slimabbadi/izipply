@@ -211,18 +211,16 @@ export default async function Home() {
   return (
     <>
       <div className={`topbar page-head ${styles.head}`}>
-        <div className={styles.title}>
+        <div>
           <h1 className="crumb">Home</h1>
           <p className="page-meta">{longDate(now)}</p>
-        </div>
-        <div className={styles.aside}>
           {streak.days > 1 && (
             <p className={styles.streak}>
               Applied {streak.days} days in a row{streak.extendedToday ? '' : '. Send one today to keep it'}
             </p>
           )}
-          {(jobs.length > 0 || waits > 0) && <HomeCustomize layout={layout} />}
         </div>
+        {(jobs.length > 0 || waits > 0) && <HomeCustomize layout={layout} />}
       </div>
 
       <div className={`content ${styles.page}`}>
