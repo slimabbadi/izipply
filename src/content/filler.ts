@@ -325,7 +325,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
       ui.toast(`Filled ${report.filled} ${report.filled === 1 ? 'field' : 'fields'}.${attention} Check them, then submit.${untracked}`,
         ...undoAction,
         ...review,
-        { label: 'Mark as applied', run: () => submitted(true) },
+        ...(isLoopbackPage(location.href) ? [] : [{ label: 'Mark as applied', run: () => submitted(true) }]),
       );
     }
     return report;
@@ -429,7 +429,7 @@ export function startFiller(ctx: ContentScriptContext, flow: Flow | null = null)
   async function checkSubmission() {
     const settings = await getSettings();
     if (!settings.enabled) return;
-    if (isSurveyPage(document, location.href)) {
+    if (neverAJob()) {
       remembered = null;
       easyApply = null;
       return;

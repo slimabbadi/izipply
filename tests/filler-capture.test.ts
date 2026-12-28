@@ -233,6 +233,15 @@ describe('a page on this computer', () => {
     expect(storedApps()).toEqual([]);
   });
 
+  it.each([['http://127.0.0.1:8764/', 'filled'], ['https://jobs.example.com/thanks', 'applied']])(
+    'a confirmation on %s leaves the filled job %s', async (url, status) => {
+      preload([application('7', { title: 'Senior Product Engineer', status: 'filled' })]);
+      start(url, `${jsonLd('Senior Product Engineer', 'Nordlicht Systems')}<h1>Thank you for your application</h1>`, 'Thanks', false);
+      await settle();
+      expect(storedApps()).toMatchObject([{ status }]);
+    },
+  );
+
   it('records the same steps on an employer’s page', async () => {
     start('https://jobs.example.com/jobs/1/apply', form, 'Senior Product Engineer', true);
     await settle(0);
