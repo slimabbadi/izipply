@@ -29,6 +29,7 @@ import { browserSync } from '@/lib/extension-connection';
 import { gmailHealth, gmailSettingsRow } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
+import { prolifeConfig } from '@/lib/prolife/config';
 import { trashCount } from '@/lib/purge-jobs';
 import { getSystemHealth } from '@/lib/system-health';
 import { initialSettingsTab } from '@/lib/settings-tabs';
@@ -203,6 +204,21 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       }} />
                     )}
                   </section>
+                  {prolifeConfig() && (
+                    <section className="setting" aria-labelledby="prolife-h">
+                      <div className="setting-body">
+                        <h2 id="prolife-h">ProLife</h2>
+                        <p>
+                          Compare the applications ProLife prepared with your board, and add or link them one by one. izipply
+                          reads your private ProLife repository from GitHub only while you review, and never writes to it.
+                        </p>
+                        <p className="hint">To disconnect, remove the ProLife token from this server’s settings. Jobs you added stay.</p>
+                      </div>
+                      <div className="setting-foot">
+                        <Button asChild className={SETTING_ACTION}><Link href="/settings/prolife" prefetch={false}>Review applications</Link></Button>
+                      </div>
+                    </section>
+                  )}
                 </>
               ),
             },

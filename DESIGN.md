@@ -631,6 +631,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `PageHydration` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks one page's own client tree hydrated so the shell's HydrationMark waits for the streamed page too. Renders nothing visible. |
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
+| `ProlifeImport` | [web/components/prolife-import.tsx](web/components/prolife-import.tsx) | One ProLife batch beside the board: add, link, mark as applied or dismiss each application. |
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Home's Answers to confirm: one press per answer, handled rows kept in place with Undo. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a follow-up on Home. |
 | `SectionCard` | [web/components/section-card.tsx](web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |

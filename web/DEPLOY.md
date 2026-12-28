@@ -122,6 +122,26 @@ port answers after an update.
   `tailscale serve --bg 3400` and use the resulting HTTPS hostname for auth, redirects and
   extension sync. Access requires a device on your tailnet. [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
+### Connect a private ProLife repository
+
+Optional, and off until both settings below are in `.env`. The server then reads that one repository from GitHub, only
+while you review a batch in Settings, and sends its contents nowhere else.
+
+1. On GitHub, create a fine-grained personal access token limited to the ProLife repository, with **Issues: Read-only**
+   and **Contents: Read-only** and an expiry date. Don't reuse a broader token.
+2. Add the settings to `.env` and restart the web service:
+
+   ```sh
+   PROLIFE_REPOSITORY=owner/repository
+   PROLIFE_GITHUB_TOKEN=github_pat_...
+   # Only if someone other than the repository's owner publishes the issues, such as a bot:
+   PROLIFE_AUTHORS=owner,publisher[bot]
+   ```
+
+To disconnect, remove the token and restart, then revoke it on GitHub. Jobs you added stay. The connection ignores these
+settings in the demo and while `DEV_SKIP_SIGN_IN` is on. Links to ProLife are not in the JSON export, so a database
+rebuilt from an export asks about each application again; a database backup keeps them.
+
 ## Demo deployment (demo.izipply.com)
 
 The public demo at https://demo.izipply.com runs the real web app against one schema per visitor in

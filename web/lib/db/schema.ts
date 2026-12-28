@@ -98,6 +98,20 @@ export const jobAliases = pgTable('job_aliases', {
   jobId: text('job_id').notNull().references(() => jobs.id),
 });
 
+/**
+ * What the owner decided about one application record in the private ProLife repository. Web-only: never
+ * synced, exported or shown to an MCP client. Nothing here came from existing rows, so it starts empty.
+ */
+export const prolifeRecords = pgTable('prolife_records', {
+  /** `{GitHub repository id}#{issue number}`: opaque numbers, so it can outlive the job's content. */
+  source: text('source').primaryKey(),
+  /** The job this record belongs to. Null when the owner dismissed the record instead. */
+  jobId: text('job_id').references(() => jobs.id),
+  /** Digest of the evidence last accepted or dismissed, so the same evidence is never offered twice. Empty when only linked. */
+  evidence: text('evidence').notNull().default(''),
+  decidedAt: at('decided_at').notNull().defaultNow(),
+}, (t) => [uniqueIndex('prolife_records_job').on(t.jobId)]);
+
 export const deviceTokens = pgTable('device_tokens', {
   id: text('id').primaryKey(),
   hash: text('hash').notNull().unique(),
