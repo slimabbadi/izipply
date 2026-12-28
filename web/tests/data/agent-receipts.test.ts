@@ -162,6 +162,29 @@ describe('undoing additions', () => {
   });
 });
 
+describe('what the owner did meanwhile', () => {
+  const plans: [string, (jobId: string) => Promise<unknown>][] = [
+    ['an interview', (jobId) => db.insert(schema.jobActivities).values({ jobId, kind: 'interview', day: today })],
+    ['a saved posting', (jobId) => db.insert(schema.jobReferences).values({ jobId })],
+    ['notes to prepare', (jobId) => db.insert(schema.jobPrepNotes).values({ jobId, notes: 'Ask about travel' })],
+  ];
+  it.each(plans)('keeps a job from being undone: %s', async (_, plan) => {
+    const id = await suggest('Blaufeld', 'Software Engineer');
+    const [outcome] = await acceptProposals(db, [id]);
+    await plan(outcome!.ok ? outcome!.jobId : '');
+    expect((await undoAdditions(db, [id], 'dismissed')).undone).toEqual([]);
+    expect(await board()).toHaveLength(1);
+  });
+
+  it('keeps an email apart when an older page still sends it along', async () => {
+    const id = await suggest('Blaufeld', 'Software Engineer');
+    await mail({ id: 'm1', company: 'Blaufeld' });
+    await separateReceipts(db, id, ['m1']);
+    await acceptProposals(db, [id], { [id]: ['m1'] });
+    expect((await email('m1')).state).toBe('found');
+  });
+});
+
 describe('an agent the owner lets add by itself', () => {
   const token = async (autoAdd: schema.AutoAdd) => {
     await createDeviceToken(db, 'Scout', 'mcp');

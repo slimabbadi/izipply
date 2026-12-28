@@ -5,7 +5,7 @@ import { norm } from '@shared/text';
 import { STATUSES, type Status } from '@shared/types';
 import { dayOf, dayPlus } from '../dates';
 import type { Db } from '../db';
-import { emails, jobs, mcpProposals, type ProposalKind } from '../db/schema';
+import { emails, jobActivities, jobPrepNotes, jobReferences, jobs, mcpProposals, type ProposalKind } from '../db/schema';
 import { fileReceipts } from '../emails';
 import { isSent, jobInput, markDeleted, writeJobs, type JobInput } from '../jobs';
 import { CHANNEL, notify } from '../live';
@@ -463,7 +463,7 @@ export function acceptIn(tx: Db, id: string, receipts: string[] = [], automatic 
     if (!row) return { ok: false, id, reason: 'handled' };
     const result = await apply(inner, row, automatic);
     if ('refused' in result) return { ok: false, id, reason: result.refused };
-    if (row.kind === 'add') await fileReceipts(inner, receipts, result.jobId);
+    if (row.kind === 'add') await fileReceipts(inner, receipts.filter((email) => !row.separated.includes(email)), result.jobId);
     // An addition gets its job's id, so erasing that job takes the suggestion with it.
     await inner
       .update(mcpProposals)
@@ -535,6 +535,9 @@ export function undoAdditions(db: Db, ids: string[], to: 'pending' | 'dismissed'
           select 1 from ${emails} where ${emails.jobId} = ${jobs.id}
           and (${emails.state} = 'pending' or (${emails.state} = 'accepted' and ${emails.kind} <> 'received'))
         )`,
+        // A plan, a saved posting or notes are the owner's too, and none of them touches the job's own row.
+        ...[jobActivities, jobReferences, jobPrepNotes].map((table) =>
+          sql`not exists (select 1 from ${table} where ${table.jobId} = ${jobs.id})`),
       ))
       .orderBy(jobs.id)
       .for('update', { of: jobs });

@@ -602,6 +602,8 @@ export async function restoreIgnoredFoundAction(form: FormData): Promise<void> {
 const proposalIds = z.array(id).min(1).max(MAX_PENDING_PROPOSALS).transform((ids) => [...new Set(ids)]);
 
 const receiptIds = z.array(id).min(1).max(500);
+/** What was added by itself can pile up past the queue's limit while the owner is away. */
+const additionIds = z.array(id).min(1).max(5000);
 
 /** Applies the agent suggestions the owner approved, with the receipts they saw on them. Each result says whether it was applied. */
 export async function acceptProposalsAction(ids: string[], receipts: Receipts = {}) {
@@ -628,7 +630,7 @@ export async function dismissProposalsAction(ids: string[]) {
 /** Takes accepted additions back, to wait again or to be turned down. Returns the ones nobody had changed since. */
 export async function undoAdditionsAction(ids: string[], to: 'pending' | 'dismissed') {
   await requireOwner();
-  const result = await undoAdditions(db, proposalIds.parse(ids), z.enum(['pending', 'dismissed']).parse(to));
+  const result = await undoAdditions(db, additionIds.parse(ids), z.enum(['pending', 'dismissed']).parse(to));
   refresh();
   return result;
 }
@@ -643,7 +645,7 @@ export async function separateReceiptsAction(proposalId: string, emailIds: strin
 /** The owner has seen what was added without a click. */
 export async function markAdditionsSeenAction(ids: string[]): Promise<void> {
   await requireOwner();
-  await markAdditionsSeen(db, z.array(id).min(1).max(5000).parse(ids));
+  await markAdditionsSeen(db, additionIds.parse(ids));
   refresh();
 }
 
