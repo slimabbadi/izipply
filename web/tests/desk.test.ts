@@ -94,7 +94,7 @@ describe('reading', () => {
       { name: 'Source', value: '', stop: 'A friend', free: false },
       { name: 'constructor', value: 'Robin', options: [], filled: true, free: true },
     ]);
-    expect(await (await open('memory')).json()).toEqual({ floor: 70000, target: 85000, answers: [['Work permit', 'EU citizen']] });
+    expect(await (await open('memory')).json()).toEqual({ digest: 'bank-1', floor: 70000, target: 85000, answers: [['Work permit', 'EU citizen']] });
     expect(await (await open('decisions')).json()).toMatchObject([{ subject: 'skip', reason: 'Pay', title: 'A: B' }]);
     expect(desk.received.every(({ method, headers }) => method === 'GET' && headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
   });
@@ -125,7 +125,7 @@ describe('reading', () => {
 
   it.each([
     ['a redirect', 302, '', 502, 'broken'], ['a refused key', 403, '', 502, 'refused'], ['a proxy without the desk', 502, '', 503, 'away'],
-    ['a page that isn’t JSON', 200, '<html>', 502, 'broken'], ['another shape', 200, '{"jobs":{}}', 502, 'broken'],
+    ['a page that isn’t JSON', 200, '<html>', 502, 'broken'], ['its own failure', 500, '{"error":"private-title"}', 502, 'broken'], ['another shape', 200, '{"jobs":{}}', 502, 'broken'],
     ['an application it can’t read', 200, '{"jobs":[{"id":"4","title":"private-title"}]}', 502, 'broken'],
   ])('tells %s apart, without quoting it', async (_, status, body, shown, kind) => {
     desk.answer = (__, response) => response.writeHead(status, { location: `${desk.origin}/elsewhere` }).end(body);
@@ -159,12 +159,12 @@ describe('deciding', () => {
   it('sends each kind of decision in the desk’s own shape', async () => {
     await decideDeskAction({ event: 'revise', id: 4, version: 3, reason: ' Too long ' });
     await decideDeskAction({ event: 'answer', id: 4, version: 3, question: 'Source', answer: 'LinkedIn' });
-    await decideDeskAction({ event: 'settings', floor: 70000, target: 80000, answers: [['Work permit', 'EU']] });
+    await decideDeskAction({ event: 'settings', digest: 'bank-1', floor: 70000, target: 80000, answers: [['Work permit', 'EU']] });
     await decideDeskAction({ event: 'pushback', id: 4, requirements: [' GraphQL '], note: '' });
     expect(sent().map(({ body }) => body)).toEqual([
       { event: 'revise', id: 4, version: 3, reason: 'Too long', feedback: 'Too long' },
       { event: 'answer', id: 4, version: 3, question: 'Source', answer: 'LinkedIn' },
-      { event: 'settings', floor: 70000, target: 80000, answers: { 'Work permit': 'EU' } },
+      { event: 'settings', digest: 'bank-1', floor: 70000, target: 80000, answers: { 'Work permit': 'EU' } },
       { event: 'pushback', id: 4, requirements: [' GraphQL '], note: '' },
     ]);
   });
@@ -173,7 +173,7 @@ describe('deciding', () => {
     ['one of Scout’s own events', { event: 'claim', id: 4, version: 3, reason: '' }], ['no version', { event: 'approve', id: 4, reason: '' }],
     ['an extra field', { ...skip, state: 'submitted' }], ['no feedback', { event: 'revise', id: 4, version: 3, reason: ' ' }],
     ['several applications', { ...skip, id: [4, 5] }], ['a long pushback note', { event: 'pushback', id: 4, requirements: ['A'], note: 'x'.repeat(2001) }],
-    ['a pushback on nothing', { event: 'pushback', id: 4, requirements: [], note: '' }],
+    ['settings without the bank they came from', { event: 'settings', floor: null, target: null, answers: [] }], ['a pushback on nothing', { event: 'pushback', id: 4, requirements: [], note: '' }],
   ])('refuses %s before the desk hears it', async (_, decision) => {
     expect(await decideDeskAction(decision as DeskDecision)).toMatchObject({ ok: false, kind: 'refused' });
     expect(desk.received).toEqual([]);
@@ -181,7 +181,7 @@ describe('deciding', () => {
 
   it('refuses more than the desk takes', async () => {
     const answers = Array.from({ length: 8 }, (_, i): [string, string] => [`Question ${i}`, 'x'.repeat(15_000)]);
-    expect(await decideDeskAction({ event: 'settings', floor: null, target: null, answers })).toMatchObject({ ok: false, kind: 'refused' });
+    expect(await decideDeskAction({ event: 'settings', digest: 'bank-1', floor: null, target: null, answers })).toMatchObject({ ok: false, kind: 'refused' });
     expect(desk.received).toEqual([]);
   });
 
@@ -197,12 +197,13 @@ describe('deciding', () => {
 
   it.each([
     ['times out', null], ['drops the connection', 'drop'], ['redirects', 307], ['fails', 500], ['is a proxy without the desk', 502],
-    ['answers with something unreadable', 200],
+    ['answers with something unreadable', 200], ['reports its own failure', 'error'],
   ])('says the result is unknown and never sends it again when the desk %s', async (_, how) => {
     const real = AbortSignal.timeout.bind(AbortSignal);
     if (how === null) vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => real(60));
     desk.answer = (request, response) => {
       if (how === 'drop') request.socket.destroy();
+      else if (how === 'error') response.writeHead(500, { 'content-type': 'application/json' }).end('{"error":"private-detail"}');
       else if (typeof how === 'number') response.writeHead(how, { location: `${desk.origin}/decision` }).end('<html>');
     };
     expect(await decideDeskAction(skip)).toMatchObject({ ok: false, kind: 'unknown' });

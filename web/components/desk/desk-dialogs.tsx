@@ -149,7 +149,7 @@ function BankForm({ memory, send, onBusy }: { memory: DeskMemory; send: SendDeci
     if (new Set(answers.map(([question]) => question)).size < answers.length) return setProblem('Two rows have the same question. Keep one.');
     onBusy(true);
     setProblem(null);
-    const failed = await send({ event: 'settings', floor: low, target: high, answers });
+    const failed = await send({ event: 'settings', digest: memory.digest, floor: low, target: high, answers });
     onBusy(false);
     setProblem(failed);
   };
@@ -192,7 +192,7 @@ function BankForm({ memory, send, onBusy }: { memory: DeskMemory; send: SendDeci
   );
 }
 
-/** The salary range and stable answers Scout reuses. Read again each time it opens, because saving replaces all of it. */
+/** The salary range and stable answers Scout reuses. Read again each time it opens. Saving replaces all of it, so it names the bank it read. */
 export function AnswerBankDialog({ send, onClose }: { send: SendDecision; onClose: () => void }) {
   const { value, problem } = useLoaded(readMemory);
   const [busy, setBusy] = useState(false);

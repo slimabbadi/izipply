@@ -16,13 +16,14 @@ let jobs: Raw[];
 let details: Record<number, Record<string, unknown>>;
 let away: string | null;
 let pageFails: boolean;
+let bank: string;
 let view: Awaited<ReturnType<typeof mount>>;
 
 const answer = (body: unknown, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status });
 const reply = (path: string): Response => {
   if (away) return answer({ error: away, kind: 'away' }, 503);
   if (path === 'queue') return answer(deskAnswers.queue.parse({ jobs }));
-  if (path === 'memory') return answer({ floor: 70000, target: 85000, answers: [['Work permit', 'EU']] });
+  if (path === 'memory') return answer({ digest: bank, floor: 70000, target: 85000, answers: [['Work permit', 'EU']] });
   const id = Number(path.split('/')[1]);
   if (path.startsWith('job/')) return answer(deskAnswers.job.parse({ ...rawDetail(jobs.find((job) => job.id === id)), ...details[id] }));
   if (/\/0(\/dark)?$/.test(path)) return new Response('page');
@@ -54,6 +55,7 @@ beforeEach(() => {
   details = {};
   away = null;
   pageFails = false;
+  bank = 'bank-1';
   decideDeskAction.mockReset().mockResolvedValue(ok());
   vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(reply(url.replace('/api/prolife/desk/', '')))));
   URL.createObjectURL = vi.fn(() => 'blob:page');
@@ -227,6 +229,21 @@ describe('questions', () => {
     expect(text()).toContain('Skip this application');
     expect(view.container.querySelector<HTMLTextAreaElement>('#desk-decision textarea')!.value).toBe('Source: A friend');
     expect(answered()).toHaveLength(1);
+  });
+});
+
+describe('the answer bank', () => {
+  it('names the bank it read when it opened, and keeps what was typed when that one is outdated', async () => {
+    decideDeskAction.mockResolvedValue({ ok: false, kind: 'refused', message: 'The answer bank changed since you opened it.' });
+    await open();
+    await press('Answer bank');
+    bank = 'bank-2';
+    const minimum = () => view.container.querySelector<HTMLInputElement>('#desk-bank input')!;
+    await type(minimum(), '72000');
+    await submit(view.container.querySelector('#desk-bank')!);
+    expect(decideDeskAction.mock.calls).toEqual([[{ event: 'settings', digest: 'bank-1', floor: 72000, target: 85000, answers: [['Work permit', 'EU']] }]]);
+    expect(text()).toContain('The answer bank changed since you opened it.');
+    expect(minimum().value).toBe('72000');
   });
 });
 

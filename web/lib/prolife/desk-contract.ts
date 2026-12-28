@@ -100,8 +100,9 @@ const detail = job.extend({
 }));
 
 const memory = z.object({
-  memory: z.object({ floor: score, target: score, answers: z.record(z.string(), z.string()).nullish() }),
-}).transform(({ memory: { floor, target, answers } }) => ({ floor, target, answers: Object.entries(answers ?? {}) }));
+  /** `digest` names the bank as it was read. The desk refuses to replace any other. */
+  memory: z.object({ digest: z.string().min(1).max(200), floor: score, target: score, answers: z.record(z.string(), z.string()).nullish() }),
+}).transform(({ memory: { digest, floor, target, answers } }) => ({ digest, floor, target, answers: Object.entries(answers ?? {}) }));
 
 const decisions = z.array(z.object({
   id: z.int(), at: z.string(), kind: z.string(), subject: z.string(), choice: words, reason: words,
@@ -132,7 +133,7 @@ export const deskDecision = z.discriminatedUnion('event', [
     note: z.string().trim().max(2_000),
   }),
   z.strictObject({
-    event: z.literal('settings'), floor: euros, target: euros,
+    event: z.literal('settings'), digest: z.string().min(1).max(200), floor: euros, target: euros,
     answers: z.array(z.tuple([said, said])).max(200),
   }),
 ]);

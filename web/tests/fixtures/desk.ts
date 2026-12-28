@@ -52,7 +52,7 @@ export async function fakeDesk() {
       if (request.headers.authorization !== `Bearer ${TOKEN}`) return response.writeHead(403).end();
       const json = (value: unknown, status = 200) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
       if (request.method === 'POST') return json({ message: 'Saved and sent' });
-      if (path === '/queue') return json({ jobs: desk.jobs, memory: { floor: 70000, target: 85000, answers: { 'Work permit': 'EU citizen' } } });
+      if (path === '/queue') return json({ jobs: desk.jobs, memory: { digest: 'bank-1', floor: 70000, target: 85000, answers: { 'Work permit': 'EU citizen' } } });
       if (path === '/decisions') return json([{ id: 1, at: '2026-12-28 09:00:00', job: 4, kind: 'decision', subject: 'skip', choice: null, reason: 'Pay', context: { title: 'A: B' } }]);
       if (path === '/job/4') return json(desk.detail);
       if (path === '/clean/4') return response.writeHead(200).end('%PDF-1.4 invented');
