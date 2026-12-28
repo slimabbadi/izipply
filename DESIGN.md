@@ -590,7 +590,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `CardHeader` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The top row of a card: title and description on the left, `CardAction` on the right. |
 | `CardTitle` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | A card's heading, in the Title style. |
 | `ChartTypePicker` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
-| `CheckEmail` | [web/components/check-email.tsx](web/components/check-email.tsx) | Asks for a Gmail check from any page and says how it ended; becomes Connect or Reconnect Gmail when that is what is needed. |
+| `CheckEmail` | [web/components/check-email.tsx](web/components/check-email.tsx) | Asks for a Gmail check from any page and says how it ended; becomes Connect or Reconnect email when that is what is needed. |
 | `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `ConsentGate` | [src/ui/ConsentGate.tsx](src/ui/ConsentGate.tsx) | Around the popup and the side panel: until the owner agrees on the welcome page it shows one headline and a button that opens it, and mounts nothing else. |
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |

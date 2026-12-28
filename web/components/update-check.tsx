@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { newerRelease, REPO } from '@shared/version';
+import { launch } from '@shared/tasks';
 import { useNotice } from './notice';
 
 /** What /api/version answers: the release this server runs and the newest published one. */
@@ -62,7 +63,7 @@ export function UpdateCheck({ version, demo }: { version: string; demo: boolean 
     );
   }
   return (
-    <button type="button" className="sidebar-tool sidebar-update" data-busy={busy || undefined} aria-disabled={busy || undefined} title={`Check for updates. Running ${version}`} onClick={look}>
+    <button type="button" className="sidebar-tool sidebar-update" data-busy={busy || undefined} aria-disabled={busy || undefined} title={`Check for updates. Running ${version}`} onClick={() => launch('checking for an update', look)}>
       {icon}<span>{busy ? 'Checking for updates' : 'Check for updates'}</span>
       {!busy && <span className="sidebar-tool-state">{version}</span>}
     </button>

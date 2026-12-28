@@ -447,29 +447,29 @@ option { background: var(--bg-raised); color: var(--text); }
 
 /* Folded to icons. Names stay for screen readers and show as tooltips; toasts and the bulk bar follow the width. */
 @media (min-width: 761px) {
-  :root:has(.sidebar[data-rail]) { --sidebar-w: calc(64px + env(safe-area-inset-left)); }
+  :root:has(.shell .sidebar[data-rail]) { --sidebar-w: calc(64px + env(safe-area-inset-left)); }
   /* Above the page, so the account menu can open over it. */
   .shell .sidebar[data-rail] { z-index: 7; }
-  .sidebar[data-rail] .sidebar-head { flex-direction: column; }
-  .sidebar[data-rail] .wordmark { width: 22px; padding: 4px 0; overflow: hidden; }
-  .sidebar[data-rail] .brand-lockup { flex: none; }
-  .sidebar[data-rail] .sidebar-toggle { width: 40px; }
-  .sidebar[data-rail] .nav-label,
-  .sidebar[data-rail] .ext-conn-side > :not(.ext-conn-state),
-  .sidebar[data-rail] .sidebar-tool-state,
-  .sidebar[data-rail] .account-trigger .who { display: none; }
-  .sidebar[data-rail] .nav-group + .nav-group { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
-  .sidebar[data-rail] nav a,
-  .sidebar[data-rail] .sidebar-trash,
-  .sidebar[data-rail] .sidebar-tool { position: relative; justify-content: center; gap: 0; padding: 0; }
-  .sidebar[data-rail] nav a > span:not(.badge),
-  .sidebar[data-rail] .sidebar-trash > span,
-  .sidebar[data-rail] .sidebar-tool > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .sidebar[data-rail] .badge { position: absolute; top: 1px; left: 21px; min-width: 16px; height: 16px; padding: 0 4px; background: color-mix(in srgb, var(--attention) 14%, var(--bg-sidebar)); font-size: 11px; }
+  .shell .sidebar[data-rail] .sidebar-head { flex-direction: column; }
+  .shell .sidebar[data-rail] .wordmark { width: 22px; padding: 4px 0; overflow: hidden; }
+  .shell .sidebar[data-rail] .brand-lockup { flex: none; }
+  .shell .sidebar[data-rail] .sidebar-toggle { width: 40px; }
+  .shell .sidebar[data-rail] .nav-label,
+  .shell .sidebar[data-rail] .ext-conn-side > :not(.ext-conn-state),
+  .shell .sidebar[data-rail] .sidebar-tool-state,
+  .shell .sidebar[data-rail] .account-trigger .who { display: none; }
+  .shell .sidebar[data-rail] .nav-group + .nav-group { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .shell .sidebar[data-rail] nav a,
+  .shell .sidebar[data-rail] .sidebar-trash,
+  .shell .sidebar[data-rail] .sidebar-tool { position: relative; justify-content: center; gap: 0; padding: 0; }
+  .shell .sidebar[data-rail] nav a > span:not(.badge),
+  .shell .sidebar[data-rail] .sidebar-trash > span,
+  .shell .sidebar[data-rail] .sidebar-tool > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shell .sidebar[data-rail] .badge { position: absolute; top: 1px; left: 21px; min-width: 16px; height: 16px; padding: 0 4px; background: color-mix(in srgb, var(--attention) 14%, var(--bg-sidebar)); font-size: 11px; }
   /* The extension's dot stays, so a browser that stopped syncing still shows. */
-  .sidebar[data-rail] .ext-conn-side { padding: 10px 0 4px; }
-  .sidebar[data-rail] .ext-conn-state { width: 16px; margin-inline: auto; overflow: hidden; white-space: nowrap; }
-  .sidebar[data-rail] .account-trigger { justify-content: center; padding: 0; }
+  .shell .sidebar[data-rail] .ext-conn-side { padding: 10px 0 4px; }
+  .shell .sidebar[data-rail] .ext-conn-state { width: 16px; margin-inline: auto; overflow: hidden; white-space: nowrap; }
+  .shell .sidebar[data-rail] .account-trigger { justify-content: center; padding: 0; }
 }
 
 @media (max-width: 760px) {

@@ -58,7 +58,7 @@ export function CheckEmail({ mail, demo, check }: { mail: GmailCheck | null; dem
   useShortcut('alt+m', press);
 
   if (!demo && (!mail || mail.reconnect)) {
-    const label = mail ? 'Reconnect Gmail' : 'Connect Gmail';
+    const label = mail ? 'Reconnect email' : 'Connect email';
     return (
       <Link href={GMAIL_PATH} className="sidebar-tool" data-attention={mail ? true : undefined} title={label} aria-keyshortcuts="Alt+M">
         <Mail className="icon" size={16} aria-hidden />

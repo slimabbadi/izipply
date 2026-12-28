@@ -49,8 +49,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </main>
         </BrowserConnected>
       </NoticeProvider>
-      {!demo && <LiveRefresh />}
-      {demo && <DemoLinkGuard />}
+      {!isDemoMode() && <LiveRefresh />}
+      {isDemoMode() && <DemoLinkGuard />}
     </div>
   );
 }

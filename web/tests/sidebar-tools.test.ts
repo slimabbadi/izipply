@@ -97,9 +97,9 @@ it('asks for nothing while Gmail is paused, disconnected or in the demo', async 
   await click(tool());
   expect(toast()).toContain('The next check can run at 09:30');
   await rerender(email({ ...checked, reconnect: true }, check));
-  expect(tool().textContent).toBe('Reconnect Gmail');
+  expect(tool().textContent).toBe('Reconnect email');
   await rerender(email(null, check));
-  expect(tool().textContent).toBe('Connect Gmail');
+  expect(tool().textContent).toBe('Connect email');
   await altM();
   expect(router.push).toHaveBeenCalledWith('/settings?tab=connection#gmail-h');
   await rerender(email(null, check, true));
