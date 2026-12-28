@@ -278,6 +278,7 @@ export function ReviewDesk() {
     if (shown.current !== next.id) {
       setJob(null);
       setPicks(NO_PICKS);
+      setRefused([]);
       setTab(next.state === 'questions' ? 'questions' : 'vacancy');
       setPane('details');
     }
@@ -479,10 +480,13 @@ export function ReviewDesk() {
 
   const reload = () => launch('refreshing the review desk', refresh);
   const go = (id: number) => {
-    const next = queue?.find((one) => one.id === id);
-    if (!next) return;
     if (shown.current === null) fromList.current = view === 'needs';
-    launch('opening an application', () => showJob(next));
+    launch('opening an application', async () => {
+      // The list of ready ones can hold an application that is newer than the queue.
+      const find = (jobs: DeskQueueJob[] | null) => jobs?.find((one) => one.id === id);
+      const next = find(queue) ?? find(await loadQueue());
+      if (next) await showJob(next);
+    });
   };
 
   const setText = (key: string, value: string | null) => setTyped(({ [key]: _, ...rest }) => value === null ? rest : { ...rest, [key]: value });
@@ -555,7 +559,7 @@ export function ReviewDesk() {
           <Button size="sm" onClick={() => setRefused([])}>Dismiss</Button>
         </div>
       )}
-      {batch && <DeskBatch queue={queue} ticks={ticks} onTicks={setTicks} onOpen={go} onApprove={startBatch} />}
+      {batch && <DeskBatch queue={queue} old={!!trouble} ticks={ticks} onTicks={setTicks} onOpen={go} onApprove={startBatch} />}
       {open === null ? (!batch || waiting.length > 0) && (
         <List view={view} title={batch ? 'Also waiting' : VIEW_LABEL[view]} jobs={waiting} onOpen={go} />
       ) : (

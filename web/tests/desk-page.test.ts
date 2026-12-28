@@ -468,4 +468,36 @@ describe('approving several at once', () => {
     await press(/^#2 Blue Ferry/);
     expect(window.location.hash).toBe('#2');
   });
+
+  it('approves nothing from an old list after the computer went away', async () => {
+    await list();
+    await click(boxes()[0]!);
+    await press('Approve and apply');
+    decideDeskAction.mockImplementation(() => {
+      away = 'Your computer isn’t reachable.';
+      return Promise.resolve({ ok: false, kind: 'unknown', message: 'It may or may not have been saved.' });
+    });
+    await click(approve());
+    await settle();
+    await settle();
+    await click(boxes()[0]!);
+    expect(text()).toContain('may be out of date');
+    expect(button('Approve and apply').disabled).toBe(true);
+  });
+
+  it('opens one that became ready after the queue was read, and drops the refused ones then', async () => {
+    rows = [rawReview({ id: 4 }), rawReview({ id: 9, title: 'Late: Role' })];
+    await list();
+    await click(boxes()[0]!);
+    await press('Approve and apply');
+    decideDeskAction.mockResolvedValue(batch([], [{ id: 4, error: 'Stale decision.' }]));
+    await click(approve());
+    await settle();
+    expect(text()).toContain('Not approved.');
+    jobs = [...jobs, rawJob({ id: 9, title: 'Late: Role' }) as Raw];
+    await press('Open Late: Role');
+    await settle();
+    expect(window.location.hash).toBe('#9');
+    expect(text()).not.toContain('Not approved.');
+  });
 });

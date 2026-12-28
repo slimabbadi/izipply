@@ -80,9 +80,11 @@ function Row({ row, checked, onTick, onOpen }: { row: DeskReviewRow; checked: bo
  * Every résumé waiting for approval, to tick and approve together. Nothing is ticked at first. The page keeps the
  * ticks, so opening one application and coming back loses none.
  */
-export function DeskBatch({ queue, ticks, onTicks, onOpen, onApprove }: {
+export function DeskBatch({ queue, old, ticks, onTicks, onOpen, onApprove }: {
   /** Read again whenever the page has a new queue, so a warning is never older than the queue beside it. */
   queue: DeskQueueJob[];
+  /** The queue couldn't be read again, so nothing can be approved from what is shown. */
+  old: boolean;
   ticks: ReadonlySet<string>;
   onTicks: (ticks: ReadonlySet<string>) => void;
   onOpen: (id: number) => void;
@@ -134,7 +136,7 @@ export function DeskBatch({ queue, ticks, onTicks, onOpen, onApprove }: {
                 {clear.length === 1 ? 'Tick the one without warnings' : `Tick all ${clear.length} without warnings`}
               </Button>
             )}
-            <Button variant="primary" disabled={!picked.length || !!trouble} onClick={() => onApprove(picked)}>
+            <Button variant="primary" disabled={!picked.length || !!trouble || old} onClick={() => onApprove(picked)}>
               {picked.length > 1 ? `Approve and apply to ${picked.length}` : 'Approve and apply'}
             </Button>
           </div>
