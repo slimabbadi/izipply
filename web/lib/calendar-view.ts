@@ -56,6 +56,8 @@ export interface CalendarItem {
   done?: boolean;
   /** The status colour for a status change or an applied entry. */
   status?: Status;
+  /** The job was turned down, withdrawn or closed, so nothing scheduled for it is still to come. */
+  closed?: boolean;
   /** Present for a job page schedule item, so it can be completed, edited or deleted. */
   activityId?: string;
   /** Present for one of the owner's own entries, so it can be edited or deleted. */
@@ -245,6 +247,18 @@ export function compareCalendarItems(a: CalendarItem, b: CalendarItem): number {
     return a.time < b.time ? -1 : 1;
   }
   return a.title.localeCompare(b.title) || a.key.localeCompare(b.key);
+}
+
+/**
+ * What an entry asks of the owner. `ahead` is an interview or deadline still to come, the only entries the calendar
+ * tints. `due` is a scheduled item that has come or passed without being ticked off. Everything else is a record.
+ */
+export function calendarUrgency(item: CalendarItem, today: string): 'ahead' | 'due' | undefined {
+  if (item.done || item.closed) return undefined;
+  if (item.suggested) return item.day >= today ? 'ahead' : undefined;
+  if (item.source !== 'activity') return undefined;
+  if (item.type !== 'follow-up' && item.day >= today) return 'ahead';
+  return item.day <= today ? 'due' : undefined;
 }
 
 /** Groups items by day for the list view, in ascending calendar order. */
