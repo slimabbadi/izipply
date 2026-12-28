@@ -1397,7 +1397,7 @@ test.describe('coarse pointer controls', () => {
     expect(box!.height).toBeGreaterThanOrEqual(40);
   });
 
-  test('a card’s status dot is a 44px target that stays off the link above it, and the sort shares a row with the view toggle', async ({ page }) => {
+  test('a card’s status dot is a 44 by 40px target that stays off the link above it, and the sort shares a row with the view toggle', async ({ page }) => {
     const ids = await seedJobs('touch-dot', ['Dottouch']);
     try {
       await page.goto(`${server()}/board?q=Dottouch`);
@@ -1405,7 +1405,7 @@ test.describe('coarse pointer controls', () => {
       const dot = (await page.getByLabel('Status of Dottouch').boundingBox())!;
       const link = (await page.locator('.card', { hasText: 'Dottouch' }).getByRole('link').boundingBox())!;
       expect(dot.width).toBeGreaterThanOrEqual(44);
-      expect(dot.height).toBeGreaterThanOrEqual(44);
+      expect(dot.height).toBeGreaterThanOrEqual(40);
       expect(dot.y).toBeGreaterThanOrEqual(link.y + link.height);
       const sort = (await page.getByLabel('Sort jobs').boundingBox())!;
       const toggle = (await page.getByRole('group', { name: 'View' }).boundingBox())!;

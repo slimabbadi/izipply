@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, createElement, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { viewStorageKey } from '@shared/list-view';
+import { removeStorage } from '@shared/safe-storage';
 import { Board } from '@/components/board';
 import { mount, settle, type } from './fixtures/dom';
 
@@ -40,7 +42,6 @@ const statusOf = (container: ParentNode, company: string) =>
 
 beforeEach(() => {
   history.replaceState(null, '', '/board');
-  sessionStorage.clear();
   Object.defineProperty(window, 'matchMedia', {
     writable: true, configurable: true,
     value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
@@ -50,6 +51,8 @@ afterEach(async () => {
   await view?.unmount();
   view = undefined;
   document.body.innerHTML = '';
+  // The search one test leaves would come back in the next.
+  removeStorage('session', viewStorageKey());
   vi.clearAllMocks();
 });
 
