@@ -173,6 +173,9 @@ describe('the company in a confirmation', () => {
     // Not a first name the list knows: the domain tells the recruiter from the employer.
     ['Robin Beispiel <candidate-7f3k2q@karriere.nordwerft.example>', 'Nordwerft'],
     ['"Robin van Beispiel" <bewerbung@nordwerft.example>', 'Nordwerft'],
+    // Initials that only begin the domain's name are a coincidence, and a name in another script has none.
+    ['Noel Ortiz <candidate-1@nordwerft.example>', 'Nordwerft'],
+    ['Иван Пример <candidate-1@nordwerft.example>', 'Nordwerft'],
     // The display names the company: its domain is close, or a word says so.
     ['Concept Reply <jobs@reply.example>', 'Concept Reply'],
     ['Nordlicht Handel <jobs@nordlicht-handel.example>', 'Nordlicht Handel'],

@@ -305,7 +305,7 @@ export function displayIsStranger(sender: Sender): boolean {
     || words.some((word) => COMPANY_WORDS.test(word));
   const domain = norm(label).replace(/ /g, '');
   const initials = companyWords(sender.display).map((word) => word[0]).join('');
-  return !isCompany && !domain.startsWith(initials) && !companyWords(sender.display).some((word) => word.length > 2 && domain.includes(word));
+  return !isCompany && norm(label).split(' ')[0] !== initials && !companyWords(sender.display).some((word) => word.length > 2 && domain.includes(word));
 }
 
 /** The company slug an applicant system uses: Personio's local part or a known subdomain. */
