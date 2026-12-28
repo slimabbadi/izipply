@@ -7,13 +7,14 @@ import { launch } from '@shared/tasks';
 import { useNotice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { decideDeskAction, type DeskResult } from '@/lib/desk-actions';
-import type { DeskDecision, DeskJob, DeskQuestion, DeskQueueJob } from '@/lib/prolife/desk-contract';
+import type { DeskDecision, DeskJob, DeskQuestion, DeskQueueJob, DeskReviewRow } from '@/lib/prolife/desk-contract';
 import { readJob, readQueue, troubleOf, type Trouble } from '@/lib/prolife/desk-read';
 import {
-  canPushBack, canRevise, canSkip, countOf, fitLabel, fitTone, FORWARD, gapLine, nameOf, nextStep, nextUp, noteFacts, openQuestions, stateLabel, stepOf,
+  canPushBack, canRevise, canSkip, countOf, fitLabel, fitTone, FORWARD, gapLine, nameOf, nextStep, nextUp, noteFacts, openQuestions, readyIn, stateLabel, stepOf,
   strip, toneOf, VIEW_LABEL, VIEW_TEXT, viewOf, VIEWS, visitsText, type DeskEvent, type DeskView,
 } from '@/lib/prolife/desk-view';
-import { AnswerBankDialog, DecisionDialog, DecisionLogDialog, type SendDecision } from './desk-dialogs';
+import { DeskBatch } from './desk-batch';
+import { AnswerBankDialog, BatchDialog, DecisionDialog, DecisionLogDialog, type SendDecision } from './desk-dialogs';
 import { DeskDetails, type DetailTab, type Pushing, type SaveAnswer, type Typed } from './desk-details';
 import { DeskDocument } from './desk-document';
 import styles from './desk.module.css';
@@ -120,11 +121,10 @@ function Strip({ queue, open, onOpen }: { queue: DeskQueueJob[]; open: number | 
   );
 }
 
-function List({ view, queue, onOpen }: { view: DeskView; queue: DeskQueueJob[]; onOpen: (id: number) => void }) {
-  const jobs = queue.filter((job) => viewOf(job.state) === view);
+function List({ view, title, jobs, onOpen }: { view: DeskView; title: string; jobs: DeskQueueJob[]; onOpen: (id: number) => void }) {
   return (
     <section className={styles.listing} aria-labelledby="desk-list-h">
-      <h2 id="desk-list-h">{VIEW_LABEL[view]}</h2>
+      <h2 id="desk-list-h">{title}</h2>
       <p className={styles.muted}>{jobs.length ? VIEW_TEXT[view].some : VIEW_TEXT[view].none}</p>
       {jobs.length > 0 && (
         <ul className="list">
@@ -174,7 +174,8 @@ function Facts({ job, onEvidence }: { job: DeskJob; onEvidence: () => void }) {
   );
 }
 
-type Open = { kind: 'decision'; event: DeskEvent; job: DeskJob; failed: number } | { kind: 'bank' } | { kind: 'log' };
+type Open = { kind: 'decision'; event: DeskEvent; job: DeskJob; failed: number }
+  | { kind: 'batch'; rows: DeskReviewRow[]; failed: number } | { kind: 'bank' } | { kind: 'log' };
 const NO_PICKS = { points: [], note: '', busy: false, problem: null };
 const typedKey = (job: number, name: string) => `${job}\n${name}`;
 
@@ -198,6 +199,12 @@ export function ReviewDesk() {
   /** The ratings picked to push back on, for the application on screen only. */
   const [picks, setPicks] = useState<{ points: string[]; note: string; busy: boolean; problem: string | null }>(NO_PICKS);
   const [refreshing, setRefreshing] = useState(false);
+  /** The versions ticked in the list of ready applications. */
+  const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set());
+  /** What the desk refused from the last batch, until the owner opens something. */
+  const [refused, setRefused] = useState<{ id: number; title: string; error: string }[]>([]);
+  /** The open application was chosen from the Needs you list, so a decision leads back there. */
+  const fromList = useRef(false);
   /** The application on screen, for work that finishes after the owner has moved on. */
   const shown = useRef<number | null>(null);
   const turn = useRef(0);
@@ -259,6 +266,7 @@ export function ReviewDesk() {
   const showList = useCallback((next: DeskView) => {
     shown.current = null;
     setPicks(NO_PICKS);
+    setRefused([]);
     jobTurn.current++;
     setOpen(null);
     setJob(null);
@@ -270,6 +278,7 @@ export function ReviewDesk() {
     if (shown.current !== next.id) {
       setJob(null);
       setPicks(NO_PICKS);
+      setRefused([]);
       setTab(next.state === 'questions' ? 'questions' : 'vacancy');
       setPane('details');
     }
@@ -284,7 +293,8 @@ export function ReviewDesk() {
     const found = await loadQueue();
     if (!found || shown.current !== null) return;
     const hash = window.location.hash.slice(1);
-    const next = found.find((one) => String(one.id) === hash) ?? nextUp(found, null);
+    const named = found.find((one) => String(one.id) === hash);
+    const next = named ?? (readyIn(found).length > 1 ? undefined : nextUp(found, null));
     if (hash === 'processing' || hash === 'done' || !next) showList(hash === 'processing' || hash === 'done' ? hash : 'needs');
     else await showJob(next);
   }, [loadQueue, showJob, showList]);
@@ -328,7 +338,9 @@ export function ReviewDesk() {
     const found = await loadQueue() ?? queue;
     // The owner opened something else meanwhile, and that is what they want to see.
     if (mine !== jobTurn.current) return;
-    const first = next === 'needs' && found ? nextUp(found, null) : undefined;
+    fromList.current = false;
+    // Several are ready: they are approved from one list. A single one opens directly.
+    const first = next === 'needs' && found && readyIn(found).length < 2 ? nextUp(found, null) : undefined;
     if (first) await showJob(first);
     else showList(next);
   };
@@ -352,7 +364,7 @@ export function ReviewDesk() {
     const { company } = nameOf(decided.title);
     notice(after === before ? message : `${company || `#${decided.id}`} moved to ${VIEW_LABEL[after]}. ${message}`);
     if (shown.current !== decided.id) return;
-    const next = before === 'needs' ? nextUp(found, decided.id) : undefined;
+    const next = before === 'needs' && !fromList.current ? nextUp(found, decided.id) : undefined;
     if (after === before && now) {
       if (now.state === 'questions') setTab('questions');
       await showJob(now);
@@ -379,6 +391,21 @@ export function ReviewDesk() {
     setTyped(({ [typedKey(decided.id, `:${decision.event}`)]: _, ...rest }) => rest);
     if (result.ok) await advance(decided, result.message);
     else await checkAgain(decided.id, result.message);
+    return null;
+  };
+
+  const approveBatch = (rows: DeskReviewRow[], failed: number): SendDecision => async (decision) => {
+    await saving.current;
+    if (failedSaves.current !== failed) return 'An answer you gave wasn’t saved, so nothing was sent. Close this and check the questions first.';
+    const result = await send(decision);
+    if (!result.ok && result.kind !== 'unknown') return result.message;
+    setDialog(null);
+    // Whatever happened, the next approval starts from new ticks.
+    setTicks(new Set());
+    const { approved = [], refused: left = [] } = (result.ok && result.batch) || {};
+    setRefused(left.map(({ id, error }) => ({ id, error, title: rows.find((row) => row.id === id)?.title ?? `#${id}` })));
+    notice(result.ok ? `${approved.length} approved. ${result.message}` : result.message, undefined, { failed: !result.ok });
+    await loadQueue();
     return null;
   };
 
@@ -453,12 +480,23 @@ export function ReviewDesk() {
 
   const reload = () => launch('refreshing the review desk', refresh);
   const go = (id: number) => {
-    const next = queue?.find((one) => one.id === id);
-    if (next) launch('opening an application', () => showJob(next));
+    if (shown.current === null) fromList.current = view === 'needs';
+    launch('opening an application', async () => {
+      // The list of ready ones can hold an application that is newer than the queue.
+      const find = (jobs: DeskQueueJob[] | null) => jobs?.find((one) => one.id === id);
+      const next = find(queue) ?? find(await loadQueue());
+      if (next) await showJob(next);
+    });
   };
 
   const setText = (key: string, value: string | null) => setTyped(({ [key]: _, ...rest }) => value === null ? rest : { ...rest, [key]: value });
   const typedFor = (id: number): Typed => ({ get: (name) => typed[typedKey(id, name)], set: (name, value) => setText(typedKey(id, name), value) });
+  const startBatch = (rows: DeskReviewRow[]) => {
+    // Typed but not saved: approving now would send the application without it.
+    const typing = rows.find((row) => Object.keys(typed).some((key) => key.startsWith(typedKey(row.id, '')) && !key.startsWith(typedKey(row.id, ':'))));
+    if (typing) return notice(`Save or clear the answer you typed for ${typing.title} first.`, undefined, { failed: true });
+    setDialog({ kind: 'batch', rows, failed: failedSaves.current });
+  };
   const unsaved = (of: DeskJob) => (of.form?.answering ? of.form.questions : [])
     .filter((question) => typed[typedKey(of.id, question.name)] !== undefined).map((question) => question.name);
 
@@ -479,6 +517,8 @@ export function ReviewDesk() {
     );
   }
 
+  const batch = open === null && view === 'needs' && readyIn(queue).length > 0;
+  const waiting = queue.filter((one) => viewOf(one.state) === view && !(batch && one.state === 'review'));
   const listed = queue.find((one) => one.id === open);
   const stale = !!job && !jobTrouble && (!listed || listed.version !== job.version);
   const forward = job && FORWARD[job.state];
@@ -510,7 +550,19 @@ export function ReviewDesk() {
         </div>
       )}
       {queue.length > 0 && <Strip queue={queue} open={open} onOpen={go} />}
-      {open === null ? <List view={view} queue={queue} onOpen={go} /> : (
+      {refused.length > 0 && (
+        <div className={styles.away} role="alert">
+          <div className={styles.refused}>
+            <p>Not approved. Check {refused.length === 1 ? 'it' : 'them'} and tick again:</p>
+            <ul>{refused.map((one) => <li key={one.id}>{one.title}: {one.error || 'refused by your computer'}</li>)}</ul>
+          </div>
+          <Button size="sm" onClick={() => setRefused([])}>Dismiss</Button>
+        </div>
+      )}
+      {batch && <DeskBatch queue={queue} old={!!trouble} ticks={ticks} onTicks={setTicks} onOpen={go} onApprove={startBatch} />}
+      {open === null ? (!batch || waiting.length > 0) && (
+        <List view={view} title={batch ? 'Also waiting' : VIEW_LABEL[view]} jobs={waiting} onOpen={go} />
+      ) : (
         <>
           <header className={styles.head}>
             <div className={styles.summary}>
@@ -595,6 +647,7 @@ export function ReviewDesk() {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog?.kind === 'batch' && <BatchDialog rows={dialog.rows} send={approveBatch(dialog.rows, dialog.failed)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'bank' && <AnswerBankDialog send={saveBank} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'log' && <DecisionLogDialog onClose={() => setDialog(null)} />}
     </div>
