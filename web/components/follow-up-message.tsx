@@ -15,16 +15,18 @@ const LANGUAGE_KEY = 'jobfill-follow-up-language';
  * The saved follow-up message, filled in for one job and copied by hand: izipply never sends it. `filledIn` opens it
  * already filled in the language used last, German until one was.
  */
-export function FollowUpMessage({ templates, values, filledIn = false }: {
+export function FollowUpMessage({ templates, values, talked, filledIn = false }: {
   templates: FollowUpTemplates;
   values: { company: string; role: string; link: string };
   filledIn?: boolean;
+  /** Whether there was a conversation to thank them for. */
+  talked: boolean;
 }) {
   // Read once, when it opens in the browser: the Home row is only drawn after a press.
   const [start] = useState(() => {
     if (!filledIn) return null;
     const language = readStorage('local', LANGUAGE_KEY) === 'en' ? 'en' : 'de';
-    return { language, text: fillTemplate(templates[language], values) } as const;
+    return { language, text: fillTemplate(templates[language], values, { talked }) } as const;
   });
   const [language, setLanguage] = useState<TemplateLanguage | null>(start?.language ?? null);
   const [draft, setDraft] = useState<FollowUpTemplate>(start?.text ?? { subject: '', body: '' });
@@ -46,7 +48,7 @@ export function FollowUpMessage({ templates, values, filledIn = false }: {
   const use = (next: TemplateLanguage) => {
     // Switching language replaces the fields, so an edited draft is only replaced with a yes.
     if (changed && !confirm(`Replace the message you edited with the ${TEMPLATE_LABEL[next]} template?`)) return;
-    const text = fillTemplate(templates[next], values);
+    const text = fillTemplate(templates[next], values, { talked });
     writeStorage('local', LANGUAGE_KEY, next);
     setLanguage(next);
     setDraft(text);

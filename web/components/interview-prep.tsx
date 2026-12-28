@@ -40,6 +40,8 @@ export interface PrepNoteView {
 }
 
 export interface InterviewPrepProps {
+  /** False while the application is only sent, so the message thanks nobody for a talk that never happened. */
+  talked?: boolean;
   jobId: string;
   company: string;
   role: string;
@@ -60,7 +62,7 @@ export interface InterviewPrepProps {
  * interview downloads as a local `.ics` file and a template is only ever copied into a field the
  * owner can edit. Nothing is sent, and no calendar account is connected.
  */
-export function InterviewPrep({ jobId, company, role, link, location, posting, interviews, notes, templates, timeZone }: InterviewPrepProps) {
+export function InterviewPrep({ talked = true, jobId, company, role, link, location, posting, interviews, notes, templates, timeZone }: InterviewPrepProps) {
   return (
     <JobPanel
       name="prep"
@@ -127,7 +129,7 @@ export function InterviewPrep({ jobId, company, role, link, location, posting, i
             <h3 className={styles.title} id="prep-message-h">Follow-up message</h3>
             <p className="hint">Filled in with this job, then yours to edit. izipply never sends it.</p>
           </div>
-          <FollowUpMessage templates={templates} values={{ company, role, link }} />
+          <FollowUpMessage templates={templates} values={{ company, role, link }} talked={talked} />
         </section>
       </div>
     </JobPanel>

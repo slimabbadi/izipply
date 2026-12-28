@@ -182,7 +182,7 @@ function WaitingRow({ job, today, remind, templates }: { job: WaitingJob; today:
       </div>
       {open && (
         <div className={styles.message}>
-          <FollowUpMessage templates={templates} values={{ company: job.company, role: job.title, link: job.link ?? '' }} filledIn />
+          <FollowUpMessage templates={templates} values={{ company: job.company, role: job.title, link: job.link ?? '' }} talked={false} filledIn />
         </div>
       )}
       {open && (
