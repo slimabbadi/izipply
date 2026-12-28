@@ -142,6 +142,27 @@ To disconnect, remove the token and restart, then revoke it on GitHub. Jobs you 
 settings in the demo and while `DEV_SKIP_SIGN_IN` is on. Links to ProLife are not in the JSON export, so a database
 rebuilt from an export asks about each application again; a database backup keeps them.
 
+### Connect the Scout review desk
+
+Optional, and off until both settings below are in `.env`. The Scout page then reads the review desk on your own
+computer and sends your decisions to it. Connecting it means your answers, salary range and résumés pass through this
+server on their way to your browser. The server keeps none of it, but whoever controls the server could read it.
+
+1. On your computer, start the desk with a long random token of its own and offer it to your tailnet only. Never use
+   Tailscale Funnel or a public tunnel for it.
+2. Limit who can reach it in your Tailscale access rules: only this server needs to.
+3. Add the settings to `.env` and restart the web service:
+
+   ```sh
+   PROLIFE_DESK_URL=https://your-computer.your-tailnet.ts.net
+   PROLIFE_DESK_TOKEN=...
+   ```
+
+The address is `https`, or `http` with a Tailscale address (`100.64.0.0/10` or `*.ts.net`), without a path. Anything
+else leaves the page off. When the address can't be reached from inside the web container, the page says that your
+computer isn't reachable; check there with `docker compose exec web node -e "fetch(process.env.PROLIFE_DESK_URL).then((r) => console.log(r.status))"`,
+which prints 403 when the desk answers. To disconnect, remove the token here, restart, and replace it on your computer.
+
 ## Demo deployment (demo.izipply.com)
 
 The public demo at https://demo.izipply.com runs the real web app against one schema per visitor in

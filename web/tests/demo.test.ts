@@ -205,7 +205,7 @@ describe('the demo visit counter', () => {
       .filter((file) => file.endsWith(`${sep}page.tsx`) || file === 'page.tsx')
       .map((file) => `/${file.split(sep).slice(0, -1).filter((part) => !part.startsWith('(')).join('/')}`)
       // Not for visitors: a redirect into the app, an integration that is off in the demo, a development page and the dynamic legal slug.
-      .filter((route) => !['/sign-in', '/settings/prolife', '/[locale]/diagrams', '/[locale]/[legal]'].includes(route))
+      .filter((route) => !['/sign-in', '/desk', '/settings/prolife', '/[locale]/diagrams', '/[locale]/[legal]'].includes(route))
       .flatMap((route) => route.startsWith('/[locale]') ? [route.replace('[locale]', 'en'), route.replace('[locale]', 'de')] : [route]);
     for (const route of [...routes, '/en/privacy', '/en/imprint', '/de/datenschutz', '/de/impressum']) {
       expect(report({ event: 'page', page: route.replace('[id]', 'demo-applied-today') })?.page, route).toBe(route);
@@ -702,6 +702,8 @@ describe('the API route list in demo mode', () => {
     blocked.push(['notifications', notifications]);
     const { POST: pair } = await import('@/app/api/pair/route');
     blocked.push(['pair', pair, post('https://example.com/api/pair')]);
+    const { GET: desk } = await import('@/app/api/prolife/desk/[...path]/route');
+    blocked.push(['prolife desk', (request) => desk(request, { params: Promise.resolve({ path: ['queue'] }) })]);
     const { GET: resume } = await import('@/app/api/prolife/resume/route');
     blocked.push(['prolife resume', resume]);
     const { GET: syncGet, POST: syncPost } = await import('@/app/api/sync/route');
