@@ -190,7 +190,7 @@ test('a loading placeholder holds the places the page then fills', async ({ brow
         for (const [i, place] of places.entries()) {
           const where = `${place} on ${path} at ${viewport.width}px: placeholder ${held[i]}, page ${filled[i]}`;
           if (held[i] === null || filled[i] === null) expect(held[i], where).toBe(filled[i]);
-          else expect(Math.abs(held[i] - filled[i]!), where).toBeLessThanOrEqual(1);
+          else expect(Math.abs(held[i]! - filled[i]!), where).toBeLessThanOrEqual(1);
         }
       }
     } finally {
