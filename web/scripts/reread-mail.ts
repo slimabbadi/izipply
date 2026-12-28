@@ -23,7 +23,8 @@ if (args.some((arg) => arg !== '--apply')) {
   try {
     await client.connect();
     const report = await rereadUnfiled(drizzle(client, { schema }), { apply: args.includes('--apply') });
-    console.log(report.dryRun ? 'Reread mail — dry run, nothing written' : 'Reread mail — applied');
+    const outcome = report.dryRun ? 'dry run, nothing written' : report.refused ? 'refused, nothing written' : 'applied';
+    console.log(`Reread mail — ${outcome}`);
     console.log(`Never filed: ${report.scanned}`);
     console.log(`Left alone, company on the board: ${report.onBoard}`);
     console.log(`Read as an application now: ${report.emails}`);

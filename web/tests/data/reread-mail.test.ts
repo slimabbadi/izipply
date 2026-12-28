@@ -53,6 +53,12 @@ describe('reading mail that was never filed once more', () => {
     expect((await foundApplications(db)).map((app) => app.company)).toEqual(['Nordwerft']);
   });
 
+  it('reads mail that says it only in the subject', async () => {
+    await cached('subject-only', 'Suedwind', { subject: RECEIPT, text: '' });
+    await rereadUnfiled(db, { now, apply: true });
+    expect((await foundApplications(db)).map((app) => app.company).sort()).toEqual(['Nordwerft', 'Suedwind']);
+  });
+
   it('never brings back an application the owner ignored', async () => {
     await rereadUnfiled(db, { now, apply: true });
     await ignoreFound(db, ['missed']);

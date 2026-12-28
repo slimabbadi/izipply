@@ -342,7 +342,8 @@ export async function rereadUnfiled(
     .from(gmailMessages)
     .leftJoin(emails, eq(emails.id, gmailMessages.id))
     .where(and(
-      isNull(emails.id), isNotNull(gmailMessages.fetchedAt), isNull(gmailMessages.erasedAt), ne(gmailMessages.text, ''),
+      isNull(emails.id), isNotNull(gmailMessages.fetchedAt), isNull(gmailMessages.erasedAt),
+      or(ne(gmailMessages.subject, ''), ne(gmailMessages.text, '')),
       gte(gmailMessages.receivedAt, new Date(now.getTime() - KEEP_DAYS * 86_400_000)),
     ))
     .orderBy(asc(gmailMessages.receivedAt), asc(gmailMessages.id));
