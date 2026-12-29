@@ -14,7 +14,7 @@ import { SIDEBAR_COOKIE } from '@/lib/sidebar';
 import { useShortcut } from './shortcut';
 
 /**
- * `desk` shows the review desk, which only a server connected to one has. `rail` starts the sidebar as icons
+ * `desk` shows the Scout page, which only a server that knows a Scout address has. `rail` starts the sidebar as icons
  * only: the server reads it from the cookie, so the page never draws wide first and then jumps.
  */
 export function Nav({ waiting, desk = false, rail: startsAsRail = false, children }: {

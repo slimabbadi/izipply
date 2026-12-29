@@ -70,8 +70,6 @@
   --danger: #f0625b;
   --danger-soft: rgb(240 98 91 / 0.12);
   --success: #60b46f;
-  /* Work under way on the review desk. Always beside its label: the Yellow accent is close to it */
-  --progress: #e6c84a;
 
   /* Status: a tinted chip with a dot and a label */
   --s-saved: #8f8e94;

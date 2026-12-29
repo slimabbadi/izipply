@@ -1,19 +1,19 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ReviewDesk } from '@/components/desk/review-desk';
 import { PageHydration } from '@/components/hydration-mark';
+import { ScoutFrame } from '@/components/scout-frame';
 import { requireOwner } from '@/lib/auth';
-import { deskConfig } from '@/lib/prolife/desk-config';
+import { scoutOrigin } from '@/lib/scout';
 
-export const metadata: Metadata = { title: 'Scout review desk' };
+export const metadata: Metadata = { title: 'Scout' };
 
-/** The applications come from the owner's computer after the page has loaded, so none of them is in its HTML. */
-export default async function DeskPage() {
+export default async function ScoutPage() {
   await requireOwner();
-  if (!deskConfig()) notFound();
+  const origin = scoutOrigin();
+  if (!origin) notFound();
   return (
     <>
-      <ReviewDesk />
+      <ScoutFrame origin={origin} />
       <PageHydration />
     </>
   );

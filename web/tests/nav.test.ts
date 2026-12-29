@@ -50,8 +50,8 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-describe('the review desk link', () => {
-  it('shows only on a server connected to one', async () => {
+describe('the Scout link', () => {
+  it('shows only on a server that knows a Scout address', async () => {
     const { container, rerender } = await open();
     expect(navLink(container, '/desk')).toBeNull();
     nextMock.path = '/desk';
