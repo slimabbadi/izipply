@@ -113,28 +113,16 @@ An erased job without a prior link cannot be identified from its wiped fields.
 Do not promise historical dedupe or enable unattended recreation. Document the
 same limit for a fresh database restored from an export without links.
 
-## The review desk
+## The Scout page
 
-A second, separate connection. It goes beyond the read-only import above: the owner's answers and résumé bytes pass
-through the izipply server, and decisions travel back. The owner has to approve that before real data is connected.
-
-The browser talks to izipply, and izipply's server talks to the desk on the owner's computer over the tailnet. The
-browser never sees the desk's address or token. The desk's own database is the only store and holds every state rule;
-izipply has no table, cache or log of it.
-
-- [desk-config.ts](../web/lib/prolife/desk-config.ts) switches it on, and refuses plain http outside Tailscale.
-- [The read route](../web/app/api/prolife/desk/[...path]/route.ts) checks the owner first, then rebuilds one of a few
-  addresses from numbers. [desk-contract.ts](../web/lib/prolife/desk-contract.ts) drops every field the page doesn't show.
-- [desk-actions.ts](../web/lib/desk-actions.ts) is the only way to send a decision. A test fails when anything but the
-  page imports it.
-- [desk.ts](../web/lib/prolife/desk.ts) limits time and size, follows no redirect and sends a decision once. It tells
-  "never sent" (no connection was made) from "unknown" (a timeout, a dropped connection, an unreadable answer).
-- Postings and replies are untrusted: text nodes only, `http` and `https` links only.
+Separate from the import above. With `SCOUT_URL` set, izipply shows the owner's own Scout website in a frame
+([scout-frame.tsx](../web/components/scout-frame.tsx), [scout.ts](../web/lib/scout.ts)). The owner's browser opens it directly
+over the tailnet. Scout does its own sign-in, holds every rule and allows one origin to frame it. izipply's server never
+connects to it and passes nothing to it. The only thing izipply accepts from the frame is the message `scout:ready`.
 
 ## Verification
 
-[desk.test.ts](../web/tests/desk.test.ts) covers the desk connection over real HTTP against a fake desk;
-[desk-page.test.ts](../web/tests/desk-page.test.ts) covers the page.
+[scout.test.ts](../web/tests/scout.test.ts) covers the Scout page.
 
 [prolife.test.ts](../web/tests/prolife.test.ts) covers reading, trust and the PDF against a fake GitHub;
 [data/prolife.test.ts](../web/tests/data/prolife.test.ts) covers decisions, races, Trash, erase, sync and export.

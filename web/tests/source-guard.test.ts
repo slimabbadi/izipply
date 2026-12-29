@@ -84,7 +84,6 @@ describe('the API routes', () => {
     'api/mcp/route.ts': { how: 'an mcp device token, checked in createMcpHttpHandler', shows: /createMcpHttpHandler/ },
     'api/notifications/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
     'api/pair/route.ts': { how: 'a one-time pairing code, checked in createPairHandler', shows: /createPairHandler/ },
-    'api/prolife/desk/[...path]/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/prolife/resume/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/sync/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
     'api/version/route.ts': { how: 'the owner’s session', shows: OWNER },

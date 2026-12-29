@@ -19,7 +19,6 @@ export const DEMO_API_ROUTES = {
   'api/mcp': 'blocked',
   'api/notifications': 'blocked',
   'api/pair': 'blocked',
-  'api/prolife/desk/[...path]': 'blocked',
   'api/prolife/resume': 'blocked',
   'api/sync': 'blocked',
   'api/version': 'blocked',

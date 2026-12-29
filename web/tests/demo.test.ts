@@ -702,8 +702,6 @@ describe('the API route list in demo mode', () => {
     blocked.push(['notifications', notifications]);
     const { POST: pair } = await import('@/app/api/pair/route');
     blocked.push(['pair', pair, post('https://example.com/api/pair')]);
-    const { GET: desk } = await import('@/app/api/prolife/desk/[...path]/route');
-    blocked.push(['prolife desk', (request) => desk(request, { params: Promise.resolve({ path: ['queue'] }) })]);
     const { GET: resume } = await import('@/app/api/prolife/resume/route');
     blocked.push(['prolife resume', resume]);
     const { GET: syncGet, POST: syncPost } = await import('@/app/api/sync/route');

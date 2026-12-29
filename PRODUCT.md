@@ -327,16 +327,9 @@ A remote MCP client never writes to the job list by itself: its additions, edits
   never overwritten. A job in Trash or erased is not offered again; after an erase only two opaque GitHub numbers
   remain. The résumé that was sent is read at its recorded commit, checked against its SHA-256 and passed to the owner
   without being stored. The import is off in the demo and with development sign-in.
-- Scout review desk (optional, off by default): when the server holds an address and token for the desk on the owner's
-  computer, the Scout page shows its applications and sends the owner's decisions to it. The desk is the only store and
-  keeps every rule about states and versions. A decision needs the signed-in owner's own click, names the version on
-  screen and is sent once. Several ready applications can be approved together: nothing is ticked at first, a tick
-  belongs to one version, and a confirmation names each job with its salary. An application can also be approved for
-  later: the desk sends nothing until the owner presses Submit approved and confirms the list. One whose form is still
-  incomplete is left out. When the desk doesn't confirm a decision, the page says so and reloads instead of sending it again.
-  No MCP tool, background job or bulk action on the job board can reach it. While the computer is off the page says that, never an
-  empty queue. Answers and résumés pass through the izipply server in transit, which the owner must approve before
-  connecting real data. It is off in the demo, on the landing-only site and with development sign-in.
+- Scout page (optional, off by default): when the server knows the address of the owner's own Scout website, the page
+  shows that site in a frame. The owner's browser opens it directly on their computer; izipply neither reads nor sends
+  anything there. It is off in the demo.
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
@@ -439,11 +432,11 @@ A remote MCP client never writes to the job list by itself: its additions, edits
 - **Resume** — Never syncs. The résumé and cover letter keep their files in their own extension storage keys (`resumeFile`, `coverLetterFile`), apart from their name and size, so ordinary reads never load the bytes. Local backups still carry each file inline, and a restore splits it back out.
 - **Resume text** — Never syncs.
 - **Résumé variants** — Stay local: variant names, notes, files and per-application links are never sent to the server, and the sync job keys are unchanged. Transient restore staging and baseline keys also stay in extension storage and never enter the sync queue.
-- **Review desk** — Applications, answers, salary range, résumés and decisions on the Scout page pass through the izipply server to the signed-in owner’s browser and are never stored there, logged, synced, exported, backed up, sent to a model or shown to an MCP client. The owner’s computer is their only store.
 - `salary` — Optional salary text. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Saved answers** — Never sync.
 - **Schedule** — Stays web-only.
 - **Scope** — Per job, sync carries only the job fields and data kinds that say they sync, plus deletes; everything else about the job never syncs or stays web-only.
+- **Scout page** — Never syncs. The owner’s browser opens Scout directly on their own computer; nothing on it reaches the izipply server.
 - **Settings** — Never sync, except the accent colour. Restoring a local backup takes its settings but keeps when this browser last saved a backup; settings the extension no longer has are dropped, and a backup without the toolbar choice opens the side panel.
 - `source` — Sync carries it per job.
 - `status` — Sync carries it per job.
