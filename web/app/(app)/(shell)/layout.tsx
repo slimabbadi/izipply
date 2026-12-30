@@ -17,6 +17,7 @@ import { browserSync } from '@/lib/extension-connection';
 import { gmailCheck } from '@/lib/gmail-account';
 import { homeWaitingCount } from '@/lib/home';
 import { scoutOrigin } from '@/lib/scout';
+import { selfUpdateEnabled } from '@/lib/self-update';
 import { SIDEBAR_COOKIE } from '@/lib/sidebar';
 import { release } from '@/lib/telemetry';
 
@@ -35,7 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <RouteChange />
         <Nav waiting={waiting} desk={scoutOrigin() !== null} rail={jar.get(SIDEBAR_COOKIE)?.value === 'rail'}>
           <CheckEmail mail={mail} demo={demo} check={syncGmailAction} />
-          <UpdateCheck version={version} demo={demo} />
+          <UpdateCheck version={version} demo={demo} canUpdate={selfUpdateEnabled()} />
           <ExtensionConnection lastSync={lastSync} now={new Date()} variant="side" />
           <AccountMenu account={user} signOut={signOutAction} />
         </Nav>

@@ -15,6 +15,7 @@ import { PageHydration } from '@/components/hydration-mark';
 import { ImportBackup } from '@/components/import-backup';
 import { InstallPhone } from '@/components/install-phone';
 import { SettingsTabs } from '@/components/settings-tabs';
+import { ServerUpdate } from '@/components/server-update';
 import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
 import { Button, SETTING_ACTION } from '@/components/ui/button';
@@ -32,6 +33,7 @@ import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
 import { prolifeConfig } from '@/lib/prolife/config';
 import { trashCount } from '@/lib/purge-jobs';
+import { readUpdateStatus, selfUpdateEnabled } from '@/lib/self-update';
 import { getSystemHealth } from '@/lib/system-health';
 import { initialSettingsTab } from '@/lib/settings-tabs';
 import { readFollowUpTemplates } from '@/lib/template-store';
@@ -69,6 +71,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   // What the worker recorded, in the same words Today uses.
   const gmailState = gmailHealth(account);
   const demo = isDemoMode();
+  const canUpdate = !demo && selfUpdateEnabled();
+  const updateStatus = canUpdate ? readUpdateStatus() : null;
   return (
     <>
       <div className="topbar page-head narrow">
@@ -347,6 +351,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               id: 'system',
               content: (
                 <>
+                  {canUpdate && updateStatus && <ServerUpdate version={health.version} initialStatus={updateStatus} />}
                   <SystemHealthCard health={health} />
                   <section className="setting" aria-labelledby="notifications-h">
                     {demo ? (

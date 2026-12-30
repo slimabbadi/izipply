@@ -46,6 +46,7 @@ main() {
 
   local compose=(docker compose -f docker-compose.prod.yml)
   if [[ -f compose.loopback.yml ]]; then compose+=(-f compose.loopback.yml); fi
+  if [[ -f compose.updater.yml ]]; then compose+=(-f compose.updater.yml); fi
   if [[ $status == started ]]; then before=$from_commit; else before=$(git rev-parse HEAD); fi
 
   mkdir -p "$backups" && chmod 700 "$backups"
