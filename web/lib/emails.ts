@@ -29,9 +29,9 @@ export interface IncomingEmail {
 const containsWords = (text: string, words: string) => ` ${text} `.includes(` ${words} `);
 
 type MatchableJob = Pick<Job, 'id' | 'company' | 'title' | 'status' | 'appliedAt'>;
-type Company = { job: MatchableJob; key: string };
+export type Company = { job: MatchableJob; key: string };
 
-async function loadCompanies(db: Db): Promise<Company[]> {
+export async function loadCompanies(db: Db): Promise<Company[]> {
   const active = await db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, status: jobs.status, appliedAt: jobs.appliedAt,
   }).from(jobs).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt));
@@ -44,8 +44,18 @@ function pickJob(found: MatchableJob[], email: IncomingEmail): MatchableJob | nu
   const text = norm(`${email.subject} ${email.text}`);
   const named = found.filter((j) => j.title && containsWords(text, norm(cleanTitle(j.title))));
   if (named.length === 1) return named[0];
+  // When the email names a shorter/longer role variant (e.g. "Full-Stack Engineer" for "Senior Full-Stack Engineer"),
+  // let rolesAgree disambiguate if it uniquely identifies one job.
+  const guessed = guessRole(email, found[0]!.company);
+  if (guessed) {
+    const byRole = found.filter((j) => j.title && rolesAgree(guessed, j.title));
+    if (byRole.length === 1) return byRole[0];
+  }
   const open = found.filter((j) => !isClosed(j.status));
-  return open.length === 1 ? open[0] : null;
+  if (open.length === 1) return open[0];
+  // Among multiple open jobs at the same company, an unsent saved job should not block the one actually applied to.
+  const openSent = open.filter((j) => isSent(j.status));
+  return openSent.length === 1 ? openSent[0] : null;
 }
 
 const isLater = (next: Status, current: Status) => STATUSES.indexOf(next) > STATUSES.indexOf(current);
@@ -190,10 +200,11 @@ export async function fileEmail(
   db: Db,
   email: IncomingEmail,
   judge: Judge = byWords,
-  options: FilingOptions & { sorting?: Sorting } = {},
+  options: FilingOptions & { sorting?: Sorting; companies?: Company[] } = {},
 ): Promise<Outcome> {
   const sorting = options.sorting ?? (await sortingSettings(db));
-  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, options);
+  const companies = options.companies ?? (await loadCompanies(db));
+  return fileAgainstCompanies(db, email, companies, judge, sorting, options);
 }
 
 async function fileAgainstCompanies(
@@ -209,6 +220,8 @@ async function fileAgainstCompanies(
   // A stated employer claims the email only for its own jobs; otherwise discovery handles it.
   if (!found.length) return discover ? discoverApplication(db, email, sorting, readInvited, origin) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
+  // If this cached message was disconnected/erased since the batch was loaded, never send it to an external judge.
+  if (origin.cached && judge !== byWords && !(await isCached(db, email.id))) return 'no_match';
 
   const job = pickJob(found, email);
   const named = job ?? found[0];
@@ -396,8 +409,7 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   const companies = unclaimed.length ? await loadCompanies(db) : [];
   let filed = 0;
   for (const { message: { receivedAt, ...message } } of unclaimed) {
-    // Gone since it was read: a disconnect, so it must not reach the judge.
-    if (!receivedAt || !(await isCached(db, message.id))) continue;
+    if (!receivedAt) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, {
       discover: false, cached: true, invited: async () => message.invited,
     });
@@ -546,14 +558,18 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   const sorting = await sortingSettings(db);
   let found = 0;
   let checked = 0;
+  const judgedIds: string[] = [];
   for (const { message: { receivedAt, ...message } } of batch) {
-    if (!receivedAt || !(await isCached(db, message.id))) continue;
+    if (!receivedAt) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, {
       discover: true, cached: true, invited: async () => message.invited,
     });
     checked++;
     if (outcome === 'found') found++;
-    await db.update(gmailMessages).set({ judgedAt: now }).where(eq(gmailMessages.id, message.id));
+    judgedIds.push(message.id);
+  }
+  if (judgedIds.length) {
+    await db.update(gmailMessages).set({ judgedAt: now }).where(inArray(gmailMessages.id, judgedIds));
   }
   const [{ left }] = await db
     .select({ left: sql<number>`count(*)::int` })

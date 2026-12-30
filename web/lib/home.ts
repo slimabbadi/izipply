@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { cache } from 'react';
 import type { Status } from '@shared/types';
 import { STATUSES, isSent } from '@shared/types';
 import { dueTodayCount } from './activities';
@@ -24,6 +25,15 @@ export async function homeSettings(db: Db): Promise<{ layout: HomeLayout; templa
   const [row] = await db.select({ layout: appSettings.homeLayout, templates: appSettings.followUpTemplates }).from(appSettings).limit(1);
   return { layout: parseHomeLayout(row?.layout), templates: templatesOrDefaults(row?.templates) };
 }
+
+/** Request-scoped deduplication so AppLayout and Home share identical reads in one render. */
+export const requestHomeSettings = cache((db: Db) => homeSettings(db));
+export const requestFoundApplications = cache((db: Db) => foundApplications(db));
+export const requestPendingProposals = cache((db: Db) => pendingProposals(db));
+export const requestConfirmedOffers = cache((db: Db, day: string) => {
+  void day;
+  return confirmedInvitationOffers(db);
+});
 
 export async function saveHomeLayout(db: Db, input: unknown): Promise<void> {
   const layout = parseHomeLayout(input);
@@ -78,16 +88,17 @@ function quietCount(db: Db, now: Date): Promise<number> {
  * do. Dates still to come, fresh applications and the folded old ones are on the page but don't wait, so they don't count.
  * Nor does a section the owner hid: Home names what waits there instead.
  */
-export async function homeWaitingCount(db: Db, now = new Date()): Promise<number> {
-  const [layout, replies, found, suggestions, due, waiting, offers] = await Promise.all([
-    homeLayout(db),
-    pendingEmailCount(db), foundApplicationCount(db), actionableProposalCount(db), dueTodayCount(db, now), quietCount(db, now),
-    confirmedInvitationOffers(db, now).then((list) => list.length),
+export async function homeWaitingCount(db: Db, now?: Date): Promise<number> {
+  const at = now ?? new Date();
+  const [{ layout }, replies, found, suggestions, due, waiting, offers] = await Promise.all([
+    requestHomeSettings(db),
+    pendingEmailCount(db), foundApplicationCount(db), actionableProposalCount(db), dueTodayCount(db, at), quietCount(db, at),
+    (now ? confirmedInvitationOffers(db, now) : requestConfirmedOffers(db, dayOf(at))).then((list) => list.length),
   ]);
   const hidden = hiddenSections(layout);
   // An application an agent suggested and its receipt are one row there.
   const paired = found && suggestions && !hidden.has('suggestions') && !hidden.has('found')
-    ? pairReceipts(...await Promise.all([pendingProposals(db), foundApplications(db)])).size : 0;
+    ? pairReceipts(...await Promise.all([requestPendingProposals(db), requestFoundApplications(db)])).size : 0;
   const optional = Object.entries({ found: found - paired, suggestions, waiting } as const);
   return replies + due + offers + optional.reduce((sum, [id, count]) => sum + (hidden.has(id as 'found') ? 0 : count), 0);
 }

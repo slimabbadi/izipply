@@ -228,7 +228,7 @@ const JOB_AD =
   /\b(?:jobagent|job alerts?|jobalert|jobempfehlung(?:en)?|job recommendations?|recommended jobs?|our recommendation|unsere empfehlung|passende[rn]? (?:jobs|stellen)|neue (?:jobs|stellenangebote)|matches your profile|your profile stands out|passt zu (?:deinem|ihrem) profil|weekly digest)\b/;
 const AD_PRONE = new Set(['zusage', 'arbeitsvertrag'].map(norm));
 
-/** Built-in phrases, normalized and compiled once at module load. */
+/** Built-in phrases, normalized and compiled once at module load, partitioned by meaning. */
 const RULES = (Object.keys(KEYWORDS) as Meaning[]).flatMap((meaning) =>
   KEYWORDS[meaning].map((phrase) => ({
     meaning,
@@ -240,6 +240,30 @@ const RULES = (Object.keys(KEYWORDS) as Meaning[]).flatMap((meaning) =>
   })),
 );
 type Rule = (typeof RULES)[number];
+
+const RULES_BY_MEANING: Record<Meaning, Rule[]> = {
+  rejected: RULES.filter((rule) => rule.meaning === 'rejected'),
+  offer: RULES.filter((rule) => rule.meaning === 'offer'),
+  interview: RULES.filter((rule) => rule.meaning === 'interview'),
+  received: RULES.filter((rule) => rule.meaning === 'received'),
+};
+
+/**
+ * Combined literal pre-filter per meaning. When a meaning's literal pre-filter doesn't match, all
+ * non-wildcard rules for that meaning are skipped in one pass; when it does match, individual
+ * rules still run in exact priority order so precedence and exclusions stay unchanged.
+ */
+const literalPrefilter = (meaning: Meaning): RegExp | null => {
+  const literals = RULES_BY_MEANING[meaning].flatMap((rule) => (rule.literal !== null ? [rule.literal] : []));
+  return literals.length ? new RegExp(`(?:^| )(?:${literals.join('|')})(?= |$)`) : null;
+};
+
+const LITERAL_PREFILTER: Record<Meaning, RegExp | null> = {
+  rejected: literalPrefilter('rejected'),
+  offer: literalPrefilter('offer'),
+  interview: literalPrefilter('interview'),
+  received: literalPrefilter('received'),
+};
 /** "Coding challenge" in a practice newsletter isn't a hiring test. */
 const PRACTICE = /\b(?:weekly digest|(?:daily|weekly|monthly) coding challenge)\b/;
 /** "Teams can invite you to interview" sells a platform. "Our teams would like to invite you" doesn't match. */
@@ -388,13 +412,15 @@ function findMeaningIn(
     const meaning = WATCH_MEANING[kind];
     const custom = compiled?.watch[kind].find((rule) => found(own, rule.pattern, hiddenOwn));
     if (custom) return { meaning, phrase: custom.phrase };
-    const builtIn = RULES.find((r) => {
-      if (r.meaning !== meaning) return false;
+    if (isNotReceipt && meaning === 'received') continue;
+    const prefilter = LITERAL_PREFILTER[meaning];
+    const hasLiteralHit = prefilter ? prefilter.test(words) : false;
+    const builtIn = RULES_BY_MEANING[meaning].find((r) => {
+      if (r.literal !== null && !hasLiteralHit) return false;
       // The owner can name a built-in phrase as it is listed, wildcard and all.
       if (compiled?.excludeKeys.has(r.key)) return false;
       if (isAd && r.adProne) return false;
       if (isPractice && r.phrase === 'coding challenge') return false;
-      if (isNotReceipt && r.meaning === 'received') return false;
       return unhidden(ruleSpans(words, r), hiddenWords);
     });
     if (builtIn) return { meaning: builtIn.meaning, phrase: builtIn.phrase };

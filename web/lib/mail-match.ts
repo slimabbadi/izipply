@@ -230,6 +230,8 @@ function domainLabelMatches(label: string, company: string): boolean {
 /** Team and automation words a sender display wraps around the company. */
 const SENDER_NOISE =
   /\b(hiring|recruiting|recruitment|recruiter|recruiters|talent(?:\s+acquisition)?|careers?|jobs?|people(?:\s+team)?|hr|human\s+resources|team|karriere|personalabteilung|bewerbermanagement|notifications?|no-?reply|noreply|do-?not-?reply|mailer|updates?|digest|germany|deutschland)\b/gi;
+const SENDER_NOISE_TEST =
+  /\b(hiring|recruiting|recruitment|recruiter|recruiters|talent(?:\s+acquisition)?|careers?|jobs?|people(?:\s+team)?|hr|human\s+resources|team|karriere|personalabteilung|bewerbermanagement|notifications?|no-?reply|noreply|do-?not-?reply|mailer|updates?|digest|germany|deutschland)\b/i;
 const COMPANY_WORDS =
   /^(?:group|gruppe|labs?|solutions?|technologies|technology|tech|systems?|software|digital|consulting|services?|partners?|studios?|media|health|care|bank|capital|ventures|industries|logistics|energy|mobility|works|motors|global|international|ai|data|cloud|security|networks|analytics|robotics|finance|company)$/i;
 /** Words that make a display read as a person rather than a company. */
@@ -272,7 +274,7 @@ export function companyFromDisplay(display: string, sender?: Sender): string {
   // "Sahar Example - Acme GmbH": a person signing for a company names it in the part with a legal form.
   const signed = text.split(/\s+[-–|]\s+/);
   if (signed.length > 1) text = signed.find((part) => LEGAL_FORM.test(part)) ?? text;
-  const hadTeamWords = beforeRole !== undefined || new RegExp(SENDER_NOISE.source, 'i').test(text);
+  const hadTeamWords = beforeRole !== undefined || SENDER_NOISE_TEST.test(text);
   text = text.replace(SENDER_NOISE, ' ');
   const name = cleanCompany(text);
   if (!name || isNotCompany(name) || isPlatformName(name)) return '';
@@ -301,7 +303,7 @@ export function displayIsStranger(sender: Sender): boolean {
   if (!label || NOT_EMPLOYERS.has(label)) return false;
   const words = plainText(sender.display).split(/\s+/).filter(Boolean);
   if (words.length < 2 || !words.every((word) => /^\p{L}[\p{L}.'’-]*$/u.test(word))) return false;
-  const isCompany = LEGAL_FORM.test(sender.display) || new RegExp(SENDER_NOISE.source, 'i').test(sender.display)
+  const isCompany = LEGAL_FORM.test(sender.display) || SENDER_NOISE_TEST.test(sender.display)
     || words.some((word) => COMPANY_WORDS.test(word));
   const domain = norm(label).replace(/ /g, '');
   const initials = companyWords(sender.display).map((word) => word[0]).join('');
@@ -382,42 +384,160 @@ export function bodyMatchesCompany(company: string, text: string): boolean {
   return key.includes(' ') && ` ${norm(text)} `.includes(` ${key} `);
 }
 
+interface PreparedCompany<T extends MatchableJob> {
+  job: T;
+  key: string;
+  words: string[];
+  compact: string;
+  multiWord: boolean;
+  subjectToken: string;
+}
+
+interface PreparedIndex<T extends MatchableJob> {
+  entries: PreparedCompany<T>[];
+  multiWord: PreparedCompany<T>[];
+  bySubjectToken: Map<string, PreparedCompany<T>[]>;
+}
+
+const PREPARED_CACHE = new WeakMap<readonly MatchCompany<MatchableJob>[], PreparedIndex<MatchableJob>>();
+
+function prepareCompanies<T extends MatchableJob>(companies: readonly MatchCompany<T>[]): PreparedIndex<T> {
+  const cached = PREPARED_CACHE.get(companies as readonly MatchCompany<MatchableJob>[]);
+  if (cached) return cached as PreparedIndex<T>;
+  const entries: PreparedCompany<T>[] = [];
+  const multiWord: PreparedCompany<T>[] = [];
+  const bySubjectToken = new Map<string, PreparedCompany<T>[]>();
+  for (const entry of companies) {
+    if (!entry.key) continue;
+    const words = companyWords(entry.job.company);
+    if (!words.length) continue;
+    const key = words.join(' ');
+    const compact = words.join('');
+    const isMulti = key.includes(' ');
+    let subjectToken = '';
+    if (!isMulti && !ORDINARY_COMPANY_WORDS.has(key)) {
+      const token = exactCompanyToken(entry.job.company, key);
+      if (token && /^\p{Lu}/u.test(token)) subjectToken = token;
+    }
+    const prepared: PreparedCompany<T> = { job: entry.job, key, words, compact, multiWord: isMulti, subjectToken };
+    entries.push(prepared);
+    if (isMulti) {
+      multiWord.push(prepared);
+    } else if (subjectToken) {
+      const bucket = bySubjectToken.get(subjectToken);
+      if (bucket) bucket.push(prepared);
+      else bySubjectToken.set(subjectToken, [prepared]);
+    }
+  }
+  const index: PreparedIndex<T> = { entries, multiWord, bySubjectToken };
+  PREPARED_CACHE.set(companies as readonly MatchCompany<MatchableJob>[], index as PreparedIndex<MatchableJob>);
+  return index;
+}
+
+/** Precomputed domain keys for a non-platform registrable label, stripping trailing domain suffixes. */
+function domainKeys(label: string): Set<string> {
+  const keys = new Set<string>();
+  if (!label || NOT_EMPLOYERS.has(label)) return keys;
+  const words = norm(label).split(' ').filter(Boolean);
+  if (!words.length) return keys;
+  keys.add(words.join(''));
+  for (let end = words.length; end > 1; end--) {
+    if (!DOMAIN_SUFFIXES.has(words[end - 1]!)) break;
+    keys.add(words.slice(0, end - 1).join(''));
+  }
+  return keys;
+}
+
+function wordsAgree(left: readonly string[], leftCompact: string, right: readonly string[], rightCompact: string): boolean {
+  if (!left.length || !right.length) return false;
+  if (leftCompact === rightCompact) return true;
+  return leadingWords(left, right) || leadingWords(right, left);
+}
+
 export function matchMail<T extends MatchableJob>(
   companies: readonly MatchCompany<T>[],
   mail: Mail,
   statedEmployer: string,
 ): MailMatch<T> {
   const sender = parseSender(mail.from);
-  const usable = companies.filter((entry) => entry.key);
-  const find = (matches: (company: string) => boolean) =>
-    usable.filter((entry) => matches(entry.job.company)).map((entry) => entry.job);
-  const stated = statedEmployer.trim().length >= 3 ? statedEmployer.trim() : '';
-  const senderJobs = find((company) => senderMatchesCompany(sender, company));
-  const senderMatched = senderJobs.length > 0;
+  const index = prepareCompanies(companies);
   const label = registrableLabel(sender.domain);
   const platformSender = !!label && NOT_EMPLOYERS.has(label);
+
+  // Precompute sender matching attributes once per email instead of once per tracked job.
+  const domKeys = domainKeys(label);
+  const slug = systemSlugCompany(sender);
+  const slugWords = slug ? companyWords(slug) : [];
+  const slugCompact = slugWords.join('');
+  const display = companyFromDisplay(sender.display, sender);
+  const displayWords = display ? companyWords(display) : [];
+  const displayCompact = displayWords.join('');
+
+  const matchesSender = (entry: PreparedCompany<T>): boolean => {
+    if (domKeys.size > 0 && domKeys.has(entry.compact)) return true;
+    if (slugWords.length > 0 && wordsAgree(slugWords, slugCompact, entry.words, entry.compact)) return true;
+    if (displayWords.length > 0) {
+      if (displayCompact === entry.compact || leadingWords(entry.words, displayWords)) return true;
+    }
+    return false;
+  };
+
+  const senderMatches: PreparedCompany<T>[] = [];
+  const senderMatchIds = new Set<string>();
+  for (const entry of index.entries) {
+    if (matchesSender(entry)) {
+      senderMatches.push(entry);
+      senderMatchIds.add(entry.job.id);
+    }
+  }
+  const senderMatched = senderMatches.length > 0;
+  const stated = statedEmployer.trim().length >= 3 ? statedEmployer.trim() : '';
+
   let found: T[] = [];
   let matchedBy: MailMatch<T>['matchedBy'] = '';
   let statedNotOnBoard = false;
   let effectiveStated = '';
+
   if (stated && (platformSender || !senderMatched)) {
     effectiveStated = stated;
-    found = find((company) => namesAgree(company, stated));
+    const statedWords = companyWords(stated);
+    const statedCompact = statedWords.join('');
+    if (statedWords.length > 0) {
+      for (const entry of index.entries) {
+        if (wordsAgree(entry.words, entry.compact, statedWords, statedCompact)) found.push(entry.job);
+      }
+    }
     matchedBy = 'stated';
     if (!found.length) statedNotOnBoard = true;
   } else if (senderMatched) {
-    found = senderJobs;
+    found = senderMatches.map((entry) => entry.job);
     matchedBy = 'sender';
   } else {
-    found = find((company) => subjectMatchesCompany(company, mail.subject));
-    if (found.length) {
+    // Subject pass: normalize and tokenize once per email.
+    const subjectPadded = ` ${norm(mail.subject)} `;
+    const subjectTokens = new Set(plainText(mail.subject).match(/[\p{L}\p{N}]+/gu) ?? []);
+    const subjectHits = new Set<T>();
+    for (const token of subjectTokens) {
+      const bucket = index.bySubjectToken.get(token);
+      if (bucket) for (const entry of bucket) subjectHits.add(entry.job);
+    }
+    for (const entry of index.multiWord) {
+      if (subjectPadded.includes(` ${entry.key} `)) subjectHits.add(entry.job);
+    }
+    if (subjectHits.size > 0) {
+      // Preserve input order of `companies` for deterministic pickJob tie-breaking.
+      found = index.entries.filter((entry) => subjectHits.has(entry.job)).map((entry) => entry.job);
       matchedBy = 'subject';
-    } else {
-      found = find((company) => bodyMatchesCompany(company, mail.text));
+    } else if (index.multiWord.length > 0) {
+      // Body pass: normalize the body once per email and check only multi-word companies.
+      const bodyPadded = ` ${norm(mail.text)} `;
+      for (const entry of index.multiWord) {
+        if (bodyPadded.includes(` ${entry.key} `)) found.push(entry.job);
+      }
       if (found.length) matchedBy = 'body';
     }
   }
-  const isSender = found.length > 0 && found.some((job) => senderMatchesCompany(sender, job.company));
+  const isSender = found.length > 0 && found.some((job) => senderMatchIds.has(job.id));
   return { found, isSender, sender, statedEmployer: effectiveStated, matchedBy, statedNotOnBoard, senderMatched };
 }
 

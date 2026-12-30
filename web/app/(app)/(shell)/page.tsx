@@ -24,14 +24,16 @@ import { requireOwner } from '@/lib/auth';
 import { nextFirst } from '@/lib/conversation-order';
 import { ago, agoInline, calendarDay, dayLabel, dayOf, dayPlus, daysSince, longDate } from '@/lib/dates';
 import { db } from '@/lib/db';
-import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
+import { contradicts, pendingEmails } from '@/lib/emails';
 import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
-import { applicationStreak, homeSettings, jobsInConversation, recentRejections } from '@/lib/home';
+import {
+  applicationStreak, jobsInConversation, recentRejections, requestConfirmedOffers, requestFoundApplications,
+  requestHomeSettings, requestPendingProposals,
+} from '@/lib/home';
 import { HOME_SECTION_LABEL, hiddenSections, type HomeArea, type HomeSectionId } from '@/lib/home-layout';
-import { confirmedInvitationOffers, invitationViewsForMessages } from '@/lib/invitations';
-import { jobLinks, listJobCards } from '@/lib/jobs';
+import { invitationViewsForMessages } from '@/lib/invitations';
+import { jobLinks, listHomeJobs } from '@/lib/jobs';
 import { automaticAdditions } from '@/lib/mcp/automatic';
-import { pendingProposals } from '@/lib/mcp/proposals';
 import { pairReceipts } from '@/lib/mcp/receipts';
 import { isNoResponse } from '@/lib/no-response';
 import { nextStep } from '@/lib/next-step';
@@ -59,18 +61,18 @@ export default async function Home() {
   const now = new Date();
   const today = dayOf(now);
   const [jobs, emails, mail, account, plans, proposals, added, streak, offers, talking, rejected, { layout, templates }] = await Promise.all([
-    listJobCards(db),
+    listHomeJobs(db),
     pendingEmails(db),
-    foundApplications(db),
+    requestFoundApplications(db),
     gmailHealthRow(db),
     dueActivities(db, now, null),
-    pendingProposals(db),
+    requestPendingProposals(db),
     automaticAdditions(db),
     applicationStreak(db, now),
-    confirmedInvitationOffers(db, now),
+    requestConfirmedOffers(db, today),
     jobsInConversation(db),
     recentRejections(db, now),
-    homeSettings(db),
+    requestHomeSettings(db),
   ]);
   const hidden = hiddenSections(layout);
   // An application an agent suggested and the employer's receipt for it are one decision, so they are one row.

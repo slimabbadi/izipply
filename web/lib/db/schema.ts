@@ -87,6 +87,10 @@ export const jobs = pgTable('jobs', {
   index('jobs_revision').on(t.revision),
   // The Calendar page reads applied dates inside a visible range; deleted jobs are left out.
   index('jobs_applied_at').on(t.appliedAt).where(sql`${t.appliedAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
+  // URL-based duplicate checks read only live jobs with a non-empty url_key, newest first.
+  index('jobs_url_key_live').on(t.urlKey, t.updatedAt.desc()).where(sql`${t.deletedAt} IS NULL AND ${t.urlKey} <> ''`),
+  // Board, Home and status-filtered views read live jobs by status and recency.
+  index('jobs_live_status_updated').on(t.status, t.updatedAt.desc()).where(sql`${t.deletedAt} IS NULL`),
   // Every path that deletes or restores a job must also start or stop the retention clock.
   check('jobs_trash_clock', sql`(${t.deletedAt} is null) = (${t.trashedAt} is null)`),
   // Only an applied job can be closed as no response; setting a status clears it on every write path.
@@ -171,6 +175,8 @@ export const jobActivities = pgTable(
   (t) => [
     index('job_activities_due').on(t.day).where(sql`${t.completedAt} IS NULL`),
     index('job_activities_job').on(t.jobId),
+    // Covers per-job follow-up completion and next-interview lookups on Home and Board.
+    index('job_activities_job_kind_completed').on(t.jobId, t.kind, t.completedAt),
     // The Calendar page shows done items too, so the partial due index above cannot answer its range.
     index('job_activities_day').on(t.day),
   ],
@@ -355,6 +361,14 @@ export const emails = pgTable(
   },
   (t) => [
     index('emails_state').on(t.state), index('emails_job').on(t.jobId),
+    // Covers per-job linked mail aggregation and unread reply checks without scanning ignored/unlinked mail.
+    index('emails_job_linked_filed').on(t.jobId, t.filedAt)
+      .where(sql`${t.jobId} IS NOT NULL AND ${t.state} IN ('accepted', 'pending')`),
+    // Hot partial indexes for Home, sidebar badge, and extension notifications.
+    index('emails_pending_received').on(t.receivedAt.desc(), t.id.desc())
+      .where(sql`${t.state} = 'pending'`),
+    index('emails_found_received').on(t.receivedAt, t.id)
+      .where(sql`${t.state} = 'found'`),
     // Interview emails the Calendar page shows, read by the day they arrived.
     index('emails_interview_received').on(t.receivedAt)
       .where(sql`${t.kind} = 'interview' AND ${t.state} <> 'ignored'`),
@@ -387,6 +401,8 @@ export const gmailMessages = pgTable(
   },
   (t) => [
     index('gmail_messages_queue').on(t.fetchedAt, t.queuedAt),
+    // Tiny partial index for the worker's hot unfetched download queue (newest queued first).
+    index('gmail_messages_unfetched').on(t.queuedAt.desc()).where(sql`${t.fetchedAt} IS NULL`),
     index('gmail_messages_received').on(t.receivedAt),
     index('gmail_messages_discovery').on(t.receivedAt.desc().nullsFirst())
       .where(sql`${t.fetchedAt} IS NOT NULL AND ${t.judgedAt} IS NULL`),

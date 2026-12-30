@@ -59,6 +59,31 @@ function scheduleFacts(db: Db, today: string) {
   }).from(jobActivities).groupBy(jobActivities.jobId).as('schedule_facts');
 }
 
+/**
+ * Narrow job projection for Home: skips full notes, tags, salary and the emails subject aggregation
+ * that Home never displays, loading only what Waiting to hear, Sent chart and ReplyList need.
+ */
+export function listHomeJobs(db: Db) {
+  const followedUp = db.select({
+    jobId: jobActivities.jobId,
+    at: sql`max(${jobActivities.completedAt})`.mapWith(jobActivities.completedAt).as('followed_up_at'),
+  }).from(jobActivities)
+    .where(and(eq(jobActivities.kind, 'follow-up'), sql`${jobActivities.completedAt} is not null`))
+    .groupBy(jobActivities.jobId).as('home_followed_up');
+  return db.select({
+    id: jobs.id,
+    company: jobs.company,
+    title: jobs.title,
+    status: jobs.status,
+    appliedAt: jobs.appliedAt,
+    noResponseAt: jobs.noResponseAt,
+    followedUpAt: followedUp.at,
+  }).from(jobs)
+    .leftJoin(followedUp, eq(followedUp.jobId, jobs.id))
+    .where(isNull(jobs.deletedAt))
+    .orderBy(desc(jobs.updatedAt), jobs.id);
+}
+
 /** The board and Today need searchable job fields and only metadata from linked mail. */
 export function listJobCards(db: Db, today = dayOf(new Date())) {
   const mail = db.select({

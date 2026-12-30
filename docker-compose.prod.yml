@@ -32,6 +32,9 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    shm_size: 128m
+    mem_limit: 512m
+    pids_limit: 128
     logging: *default-logging
     environment:
       POSTGRES_DB: jobfill
@@ -61,7 +64,10 @@ services:
     build:
       context: .
       target: web
+    init: true
     restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 128
     logging: *default-logging
     environment:
       <<: *app-env
@@ -83,7 +89,10 @@ services:
   worker:
     image: *worker-image
     build: *worker-build
+    init: true
     restart: unless-stopped
+    mem_limit: 384m
+    pids_limit: 128
     logging: *default-logging
     environment:
       <<: *app-env
@@ -114,6 +123,8 @@ services:
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
     logging: *default-logging
     depends_on:
       web:
