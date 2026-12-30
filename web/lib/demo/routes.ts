@@ -21,6 +21,7 @@ export const DEMO_API_ROUTES = {
   'api/pair': 'blocked',
   'api/prolife/resume': 'blocked',
   'api/sync': 'blocked',
+  'api/update': 'blocked',
   'api/version': 'blocked',
 } as const satisfies Record<string, 'blocked' | 'quiet' | 'open'>;
 

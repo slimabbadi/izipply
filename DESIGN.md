@@ -672,6 +672,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SentChart` | [web/components/home-side.tsx](web/components/home-side.tsx) | Applications sent per day over the last 14 days, as small columns. |
+| `ServerUpdate` | [web/components/server-update.tsx](web/components/server-update.tsx) | Settings → System update card that triggers and tracks host-side self-updates. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
 | `SidePanelJobs` | [src/entrypoints/sidepanel/SidePanelJobs.tsx](src/entrypoints/sidepanel/SidePanelJobs.tsx) | The side panel's list of every job on a LinkedIn results page, with what the owner knows about each. |
