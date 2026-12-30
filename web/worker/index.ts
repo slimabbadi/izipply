@@ -20,8 +20,12 @@ import { purgeDueJobs } from '../lib/purge-jobs';
 import { deleteStalePairingCodes } from '../lib/pairing';
 import { logError, logInfo, pingHeartbeat, reportError } from '../lib/telemetry';
 
+const SECOND = 1_000;
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+const BACKLOG_DELAY_MS = 15 * SECOND;
+const STUCK_CHECK_MS = 10 * MINUTE;
+const SHUTDOWN_TIMEOUT_MS = 15 * SECOND;
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -53,12 +57,15 @@ async function keepWatching(account: Account, gmail: LiveGmailClient): Promise<v
 }
 
 let backlog: NodeJS.Timeout | undefined;
+let checkStartedAt: number | null = null;
+let shuttingDown = false;
+let currentCheck: Promise<void> | null = null;
 
 async function checkOnce(reason: string): Promise<void> {
   // Trash empties with or without Gmail, and a failure there doesn't hold up mail. The next check retries.
-  await purgeDueJobs(db).catch((error) => {
+  const purged = await purgeDueJobs(db).catch((error) => {
     logError('worker.purge_failed', { service: 'worker', error: error instanceof Error ? error.message : String(error) });
-    return reportError(error, { service: 'worker', event: 'worker.purge_failed' });
+    return reportError(error, { service: 'worker', event: 'worker.purge_failed' }).then(() => 0);
   });
   const account = await getAccount(db);
   // With no mailbox there is nothing to read, but old mail still has to go.
@@ -71,14 +78,14 @@ async function checkOnce(reason: string): Promise<void> {
   });
   // Read each time, so a change in Settings applies to the next email.
   const judge = await currentJudge(db);
-  const result = await syncGmail(db, gmailFor, { judge });
+  const result = await syncGmail(db, gmailFor, { judge, skipPrune: reason === 'backlog' });
   // Emails downloaded before discovery existed: checked once each, a few per check.
   const past: Awaited<ReturnType<typeof discoverCached>> =
     result.state === 'done' ? await discoverCached(db, judge) : { checked: 0, found: 0, left: 0 };
   // Mail that just arrived can be the receipt an agent's application was waiting for.
-  await addAutomatically(db, judge).catch((error) => {
+  const autoAdded = await addAutomatically(db, judge).catch((error) => {
     logError('worker.auto_add_failed', { service: 'worker', error: errorLabel(error) });
-    return reportError(error, { service: 'worker', event: 'worker.auto_add_failed' });
+    return reportError(error, { service: 'worker', event: 'worker.auto_add_failed' }).then(() => new Map<string, string>());
   });
   logInfo('worker.check', {
     service: 'worker',
@@ -95,12 +102,15 @@ async function checkOnce(reason: string): Promise<void> {
   if (result.state !== 'problem') {
     await pingHeartbeat(process.env.JOBFILL_WORKER_PING_URL);
   }
-  await notify(db, CHANNEL.changed);
+  // Only refresh open browser tabs when state actually changed or the owner clicked Check email.
+  const changed = result.filed > 0 || past.found > 0 || purged > 0 || autoAdded.size > 0 || reason === 'asked' || result.state === 'problem';
+  if (changed) await notify(db, CHANNEL.changed);
   clearTimeout(backlog);
-  // Older mail is read a few at a time, so Gmail sees a trickle.
+  // Older mail drains steadily without starving Gmail quota.
   const more = result.waiting > 0 || past.left > 0;
-  if (more && (result.state === 'done' || result.state === 'paused')) {
-    backlog = setTimeout(() => check('backlog'), 2 * MINUTE);
+  if (!shuttingDown && more && (result.state === 'done' || result.state === 'paused')) {
+    const delay = result.state === 'done' ? BACKLOG_DELAY_MS : 2 * MINUTE;
+    backlog = setTimeout(() => check('backlog'), delay);
   }
 }
 
@@ -108,27 +118,36 @@ async function checkOnce(reason: string): Promise<void> {
 let running = false;
 let again = false;
 function check(reason: string): void {
+  if (shuttingDown) return;
   if (running) {
     again = true;
     return;
   }
   running = true;
-  checkOnce(reason)
+  checkStartedAt = Date.now();
+  currentCheck = checkOnce(reason)
     .catch((error) => {
       logError('worker.check_failed', { service: 'worker', reason, error: error instanceof Error ? error.message : String(error) });
       return reportError(error, { service: 'worker', event: 'worker.check_failed', tags: { reason } });
     })
     .finally(() => {
       running = false;
-      if (again) {
+      checkStartedAt = null;
+      currentCheck = null;
+      if (again && !shuttingDown) {
         again = false;
         check('new mail');
       }
     });
 }
 
+let activeSubscription: ReturnType<PubSub['subscription']> | null = null;
+let pubsubRetry: NodeJS.Timeout | undefined;
+
 function listenToGmail() {
+  if (shuttingDown) return null;
   const subscription = new PubSub().subscription(SUBSCRIPTION);
+  activeSubscription = subscription;
   // The note only says the inbox changed. The check reads what changed from Gmail's history.
   subscription.on('message', (message) => {
     message.ack();
@@ -137,8 +156,9 @@ function listenToGmail() {
   subscription.on('error', (error) => {
     console.error('Lost the Pub/Sub connection, retrying in a minute:', error.message);
     subscription.removeAllListeners();
-    subscription.close().catch((error) => console.error('Could not close the Pub/Sub subscription:', error));
-    setTimeout(listenToGmail, MINUTE);
+    subscription.close().catch((closeError) => console.error('Could not close the Pub/Sub subscription:', closeError));
+    if (activeSubscription === subscription) activeSubscription = null;
+    if (!shuttingDown) pubsubRetry = setTimeout(listenToGmail, MINUTE);
   });
   return subscription;
 }
@@ -168,21 +188,26 @@ const listener = await listenToApp();
 listenToGmail();
 check('start');
 // In case a push was missed. Reading the history costs one request when nothing changed.
-setInterval(() => check('hourly'), 60 * MINUTE);
+const hourlyCheck = setInterval(() => check('hourly'), 60 * MINUTE);
 sweepPairingCodes();
-setInterval(sweepPairingCodes, 60 * MINUTE);
+const hourlySweep = setInterval(sweepPairingCodes, 60 * MINUTE);
 console.log('izipply worker is running.');
 
+let healthServer: ReturnType<typeof createServer> | undefined;
 if (process.env.NODE_ENV === 'production') {
   const health = async (response: ServerResponse) => {
     try {
+      if (checkStartedAt !== null && Date.now() - checkStartedAt > STUCK_CHECK_MS) {
+        response.writeHead(503).end();
+        return;
+      }
       await listener.query('SELECT 1');
       response.writeHead(204).end();
     } catch {
       response.writeHead(503).end();
     }
   };
-  createServer((_, response) => {
+  healthServer = createServer((_, response) => {
     health(response).catch((error) => {
       console.error('Health check failed:', error);
       response.destroy();
@@ -190,4 +215,34 @@ if (process.env.NODE_ENV === 'production') {
   }).listen(3401, '127.0.0.1');
 }
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(0));
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}, shutting down izipply worker…`);
+  clearTimeout(backlog);
+  clearTimeout(pubsubRetry);
+  clearInterval(hourlyCheck);
+  clearInterval(hourlySweep);
+  healthServer?.close();
+  if (activeSubscription) {
+    activeSubscription.removeAllListeners();
+    await activeSubscription.close().catch((error) => console.error('Could not close Pub/Sub on shutdown:', error));
+  }
+  if (currentCheck) {
+    await Promise.race([
+      currentCheck,
+      new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)),
+    ]);
+  }
+  await listener.end().catch((error) => console.error('Could not close database listener on shutdown:', error));
+  process.exit(0);
+}
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    shutdown(signal).catch((error) => {
+      console.error('Could not shut down izipply worker cleanly:', error);
+      process.exit(1);
+    });
+  });
+}

@@ -120,6 +120,11 @@ it('also accepts an owner session and validates cursor and content type', async 
   viewer.mockResolvedValue('owner');
   expect((await GET(new Request(`${api}?cursor=-1`))).status).toBe(400);
   expect((await POST(new Request(api, { method: 'POST', body: JSON.stringify(mutation) }))).status).toBe(415);
+  expect((await POST(new Request(api, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...mutation, pad: 'x'.repeat(520 * 1024) }),
+  }))).status).toBe(413);
   expect((await send(undefined, mutation)).status).toBe(200);
   const response = await send();
   expect(response.status).toBe(200);

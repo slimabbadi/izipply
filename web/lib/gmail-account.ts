@@ -12,6 +12,8 @@ export const STATE_COOKIE = 'jobfill_gmail_state';
 export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GMAIL_TIMEOUT_MS = 20_000;
+const REVOKE_TIMEOUT_MS = 10_000;
 const SLOW_DOWN = new GmailProblem('Gmail asked to slow down. Checking again in 15 minutes.', 15 * 60 * 1000);
 const SIGNED_OUT = new GmailProblem('Google no longer accepts this connection. Reconnect Gmail to keep reading replies.', 0, true);
 
@@ -62,6 +64,7 @@ async function token(body: Record<string, string>) {
       client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '',
       ...body,
     }),
+    signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
   });
   const data = (await response.json().catch(() => ({}))) as Record<string, string | number | undefined>;
   if (data.error === 'invalid_grant') throw SIGNED_OUT;
@@ -81,11 +84,12 @@ export async function exchangeCode(code: string) {
 class NotFound extends Error {}
 
 async function call(accessToken: string, path: string, body?: object, signal?: AbortSignal): Promise<unknown> {
+  const timeout = AbortSignal.timeout(GMAIL_TIMEOUT_MS);
   const response = await fetch(`${API}/${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { authorization: `Bearer ${accessToken}`, ...(body && { 'content-type': 'application/json' }) },
     body: body && JSON.stringify(body),
-    signal,
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (response.ok) {
     // stop answers with an empty body.
@@ -294,7 +298,10 @@ export async function forgetAccount(db: Db): Promise<string | null> {
 }
 
 export async function revoke(refreshToken: string): Promise<void> {
-  await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(refreshToken)}`, { method: 'POST' }).catch(
+  await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(refreshToken)}`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+  }).catch(
     (error) => console.error('Could not revoke the Gmail token:', error),
   );
 }

@@ -100,8 +100,9 @@ export async function saveJobAction(jobId: string, _: FormResult | null, form: F
   await requireOwner();
   const input = readJob(form);
   if (!input.success) return { message: BAD_FIELDS };
-  await store.updateJob(db, id.parse(jobId), input.data);
-  await rematchCached(db, undefined, await currentJudge(db));
+  const { identityChanged } = await store.updateJob(db, id.parse(jobId), input.data);
+  // Only re-scan cached mail when the company or role changed; editing notes, salary or tags cannot match new mail.
+  if (identityChanged) await rematchCached(db, undefined, await currentJudge(db));
   refresh();
   return { message: 'Saved.' };
 }
