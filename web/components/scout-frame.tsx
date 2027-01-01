@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { toAccent } from '@shared/accent';
 import { NAV_DESK, NAV_DESK_V2 } from '@shared/vocab';
 import { Button } from '@/components/ui/button';
 import styles from './scout-frame.module.css';
@@ -9,7 +10,8 @@ const PATIENCE = 10_000;
 
 /**
  * The owner's Scout website inside izipply. The browser doesn't say whether a page of another site loaded, so
- * Scout reports itself with one message. Without it in time, this says what to check instead of staying blank.
+ * Scout reports itself with one message on every page it opens. Without it in time, this says what to check instead
+ * of staying blank. The answer names the owner's accent theme, so Scout wears the same colour.
  */
 export function ScoutFrame({ origin, view = 'desk' }: { origin: string; view?: 'desk' | 'flow' }) {
   const title = view === 'flow' ? NAV_DESK_V2 : NAV_DESK;
@@ -23,6 +25,7 @@ export function ScoutFrame({ origin, view = 'desk' }: { origin: string; view?: '
       if (event.origin !== origin || event.source !== frame.current?.contentWindow || event.data !== 'scout:ready') return;
       clearTimeout(timer);
       setState('there');
+      frame.current?.contentWindow?.postMessage(`izipply:accent:${toAccent(document.documentElement.dataset.accent)}`, origin);
     };
     const timer = setTimeout(() => setState('away'), PATIENCE);
     addEventListener('message', heard);
