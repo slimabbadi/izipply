@@ -7,6 +7,7 @@ import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
 import { emails, gmailMessages, interviewInvitationDecisions, jobs, mcpProposals } from './db/schema';
 import { shortDate } from './dates';
+import type { EmailOutcome } from './email-kinds';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole, statedEmployer } from './guess';
 import { addJob, findDuplicate, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
@@ -803,7 +804,7 @@ async function onlyApplication(
 
 /** Like addFound, and says whether the job is new or was already on the board. Job and emails commit together. */
 export function addFoundJob(
-  db: Db, ids: string[], company: string, role: string, allowDuplicate = false,
+  db: Db, ids: string[], company: string, role: string, allowDuplicate = false, statusOverride?: EmailOutcome,
 ): Promise<{ id: string; created: boolean } | null> {
   return writeJobs(db, async (tx) => {
     const rows = await tx
@@ -830,7 +831,7 @@ export function addFoundJob(
       undefined,
       keepSeparate,
     );
-    const status = suggestedStatus(last);
+    const status = statusOverride ?? suggestedStatus(last);
     // A new job is exactly this application; an existing one may be a different one at the same company.
     const live = existed
       ? (await tx.select({ status: jobs.status, appliedAt: jobs.appliedAt }).from(jobs).where(eq(jobs.id, id)))[0]

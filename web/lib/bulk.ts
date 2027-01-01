@@ -3,6 +3,7 @@ import type { Status } from '@shared/types';
 import { norm } from '@shared/text';
 import type { Db } from './db';
 import { emails, jobs, statusEvents } from './db/schema';
+import type { EmailOutcome } from './email-kinds';
 import { addFoundJob, fileReply } from './emails';
 import {
   changeStatusEvent, markDeleted, markNoResponses, reopenNoResponses, seeMail, undoNoResponses, writeJobs,
@@ -313,6 +314,7 @@ export interface FoundGroup {
   ids: string[];
   company: string;
   role: string;
+  statusOverride?: EmailOutcome;
 }
 
 export interface AddedFound {
@@ -333,7 +335,7 @@ export function addFoundGroups(db: Db, groups: FoundGroup[]): Promise<{ added: A
         .from(emails)
         .where(and(inArray(emails.id, group.ids), eq(emails.state, 'found')));
       const ids = live.map((row) => row.id);
-      const job = ids.length ? await addFoundJob(tx, ids, group.company, group.role) : null;
+      const job = ids.length ? await addFoundJob(tx, ids, group.company, group.role, false, group.statusOverride) : null;
       if (job) added.push({ ids, jobId: job.id, created: job.created });
     }
     if (added.length) await notify(tx, CHANNEL.changed);

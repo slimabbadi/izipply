@@ -292,6 +292,27 @@ describe('bulk actions', () => {
     expect((await foundApplications(db)).map((g) => g.company).sort()).toEqual(['Hooli', 'Initech']);
   });
 
+  it('uses the owner’s override without moving an existing job backwards or a different group off its suggestion', async () => {
+    const existing = await add('Initech', 'Developer');
+    await setStatus(db, existing, 'offer', new Date('2026-11-10'));
+    const before = (await getJob(db, existing))!;
+    await mail('i1', { state: 'found', company: 'Initech', kind: 'rejected' });
+    await mail('h1', { state: 'found', company: 'Hooli', kind: 'received' });
+    await mail('g1', { state: 'found', company: 'Globex', kind: 'interview' });
+
+    const { added } = await addFoundGroups(db, [
+      { ids: ['i1'], company: 'Initech', role: 'Developer', statusOverride: 'applied' },
+      { ids: ['h1'], company: 'Hooli', role: 'Developer', statusOverride: 'offer' },
+      { ids: ['g1'], company: 'Globex', role: 'Developer' },
+    ]);
+
+    expect(added).toHaveLength(3);
+    expect(added[0]).toMatchObject({ jobId: existing, created: false });
+    expect((await getJob(db, existing))!.events).toEqual(before.events);
+    expect((await getJob(db, added[1]!.jobId))!.events.map((event) => event.status)).toEqual(['applied', 'offer']);
+    expect(await statusOf(added[2]!.jobId)).toBe('interviewing');
+  });
+
   it('keeps a job on undo when it was on the board already, or got a reply since', async () => {
     const existing = await add('Initech', 'Developer');
     await mail('i1', { state: 'found', company: 'Initech', kind: 'received' });
