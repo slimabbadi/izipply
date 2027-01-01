@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Lockup } from '@shared-ui/brand';
-import { Calendar, ChartColumn, FileCheck2, Inbox, PanelLeft, Plus, Settings, SquareKanban, Trash2 } from 'lucide-react';
+import { Calendar, ChartColumn, FileCheck2, Inbox, PanelLeft, Plus, Settings, Workflow, SquareKanban, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
-  NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_DESK, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_HOME, NAV_JOBS,
+  NAV_ADD_JOB, NAV_ANALYTICS, NAV_CALENDAR, NAV_DESK, NAV_DESK_V2, NAV_GROUP_DAILY, NAV_GROUP_REVIEW, NAV_GROUP_WORKSPACE, NAV_HOME, NAV_JOBS,
   NAV_SETTINGS, NAV_TRASH,
 } from '@shared/vocab';
 import { SIDEBAR_COOKIE } from '@/lib/sidebar';
@@ -46,7 +46,10 @@ export function Nav({ waiting, desk = false, rail: startsAsRail = false, childre
     {
       label: NAV_GROUP_REVIEW,
       links: [
-        ...(desk ? [{ href: '/desk', label: NAV_DESK, icon: FileCheck2, on: path === '/desk' }] : []),
+        ...(desk ? [
+          { href: '/desk', label: NAV_DESK, icon: FileCheck2, on: path === '/desk' },
+          { href: '/desk/v2', label: NAV_DESK_V2, icon: Workflow, on: path === '/desk/v2' },
+        ] : []),
         { href: '/analytics', label: NAV_ANALYTICS, icon: ChartColumn, on: path.startsWith('/analytics') },
       ],
     },
