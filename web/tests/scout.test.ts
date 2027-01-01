@@ -60,6 +60,18 @@ describe('the Scout page', () => {
     expect(frame()!.dataset.ready).toBe('true');
   });
 
+  it('names the accent to Scout on each page it opens, and only to that site', async () => {
+    const post = vi.spyOn(frame()!.contentWindow!, 'postMessage').mockImplementation(() => {});
+    document.documentElement.dataset.accent = 'orchid';
+    await says('scout:ready', 'https://other.example');
+    expect(post).not.toHaveBeenCalled();
+    await says('scout:ready');
+    document.documentElement.dataset.accent = 'rose';
+    await says('scout:ready');
+    expect(post.mock.calls).toEqual([['izipply:accent:orchid', SCOUT], ['izipply:accent:rose', SCOUT]]);
+    delete document.documentElement.dataset.accent;
+  });
+
   it('believes only the framed site itself', async () => {
     await says('scout:ready', 'https://other.example');
     await says('scout:ready', SCOUT, window);
