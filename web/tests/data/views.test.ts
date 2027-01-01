@@ -121,8 +121,9 @@ describe('waiting notifications', () => {
 
 describe('calendar queries', () => {
   it('reads one visible range in six narrow bounded queries without deleted jobs or extra columns', async () => {
-    const live = await add('Acme');
-    const gone = await add('Gone Co');
+    const appliedAt = new Date('2026-12-01T10:00:00Z');
+    const live = (await addJob(db, { ...blank, company: 'Acme', appliedAt }, 'applied')).id;
+    const gone = (await addJob(db, { ...blank, company: 'Gone Co', appliedAt }, 'applied')).id;
     await setStatus(db, live, 'interviewing', new Date('2026-12-03T10:00:00Z'));
     await addActivity(db, live, { kind: 'interview', day: '2026-12-04', time: '14:30', notes: 'Panel' });
     await db.insert(schema.emails).values({
