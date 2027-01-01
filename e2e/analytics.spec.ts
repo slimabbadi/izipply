@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from './test';
 import type { Page } from '@playwright/test';
 import { forget, push, server } from './sync';
@@ -13,13 +14,13 @@ interface Seed {
 }
 
 const at = (day: string) => Date.parse(`${day}T09:00:00Z`);
-const run = Date.now().toString(36);
-const id = (name: string) => `analytics-${run}-${name}`;
+let namespace: string;
+const id = (name: string) => `analytics-${namespace}-${name}`;
 
 const jobs: Seed[] = [
   {
     // Turned down after interviewing: still counts as an interview, and as heard back.
-    id: id('rejected'), status: 'rejected', appliedAt: at('2019-01-08'),
+    id: 'rejected', status: 'rejected', appliedAt: at('2019-01-08'),
     history: [
       { status: 'applied', at: at('2019-01-08') },
       { status: 'interviewing', at: at('2019-01-10') },
@@ -27,47 +28,50 @@ const jobs: Seed[] = [
     ],
   },
   {
-    id: id('offer'), status: 'offer', appliedAt: at('2019-01-15'),
+    id: 'offer', status: 'offer', appliedAt: at('2019-01-15'),
     history: [{ status: 'applied', at: at('2019-01-15') }, { status: 'offer', at: at('2019-01-20') }],
   },
   {
-    id: id('silent'), status: 'applied', appliedAt: at('2019-01-29'),
+    id: 'silent', status: 'applied', appliedAt: at('2019-01-29'),
     history: [{ status: 'applied', at: at('2019-01-29') }],
   },
 ];
 
 /** A deleted application and an unsent saved job: neither may appear in analytics. */
 const deletedJob: Seed = {
-  id: id('deleted'), status: 'applied', appliedAt: at('2019-01-08'),
+  id: 'deleted', status: 'applied', appliedAt: at('2019-01-08'),
   history: [{ status: 'applied', at: at('2019-01-08') }],
 };
 const unsentJob: Seed = {
-  id: id('unsent'), status: 'saved',
+  id: 'unsent', status: 'saved',
   history: [{ status: 'saved', at: at('2019-01-09') }],
 };
 const hidden: Seed[] = [deletedJob, unsentJob];
 
 function application(job: Seed) {
   const created = job.appliedAt ?? at('2019-01-09');
+  const jobId = id(job.id);
   return {
     kind: 'upsert',
     job: {
-      id: job.id, company: job.id, title: 'Engineer', location: '', source: 'e2e', status: job.status,
+      id: jobId, company: jobId, title: 'Engineer', location: '', source: 'e2e', status: job.status,
       appliedAt: job.appliedAt, createdAt: created, updatedAt: created + 3_600_000, notes: '',
-      url: `https://jobs.example.com/${job.id}`, urlKey: `jobs.example.com/${job.id}`, history: job.history,
+      url: `https://jobs.example.com/${jobId}`, urlKey: `jobs.example.com/${jobId}`, history: job.history,
     },
   };
 }
 
 test.beforeAll(async () => {
+  // A worker can re-enter this suite after its previous fixture jobs were soft-deleted.
+  namespace = randomUUID();
   for (const job of jobs) await push(application(job));
   await push(application(deletedJob));
-  await push({ kind: 'delete', id: deletedJob.id, updatedAt: at('2019-02-02') });
+  await push({ kind: 'delete', id: id(deletedJob.id), updatedAt: at('2019-02-02') });
   await push(application(unsentJob));
 });
 
 test.afterAll(async () => {
-  await forget([...jobs, ...hidden].map((job) => job.id));
+  await forget([...jobs, ...hidden].map((job) => id(job.id)));
 });
 
 const chart = (page: Page) => page.getByRole('table', { name: /Applications sent each week/ });

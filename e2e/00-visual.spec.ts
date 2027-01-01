@@ -138,6 +138,7 @@ async function settle(page: Page) {
       // "Monday, 14 December", which makes the screenshot depend on the day it runs.
       setText('.page-meta', fixed.pageMeta);
       setText('time', (now) => (/^\d{1,2} [A-Z][a-z]{2}$/.test(now) ? fixed.shortTime : fixed.time));
+      setText('#conversation-list time', fixed.shortTime);
       setText('.when', fixed.when);
       setText('.job-basics-meta', fixed.jobBasics);
       setText('.ext-conn-state', fixed.connection);
