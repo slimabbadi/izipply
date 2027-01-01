@@ -205,7 +205,7 @@ describe('the demo visit counter', () => {
       .filter((file) => file.endsWith(`${sep}page.tsx`) || file === 'page.tsx')
       .map((file) => `/${file.split(sep).slice(0, -1).filter((part) => !part.startsWith('(')).join('/')}`)
       // Not for visitors: a redirect into the app, an integration that is off in the demo, a development page and the dynamic legal slug.
-      .filter((route) => !['/sign-in', '/desk', '/settings/prolife', '/[locale]/diagrams', '/[locale]/[legal]'].includes(route))
+      .filter((route) => !route.startsWith('/desk/') && !['/sign-in', '/desk', '/settings/prolife', '/[locale]/diagrams', '/[locale]/[legal]'].includes(route))
       .flatMap((route) => route.startsWith('/[locale]') ? [route.replace('[locale]', 'en'), route.replace('[locale]', 'de')] : [route]);
     for (const route of [...routes, '/en/privacy', '/en/imprint', '/de/datenschutz', '/de/impressum']) {
       expect(report({ event: 'page', page: route.replace('[id]', 'demo-applied-today') })?.page, route).toBe(route);
@@ -217,6 +217,7 @@ describe('the demo visit counter', () => {
     expect(report({ event: 'page', page: '/jobs/jane-doe@example.org' }).page).toBe('/jobs/[id]');
     expect(report({ event: 'page', page: '/settings#jane-doe' }).page).toBe('/settings');
     expect(report({ event: 'page', page: '/jane-doe' })).toBeUndefined();
+    expect(report({ event: 'page', page: '/desk/v2' })).toBeUndefined();
     expect(report({ event: 'page', page: '/jobs/x/jane-doe' })).toBeUndefined();
   });
 
