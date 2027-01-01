@@ -119,9 +119,10 @@ const FIXED_TEXT = {
 async function settle(page: Page) {
   await page.evaluate(async (fixed) => {
     let applying = false;
-    const setText = (selector: string, fixedText: string | ((now: string) => string)) => {
+    const timeText = new WeakMap<Element, string>();
+    const setText = (selector: string, fixedText: string | ((now: string, element: Element) => string)) => {
       for (const element of document.querySelectorAll(selector)) {
-        const text = typeof fixedText === 'string' ? fixedText : fixedText(element.textContent ?? '');
+        const text = typeof fixedText === 'string' ? fixedText : fixedText(element.textContent ?? '', element);
         // Keep any child elements (the connection dot) and replace the text beside them.
         const textNodes = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
         const [first, ...rest] = textNodes;
@@ -137,8 +138,16 @@ async function settle(page: Page) {
       // Dates come from the server's clock, so replace their text rather than masking: a mask box grows and shrinks with
       // "Monday, 14 December", which makes the screenshot depend on the day it runs.
       setText('.page-meta', fixed.pageMeta);
-      setText('time', (now) => (/^\d{1,2} [A-Z][a-z]{2}$/.test(now) ? fixed.shortTime : fixed.time));
-      setText('#conversation-list time', fixed.shortTime);
+      setText('time', (now, element) => {
+        const existing = timeText.get(element);
+        if (existing) return existing;
+        // An older reply can gain a year at New Year. Preserve the baseline width from its original format.
+        const short = /^\d{1,2} [A-Z][a-z]{2}$/.test(now)
+          || (element.matches('#conversation-list p time') && /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(now));
+        const text = short ? fixed.shortTime : fixed.time;
+        timeText.set(element, text);
+        return text;
+      });
       setText('.when', fixed.when);
       setText('.job-basics-meta', fixed.jobBasics);
       setText('.ext-conn-state', fixed.connection);
