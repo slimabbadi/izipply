@@ -491,3 +491,19 @@ it('shortens long company and title to the shared schema limits instead of faili
   expect(found.company).toBe('F'.repeat(200));
   expect(found.title).toBe('R'.repeat(300));
 });
+
+it.each([
+  ['sync', GET, api],
+  ['notifications', notificationsGET, 'https://jobs.example.com/api/notifications'],
+] as const)('limits bad tokens from one address on %s without shutting out a good one there', async (_, get, url) => {
+  viewer.mockResolvedValue('nobody');
+  const plain = await createDeviceToken(db, 'Good browser');
+  const from = (token: string, ip = '198.51.100.9') =>
+    get(new Request(url, { headers: { authorization: `Bearer ${token}`, 'cf-connecting-ip': ip } }));
+  const bad = 'x'.repeat(43);
+  for (let attempt = 0; attempt < 30; attempt++) expect((await from(bad)).status).toBe(401);
+  expect((await from(bad)).status).toBe(429);
+  expect((await from(bad, '198.51.100.10')).status).toBe(401);
+  expect((await from(plain)).status).toBe(200);
+  await db.delete(schema.deviceTokens);
+});
