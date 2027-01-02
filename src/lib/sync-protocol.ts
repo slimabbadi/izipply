@@ -6,13 +6,16 @@ import {
 import type { Infer } from './schema';
 import { STATUSES } from './types';
 
-export const syncId = string({ min: 1, max: 200 });
+/** Text a server stores. Cleaned on both sides, because Postgres refuses NUL and a refused push is sent again. */
+const text = (max: number, min?: number) => string({ min, max, clean: true });
+
+export const syncId = text(200, 1);
 const time = integer({ min: 0, max: 8_640_000_000_000_000 });
 const status = enumOf(STATUSES);
 
 const metaText = (key: keyof typeof DETAIL_LIMITS.companyMeta) =>
-  optional(string({ max: DETAIL_LIMITS.companyMeta[key] }));
-const items = optional(array(string({ max: DETAIL_LIMITS.item }), { max: DETAIL_LIMITS.items }));
+  optional(text(DETAIL_LIMITS.companyMeta[key]));
+const items = optional(array(text(DETAIL_LIMITS.item), { max: DETAIL_LIMITS.items }));
 
 export const syncCompanyMeta = object({
   website: metaText('website'),
@@ -27,19 +30,19 @@ export const syncCompanyMeta = object({
 export const syncApplication = object({
   id: syncId,
   // The same limits as the web app's job form.
-  company: string({ max: 200 }),
-  title: string({ max: 300 }),
-  location: string({ max: 200 }),
-  url: string({ max: 2000 }),
-  urlKey: string({ max: 2000 }),
-  source: string({ max: 100 }),
+  company: text(200),
+  title: text(300),
+  location: text(200),
+  url: text(2000),
+  urlKey: text(2000),
+  source: text(100),
   status,
   appliedAt: optional(time),
   createdAt: time,
   updatedAt: time,
-  notes: string({ max: 20_000 }),
+  notes: text(20_000),
   // Pasted by the owner, never scraped. Older devices simply have none.
-  postingText: optional(string({ max: 20_000 })),
+  postingText: optional(text(20_000)),
   // Read from the posting when the owner records the job. Older devices send none.
   companyMeta: optional(syncCompanyMeta),
   requirements: items,
