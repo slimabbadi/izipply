@@ -6,6 +6,7 @@ import { useActionState } from 'react';
 import type { Arrangement, Status } from '@shared/types';
 import { ARRANGEMENT_LABEL, ARRANGEMENTS, STATUS_LABEL, STATUSES } from '@shared/types';
 import type { FormResult } from '@/lib/actions';
+import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import type { similarJobs } from '@/lib/jobs';
 import { addJobAction, findSimilarJobsAction, saveJobAction } from '@/lib/actions';
 import { Button } from '@/components/ui/button';
@@ -42,7 +43,10 @@ type Similar = Awaited<ReturnType<typeof similarJobs>>;
 
 /** `cancelHref` adds a Cancel link beside the submit button, for a page that holds nothing but the form. */
 export function JobForm({ job, companies = [], cancelHref }: { job?: Values; companies?: string[]; cancelHref?: string }) {
-  const [result, action, busy] = useActionState<FormResult | null, FormData>(job ? saveJobAction.bind(null, job.id) : addJobAction, null);
+  const [result, action, busy] = useActionState<FormResult | null, FormData>(
+    (previous, form) => keepDraft(job ? saveJobAction(job.id, previous, form) : addJobAction(previous, form), { message: SAVE_FAILED }),
+    null,
+  );
   // Controlled, so a failed submit keeps everything the owner typed.
   const [draft, setDraft] = useState<Draft>(() => ({
     url: job?.url ?? '',

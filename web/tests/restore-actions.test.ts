@@ -42,7 +42,7 @@ describe.each(restores)('%s', (_name, restore, answer) => {
 
     const filed = await db.select({ id: schema.emails.id, jobId: schema.emails.jobId, state: schema.emails.state })
       .from(schema.emails).orderBy(schema.emails.id);
-    expect(filed).toEqual([{ id: 'cached', jobId, state: expect.not.stringMatching('found') }, { id: 'found', jobId, state: 'pending' }]);
+    expect(filed).toEqual([{ id: 'cached', jobId, state: expect.not.stringMatching('found') }, { id: 'found', jobId, state: 'accepted' }]);
   });
 
   it('still restores the job when matching the mail fails, and says nothing of the error to the browser', async () => {

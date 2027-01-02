@@ -4,8 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from 'react';
 import type { FormEvent } from 'react';
-import { formatCalendarDay } from '@shared/calendar-day';
-import { ArrowRightLeft, Bell, Check, ChevronRight, Flag, Mail, MessageSquare, Mic, Plus, Send, StickyNote, Undo2, X } from 'lucide-react';
+import { ArrowRightLeft, Bell, Check, ChevronRight, Flag, ListFilter, Mail, MessageSquare, Mic, Plus, Send, StickyNote, Undo2, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { FormResult } from '@/lib/actions';
 import {
@@ -13,7 +12,7 @@ import {
   reopenActivityAction, saveActivityAction, saveCalendarEntryAction,
 } from '@/lib/actions';
 import {
-  ALL_CALENDAR_FILTERS, CALENDAR_FILTERS, CALENDAR_VIEWS, CALENDAR_VIEW_LABEL, calendarHref, calendarRange, calendarRangeLabel,
+  ALL_CALENDAR_FILTERS, CALENDAR_FILTERS, CALENDAR_VIEWS, CALENDAR_VIEW_LABEL, calendarHref, calendarRange, calendarRangeLabel, calendarUrgency,
   canShiftCalendarDate, compareCalendarItems, dayOfMonth, fullDayLabel, groupCalendarItems, isActivityType, monthGrid,
   monthYearLabel, shiftCalendarDate, shortDayLabel, weekDays, weekdayShort,
 } from '@/lib/calendar-view';
@@ -216,7 +215,14 @@ export function Calendar({
   const visible = items.filter((item) => filters.includes(item.type));
   const byDay = Map.groupBy(visible, (item) => item.day);
   const dayItems = (day: string) => (byDay.get(day) ?? []).slice().sort(compareCalendarItems);
+  /** A month cell shows only a few, so what is still ahead goes first and is never the part behind "+2 more". */
+  const cellItems = (day: string) => dayItems(day)
+    .sort((a, b) => Number(calendarUrgency(b, today) === 'ahead') - Number(calendarUrgency(a, today) === 'ahead'));
   const selectedItems = dayItems(activeDay);
+  const days = groupCalendarItems(visible);
+  // The list opens on what comes next; the days before today follow under their own heading.
+  const upcoming = days.filter(({ day }) => day >= today);
+  const earlier = days.filter(({ day }) => day < today);
 
   const findDayTrigger = (day: string): HTMLElement | null =>
     document.querySelector<HTMLElement>(`[data-day="${day}"] button`);
@@ -232,10 +238,32 @@ export function Calendar({
     else open({ kind: 'day', day }, trigger ?? findDayTrigger(day));
   };
 
+  const listDay = ({ day, items: list }: (typeof days)[number]) => (
+    <section key={day} className={styles.listGroup} aria-labelledby={`calendar-list-${day}`}>
+      <div className={styles.listHead}>
+        <h2 id={`calendar-list-${day}`} className={styles.listDate}>{fullDayLabel(day)}</h2>
+        <button
+          type="button"
+          className={styles.addDay}
+          aria-label={`Add an entry on ${shortDayLabel(day)}`}
+          onClick={(event) => open({ kind: 'add', day }, event.currentTarget)}
+        >
+          <Plus className="icon" size={12} aria-hidden />
+        </button>
+      </div>
+      <ul className={`list ${styles.listBox}`}>
+        {list.map((item) => (
+          <li key={item.key}>
+            <EventRow item={item} today={today} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+
   const isToday = (day: string) => day === today;
   const title = monthYearLabel(date);
   const rangeText = calendarRangeLabel(calendarRange(view, date));
-  const todayTileMonth = formatCalendarDay(today, { month: 'short' });
   const detailItem = dialog?.kind === 'detail' || dialog?.kind === 'edit'
     ? items.find((item) => item.key === dialog.key)
     : undefined;
@@ -243,15 +271,9 @@ export function Calendar({
   return (
     <>
       <header className={`topbar page-head ${styles.header}`}>
-        <div className={styles.headMain}>
-          <div className={styles.todayTile} aria-hidden="true">
-            <span>{todayTileMonth}</span>
-            <strong>{dayOfMonth(today)}</strong>
-          </div>
-          <div className={styles.titleBlock}>
-            <h1 className={styles.title}>{title}</h1>
-            <p className={styles.range}>{rangeText}</p>
-          </div>
+        <div className={styles.headTitle}>
+          <h1 className="crumb">{title}</h1>
+          <p className="page-meta">{rangeText}</p>
         </div>
         <div className={styles.headActions}>
           <div className={styles.navGroup} role="group" aria-label="Move through the calendar">
@@ -285,13 +307,14 @@ export function Calendar({
               </button>
             ))}
           </div>
+          <FilterMenu filters={filters} onToggle={toggleFilter} onAll={() => navigate({ filters: [...ALL_CALENDAR_FILTERS] })} />
           <Button
             ref={addButton}
             variant="primary"
             className={styles.addButton}
             onClick={(event) => open({ kind: 'add', day: date }, event.currentTarget)}
           >
-            <Plus className="icon" size={16} aria-hidden />Add entry
+            <Plus className="icon" size={16} aria-hidden /><span>Add entry</span>
           </Button>
         </div>
       </header>
@@ -300,25 +323,6 @@ export function Calendar({
       {/* Announces the month or week after prev/next, Today or a view switch. */}
       <p className="sr-only" role="status" aria-live="polite">{`${title}, ${rangeText}`}</p>
 
-      <div className={styles.filters} role="group" aria-label="Filter entries">
-        <span className={styles.filterLabel} aria-hidden="true">Show</span>
-        {CALENDAR_FILTERS.map((filter) => {
-          const FilterGlyph = TYPE_ICON[filter.key];
-          return (
-            <button
-              key={filter.key}
-              type="button"
-              className={styles.filterChip}
-              data-type={filter.key}
-              aria-pressed={filters.includes(filter.key)}
-              onClick={() => toggleFilter(filter.key)}
-            >
-              <span className={styles.filterIcon} aria-hidden="true"><FilterGlyph className="icon" size={12} aria-hidden /></span>
-              {filter.label}
-            </button>
-          );
-        })}
-      </div>
 
       {view === 'month' && (
         <>
@@ -331,7 +335,7 @@ export function Calendar({
             {Array.from({ length: grid.length / 7 }, (_, weekIndex) => (
               <div key={weekIndex} className={styles.weekRow} role="row">
                 {grid.slice(weekIndex * 7, weekIndex * 7 + 7).map((day) => {
-                  const list = dayItems(day);
+                  const list = cellItems(day);
                   const outside = day.slice(0, 7) !== date.slice(0, 7);
                   const shown = list.slice(0, MONTH_PILLS);
                   return (
@@ -369,13 +373,13 @@ export function Calendar({
                       </div>
                       <div className={styles.dots} aria-hidden="true">
                         {list.slice(0, 3).map((item) => (
-                          <span key={item.key} className={`${styles.dot} ${toneClass(item)}`} data-type={item.type} />
+                          <span key={item.key} className={`${styles.dot} ${toneClass(item)}`} data-type={item.type} data-urgency={calendarUrgency(item, today)} data-suggested={item.suggested || undefined} />
                         ))}
                         {list.length > 3 && <span className={styles.dotMore}>+{list.length - 3}</span>}
                       </div>
                       <div className={styles.dayEntries}>
                         {shown.map((item) => (
-                          <EventPill key={item.key} item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
+                          <EventPill key={item.key} item={item} today={today} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
                         ))}
                         {list.length > MONTH_PILLS && (
                           <button
@@ -411,7 +415,7 @@ export function Calendar({
               <ul className={styles.rows}>
                 {selectedItems.map((item) => (
                   <li key={item.key}>
-                    <EventRow item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
+                    <EventRow item={item} today={today} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
                   </li>
                 ))}
               </ul>
@@ -461,7 +465,7 @@ export function Calendar({
                     <div className={styles.weekGroup}>
                       <p className={styles.groupLabel}>All day</p>
                       {allDay.map((item) => (
-                        <EventPill key={item.key} item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
+                        <EventPill key={item.key} item={item} today={today} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
                       ))}
                     </div>
                   )}
@@ -469,7 +473,7 @@ export function Calendar({
                     <div className={styles.weekGroup}>
                       {allDay.length > 0 && <p className={styles.groupLabel}>Timed</p>}
                       {timed.map((item) => (
-                        <EventPill key={item.key} item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
+                        <EventPill key={item.key} item={item} today={today} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
                       ))}
                     </div>
                   )}
@@ -483,36 +487,16 @@ export function Calendar({
 
       {view === 'list' && (
         <>
-          {groupCalendarItems(visible).length === 0 ? (
+          {days.length === 0 && (
             <section className={`empty ${styles.listEmpty}`}>
-              <p>Nothing on your calendar this month. Use Add entry to put something on it.</p>
+              {items.length > 0
+                ? <p>Everything this month is hidden by your filter.</p>
+                : <p>Nothing on your calendar this month. Use Add entry to put something on it.</p>}
             </section>
-          ) : (
-            <div className={styles.list}>
-              {groupCalendarItems(visible).map(({ day, items: list }) => (
-                <section key={day} className={styles.listGroup} aria-labelledby={`calendar-list-${day}`}>
-                  <div className={styles.listHead}>
-                    <h2 id={`calendar-list-${day}`} className={styles.listDate}>{fullDayLabel(day)}</h2>
-                    <button
-                      type="button"
-                      className={styles.addDay}
-                      aria-label={`Add an entry on ${shortDayLabel(day)}`}
-                      onClick={(event) => open({ kind: 'add', day }, event.currentTarget)}
-                    >
-                      <Plus className="icon" size={12} aria-hidden />
-                    </button>
-                  </div>
-                  <ul className={`list ${styles.listBox}`}>
-                    {list.map((item) => (
-                      <li key={item.key}>
-                        <EventRow item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
           )}
+          {upcoming.length > 0 && <div className={styles.list}>{upcoming.map(listDay)}</div>}
+          {upcoming.length > 0 && earlier.length > 0 && <h2 className={styles.earlier}>Earlier this month</h2>}
+          {earlier.length > 0 && <div className={styles.list}>{earlier.map(listDay)}</div>}
         </>
       )}
 
@@ -548,7 +532,7 @@ export function Calendar({
             <ul className={styles.rows}>
               {dayItems(dialog.day).map((item) => (
                 <li key={item.key}>
-                  <EventRow item={item} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
+                  <EventRow item={item} today={today} onOpen={(trigger) => open({ kind: 'detail', key: item.key }, trigger)} />
                 </li>
               ))}
             </ul>
@@ -645,7 +629,65 @@ function CloseButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTMLElement) => void }) {
+/**
+ * Which kinds of entry the calendar shows, as one button with checkboxes. Closed, it says when something is hidden, so
+ * a filtered month is never taken for an empty one. The icons double as the legend.
+ */
+function FilterMenu({ filters, onToggle, onAll }: { filters: CalendarFilter[]; onToggle: (key: CalendarFilter) => void; onAll: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useId();
+  const hidden = ALL_CALENDAR_FILTERS.length - filters.length;
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open]);
+  return (
+    <div
+      ref={root}
+      className={styles.filter}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }}
+    >
+      <Button ref={trigger} aria-expanded={open} aria-controls={open ? panel : undefined} aria-label={hidden ? `Filter, ${hidden} of ${ALL_CALENDAR_FILTERS.length} hidden` : 'Filter'}
+        data-hidden={hidden || undefined} className={styles.filterButton} onClick={() => setOpen(!open)}>
+        <ListFilter className="icon" size={16} aria-hidden />
+        <span>{hidden ? `${hidden} hidden` : 'Filter'}</span>
+      </Button>
+      {open && (
+        <div id={panel} className={styles.filterMenu} role="group" aria-label="Show on the calendar">
+          {CALENDAR_FILTERS.map(({ key, label }) => {
+            const Glyph = TYPE_ICON[key];
+            return (
+              <label key={key} data-type={key}>
+                <input type="checkbox" checked={filters.includes(key)} onChange={() => onToggle(key)} />
+                <span className={styles.filterIcon} aria-hidden="true"><Glyph className="icon" size={14} aria-hidden /></span>
+                {label}
+              </label>
+            );
+          })}
+          <Button variant="quiet" className="h-8 justify-start px-2" disabled={!hidden} onClick={onAll}>Show all</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EventPill({ item, today, onOpen }: { item: CalendarItem; today: string; onOpen: (trigger: HTMLElement) => void }) {
+  const urgency = calendarUrgency(item, today);
   const name = itemName(item);
   const { primary, secondary } = pillText(item);
   const Glyph = itemIcon(item);
@@ -654,6 +696,7 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
       type="button"
       className={`${styles.pill} ${toneClass(item)}`}
       data-type={item.type}
+      data-urgency={urgency}
       data-done={item.done || undefined}
       data-suggested={item.suggested || undefined}
       aria-label={name}
@@ -665,16 +708,21 @@ function EventPill({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTM
     >
       <span className={styles.pillIcon} aria-hidden="true"><Glyph className="icon" size={12} aria-hidden /></span>
       <span className={styles.pillText}>
-        {item.suggested && <span className={styles.pillSuggested} aria-hidden="true">?</span>}
         <span className={styles.pillPrimary}>{primary}</span>
-        {secondary && <span className={styles.pillSecondary}>{secondary}</span>}
+        {/* An entry that is still ahead says when and what on its own line, which leaves the name the full width. */}
+        {urgency === 'ahead' ? (
+          <span className={styles.pillWhen}>
+            {item.time && <span>{item.time} </span>}{item.type === 'deadline' ? 'Deadline' : 'Interview'}
+            {item.suggested && <span aria-hidden="true">?</span>}
+          </span>
+        ) : secondary && <span className={styles.pillSecondary}>{secondary}</span>}
       </span>
-      {item.time && <span className={styles.pillTime}>{item.time}</span>}
+      {item.time && urgency !== 'ahead' && <span className={styles.pillTime}>{item.time}</span>}
     </button>
   );
 }
 
-function EventRow({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTMLElement) => void }) {
+function EventRow({ item, today, onOpen }: { item: CalendarItem; today: string; onOpen: (trigger: HTMLElement) => void }) {
   const label = item.suggested ? `Suggested · ${item.title}` : item.done ? `Done · ${item.title}` : item.title;
   const Glyph = itemIcon(item);
   return (
@@ -682,6 +730,7 @@ function EventRow({ item, onOpen }: { item: CalendarItem; onOpen: (trigger: HTML
       type="button"
       className={`${styles.row} ${toneClass(item)}`}
       data-type={item.type}
+      data-urgency={calendarUrgency(item, today)}
       data-done={item.done || undefined}
       data-suggested={item.suggested || undefined}
       onClick={(event) => onOpen(event.currentTarget)}

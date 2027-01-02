@@ -2,7 +2,7 @@ import { and, desc, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle
 import type { Db } from './db';
 import {
   emails, gmailMessages, interviewInvitationDecisions, interviewInvitations, jobActivities, jobAliases, jobPrepNotes,
-  jobReferences, jobViews, jobs, mcpProposals, statusEvents, supersededStatusEvents,
+  jobReferences, jobViews, jobs, mcpProposals, prolifeRecords, statusEvents, supersededStatusEvents,
 } from './db/schema';
 import { daysBefore } from './dates';
 import { writeJobs } from './jobs';
@@ -50,8 +50,11 @@ export const ERASED_CHILDREN = [
   interviewInvitationDecisions, jobViews,
 ] as const;
 
-/** Aliases are ids only. They keep a stale device or an old backup landing on the tombstone. */
-export const KEPT_CHILDREN = [jobAliases] as const;
+/**
+ * Aliases are ids only. They keep a stale device or an old backup landing on the tombstone. A ProLife record
+ * keeps its opaque key for the same reason, and loses its evidence digest.
+ */
+export const KEPT_CHILDREN = [jobAliases, prolifeRecords] as const;
 
 /** Jobs erased per transaction by the 90-day erase. */
 export const PURGE_BATCH = 100;
@@ -89,6 +92,7 @@ async function erase(tx: Db, ids: string[], now: Date): Promise<number> {
   if (mail.length) await tx.delete(interviewInvitations).where(inArray(interviewInvitations.messageId, mail.map((row) => row.id)));
   await deleteAdditionsOf(tx, rows);
   for (const table of ERASED_CHILDREN) await tx.delete(table).where(inArray(table.jobId, erased));
+  await tx.update(prolifeRecords).set({ evidence: '' }).where(inArray(prolifeRecords.jobId, erased));
   await tx.update(jobs).set({ ...ERASED_COLUMNS, purgedAt: now }).where(inArray(jobs.id, erased));
   await notify(tx, CHANNEL.changed);
   return erased.length;

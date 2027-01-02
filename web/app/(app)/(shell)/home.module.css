@@ -1,10 +1,6 @@
 /* Home: dense enough to scan in one look. Rows are answer-row, waiting-jobs and home-list. */
 .head, .page { max-width: 1184px; }
-.head { align-items: baseline; gap: 4px 16px; }
-.title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.title :global(.page-meta) { margin: 0; }
-.aside { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-.streak { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.streak { color: var(--text-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .page { gap: 28px; }
 
 /* Nothing waits: said once, with room around it. */

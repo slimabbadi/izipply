@@ -80,6 +80,33 @@ test('wide screens use the balanced grids and every layout stays inside the view
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
+test('an answer takes 52px beside a mouse, and on a phone its action shares the line with the name', async ({ page }) => {
+  const run = Date.now().toString(36);
+  const id = `home-dense-${run}`;
+  const mail = `home-dense-mail-${run}`;
+  await push(appliedJob(id, 'Columnco Dense', Date.now() - 5 * DAY));
+  await insertEmails([{ id: mail, jobId: id, subject: 'Rejection', kind: 'rejected' }]);
+  const row = page.locator('#replies-list > li').filter({ hasText: 'Columnco Dense' });
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${server()}/`);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(53);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${server()}/`);
+      const name = (await row.getByRole('link', { name: 'Columnco Dense' }).boundingBox())!;
+      const action = (await row.getByRole('button', { name: /^Confirm/ }).boundingBox())!;
+      const opener = (await row.getByRole('button', { name: /^Read email/ }).boundingBox())!;
+      expect(action.x, `beside the name at ${width}px`).toBeGreaterThan(name.x);
+      expect(action.y, `on the name's line at ${width}px`).toBeLessThan(name.y + name.height);
+      expect(opener.y, `the sentence under both at ${width}px`).toBeGreaterThan(action.y + action.height);
+    }
+  } finally {
+    await deleteEmails([mail]);
+    await forget([id]);
+  }
+});
+
 test('Home’s trails line up, a handled answer moves nothing, and search and sort live in the address', async ({ page }) => {
   const run = Date.now().toString(36);
   const ids = ['fresh', 'quiet', 'answered', 'talking'].map((name) => `home-${name}-${run}`);

@@ -144,7 +144,20 @@ export function ReplyList({ emails, jobs, mailbox }: { emails: Reply[]; jobs: Re
     if (!next && target) target.tabIndex = -1;
     target?.focus({ preventScroll: true });
   };
+  /** The keyboard moved on when the button was pressed. A save that failed brings it back to that row's button. */
+  const returnTo = useRef<{ id: string; from: Element | null } | null>(null);
+  useEffect(() => {
+    const back = returnTo.current;
+    if (!back) return;
+    // A reply with no job yet has Confirm disabled, so its own line takes the keyboard.
+    const button = document.getElementById(`reply-${back.id}`)?.querySelector<HTMLButtonElement>('[data-act] button:not(:disabled)')
+      ?? document.getElementById(openerId(back.id));
+    if (!button) return;
+    returnTo.current = null;
+    if (document.activeElement === back.from || document.activeElement === document.body) button.focus({ preventScroll: true });
+  });
   const fail = (ids: string[], problem: string) => {
+    returnTo.current = { id: ids[0]!, from: document.activeElement };
     for (const id of ids) settled.drop(id);
     setFailed((now) => ({ ...now, ...Object.fromEntries(ids.map((id) => [id, problem])) }));
     say(problem);

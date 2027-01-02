@@ -1,12 +1,13 @@
 import { Skeleton } from '@shared-ui/Skeleton';
+import { PageHeadSkeleton } from '@/components/page-head-skeleton';
 import styles from './home.module.css';
 
 export default function Loading() {
   return (
     <>
-      <div className={`topbar page-head ${styles.head}`} aria-hidden="true">
-        <Skeleton width={240} height={24} />
-      </div>
+      <PageHeadSkeleton title={46} meta={[125]} className={styles.head}>
+        <Skeleton width={64} height={13} />
+      </PageHeadSkeleton>
       <div className={`content loading-content ${styles.page}`} aria-busy="true">
         <p role="status" className="sr-only">Loading…</p>
         {[3, 4].map((rows) => (

@@ -260,6 +260,27 @@
       "when": 1797923394608,
       "tag": "20261222070954_email_invited",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798460992614,
+      "tag": "20261228122952_prolife_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798495223489,
+      "tag": "20261228220023_agent_auto_add",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798632006455,
+      "tag": "20261230120006_performance_indexes",
+      "breakpoints": true
     }
   ]
 }

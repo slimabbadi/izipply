@@ -66,12 +66,20 @@ test('adds, edits and deletes an own entry, filters the types and keeps the view
   await expect(page.getByRole('button', { name: new RegExp(title) })).toHaveCount(0);
 
   // The type filter lives in the URL: hide My entries and the pill goes; show it again.
-  await page.getByRole('button', { name: 'My entries' }).click();
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('checkbox', { name: 'My entries' }).uncheck();
   await expect(page).toHaveURL(/f=/);
   await expect(page.getByRole('button', { name: new RegExp(title2) })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('button', { name: new RegExp(title2) })).toHaveCount(0);
-  await page.getByRole('button', { name: 'My entries' }).click();
+  // Closed, the button still says that something is hidden. Escape gives it the keyboard back.
+  const filter = page.getByRole('button', { name: 'Filter, 1 of 7 hidden' });
+  await expect(filter).toHaveText('1 hidden');
+  await filter.click();
+  await page.getByRole('checkbox', { name: 'My entries' }).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Filter' })).toBeFocused();
   await expect(page.getByRole('button', { name: new RegExp(title2) })).toBeVisible();
 
   // View switch and month navigation live in the URL, so reload and back work.
@@ -196,22 +204,22 @@ test('fast month clicks and filter toggles keep every change and resync on Back 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('April 2025');
 
   // Two filter toggles in the same tick both stick.
+  await page.getByRole('button', { name: 'Filter' }).click();
   await page.evaluate(() => {
-    const group = document.querySelector('[aria-label="Filter entries"]');
-    const buttons = [...(group?.querySelectorAll('button') ?? [])];
-    const clickNamed = (label: string) => buttons.find((candidate) => candidate.textContent?.trim() === label)?.click();
+    const labels = [...document.querySelectorAll('[aria-label="Show on the calendar"] label')];
+    const clickNamed = (name: string) => labels.find((candidate) => candidate.textContent?.trim() === name)?.querySelector('input')?.click();
     clickNamed('My entries');
     clickNamed('Emails');
   });
   await expect.poll(async () => new URL(page.url()).searchParams.get('f'))
     .toBe('applied,status,interview,follow-up,deadline');
-  await expect(page.getByRole('button', { name: 'My entries' })).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByRole('button', { name: 'Emails' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('checkbox', { name: 'My entries' })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Emails' })).not.toBeChecked();
 
   await page.goBack();
   await expect.poll(async () => new URL(page.url()).searchParams.get('f')).toBeNull();
-  await expect(page.getByRole('button', { name: 'My entries' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Emails' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('checkbox', { name: 'My entries' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Emails' })).toBeChecked();
 });
 
 test('a slow or replaced month change never shows one month over another, and dialogs still open', async ({ page }) => {
@@ -259,9 +267,10 @@ test('a filter or month change that lands late keeps a new entry the owner is ty
   await page.goto(`${server()}/calendar?date=2025-01-15`);
   const dialog = page.getByRole('dialog');
   for (const change of [
-    { button: 'Emails', request: /[?&]f=/ },
-    { button: 'Next month', request: /date=2025-02-15/ },
-  ]) {
+    { role: 'checkbox', name: 'Emails', request: /[?&]f=/ },
+    { role: 'button', name: 'Next month', request: /date=2025-02-15/ },
+  ] as const) {
+    if (change.role === 'checkbox') await page.getByRole('button', { name: 'Filter' }).click();
     let release = () => {};
     const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route(change.request, async (route) => {
@@ -269,7 +278,7 @@ test('a filter or month change that lands late keeps a new entry the owner is ty
       await route.continue();
     });
     const requested = page.waitForRequest(change.request);
-    await page.getByRole('button', { name: change.button, exact: true }).click();
+    await page.getByRole(change.role, { name: change.name, exact: true }).click();
     await requested;
     await page.getByRole('button', { name: 'Add entry', exact: true }).first().click();
     await dialog.getByLabel('Type').selectOption('mine');

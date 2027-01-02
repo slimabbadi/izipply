@@ -17,7 +17,7 @@ export function SectionCard({ titleId, title, description, action, className, co
     <Card asChild className={cn('overflow-visible', className)}>
       <section aria-labelledby={titleId} {...props}>
         <CardHeader className="border-b border-border">
-          <h2 id={titleId} className="text-title font-semibold">{title}</h2>
+          <h2 id={titleId} className={cn('text-title font-semibold', action && !description && 'row-span-2 self-center')}>{title}</h2>
           {description && <CardDescription>{description}</CardDescription>}
           {action && <CardAction>{action}</CardAction>}
         </CardHeader>

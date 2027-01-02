@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const web = fileURLToPath(new URL('..', import.meta.url));
-const HOME = join('lib', 'unprintable.ts');
+const HOME = join('..', 'src', 'lib', 'unprintable.ts');
 /**
  * The character range that spells the unprintable rule. It lives in one file; a copy anywhere else
  * means two validators can drift, so the scan fails the build instead of leaving it to review.
@@ -20,8 +20,8 @@ function sources(directory: string): string[] {
 }
 
 describe('the unprintable-character rule', () => {
-  it('is written in exactly one file under lib and components', () => {
-    const hits = [...sources(join(web, 'lib')), ...sources(join(web, 'components'))]
+  it('is written once in the shared code and never under lib or components', () => {
+    const hits = [join(web, HOME), ...sources(join(web, 'lib')), ...sources(join(web, 'components'))]
       .filter((path) => readFileSync(path, 'utf8').includes(MARKER))
       .map((path) => relative(web, path))
       .sort();
@@ -84,7 +84,10 @@ describe('the API routes', () => {
     'api/mcp/route.ts': { how: 'an mcp device token, checked in createMcpHttpHandler', shows: /createMcpHttpHandler/ },
     'api/notifications/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
     'api/pair/route.ts': { how: 'a one-time pairing code, checked in createPairHandler', shows: /createPairHandler/ },
+    'api/prolife/resume/route.ts': { how: 'the owner’s session', shows: OWNER },
     'api/sync/route.ts': { how: 'a sync device token, or the owner’s session', shows: /canSync/ },
+    'api/update/route.ts': { how: 'the owner’s session', shows: OWNER },
+    'api/version/route.ts': { how: 'the owner’s session', shows: OWNER },
   };
 
   it('are all listed, with the way in each one shows', () => {

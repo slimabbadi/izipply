@@ -9,6 +9,7 @@ import { LANDING } from '@/app/(site)/[locale]/landing-copy';
 import { DataDiagram, FillDiagram, RepliesDiagram } from '@/app/(site)/[locale]/diagrams';
 import HowItWorksPage, { generateMetadata as howMetadata } from '@/app/(site)/[locale]/how-it-works/page';
 import SiteLayout, { generateMetadata as siteMetadata } from '@/app/(site)/[locale]/layout';
+import LegalRoute from '@/app/(site)/[locale]/[legal]/page';
 import Landing, { generateMetadata as landingMetadata } from '@/app/(site)/[locale]/page';
 import { metadata as notFoundMetadata } from '@/app/global-not-found';
 import robots from '@/app/robots';
@@ -295,10 +296,15 @@ it('serves the landing site without the job app or waitlist in landing-only mode
       expect(demo.headers.get('location'), path).toBe(new URL(DEMO_URL).href);
     }
     // The private app's routes and any one-segment address stay hidden in landing-only mode.
-    expect(proxy(request('/en/app')).status).toBe(404);
-    expect(proxy(request('/de/app')).status).toBe(404);
+    const shown = (path: string) => proxy(request(path)).headers.get('x-middleware-rewrite');
+    expect(shown('/en/app')).toBe('https://izipply.com/en/not-found');
+    expect(shown('/de/app')).toBe('https://izipply.com/de/not-found');
+    expect(shown('/settings?tab=gmail')).toBe('https://izipply.com/en/not-found');
+    expect(shown('/board/some-job')).toBe('https://izipply.com/en/not-found');
+    await expect(LegalRoute({ params: Promise.resolve({ locale: 'en', legal: 'not-found' }) } as Parameters<typeof LegalRoute>[0]))
+      .rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
     expect(proxy(request('/api/sync')).status).toBe(404);
-    expect(proxy(request('/settings')).status).toBe(404);
+    expect(proxy(request('/wp-login.php')).status).toBe(404);
     expect(proxy(request('/manifest.webmanifest')).status).toBe(404);
     expect(proxy(request('/icons/icon-192.png')).headers.get('x-middleware-next')).toBe('1');
     // The private calendar feed belongs to the job app, so landing-only mode hides it too.

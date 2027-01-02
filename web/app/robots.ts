@@ -6,7 +6,7 @@ import { absoluteSiteUrl } from '@/lib/site';
 export const dynamic = 'force-dynamic';
 
 /** The private app, its sign-in page and everything behind the API. */
-const PRIVATE = ['/api/', '/sign-in', '/board', '/jobs', '/settings', '/analytics', '/trash'];
+const PRIVATE = ['/api/', '/sign-in', '/board', '/desk', '/jobs', '/settings', '/analytics', '/trash'];
 
 export default function robots(): MetadataRoute.Robots {
   // Crawlers would each create a visitor schema in the demo; keep every crawler out.

@@ -7,7 +7,7 @@ import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sd
 import { testDatabase } from './fixtures/database';
 import { DELETE, GET, POST } from '@/app/api/mcp/route';
 import { createMcpHttpHandler } from '@/mcp/http';
-import { createDeviceToken, listDeviceTokens, revokeDeviceToken } from '@/lib/device-tokens';
+import { createDeviceToken, listDeviceTokens, revokeDeviceToken, setAutoAdd } from '@/lib/device-tokens';
 import { addJob, deleteJob, updateJob } from '@/lib/jobs';
 import {
   acceptProposal,
@@ -304,6 +304,24 @@ describe('writing over Streamable HTTP queues for the owner', () => {
     ]);
   });
 
+  it('queues an addition without the characters the database refuses', async () => {
+    const { client } = await connect();
+    const { add } = await writes(client);
+    expect(await add({ company: 'Glo\0bex', title: 'Dev\0eloper', notes: 'first\0\nsecond' })).toMatchObject({ queued: true });
+    expect(await proposals()).toMatchObject([{ payload: { job: { company: 'Globex', title: 'Developer', notes: 'first\nsecond' } } }]);
+  });
+
+  it('adds a sent application at once when the owner lets this client, and still queues everything else', async () => {
+    const { client } = await connect();
+    const { add, edit, remove } = await writes(client);
+    const [{ id: tokenId }] = await db.select({ id: schema.deviceTokens.id }).from(schema.deviceTokens);
+    await setAutoAdd(db, tokenId, 'sent');
+    const added = await add({ status: 'applied' });
+    expect(added).toMatchObject({ queued: false, status: 'accepted', jobId: expect.any(String) });
+    expect(await job(added.jobId)).toMatchObject({ company: 'Initech', status: 'applied' });
+    for (const result of [await add({ company: 'Savedco' }), await edit(), await remove()]) expect(result).toMatchObject({ queued: true, status: 'pending' });
+  });
+
   it('tells the client its writes wait for approval, not for a prompt', async () => {
     const { client } = await connect();
     const described = [client.getInstructions(), ...(await client.listTools()).tools.map((tool) => tool.description)].join(' ');
@@ -451,7 +469,7 @@ describe('writing over Streamable HTTP queues for the owner', () => {
     const removal = (await remove()).proposalId;
 
     expect(await acceptProposals(db, [removal, changed])).toEqual([
-      { ok: true, id: changed, kind: 'edit', jobId: id },
+      { ok: true, id: changed, kind: 'edit', jobId: id, joined: false },
       { ok: false, id: removal, reason: 'stale' },
     ]);
     expect(await job(id)).toMatchObject({ location: 'Munich', deletedAt: null });

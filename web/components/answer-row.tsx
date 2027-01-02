@@ -25,7 +25,7 @@ export function AnswerRow({ id, name, sub, href, trail, children, act, wide, bus
       </div>
       <div className={styles.trail}>{trail}</div>
       <div className={styles.says}>{children}</div>
-      {act && <div className={styles.act}>{act}</div>}
+      {act && <div className={styles.act} data-act>{act}</div>}
       {wide && <div className={styles.wide}>{wide}</div>}
     </li>
   );

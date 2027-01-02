@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import reactHooks from 'eslint-plugin-react-hooks';
+import regexp from 'eslint-plugin-regexp';
 import tseslint from 'typescript-eslint';
 import jobfill from './eslint-rules/index.mjs';
 
@@ -41,6 +42,15 @@ export const lintConfig = tseslint.config(
       '@typescript-eslint/await-thenable': 'error',
       'jobfill/no-swallowed-rejection': 'error',
     },
+  },
+  {
+    // A pattern whose repeats can trade characters takes quadratic time or worse on a long line, and mail, job pages
+    // and imports let a stranger choose that line. Where the input is short or ours, disable it with the reason.
+    files: [TS, '**/*.mjs'],
+    // Tests match strings the repository wrote.
+    ignores: ['**/tests/**', 'e2e/**'],
+    plugins: { regexp },
+    rules: { 'regexp/no-super-linear-backtracking': 'error' },
   },
   {
     // Only React code. The rule treats any `use*` call as a hook, which would flag Playwright's `use`
@@ -102,6 +112,12 @@ export const lintConfig = tseslint.config(
     // The shared Button is type="button" unless told otherwise, so a form with only that Button never submits.
     files: [WEB],
     rules: { 'jobfill/form-has-submit': 'error' },
+  },
+  {
+    // A rejected server action in useActionState must not take the typed form with it.
+    files: [WEB],
+    ignores: ['web/tests/**'],
+    rules: { 'jobfill/action-state-keeps-draft': 'error' },
   },
 );
 
