@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
+import type { PGlite } from '@electric-sql/pglite';
+import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
-import * as schema from '@/lib/db/schema';
+import type * as schema from '@/lib/db/schema';
+import { freshDb } from '../pglite';
 
 const migrations = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)),
 });
-/** The exact schema `migrate()` builds, replayed in one round trip instead of running migration by migration. */
+/** The exact schema `migrate()` builds, replayed in one round trip to rebuild it after a test changed it. */
 const migratedSchema = [
   'CREATE SCHEMA IF NOT EXISTS drizzle;',
   'CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint);',
@@ -31,22 +32,17 @@ export type TestDatabase = PgliteDatabase<typeof schema> & {
 };
 
 /**
- * Share only the engine. By default the migrated schema is built once and every test is reset with
+ * Share only the engine. By default the file starts from the global setup's migrated dump and every test is reset with
  * TRUNCATE ... RESTART IDENTITY CASCADE and restarted sequences, which keeps the schema objects
  * while clearing rows. DDL-mutating tests either call `markSchemaMutating()` or use the file-wide
  * `rebuildSchema` option to rebuild both schemas before the next test.
  */
 export function testDatabase(queries?: string[], options: TestDatabaseOptions = {}): TestDatabase {
-  const memory = new PGlite();
-  const db = drizzle(memory, {
-    schema,
-    logger: queries && { logQuery: (query) => queries.push(query) },
-  });
+  const { memory, db } = freshDb(queries);
   let mutatesSchema = false;
   let reset = '';
   beforeAll(async () => {
     if (options.rebuildSchema) return;
-    await memory.exec(migratedSchema);
     const tables = await memory.query<{ tablename: string }>(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );

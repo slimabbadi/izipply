@@ -17,6 +17,7 @@ export const SETTINGS_SECTION_TAB: Record<string, SettingsTabId> = {
   'devices-h': 'connection',
   'calendar-h': 'connection',
   'gmail-h': 'connection',
+  'prolife-h': 'connection',
   'judge-h': 'sorting',
   'templates-h': 'templates',
   'export-h': 'data',

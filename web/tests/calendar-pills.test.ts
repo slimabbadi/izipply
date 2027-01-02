@@ -42,7 +42,7 @@ const items: CalendarItem[] = [
   item({ key: 'entry:1', type: 'mine', title: 'Career fair', time: '09:00', source: 'entry' }),
 ];
 
-const render = async (view: 'week' | 'list', shown: CalendarItem[] = items, filters: CalendarFilter[] = [...ALL_CALENDAR_FILTERS]) => {
+const render = async (view: 'month' | 'week' | 'list', shown: CalendarItem[] = items, filters: CalendarFilter[] = [...ALL_CALENDAR_FILTERS]) => {
   const mountedView = await mount(createElement(Calendar, {
     today: '2026-12-15',
     view,
@@ -61,10 +61,12 @@ const pillNamed = (container: ParentNode, name: string) => {
   if (!pill) throw new Error(`No pill named ${name}`);
   return pill;
 };
+const filterButton = (container: ParentNode) => container.querySelector<HTMLButtonElement>('button[aria-label^="Filter"]')!;
+const openFilter = (container: ParentNode) => click(filterButton(container));
 const chipNamed = (container: ParentNode, name: string) => {
-  const chip = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Filter entries"] button')]
-    .find((button) => button.textContent?.trim() === name);
-  if (!chip) throw new Error(`No filter chip named ${name}`);
+  const chip = [...container.querySelectorAll<HTMLElement>('[aria-label="Show on the calendar"] label')]
+    .find((label) => label.textContent?.trim() === name);
+  if (!chip) throw new Error(`No filter named ${name}`);
   return chip;
 };
 
@@ -82,14 +84,12 @@ afterEach(async () => {
 });
 
 describe('calendar pills and filter legend', () => {
-  it('leads with the company, shows a full name and tooltip, and uses the filter chips as the icon legend', async () => {
+  it('leads with the company, shows a full name and tooltip, and uses the filter menu as the icon legend', async () => {
     const { container } = await render('week');
     const interview = pillNamed(container, 'Interview · Acme · Developer · 14:30');
     expect(interview.getAttribute('title')).toBe('Interview · Acme · Developer · 14:30');
-    expect(interview.textContent).toBe('AcmeDeveloper14:30');
-    const text = interview.textContent ?? '';
-    expect(text.indexOf('Acme')).toBeLessThan(text.indexOf('Developer'));
-    expect(text.indexOf('Developer')).toBeLessThan(text.indexOf('14:30'));
+    expect(interview.textContent).toBe('Acme14:30 Interview');
+    await openFilter(container);
     expect(iconPath(interview)).toBe(iconPath(chipNamed(container, 'Interviews')));
     expect(iconPath(pillNamed(container, 'Applied · Acme · Developer'))).toBe(iconPath(chipNamed(container, 'Applied')));
     expect(iconPath(pillNamed(container, 'Interview email · Acme · Developer'))).toBe(iconPath(chipNamed(container, 'Emails')));
@@ -99,6 +99,57 @@ describe('calendar pills and filter legend', () => {
     const own = pillNamed(container, 'My entry · Career fair · 09:00');
     expect(own.getAttribute('title')).toBe('My entry · Career fair · 09:00');
     expect(own.textContent).toContain('Career fair');
+  });
+
+  it('tints only an interview or deadline still ahead, and marks what is waiting to be ticked off', async () => {
+    const plan = (key: string, over: Partial<CalendarItem>) => item({ key, type: 'interview', title: 'Interview', source: 'activity', time: '10:00', ...job, ...over });
+    const { container } = await render('week', [
+      plan('today', { day: '2026-12-15' }),
+      plan('deadline', { type: 'deadline', title: 'Application deadline', day: '2026-12-17', time: null }),
+      plan('past', { day: '2026-12-14' }),
+      plan('closed', { day: '2026-12-17', closed: true }),
+      plan('done', { day: '2026-12-17', done: true }),
+      plan('call', { type: 'follow-up', title: 'Follow-up', day: '2026-12-15', time: null }),
+      plan('call-later', { type: 'follow-up', title: 'Follow-up', day: '2026-12-18', time: null }),
+      ...items.filter((entry) => entry.source !== 'activity'),
+    ]);
+    const urgent = [...container.querySelectorAll<HTMLElement>('[data-day] [data-urgency]')];
+    expect(urgent.map((pill) => [pill.closest<HTMLElement>('[data-day]')!.dataset.day, pill.dataset.type, pill.dataset.urgency])).toEqual([
+      ['2026-12-14', 'interview', 'due'],
+      ['2026-12-15', 'follow-up', 'due'],
+      ['2026-12-15', 'interview', 'ahead'],
+      ['2026-12-17', 'deadline', 'ahead'],
+    ]);
+  });
+
+  it('puts what is ahead first in a crowded month cell, so it is never behind the count', async () => {
+    const { container } = await render('month', items);
+    const cell = container.querySelector('[data-day="2026-12-15"]')!;
+    expect([...cell.querySelectorAll<HTMLElement>('button[data-type]')].map((pill) => pill.dataset.type)[0]).toBe('interview');
+    expect(cell.querySelector<HTMLElement>('[data-type]')!.dataset.urgency).toBe('ahead');
+    expect(cell.textContent).toContain('+6 more');
+  });
+
+  it('opens the list on today, with the days before under their own heading', async () => {
+    const { container } = await render('list', [
+      item({ key: 'old', type: 'applied', title: 'Applied', day: '2026-12-03', ...job }),
+      item({ key: 'next', type: 'applied', title: 'Applied', day: '2026-12-20', ...job }),
+    ]);
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent))
+      .toEqual(['Sunday, 20 December 2026', 'Earlier this month', 'Thursday, 3 December 2026']);
+  });
+
+  it('says on the closed filter button that something is hidden, and never calls a filtered month empty', async () => {
+    const all = await render('list');
+    expect(filterButton(all.container).textContent).toBe('Filter');
+    const { container } = await render('list', items, ['deadline']);
+    expect(filterButton(container).textContent).toBe('6 hidden');
+    expect(filterButton(container).getAttribute('aria-label')).toBe('Filter, 6 of 7 hidden');
+    expect(container.textContent).toContain('Everything this month is hidden by your filter.');
+    expect(container.textContent).not.toContain('Nothing on your calendar');
+    await openFilter(container);
+    expect(chipNamed(container, 'Deadlines').querySelector('input')!.checked).toBe(true);
+    expect(chipNamed(container, 'Interviews').querySelector('input')!.checked).toBe(false);
   });
 
   it('gives interviewing, offer, rejected and withdrawn status changes distinct icons without colour', async () => {
@@ -112,6 +163,7 @@ describe('calendar pills and filter legend', () => {
     const paths = names.map(([, name]) => iconPath(pillNamed(container, name)));
     expect(paths.every(Boolean)).toBe(true);
     expect(new Set(paths).size).toBe(4);
+    await openFilter(container);
     expect(iconPath(chipNamed(container, 'Status changes'))).toBeTruthy();
   });
 

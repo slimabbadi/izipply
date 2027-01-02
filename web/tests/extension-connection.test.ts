@@ -70,14 +70,14 @@ describe('a passing mention of the extension', () => {
 });
 
 describe('Fill this application', () => {
-  const open: Status[] = ['saved', 'filled', 'applied', 'interviewing', 'offer'];
-  const closed: Status[] = ['rejected', 'withdrawn'];
+  const unsent: Status[] = ['saved', 'filled'];
+  const sent: Status[] = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn'];
 
-  it.each(open)('is offered for a %s job with a posting address', (status) => {
+  it.each(unsent)('is offered for a %s job with a posting address', (status) => {
     expect(canFill({ url: 'https://jobs.acme.test/1', status })).toBe(true);
   });
 
-  it.each(closed)('is not offered for a %s job', (status) => {
+  it.each(sent)('is not offered for a %s job', (status) => {
     expect(canFill({ url: 'https://jobs.acme.test/1', status })).toBe(false);
   });
 
@@ -128,6 +128,7 @@ const pageJob = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth', () => ({ requireOwner: async () => undefined }));
 vi.mock('@/lib/db', () => ({ db: {} }));
+vi.mock('@/lib/invitations', () => ({ confirmedInvitationOffers: async () => [], invitationViewsForMessages: async () => new Map() }));
 vi.mock('@/lib/activities', () => ({ listJobActivities: async () => [] }));
 vi.mock('@/lib/gmail-account', () => ({ connectedMailbox: async () => null }));
 vi.mock('@/lib/jobs', () => ({
@@ -176,5 +177,14 @@ describe('job page posting links', () => {
       expect(link).toContain('target="_blank"');
       expect(link).toContain('rel="noopener noreferrer"');
     }
+  });
+
+  it('makes the job’s next step the one primary action once it is sent', async () => {
+    const { default: JobPage } = await import('@/app/(app)/(shell)/jobs/[id]/page');
+    pageJob.status = 'interviewing';
+    const markup = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: pageJob.id }), searchParams: Promise.resolve({}) } as never));
+    expect(markup).toMatch(/<a href="#schedule"[^>]*>Add interview date<\/a>/);
+    expect(markup).not.toContain('Fill this application');
+    pageJob.status = 'saved';
   });
 });

@@ -103,6 +103,12 @@ export const lintConfig = tseslint.config(
     files: [WEB],
     rules: { 'jobfill/form-has-submit': 'error' },
   },
+  {
+    // A rejected server action in useActionState must not take the typed form with it.
+    files: [WEB],
+    ignores: ['web/tests/**'],
+    rules: { 'jobfill/action-state-keeps-draft': 'error' },
+  },
 );
 
 // The probes are deliberately bad files; tests/lint-probes.test.mjs lints them with lintConfig directly.

@@ -171,7 +171,7 @@ export function acceptReplies(db: Db, decisions: ReplyDecision[]): Promise<{ acc
       .select({ id: emails.id, jobId: emails.jobId })
       .from(emails)
       .where(and(inArray(emails.id, [...byEmail.keys()]), eq(emails.state, 'pending')))
-      .orderBy(asc(emails.receivedAt));
+      .orderBy(asc(emails.receivedAt), asc(emails.id));
     const accepted: AcceptedReply[] = [];
     for (const email of waiting) {
       const { jobId, status } = byEmail.get(email.id)!;

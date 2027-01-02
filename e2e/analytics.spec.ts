@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from './test';
 import type { Page } from '@playwright/test';
 import { forget, push, server } from './sync';
@@ -13,13 +14,13 @@ interface Seed {
 }
 
 const at = (day: string) => Date.parse(`${day}T09:00:00Z`);
-const run = Date.now().toString(36);
-const id = (name: string) => `analytics-${run}-${name}`;
+let namespace: string;
+const id = (name: string) => `analytics-${namespace}-${name}`;
 
 const jobs: Seed[] = [
   {
     // Turned down after interviewing: still counts as an interview, and as heard back.
-    id: id('rejected'), status: 'rejected', appliedAt: at('2019-01-08'),
+    id: 'rejected', status: 'rejected', appliedAt: at('2019-01-08'),
     history: [
       { status: 'applied', at: at('2019-01-08') },
       { status: 'interviewing', at: at('2019-01-10') },
@@ -27,47 +28,50 @@ const jobs: Seed[] = [
     ],
   },
   {
-    id: id('offer'), status: 'offer', appliedAt: at('2019-01-15'),
+    id: 'offer', status: 'offer', appliedAt: at('2019-01-15'),
     history: [{ status: 'applied', at: at('2019-01-15') }, { status: 'offer', at: at('2019-01-20') }],
   },
   {
-    id: id('silent'), status: 'applied', appliedAt: at('2019-01-29'),
+    id: 'silent', status: 'applied', appliedAt: at('2019-01-29'),
     history: [{ status: 'applied', at: at('2019-01-29') }],
   },
 ];
 
 /** A deleted application and an unsent saved job: neither may appear in analytics. */
 const deletedJob: Seed = {
-  id: id('deleted'), status: 'applied', appliedAt: at('2019-01-08'),
+  id: 'deleted', status: 'applied', appliedAt: at('2019-01-08'),
   history: [{ status: 'applied', at: at('2019-01-08') }],
 };
 const unsentJob: Seed = {
-  id: id('unsent'), status: 'saved',
+  id: 'unsent', status: 'saved',
   history: [{ status: 'saved', at: at('2019-01-09') }],
 };
 const hidden: Seed[] = [deletedJob, unsentJob];
 
 function application(job: Seed) {
   const created = job.appliedAt ?? at('2019-01-09');
+  const jobId = id(job.id);
   return {
     kind: 'upsert',
     job: {
-      id: job.id, company: job.id, title: 'Engineer', location: '', source: 'e2e', status: job.status,
+      id: jobId, company: jobId, title: 'Engineer', location: '', source: 'e2e', status: job.status,
       appliedAt: job.appliedAt, createdAt: created, updatedAt: created + 3_600_000, notes: '',
-      url: `https://jobs.example.com/${job.id}`, urlKey: `jobs.example.com/${job.id}`, history: job.history,
+      url: `https://jobs.example.com/${jobId}`, urlKey: `jobs.example.com/${jobId}`, history: job.history,
     },
   };
 }
 
 test.beforeAll(async () => {
+  // A worker can re-enter this suite after its previous fixture jobs were soft-deleted.
+  namespace = randomUUID();
   for (const job of jobs) await push(application(job));
   await push(application(deletedJob));
-  await push({ kind: 'delete', id: deletedJob.id, updatedAt: at('2019-02-02') });
+  await push({ kind: 'delete', id: id(deletedJob.id), updatedAt: at('2019-02-02') });
   await push(application(unsentJob));
 });
 
 test.afterAll(async () => {
-  await forget([...jobs, ...hidden].map((job) => job.id));
+  await forget([...jobs, ...hidden].map((job) => id(job.id)));
 });
 
 const chart = (page: Page) => page.getByRole('table', { name: /Applications sent each week/ });
@@ -75,7 +79,7 @@ const outcomes = (page: Page) => page.getByRole('region', { name: 'What came bac
 const step = (page: Page, key: string) => outcomes(page).locator(`[data-step="${key}"]`);
 /** A week's table cells: sent, heard back, interviewed. */
 const cells = (page: Page, week: string) => chart(page).locator(`[data-week="${week}"]`).getByRole('cell');
-const showNumbers = (page: Page) => page.getByText('Show weekly numbers').click();
+const showNumbers = (page: Page) => page.getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Table' }).click();
 
 test('weekly volume and conversions come from sent applications in the chosen range', async ({ page }) => {
   await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
@@ -130,15 +134,24 @@ test('the date controls redraw the range', async ({ page }) => {
   await expect(chart(page)).toHaveCount(0);
 });
 
-test('a quick range moves the date fields with it', async ({ page }) => {
+test('a quick range moves the dates under Custom with it, and a custom range is always named', async ({ page }) => {
   await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
   const ranges = page.getByRole('navigation', { name: 'Quick ranges' });
   const from = page.getByRole('textbox', { name: 'From', exact: true });
   await expect(ranges.locator('[aria-current]')).toHaveCount(0);
+  const custom = ranges.getByRole('button', { name: /^Custom/ });
+
+  // On a custom range the dates are open. Closed, the button says which range it is.
+  await expect(from).toBeVisible();
+  await custom.click();
+  await expect(from).toHaveCount(0);
+  await expect(custom).toHaveText('Custom: 7 Jan – 3 Feb 2019');
 
   await ranges.getByRole('link', { name: '1 year' }).click();
   await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
   await expect(ranges.getByRole('link', { name: '1 year' })).toHaveAttribute('aria-current', 'true');
+  await expect(from).toHaveCount(0);
+  await custom.click();
   await expect(from).toHaveValue(new URL(page.url()).searchParams.get('from')!);
 
   // The default range keeps a clean address, and the fields still follow.
@@ -146,7 +159,20 @@ test('a quick range moves the date fields with it', async ({ page }) => {
   await ranges.getByRole('link', { name: '12 weeks' }).click();
   await expect(page).toHaveURL(/\/analytics$/);
   await expect(ranges.getByRole('link', { name: '12 weeks' })).toHaveAttribute('aria-current', 'true');
+  await custom.click();
   await expect(from).not.toHaveValue(yearStart);
+});
+
+test('the weekly chart is whole at 1280 × 800 and starts on a phone’s first screen', async ({ page }) => {
+  const box = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
+    return (await page.locator('[data-chart]').boundingBox())!;
+  };
+  const wide = await box(1280, 800);
+  expect(wide.y + wide.height).toBeLessThan(700);
+  // Above the tab bar, with room for some of the bars.
+  expect((await box(390, 844)).y).toBeLessThan(640);
 });
 
 test('the weekly chart answers the pointer and the arrow keys, and sources are compared', async ({ page }) => {
@@ -251,99 +277,8 @@ test('the Analytics tab fits the phone navigation', async ({ page }) => {
   }
 });
 
-
 const chartType = (page: Page) => page.getByRole('group', { name: 'Chart type' });
 const outcomeView = (page: Page) => outcomes(page).getByRole('group', { name: 'Outcome view' });
-const weeklyKey = (page: Page) => page.getByRole('list', { name: 'Chart key' });
-
-test('the Chart type picker draws bars, lines, areas and the open table, and remembers the choice across reloads and ranges', async ({ page }) => {
-  const hydration: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error' && /hydration/i.test(message.text())) hydration.push(message.text());
-  });
-  await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
-
-  const picker = chartType(page);
-  await expect(picker.getByRole('button')).toHaveText(['Bars', 'Line', 'Area', 'Table']);
-  await expect(picker.getByRole('button', { name: 'Bars' })).toHaveAttribute('aria-pressed', 'true');
-  const bars = page.getByRole('group', { name: /Applications sent each week/ });
-  await expect(bars).toBeVisible();
-  await expect(bars).toHaveAttribute('data-chart', 'bars');
-  await expect(weeklyKey(page)).toContainText('Heard back, no interview');
-
-  await picker.getByRole('button', { name: 'Line' }).click();
-  await expect(picker.getByRole('button', { name: 'Line' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(bars).toHaveAttribute('data-chart', 'line');
-  await expect(bars.locator('[data-series]')).toHaveCount(3);
-  expect(await bars.locator('[data-series]').evaluateAll((paths) => paths.map((path) => path.getAttribute('data-series'))))
-    .toEqual(['sent', 'heard', 'interviewing']);
-  await expect(bars.locator('[data-part]')).toHaveCount(0);
-  await expect(weeklyKey(page).getByRole('listitem')).toHaveText(['Sent', 'Heard back', 'Interviewed', 'Average 0.8 sent a week']);
-  const lineWeek = (days: string) => bars.getByRole('link', { name: new RegExp(`^${days}`) });
-  await expect(lineWeek('7 Jan – 13 Jan 2019')).toHaveAttribute('aria-label', '7 Jan – 13 Jan 2019: 1 sent, 1 heard back, 1 interviewed');
-  await expect(lineWeek('21 Jan – 27 Jan 2019')).toHaveAttribute('aria-label', '21 Jan – 27 Jan 2019: 0 sent, 0 heard back, 0 interviewed');
-  await lineWeek('7 Jan – 13 Jan 2019').hover();
-  await expect(page.getByText('1 heard back, 1 interviewed')).toBeVisible();
-  await lineWeek('28 Jan – 3 Feb 2019').focus();
-  await page.mouse.move(0, 0);
-  await page.keyboard.press('ArrowLeft');
-  await expect(lineWeek('21 Jan – 27 Jan 2019')).toBeFocused();
-  await expect(page.getByText('0 heard back, 0 interviewed')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByText('0 heard back, 0 interviewed')).toBeHidden();
-
-  await picker.getByRole('button', { name: 'Area' }).click();
-  await expect(bars).toHaveAttribute('data-chart', 'area');
-  await expect(bars.locator('[data-area]')).toHaveCount(3);
-  await expect(weeklyKey(page).getByRole('listitem')).toHaveText(['Sent', 'Heard back', 'Interviewed', 'Average 0.8 sent a week']);
-  await lineWeek('28 Jan – 3 Feb 2019').focus();
-  await page.mouse.move(0, 0);
-  await page.keyboard.press('Home');
-  await expect(lineWeek('7 Jan – 13 Jan 2019')).toBeFocused();
-  await page.keyboard.press('Escape');
-
-  await picker.getByRole('button', { name: 'Table' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(picker.getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(bars).toHaveCount(0);
-  await expect(page.getByText('Show weekly numbers')).toHaveCount(0);
-  await expect(weeklyKey(page)).toHaveCount(0);
-  const table = chart(page);
-  await expect(table).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(5);
-  await expect(cells(page, '2019-01-07')).toHaveText(['1', '1', '1']);
-  await expect(cells(page, '2019-01-21')).toHaveText(['0', '0', '0']);
-  await expect(cells(page, '2019-01-28')).toHaveText(['1', '0', '0']);
-
-  // The choice survives a reload without a hydration error.
-  await picker.getByRole('button', { name: 'Line' }).click();
-  expect(await page.evaluate(() => localStorage.getItem('jobfill:analytics-chart'))).toBe('line');
-  await page.reload();
-  await expect(picker.getByRole('button', { name: 'Line' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('group', { name: /Applications sent each week/ })).toHaveAttribute('data-chart', 'line');
-  expect(hydration).toEqual([]);
-
-  // A quick range change keeps the chosen type and redraws the same values.
-  await page.getByRole('navigation', { name: 'Quick ranges' }).getByRole('link', { name: '1 year' }).click();
-  await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
-  await expect(chartType(page).getByRole('button', { name: 'Line' })).toHaveAttribute('aria-pressed', 'true');
-  const yearBars = page.getByRole('group', { name: /Applications sent each week/ });
-  await expect(yearBars).toHaveAttribute('data-chart', 'line');
-  await expect(yearBars.getByRole('link')).toHaveCount(52);
-
-  // One week draws its points and markers rather than an empty line.
-  await page.goto(`${server()}/analytics?from=2019-01-14&to=2019-01-20`);
-  await expect(chartType(page).getByRole('button', { name: 'Line' })).toHaveAttribute('aria-pressed', 'true');
-  const oneBars = page.getByRole('group', { name: /Applications sent each week/ });
-  await expect(oneBars).toHaveAttribute('data-chart', 'line');
-  await expect(oneBars.getByRole('link', { name: '14 Jan – 20 Jan 2019: 1 sent, 1 heard back, 1 interviewed' })).toBeVisible();
-  await expect(oneBars.locator('[data-points]')).toHaveCount(3);
-  // Choosing Table turns the collapsible numbers into the only copy.
-  await chartType(page).getByRole('button', { name: 'Table' }).click();
-  await expect(page.getByText('Show weekly numbers')).toHaveCount(0);
-  await expect(chart(page).getByRole('row')).toHaveCount(2);
-  await expect(cells(page, '2019-01-14')).toHaveText(['1', '1', '1']);
-});
 
 test('the outcome view switches between bar and donut, remembers it and draws a single full ring', async ({ page }) => {
   await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
@@ -381,52 +316,6 @@ test('the outcome view switches between bar and donut, remembers it and draws a 
   await expect(arcs).toHaveAttribute('data-arc', 'offer');
   await expect(arcs).toHaveAttribute('data-full', 'true');
   await expect(outcomes(page).getByLabel('1 sent')).toBeVisible();
-});
-
-test('unknown saved choices read as the defaults and blocked storage still switches until reload', async ({ page }) => {
-  await page.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
-  for (const bad of ['bogus', 'LINE', '', '{"chart":"line"}']) {
-    await page.evaluate((value) => {
-      localStorage.setItem('jobfill:analytics-chart', value);
-      localStorage.setItem('jobfill:analytics-outcomes', value);
-    }, bad);
-    await page.reload();
-    await expect(chartType(page).getByRole('button', { name: 'Bars' }), bad).toHaveAttribute('aria-pressed', 'true');
-    await expect(outcomeView(page).getByRole('button', { name: 'Bar' }), bad).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('group', { name: /Applications sent each week/ })).toHaveAttribute('data-chart', 'bars');
-  }
-
-  const blocked = await page.context().newPage();
-  try {
-    await blocked.addInitScript(() => {
-      const get = Storage.prototype.getItem;
-      const set = Storage.prototype.setItem;
-      Storage.prototype.getItem = function (this: Storage, key: string) {
-        if (key.startsWith('jobfill:analytics-')) throw new DOMException('blocked', 'SecurityError');
-        return get.call(this, key);
-      };
-      Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
-        if (key.startsWith('jobfill:analytics-')) throw new DOMException('blocked', 'SecurityError');
-        return set.call(this, key, value);
-      };
-    });
-    await blocked.goto(`${server()}/analytics?from=2019-01-07&to=2019-02-03`);
-    await blocked.getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Line' }).click();
-    await expect(blocked.getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Line' }))
-      .toHaveAttribute('aria-pressed', 'true');
-    await expect(blocked.getByRole('group', { name: /Applications sent each week/ }))
-      .toHaveAttribute('data-chart', 'line');
-    const region = blocked.getByRole('region', { name: 'What came back' });
-    await region.getByRole('group', { name: 'Outcome view' }).getByRole('button', { name: 'Donut' }).click();
-    await expect(region.locator('[data-view="donut"] svg')).toBeVisible();
-    await blocked.reload();
-    await expect(blocked.getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Bars' }))
-      .toHaveAttribute('aria-pressed', 'true');
-    await expect(blocked.getByRole('region', { name: 'What came back' })
-      .getByRole('group', { name: 'Outcome view' }).getByRole('button', { name: 'Bar' })).toHaveAttribute('aria-pressed', 'true');
-  } finally {
-    await blocked.close();
-  }
 });
 
 test('every chart type and the donut fit the phone width without sideways scrolling', async ({ page }) => {

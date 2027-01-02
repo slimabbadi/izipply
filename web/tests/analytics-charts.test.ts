@@ -93,13 +93,16 @@ describe('the analytics pickers', () => {
   it('keeps working when storage refuses the write, until the page closes', async () => {
     reset();
     const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
     const { container, unmount } = await mount(createElement('div', null,
       createElement(ChartTypePicker),
+      createElement(WeeklyActivity, { weeks, average: 1.5, label: 'Applications sent each week' }),
       createElement(OutcomeBreakdown, { outcomes, sent: 3 }),
     ));
     const line = buttons(container).find((button) => button.textContent?.trim() === 'Line')!;
     await click(line);
     expect(line.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('svg')!.getAttribute('data-chart')).toBe('line');
     const donut = buttons(container).find((button) => button.textContent?.trim() === 'Donut')!;
     await click(donut);
     expect(donut.getAttribute('aria-pressed')).toBe('true');
@@ -124,17 +127,17 @@ describe('Weekly activity', () => {
     expect(container.querySelector('svg')!.getAttribute('data-chart')).toBe('bars');
     expect(container.querySelectorAll('[data-part]').length).toBeGreaterThan(0);
     expect(container.querySelector('[aria-label="Chart key"]')!.textContent).toContain('Heard back, no interview');
-    expect(container.textContent).toContain('Average 1.5 sent a week');
-    expect(container.querySelector('details summary')!.textContent).toBe('Show weekly numbers');
+    expect([...container.querySelectorAll('[aria-label="Chart key"] li')].map((item) => item.textContent)).toEqual(['Interviewed', 'Heard back, no interview', 'No reply yet', 'Average sent a week']);
 
     await click(buttons(container).find((button) => button.textContent?.trim() === 'Line')!);
     expect(container.querySelector('svg')!.getAttribute('data-chart')).toBe('line');
     expect([...container.querySelectorAll('svg [data-series]')].map((path) => path.getAttribute('data-series')))
       .toEqual(['sent', 'heard', 'interviewing']);
+    expect(container.querySelectorAll('[data-part]')).toHaveLength(0);
     const sentLine = container.querySelector('svg [data-series="sent"]')!.getAttribute('d')!;
     expect(sentLine).toBe('M105.75 68L257.25 126L408.75 184L560.25 10');
     expect(container.querySelector('[aria-label="Chart key"]')!.textContent)
-      .toBe('SentHeard backInterviewedAverage 1.5 sent a week');
+      .toBe('SentHeard backInterviewedAverage sent a week');
     expect(container.querySelector('svg')!.getAttribute('aria-label'))
       .toBe('Applications sent each week. Use the left and right arrow keys to move between weeks.');
     expect([...container.querySelectorAll('svg a[data-index]')].map((week) => week.getAttribute('aria-label'))).toEqual([
@@ -155,8 +158,6 @@ describe('Weekly activity', () => {
 
     await click(buttons(container).find((button) => button.textContent?.trim() === 'Table')!);
     expect(container.querySelector('svg')).toBeNull();
-    expect(container.querySelector('details')).toBeNull();
-    expect(container.textContent).not.toContain('Show weekly numbers');
     const rows = [...container.querySelectorAll('tbody tr')];
     expect(rows).toHaveLength(4);
     expect([...rows[0]!.querySelectorAll('th, td')].map((cell) => cell.textContent)).toEqual(['5 Jan', '2', '1', '1']);
@@ -165,6 +166,28 @@ describe('Weekly activity', () => {
     // The table still has one tab stop per week, not one per cell, and its caption names it.
     expect(container.querySelector('caption')!.textContent).toBe('Applications sent each week');
     await unmount();
+    reset();
+  });
+
+  it('keeps the chosen chart when it is drawn again for another range', async () => {
+    reset();
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const page = (list: ChartWeek[]) => createElement('div', null,
+      createElement(ChartTypePicker),
+      createElement(WeeklyActivity, { weeks: list, average: 1, label: 'Applications sent each week' }),
+    );
+    const first = await mount(page(weeks));
+    await click(buttons(first.container).find((button) => button.textContent?.trim() === 'Line')!);
+
+    // A range change hands the mounted chart other weeks, or mounts it again after an empty range or a reload.
+    await first.rerender(page(weeks.slice(0, 2)));
+    expect(pressed(first.container, 'Line')).toBe('true');
+    expect(first.container.querySelector('svg')!.getAttribute('data-chart')).toBe('line');
+    await first.unmount();
+    const again = await mount(page(weeks.slice(2)));
+    expect(pressed(again.container, 'Line')).toBe('true');
+    expect(again.container.querySelector('svg')!.getAttribute('data-chart')).toBe('line');
+    await again.unmount();
     reset();
   });
 

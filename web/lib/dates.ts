@@ -78,21 +78,31 @@ export const dayPlus = (day: string, n: number) =>
 const dayWords = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 const dayWordsYear = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 
+/** From this many days ahead, a day and month alone could be read as the wrong year. */
+const YEAR_NEEDED = 180;
+
 /**
  * A stored calendar day, for the owner to read: "Today", "Tomorrow", "Mon 14 Dec", or how many
- * days it is overdue. Formatted in UTC so the day shows as itself wherever the server runs.
+ * days it is overdue. The year is only there when the day is far off and not in this one. Formatted in UTC so the day shows as itself wherever the server runs.
  */
 export function dayLabel(day: string, now = new Date()): string {
   const today = dayOf(now);
   if (day === today) return 'Today';
   if (day > today) {
     if (day === dayPlus(today, 1)) return 'Tomorrow';
-    return day.slice(0, 4) === today.slice(0, 4)
+    return day.slice(0, 4) === today.slice(0, 4) || day < dayPlus(today, YEAR_NEEDED)
       ? dayWords.format(new Date(`${day}T12:00:00Z`))
       : dayWordsYear.format(new Date(`${day}T12:00:00Z`));
   }
   const over = (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / DAY;
   return over === 1 ? 'Yesterday' : `${over} days overdue`;
+}
+
+/**
+ * The day of a scheduled item. A finished one says when it was due, never how many days it is overdue.
+ */
+export function activityDayLabel(day: string, done: boolean, now = new Date()): string {
+  return done ? `due ${dayWords.format(new Date(`${day}T12:00:00Z`))}` : dayLabel(day, now);
 }
 
 const shortDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' });

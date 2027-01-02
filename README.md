@@ -8,7 +8,7 @@
 **Open-source job application autofill and tracker.** Save your details once, fill application
 forms with a keypress, and keep every job you applied to on one board.
 
-[![CI](https://github.com/slimabbadi/izipply/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/slimabbadi/izipply/actions/workflows/ci.yml)
+[![Release build](https://github.com/slimabbadi/izipply/actions/workflows/release.yml/badge.svg)](https://github.com/slimabbadi/izipply/actions/workflows/release.yml)
 [![Release](https://img.shields.io/github/v/release/slimabbadi/izipply)](https://github.com/slimabbadi/izipply/releases)
 [![License: AGPL-3.0-only](https://img.shields.io/github/license/slimabbadi/izipply)](LICENSE)
 
@@ -183,7 +183,7 @@ Read the full [privacy policy](PRIVACY.md).
 pnpm dev         # Chrome with live reload
 pnpm test        # field matching and job detection tests
 pnpm typecheck
-pnpm check:fast  # while editing: types, plus lint and tests for what changed on this branch
+pnpm check:fast  # while editing and before most pushes: types, plus lint and tests for what changed
 pnpm check       # workspace typechecks, lint, Pi update fixtures and unit tests
 pnpm check:full  # also rebuild the extension, run browser tests and check bundle size
 ```
@@ -207,9 +207,9 @@ Issues and pull requests are welcome at <https://github.com/slimabbadi/izipply>.
 Changes that touch sync must update the "What syncs" section of `PRODUCT.md`; new migrations and
 changes to the guards follow the checks described in `AGENTS.md`. `pnpm install` enables the
 pre-push hook, which refuses pushes of the checked-out commit that fail the type check or lint.
-A clean checkout can reuse the successful typecheck and lint pair from `pnpm check` in the same worktree.
+A clean checkout can reuse the successful typecheck and lint pair from `pnpm check` or `pnpm check:fast` in the same worktree.
 The hook compares source and generated types, installed dependency metadata, Node and pnpm versions.
-Missing or mismatched evidence runs both checks. CI always runs its own checks on code changes.
+Missing or mismatched evidence runs both checks. CI always runs its own checks on every pull request.
 
 ## License
 

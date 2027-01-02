@@ -40,18 +40,14 @@ export function JobTabs({ jobId, initialTab, query = '', panels }: {
   }, []);
 
   useEffect(() => {
-    const syncHash = () => {
-      const section = window.location.hash.slice(1);
-      setHash(section);
-      setActive(jobTabForSection(section) ?? initialTab);
-    };
     const syncUrl = () => {
       const section = window.location.hash.slice(1);
       const queryTab = parseJobTab(new URLSearchParams(window.location.search).get('tab') ?? undefined);
       setHash(section);
       setActive(jobTabForSection(section) ?? queryTab ?? initialTab);
     };
-    syncHash();
+    // A save that ends after a tab switch brings the page back for the old address, so the current one decides.
+    syncUrl();
     window.addEventListener('hashchange', syncUrl);
     window.addEventListener('popstate', syncUrl);
     return () => {

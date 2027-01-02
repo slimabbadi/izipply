@@ -143,8 +143,12 @@ cat > "$work/retain-bin/docker" <<'EOF'
 if [[ $* == *"pg_dump"* ]]; then printf 'PGDMP valid archive'; fi
 if [[ $* == *" port web 3400" ]]; then printf '%s\n' "${PUBLISHED-127.0.0.1:3400}"; fi
 if [[ $* == *"up -d"* && -n ${UPDATE_FAILS:-} ]]; then exit 1; fi
+if [[ $1 == image ]]; then printf '%s\n' "$*" >>"$IMAGE_CALLS"; fi
+if [[ $1 == image && $2 == ls ]]; then printf '%s\n' ${IMAGE_TAGS:-}; fi
+if [[ $1 == image && $2 == rm && $3 == *":${IMAGE_IN_USE:-none}" ]]; then exit 1; fi
 exit 0
 EOF
+export IMAGE_CALLS="$work/image-calls"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$work/retain-bin/git"
 chmod +x "$work/retain-bin/docker" "$work/retain-bin/git"
 seed_backups() {
@@ -193,6 +197,28 @@ if KEEP=0 retain_run v10; then echo "accepted 0" >&2; exit 1; fi
 grep -q JOBFILL_KEEP_BEFORE_DUMPS "$work/log"
 [[ ! -e $work/backups/before-v10.dump && $(old_left | wc -w) == 6 ]]
 seed_backups; rm -f "$work/backups/before-v9.dump" "$work/backups/before-v10.dump"
+
+# Old release images go after a healthy update: the newest 3, the new and the previous version (v1)
+# stay, and so do tags that aren't releases.
+images_removed() { sed -n 's/^image rm //p' "$IMAGE_CALLS"; }
+export IMAGE_TAGS='v9 v8 v7 local v6 v5 v1 <none>'
+: >"$IMAGE_CALLS"
+retain_run v9 || { cat "$work/log" >&2; exit 1; }
+[[ $(images_removed) == "$(printf 'ghcr.io/slimabbadi/jobfill-%s\n' web:v6 web:v5 worker:v6 worker:v5)" ]]
+# Going back to an old release keeps that release, although newer ones exist.
+: >"$IMAGE_CALLS"
+retain_run v5 || { cat "$work/log" >&2; exit 1; }
+[[ $(images_removed) == "$(printf 'ghcr.io/slimabbadi/jobfill-%s\n' web:v6 worker:v6)" ]]
+# An image docker refuses to remove is a warning, and the rest are still removed.
+: >"$IMAGE_CALLS"
+IMAGE_IN_USE=v6 retain_run v9 || { cat "$work/log" >&2; exit 1; }
+grep -q 'could not prune old release images' "$work/log"
+grep -q 'jobfill-worker:v5' <<<"$(images_removed)"
+# A failed update removes no images.
+: >"$IMAGE_CALLS"
+if UPDATE_FAILS=1 retain_run v9; then echo "failed update succeeded" >&2; exit 1; fi
+[[ -z $(images_removed) ]]
+unset IMAGE_TAGS
 
 # Either script gives up, without touching docker, while the other's lock is held.
 for script in backup.sh pi-update.sh; do

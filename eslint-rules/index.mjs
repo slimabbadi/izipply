@@ -1,3 +1,4 @@
+import actionStateKeepsDraft from './action-state-keeps-draft.mjs';
 import fetchChecksOk from './fetch-checks-ok.mjs';
 import formHasSubmit from './form-has-submit.mjs';
 import noDayTimestampString from './no-day-timestamp-string.mjs';
@@ -11,6 +12,7 @@ import statusEventOrder from './status-event-order.mjs';
 /** izipply's own lint rules, registered as `jobfill/<name>`. Each has RuleTester fixtures in tests/lint/. */
 export default {
   rules: {
+    'action-state-keeps-draft': actionStateKeepsDraft,
     'fetch-checks-ok': fetchChecksOk,
     'form-has-submit': formHasSubmit,
     'no-day-timestamp-string': noDayTimestampString,

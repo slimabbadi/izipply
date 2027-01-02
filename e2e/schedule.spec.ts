@@ -116,9 +116,10 @@ test('a follow-up from a waiting row opens prefilled and is saved only when conf
   const followUp = row.getByRole('button', { name: 'Follow up with Quickfollow Co' });
   await followUp.click();
 
-  // The form opens filled in for today, and nothing is saved yet.
+  // The message is for now and the reminder for a week on; nothing is saved yet.
   const form = row.locator('form');
-  await expect(form.getByLabel('Remind me on')).toHaveValue(ownerDay(0));
+  await expect(row.getByRole('button', { name: 'Copy message' })).toBeVisible();
+  await expect(form.getByLabel('Remind me on')).toHaveValue(ownerDay(7));
   await expect(scheduled).toHaveCount(0);
 
   // Closing the form without confirming schedules nothing.
@@ -131,7 +132,7 @@ test('a follow-up from a waiting row opens prefilled and is saved only when conf
   await form.getByRole('button', { name: 'Add follow-up' }).click();
 
   // Planned, it moves from Waiting to hear to Due soon; the job itself is exactly where it was.
-  await expect(scheduled).toContainText('Today');
+  await expect(scheduled).toContainText('Follow-up');
   await expect(row).toHaveCount(0);
   expect(await serverStatus(id)).toBe('applied');
   await page.goto(`${server()}/jobs/${id}`);

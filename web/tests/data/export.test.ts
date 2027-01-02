@@ -26,6 +26,7 @@ describe('export completeness', () => {
     mcp_proposals: 'agent suggestions waiting for approval; nothing in them is the owner’s data until accepted',
     interview_invitations: 'calendars read from mail, web-only like the schedule; the interview the owner adds is exported with the job, the offer itself is not',
     interview_invitation_decisions: 'the owner’s per-job choices about invitations (linked interview, applied start, dismissal), web-only; the linked interview is exported with the job',
+    prolife_records: 'which private GitHub record each job came from, and the ones set aside; private identifiers stay out of a file, so a restored server asks about each record again',
     job_views: 'when the owner last opened each job on the web, display-only for reply markers; never synced or exported',
   };
   const COLUMNS_NOT_EXPORTED: Record<string, string> = {

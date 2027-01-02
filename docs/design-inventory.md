@@ -33,15 +33,15 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Selection | `.bulk-note` | [src/ui/bulk.css](../src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Card | `.card` | [web/app/globals.css](../web/app/globals.css) | A board card: company over role, status and date in the foot. |
 | Card | `.card-foot` | [web/app/globals.css](../web/app/globals.css) | A board card: company over role, status and date in the foot. |
-| Job metadata | `.card-meta` | [web/app/globals.css](../web/app/globals.css) | Optional salary and work arrangement on board cards. |
+| Job metadata | `.card-meta` | [web/app/globals.css](../web/app/globals.css) | Place, work arrangement, salary and tags on board cards, sharing lines. |
 | Job metadata | `.card-star` | [web/app/globals.css](../web/app/globals.css) | The favourite star on board cards and list rows. |
-| Job metadata | `.card-tags` | [web/app/globals.css](../web/app/globals.css) | Free-form tags on board cards. |
+| Job metadata | `.card-tag` | [web/app/globals.css](../web/app/globals.css) | One free-form tag in a board card's facts, marked with #. |
 | Fold | `.col-fold` | [web/app/bulk.css](../web/app/bulk.css) | A section or board column that folds away. |
 | Board | `.column-empty` | [web/app/globals.css](../web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-head` | [web/app/globals.css](../web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-note` | [web/app/globals.css](../web/app/globals.css) | The five-column board and its column heads. |
 | Count and badge | `.count` | [web/app/globals.css](../web/app/globals.css), [src/ui/sidebar.css](../src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
-| Page header | `.crumb` | [web/app/globals.css](../web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.crumb` | [web/app/globals.css](../web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Button | `.danger` | [src/ui/btn.css](../src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
 | Dot | `.dot` | [src/ui/base.css](../src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
 | Drawer | `.drawer` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
@@ -105,7 +105,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Shared next step | `.next-switch` | [src/ui/next-step.css](../src/ui/next-step.css) | The switches inside the corner menu. |
 | Shared next step | `.next-top` | [src/ui/next-step.css](../src/ui/next-step.css) | The row that holds the status line and Back to list. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
-| Page header | `.page-head` | [web/app/globals.css](../web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.page-head` | [web/app/globals.css](../web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Pairing state | `.pair-progress` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Pairing state | `.pair-progress-note` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Pairing state | `.pair-progress-title` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
@@ -153,13 +153,19 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Side panel | `.side-strip` | [src/entrypoints/sidepanel/sidepanel.css](../src/entrypoints/sidepanel/sidepanel.css) | A results page at a glance: one bar per job in page order, tall in the accent when it is new, short in its status colour when not. The open job's bar is underlined. |
 | Navigation | `.sidebar` | [src/ui/sidebar.css](../src/ui/sidebar.css), [web/app/globals.css](../web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](../src/ui/sidebar.css), [web/app/globals.css](../web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-head` | [web/app/globals.css](../web/app/globals.css) | The brand and the fold button at the top of the web sidebar. |
+| Navigation | `.sidebar-toggle` | [web/app/globals.css](../web/app/globals.css) | Folds the web sidebar to icons and back. |
+| Navigation | `.sidebar-tool` | [web/app/globals.css](../web/app/globals.css) | An action in the web sidebar that works from any page; an icon in the rail and the phone brand bar. |
+| Navigation | `.sidebar-tool-state` | [web/app/globals.css](../web/app/globals.css) | The quiet state at the end of a sidebar tool. |
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](../src/ui/sidebar.css), [web/app/globals.css](../web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-update` | [web/app/globals.css](../web/app/globals.css) | The update check, which phones leave out. |
 | Side panel | `.sidepanel` | [src/entrypoints/sidepanel/sidepanel.css](../src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
 | Side panel | `.sidepanel-fields` | [src/entrypoints/sidepanel/sidepanel.css](../src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
 | Skeleton | `.skeleton` | [src/ui/skeleton.css](../src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-card` | [src/ui/skeleton.css](../src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-row` | [src/ui/skeleton.css](../src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-stack` | [src/ui/skeleton.css](../src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
+| Skip link | `.skip-link` | [web/app/globals.css](../web/app/globals.css) | The first stop for the keyboard in the web app: past the sidebar to the page. |
 | Pairing state | `.spinner` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Job metadata | `.stage-span-count` | [web/app/globals.css](../web/app/globals.css) | The change count beside a stage average on the job timeline. |
 | Navigation | `.stage-tabs` | [src/ui/sidebar.css](../src/ui/sidebar.css), [web/app/globals.css](../web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
@@ -178,8 +184,8 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Timeline | `.timeline` | [web/app/globals.css](../web/app/globals.css) | A job's history. |
 | Toast | `.toast` | [web/app/globals.css](../web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
 | Toast | `.toast-area` | [web/app/globals.css](../web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
-| Page header | `.topbar` | [web/app/globals.css](../web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
-| Page header | `.topbar-actions` | [web/app/globals.css](../web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.topbar` | [web/app/globals.css](../web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
+| Page header | `.topbar-actions` | [web/app/globals.css](../web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Résumé outcomes | `.variant-meter` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats-section` | [src/entrypoints/dashboard/dashboard.css](../src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
@@ -198,6 +204,8 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `AccentCache` | [web/components/accent-cache.tsx](../web/components/accent-cache.tsx) | Keeps this browser's copy of the owner's accent for the sign-in page. Renders nothing. |
 | `AccentPicker` | [src/ui/AccentPicker.tsx](../src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
 | `AccountMenu` | [web/components/account-menu.tsx](../web/components/account-menu.tsx) | The signed-in owner's picture, name and email at the bottom of the sidebar (avatar only in the phone brand bar), with Settings, Trash on phones and Sign out. |
+| `AddedForYou` | [web/components/added-for-you.tsx](../web/components/added-for-you.tsx) | Home's list of what an agent added without a click, until the owner has seen it. |
+| `AgentTrust` | [web/components/agent-trust.tsx](../web/components/agent-trust.tsx) | Settings' choice, per MCP client, of whether sent applications wait for the owner. |
 | `AnswerRow` | [web/components/answer-row.tsx](../web/components/answer-row.tsx) | One Home row about an answer: who, the trail, what it says or what comes next, and the action. |
 | `AnswerTrail` | [web/components/answer-trail.tsx](../web/components/answer-trail.tsx) | Applied, the days it took, and the answer, as dot, line, dot. Hollow until the owner confirms. |
 | `AppearanceSettings` | [web/components/appearance-settings.tsx](../web/components/appearance-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -214,6 +222,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `CardHeader` | [web/components/ui/card.tsx](../web/components/ui/card.tsx) | The top row of a card: title and description on the left, `CardAction` on the right. |
 | `CardTitle` | [web/components/ui/card.tsx](../web/components/ui/card.tsx) | A card's heading, in the Title style. |
 | `ChartTypePicker` | [web/components/AnalyticsCharts.tsx](../web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `CheckEmail` | [web/components/check-email.tsx](../web/components/check-email.tsx) | Asks for a Gmail check from any page and says how it ended; becomes Connect or Reconnect email when that is what is needed. |
 | `ConnectBrowser` | [web/components/connect-browser.tsx](../web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `ConsentGate` | [src/ui/ConsentGate.tsx](../src/ui/ConsentGate.tsx) | Around the popup and the side panel: until the owner agrees on the welcome page it shows one headline and a button that opens it, and mounts nothing else. |
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](../web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -227,9 +236,11 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ExtensionConnection` | [web/components/extension-connection.tsx](../web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
 | `ExtensionLink` | [web/components/extension-link.tsx](../web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
 | `FixDetailsForm` | [src/ui/NextStepView.tsx](../src/ui/NextStepView.tsx) | The small inline Company and Role editor used by Fix details and a Check name row. |
+| `FollowUpMessage` | [web/components/follow-up-message.tsx](../web/components/follow-up-message.tsx) | The saved follow-up message filled in for one job, to edit and copy; on a job page and Home's waiting rows. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](../web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundActions` | [web/components/job-list.tsx](../web/components/job-list.tsx) | Ignore, Add or Name it for a rejection found in the mail, as small buttons on board cards and list rows. |
 | `FoundApplications` | [web/components/found-applications.tsx](../web/components/found-applications.tsx) | Home's Found in your email: past applications found in mail, added or ignored by the owner. |
+| `FoundEvidence` | [web/components/found-applications.tsx](../web/components/found-applications.tsx) | The emails behind a found application or an agent's suggestion, loaded when opened. |
 | `FoundList` | [web/components/job-list.tsx](../web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
 | `GmailHealthRow` | [web/components/gmail-health.tsx](../web/components/gmail-health.tsx) | Home's Gmail section, shown only while mail is not being read, with the reconnect path. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](../web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
@@ -276,26 +287,33 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `NotFoundCard` | [web/components/not-found-card.tsx](../web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](../web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
 | `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](../web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `PageHeadSkeleton` | [web/components/page-head-skeleton.tsx](../web/components/page-head-skeleton.tsx) | The page header's loading placeholder, on the header's own classes so nothing moves when the page arrives. |
 | `PageHydration` | [web/components/hydration-mark.tsx](../web/components/hydration-mark.tsx) | Marks one page's own client tree hydrated so the shell's HydrationMark waits for the streamed page too. Renders nothing visible. |
 | `PickBox` | [src/ui/Bulk.tsx](../src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
+| `ProlifeImport` | [web/components/prolife-import.tsx](../web/components/prolife-import.tsx) | One ProLife batch beside the board: add, link, mark as applied or dismiss each application. |
+| `RangePicker` | [web/components/range-picker.tsx](../web/components/range-picker.tsx) | Analytics: the four ranges and Custom, which opens the two dates in the same row and names the range when closed. |
 | `ReplyList` | [web/components/reply-list.tsx](../web/components/reply-list.tsx) | Home's Answers to confirm: one press per answer, handled rows kept in place with Undo. |
+| `RouteChange` | [web/components/route-change.tsx](../web/components/route-change.tsx) | On a page change inside the web app: drops the last page's toast and gives a lost keyboard focus to the page. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](../web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a follow-up on Home. |
+| `ScoutFrame` | [web/components/scout-frame.tsx](../web/components/scout-frame.tsx) | The Scout page: the owner’s Scout website in a frame, or what to check when it doesn’t answer. |
 | `SectionCard` | [web/components/section-card.tsx](../web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](../src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |
 | `SelectionBar` | [src/ui/Bulk.tsx](../src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SentChart` | [web/components/home-side.tsx](../web/components/home-side.tsx) | Applications sent per day over the last 14 days, as small columns. |
+| `ServerUpdate` | [web/components/server-update.tsx](../web/components/server-update.tsx) | Settings → System update card that triggers and tracks host-side self-updates. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](../web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
 | `ShowMore` | [web/components/list-expansion.tsx](../web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
 | `SidePanelJobs` | [src/entrypoints/sidepanel/SidePanelJobs.tsx](../src/entrypoints/sidepanel/SidePanelJobs.tsx) | The side panel's list of every job on a LinkedIn results page, with what the owner knows about each. |
 | `Skeleton` | [src/ui/Skeleton.tsx](../src/ui/Skeleton.tsx) | A decorative loading placeholder block for route loading states and the extension dashboard. |
 | `SortingSettings` | [web/components/sorting-settings.tsx](../web/components/sorting-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `StartGuide` | [web/components/start-guide.tsx](../web/components/start-guide.tsx) | The empty Home and board next steps: add a job, connect the extension or import. |
-| `StatusPicker` | [web/components/job-status.tsx](../web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `StatusPicker` | [web/components/job-status.tsx](../web/components/job-status.tsx) | Changing a job's status, on the job page. The likely next statuses carry a border; the others keep their place without one. |
 | `SyncPill` | [src/ui/SyncPill.tsx](../src/ui/SyncPill.tsx) | The extension's connection pill in the popup and side panel menu, the problem line outside it and the dashboard sidebar: a dot and a word for the sync state. |
 | `SystemHealthCard` | [web/components/system-health.tsx](../web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `TodaySchedule` | [web/components/today-schedule.tsx](../web/components/today-schedule.tsx) | Home's Due soon: interview offers left from confirmed replies, then overdue, today's and the next week's dates. |
 | `Trash` | [web/components/trash.tsx](../web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
 | `UnlessKept` | [web/components/home-kept.tsx](../web/components/home-kept.tsx) | Shows its children only while no row was handled on this visit. |
+| `UpdateCheck` | [web/components/update-check.tsx](../web/components/update-check.tsx) | The running version, and a check for a newer one when the owner asks. |
 | `WaitingJobs` | [web/components/waiting-jobs.tsx](../web/components/waiting-jobs.tsx) | Home's Waiting to hear: search, sort, wait bars, follow-up in place, and closing jobs that probably got no answer. |
 | `WeeklyActivity` | [web/components/AnalyticsCharts.tsx](../web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](../web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
