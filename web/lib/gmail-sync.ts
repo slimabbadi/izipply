@@ -1,11 +1,14 @@
-import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, max, sql } from 'drizzle-orm';
 import type { Db } from './db';
-import { gmailAccount, gmailMessages, interviewInvitationDecisions } from './db/schema';
+import { gmailAccount, gmailMessages, interviewInvitationDecisions, jobs } from './db/schema';
+import type { Company } from './emails';
 import { deleteUnfiledEmails, fileEmail, KEEP_DAYS, loadCompanies } from './emails';
+import type { GmailMessage } from './gmail';
 import { gmailMessage, readGmail } from './gmail';
-import { sameConnection, Superseded, whileConnected } from './gmail-connection';
+import { requireConnection, sameConnection, Superseded, whileConnected } from './gmail-connection';
 import { carriesInvitation, extractInvitations, saveInvitations } from './invitations';
 import type { ParsedInvitation } from './invitations';
+import { writeJobs } from './jobs';
 import type { Judge } from './judge';
 import { byWords, sortingSettings } from './judge';
 import { JOB_WORDS, mentionsJob } from './keywords';
@@ -88,6 +91,17 @@ export async function pruneExpired(db: Db, now = new Date()): Promise<void> {
     )`);
     await deleteUnfiledEmails(tx, cutoff);
   });
+}
+
+/** How often one message may fail before it is set aside. High, because a run follows the last within seconds. */
+export const MESSAGE_ATTEMPTS = 10;
+/** Failures per message, kept by the one worker process: a restart only means a few more tries. */
+const failures = new Map<string, number>();
+
+/** Rises with every change to a job, a deletion included. */
+async function jobsRevision(db: Db): Promise<number> {
+  const [row] = await db.select({ revision: max(jobs.revision) }).from(jobs);
+  return row?.revision ?? 0;
 }
 
 /**
@@ -194,8 +208,66 @@ export async function syncGmail(
       .orderBy(desc(gmailMessages.queuedAt))
       .limit(DOWNLOADS_PER_RUN);
     const sorting = await sortingSettings(db);
-    // Load tracked companies once per download batch instead of once per email.
-    const companies = waiting.length ? await loadCompanies(db) : [];
+    // Loaded again only when a job changed, so a company added during the run claims the mail after it.
+    let board: { revision: number; companies: Company[] } | undefined;
+    const loadBoard = async () => {
+      const revision = await jobsRevision(db);
+      if (board?.revision !== revision) board = { revision, companies: await loadCompanies(db) };
+      return board;
+    };
+    const readMessage = async (id: string, message: GmailMessage): Promise<void> => {
+      const email = readGmail(message);
+      const cached = { from: email.from, subject: email.subject, text: email.text.slice(0, TEXT_CHARS) };
+      // Read once, and only for mail that stays: filing asks for it before it decides whether the owner must
+      // look. A failing or hostile invitation is ignored and never stops the message from being filed.
+      let calendar: Promise<ParsedInvitation[]> | undefined;
+      const readCalendar = () => calendar ??= (async () => {
+        await stillConnected();
+        const read = await extractInvitations(message, gmail, { timeoutMs: options.attachmentTimeoutMs });
+        await stillConnected();
+        return read;
+      })();
+      for (;;) {
+        const { revision, companies } = await loadBoard();
+        // Filed first: if the run stops in between, the email is read again and filing it twice is harmless.
+        const outcome = await fileEmail(db, { ...email, ...cached }, judge, {
+          discover: true, cached: true, connection: account, sorting, companies,
+          invited: async () => carriesInvitation(message, await readCalendar()),
+        });
+        // Other mail is remembered by id only, so it's never downloaded twice and never kept.
+        const keep = outcome !== 'no_match' || mentionsJob(cached, sorting.wordRules);
+        const invitations = keep ? await readCalendar() : [];
+        const store = async (tx: Db) => {
+          const updated = await tx
+            .update(gmailMessages)
+            .set({
+              ...(keep ? { ...cached, invited: carriesInvitation(message, invitations) } : {}),
+              receivedAt: email.receivedAt,
+              fetchedAt: now,
+              judgedAt: now,
+            })
+            // Erased with its job since it was filed: nothing of it is written back.
+            .where(and(eq(gmailMessages.id, id), isNull(gmailMessages.erasedAt)))
+            .returning({ id: gmailMessages.id });
+          if (updated.length && invitations.length) await saveInvitations(tx, id, invitations, email.receivedAt, now);
+          return true;
+        };
+        const stored = outcome === 'no_match'
+          // No job can change while this lock is held, so mail is only let go against the board as it is now.
+          ? await writeJobs(db, async (tx) => {
+              await requireConnection(tx, account);
+              return (await jobsRevision(tx)) === revision && store(tx);
+            })
+          : await connected(store);
+        if (!stored) continue;
+        result.downloaded++;
+        if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') result.filed++;
+        return;
+      }
+    };
+    /** Kept as read, so one odd or deleted message can't block the queue. */
+    const setAside = (id: string) =>
+      connected((tx) => tx.update(gmailMessages).set({ fetchedAt: now }).where(eq(gmailMessages.id, id)));
     for (const [i, { id }] of waiting.entries()) {
       if (i) await pause();
       await stillConnected();
@@ -203,45 +275,25 @@ export async function syncGmail(
       // Before the judge sees it: disconnecting while it downloaded must keep it here.
       await stillConnected();
       if (!parsed.success) {
-        // Kept as read, so one odd or deleted message can't block the queue.
-        await connected((tx) => tx.update(gmailMessages).set({ fetchedAt: now }).where(eq(gmailMessages.id, id)));
+        await setAside(id);
         continue;
       }
-      const email = readGmail(parsed.data);
-      const cached = { from: email.from, subject: email.subject, text: email.text.slice(0, TEXT_CHARS) };
-      // Read once, and only for mail that stays: filing asks for it before it decides whether the owner must
-      // look. A failing or hostile invitation is ignored and never stops the message from being filed.
-      let calendar: Promise<ParsedInvitation[]> | undefined;
-      const readCalendar = () => calendar ??= (async () => {
+      try {
+        await readMessage(id, parsed.data);
+        failures.delete(id);
+      } catch (error) {
+        if (error instanceof Superseded || error instanceof GmailProblem) throw error;
+        // A database that is away fails here too, and ends the run without counting against the message.
         await stillConnected();
-        const read = await extractInvitations(parsed.data, gmail, { timeoutMs: options.attachmentTimeoutMs });
-        await stillConnected();
-        return read;
-      })();
-      // Filed first: if the run stops in between, the email is read again and filing it twice is harmless.
-      const outcome = await fileEmail(db, { ...email, ...cached }, judge, {
-        discover: true, cached: true, connection: account, sorting, companies,
-        invited: async () => carriesInvitation(parsed.data, await readCalendar()),
-      });
-      // Other mail is remembered by id only, so it's never downloaded twice and never kept.
-      const keep = outcome !== 'no_match' || mentionsJob(cached, sorting.wordRules);
-      const invitations = keep ? await readCalendar() : [];
-      await connected(async (tx) => {
-        const updated = await tx
-          .update(gmailMessages)
-          .set({
-            ...(keep ? { ...cached, invited: carriesInvitation(parsed.data, invitations) } : {}),
-            receivedAt: email.receivedAt,
-            fetchedAt: now,
-            judgedAt: now,
-          })
-          // Erased with its job since it was filed: nothing of it is written back.
-          .where(and(eq(gmailMessages.id, id), isNull(gmailMessages.erasedAt)))
-          .returning({ id: gmailMessages.id });
-        if (updated.length && invitations.length) await saveInvitations(tx, id, invitations, email.receivedAt, now);
-      });
-      result.downloaded++;
-      if (outcome === 'linked' || outcome === 'needs_review' || outcome === 'found') result.filed++;
+        const failed = (failures.get(id) ?? 0) + 1;
+        console.error(`Gmail message ${id} could not be read (attempt ${failed} of ${MESSAGE_ATTEMPTS})`, error);
+        if (failed < MESSAGE_ATTEMPTS) {
+          failures.set(id, failed);
+        } else {
+          await setAside(id);
+          failures.delete(id);
+        }
+      }
     }
     await saveOrStop({ lastRunAt: now, pausedUntil: null, problem: '', needsReauth: false });
   } catch (error) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guessCompany, statedEmployer } from '@/lib/guess';
+import { guessCompany, guessRole, statedEmployer } from '@/lib/guess';
 import { isAutomatedSender } from '@/lib/keywords';
 import {
   companyFromDisplay, isNewApplication, matchMail, namesAgree, ORDINARY_COMPANY_WORDS, parseSender,
@@ -71,6 +71,32 @@ describe('sender parsing and domain labels', () => {
     expect(matched(['Personio', 'Acme'], { from: 'Example <acme-jobs@m.personio.de>', subject: 'Hi', text: '' })).toEqual(['Acme']);
     expect(matched(['Personio'], { from: 'Jobs <jobs@personio.de>', subject: 'Hi', text: '' })).toEqual([]);
     expect(matched(['IQM', 'Teamtailor'], { from: 'Example <no-reply@iqm.teamtailor-mail.com>', subject: 'Hi', text: '' })).toEqual(['IQM']);
+  });
+});
+
+describe('a sender or text written to be slow', () => {
+  // The sender form took 0.7 s at 16,000 spaces, and the text took 0.4 s.
+  it.each([
+    ['spaces inside the display name', { from: `"a${' '.repeat(16_000)}x" <a@acme.com>`, subject: '', text: '' }],
+    ['spaces after an application phrase', { from: 'a@acme.com', subject: '', text: `applying to ${' '.repeat(16_000)}` }],
+  ])('reads %s in linear time', (_, mail) => {
+    const start = performance.now();
+    guessCompany(mail);
+    guessRole(mail);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it('cuts a display name at 300 characters and refuses an address longer than mail allows', () => {
+    const long = parseSender(`"${'Acme '.repeat(100)}" <jobs@acme.com>`);
+    expect(long.display).toHaveLength(300);
+    expect(long.domain).toBe('acme.com');
+    expect(parseSender(`${'a'.repeat(311)}@acme.com`).domain).toBe('acme.com');
+    expect(parseSender(`${'a'.repeat(312)}@acme.com`)).toMatchObject({ address: '', local: '', domain: '' });
+  });
+
+  it('reads a company padded with spaces as the same name', () => {
+    const sender = parseSender('"Nord   Labs  via  Example" <x@example.com>');
+    expect(companyFromDisplay(sender.display, sender)).toBe('Nord Labs');
   });
 });
 

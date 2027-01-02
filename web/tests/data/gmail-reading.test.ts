@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { guessCompany, guessRole } from '@/lib/guess';
 import { GMAIL_STALE_MS, gmailHealth } from '@/lib/gmail-account';
@@ -314,6 +315,38 @@ describe('reading a Gmail message', () => {
   it('reads emails that only have HTML', () => {
     const html = '<style>p{color:red}</style><p>F&uuml;r &amp;#8364;</p><p>Gr&#252;&szlig;e</p>';
     expect(read({ mimeType: 'text/html', body: { data: b64(html) } }).text.replace(/\s+/g, ' ').trim()).toBe('Für &#8364; Grüße');
+  });
+
+  it('drops characters the database refuses, from the text, an entity and the headers', () => {
+    const headers = [{ name: 'From', value: 'Ac\0me <jobs@acme.de>' }, { name: 'Subject', value: 'Ihre\0 Bewerbung' }];
+    const got = read({ mimeType: 'text/plain', headers, body: { data: b64('Hallo\0 Welt\nZeile') } });
+    expect(got).toMatchObject({ from: 'Acme <jobs@acme.de>', subject: 'Ihre Bewerbung', text: 'Hallo Welt\nZeile' });
+    expect(read({ mimeType: 'text/html', body: { data: b64('Hallo&#0;&#x0; Welt') } }).text).toBe('Hallo Welt');
+  });
+
+  it('keeps the address of a sender whose name is very long', () => {
+    const headers = [{ name: 'From', value: `${'x'.repeat(50_000)} <jobs@acme.de>` }, { name: 'Subject', value: 'y'.repeat(50_000) }];
+    const got = read({ mimeType: 'text/plain', headers });
+    expect(got.from).toMatch(/^x+ <jobs@acme\.de>$/);
+    expect([got.from.length, got.subject.length]).toEqual([1000, 1000]);
+  });
+
+  it.each(['<', '<!--', '<style ', '<script>', '<head', '<a', '<>', '&', '&#1', '<!-- --><style>'])('reads a large mail of %j quickly', (piece) => {
+    const data = b64(piece.repeat(Math.ceil(2_000_000 / piece.length)));
+    const start = performance.now();
+    read({ mimeType: 'text/html', body: { data } });
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('turns HTML into the same text as the three replacements it stands for', () => {
+    const reference = (html: string) => html
+      .replace(/<!--[\s\S]*?--!?>|<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ');
+    const piece = fc.constantFrom('<', '>', '<!--', '-->', '--!>', '--', '<style', '<STYLE>', '</style>', '</Style>', '<script>', '</script>', '<head', '</head>', '<header>', '<p>', ' ', 'a', '<>', 'İ');
+    fc.assert(fc.property(fc.array(piece, { maxLength: 14 }), (pieces) => {
+      const html = pieces.join('');
+      expect(read({ mimeType: 'text/html', body: { data: b64(html) } }).text).toBe(reference(html));
+    }), { numRuns: 5000 });
   });
 
   it('reads older encodings', () => {
