@@ -340,9 +340,9 @@ describe('reading a Gmail message', () => {
 
   it('turns HTML into the same text as the three replacements it stands for', () => {
     const reference = (html: string) => html
-      .replace(/<!--[\s\S]*?-->|<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<!--[\s\S]*?--!?>|<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ')
       .replace(/<[^>]+>/g, ' ');
-    const piece = fc.constantFrom('<', '>', '<!--', '-->', '--', '<style', '<STYLE>', '</style>', '</Style>', '<script>', '</script>', '<head', '</head>', '<header>', '<p>', ' ', 'a', '<>', 'İ');
+    const piece = fc.constantFrom('<', '>', '<!--', '-->', '--!>', '--', '<style', '<STYLE>', '</style>', '</Style>', '<script>', '</script>', '<head', '</head>', '<header>', '<p>', ' ', 'a', '<>', 'İ');
     fc.assert(fc.property(fc.array(piece, { maxLength: 14 }), (pieces) => {
       const html = pieces.join('');
       expect(read({ mimeType: 'text/html', body: { data: b64(html) } }).text).toBe(reference(html));

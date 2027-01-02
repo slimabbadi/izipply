@@ -64,7 +64,8 @@ const HTML_CHARS = 1_000_000;
 const HEADER_CHARS = 1000;
 
 const CLOSERS: Record<string, RegExp> = {
-  '<!--': /-->/g,
+  // Browsers end a comment at "--!>" as well.
+  '<!--': /--!?>/g,
   '<style': /<\/style>/gi,
   '<script': /<\/script>/gi,
   '<head': /<\/head>/gi,
