@@ -40,25 +40,6 @@ function send(authorization?: string, body?: unknown) {
   return POST(new Request(api, { method: 'POST', headers, body: JSON.stringify(body) }));
 }
 
-it('stores a pushed job without the characters the database refuses', async () => {
-  viewer.mockResolvedValue('nobody');
-  const auth = `Bearer ${await createDeviceToken(db, 'Push browser')}`;
-  const job = {
-    id: 'nul-job', company: 'Ac\0me', title: 'Dev\0eloper', location: 'Ber\0lin', url: '', urlKey: '\0', source: 'man\0ual',
-    status: 'saved', createdAt: 1, updatedAt: 1, notes: 'line\0\nnext', history: [],
-    companyMeta: { industry: 'Soft\0ware' }, requirements: ['Type\0Script'],
-  };
-  expect((await send(auth, { kind: 'upsert', job })).status).toBe(200);
-  const [stored] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, 'nul-job'));
-  expect(stored).toMatchObject({
-    company: 'Acme', title: 'Developer', location: 'Berlin', source: 'manual', notes: 'line\nnext',
-    companyMeta: { industry: 'Software' }, requirements: ['TypeScript'],
-  });
-  expect((await send(auth, { kind: 'delete', id: 'nul\0-job', updatedAt: 2 })).status).toBe(200);
-  await db.delete(schema.jobs);
-  await db.delete(schema.deviceTokens);
-});
-
 it('authenticates every request and stops accepting a revoked device token', async () => {
   viewer.mockResolvedValue('nobody');
   expect((await send()).status).toBe(401);
@@ -458,6 +439,23 @@ describe('the accent colour', () => {
     await pushAccent('yellow', 8_000);
     await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
   });
+});
+
+it('stores a pushed job without the characters the database refuses', async () => {
+  viewer.mockResolvedValue('nobody');
+  const auth = `Bearer ${await createDeviceToken(db, 'Push browser')}`;
+  const job = {
+    id: 'nul-job', company: 'Nul\0werk', title: 'Dev\0eloper', location: 'Ber\0lin', url: '', urlKey: '\0', source: 'man\0ual',
+    status: 'saved', createdAt: 1, updatedAt: 1, notes: 'line\0\nnext', history: [],
+    companyMeta: { industry: 'Soft\0ware' }, requirements: ['Type\0Script'],
+  };
+  expect((await send(auth, { kind: 'upsert', job })).status).toBe(200);
+  const [stored] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, 'nul-job'));
+  expect(stored).toMatchObject({
+    company: 'Nulwerk', title: 'Developer', location: 'Berlin', source: 'manual', notes: 'line\nnext',
+    companyMeta: { industry: 'Software' }, requirements: ['TypeScript'],
+  });
+  expect((await send(auth, { kind: 'delete', id: 'nul\0-job', updatedAt: 2 })).status).toBe(200);
 });
 
 it('shortens long company and title to the shared schema limits instead of failing the whole feed', async () => {
