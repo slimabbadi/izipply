@@ -362,7 +362,8 @@ setup step needs root. Updates run as the user who owns the app folder, who must
 for requests and no access to Docker. Set `JOBFILL_APP_DIR`, `JOBFILL_BACKUP_DIR` and `JOBFILL_UPDATE_TRIGGER_DIR`
 after `sudo` if you don't use the default layout.
 
-If you ran it before this section existed, run it again: it replaces the service. Read its log with
+If you ran it before this section existed, run it again: it replaces the service. It may first stop and print a `chown`
+command, because the earlier version left files that belong to root. Read its log with
 `journalctl -u izipply-update.service`.
 
 #### After an update

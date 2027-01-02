@@ -80,6 +80,22 @@ printf 'v1.2.5\n' >"$work/trigger/request"
 run || fail "an update behind a linked status file failed"
 [[ $(cat "$work/other") == keep && ! -L $work/trigger/status.json && $(state) == done ]]
 
+# A folder in place of the status file is replaced. One that can't be removed doesn't stop the update or leave files behind.
+rm "$work/trigger/status.json"
+mkdir -p "$work/trigger/status.json/inner"
+printf 'v1.2.6\n' >"$work/trigger/request"
+run || fail "an update behind a status folder failed"
+[[ -f $work/trigger/status.json && $(state) == done ]]
+rm "$work/trigger/status.json"
+mkdir -p "$work/trigger/status.json/inner"
+touch "$work/trigger/status.json/inner/file"
+chmod 500 "$work/trigger/status.json/inner"
+printf 'v1.2.7\n' >"$work/trigger/request"
+run || fail "a status folder that can't be removed stopped the update"
+[[ $(tail -n 1 "$UPDATES") == v1.2.7 && -z $(find "$work" -maxdepth 1 -name '.update-status.*' -print -quit) ]]
+chmod 700 "$work/trigger/status.json/inner"
+rm -r "$work/trigger/status.json"
+
 # A request that is a link, a folder or no tag is removed, never read or printed, and starts nothing.
 : >"$UPDATES"
 printf 'v9.9.9\nsecret-value\n' >"$work/other"

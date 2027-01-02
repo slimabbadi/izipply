@@ -30,7 +30,12 @@ if message:
 print(json.dumps(payload))
 PY
   chmod 0644 "$tmp"
-  mv -fT -- "$tmp" "$STATUS_FILE"
+  # A folder in its place can't be replaced by a move. The status is only for display, so it never stops an update.
+  if [[ -d $STATUS_FILE && ! -L $STATUS_FILE ]]; then rm -rf -- "$STATUS_FILE" || true; fi
+  if ! mv -fT -- "$tmp" "$STATUS_FILE"; then
+    rm -f -- "$tmp"
+    echo "$(date -Is) Could not write the update status" >&2
+  fi
 }
 
 if [[ ! -e $REQUEST_FILE && ! -L $REQUEST_FILE ]]; then
@@ -39,7 +44,7 @@ fi
 
 TAG=
 if [[ -f $REQUEST_FILE && ! -L $REQUEST_FILE ]]; then
-  TAG=$(head -c 64 -- "$REQUEST_FILE" | tr -d '[:space:]\0')
+  TAG=$(timeout 5 head -c 64 -- "$REQUEST_FILE" | tr -d '[:space:]\0')
 fi
 rm -rf -- "$REQUEST_FILE"
 
