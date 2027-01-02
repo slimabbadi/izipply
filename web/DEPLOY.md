@@ -144,9 +144,9 @@ rebuilt from an export asks about each application again; a database backup keep
 
 ### Show your Scout website
 
-Optional, and off until `SCOUT_URL` is in `.env`. The Scout page then shows the website that Scout serves on your own
-computer. Your browser opens it directly: this server knows only the address, and none of your applications, answers or
-résumés pass through it.
+Optional, and off until `SCOUT_URL` is in `.env`. The Scout and Scout v2 pages show views that Scout serves on your own
+computer. Scout v2 opens the live workflow canvas at `/workspace` on that same site. Your browser opens Scout
+directly. The izipply server knows only its address and receives none of your applications, answers or résumés.
 
 1. On your computer, offer Scout to your tailnet over https (`tailscale serve`) and let only your own Tailscale login in.
    Never use Tailscale Funnel or a public tunnel for it.

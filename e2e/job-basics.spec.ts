@@ -253,7 +253,7 @@ test('every update entry says which job it is about, and invents no job for unli
     const timeline = page.getByRole('region', { name: 'What’s happened' });
     await expect(basics(timeline)).toContainText('Nordwind Robotics GmbH, Senior Backend Engineer');
     await expect(basics(timeline).locator('.status')).toHaveText('Applied');
-    await expect(basics(timeline)).toContainText(/Applied \d+ \w+ · 4 weeks ago/);
+    await expect(basics(timeline)).toContainText(/Applied \d+ \w+(?: \d{4})? · 4 weeks ago/);
     await shot(timeline, testInfo, 'job-timeline');
   } finally {
     await mail([...mailRows, ...mobileMailRows].map((row) => row.id), true).catch((error) => console.error('Could not remove the test mail:', error));

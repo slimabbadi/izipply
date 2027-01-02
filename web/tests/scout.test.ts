@@ -48,6 +48,30 @@ describe('the Scout page', () => {
     expect(view.container.querySelector('[role=status], [role=alert]')).toBeNull();
   });
 
+  it('loads the workspace from Scout and retries the same live address', async () => {
+    await view.rerender(createElement(ScoutFrame, { origin: SCOUT, view: 'flow' }));
+    expect(frame()!.src).toBe(`${SCOUT}/workspace`);
+    expect(frame()!.title).toBe('Scout v2');
+    await later();
+    expect(view.container.querySelector('a')!.getAttribute('href')).toBe(`${SCOUT}/workspace`);
+    await click(buttons(view.container).find((button) => button.textContent === 'Try again')!);
+    expect(frame()!.src).toBe(`${SCOUT}/workspace`);
+    await says('scout:ready');
+    expect(frame()!.dataset.ready).toBe('true');
+  });
+
+  it('names the accent to Scout on each page it opens, and only to that site', async () => {
+    const post = vi.spyOn(frame()!.contentWindow!, 'postMessage').mockImplementation(() => {});
+    document.documentElement.dataset.accent = 'orchid';
+    await says('scout:ready', 'https://other.example');
+    expect(post).not.toHaveBeenCalled();
+    await says('scout:ready');
+    document.documentElement.dataset.accent = 'rose';
+    await says('scout:ready');
+    expect(post.mock.calls).toEqual([['izipply:accent:orchid', SCOUT], ['izipply:accent:rose', SCOUT]]);
+    delete document.documentElement.dataset.accent;
+  });
+
   it('believes only the framed site itself', async () => {
     await says('scout:ready', 'https://other.example');
     await says('scout:ready', SCOUT, window);

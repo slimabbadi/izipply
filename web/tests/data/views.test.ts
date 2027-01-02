@@ -7,6 +7,7 @@ import { analytics, weekJobs } from '@/lib/analytics';
 import { norm } from '@shared/text';
 import { addActivity } from '@/lib/activities';
 import { calendarItems, listCalendarJobs } from '@/lib/calendar';
+import { dayMoment } from '@/lib/dates';
 import { waitingNotifications } from '@/lib/notifications';
 import { eventKey } from '@/lib/whats-new';
 import { blank, dataSuite } from '../fixtures/data';
@@ -121,9 +122,9 @@ describe('waiting notifications', () => {
 
 describe('calendar queries', () => {
   it('reads one visible range in six narrow bounded queries without deleted jobs or extra columns', async () => {
-    const appliedAt = new Date('2026-12-01T10:00:00Z');
-    const live = (await addJob(db, { ...blank, company: 'Acme', appliedAt }, 'applied')).id;
-    const gone = (await addJob(db, { ...blank, company: 'Gone Co', appliedAt }, 'applied')).id;
+    const sentAt = dayMoment('2026-12-01');
+    const { id: live } = await addJob(db, { ...blank, company: 'Acme', title: 'Developer' }, 'applied', sentAt);
+    const { id: gone } = await addJob(db, { ...blank, company: 'Gone Co', title: 'Developer' }, 'applied', sentAt);
     await setStatus(db, live, 'interviewing', new Date('2026-12-03T10:00:00Z'));
     await addActivity(db, live, { kind: 'interview', day: '2026-12-04', time: '14:30', notes: 'Panel' });
     await db.insert(schema.emails).values({

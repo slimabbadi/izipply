@@ -58,6 +58,19 @@ describe('the Scout link', () => {
     await rerender(createElement(Nav, { waiting: 2, desk: true }));
     expect(navLink(container, '/desk').getAttribute('aria-current')).toBe('page');
   });
+
+  it('places Scout v2 directly below Scout in the configured owner sidebar', async () => {
+    const { container, rerender } = await open();
+    expect(navLink(container, '/desk/v2')).toBeNull();
+    nextMock.path = '/desk/v2';
+    await rerender(createElement(Nav, { waiting: 2, desk: true }));
+    const first = navLink(container, '/desk');
+    const flow = navLink(container, '/desk/v2');
+    expect(first.nextElementSibling).toBe(flow);
+    expect(first.getAttribute('aria-current')).toBeNull();
+    expect(flow.textContent).toBe('Scout v2');
+    expect(flow.getAttribute('aria-current')).toBe('page');
+  });
 });
 
 describe('navigation pending feedback', () => {
