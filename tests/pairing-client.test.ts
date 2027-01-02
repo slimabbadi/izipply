@@ -107,14 +107,12 @@ it('turns sync on with the token the code was traded for, and keeps no code', as
   h.fetch.mockResolvedValue(answer(200, { token: issued }));
   await startBackground();
   const reply = await new Promise((resolve) => {
-    h.onMessage?.({ type: 'sync-pair', url: server, code: 'abcd 2345' }, dashboard, resolve);
+    h.onMessage?.({ type: 'sync-pair', url: server, code: 'wxyz ghjk' }, dashboard, resolve);
   });
   expect(reply).toEqual({ ok: true });
   expect(h.storage.get('syncState')).toMatchObject({ url: server, token: issued });
-  // The random sync generation is left out: its hex digits can contain 2345 by chance.
-  const { generation: _generation, ...state } = h.storage.get('syncState') as Record<string, unknown>;
-  const rest = [...h.storage].filter(([key]) => key !== 'syncState');
-  expect(JSON.stringify([state, ...rest])).not.toMatch(/abcd|2345/i);
+  // No digits or hex letters in this code: a stored time or random id could contain those by chance.
+  expect(JSON.stringify([...h.storage])).not.toMatch(/wxyz|ghjk/i);
 });
 
 it('answers a refused code with the reason and leaves sync as it was', async () => {

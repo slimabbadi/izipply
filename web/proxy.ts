@@ -10,6 +10,8 @@ import { DEMO_URL, isLandingOnly } from '@/lib/site';
 const publicPath = /^\/(?:en(?:\/(?:how-it-works|og|imprint|privacy))?|de(?:\/(?:how-it-works|og|impressum|datenschutz))?)\/?$/;
 const demoPath = /^\/(?:en|de)\/demo\/?$/;
 const publicAssets = /^\/(?:_next\/static\/|_next\/image(?:\/|$)|site\/|icons\/|robots\.txt$|sitemap\.xml$|icon\.[^/]+$|apple-icon\.png$)/;
+/** An address a person could have typed: no API route and no file. */
+const pageLike = /^\/(?!api(?:\/|$))[^.]*$/;
 // The app icons are public brand files, never private data. The manifest is app-only: it is not in
 // this list, so landing-only mode answers it with 404.
 
@@ -49,6 +51,13 @@ export function proxy(request: NextRequest) {
   }
   if (demoPath.test(pathname)) return NextResponse.redirect(DEMO_URL, 308);
   if (publicPath.test(pathname) || publicAssets.test(pathname)) return NextResponse.next();
+  if (pageLike.test(pathname)) {
+    // No page has this address, so the site answers with its own 404 and never reaches the app's route.
+    const missing = request.nextUrl.clone();
+    missing.pathname = /^\/de(?:\/|$)/.test(pathname) ? '/de/not-found' : '/en/not-found';
+    missing.search = '';
+    return NextResponse.rewrite(missing);
+  }
   return new NextResponse(null, { status: 404 });
 }
 

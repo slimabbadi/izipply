@@ -550,10 +550,9 @@ docker buildx version
   docker info
   ```
 
-  If `docker info` gives permission denied, either prefix Docker commands with `sudo` (with
-  approval) consistently, including cron later, or add the user to the `docker` group and log in
-  again. Do not continue until `docker version`, `docker compose version` and `docker buildx
-  version` all succeed.
+  If `docker info` gives permission denied, add the user to the `docker` group (with approval) and log
+  in again. Updates run as this user, so `sudo docker` is not enough. Do not continue until `docker
+  version`, `docker compose version` and `docker buildx version` all succeed.
 
 Use the standard layout `/opt/jobfill/app` so the update and backup scripts' defaults work. Ask
 approval for `sudo` to create the directory owned by this user:
@@ -1047,8 +1046,12 @@ Give the person the checks for the path they chose; do not claim a check passed 
   */10 * * * * /opt/jobfill/app/deploy/pi-update.sh >> /opt/jobfill/update.log 2>&1
   ```
 
-  It uses the same Docker permissions as the manual commands; if Docker needs `sudo` on this host,
-  use `sudo` for that cron entry too. Run it once manually and check `ps -a` and logs.
+  Add it to the crontab of the user who owns `/opt/jobfill/app`, not root's: git refuses a folder that belongs
+  to someone else. That user must be able to use Docker without `sudo`, so add them to the `docker` group first
+  (`sudo usermod -aG docker <user>`, then log in again). Run it once manually and check `ps -a` and logs.
+
+  For the **Update now** button inside izipply, run `sudo bash deploy/install-pi-updater.sh` once, with approval. See
+  [web/DEPLOY.md → Update from inside izipply](web/DEPLOY.md#update-from-inside-izipply).
 
   A server set up with an older `deploy/pi-update.sh` still runs that old script for its first
   update, so keep `compose.loopback.yml` in the repository root and, after that update finishes,

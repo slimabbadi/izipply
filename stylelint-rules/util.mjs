@@ -15,7 +15,7 @@ export function splitCommas(nodes) {
 
 /** `12.5px` -> { number: 12.5, unit: 'px' }; anything else -> undefined. */
 export function dimension(word) {
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))([a-z%]*)$/i.exec(word);
+  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))([a-z%]*)$/i.exec(word);
   return match ? { number: Number(match[1]), unit: match[2].toLowerCase() } : undefined;
 }
 

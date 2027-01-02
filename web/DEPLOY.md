@@ -348,6 +348,26 @@ backup folder and deletes that file after a healthy update. Run `deploy/pi-updat
 to move to a specific release, including going back to an older one. All of this is part of the
 script itself, so a change to it first applies to the update after the one that installs it.
 
+#### Update from inside izipply
+
+The server can also update when you click **Update now** in izipply. Set that up once, from the app folder:
+
+```sh
+sudo bash deploy/install-pi-updater.sh
+```
+
+It adds a systemd service that waits for a request from the web app and then runs `deploy/pi-update.sh`. Only this
+setup step needs root. Updates run as the user who owns the app folder, who must be able to use Docker without
+`sudo`; the script stops and names the command to run when that is missing. The web container gets one shared folder
+for requests and no access to Docker. Set `JOBFILL_APP_DIR`, `JOBFILL_BACKUP_DIR` and `JOBFILL_UPDATE_TRIGGER_DIR`
+after `sudo` if you don't use the default layout.
+
+If you ran it before this section existed, run it again: it replaces the service. It may first stop and print a `chown`
+command, because the earlier version left files that belong to root. Read its log with
+`journalctl -u izipply-update.service`.
+
+#### After an update
+
 When `compose.loopback.yml` exists, the updater passes it in every Compose command and verifies
 `/api/health` on the published port from the host before it counts the update as healthy;
 otherwise it rolls back. A server installed with an older updater still runs that old script for

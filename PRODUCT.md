@@ -442,13 +442,14 @@ A remote MCP client never writes to the job list by itself: its additions, edits
 - `status` — Sync carries it per job.
 - **Status history** — Sync carries the status history per job: status, time and, for interviewing, offer or rejected, an optional `undated: true` when the date is unknown (left out when dated). The applied entry follows `appliedAt`: a push that records or corrects a job with an older date sent has its applied entry moved to that date, and the moved moment is remembered so an older device cannot push it back. A corrected reply timestamp is remembered the same way, an undo blocks only the exact event it took back, and an older edit still keeps the reverted status while merging its distinct history. Two events at the same instant are ordered by status lifecycle (applied before rejected), never by id, on both sides.
 - **Sync contract** — [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated in the same PR.
-- **Sync limits** — `/api/sync` enforces per-address failed-auth and request rate limits and rejects bodies over 512 KB with `413`; the wire format and synced fields are unchanged.
+- **Sync limits** — `/api/sync` checks the device token first, so a valid one always works, enforces per-address failed-auth and request rate limits and rejects bodies over 512 KB with `413`; the wire format and synced fields are unchanged.
 - **Sync now** — Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in a row it sends nothing and says so, while automatic sync keeps retrying.
 - `tags` — Optional free-form tags. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves them out and a push never clears them.
 - `tasks` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - `title` — Sync carries it per job.
 - **Undated statuses** — A response event whose date is unknown carries `undated: true` in a sync pull, backup export and backup import; the key is omitted when the event is dated, and an older payload without it stays valid. The server is the authority: a pushed `undated` value never changes a stored row, a pushed event that equals a stored one by status and time is not added again whatever its flag, and a new pushed event is dated. Undated events are never shown or counted as dates.
 - `undid` — Set only on an extension undo push: names the exact status event it takes back; the server removes it while it is still the newest event, and a server that does not know it ignores the field.
+- **Unprintable characters** — Text arriving at the server is stored without the control characters the database can't hold. The wire format and the synced fields are unchanged.
 - `updatedAt` — Sync carries it per job.
 - `url` — Sync carries it per job.
 - `urlKey` — Sync carries it per job.

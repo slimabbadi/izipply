@@ -2,6 +2,8 @@
 # Host-side runner invoked by systemd (izipply-update.path) when the web app writes a release tag
 # into the bind-mounted trigger directory. Validates the tag, updates status.json, and delegates the
 # actual backup/pull/migrate/rollback flow to deploy/pi-update.sh.
+# It runs as the user who owns the app folder. The web container can write to the trigger directory,
+# so nothing found there is followed as a link, and nothing but a valid tag is used from it.
 set -euo pipefail
 
 APP_DIR=${JOBFILL_APP_DIR:-/opt/jobfill/app}
@@ -13,7 +15,8 @@ write_status() {
   local state=$1 target=$2 message=${3:-}
   local now tmp
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  tmp=$(mktemp "$TRIGGER_DIR/.status.XXXXXX")
+  # Written outside the shared directory, then moved in: beside it when possible, so the move is one step.
+  tmp=$(mktemp "${TRIGGER_DIR%/*}/.update-status.XXXXXX" 2>/dev/null || mktemp)
   python3 - "$state" "$target" "$now" "$message" >"$tmp" <<'PY'
 import json, sys
 state, target, now, message = sys.argv[1:5]
@@ -27,18 +30,26 @@ if message:
 print(json.dumps(payload))
 PY
   chmod 0644 "$tmp"
-  mv -f -- "$tmp" "$STATUS_FILE"
+  # A folder in its place can't be replaced by a move. The status is only for display, so it never stops an update.
+  if [[ -d $STATUS_FILE && ! -L $STATUS_FILE ]]; then rm -rf -- "$STATUS_FILE" || true; fi
+  if ! mv -fT -- "$tmp" "$STATUS_FILE"; then
+    rm -f -- "$tmp"
+    echo "$(date -Is) Could not write the update status" >&2
+  fi
 }
 
-if [[ ! -f $REQUEST_FILE ]]; then
+if [[ ! -e $REQUEST_FILE && ! -L $REQUEST_FILE ]]; then
   exit 0
 fi
 
-TAG=$(tr -d '[:space:]' <"$REQUEST_FILE")
-rm -f -- "$REQUEST_FILE"
+TAG=
+if [[ -f $REQUEST_FILE && ! -L $REQUEST_FILE ]]; then
+  TAG=$(timeout 5 head -c 64 -- "$REQUEST_FILE" | tr -d '[:space:]\0')
+fi
+rm -rf -- "$REQUEST_FILE"
 
 if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "$(date -Is) Refusing invalid update tag: $TAG" >&2
+  echo "$(date -Is) Refusing an update request without a valid release tag" >&2
   exit 1
 fi
 
