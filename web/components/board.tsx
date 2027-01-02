@@ -164,6 +164,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
           <h1 className="crumb">Jobs</h1>
           <p className="page-meta">
             {plural(shown.length, 'job')} · {shown.filter((j) => j.status === 'applied' && !isNoResponse(j)).length} waiting to hear
+            {rejections.length > 0 && ` · ${rejections.length} found in email`}
           </p>
         </div>
         <div className="topbar-actions">
@@ -182,7 +183,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
         {jobs.length === 0 && rejections.length === 0 && <StartGuide />}
         <ListControls label="Search jobs" placeholder="Search company, role or place" view={view} update={update}
           count={found.length + fromMail.length} total={shown.length + rejections.length} noun="jobs"
-          busy={moving || viewBusy}
+          countAtRest={false} busy={moving || viewBusy}
           statuses={STATUSES} dates={['applied', 'activity', 'received']}
           sources={listOptions([...jobs, ...rejections].map((j) => sourceLabel(j.source)))}
           companies={listOptions([...jobs, ...rejections].map((j) => j.company))}
@@ -263,7 +264,7 @@ export function Board({ jobs, rejections, timeZone }: { jobs: Card[]; rejections
                 <h2 className={`column-head s-${s.drop}`}>{s.label} <span className="count">{s.total}</span></h2>
                 {s.total === 0 && <p className="column-empty">{filtered ? 'No matches in this stage.' : s.empty}</p>}
                 <div id={listId}>
-                  <ul>{cards.map((j) => <JobCard key={j.id} query={view.query} job={j} onChange={change} selected={picks.has(j.id)} onPick={picks.toggle} />)}</ul>
+                  <ul>{cards.map((j) => <JobCard key={j.id} query={view.query} job={j} named={s.statuses.length > 1} onChange={change} selected={picks.has(j.id)} onPick={picks.toggle} />)}</ul>
                   {mail.length > 0 && (
                     <>
                       <p className="column-note">From your email, not on the board yet</p>
@@ -357,8 +358,14 @@ interface Pickable {
   onPick: (key: string, range: boolean) => void;
 }
 
-function JobCard({ job, query, onChange, selected, onPick }: { job: Card; query: string; onChange: (job: Card, status: Status) => void } & Pickable) {
+/** `named` shows the status in words, for a column that holds more than one. Elsewhere the column's heading says it. */
+function JobCard({ job, query, named = false, onChange, selected, onPick }: { job: Card; query: string; named?: boolean; onChange: (job: Card, status: Status) => void } & Pickable) {
   const closed = isNoResponse(job);
+  const facts = [
+    job.location ? { key: 'place', text: <Highlight text={job.location} query={query} /> } : null,
+    job.arrangement ? { key: 'arrangement', text: ARRANGEMENT_LABEL[job.arrangement] } : null,
+    job.salary ? { key: 'salary', text: job.salary } : null,
+  ].filter((fact) => fact !== null);
   return (
     <li className="card" draggable data-pickable data-selected={selected || undefined} onDragStart={(e) => e.dataTransfer.setData('text/plain', job.id)}>
       <Link href={`/jobs/${job.id}`} draggable={false}>
@@ -367,21 +374,19 @@ function JobCard({ job, query, onChange, selected, onPick }: { job: Card; query:
           <Highlight text={job.company || 'Unknown company'} query={query} />
         </strong>
         <span><Highlight text={job.title || 'Untitled role'} query={query} /></span>
-        {job.location && <span className="card-place"><Highlight text={job.location} query={query} /></span>}
-        {(job.arrangement || job.salary) && (
+        {(facts.length > 0 || job.tags.length > 0) && (
           <span className="card-meta">
-            {[job.arrangement ? ARRANGEMENT_LABEL[job.arrangement] : '', job.salary].filter(Boolean).join(' · ')}
+            {facts.map(({ key, text }) => <span key={key}>{text}</span>)}
+            {job.tags.map((tag) => <span key={`tag:${tag}`} className="card-tag">{tag}</span>)}
           </span>
-        )}
-        {job.tags.length > 0 && (
-          <span className="card-tags">{job.tags.map((tag) => <span key={tag}>{tag}</span>)}</span>
         )}
       </Link>
       <div className="card-foot">
-        <span className={closed ? 'status-select' : `status-select s-${job.status}`}
+        <span className={closed ? 'status-select' : `status-select s-${job.status}`} data-named={named || undefined}
           style={closed ? { '--s': 'var(--text-3)' } as React.CSSProperties : undefined}>
           <select
             aria-label={`Status of ${job.company || job.title || 'Untitled job'}`}
+            title="Change status"
             value={closed ? 'no-response' : job.status}
             onChange={(e) => {
               if (e.target.value === 'no-response') return;

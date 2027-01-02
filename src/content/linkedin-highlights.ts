@@ -259,21 +259,30 @@ export function createLinkedInHighlights(doc: Document) {
         }
         if (target.getAttribute(MARK) !== badge[0]) target.setAttribute(MARK, badge[0]);
         const now = new Date();
-        // The key includes every rendered text and title, so edits and day rollovers refresh the DOM.
-        const nodes: (Node | string)[] = [];
+        // Build the cache key first so no-op MutationObserver ticks allocate zero DOM nodes.
         let content = href ?? '';
+        const formattedDates: [string, string, string][] = [];
         for (const part of badge[1]) {
           if (typeof part === 'string') {
             content += `\0${part}`;
-            nodes.push(part);
           } else {
-            const [text, title, dateTime] = dateView(part, now);
-            content += `\0${text}\0${title}`;
-            nodes.push(Object.assign(doc.createElement('time'), { dateTime, title, textContent: text }));
+            const formatted = dateView(part, now);
+            formattedDates.push(formatted);
+            content += `\0${formatted[0]}\0${formatted[1]}`;
           }
         }
-        if (href) nodes.push(' · ', openLink(doc, href));
         if (shown.get(label) !== content) {
+          const nodes: (Node | string)[] = [];
+          let dateIndex = 0;
+          for (const part of badge[1]) {
+            if (typeof part === 'string') {
+              nodes.push(part);
+            } else {
+              const [text, title, dateTime] = formattedDates[dateIndex++]!;
+              nodes.push(Object.assign(doc.createElement('time'), { dateTime, title, textContent: text }));
+            }
+          }
+          if (href) nodes.push(' · ', openLink(doc, href));
           label.replaceChildren(...nodes);
           shown.set(label, content);
         }

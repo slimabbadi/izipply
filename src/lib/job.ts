@@ -518,6 +518,12 @@ function surveyTitle(text: string): boolean {
   return parts.some((part, index) => SURVEY_TOPIC.test(part) || (index === 0 && SURVEY_ALONE.test(part)));
 }
 
+/** A page served by this computer: a tool or a site being built, never an employer's. The parser already turned "127.1" into 127.0.0.1. */
+export function isLoopbackPage(href: string): boolean {
+  const host = URL.parse(href)?.hostname.replace(/\.$/, '') ?? '';
+  return /^(?:(?:.+\.)?localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(host);
+}
+
 /** A follow-up survey page after an application, never an application itself. */
 export function isSurveyPage(doc: Document, href: string): boolean {
   let url: URL;

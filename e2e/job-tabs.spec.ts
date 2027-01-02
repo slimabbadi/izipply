@@ -27,6 +27,8 @@ test('job tabs switch by URL and link, open old anchors, and keep other query pa
   // Every panel is already in the DOM, so a tab click updates the address without an RSC request.
   const navigations: string[] = [];
   const recordNavigation = (request: Request) => {
+    // The sidebar prefetches its own links at any moment; only a request for this job is a tab navigation.
+    if (new URL(request.url()).pathname !== `/jobs/${id}`) return;
     const headers = request.headers();
     if (headers.rsc === '1' || headers['next-router-state-tree']) navigations.push(request.url());
   };

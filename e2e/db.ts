@@ -144,6 +144,11 @@ export async function setGmailAccount(state: E2eGmailState): Promise<void> {
   );
 }
 
+/** What the worker sends when a check ends, so open pages refresh. */
+export async function tellPages(): Promise<void> {
+  await pool().query("SELECT pg_notify('jobfill_changed', '')");
+}
+
 export async function clearGmailAccount(): Promise<void> {
   await pool().query('DELETE FROM gmail_account');
 }

@@ -20,6 +20,8 @@ interface Props {
   count: number;
   total: number;
   busy?: boolean;
+  /** False where the page already says the total, so the count only appears while a filter is on. */
+  countAtRest?: boolean;
   noun: string;
   sorts: readonly (keyof typeof SORTS)[];
   defaultSort?: string;
@@ -53,7 +55,7 @@ function OptionFilter({ label, all, value, options, onChange }: {
 
 export function ListControls({
   label, placeholder, view, update, count, total, noun, sorts, defaultSort = 'Default order',
-  dates, statuses, sources, companies, tags, flags, children, busy = false,
+  dates, statuses, sources, companies, tags, flags, children, busy = false, countAtRest = true,
 }: Props) {
   const filterPanelId = useId();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -120,7 +122,7 @@ export function ListControls({
           <option value="">{defaultSort}</option>
           {sorts.map((key) => <option value={key} key={key}>{SORTS[key]}</option>)}
         </select>
-        <span className="list-count" role="status">{active ? `${count} of ${total}` : count} {countNoun}</span>
+        <span className="list-count" role="status">{(active || countAtRest) && `${active ? `${count} of ${total}` : count} ${countNoun}`}</span>
         {children}
       </div>
       {filtersOpen && (

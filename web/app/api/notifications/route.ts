@@ -7,7 +7,11 @@ import { db } from '@/lib/db';
 import { canSync } from '@/lib/device-tokens';
 import { matchesIfNoneMatch, strongEtag } from '@/lib/etag';
 import { waitingNotifications } from '@/lib/notifications';
+import { clientKey, createRateLimiter } from '@/lib/rate-limit';
 import { release } from '@/lib/telemetry';
+
+const authFailures = createRateLimiter({ limit: 30, windowMs: 10 * 60_000, maxKeys: 5000 });
+const feedRequests = createRateLimiter({ limit: 120, windowMs: 60_000, maxKeys: 1000 });
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -15,9 +19,13 @@ const signedIn = async () => (await viewer()) === 'owner';
 
 export async function GET(request: Request) {
   if (isDemoMode()) return demoBlockedResponse();
+  const ip = clientKey(request.headers);
+  if (authFailures.exhausted(ip)) return json({ error: 'Too many failed attempts. Try again later.' }, 429);
   if (!(await canSync(db, request.headers.get('authorization'), signedIn))) {
+    authFailures.allow(ip);
     return json({ error: 'Sign in or provide a valid device token.' }, 401);
   }
+  if (!feedRequests.allow(ip)) return json({ error: 'Too many requests. Try again in a minute.' }, 429);
   const body = JSON.stringify(notificationFeed.parse(await waitingNotifications(db)));
   const etag = strongEtag(body);
   if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {

@@ -2,13 +2,19 @@
 
 import { useActionState, useEffect, useRef } from 'react';
 import type { WaitlistLocale, WaitlistState } from '@/lib/waitlist';
+import { keepDraft } from '@/lib/keep-draft';
 import { joinWaitlistAction } from './actions';
 import type { Copy } from './copy';
 
 const idle: WaitlistState = { status: 'idle' };
 
 export function WaitlistForm({ locale, copy }: { locale: WaitlistLocale; copy: Copy['form'] }) {
-  const [state, action, pending] = useActionState(joinWaitlistAction, idle);
+  const [state, action, pending] = useActionState(
+    (previous: WaitlistState, form: FormData) => keepDraft<WaitlistState>(joinWaitlistAction(previous, form), {
+      status: 'error', code: 'failed', email: String(form.get('email') ?? ''), consent: form.get('consent') !== null,
+    }),
+    idle,
+  );
   const email = useRef<HTMLInputElement>(null);
   const consent = useRef<HTMLInputElement>(null);
   const done = useRef<HTMLDivElement>(null);

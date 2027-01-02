@@ -1,4 +1,5 @@
-# The PR guards check what agent-written PRs change. A PR runs its own copy of them, so the owner reviews any change to them.
+# The PR guards check what agent-written PRs change. A PR runs its own copy of them, so GitHub asks the owner to look
+# at any change to them. No rule requires that review.
 /scripts/pr-guards.mjs @slimabbadi
 /scripts/pr-guards.d.mts @slimabbadi
 /tests/pr-guards.test.ts @slimabbadi
@@ -6,7 +7,26 @@
 /scripts/check-workflows.mjs @slimabbadi
 /scripts/check-workflows.d.mts @slimabbadi
 /tests/check-workflows.test.ts @slimabbadi
-/.github/workflows/pr-guards.yml @slimabbadi
+/scripts/local-checks.mjs @slimabbadi
+/scripts/check-release-commit.sh @slimabbadi
+/tests/release-commit.test.ts @slimabbadi
+/deploy/tests/run-all.sh @slimabbadi
+/tests/deploy-test-runner.test.ts @slimabbadi
+/.githooks/pre-push @slimabbadi
+/.github/workflows/ @slimabbadi
+/.github/actions/ @slimabbadi
 /.github/pull_request_template.md @slimabbadi
 /.github/CODEOWNERS @slimabbadi
+/eslint.config.mjs @slimabbadi
+/eslint-rules/ @slimabbadi
+/.oxlintrc.json @slimabbadi
+/knip.json @slimabbadi
+/stylelint.config.mjs @slimabbadi
+/stylelint-rules/ @slimabbadi
+/tsconfig.json @slimabbadi
+/web/tsconfig.json @slimabbadi
+/inbound/tsconfig.json @slimabbadi
+/vitest.config.ts @slimabbadi
+/web/vitest.config.ts @slimabbadi
+/playwright.config.ts @slimabbadi
 /src/lib/sync-contract.ts @slimabbadi

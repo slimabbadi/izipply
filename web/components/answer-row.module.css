@@ -4,8 +4,8 @@
   grid-template-columns: minmax(0, 190fr) minmax(220px, 280fr) minmax(0, 300fr) 200px;
   align-items: center;
   column-gap: 24px;
-  min-height: 64px;
-  padding-block: 8px;
+  min-height: 52px;
+  padding-block: 4px;
   border-top: 1px solid var(--line);
   scroll-margin-top: 72px;
 }
@@ -29,8 +29,19 @@
   .wide { grid-column: 1 / -1; }
 }
 @container home-section (max-width: 639px) {
-  .row { grid-template-columns: minmax(0, 1fr); row-gap: 10px; padding-block: 14px; }
-  .says, .act { grid-column: 1; grid-row: auto; padding-top: 0; }
-  .act { justify-content: flex-start; }
+  /* The action sits beside the name while both fit, so an answer takes three lines and three of them fit a phone. */
+  .row { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-block: 6px; }
+  .name { flex: 1 1 104px; }
+  .trail, .says, .wide { flex: 0 0 100%; }
+  .trail { order: 1; }
+  .says { order: 2; padding-top: 0; }
+  .wide { order: 4; }
+  /* Two readings to choose from come after the sentence they are about. */
+  .act:has([role='group']) { order: 3; flex: 0 0 100%; justify-content: flex-start; }
   .says > p { white-space: normal; }
+}
+/* On touch the whole name block opens the job. */
+@media (pointer: coarse) {
+  .name { position: relative; align-content: center; min-height: 44px; }
+  .name a::after { content: ''; position: absolute; inset: 0; }
 }

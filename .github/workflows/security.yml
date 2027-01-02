@@ -167,7 +167,9 @@ jobs:
           tags: jobfill-security:${{ github.sha }}-${{ matrix.target }}
           no-cache: ${{ github.event_name != 'pull_request' }}
           cache-from: type=gha,scope=security-${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=security-${{ matrix.target }}
+          # Only master writes: what a PR saves only that PR can read, and it pushes master's caches out of the
+          # quota. ci.yml's worker image job reads the worker scope too.
+          cache-to: ${{ github.ref == 'refs/heads/master' && format('type=gha,mode=max,scope=security-{0}', matrix.target) || '' }}
       - name: Scan fixed critical vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:

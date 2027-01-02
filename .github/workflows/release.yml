@@ -11,7 +11,21 @@ permissions:
 concurrency: release
 
 jobs:
+  # Only merged code is released: this fails a tag on a commit that is not on master, and every other job waits for
+  # it. It catches an honest mistake. A tag runs its own copy of this workflow, so one that edits it can drop the job.
+  # A tag ruleset on GitHub stops v* tags being moved or deleted. A new tag can still be created on any commit.
+  on-master:
+    name: The tagged commit is on master
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: scripts/check-release-commit.sh "$GITHUB_SHA"
+
   test:
+    needs: on-master
     uses: ./.github/workflows/ci.yml
     permissions:
       actions: read
@@ -33,16 +47,16 @@ jobs:
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: ${{ matrix.target }}
@@ -50,8 +64,6 @@ jobs:
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/jobfill-${{ matrix.target }}:${{ github.ref_name }}-${{ matrix.platform.arch }}
           build-args: JOBFILL_VERSION=${{ github.ref_name }}
-          cache-from: type=gha,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}-${{ matrix.platform.arch }}
 
   # izipply.com's download button points at this zip on the latest release (DOWNLOAD_URL in web/lib/site.ts).
   extension:
@@ -59,15 +71,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       - name: Zip the Chrome extension
         env:
           JOBFILL_VERSION: ${{ github.ref_name }}
@@ -76,7 +81,7 @@ jobs:
           node scripts/check-extension-size.mjs
           # The manifest has to sit at the zip's root and carry the release's version.
           unzip -p dist/izipply-chrome.zip manifest.json | jq -e --arg version "${JOBFILL_VERSION#v}" '.version == $version'
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: izipply-chrome
           path: dist/izipply-chrome.zip
@@ -91,10 +96,10 @@ jobs:
       contents: write
       packages: write
     steps:
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -108,7 +113,7 @@ jobs:
             image="$REPO/jobfill-$target"
             docker buildx imagetools create -t "$image:$TAG" -t "$image:latest" "$image:$TAG-amd64" "$image:$TAG-arm64"
           done
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: izipply-chrome
       # Created last, so a release only exists once its images and the extension do.
@@ -116,7 +121,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" izipply-chrome.zip --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+        run: |
+          # A second check behind the tag ruleset: had the tag moved while this run built, the release would name other
+          # code than its images hold. This endpoint follows an annotated tag to its commit.
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error title=Release commit::$TAG now points to $tagged, but this run built $GITHUB_SHA."
+            exit 1
+          fi
+          gh release create "$TAG" izipply-chrome.zip --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
 
   # Runs last and on its own: a failure here leaves the release and the Pi alone.
   vercel:
@@ -138,17 +151,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Install Chromium for the demo check
         if: matrix.target == 'demo'
         run: pnpm exec playwright install chromium
@@ -163,7 +169,7 @@ jobs:
       # Uploaded before promotion so a lost runner still leaves the two deployment IDs for recovery.
       # The state file holds only the target, domain, previous and candidate addresses, never secrets.
       - name: Save the deployment IDs for runner-loss recovery
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vercel-release-state-${{ matrix.target }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vercel-release-${{ matrix.target }}.state

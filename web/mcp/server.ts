@@ -16,6 +16,7 @@ import {
   type JobDetail,
   type JobPatch,
 } from '../lib/mcp/jobs';
+import { addAutomatically } from '../lib/mcp/automatic';
 import { errorLabel } from '../lib/mcp/errors';
 import {
   MAX_PENDING_PROPOSALS,
@@ -47,7 +48,8 @@ const WRITE_RULES: Record<WriteMode, string[]> = {
     'After a write, read the job again to get its new revision.',
   ],
   queue: [
-    'No write changes a job here. It is queued as a suggestion that the owner accepts or dismisses in izipply, on Today.',
+    'No write changes a job here. It is queued as a suggestion that the owner accepts or dismisses in izipply, on Home. '
+      + 'The owner can let a client add applications that were sent without asking; the result then says added.',
     'Edits and deletes need the job’s current revision, and are refused at approval if the job has changed by then.',
     'A queued result is not a completed change: tell the owner it is waiting for them, and read the job later to see whether it happened.',
   ],
@@ -182,6 +184,14 @@ const queued = (proposalId: string) => ok({
   message: 'Queued for the owner to approve in izipply, on Today. Nothing has changed yet.',
 });
 
+const addedForOwner = (proposalId: string, jobId: string) => ok({
+  queued: false,
+  proposalId,
+  status: 'accepted',
+  jobId,
+  message: 'Added to the board: the owner lets this client add sent applications. They see it on Home and can undo it.',
+});
+
 const notFound = (jobId: string) => failure('not_found', `No job with id ${jobId} is on the board.`);
 const stale = (jobId: string, expected: number, current: number) => failure(
   'stale',
@@ -205,8 +215,9 @@ function queuedChange(outcome: ProposeChangeOutcome, jobId: string, expectedRevi
 export interface JobfillMcpOptions {
   db: Db;
   writeMode?: WriteMode;
-  /** Name of the token behind this session, recorded on each queued suggestion. */
+  /** Name and id of the token behind this session, recorded on each queued suggestion. */
   tokenName?: string;
+  tokenId?: string;
   /** How long the owner has to answer a confirmation prompt. */
   confirmationTimeoutMs?: number;
 }
@@ -216,6 +227,7 @@ export function createJobfillMcpServer({
   db,
   writeMode = 'elicit',
   tokenName = '',
+  tokenId,
   confirmationTimeoutMs = DEFAULT_CONFIRM_TIMEOUT_MS,
 }: JobfillMcpOptions): McpServer {
   const server = new McpServer({ name: 'jobfill', version: VERSION }, { instructions: instructions(WRITE_RULES[writeMode]) });
@@ -263,7 +275,8 @@ export function createJobfillMcpServer({
     {
       title: 'Add a job',
       description: queue
-        ? 'Suggest a new job. It is added only when the owner accepts the suggestion in izipply. A duplicate ' +
+        ? 'Suggest a new job. It is added when the owner accepts the suggestion in izipply, or at once when they let ' +
+          'this client add applications that were sent. A duplicate ' +
           'link or company and role is refused.'
         : 'Add a job after the owner confirms it. The input is checked against the app’s rules and ' +
           'existing jobs; a duplicate link or company and role is refused. The owner answers a ' +
@@ -306,8 +319,13 @@ export function createJobfillMcpServer({
 
         if (queue) {
           if (extra.signal.aborted) return cancelled();
-          const outcome = await proposeAddJob(db, stored, args.status, { tokenName, reason: args.reason });
-          if (outcome.ok) return queued(outcome.proposalId);
+          const outcome = await proposeAddJob(db, stored, args.status, { tokenName, tokenId, reason: args.reason });
+          if (outcome.ok) {
+            // The suggestion is stored, so a failure here only means it waits for the owner.
+            const jobId = await addAutomatically(db).then((added) => added.get(outcome.proposalId))
+              .catch((error) => console.error('izipply could not add a suggestion by itself:', errorLabel(error)));
+            return jobId ? addedForOwner(outcome.proposalId, jobId) : queued(outcome.proposalId);
+          }
           return outcome.reason === 'duplicate' ? duplicate(outcome.duplicates) : queueFull();
         }
 
@@ -371,7 +389,7 @@ export function createJobfillMcpServer({
 
         if (queue) {
           if (extra.signal.aborted) return cancelled();
-          const outcome = await proposeEditJob(db, args.id, args.expectedRevision, patch, { tokenName, reason: args.reason });
+          const outcome = await proposeEditJob(db, args.id, args.expectedRevision, patch, { tokenName, tokenId, reason: args.reason });
           return queuedChange(outcome, args.id, args.expectedRevision);
         }
 
@@ -420,7 +438,7 @@ export function createJobfillMcpServer({
       safely(async () => {
         if (queue) {
           if (extra.signal.aborted) return cancelled();
-          const outcome = await proposeDeleteJob(db, jobId, expectedRevision, { tokenName, reason: why });
+          const outcome = await proposeDeleteJob(db, jobId, expectedRevision, { tokenName, tokenId, reason: why });
           return queuedChange(outcome, jobId, expectedRevision);
         }
 

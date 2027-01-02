@@ -19,12 +19,14 @@ export function ExtensionConnection({ lastSync, now, variant }: { lastSync: Date
     );
   }
   const link = browserLink(lastSync?.getTime(), now.getTime());
+  const state = lastSync ? connectionLastSync(timeSince(lastSync.getTime(), now.getTime())) : CONNECTION_NEVER;
   return (
-    <div className={`ext-conn ext-conn-${variant}`} data-link={link}>
+    // The folded sidebar shows only the dot, so the words are its tooltip too.
+    <div className={`ext-conn ext-conn-${variant}`} data-link={link} title={variant === 'side' ? `${CONNECTION_EXTENSION}: ${state}` : undefined}>
       <p className="ext-conn-label">{CONNECTION_EXTENSION}</p>
       <p className="ext-conn-state">
         <span className="ext-conn-dot" aria-hidden="true" />
-        {lastSync ? connectionLastSync(timeSince(lastSync.getTime(), now.getTime())) : CONNECTION_NEVER}
+        {state}
       </p>
       {link === 'never' && <Link href={CONNECT_PATH} className="ext-conn-link">{CONNECTION_CONNECT}</Link>}
     </div>

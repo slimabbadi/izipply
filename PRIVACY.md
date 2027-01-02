@@ -99,6 +99,8 @@ If you connect Gmail to your own copy of the web app:
   only a hash of the link token; the feed leaves out notes, email text, posting text, contacts, job
   location and links, is never synced to the extension or sent to a model, is not exported, and
   stops working when you replace the link or turn it off.
+- When you press Check for updates, your server asks GitHub's public API for izipply's newest release number.
+  The request holds nothing about you or your jobs. izipply doesn't make it on its own.
 - Nothing is sold, used for advertising, or used by izipply to train AI models.
 
 izipply's use and transfer of information received from Google APIs adheres to the

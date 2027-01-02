@@ -87,6 +87,10 @@ export const jobs = pgTable('jobs', {
   index('jobs_revision').on(t.revision),
   // The Calendar page reads applied dates inside a visible range; deleted jobs are left out.
   index('jobs_applied_at').on(t.appliedAt).where(sql`${t.appliedAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
+  // URL-based duplicate checks read only live jobs with a non-empty url_key, newest first.
+  index('jobs_url_key_live').on(t.urlKey, t.updatedAt.desc()).where(sql`${t.deletedAt} IS NULL AND ${t.urlKey} <> ''`),
+  // Board, Home and status-filtered views read live jobs by status and recency.
+  index('jobs_live_status_updated').on(t.status, t.updatedAt.desc()).where(sql`${t.deletedAt} IS NULL`),
   // Every path that deletes or restores a job must also start or stop the retention clock.
   check('jobs_trash_clock', sql`(${t.deletedAt} is null) = (${t.trashedAt} is null)`),
   // Only an applied job can be closed as no response; setting a status clears it on every write path.
@@ -98,12 +102,32 @@ export const jobAliases = pgTable('job_aliases', {
   jobId: text('job_id').notNull().references(() => jobs.id),
 });
 
+/**
+ * What the owner decided about one application record in the private ProLife repository. Web-only: never
+ * synced, exported or shown to an MCP client. Nothing here came from existing rows, so it starts empty.
+ */
+export const prolifeRecords = pgTable('prolife_records', {
+  /** `{GitHub repository id}#{issue number}`: opaque numbers, so it can outlive the job's content. */
+  source: text('source').primaryKey(),
+  /** The job this record belongs to. Null when the owner dismissed the record instead. */
+  jobId: text('job_id').references(() => jobs.id),
+  /** Digest of the evidence last accepted or dismissed, so the same evidence is never offered twice. Empty when only linked. */
+  evidence: text('evidence').notNull().default(''),
+  decidedAt: at('decided_at').notNull().defaultNow(),
+}, (t) => [uniqueIndex('prolife_records_job').on(t.jobId)]);
+
+/** `ask`: every suggestion waits. `receipt`: added once the employer's receipt is here too. `sent`: added at once. */
+export const AUTO_ADD = ['ask', 'receipt', 'sent'] as const;
+export type AutoAdd = (typeof AUTO_ADD)[number];
+
 export const deviceTokens = pgTable('device_tokens', {
   id: text('id').primaryKey(),
   hash: text('hash').notNull().unique(),
   name: text('name').notNull(),
   // The default keeps every token issued before scopes existed working for the extension, and only for it.
   scope: text('scope').$type<TokenScope>().notNull().default('sync'),
+  /** Whether sent applications an MCP client suggests are added without a click. Only the owner changes it, in Settings. */
+  autoAdd: text('auto_add', { enum: AUTO_ADD }).notNull().default('ask'),
   createdAt: at('created_at').notNull().defaultNow(),
   lastUsedAt: at('last_used_at'),
 });
@@ -151,6 +175,8 @@ export const jobActivities = pgTable(
   (t) => [
     index('job_activities_due').on(t.day).where(sql`${t.completedAt} IS NULL`),
     index('job_activities_job').on(t.jobId),
+    // Covers per-job follow-up completion and next-interview lookups on Home and Board.
+    index('job_activities_job_kind_completed').on(t.jobId, t.kind, t.completedAt),
     // The Calendar page shows done items too, so the partial due index above cannot answer its range.
     index('job_activities_day').on(t.day),
   ],
@@ -335,6 +361,14 @@ export const emails = pgTable(
   },
   (t) => [
     index('emails_state').on(t.state), index('emails_job').on(t.jobId),
+    // Covers per-job linked mail aggregation and unread reply checks without scanning ignored/unlinked mail.
+    index('emails_job_linked_filed').on(t.jobId, t.filedAt)
+      .where(sql`${t.jobId} IS NOT NULL AND ${t.state} IN ('accepted', 'pending')`),
+    // Hot partial indexes for Home, sidebar badge, and extension notifications.
+    index('emails_pending_received').on(t.receivedAt.desc(), t.id.desc())
+      .where(sql`${t.state} = 'pending'`),
+    index('emails_found_received').on(t.receivedAt, t.id)
+      .where(sql`${t.state} = 'found'`),
     // Interview emails the Calendar page shows, read by the day they arrived.
     index('emails_interview_received').on(t.receivedAt)
       .where(sql`${t.kind} = 'interview' AND ${t.state} <> 'ignored'`),
@@ -367,6 +401,8 @@ export const gmailMessages = pgTable(
   },
   (t) => [
     index('gmail_messages_queue').on(t.fetchedAt, t.queuedAt),
+    // Tiny partial index for the worker's hot unfetched download queue (newest queued first).
+    index('gmail_messages_unfetched').on(t.queuedAt.desc()).where(sql`${t.fetchedAt} IS NULL`),
     index('gmail_messages_received').on(t.receivedAt),
     index('gmail_messages_discovery').on(t.receivedAt.desc().nullsFirst())
       .where(sql`${t.fetchedAt} IS NOT NULL AND ${t.judgedAt} IS NULL`),
@@ -488,6 +524,12 @@ export const mcpProposals = pgTable(
     snapshot: jsonb('snapshot'),
     status: text('status', { enum: ['pending', 'accepted', 'dismissed'] }).notNull().default('pending'),
     tokenName: text('token_name').notNull().default(''),
+    /** The token that sent it, whose setting decides whether it waits. A revoked token's suggestions always wait. */
+    tokenId: text('token_id').references(() => deviceTokens.id, { onDelete: 'set null' }),
+    /** Set when the owner's setting accepted it: `new` until they have seen it on Home. Null when they accepted it. */
+    autoAdded: text('auto_added', { enum: ['new', 'seen'] }),
+    /** Emails the owner said are not this application's receipt. */
+    separated: jsonb('separated').$type<string[]>().notNull().default([]),
     createdAt: at('created_at').notNull().defaultNow(),
     resolvedAt: at('resolved_at'),
   },

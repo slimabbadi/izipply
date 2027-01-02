@@ -55,8 +55,9 @@ function end(session: Session): void {
 }
 
 /**
- * MCP over Streamable HTTP, authenticated by an `mcp` device token on every request. No write here
- * changes a job: each is queued for the owner to approve on Today.
+ * MCP over Streamable HTTP, authenticated by an `mcp` device token on every request. No write here changes a job
+ * on the board: each is queued for the owner to approve on Home. The one exception is theirs to switch on per token in
+ * Settings: applications it says were sent can be added without a click.
  *
  * Sessions are kept in memory, which matches the single web container.
  */
@@ -66,8 +67,8 @@ export function createMcpHttpHandler({ database, maxSessions = MAX_SESSIONS }: M
   const failures = createRateLimiter({ limit: 20, windowMs: 10 * 60_000, maxKeys: 5000 });
   const requests = createRateLimiter({ limit: 300, windowMs: 60_000, maxKeys: 1000 });
 
-  async function open(token: string, tokenName: string): Promise<Session> {
-    const server = createJobfillMcpServer({ db: database(), writeMode: 'queue', tokenName });
+  async function open(token: string, device: { id: string; name: string }): Promise<Session> {
+    const server = createJobfillMcpServer({ db: database(), writeMode: 'queue', tokenName: device.name, tokenId: device.id });
     server.server.onerror = (error) => console.error('izipply MCP connection error:', errorLabel(error));
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
@@ -126,7 +127,7 @@ export function createMcpHttpHandler({ database, maxSessions = MAX_SESSIONS }: M
     }
 
     const opening = !session;
-    session ??= await open(token, device.name);
+    session ??= await open(token, device);
     let response: Response;
     try {
       response = await session.transport.handleRequest(request, { parsedBody: body });

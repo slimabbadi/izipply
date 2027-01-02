@@ -1,8 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: [master, 'wip/**']
+  # No push trigger for master: the ruleset requires up-to-date branches with no bypass, so what lands there is
+  # what the PR run tested, and a release runs all of this again. Bring back `push: branches: [master]` if
+  # "require branches to be up to date" is ever switched off.
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -11,83 +12,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (startsWith(github.ref, 'refs/heads/wip/') && github.ref) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/wip/') }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    name: Detect changed paths
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    outputs:
-      code: ${{ steps.filter.outputs.code }}
-      demo_freeze: ${{ steps.filter.outputs.demo_freeze }}
-      e2e: ${{ steps.filter.outputs.e2e }}
-      worker_image: ${{ steps.filter.outputs.worker_image }}
-    steps:
-      - name: Classify changed files
-        id: filter
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "demo_freeze=true" >> "$GITHUB_OUTPUT"
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-            echo "worker_image=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename'); then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "demo_freeze=true" >> "$GITHUB_OUTPUT"
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-            echo "worker_image=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          code=false
-          demo_freeze=false
-          e2e=false
-          worker_image=false
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$) ]]; then
-              code=true
-            fi
-            if [[ "$f" =~ ^(scripts/demo-freeze-check\.sh$|web/scripts/demo-freeze-check\.ts$|web/lib/demo/|web/lib/db/schema\.ts$|web/lib/dates\.ts$|web/lib/activity-kind\.ts$|web/lib/effort-kind\.ts$|src/lib/accent\.ts$|src/lib/calendar-day\.ts$|src/lib/email-status\.ts$|src/lib/job\.ts$|src/lib/job-details\.ts$|src/lib/posting-sections\.ts$|src/lib/text\.ts$|src/lib/types\.ts$|web/drizzle/|web/tsconfig\.json$|package\.json$|web/package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.github/workflows/ci\.yml$) ]]; then
-              demo_freeze=true
-            fi
-            if ! [[ "$f" =~ ^(docs/|design-kit/|\.impeccable/|LICENSE$|.*\.md$|inbound/|deploy/) ]]; then
-              e2e=true
-            fi
-            if [[ "$f" =~ ^(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmfile\.cjs|src/lib/|web/|worker-runtime/|\.github/workflows/ci\.yml$) ]]; then
-              worker_image=true
-            fi
-          done <<< "$files"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "demo_freeze=$demo_freeze" >> "$GITHUB_OUTPUT"
-          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
-          echo "worker_image=$worker_image" >> "$GITHUB_OUTPUT"
-
   lint:
     name: Typecheck & lint
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       - name: Typecheck workspaces
         run: pnpm -r --include-workspace-root run typecheck
       - name: Lint
@@ -98,22 +33,8 @@ jobs:
         run: node scripts/check-workflows.mjs
       - name: Check import cycles
         run: node scripts/check-import-cycles.mjs
-      - name: Check Pi update script
-        run: bash deploy/tests/pi-update.test.sh
-      - name: Check Pi smoke script
-        run: bash deploy/tests/pi-smoke.test.sh
-      - name: Check PR preflight script
-        run: bash deploy/tests/pr-preflight.test.sh
-      - name: Check pre-push hook
-        run: bash deploy/tests/pre-push.test.sh
-      - name: Check Pi query script
-        run: bash deploy/tests/pi-query.test.sh
-      - name: Check Pi read-only role
-        run: bash deploy/tests/pi-readonly-role.test.sh
-      - name: Test the Vercel release script
-        run: bash deploy/tests/vercel-release.test.sh
-      - name: Test the extension folder update
-        run: bash deploy/tests/update-extension.test.sh
+      - name: Check the deploy and helper scripts
+        run: deploy/tests/run-all.sh
       - name: Build extension and check JS budgets
         run: |
           pnpm build
@@ -121,20 +42,11 @@ jobs:
 
   test-extension:
     name: Unit tests (extension & inbound)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       # lint-probes.test.mjs requires generated workspace types to verify typed ESLint rules.
       - name: Generate workspace types
         run: pnpm --filter jobfill-web --filter jobfill-inbound run types
@@ -145,8 +57,6 @@ jobs:
 
   test-web:
     name: Unit tests (web ${{ matrix.shard }}/2)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -154,73 +64,48 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       - name: Run web unit tests
         run: pnpm --filter jobfill-web exec vitest run --shard=${{ matrix.shard }}/2
 
   demo-freeze:
     # Runs the real DemoPool against a throwaway Postgres to catch idle-session leaks after Vercel
-    # freezes an instance. Path-filtered to demo connection code, the check and its dependencies.
+    # freezes an instance.
     name: Demo freeze check
-    needs: changes
-    if: needs.changes.outputs.demo_freeze == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       - name: Run demo freeze check
         run: bash scripts/demo-freeze-check.sh
 
   e2e:
     # The real extension in a real browser against the real web app, so a change to the sync
-    # protocol can't pass on either side alone. Sharded across 7 runners for wall-time speed.
-    name: E2E (${{ matrix.shard }}/7)
-    needs: changes
-    if: needs.changes.outputs.e2e == 'true'
+    # protocol can't pass on either side alone. 4 runners with 2 Playwright workers each (playwright.config.ts).
+    name: E2E (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Pull the database image while Node, pnpm and the browser cache set up, so global setup does
       # not spend 10-20s pulling it after the test step starts.
       - name: Pull Postgres image in the background
         run: |
           nohup docker pull mirror.gcr.io/library/postgres:17-alpine > "$RUNNER_TEMP/postgres-pull.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/postgres-pull.pid"
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11.11.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Resolve Playwright version
         id: pw
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright Chromium
         id: pw-cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
@@ -239,13 +124,10 @@ jobs:
       - name: Extension and web app end to end
         env:
           JOBFILL_E2E_SKIP_BUILD: "1"
-          # Shards split tests evenly by count, but export and extension tests take longer than most. These
-          # weights split the suite into measured-duration-sized shards; update them with the shard count.
-          PWTEST_SHARD_WEIGHTS: "31:29:18:37:15:9:22"
-        run: pnpm exec playwright test --shard=${{ matrix.shard }}/7
+        run: pnpm exec playwright test --shard=${{ matrix.shard }}/4
       - name: Upload traces and screenshots
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-failure-shard-${{ matrix.shard }}
           path: e2e/output
@@ -253,24 +135,22 @@ jobs:
 
   worker-image:
     name: Worker image
-    needs: changes
-    if: needs.changes.outputs.worker_image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
       - name: Build worker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: worker
           load: true
           tags: jobfill-ci-worker:${{ github.run_id }}-${{ github.run_attempt }}
-          cache-from: type=gha,scope=ci-worker
-          cache-to: type=gha,mode=max,scope=ci-worker
+          # The layers security.yml saves on master. No cache-to: this workflow never runs on a push to master.
+          cache-from: type=gha,scope=security-worker
       - name: Check worker image size and migration tooling
         run: |
           image="jobfill-ci-worker:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -290,47 +170,19 @@ jobs:
           echo "$output"
           grep -q 'DATABASE_URL is not set' <<<"$output"
 
-  # The one CI check the master ruleset requires. Path filters skip jobs, and a skipped matrix job
-  # reports under its unexpanded name, so the ruleset can't require those jobs directly.
+  # The one CI check the master ruleset requires: a matrix job reports one check per value, so the ruleset
+  # can't require those jobs directly. A skipped job counts as passed on GitHub, so here it fails.
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
+    needs: [lint, test-extension, test-web, demo-freeze, e2e, worker-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Fail when a needed job failed or was cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Fail when a needed job failed, was cancelled or was skipped
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: |
-          echo "A CI job failed or was cancelled: ${{ join(needs.*.result, ', ') }}"
+          echo "A CI job did not pass: ${{ join(needs.*.result, ', ') }}"
           exit 1
-      - name: Every needed job passed or was skipped by its path filter
+      - name: Every needed job passed
         run: echo "${{ join(needs.*.result, ', ') }}"
-
-  ci-summary:
-    name: CI timing summary
-    if: always()
-    needs: [changes, lint, test-extension, test-web, demo-freeze, e2e, worker-image]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    steps:
-      - name: Write job timing summary
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          {
-            echo "### CI job timings"
-            echo ""
-            echo "| Job | Status | Duration |"
-            echo "| --- | --- | --- |"
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name != "CI timing summary") | [
-                .name,
-                (.conclusion // .status),
-                (if .started_at and .completed_at then
-                  (((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) | tostring) + "s"
-                else "—" end)
-              ] | "| \(.[0]) | \(.[1]) | \(.[2]) |"' || true
-          } >> "$GITHUB_STEP_SUMMARY"

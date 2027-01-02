@@ -71,7 +71,11 @@ export async function resetNotifications(): Promise<void> {
   await serial(clearNotificationStorage);
 }
 
-async function fetchNotifications(url: string, token: string): Promise<(NotificationFeed & { serverVersion?: string }) | null> {
+type FetchFeedResult =
+  | { kind: 'unchanged' }
+  | { kind: 'feed'; feed: NotificationFeed; serverVersion?: string; etag?: string };
+
+async function fetchNotifications(url: string, token: string, etag?: string): Promise<FetchFeedResult | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   activeFetches.add(controller);
@@ -80,7 +84,10 @@ async function fetchNotifications(url: string, token: string): Promise<(Notifica
     try {
       response = await fetch(new URL('/api/notifications', url), {
         method: 'GET',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(etag ? { 'If-None-Match': etag } : {}),
+        },
         credentials: 'omit',
         cache: 'no-store',
         redirect: 'error',
@@ -89,13 +96,20 @@ async function fetchNotifications(url: string, token: string): Promise<(Notifica
     } catch {
       return null;
     }
+    if (response.status === 304) return { kind: 'unchanged' };
     // A server from before notifications has no such endpoint: no events, silently.
-    if (response.status === 404) return { events: [], total: 0 };
+    if (response.status === 404) return { kind: 'feed', feed: { events: [], total: 0 } };
     if (!response.ok) return null;
     // eslint-disable-next-line jobfill/no-swallowed-rejection -- a body that is not JSON is "no reply" and fails the schema below
     const body: unknown = await response.json().catch(() => undefined);
     const parsed = notificationFeed.safeParse(body);
-    return parsed.success ? { ...parsed.data, serverVersion: response.headers.get(VERSION_HEADER) ?? undefined } : null;
+    if (!parsed.success) return null;
+    return {
+      kind: 'feed',
+      feed: parsed.data,
+      serverVersion: response.headers.get(VERSION_HEADER) ?? undefined,
+      etag: response.headers.get('etag') ?? undefined,
+    };
   } finally {
     clearTimeout(timer);
     activeFetches.delete(controller);
@@ -140,8 +154,10 @@ export async function refreshNotifications(): Promise<void> {
       epoch = resetEpoch;
     }
 
-    const feed = await fetchNotifications(snapshot.url, snapshot.token);
-    if (!feed) return;
+    const priorEtag = stored && stored.url === snapshot.url && stored.generation === snapshot.generation ? stored.etag : undefined;
+    const fetched = await fetchNotifications(snapshot.url, snapshot.token, priorEtag);
+    if (!fetched || fetched.kind === 'unchanged') return;
+    const { feed, serverVersion, etag } = fetched;
 
     await serial(async () => {
       if (epoch !== resetEpoch) return;
@@ -156,7 +172,11 @@ export async function refreshNotifications(): Promise<void> {
       const nextNotified = remember(notified ?? [], ids);
       // The seen list belongs to the popup; never write it back from a snapshot taken before it changed.
       await browser.storage.local.set({
-        [WAITING_KEY]: { url: snapshot.url, generation: snapshot.generation, events: feed.events, total: feed.total, serverVersion: feed.serverVersion },
+        [WAITING_KEY]: {
+          url: snapshot.url, generation: snapshot.generation, events: feed.events, total: feed.total,
+          ...(serverVersion ? { serverVersion } : {}),
+          ...(etag ? { etag } : {}),
+        },
         [NOTIFIED_KEY]: nextNotified,
       });
       const seen = new Set((await readList(SEEN_KEY)) ?? []);

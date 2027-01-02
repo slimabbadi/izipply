@@ -33,7 +33,7 @@ export interface FoundItem {
 }
 
 /** The emails behind one row, loaded only once the owner opens it, so the list itself stays narrow. */
-function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: string; status: Status }) {
+export function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: string; status: Status }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [messages, setMessages] = useState<FoundEmail[] | null>(null);
@@ -214,7 +214,7 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
   return (
     <HomeRow
       name={name}
-      sub={named ? app.role || app.subject : 'No company name found'}
+      sub={named ? app.role || `No role found: “${app.subject || 'No subject'}”` : 'No company name found'}
       arrived={arrived}
       busy={busy}
       what={<span className={`${styles.status} s-${app.status}`} data-forward={forward(app) || undefined}>{STATUS_LABEL[app.status]}</span>}

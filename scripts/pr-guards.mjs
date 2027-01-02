@@ -20,7 +20,10 @@ export const SYNC_FILES = [
   'web/lib/sync-jobs.ts',
 ];
 
-/** The guards themselves. A PR runs its own copy of these, so changing one needs a stated reason and the owner's review. */
+/**
+ * The checks themselves: the guards, the workflows and the settings that decide what CI and the push hook accept.
+ * A PR runs its own copy of them, so changing one needs a stated reason. A path ending in / covers everything under it.
+ */
 export const GUARD_FILES = [
   'scripts/pr-guards.mjs',
   'scripts/pr-guards.d.mts',
@@ -29,9 +32,28 @@ export const GUARD_FILES = [
   'scripts/check-workflows.mjs',
   'scripts/check-workflows.d.mts',
   'tests/check-workflows.test.ts',
-  '.github/workflows/pr-guards.yml',
+  'scripts/local-checks.mjs',
+  'scripts/check-release-commit.sh',
+  'tests/release-commit.test.ts',
+  'deploy/tests/run-all.sh',
+  'tests/deploy-test-runner.test.ts',
+  '.githooks/pre-push',
+  '.github/workflows/',
+  '.github/actions/',
   '.github/pull_request_template.md',
   '.github/CODEOWNERS',
+  'eslint.config.mjs',
+  'eslint-rules/',
+  '.oxlintrc.json',
+  'knip.json',
+  'stylelint.config.mjs',
+  'stylelint-rules/',
+  'tsconfig.json',
+  'web/tsconfig.json',
+  'inbound/tsconfig.json',
+  'vitest.config.ts',
+  'web/vitest.config.ts',
+  'playwright.config.ts',
 ];
 
 export const SYNC_MESSAGE =
@@ -59,12 +81,12 @@ export function syncBoundaryProblem(changedFiles, baseProduct, headProduct) {
 }
 
 export const GUARD_MESSAGE =
-  'This changes the PR guards themselves. Add a line "Guard change acknowledged: <why>" to the PR description; the owner reviews it (.github/CODEOWNERS).';
+  'This changes the checks themselves (guards, workflows, or lint, type and test settings). Add a line "Guard change acknowledged: <why>" to the PR description.';
 
 /** Fails when a guard file changed and the PR body has no "Guard change acknowledged: <reason>" line. */
 export function guardChangeProblem(changedFiles, prBody) {
-  const changed = changedSet(changedFiles);
-  const touched = GUARD_FILES.filter((file) => changed.has(file));
+  const touched = [...changedSet(changedFiles)].filter((file) =>
+    GUARD_FILES.some((guard) => (guard.endsWith('/') ? file.startsWith(guard) : file === guard)));
   if (!touched.length) return undefined;
   const reason = /^[ \t]*guard change acknowledged:[ \t]*(\S.*)$/im.exec(withoutBlocks(withoutComments(prBody ?? '')))?.[1];
   if (reason && !/^<.*>$/.test(reason.trim())) return undefined;

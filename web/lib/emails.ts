@@ -5,12 +5,12 @@ import { STATUSES } from '@shared/types';
 import { cleanTitle, norm } from '@shared/text';
 import type { Db } from './db';
 import type { EmailKind, Job } from './db/schema';
-import { emails, gmailMessages, interviewInvitationDecisions, jobs } from './db/schema';
+import { emails, gmailMessages, interviewInvitationDecisions, jobs, mcpProposals } from './db/schema';
 import { shortDate } from './dates';
 import { requireConnection, type Connection } from './gmail-connection';
 import { guessCompany, guessRole, statedEmployer } from './guess';
 import { addJob, findDuplicate, isSent, seeMail, setReplyStatus, setStatus, writeJobs } from './jobs';
-import { companyGroupKey, isNewApplication, matchMail, namesAgree, REAPPLICATION_DAYS, searchableCompany } from './mail-match';
+import { companyGroupKey, isNewApplication, matchMail, namesAgree, REAPPLICATION_DAYS, rolesAgree, searchableCompany } from './mail-match';
 import { clearNoResponse } from './no-response-db';
 import { findMeaning, isAutomatedSender, isNoise, mentionsJob } from './keywords';
 import { errorLabel } from './mcp/errors';
@@ -29,9 +29,9 @@ export interface IncomingEmail {
 const containsWords = (text: string, words: string) => ` ${text} `.includes(` ${words} `);
 
 type MatchableJob = Pick<Job, 'id' | 'company' | 'title' | 'status' | 'appliedAt'>;
-type Company = { job: MatchableJob; key: string };
+export type Company = { job: MatchableJob; key: string };
 
-async function loadCompanies(db: Db): Promise<Company[]> {
+export async function loadCompanies(db: Db): Promise<Company[]> {
   const active = await db.select({
     id: jobs.id, company: jobs.company, title: jobs.title, status: jobs.status, appliedAt: jobs.appliedAt,
   }).from(jobs).where(isNull(jobs.deletedAt)).orderBy(desc(jobs.updatedAt));
@@ -44,8 +44,18 @@ function pickJob(found: MatchableJob[], email: IncomingEmail): MatchableJob | nu
   const text = norm(`${email.subject} ${email.text}`);
   const named = found.filter((j) => j.title && containsWords(text, norm(cleanTitle(j.title))));
   if (named.length === 1) return named[0];
+  // When the email names a shorter/longer role variant (e.g. "Full-Stack Engineer" for "Senior Full-Stack Engineer"),
+  // let rolesAgree disambiguate if it uniquely identifies one job.
+  const guessed = guessRole(email, found[0]!.company);
+  if (guessed) {
+    const byRole = found.filter((j) => j.title && rolesAgree(guessed, j.title));
+    if (byRole.length === 1) return byRole[0];
+  }
   const open = found.filter((j) => !isClosed(j.status));
-  return open.length === 1 ? open[0] : null;
+  if (open.length === 1) return open[0];
+  // Among multiple open jobs at the same company, an unsent saved job should not block the one actually applied to.
+  const openSent = open.filter((j) => isSent(j.status));
+  return openSent.length === 1 ? openSent[0] : null;
 }
 
 const isLater = (next: Status, current: Status) => STATUSES.indexOf(next) > STATUSES.indexOf(current);
@@ -190,10 +200,11 @@ export async function fileEmail(
   db: Db,
   email: IncomingEmail,
   judge: Judge = byWords,
-  options: FilingOptions & { sorting?: Sorting } = {},
+  options: FilingOptions & { sorting?: Sorting; companies?: Company[] } = {},
 ): Promise<Outcome> {
   const sorting = options.sorting ?? (await sortingSettings(db));
-  return fileAgainstCompanies(db, email, await loadCompanies(db), judge, sorting, options);
+  const companies = options.companies ?? (await loadCompanies(db));
+  return fileAgainstCompanies(db, email, companies, judge, sorting, options);
 }
 
 async function fileAgainstCompanies(
@@ -209,6 +220,8 @@ async function fileAgainstCompanies(
   // A stated employer claims the email only for its own jobs; otherwise discovery handles it.
   if (!found.length) return discover ? discoverApplication(db, email, sorting, readInvited, origin) : 'no_match';
   if (await db.$count(emails, eq(emails.id, email.id))) return 'duplicate';
+  // If this cached message was disconnected/erased since the batch was loaded, never send it to an external judge.
+  if (origin.cached && judge !== byWords && !(await isCached(db, email.id))) return 'no_match';
 
   const job = pickJob(found, email);
   const named = job ?? found[0];
@@ -286,11 +299,19 @@ async function fileAgainstCompanies(
 async function discoverApplication(
   db: Db, email: IncomingEmail, sorting: Sorting, readInvited: () => Promise<boolean>, origin: Origin,
 ): Promise<Outcome> {
+  const row = readApplication(email, sorting);
+  if (!row) return 'no_match';
+  const stored = await storeEmail(db, { ...row, invited: await readInvited() }, origin);
+  return stored ? 'found' : 'duplicate';
+}
+
+/** The found application an email to a company off the board is about, or null without a clear sign of one. */
+function readApplication(email: IncomingEmail, sorting: Sorting) {
   // Only clear signs of an application: a receipt, interview, offer or rejection.
   const meaning = findMeaning(`${email.subject}\n${email.text}`, email.subject, sorting.wordRules);
-  if (!meaning) return 'no_match';
+  if (!meaning) return null;
   const company = guessCompany(email);
-  const stored = await storeEmail(db, {
+  return {
     id: email.id,
     from: email.from,
     subject: email.subject,
@@ -299,13 +320,72 @@ async function discoverApplication(
     kind: meaning.meaning,
     phrase: meaning.phrase,
     wordsKind: meaning.meaning,
-    invited: await readInvited(),
     jobId: null,
     company,
     role: guessRole(email, company),
     state: 'found',
-  }, origin);
-  return stored ? 'found' : 'duplicate';
+  } satisfies typeof emails.$inferInsert;
+}
+
+export interface RereadReport {
+  dryRun: boolean;
+  /** Downloaded emails that were never filed. */
+  scanned: number;
+  /** Left alone because they name a company on the board. */
+  onBoard: number;
+  /** Emails that read as an application now. */
+  emails: number;
+  /** Rows they would add to Found in your email, beyond the ones already there. */
+  newApplications: number;
+  /** Emails written. Always 0 in a dry run, or when there were more new applications than allowed. */
+  stored: number;
+  refused: boolean;
+}
+
+/**
+ * Reads downloaded mail that was never filed once more, after the word lists learned something. It only adds
+ * applications to Found in your email: no job, status or filed email changes, and no model is asked. Mail that
+ * names a company on the board is left alone. An email it stored is filed, so a second run finds nothing.
+ */
+export async function rereadUnfiled(
+  db: Db, { apply = false, limit = 40, now = new Date() }: { apply?: boolean; limit?: number; now?: Date } = {},
+): Promise<RereadReport> {
+  const messages = await db
+    .select({ message: gmailMessages })
+    .from(gmailMessages)
+    .leftJoin(emails, eq(emails.id, gmailMessages.id))
+    .where(and(
+      isNull(emails.id), isNotNull(gmailMessages.fetchedAt), isNull(gmailMessages.erasedAt),
+      or(ne(gmailMessages.subject, ''), ne(gmailMessages.text, '')),
+      gte(gmailMessages.receivedAt, new Date(now.getTime() - KEEP_DAYS * 86_400_000)),
+    ))
+    .orderBy(asc(gmailMessages.receivedAt), asc(gmailMessages.id));
+  const companies = await loadCompanies(db);
+  const sorting = await sortingSettings(db);
+  const report: RereadReport = {
+    dryRun: !apply, scanned: messages.length, onBoard: 0, emails: 0, newApplications: 0, stored: 0, refused: false,
+  };
+  const rows: (typeof emails.$inferInsert & { id: string })[] = [];
+  for (const { message: { receivedAt, ...message } } of messages) {
+    if (!receivedAt) continue;
+    const email = { ...message, receivedAt };
+    if (isNoise(email, sorting.wordRules)) continue;
+    if (matchMail(companies, email, statedEmployer(email)).found.length) {
+      report.onBoard++;
+      continue;
+    }
+    // A phrase is job wording, so the check fileAgainstCompanies makes for automated senders is covered.
+    const row = readApplication(email, sorting);
+    if (row) rows.push({ ...row, invited: message.invited });
+  }
+  const waiting = await db.select({ id: emails.id, company: emails.company }).from(emails).where(eq(emails.state, 'found'));
+  const shown = new Set(waiting.map(foundGroupKey));
+  report.emails = rows.length;
+  report.newApplications = new Set(rows.map((row) => foundGroupKey({ id: row.id, company: row.company ?? '' })).filter((key) => !shown.has(key))).size;
+  report.refused = apply && report.newApplications > limit;
+  if (!apply || report.refused) return report;
+  for (const row of rows) if (await storeEmail(db, row, { cached: true })) report.stored++;
+  return report;
 }
 
 /**
@@ -329,8 +409,7 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   const companies = unclaimed.length ? await loadCompanies(db) : [];
   let filed = 0;
   for (const { message: { receivedAt, ...message } } of unclaimed) {
-    // Gone since it was read: a disconnect, so it must not reach the judge.
-    if (!receivedAt || !(await isCached(db, message.id))) continue;
+    if (!receivedAt) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, {
       discover: false, cached: true, invited: async () => message.invited,
     });
@@ -338,6 +417,7 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
   }
   // Applications found earlier whose company is on the board now become replies to check.
   const jobsNow = await loadCompanies(db);
+  const separated = await separatedEmails(db);
   for (const email of await db.select().from(emails).where(eq(emails.state, 'found'))) {
     const mail = { ...email, text: `${email.company}\n${email.excerpt}` };
     // The company found earlier is the employer read from this email, so a job at it claims the email first.
@@ -347,7 +427,11 @@ export async function rematchCached(db: Db, now = new Date(), judge: Judge = byW
     if (!found.length || isNoise(mail, sorting.wordRules)) continue;
     // A found receipt after an older application is a new one, never a reply to the old job.
     if (email.kind === 'received' && isNewApplication(email.kind, email.receivedAt, found)) continue;
-    if (await linkFound(db, email.id, pickJob(found, mail)?.id ?? null, now)) filed++;
+    const job = pickJob(found, mail);
+    // A receipt says nothing new about a job already sent, so it is filed like one that arrives now. One that names
+    // another role, or that the owner kept apart from the suggestion, is still theirs to place.
+    const settled = !!job && isReceipt(email) && isSent(job.status) && rolesAgree(email.role, job.title) && !separated.has(email.id);
+    if (await linkFound(db, email.id, job?.id ?? null, now, settled)) filed++;
   }
   return filed;
 }
@@ -363,17 +447,41 @@ export async function rematchAfterRestore(db: Db, restored: string[]): Promise<v
     .catch((error) => console.error('Could not match cached mail after restoring from Trash:', errorLabel(error)));
 }
 
+/** A plain receipt: nothing in it disagrees, and it asks nothing of the owner. */
+const isReceipt = (email: { kind: EmailKind; wordsKind: EmailKind | null; invited: boolean }) =>
+  email.kind === 'received' && !email.invited && !disputed(email);
+
+/** Emails the owner said are not the receipt of the application an agent suggested. */
+async function separatedEmails(db: Db): Promise<Set<string>> {
+  const rows = await db.select({ ids: mcpProposals.separated }).from(mcpProposals)
+    .where(sql`jsonb_array_length(${mcpProposals.separated}) > 0`);
+  return new Set(rows.flatMap((row) => row.ids));
+}
+
+/** Files the receipts of an application the owner, or their setting, just accepted. Anything else stays where it is. */
+export async function fileReceipts(tx: Db, ids: string[], jobId: string): Promise<void> {
+  if (!ids.length) return;
+  const rows = await tx
+    .select({ id: emails.id, kind: emails.kind, wordsKind: emails.wordsKind, invited: emails.invited })
+    .from(emails).where(and(inArray(emails.id, ids), eq(emails.state, 'found'))).orderBy(emails.id).for('update');
+  const receipts = rows.filter(isReceipt).map((row) => row.id);
+  if (!receipts.length) return;
+  await tx.update(emails).set({ state: 'accepted', jobId }).where(inArray(emails.id, receipts));
+  await seeMail(tx, jobId, receipts);
+  await clearNoResponse(tx, jobId);
+}
+
 /**
- * Turns a found application into a reply to check, and says whether it did. Under writeJobs, because adding the
+ * Turns a found application into a reply to check, or files it when there is nothing to check, and says whether it did. Under writeJobs, because adding the
  * same application (addFoundJob) locks the email and then the job, the reverse of the order here.
  */
-function linkFound(db: Db, emailId: string, jobId: string | null, now: Date): Promise<boolean> {
+function linkFound(db: Db, emailId: string, jobId: string | null, now: Date, settled: boolean): Promise<boolean> {
   return writeJobs(db, async (tx) => {
     if (jobId && !(await lockBoardJob(tx, jobId))) return false;
     const linked = await tx
       .update(emails)
       // Linking it to a job is when the owner can first see it there, so that is when it was filed.
-      .set({ state: 'pending', jobId, ...(jobId && { filedAt: now }) })
+      .set({ state: settled ? 'accepted' : 'pending', jobId, ...(jobId && { filedAt: now }) })
       .where(and(eq(emails.id, emailId), eq(emails.state, 'found')))
       .returning({ id: emails.id });
     if (linked.length && jobId) await clearNoResponse(tx, jobId);
@@ -450,14 +558,18 @@ export async function discoverCached(db: Db, judge: Judge, limit = 40, now = new
   const sorting = await sortingSettings(db);
   let found = 0;
   let checked = 0;
+  const judgedIds: string[] = [];
   for (const { message: { receivedAt, ...message } } of batch) {
-    if (!receivedAt || !(await isCached(db, message.id))) continue;
+    if (!receivedAt) continue;
     const outcome = await fileAgainstCompanies(db, { ...message, receivedAt }, companies, judge, sorting, {
       discover: true, cached: true, invited: async () => message.invited,
     });
     checked++;
     if (outcome === 'found') found++;
-    await db.update(gmailMessages).set({ judgedAt: now }).where(eq(gmailMessages.id, message.id));
+    judgedIds.push(message.id);
+  }
+  if (judgedIds.length) {
+    await db.update(gmailMessages).set({ judgedAt: now }).where(inArray(gmailMessages.id, judgedIds));
   }
   const [{ left }] = await db
     .select({ left: sql<number>`count(*)::int` })
@@ -477,6 +589,10 @@ export interface FoundApplication {
   last: Date;
   subject: string;
   subjects: string[];
+  /** Every role its emails name. */
+  roles: string[];
+  /** Nothing but plain receipts, so it asks nothing beyond being added. */
+  receipt: boolean;
   /** Two readings of one of its emails disagree. */
   disputed: boolean;
   /** One of its emails reads as closed or received while it carries a calendar invitation. */
@@ -553,6 +669,8 @@ export async function foundApplications(db: Db): Promise<FoundApplication[]> {
     last: group.last,
     subject: group.rows[group.rows.length - 1]!.subject,
     subjects: group.rows.map((row) => row.subject),
+    roles: [...new Set(group.rows.map((row) => row.role).filter(Boolean))],
+    receipt: group.rows.every(isReceipt),
     disputed: group.rows.some(disputed),
     inviteDisagrees: group.rows.some(inviteDisagrees),
   }));
