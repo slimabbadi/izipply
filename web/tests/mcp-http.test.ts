@@ -304,6 +304,13 @@ describe('writing over Streamable HTTP queues for the owner', () => {
     ]);
   });
 
+  it('queues an addition without the characters the database refuses', async () => {
+    const { client } = await connect();
+    const { add } = await writes(client);
+    expect(await add({ company: 'Glo\0bex', title: 'Dev\0eloper', notes: 'first\0\nsecond' })).toMatchObject({ queued: true });
+    expect(await proposals()).toMatchObject([{ payload: { job: { company: 'Globex', title: 'Developer', notes: 'first\nsecond' } } }]);
+  });
+
   it('adds a sent application at once when the owner lets this client, and still queues everything else', async () => {
     const { client } = await connect();
     const { add, edit, remove } = await writes(client);
