@@ -441,6 +441,23 @@ describe('the accent colour', () => {
   });
 });
 
+it('stores a pushed job without the characters the database refuses', async () => {
+  viewer.mockResolvedValue('nobody');
+  const auth = `Bearer ${await createDeviceToken(db, 'Push browser')}`;
+  const job = {
+    id: 'nul-job', company: 'Nul\0werk', title: 'Dev\0eloper', location: 'Ber\0lin', url: '', urlKey: '\0', source: 'man\0ual',
+    status: 'saved', createdAt: 1, updatedAt: 1, notes: 'line\0\nnext', history: [],
+    companyMeta: { industry: 'Soft\0ware' }, requirements: ['Type\0Script'],
+  };
+  expect((await send(auth, { kind: 'upsert', job })).status).toBe(200);
+  const [stored] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, 'nul-job'));
+  expect(stored).toMatchObject({
+    company: 'Nulwerk', title: 'Developer', location: 'Berlin', source: 'manual', notes: 'line\nnext',
+    companyMeta: { industry: 'Software' }, requirements: ['TypeScript'],
+  });
+  expect((await send(auth, { kind: 'delete', id: 'nul\0-job', updatedAt: 2 })).status).toBe(200);
+});
+
 it('shortens long company and title to the shared schema limits instead of failing the whole feed', async () => {
   viewer.mockResolvedValue('owner');
   await db.delete(schema.emails);

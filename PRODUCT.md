@@ -449,6 +449,7 @@ A remote MCP client never writes to the job list by itself: its additions, edits
 - `title` — Sync carries it per job.
 - **Undated statuses** — A response event whose date is unknown carries `undated: true` in a sync pull, backup export and backup import; the key is omitted when the event is dated, and an older payload without it stays valid. The server is the authority: a pushed `undated` value never changes a stored row, a pushed event that equals a stored one by status and time is not added again whatever its flag, and a new pushed event is dated. Undated events are never shown or counted as dates.
 - `undid` — Set only on an extension undo push: names the exact status event it takes back; the server removes it while it is still the newest event, and a server that does not know it ignores the field.
+- **Unprintable characters** — Text arriving at the server is stored without the control characters the database can't hold. The wire format and the synced fields are unchanged.
 - `updatedAt` — Sync carries it per job.
 - `url` — Sync carries it per job.
 - `urlKey` — Sync carries it per job.
