@@ -248,7 +248,7 @@ function pageText(content: string): { text: string; skipped: number } {
     } else if (t[0] === '<' && t !== '<<') {
       const hex = t.slice(1, -1).replace(/\s/g, '');
       operands.push((hex.match(/../g) ?? []).map((pair) => String.fromCharCode(parseInt(pair, 16))).join(''));
-    } else if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) {
+    } else if (/^[+-]?(\d+(?:\.\d*)?|\.\d+)$/.test(t)) {
       operands.push(Number(t));
     } else if (t !== '[' && t !== ']' && t[0] !== '/' && t[0] !== '%') {
       const last = Number(operands.at(-1) ?? 0);
