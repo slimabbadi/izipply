@@ -6,6 +6,7 @@ import { STATUSES } from '@shared/types';
 import { requireOwner } from './auth';
 import * as bulk from './bulk';
 import { db } from './db';
+import { EMAIL_OUTCOMES } from './email-kinds';
 import { rematchAfterRestore } from './emails';
 
 // Like the single actions, these are public endpoints: check who is calling, and what they sent.
@@ -23,6 +24,7 @@ const groups = z.array(z.object({
   ids,
   company: z.string().trim().min(1).max(200),
   role: z.string().trim().max(300),
+  statusOverride: z.enum(EMAIL_OUTCOMES).optional(),
 })).min(1).max(bulk.MAX_BULK);
 
 const refresh = () => revalidatePath('/', 'layout');

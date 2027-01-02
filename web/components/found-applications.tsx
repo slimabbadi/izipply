@@ -12,7 +12,8 @@ import { plural, useAddFound, useIgnore } from '@/components/use-bulk';
 import { useNewMail } from '@/components/whats-new';
 import { Button } from '@/components/ui/button';
 import { loadFoundEvidenceAction } from '@/lib/actions';
-import { READS_AS } from '@/lib/email-kinds';
+import { EMAIL_OUTCOMES, READS_AS } from '@/lib/email-kinds';
+import type { EmailOutcome } from '@/lib/email-kinds';
 import type { FoundEmail } from '@/lib/emails';
 import { gmailMessageUrl, gmailSearchUrl } from '@/lib/gmail-link';
 import styles from './found-applications.module.css';
@@ -33,7 +34,7 @@ export interface FoundItem {
 }
 
 /** The emails behind one row, loaded only once the owner opens it, so the list itself stays narrow. */
-export function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: string; status: Status }) {
+export function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox: string; status?: Status }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [messages, setMessages] = useState<FoundEmail[] | null>(null);
@@ -91,7 +92,7 @@ export function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox
             <ol className="evidence-list">
               {messages.map((email) => {
                 const disputed = email.wordsKind !== null && email.wordsKind !== email.kind;
-                const setsStatus = missing === 0 && email.id === deciding;
+                const setsStatus = status !== undefined && missing === 0 && email.id === deciding;
                 const searchUrl = gmailSearchUrl(email, mailbox);
                 return (
                   <li key={email.id} className="evidence-item" data-deciding={setsStatus || undefined}>
@@ -143,32 +144,34 @@ export function FoundEvidence({ ids, mailbox, status }: { ids: string[]; mailbox
 }
 
 /** Good news goes first, so it can't sit under a week of receipts. */
-const forward = (app: FoundItem) => app.status === 'interviewing' || app.status === 'offer';
+const forward = (status: Status) => status === 'interviewing' || status === 'offer';
 
 /** From this many ready applications on, one button adds them together. */
 const TOGETHER = 4;
 /** Few enough that the applications under them stay in reach, and all that one button takes. */
 const PREVIEW = 4;
 
+type FoundEdits = { company?: string; role?: string; statusOverride?: EmailOutcome };
+
 /**
  * Applications seen in the mail that aren't on the board. A row with a known company can be added at
- * once; opening it shows the emails and lets the owner correct the names first.
+ * once; opening it shows the emails and lets the owner correct the details first.
  */
 export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mailbox: string }) {
   const expansion = useListExpansion(PREVIEW);
-  // The company and role as the owner corrected them, so the corrected name is the one that is added.
-  const [edits, setEdits] = useState<Record<string, { company?: string; role?: string }>>({});
-  const rows = [...found].sort((a, b) => Number(forward(b)) - Number(forward(a))).slice(0, expansion.limit('found')).map((app) => ({
+  const [edits, setEdits] = useState<Record<string, FoundEdits>>({});
+  const rows = [...found].sort((a, b) => Number(forward(b.status)) - Number(forward(a.status))).slice(0, expansion.limit('found')).map((app) => ({
     ...app,
     company: edits[app.key]?.company ?? app.company,
     role: edits[app.key]?.role ?? app.role,
+    statusOverride: edits[app.key]?.statusOverride,
   }));
   const adding = useAddFound(() => undefined);
   const ignoring = useIgnore('found', (n) => plural(n, 'application'), () => undefined);
   const busy = adding.busy || ignoring.busy;
   const isSaving = (ids: string[]) => ids.some((id) => adding.saving.has(id) || ignoring.saving.has(id));
-  const add = (apps: FoundItem[]) => adding.add(
-    apps.map((app) => ({ ids: app.ids, company: app.company.trim(), role: app.role.trim() })), 'the board',
+  const add = (apps: typeof rows) => adding.add(
+    apps.map(({ ids, company, role, statusOverride }) => ({ ids, company: company.trim(), role: role.trim(), statusOverride })), 'the board',
   );
   const ready = rows.filter((app) => app.company.trim() && !app.disputed);
 
@@ -197,10 +200,10 @@ export function FoundApplications({ found, mailbox }: { found: FoundItem[]; mail
 }
 
 function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
-  app: FoundItem;
+  app: FoundItem & FoundEdits;
   mailbox: string;
   busy: boolean;
-  onEdit: (change: { company?: string; role?: string }) => void;
+  onEdit: (change: FoundEdits) => void;
   onAdd: () => void;
   onIgnore: () => void;
 }) {
@@ -208,6 +211,7 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
   const panel = useId();
   const { isNew, arrived } = useNewMail(...app.ids);
   const named = !!app.company.trim();
+  const status = app.statusOverride ?? app.status;
   const name = app.company || app.role || app.subject || 'Unnamed application';
   // Without a company, or with emails that disagree, the owner looks before anything can be added.
   const look = !open && (!named || app.disputed);
@@ -217,7 +221,7 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
       sub={named ? app.role || `No role found: “${app.subject || 'No subject'}”` : 'No company name found'}
       arrived={arrived}
       busy={busy}
-      what={<span className={`${styles.status} s-${app.status}`} data-forward={forward(app) || undefined}>{STATUS_LABEL[app.status]}</span>}
+      what={<span className={`${styles.status} s-${status}`} data-forward={forward(status) || undefined}>{STATUS_LABEL[status]}</span>}
       when={<HomeWhen isNew={isNew}>{app.last}</HomeWhen>}
       note={app.disputed && (
         <p className={styles.flag}>
@@ -233,7 +237,7 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
           {look ? (
             <Button className="h-8 px-3" aria-label={`Check ${name}`} onClick={() => setOpen(true)}>Check</Button>
           ) : (
-            <Button className="h-8 px-3" disabled={busy || !named} aria-label={`Add ${name} as ${STATUS_LABEL[app.status]}`} onClick={onAdd}>Add</Button>
+            <Button className="h-8 px-3" disabled={busy || !named} aria-label={`Add ${name} as ${STATUS_LABEL[status]}`} onClick={onAdd}>Add</Button>
           )}
         </>
       )}
@@ -248,8 +252,17 @@ function FoundRow({ app, mailbox, busy, onEdit, onAdd, onIgnore }: {
               <span>Role</span>
               <input value={app.role} onChange={(event) => onEdit({ role: event.target.value })} maxLength={300} placeholder="Product Owner" />
             </label>
+            <label className="field">
+              <span>Status</span>
+              <select value={app.statusOverride ?? ''} disabled={busy} onChange={(event) => onEdit({
+                statusOverride: EMAIL_OUTCOMES.find((outcome) => outcome === event.target.value),
+              })}>
+                <option value="">{STATUS_LABEL[app.status]} (suggested)</option>
+                {EMAIL_OUTCOMES.map((outcome) => <option key={outcome} value={outcome}>{STATUS_LABEL[outcome]}</option>)}
+              </select>
+            </label>
           </div>
-          <FoundEvidence key={app.ids.join('|')} ids={app.ids} mailbox={mailbox} status={app.status} />
+          <FoundEvidence key={app.ids.join('|')} ids={app.ids} mailbox={mailbox} status={app.statusOverride === undefined ? app.status : undefined} />
         </div>
       )}
     />

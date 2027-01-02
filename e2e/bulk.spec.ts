@@ -920,6 +920,54 @@ test('reviews a found application’s emails in place, without adding it', async
   }
 });
 
+test('adds a misread application receipt at the status the owner chose', async ({ page }) => {
+  const id = 'e2e-found-false-interview';
+  const subject = 'Thank you for applying to Signal Harbor';
+  await insertEmails([{
+    id, company: '', role: '', subject, kind: 'interview', state: 'found',
+    from: 'Careers <jobs@signalharbor.example>',
+    excerpt: 'Thank you for applying. If your qualifications match, we will be in touch to schedule an interview. In the meantime, feel free to explore our website.',
+    receivedAt: Date.now(),
+  }]);
+
+  try {
+    await page.goto(server());
+    const row = page.locator('#found-list > li').filter({ hasText: subject });
+    await row.getByRole('button', { name: `Check ${subject}` }).click();
+    const status = row.getByRole('combobox', { name: 'Status' });
+    await expect(status.locator('option:checked')).toHaveText('Interviewing (suggested)');
+    await expect(row.getByText('Sets status: interviewing')).toBeVisible();
+    await status.selectOption('applied');
+    await expect(row.getByText('Sets status: interviewing')).toHaveCount(0);
+    await expect(row.getByText('Interview invitation', { exact: true })).toBeVisible();
+    await status.selectOption('');
+    await expect(row.getByText('Sets status: interviewing')).toBeVisible();
+    await status.selectOption('applied');
+
+    await row.getByRole('button', { name: `Close: ${subject}` }).click();
+    await row.getByRole('button', { name: `Check ${subject}` }).click();
+    await expect(status).toHaveValue('applied');
+    await expect(row.getByRole('button', { name: `Add ${subject} as Applied` })).toBeDisabled();
+    await expect(row.getByText('Interview invitation', { exact: true })).toBeVisible();
+    await row.getByLabel('Role').fill('Product Engineer');
+    await row.getByLabel('Company').fill('Signal Harbor');
+    await page.locator('#found-list > li').getByRole('button', { name: 'Add Signal Harbor as Applied' }).click();
+    await expect(page.getByText('1 application added to the board.')).toBeVisible();
+    const changes = await pullAllChanges(server(), process.env.E2E_TOKEN!);
+    const job = changes.find((change) => change.job?.company === 'Signal Harbor')?.job;
+    expect(job).toMatchObject({
+      title: 'Product Engineer', status: 'applied', history: [expect.objectContaining({ status: 'applied' })],
+    });
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Took 1 application off the board again.')).toBeVisible();
+    await page.reload();
+    await expect(row.getByRole('button', { name: `Check ${subject}` })).toBeVisible();
+  } finally {
+    await deleteEmails([id]);
+  }
+});
+
 interface DatedJob { name: string; status?: string; daysAgo: number; updatedAgo?: number }
 
 /** Puts jobs on the server with their own applied day and last change, as a device would. Returns their ids. */

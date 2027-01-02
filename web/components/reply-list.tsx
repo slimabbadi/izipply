@@ -19,7 +19,7 @@ import { addInvitationAction } from '@/lib/actions';
 import type { AcceptedReply } from '@/lib/bulk';
 import { bulkAcceptRepliesAction, bulkIgnoreEmailsAction, bulkRestoreIgnoredAction, bulkUndoAcceptedRepliesAction } from '@/lib/bulk-actions';
 import type { EmailKind } from '@/lib/db/schema';
-import { READS_AS } from '@/lib/email-kinds';
+import { EMAIL_OUTCOMES, READS_AS } from '@/lib/email-kinds';
 import { gmailMessageUrl } from '@/lib/gmail-link';
 import type { InvitationView } from '@/lib/invitation-view';
 import { headline, keySentence, replyState, withoutGreeting } from '@/lib/reply-view';
@@ -80,8 +80,6 @@ interface Done {
   inCalendar?: boolean;
   problem?: string;
 }
-
-const OUTCOMES: Status[] = ['applied', 'interviewing', 'offer', 'rejected'];
 
 /** The answer as a noun, so a button says what it confirms: Confirm interview, Confirm rejection. */
 const NOUN: Record<Status, string> = {
@@ -381,10 +379,10 @@ function ReplyRow({ row: { email, done, reading, job: current, next, decided }, 
               <label className={styles.job}>
                 <span>Status</span>
                 <select aria-label={`New status for ${name}`} value={next === undefined ? 'choose' : next ?? ''}
-                  onChange={(event) => onPick({ status: OUTCOMES.find((status) => status === event.target.value) ?? null })}>
+                  onChange={(event) => onPick({ status: EMAIL_OUTCOMES.find((status) => status === event.target.value) ?? null })}>
                   {next === undefined && <option value="choose" disabled>Choose</option>}
                   <option value="">No change ({STATUS_LABEL[job.status]})</option>
-                  {OUTCOMES.filter((status) => status !== job.status).map((status) => (
+                  {EMAIL_OUTCOMES.filter((status) => status !== job.status).map((status) => (
                     <option key={status} value={status}>{ANSWER_LABEL[status]}{probably && status === next ? ', probably' : ''}</option>
                   ))}
                 </select>
