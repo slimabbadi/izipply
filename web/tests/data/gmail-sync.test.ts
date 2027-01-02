@@ -6,7 +6,7 @@ import { restoreJobs } from '@/lib/bulk';
 import { addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rematchCached } from '@/lib/emails';
 import { forgetAccount, gmailCheck, gmailHealth, gmailHealthRow, gmailSettingsRow, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
 import type { GmailClient } from '@/lib/gmail-sync';
-import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, pruneExpired, syncGmail } from '@/lib/gmail-sync';
+import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, MESSAGE_ATTEMPTS, pruneExpired, syncGmail, waitingCount } from '@/lib/gmail-sync';
 import type { Judge } from '@/lib/judge';
 import { byWords } from '@/lib/judge';
 import { emptyWordRules } from '@/lib/word-rules';
@@ -182,6 +182,84 @@ describe('syncing Gmail', () => {
     const gmail = fakeGmail(['gone', 'm1']);
     gmail.client.get = async (id) => (id === 'gone' ? null : message(id));
     expect(await syncGmail(db, () => gmail.client, { ...quick, now: start })).toMatchObject({ state: 'done', waiting: 0 });
+  });
+
+  it('files an email with a character the database refuses, and the mail behind it', async () => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('behind');
+    gmail.arrive('nul', `${rejection.text}\0`, ['INBOX'], 'Ihre\0 Bewerbung');
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ state: 'done', filed: 2, waiting: 0 });
+  });
+
+  it('reads the mail behind a message that keeps failing, and sets that one aside after enough tries', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('behind');
+    gmail.arrive('broken');
+    const get = gmail.client.get;
+    // A date no database column holds: it passes the shape check and fails when stored.
+    gmail.client.get = async (id) => ({ ...(await get(id) as object), ...(id === 'broken' && { internalDate: '9'.repeat(30) }) });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ state: 'done', filed: 1, waiting: 1 });
+    for (let run = 2; run < MESSAGE_ATTEMPTS; run++) await syncGmail(db, () => gmail.client, { ...quick, now: later(run) });
+    expect(await waitingCount(db)).toBe(1);
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(MESSAGE_ATTEMPTS) })).toMatchObject({ state: 'done', waiting: 0 });
+    expect(logged).toHaveBeenCalledTimes(MESSAGE_ATTEMPTS);
+    logged.mockRestore();
+  });
+
+  const listsCompanies = /from "jobs" where .*order by "jobs"\."updated_at"/;
+  // No job wording: mail like this is only kept when its sender is on the board.
+  const plainReply = 'Hello, could we talk on Tuesday?';
+
+  it('files a reply whose company is added while earlier mail downloads', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('first', plainReply, ['INBOX'], 'Hi', 'Kim <kim@globex.example>');
+    gmail.arrive('second', plainReply, ['INBOX'], 'Hi', 'Kim <kim@globex.example>');
+    let downloads = 0;
+    const get = gmail.client.get;
+    gmail.client.get = async (id) => {
+      if (++downloads === 2) await add('Globex');
+      return get(id);
+    };
+    const judge: Judge = async () => ({ kind: 'interview', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' });
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1), judge })).toMatchObject({ downloaded: 2, filed: 1 });
+  });
+
+  it('reads a message again when its company is added just before it would be let go', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('reply', plainReply, ['INBOX'], 'Hi', 'Kim <kim@globex.example>');
+    const transaction = db.transaction.bind(db);
+    let added = false;
+    queries.length = 0;
+    // The job lands after the company list was read for this message and before anything was written about it.
+    const spy = vi.spyOn(db, 'transaction').mockImplementation(async (...args) => {
+      if (!added && queries.some((query) => listsCompanies.test(query))) {
+        added = true;
+        await add('Globex');
+      }
+      return transaction(...args);
+    });
+    const judge: Judge = async () => ({ kind: 'interview', phrase: '', judgedBy: 'test-model', confidence: 0.9, reason: '' });
+    const result = await syncGmail(db, () => gmail.client, { ...quick, now: later(1), judge });
+    spy.mockRestore();
+    expect(added).toBe(true);
+    expect(result).toMatchObject({ downloaded: 1, filed: 1 });
+  });
+
+  it('loads the company list once while no job changes', async () => {
+    await add('Acme');
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    for (const id of ['a', 'b', 'c']) gmail.arrive(id, 'Your order is on its way.', ['INBOX'], 'Pizza Roma');
+    queries.length = 0;
+    await syncGmail(db, () => gmail.client, { ...quick, now: later(1) });
+    expect(queries.filter((query) => listsCompanies.test(query))).toHaveLength(1);
   });
 
   it('finds an email again when its company is added later, without asking Gmail', async () => {

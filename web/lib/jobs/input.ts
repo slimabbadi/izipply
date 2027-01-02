@@ -14,7 +14,9 @@ export const details = {
   tasks: z.array(z.string()).transform(sanitizeItems).optional(),
 };
 
-/** New job fields only; existing text fields keep the rules they had before these fields existed. */
+const cleanText = (limit: z.ZodString) => z.string().transform(stripUnprintable).pipe(limit);
+
+/** New job fields only; existing text fields keep the limits they had before these fields existed. */
 const cleanSalary = z.string().transform(stripUnprintable).transform((value) => value.trim()).pipe(z.string().max(120));
 const cleanTag = z.string().transform(stripUnprintable).transform((value) => value.trim())
   .pipe(z.string().min(1).max(40));
@@ -22,12 +24,12 @@ const arrangementSchema = z.enum(ARRANGEMENTS).nullable();
 const tagsSchema = z.array(cleanTag).max(20);
 
 export const jobInput = z.object({
-  company: z.string().trim().max(200),
-  title: z.string().trim().max(300),
-  location: z.string().trim().max(200),
+  company: cleanText(z.string().trim().max(200)),
+  title: cleanText(z.string().trim().max(300)),
+  location: cleanText(z.string().trim().max(200)),
   // Rendered as a link, so nothing but http(s).
   url: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]),
-  notes: z.string().max(20_000),
+  notes: cleanText(z.string().max(20_000)),
   salary: cleanSalary.default(''),
   arrangement: arrangementSchema.default(null),
   tags: tagsSchema.default([]),
