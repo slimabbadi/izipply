@@ -5,6 +5,8 @@
  * Unicode code points (a surrogate pair is one character).
  */
 
+import { stripUnprintable } from './unprintable';
+
 declare const output: unique symbol;
 
 export type ParseResult<T> = { success: true; data: T } | { success: false; error: Error };
@@ -82,9 +84,11 @@ function codePointLength(value: string): number {
   return count;
 }
 
-export function string(options: { min?: number; max?: number } = {}): Schema<string> {
-  return fromCheck((input) => {
-    if (typeof input !== 'string') return INVALID;
+/** `clean` removes unprintable characters before the limits are checked. */
+export function string(options: { min?: number; max?: number; clean?: boolean } = {}): Schema<string> {
+  return fromCheck((raw) => {
+    if (typeof raw !== 'string') return INVALID;
+    const input = options.clean ? stripUnprintable(raw) : raw;
     if (options.min !== undefined || options.max !== undefined) {
       const length = codePointLength(input);
       if (options.min !== undefined && length < options.min) return INVALID;

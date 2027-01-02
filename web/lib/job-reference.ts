@@ -24,7 +24,7 @@ export const MAX_SUBMITTED_CONTACTS = 200;
  * The waitlist's pattern: umlauts are valid for German recruiters, control and invisible characters
  * are refused, and the domain needs a dot. Anchored, so an address can't smuggle a second one in.
  */
-const EMAIL_PATTERN = /^[^\s@"\p{C}]{1,64}@(?=[^@]{1,255}$)[^\s@\p{C}]+\.[^\s@\p{C}]*[^\s@\p{C}.]$/u;
+const EMAIL_PATTERN = /^[^\s@"\p{C}]{1,64}@(?=[^@]{1,255}$)[^\s@\p{C}][^\s@\p{C}.]*\.[^\s@\p{C}]*[^\s@\p{C}.]$/u;
 
 /** Postgres text cannot hold NUL; other C0 controls would render as nothing and hide text. */
 const descriptionSchema = z

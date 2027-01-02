@@ -154,7 +154,7 @@ describe('the legal pages', () => {
     ['en', 'nothing'],
   ])('answers /%s/%s with a 404', async (locale, legal) => {
     await expect(render(locale, legal)).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
-    expect(await metadata(locale, legal)).toEqual({});
+    expect(await metadata(locale, legal)).toEqual({ title: { absolute: 'Page not found – izipply' } });
   });
 });
 
