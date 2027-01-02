@@ -4,17 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardTour, HeroPreview, LandingDemo, SidePanelExample, TOUR_STEP_MS } from '@/app/(site)/[locale]/landing-demo';
 import { LANDING } from '@/app/(site)/[locale]/landing-copy';
 import { AgentSuggestions, INSTALL_COMMANDS, InstallGuide, SendToComputer, Story } from '@/app/(site)/[locale]/landing-widgets';
+import { SiteMotion } from '@/app/(site)/[locale]/motion';
 import { buttons, click, mount } from './fixtures/dom';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/en' }));
 
 /** Every IntersectionObserver the page makes, so a test can say what is on screen. */
 let observers: { callback: IntersectionObserverCallback; targets: Element[] }[] = [];
 let reducedMotion = false;
+let oneColumn = false;
 let fetchSpy: ReturnType<typeof vi.fn>;
 let beaconSpy: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   observers = [];
   reducedMotion = false;
+  oneColumn = false;
   vi.stubGlobal('IntersectionObserver', class {
     entry: { callback: IntersectionObserverCallback; targets: Element[] };
     constructor(callback: IntersectionObserverCallback) {
@@ -28,7 +33,7 @@ beforeEach(() => {
   });
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
-    value: (media: string) => ({ matches: reducedMotion && media.includes('reduce'), media, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    value: (media: string) => ({ matches: (reducedMotion && media.includes('reduce')) || (oneColumn && media.includes('max-width: 900px')), media, addEventListener: () => undefined, removeEventListener: () => undefined }),
   });
   Element.prototype.scrollIntoView = vi.fn();
   fetchSpy = vi.fn();
@@ -148,6 +153,19 @@ describe('the landing dashboard demo', () => {
     await act(async () => { vi.advanceTimersByTime(TOUR_STEP_MS * 3); });
     expect(text(container, '.ln-tour-tabs button[aria-pressed="true"]')).toBe('Overview');
     expect(text(container, '.ln-tour-toggle')).toContain('Play tour');
+  });
+
+  it('never turns on its own in one column, where a turn would move the page, but plays when asked', async () => {
+    oneColumn = true;
+    vi.useFakeTimers();
+    const { container } = await demo();
+    const pressed = () => text(container, '.ln-tour-tabs button[aria-pressed="true"]');
+    await show(container.querySelector('.ln-views')!);
+    await act(async () => { vi.advanceTimersByTime(TOUR_STEP_MS * 3); });
+    expect(pressed()).toBe('Overview');
+    await click(button(container, 'Play tour'));
+    await act(async () => { vi.advanceTimersByTime(TOUR_STEP_MS); });
+    expect(pressed()).toBe('Replies');
   });
 
   it('lists the page’s jobs in the side panel example, opens a picked one in its place, and leads back to it', async () => {
@@ -344,5 +362,72 @@ describe('sending the page to a computer', () => {
     const shown = `On your computer, open ${window.location.host}${window.location.pathname}`;
     expect(await send(undefined)).toBe(shown);
     expect(await send(undefined, vi.fn().mockRejectedValue(new Error('denied')))).toBe(shown);
+  });
+});
+
+describe('motion on the landing page', () => {
+  /** jsdom has no layout or animations: place every element by its order in the page and record what is played. */
+  function recordMotion() {
+    const played: Element[] = [];
+    const animate = vi.fn(function (this: Element) {
+      played.push(this);
+      return { cancel: vi.fn() } as unknown as Animation;
+    });
+    Object.defineProperty(Element.prototype, 'animate', { value: animate, configurable: true });
+    vi.stubGlobal('DOMRect', class { constructor(public x: number, public y: number, public width: number, public height: number) {} });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { x: 0, y: [...document.querySelectorAll('*')].indexOf(this) * 10, width: 100, height: 40 } as DOMRect;
+    });
+    return { travelled: () => played.splice(0).filter((node) => node.matches('.ln-job-slot')).map((node) => node.querySelector('strong')!.textContent) };
+  }
+  afterEach(() => { Reflect.deleteProperty(Element.prototype, 'animate'); });
+
+  it('moves a confirmed job across the board the first time the board is opened, and only then', async () => {
+    const motion = recordMotion();
+    const { container } = await demo();
+    await click(button(container, 'Applications'));
+    expect(motion.travelled(), 'nothing was confirmed yet').toEqual([]);
+    await click(button(container, 'Overview'));
+    await click(button(container, 'Mark as interviewing'));
+    await click(button(container, 'Applications'));
+    expect(motion.travelled()).toContain('Nordlicht Software');
+    await click(button(container, 'Overview'));
+    await click(button(container, 'Applications'));
+    expect(motion.travelled()).toEqual([]);
+  });
+
+  it('plays nothing under reduced motion', async () => {
+    reducedMotion = true;
+    recordMotion();
+    const { container } = await demo();
+    await click(button(container, 'Mark as interviewing'));
+    await click(button(container, 'Applications'));
+    await click(container.querySelector('.ln-side-row')!);
+    expect(Element.prototype.animate).not.toHaveBeenCalled();
+  });
+
+  it('underlines only the chosen tab', async () => {
+    const { container } = await demo();
+    await click(button(container, 'Calendar'));
+    expect([...container.querySelectorAll('.ln-tab-line')].map((line) => line.parentElement!.textContent)).toEqual(['Calendar']);
+  });
+
+  it('scrolls smoothly to in-page links, but not for the skip link or under reduced motion', async () => {
+    const root = document.documentElement;
+    const { container } = await mount(createElement(Fragment, null,
+      createElement(SiteMotion),
+      createElement('a', { href: '#install', id: 'section' }, 'Installation'),
+      createElement('a', { href: '#content', className: 'lp-skip' }, 'Skip'),
+    ));
+    vi.useFakeTimers();
+    await click(container.querySelector('.lp-skip')!);
+    expect(root.style.scrollBehavior).toBe('');
+    await click(container.querySelector('#section')!);
+    expect(root.style.scrollBehavior).toBe('smooth');
+    vi.advanceTimersByTime(100);
+    expect(root.style.scrollBehavior, 'later scrolling, by keyboard focus for one, stays instant').toBe('');
+    reducedMotion = true;
+    await click(container.querySelector('#section')!);
+    expect(root.style.scrollBehavior).toBe('');
   });
 });

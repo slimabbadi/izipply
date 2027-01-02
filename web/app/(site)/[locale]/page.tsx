@@ -95,7 +95,7 @@ function Route() {
         );
       })}
       {([[95, 93, 'filled'], [340, 166, 'applied'], [579, 65, 'interviewing']] as const).map(([cx, cy, status]) => (
-        <g key={status}>
+        <g key={status} className={`is-${status}`}>
           <circle cx={cx} cy={cy} r="8" fill="var(--bg)" stroke={`var(--s-${status})`} strokeWidth="2" />
           <circle cx={cx} cy={cy} r="3" fill={`var(--s-${status})`} />
         </g>

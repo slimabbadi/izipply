@@ -4,6 +4,7 @@ import { APP_TITLE, siteUrl } from '@/lib/site';
 import { RootDocument } from '../../root-document';
 import { isLocale } from './copy';
 import '../site-entry.css';
+import { SiteMotion } from './motion';
 import './site.css';
 
 // These pages are public: no owner check here, and they read nothing from the database.
@@ -34,6 +35,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<'/[lo
   return (
     <RootDocument lang={locale}>
       <div className="site">{children}</div>
+      <SiteMotion />
     </RootDocument>
   );
 }

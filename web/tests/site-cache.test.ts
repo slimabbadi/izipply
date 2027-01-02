@@ -138,7 +138,7 @@ describe('only the active locale copy reaches client components', () => {
     .filter((name) => readFileSync(join(siteFolder, name), 'utf8').trimStart().startsWith("'use client'"));
 
   it('has the expected client components', () => {
-    expect(clientFiles.sort()).toEqual(['landing-demo.tsx', 'landing-widgets.tsx', 'waitlist-form.tsx']);
+    expect(clientFiles.sort()).toEqual(['landing-demo.tsx', 'landing-widgets.tsx', 'motion.tsx', 'waitlist-form.tsx']);
   });
 
   it.each(readdirSync(siteFolder).filter((name) => name.endsWith('.tsx')))(

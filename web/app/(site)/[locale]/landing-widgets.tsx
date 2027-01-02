@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Check, Download, RotateCcw } from 'lucide-rea
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DOWNLOAD_URL } from '@/lib/site';
 import type { LandingCopy } from './landing-copy';
+import { Glide, TabLine, Travel, useFadeOnChange } from './motion';
 
 /** The commands the manual install shows and copies. */
 export const INSTALL_COMMANDS = ['git clone https://github.com/slimabbadi/izipply.git', 'cd izipply', 'pnpm install', 'pnpm build'].join('\n');
@@ -26,7 +27,7 @@ export function OnVisible({ className, children }: { className: string; children
     if (!node) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry?.isIntersecting) { setSeen(true); observer.disconnect(); }
-    });
+    }, { threshold: 0.5 });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
@@ -47,6 +48,8 @@ export function Story({ copy, statuses, locale }: { copy: LandingCopy['story']; 
   const [notesOpen, setNotesOpen] = useState(false);
   const select = useRef<HTMLSelectElement>(null);
   const stepButton = useRef<HTMLButtonElement>(null);
+  const cueBox = useRef<HTMLDivElement>(null);
+  const hintBox = useRef<HTMLSpanElement>(null);
   const form = english ? copy.forms.en : copy.forms.de;
 
   useEffect(() => {
@@ -75,36 +78,40 @@ export function Story({ copy, statuses, locale }: { copy: LandingCopy['story']; 
   const hint = step === 1 ? (nudge && !workMode ? form.choose : workMode ? form.ready : form.missing) : copy.hints[step];
   const screen = Math.max(0, step - 1);
   const [cue, context] = copy.cues[step]!;
+  useFadeOnChange(cueBox, step);
+  useFadeOnChange(hintBox, hint);
 
   return (
     <>
-      <div className="ln-progress" role="group" aria-label={copy.stepsLabel}>
+      <Travel watch={PROGRESS_OF_STEP[step]} className="ln-progress" role="group" aria-label={copy.stepsLabel}>
         {copy.steps.map((label, i) => (
           <Fragment key={label}>
             {i > 0 && <span className="ln-progress-line" aria-hidden="true" />}
             <button type="button" className={`is-${['accent', 'filled', 'attention', 'applied', 'interviewing', 'offer'][i]}`} aria-pressed={PROGRESS_OF_STEP[step] === i} onClick={() => go(i === 5 ? LAST_STEP : i)}>
-              <i className="ln-dot" aria-hidden="true" /> {label}
+              <i className="ln-dot" aria-hidden="true" /> {label}{PROGRESS_OF_STEP[step] === i && <TabLine />}
             </button>
           </Fragment>
         ))}
-      </div>
+      </Travel>
       <div className="ln-story">
         <div>
-          <h3 className="ln-cue">{cue}</h3>
-          <p className="ln-lede">{context}</p>
+          <div ref={cueBox}>
+            <h3 className="ln-cue">{cue}</h3>
+            <p className="ln-lede">{context}</p>
+          </div>
           <button type="button" className="btn quiet" onClick={() => go(0)}><RotateCcw className="icon" size={16} aria-hidden="true" />{copy.restart}</button>
         </div>
         <div className="ln-sheet">
           <div className="ln-sheet-head"><strong>{copy.role}</strong><span>{copy.company}</span></div>
-          <div aria-live="polite">
+          <Glide watch={step} swap={screen} aria-live="polite">
             {screen === 0 && (
               <div className="ln-screen">
                 <div className="ln-form-head">
                   <span>{copy.formLabel}</span>
-                  <div className="ln-tabs ln-form-langs">
-                    <button type="button" lang="de" aria-pressed={!english} onClick={() => setEnglish(false)}>Deutsch</button>
-                    <button type="button" lang="en" aria-pressed={english} onClick={() => setEnglish(true)}>English</button>
-                  </div>
+                  <Travel watch={english} className="ln-tabs ln-form-langs">
+                    <button type="button" lang="de" aria-pressed={!english} onClick={() => setEnglish(false)}>Deutsch{!english && <TabLine />}</button>
+                    <button type="button" lang="en" aria-pressed={english} onClick={() => setEnglish(true)}>English{english && <TabLine />}</button>
+                  </Travel>
                 </div>
                 <div className="ln-form" lang={english ? 'en' : 'de'}>
                   {form.labels.map((label, i) => (
@@ -130,21 +137,21 @@ export function Story({ copy, statuses, locale }: { copy: LandingCopy['story']; 
               </div>
             )}
             {screen === 1 && (
-              <div className="ln-screen ln-enter">
+              <div className="ln-screen">
                 <div className="ln-screen-row"><span className="status s-applied">{statuses.applied}</span><span className="is-attention">{copy.followDue}</span></div>
                 <div className="ln-follow-bar" />
                 <p>{copy.followText}</p>
               </div>
             )}
             {screen === 2 && (
-              <div className="ln-screen ln-enter">
+              <div className="ln-screen">
                 <div className="ln-screen-row ln-screen-change"><span className="status s-applied">{statuses.applied}</span><ArrowRight className="icon" size={14} aria-hidden="true" /><span className="status s-interviewing">{statuses.interviewing}</span></div>
                 <h4 className="ln-mail-title">{copy.reply.title}</h4>
                 <p>{copy.reply.body}</p>
               </div>
             )}
             {screen === 3 && (
-              <div className="ln-screen ln-enter">
+              <div className="ln-screen">
                 <div className="ln-screen-row"><span className="status s-interviewing">{statuses.interviewing}</span><span>{copy.interview.when}</span></div>
                 <h4 className="ln-mail-title">{copy.interview.title}</h4>
                 <p>{copy.interview.meta}</p>
@@ -155,21 +162,21 @@ export function Story({ copy, statuses, locale }: { copy: LandingCopy['story']; 
               </div>
             )}
             {screen === 4 && (
-              <div className="ln-screen ln-enter">
+              <div className="ln-screen">
                 <div className="ln-event is-interviewing">{copy.calendar.when}<p>{copy.calendar.what}</p></div>
                 <p className="ln-screen-note">{copy.calendar.note}</p>
               </div>
             )}
             {screen === 5 && (
-              <div className="ln-screen ln-enter">
+              <div className="ln-screen">
                 <div className="ln-screen-row"><span className="status s-offer">{statuses.offer}</span><span className="ln-small">{copy.offer.meta}</span></div>
                 <h4 className="ln-offer-title">{copy.offer.title}</h4>
                 <p>{copy.offer.body}</p>
               </div>
             )}
-          </div>
+          </Glide>
           <div className="ln-sheet-foot">
-            <span className="ln-small">{hint}</span>
+            <span ref={hintBox} className="ln-small">{hint}</span>
             <span className={`ln-step${step === 0 ? ' is-prompt' : ''}${seen ? ' is-seen' : ''}`}>
               <button ref={stepButton} type="button" className="btn primary" onClick={press}>{copy.actions[step]}</button>
             </span>
@@ -206,7 +213,7 @@ export function AgentSuggestions({ copy }: { copy: LandingCopy['agents'] }) {
         <button type="button" className="btn quiet" onClick={() => setStates(copy.items.map(() => 'open'))}>{copy.reset}</button>
       </div>
       {copy.items.map((item, i) => (
-        <div key={item.action} className="ln-suggestion">
+        <Glide key={item.action} watch={states[i]} className="ln-suggestion">
           <div className="ln-suggestion-row">
             <div>{item.action}<p>{item.detail}</p></div>
             {states[i] === 'open' ? (
@@ -218,8 +225,8 @@ export function AgentSuggestions({ copy }: { copy: LandingCopy['agents'] }) {
               <button type="button" className="btn" data-focus={`undo-${i}`} onClick={() => set(i, 'open')}>{copy.undo}</button>
             )}
           </div>
-          <div className="ln-suggestion-done" aria-live="polite">{states[i] === 'accepted' ? item.done : states[i] === 'dismissed' ? copy.dismissed : ''}</div>
-        </div>
+          <div className="ln-suggestion-done" aria-live="polite">{states[i] !== 'open' && <span className="ln-enter">{states[i] === 'accepted' ? item.done : copy.dismissed}</span>}</div>
+        </Glide>
       ))}
     </div>
   );
@@ -228,6 +235,8 @@ export function AgentSuggestions({ copy }: { copy: LandingCopy['agents'] }) {
 /** A block of text to copy, with a button that copies it or, without clipboard access, selects it. */
 function CopyBlock({ text, label, copied, selected }: { text: string; label: string; copied: string; selected: string }) {
   const pre = useRef<HTMLPreElement>(null);
+  // Copying again shows the same words, so the notice plays again to answer the press.
+  const [presses, setPresses] = useState(0);
   const [notice, setNotice] = useState('');
   // Without clipboard access (a refusal, or no Clipboard API on plain http), select the text for the visitor to copy.
   const select = () => {
@@ -241,6 +250,7 @@ function CopyBlock({ text, label, copied, selected }: { text: string; label: str
     setNotice(selected);
   };
   const copy = () => {
+    setPresses((n) => n + 1);
     if (!navigator.clipboard) return select();
     navigator.clipboard.writeText(text).then(() => setNotice(copied), select);
   };
@@ -248,7 +258,7 @@ function CopyBlock({ text, label, copied, selected }: { text: string; label: str
     <div className="ln-code">
       <pre ref={pre} tabIndex={0}>{text}</pre>
       <div className="ln-code-foot">
-        <span className="ln-small" aria-live="polite">{notice}</span>
+        <span className="ln-small" aria-live="polite">{notice && <span key={presses} className="ln-enter">{notice}</span>}</span>
         <button type="button" className="btn" onClick={copy}>{label}</button>
       </div>
     </div>
@@ -281,7 +291,7 @@ export function SendToComputer({ copy, primary }: { copy: LandingCopy['send']; p
   return (
     <div className="ln-send">
       <button type="button" className={primary ? 'btn primary ln-cta' : 'btn ln-cta'} onClick={() => { send().catch(showAddress); }}>{copy.label}</button>
-      <p className="ln-small" aria-live="polite">{notice}</p>
+      <p className="ln-small" aria-live="polite">{notice && <span className="ln-enter">{notice}</span>}</p>
     </div>
   );
 }
@@ -294,9 +304,10 @@ export function InstallGuide({ copy, send, agentHref }: { copy: LandingCopy['ins
   ));
   return (
     <>
-      <div className="ln-tabs ln-install-tabs" role="group" aria-label={copy.tabsLabel}>
-        {copy.tabs.map((label, i) => <button key={label} type="button" aria-pressed={way === i} onClick={() => setWay(i)}>{label}</button>)}
-      </div>
+      <Travel watch={way} className="ln-tabs ln-install-tabs" role="group" aria-label={copy.tabsLabel}>
+        {copy.tabs.map((label, i) => <button key={label} type="button" aria-pressed={way === i} onClick={() => setWay(i)}>{label}{way === i && <TabLine />}</button>)}
+      </Travel>
+      <Glide watch={way} swap={way}>
       {way === 0 ? (
         <div className="ln-install">
           <div>
@@ -338,6 +349,7 @@ export function InstallGuide({ copy, send, agentHref }: { copy: LandingCopy['ins
           </div>
         </div>
       )}
+      </Glide>
     </>
   );
 }
