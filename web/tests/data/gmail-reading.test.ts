@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { guessCompany, guessRole } from '@/lib/guess';
 import { GMAIL_STALE_MS, gmailHealth } from '@/lib/gmail-account';
@@ -47,6 +48,33 @@ describe('reading what an email means', () => {
     ['Thanks for applying! In the meantime, we invite you to learn more about us on our website.', 'received'],
     ['We would like to invite you for a short call next week.', 'interview'],
     ['Our office moved to a new address.', undefined],
+    // Receipts that thank for the documents, for the interest, or for having applied.
+    ['Vielen Dank für dein Interesse an unserer Agentur und die Zusendung deiner Bewerbungsunterlagen.', 'received'],
+    ['Herzlichen Dank für die Zusendung Ihrer Bewerbungsunterlagen.', 'received'],
+    ['Vielen Dank für Ihr Interesse an Initech und Ihre Bewerbung.', 'received'],
+    ['Danke, dass du dich bei uns beworben hast!', 'received'],
+    ['Wir bestätigen den Eingang Ihrer Bewerbungsunterlagen.', 'received'],
+    ['Deine Bewerbung als Developer wurde erfolgreich versendet.', 'received'],
+    ['Alex, your application was sent to Initech', 'received'],
+    ['Vielen Dank für die Zusendung deiner Bewerbungsunterlagen. Leider müssen wir dir absagen.', 'rejected'],
+    ['We appreciate your interest in our company and the time you invested in this application. We are carefully reviewing applications currently.', 'received'],
+    ['We appreciate the time you invested in this application. We are carefully reviewing applications, but will not be moving forward with yours.', 'rejected'],
+    ['Wir haben deine Bewerbung für die Position bei Schöne Dinge Für Alle GmbH erhalten', 'received'],
+    // The same words when nobody has applied yet.
+    ['We are carefully reviewing applications for our fellowship. Apply before Friday!', undefined],
+    ['We are currently reviewing your application and wanted to ask about your notice period.', undefined],
+    ['Wir haben deine Bewerbung für die Position bei Initech noch nicht erhalten.', undefined],
+    ['Vielen Dank für Ihr Interesse. Wir bitten um Zusendung Ihrer Bewerbungsunterlagen.', undefined],
+    ['Sobald wir Ihre Bewerbungsunterlagen erhalten haben, melden wir uns.', undefined],
+    ['Nach Eingang Ihrer Bewerbungsunterlagen rufen wir Sie an.', undefined],
+    ['Deine Bewerbung bei Initech wurde noch nicht abgeschickt.', undefined],
+    ['Deine Bewerbung wurde an Initech nicht übermittelt.', undefined],
+    ['Deine Bewerbung wurde an den Arbeitgeber noch nicht gesendet.', undefined],
+    ['Your application to Initech has not been successfully submitted.', undefined],
+    ['Wir freuen uns auf den Eingang Ihrer Bewerbungsunterlagen.', undefined],
+    ['Du erhältst diesen Newsletter, weil du dich einmal bei uns beworben hast.', undefined],
+    ['Vielen Dank für dein Interesse an unserem Newsletter.', undefined],
+    ['Wir haben Ihre Unterlagen erhalten und prüfen Ihren Antrag.', undefined],
   ])('%s', (text, meaning) => {
     expect(findMeaning(text)?.meaning).toBe(meaning);
   });
@@ -227,6 +255,8 @@ describe('guessing the company an application email is about', () => {
   it.each([
     ['a gap after the German phrase', `für die Stelle${' '.repeat(8000)}!`, ''],
     ['the German phrase over and over', 'für die Stelle '.repeat(3000), ''],
+    ['a gap after the applied-for position', `Bewerbung auf die Position${' '.repeat(8000)}!`, ''],
+    ['the applied-for position over and over', 'auf die Position '.repeat(3000), ''],
     ['a gap before the company', `x${' '.repeat(40_000)} - Initech Group`, ''],
     ['a gap in the body', 'Hello', `für die Stelle${' '.repeat(1480)}!`],
   ])('reads hostile mail without stalling: %s', (_, subject, text) => {
@@ -239,6 +269,21 @@ describe('guessing the company an application email is about', () => {
     const text = 'Ihre Bewerbung für die Stelle Software Engineer, Web Development (all genders) wurde erfolgreich übermittelt.';
     expect(guessRole({ ...mail('Workable <noreply@candidates.workablemail.com>', 'Danke für Ihre Bewerbung bei Initech Group'), text }, 'Initech Group'))
       .toBe('Software Engineer, Web Development');
+  });
+
+  it.each([
+    ['Deine Bewerbung auf die Position Fullstack Developer (m/w/d) - E-Commerce mit Initech', '', 'Fullstack Developer'],
+    ['Deine Bewerbung bei Initech - Wir haben deine Bewerbung erhalten', 'Danke für deine Bewerbung auf die Stelle Senior Frontend Entwickler:in und dein Interesse.', 'Senior Frontend Entwickler:in'],
+    ['Deine Bewerbung', 'Vielen Dank für dein Interesse an der Position Product Owner bei Initech.', 'Product Owner'],
+    ['Deine Bewerbung', 'Danke für deine Bewerbung als Leiter Vertrieb und Marketing und dein Interesse.', 'Leiter Vertrieb und Marketing'],
+    ['Deine Bewerbung als SAP IST Consultant (m/w/d)', '', 'SAP IST Consultant'],
+    ['Deine Bewerbung als Leiter Einkauf und die Logistik (m/w/d)', '', 'Leiter Einkauf und die Logistik'],
+    // The mail never says which role.
+    ['Deine Bewerbung', 'Danke für dein Interesse an der Stelle\nWir melden uns bald.', ''],
+    ['Deine Bewerbung bei Initech - Wir haben deine Bewerbung erhalten', 'Wir melden uns, sobald die Stelle besetzt ist.', ''],
+    ['Deine Bewerbung', 'Wir haben viele Bewerbungen auf die Stelle erhalten.', ''],
+  ])('reads the role of "%s" / "%s" as "%s"', (subject, text, role) => {
+    expect(guessRole(mail('Initech <jobs@initech.example>', subject, text), 'Initech')).toBe(role);
   });
 
   it('reads the role, and not the company, from the subject', () => {
@@ -270,6 +315,38 @@ describe('reading a Gmail message', () => {
   it('reads emails that only have HTML', () => {
     const html = '<style>p{color:red}</style><p>F&uuml;r &amp;#8364;</p><p>Gr&#252;&szlig;e</p>';
     expect(read({ mimeType: 'text/html', body: { data: b64(html) } }).text.replace(/\s+/g, ' ').trim()).toBe('Für &#8364; Grüße');
+  });
+
+  it('drops characters the database refuses, from the text, an entity and the headers', () => {
+    const headers = [{ name: 'From', value: 'Ac\0me <jobs@acme.de>' }, { name: 'Subject', value: 'Ihre\0 Bewerbung' }];
+    const got = read({ mimeType: 'text/plain', headers, body: { data: b64('Hallo\0 Welt\nZeile') } });
+    expect(got).toMatchObject({ from: 'Acme <jobs@acme.de>', subject: 'Ihre Bewerbung', text: 'Hallo Welt\nZeile' });
+    expect(read({ mimeType: 'text/html', body: { data: b64('Hallo&#0;&#x0; Welt') } }).text).toBe('Hallo Welt');
+  });
+
+  it('keeps the address of a sender whose name is very long', () => {
+    const headers = [{ name: 'From', value: `${'x'.repeat(50_000)} <jobs@acme.de>` }, { name: 'Subject', value: 'y'.repeat(50_000) }];
+    const got = read({ mimeType: 'text/plain', headers });
+    expect(got.from).toMatch(/^x+ <jobs@acme\.de>$/);
+    expect([got.from.length, got.subject.length]).toEqual([1000, 1000]);
+  });
+
+  it.each(['<', '<!--', '<style ', '<script>', '<head', '<a', '<>', '&', '&#1', '<!-- --><style>'])('reads a large mail of %j quickly', (piece) => {
+    const data = b64(piece.repeat(Math.ceil(2_000_000 / piece.length)));
+    const start = performance.now();
+    read({ mimeType: 'text/html', body: { data } });
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('turns HTML into the same text as the three replacements it stands for', () => {
+    const reference = (html: string) => html
+      .replace(/<!--[\s\S]*?--!?>|<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ');
+    const piece = fc.constantFrom('<', '>', '<!--', '-->', '--!>', '--', '<style', '<STYLE>', '</style>', '</Style>', '<script>', '</script>', '<head', '</head>', '<header>', '<p>', ' ', 'a', '<>', 'İ');
+    fc.assert(fc.property(fc.array(piece, { maxLength: 14 }), (pieces) => {
+      const html = pieces.join('');
+      expect(read({ mimeType: 'text/html', body: { data: b64(html) } }).text).toBe(reference(html));
+    }), { numRuns: 5000 });
   });
 
   it('reads older encodings', () => {

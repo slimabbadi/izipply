@@ -16,6 +16,8 @@ export interface WaitingNotifications {
   total: number;
   /** The release the server runs. Absent from servers before it was sent. */
   serverVersion?: string;
+  /** The strong ETag returned by `/api/notifications`, so unchanged polls get 304 without rewriting storage. */
+  etag?: string;
 }
 
 function isEvent(value: unknown): value is NotificationEvent {
@@ -40,6 +42,7 @@ export function parseWaiting(raw: unknown): WaitingNotifications | undefined {
   return {
     url: value.url, generation: value.generation, events, total: value.total,
     ...(typeof value.serverVersion === 'string' && { serverVersion: value.serverVersion }),
+    ...(typeof value.etag === 'string' && { etag: value.etag }),
   };
 }
 

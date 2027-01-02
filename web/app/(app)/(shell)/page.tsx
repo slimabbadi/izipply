@@ -21,16 +21,22 @@ import { NewMail } from '@/components/whats-new';
 import { dueActivities, SCHEDULE_AHEAD } from '@/lib/activities';
 import { ACTIVITY_LABEL } from '@/lib/activity-kind';
 import { requireOwner } from '@/lib/auth';
+import { nextFirst } from '@/lib/conversation-order';
 import { ago, agoInline, calendarDay, dayLabel, dayOf, dayPlus, daysSince, longDate } from '@/lib/dates';
 import { db } from '@/lib/db';
-import { contradicts, foundApplications, pendingEmails } from '@/lib/emails';
+import { contradicts, pendingEmails } from '@/lib/emails';
 import { gmailHealth, gmailHealthRow } from '@/lib/gmail-account';
-import { applicationStreak, homeLayout, jobsInConversation, recentRejections } from '@/lib/home';
+import {
+  applicationStreak, jobsInConversation, recentRejections, requestConfirmedOffers, requestFoundApplications,
+  requestHomeSettings, requestPendingProposals,
+} from '@/lib/home';
 import { HOME_SECTION_LABEL, hiddenSections, type HomeArea, type HomeSectionId } from '@/lib/home-layout';
-import { confirmedInvitationOffers, invitationViewsForMessages } from '@/lib/invitations';
-import { listJobCards } from '@/lib/jobs';
-import { pendingProposals } from '@/lib/mcp/proposals';
+import { invitationViewsForMessages } from '@/lib/invitations';
+import { jobLinks, listHomeJobs } from '@/lib/jobs';
+import { automaticAdditions } from '@/lib/mcp/automatic';
+import { pairReceipts } from '@/lib/mcp/receipts';
 import { isNoResponse } from '@/lib/no-response';
+import { nextStep } from '@/lib/next-step';
 import { isClosed, QUIET_DAYS, UNLIKELY_DAYS, waitingSince } from '@/lib/stages';
 import styles from './home.module.css';
 
@@ -54,20 +60,25 @@ export default async function Home() {
   await requireOwner();
   const now = new Date();
   const today = dayOf(now);
-  const [jobs, emails, found, account, plans, proposals, streak, offers, talking, rejected, layout] = await Promise.all([
-    listJobCards(db),
+  const [jobs, emails, mail, account, plans, proposals, added, streak, offers, talking, rejected, { layout, templates }] = await Promise.all([
+    listHomeJobs(db),
     pendingEmails(db),
-    foundApplications(db),
+    requestFoundApplications(db),
     gmailHealthRow(db),
     dueActivities(db, now, null),
-    pendingProposals(db),
+    requestPendingProposals(db),
+    automaticAdditions(db),
     applicationStreak(db, now),
-    confirmedInvitationOffers(db, now),
+    requestConfirmedOffers(db, today),
     jobsInConversation(db),
     recentRejections(db, now),
-    homeLayout(db),
+    requestHomeSettings(db),
   ]);
   const hidden = hiddenSections(layout);
+  // An application an agent suggested and the employer's receipt for it are one decision, so they are one row.
+  const receipts = hidden.has('suggestions') ? new Map<string, never>() : pairReceipts(proposals, mail);
+  const paired = new Set([...receipts.values()].map((app) => app.key));
+  const found = mail.filter((app) => !paired.has(app.key));
   const mailbox = account?.email ?? '';
   // What the worker last recorded, so the Gmail row never claims more than happened.
   const health = gmailHealth(account, now);
@@ -77,13 +88,22 @@ export default async function Home() {
   const dated = (item: { day: string; time: string | null }) => `${dayLabel(item.day, now)}${item.time ? `, ${item.time}` : ''}`;
 
   const answering = new Set(emails.map((email) => email.jobId));
-  const conversations = talking.filter((job) => !answering.has(job.id)).map((job) => {
-    // The plans come soonest first.
-    const interview = plans.find((item) => item.jobId === job.id && item.kind === 'interview');
-    return { ...job, interview };
+  const conversations = nextFirst(talking.filter((job) => !answering.has(job.id)), plans, now).map((row) => {
+    const offered = offers.find((offer) => offer.jobId === row.job.id && offer.view.kind === 'add');
+    const interview = row.next?.kind === 'interview' ? (row.over ? 'past' as const : 'coming' as const) : null;
+    const step = nextStep({ status: row.job.status, interview, invite: !!offered });
+    return { ...row, step, invite: step === 'add-invite' ? offered!.view : null };
   });
-  // An interview is said on its job's row in conversation, so Due soon leaves it out.
-  const said = new Set(hidden.has('conversation') ? [] : conversations.map((job) => job.interview?.id));
+  // An invite is said on its job's row in conversation too, so Due soon leaves it out.
+  const invited = new Set(hidden.has('conversation') ? [] : conversations.flatMap((row) => row.invite?.uid ?? []));
+  // A date is said on its job's row in conversation, so Due soon leaves it out.
+  const said = new Set(hidden.has('conversation') ? [] : conversations.filter((row) => !row.invite).map((row) => row.next?.id));
+  /** "Interview tomorrow, 14:00", "Offer to decide on by Thu 31 Dec", or when it was. */
+  const nextText = (next: (typeof plans)[number], over: boolean) => {
+    const was = `${agoInline(calendarDay(next.day), now)}${next.day === today && next.time ? `, ${next.time}` : ''}`;
+    if (next.kind === 'deadline') return over ? `Offer deadline was ${was}` : `Offer to decide on by ${inline(dated(next))}`;
+    return over ? `Interview was ${was}` : `Interview ${inline(dated(next))}`;
+  };
   const until = dayPlus(today, SCHEDULE_AHEAD);
   const due = plans.filter((item) => item.day <= until && !said.has(item.id));
   const later = new Map(plans.filter((item) => item.day > until).reverse().map((item) => [item.jobId, item]));
@@ -99,11 +119,15 @@ export default async function Home() {
       planned: plan ? `${KIND[plan.kind]} ${dayLabel(plan.day, now)}` : null,
     }];
   });
+  // Only the rows that offer a follow-up need the posting's address for its message.
+  const links = await jobLinks(db, waiting.filter((job) => job.days >= QUIET_DAYS && !job.planned).map((job) => job.id));
 
   const quiet = waiting.filter((job) => job.days >= QUIET_DAYS && job.days <= UNLIKELY_DAYS && !job.planned).length;
-  const waits = emails.length + found.length + proposals.length + quiet + offers.length + plans.filter((item) => item.day <= today).length;
+  // A suggestion that can't be accepted any more asks for no decision, so it calls nobody to Home.
+  const suggested = proposals.filter((proposal) => !proposal.problem).length;
+  const waits = emails.length + found.length + suggested + quiet + offers.length + plans.filter((item) => item.day <= today).length;
   // The badge leaves out what sits in a hidden section, so Home says what waits there.
-  const unseen = ([['found', found.length], ['suggestions', proposals.length], ['waiting', quiet]] as const)
+  const unseen = ([['found', found.length], ['suggestions', suggested], ['waiting', quiet]] as const)
     .filter(([id, count]) => count > 0 && hidden.has(id));
   const allClosed = jobs.length > 0 && jobs.every((job) => isClosed(job.status) || isNoResponse(job));
 
@@ -146,18 +170,14 @@ export default async function Home() {
       />
     ),
     conversation: (
-      <InConversation jobs={conversations.map(({ interview, appliedAt, answeredAt, ...job }) => ({
+      <InConversation jobs={conversations.map(({ job: { appliedAt, answeredAt, ...job }, next, over, step, invite }) => ({
         ...job,
+        step,
+        invite: invite && { uid: invite.uid, messageId: invite.messageId, sequence: invite.sequence, when: invite.when },
         applied: dayOrNull(appliedAt),
         answered: dayOrNull(answeredAt),
         ago: answeredAt ? agoInline(answeredAt, now) : '',
-        interview: interview ? {
-          id: interview.id,
-          text: interview.day < today ? `Interview was ${agoInline(calendarDay(interview.day), now)}` : `Interview ${inline(dated(interview))}`,
-          notes: interview.notes,
-          over: interview.day < today,
-          now: interview.day <= today,
-        } : null,
+        next: next ? { id: next.id, kind: KIND[next.kind], text: nextText(next, over), notes: next.notes, over, now: next.day <= today } : null,
       }))} />
     ),
     found: found.length > 0 && (
@@ -176,11 +196,19 @@ export default async function Home() {
         }))}
       />
     ),
-    suggestions: proposals.length > 0 && (
-      <McpProposals proposals={proposals.map(({ createdAt, appliedAt: _applied, status: _status, ...proposal }) => ({ ...proposal, when: ago(createdAt, now) }))} />
+    suggestions: (proposals.length > 0 || added.length > 0) && (
+      <McpProposals
+        mailbox={mailbox}
+        proposals={proposals.map(({ createdAt, appliedAt, separated: _separated, ...proposal }) => ({
+          ...proposal,
+          when: proposal.kind === 'add' && appliedAt ? `Sent ${agoInline(appliedAt, now)}` : ago(createdAt, now),
+          receipt: receipts.has(proposal.id) ? { ids: receipts.get(proposal.id)!.ids } : undefined,
+        }))}
+        added={added.map(({ addedAt, ...item }) => ({ ...item, when: ago(addedAt, now) }))}
+      />
     ),
     due: (
-      <TodaySchedule offers={offers.map(({ view, jobId, company, jobTitle }) => ({ jobId, company, title: jobTitle, invite: view }))} rows={due.map((item) => ({
+      <TodaySchedule offers={offers.filter(({ view }) => !invited.has(view.uid)).map(({ view, jobId, company, jobTitle }) => ({ jobId, company, title: jobTitle, invite: view }))} rows={due.map((item) => ({
         id: item.id,
         jobId: item.jobId,
         kind: KIND[item.kind],
@@ -202,7 +230,7 @@ export default async function Home() {
     waiting: (
       <div className={styles.columns}>
         {dueFirst && <div className={styles.due}>{alone.due}</div>}
-        <div className={styles.waiting}><WaitingJobs jobs={waiting} today={today} /></div>
+        <div className={styles.waiting}><WaitingJobs jobs={waiting.map((job) => ({ ...job, link: links.get(job.id) }))} today={today} remind={dayPlus(today, 7)} templates={templates} /></div>
         <div className={styles.numbers}>{side.slice(dueFirst ? 1 : 0).map(({ id }) => <Fragment key={id}>{id in alone && alone[id as keyof typeof alone]}</Fragment>)}</div>
       </div>
     ),
@@ -211,27 +239,28 @@ export default async function Home() {
   return (
     <>
       <div className={`topbar page-head ${styles.head}`}>
-        <div className={styles.title}>
+        <div>
           <h1 className="crumb">Home</h1>
-          <p className="page-meta">{longDate(now)}</p>
-        </div>
-        <div className={styles.aside}>
+          {/* A phone has room for one of the two beside the title and shows the date itself, so there the streak wins. */}
+          <p className={`page-meta ${streak.days > 1 ? 'max-desk:hidden' : ''}`}>{longDate(now)}</p>
           {streak.days > 1 && (
             <p className={styles.streak}>
-              Applied {streak.days} days in a row{streak.extendedToday ? '' : '. Send one today to keep it'}
+              {streak.extendedToday ? `Applied ${streak.days} days in a row` : (
+                <><span className="max-desk:hidden">Applied </span>{streak.days} days in a row. Send one today<span className="max-desk:hidden"> to keep it</span></>
+              )}
             </p>
           )}
-          {(jobs.length > 0 || waits > 0) && <HomeCustomize layout={layout} />}
         </div>
+        {(jobs.length > 0 || waits > 0) && <HomeCustomize layout={layout} />}
       </div>
 
       <div className={`content ${styles.page}`}>
         {gmailStopped && <GmailHealthRow health={health} />}
 
-        {jobs.length === 0 && !found.length && <StartGuide />}
+        {jobs.length === 0 && !mail.length && <StartGuide />}
 
         <HomeKept>
-          <NewMail replies={emails.map((email) => email.id)} found={hidden.has('found') ? [] : found.flatMap((app) => app.ids)}>
+          <NewMail replies={emails.map((email) => email.id)} found={hidden.has('found') ? [] : mail.flatMap((app) => app.ids)}>
             {jobs.length > 0 && waits === 0 && !gmailStopped && (
               <UnlessKept>
                 <section className={styles.calm} aria-labelledby="calm-h">

@@ -84,6 +84,17 @@ describe('job tabs helper', () => {
 });
 
 describe('JobTabs link tabs', () => {
+  it('stays on the tab opened while a save was running, when the saved page comes back for the old one', async () => {
+    window.history.replaceState(null, '', '/jobs/job-1?tab=prep');
+    const { container, rerender } = await open('prep', 'tab=prep');
+    const link = (name: string) => [...container.querySelectorAll('nav a')].find((one) => one.textContent === name)!;
+    await click(link('Timeline'));
+    await click(link('Interview prep'));
+    await rerender(createElement(JobTabs, { jobId: 'job-1', initialTab: 'timeline', query: 'tab=timeline', panels: panels() }));
+    expect(link('Interview prep').getAttribute('aria-current')).toBe('page');
+    expect(container.querySelector<HTMLElement>('#job-panel-prep')!.hidden).toBe(false);
+  });
+
   it('opens Timeline by default, switches tabs by their links, hides the other panels and keeps the query', async () => {
     window.history.replaceState(null, '', '/jobs/job-1?history-q=Offer&tab=timeline');
     const { container } = await open('timeline', 'history-q=Offer&tab=timeline');
@@ -239,6 +250,8 @@ describe('JobTabs link tabs', () => {
     expect(view.container.querySelector('#job-tab-details')!.getAttribute('aria-current')).toBe('page');
     expect(view.container.querySelector('#job-panel-details')!.hasAttribute('hidden')).toBe(false);
 
+    // A navigation has set the address by the time the new page shows.
+    window.history.replaceState(null, '', '/jobs/job-1?tab=prep');
     await view.rerender(createElement(JobTabs, { jobId: 'job-1', initialTab: 'prep', query: 'tab=prep', panels: panels() }));
     expect(view.container.querySelector('#job-tab-prep')!.getAttribute('aria-current')).toBe('page');
     expect(view.container.querySelector('#job-panel-prep')!.hasAttribute('hidden')).toBe(false);

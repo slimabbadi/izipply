@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState, useTransition } from 'react';
 import { ACTIVITY_KINDS, ACTIVITY_LABEL, type ActivityKind } from '@/lib/activity-kind';
 import type { FormResult } from '@/lib/actions';
+import { SAVE_FAILED, keepDraft } from '@/lib/keep-draft';
 import { addActivityAction, completeActivityAction, deleteActivityAction, reopenActivityAction, saveActivityAction } from '@/lib/actions';
 import { JobPanel } from '@/components/job-panel';
 import styles from './job-schedule.module.css';
@@ -28,14 +29,19 @@ export interface ScheduleItem {
  * The owner's schedule for one job: follow-ups, the application deadline, and interviews.
  * Every change here is the owner's own act — completing an item never touches the job's status.
  */
-export function JobSchedule({ jobId, closed, today, items }: {
+export function JobSchedule({ jobId, closed, today, items, startKind = 'follow-up' }: {
   jobId: string;
   closed: boolean;
   /** Today as a day string, so the add form starts on today in the owner's calendar. */
   today: string;
   items: ScheduleItem[];
+  /** What the add form starts on. */
+  startKind?: ActivityKind;
 }) {
-  const [adding, addAction, addBusy] = useActionState<FormResult | null, FormData>(addActivityAction.bind(null, jobId), null);
+  const [adding, addAction, addBusy] = useActionState<FormResult | null, FormData>(
+    (previous, form) => keepDraft(addActivityAction(jobId, previous, form), { ok: false, message: SAVE_FAILED }),
+    null,
+  );
   const open = items.filter((i) => !i.done);
   return (
     <JobPanel
@@ -62,6 +68,7 @@ export function JobSchedule({ jobId, closed, today, items }: {
         action={addAction}
         busy={addBusy}
         today={today}
+        startKind={startKind}
         submit="Schedule"
         result={adding}
       />
@@ -71,7 +78,10 @@ export function JobSchedule({ jobId, closed, today, items }: {
 
 function ScheduleRow({ item }: { item: ScheduleItem }) {
   const [editing, setEditing] = useState(false);
-  const [result, action, busy] = useActionState<FormResult | null, FormData>(saveActivityAction.bind(null, item.id), null);
+  const [result, action, busy] = useActionState<FormResult | null, FormData>(
+    (previous, form) => keepDraft(saveActivityAction(item.id, previous, form), { ok: false, message: SAVE_FAILED }),
+    null,
+  );
   const [working, start] = useTransition();
   const [failed, setFailed] = useState(false);
 
@@ -140,7 +150,7 @@ function ScheduleRow({ item }: { item: ScheduleItem }) {
 }
 
 /** The add and edit form. Today opens it prefilled for a follow-up, so both places schedule the same way. */
-export function ScheduleForm({ action, busy, today, item, submit, result }: {
+export function ScheduleForm({ action, busy, today, item, submit, result, startKind = 'follow-up' }: {
   action: (form: FormData) => void;
   busy: boolean;
   today: string;
@@ -148,12 +158,18 @@ export function ScheduleForm({ action, busy, today, item, submit, result }: {
   item?: ScheduleItem;
   submit: string;
   result: FormResult | null;
+  /** What a new item starts on. */
+  startKind?: ActivityKind;
 }) {
-  const [kind, setKind] = useState<ActivityKind>(item?.kind ?? 'follow-up');
+  const [kind, setKind] = useState<ActivityKind>(item?.kind ?? startKind);
   // A landed add starts the form over; the rows above show what was scheduled.
   useEffect(() => {
     if (!item && result?.ok) setKind('follow-up');
   }, [item, result]);
+  // The page learned what the job waits for after the form was drawn.
+  useEffect(() => {
+    if (!item) setKind(startKind);
+  }, [item, startKind]);
   // A landed edit closes the form, so only what went wrong is worth saying here.
   const problem = item && result?.ok ? null : result?.message;
   return (

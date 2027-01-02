@@ -122,6 +122,45 @@ port answers after an update.
   `tailscale serve --bg 3400` and use the resulting HTTPS hostname for auth, redirects and
   extension sync. Access requires a device on your tailnet. [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
+### Connect a private ProLife repository
+
+Optional, and off until both settings below are in `.env`. The server then reads that one repository from GitHub, only
+while you review a batch in Settings, and sends its contents nowhere else.
+
+1. On GitHub, create a fine-grained personal access token limited to the ProLife repository, with **Issues: Read-only**
+   and **Contents: Read-only** and an expiry date. Don't reuse a broader token.
+2. Add the settings to `.env` and restart the web service:
+
+   ```sh
+   PROLIFE_REPOSITORY=owner/repository
+   PROLIFE_GITHUB_TOKEN=github_pat_...
+   # Only if someone other than the repository's owner publishes the issues, such as a bot:
+   PROLIFE_AUTHORS=owner,publisher[bot]
+   ```
+
+To disconnect, remove the token and restart, then revoke it on GitHub. Jobs you added stay. The connection ignores these
+settings in the demo and while `DEV_SKIP_SIGN_IN` is on. Links to ProLife are not in the JSON export, so a database
+rebuilt from an export asks about each application again; a database backup keeps them.
+
+### Show your Scout website
+
+Optional, and off until `SCOUT_URL` is in `.env`. The Scout and Scout v2 pages show views that Scout serves on your own
+computer. Scout v2 opens the live workflow canvas at `/workspace` on that same site. Your browser opens Scout
+directly. The izipply server knows only its address and receives none of your applications, answers or résumés.
+
+1. On your computer, offer Scout to your tailnet over https (`tailscale serve`) and let only your own Tailscale login in.
+   Never use Tailscale Funnel or a public tunnel for it.
+2. Allow izipply to show it: Scout names one origin that may frame it, here your `BETTER_AUTH_URL`.
+3. Add the address to `.env` and restart the web service:
+
+   ```sh
+   SCOUT_URL=https://your-computer.your-tailnet.ts.net
+   ```
+
+The address is `https` without a path. Anything else leaves the page off. The page works while your computer is on and
+the device you use is connected to Tailscale. When Scout doesn't answer within 10 seconds, the page says so. To
+disconnect, remove the line and restart. `PROLIFE_DESK_URL` and `PROLIFE_DESK_TOKEN` from older versions do nothing now.
+
 ## Demo deployment (demo.izipply.com)
 
 The public demo at https://demo.izipply.com runs the real web app against one schema per visitor in
@@ -149,6 +188,10 @@ self-hosted server above, and needs no worker, Google credentials, Gmail or mode
 5. Never set `JOBFILL_DEMO=1` on the self-hosted production server. Demo mode throws at startup when
    combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, when it has no demo database URL, or when
    `JOBFILL_DEMO` is a value other than `1` or `0`.
+
+In demo mode every page carries an inline script (`web/lib/demo/counter.ts`) that loads the visit
+counter from `stats.slim-abbadi.com`, only when the browser's address is `demo.izipply.com`. It
+drops pages and links it does not know, because a visitor may have typed them.
 
 ### How the hosting behaves
 
@@ -185,8 +228,7 @@ limits shaped the code, and anyone changing demo storage or connections needs to
   (`web/lib/demo/mode.ts`), never at build time; the build must also succeed when they are unset or
   `[SENSITIVE]`.
 
-CI runs `scripts/demo-freeze-check.sh` against a throwaway Postgres when demo connection code, the
-check or its dependencies change.
+CI runs `scripts/demo-freeze-check.sh` against a throwaway Postgres on every pull request and release.
 
 ### Automatic deploys of the demo and izipply.com
 
@@ -220,11 +262,12 @@ failure. A single run cannot catch a problem that builds up with use, like leake
 Five runs create 70 of the 200 visitor schemas, so an immediate rerun of the job still fits. The site
 check is unaffected.
 
-The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN` for one Vercel project
-and are open to `v*` tags only. The tokens expire on 17 December 2027; create new ones in Vercel
-(Account Settings, Tokens) with that single project as scope. Their dates, rotation steps and
-verification checklist are in [docs/CREDENTIALS.md](../docs/CREDENTIALS.md), and a daily workflow
-opens an issue 30 days before expiry.
+The GitHub environments `vercel-demo` and `vercel-site` each hold `VERCEL_TOKEN`, an environment secret
+for one Vercel project, and are open to `v*` tags only. Both tokens expire on 2027-12-17 and nothing
+reminds you, so keep the date in your calendar; an expired token fails the deploy job of the next
+release. To rotate one, create a token in Vercel (Account Settings, Tokens) with that single project as
+scope, replace the environment's `VERCEL_TOKEN`, and revoke the old token once a release has deployed
+with the new one. An unused `github-release-izipply-demo` token may still be listed there; revoke it.
 
 ### What demo mode does
 
@@ -290,6 +333,8 @@ Set `JOBFILL_APP_DIR` and `JOBFILL_BACKUP_DIR` in the cron line if you don't use
    `JOBFILL_KEEP_BEFORE_DUMPS` (a positive integer) to change that. A failed update prunes
    nothing. Pruning only removes regular files named `before-*.dump` directly in that folder,
    never the nightly `jobfill-*.dump` files, R2 copies or the database.
+   It also removes old `jobfill-web` and `jobfill-worker` release images, keeping the newest 3 of
+   each plus the new and previous version. Going back further downloads the images again.
 
 When another update already holds the update lock, the script logs why it stopped and exits 0.
 When the server is already on the requested version, it says so only if a version was passed as
@@ -302,6 +347,26 @@ cut off, for example by a power loss. The script keeps track of this in `.update
 backup folder and deletes that file after a healthy update. Run `deploy/pi-update.sh v1.1.0`
 to move to a specific release, including going back to an older one. All of this is part of the
 script itself, so a change to it first applies to the update after the one that installs it.
+
+#### Update from inside izipply
+
+The server can also update when you click **Update now** in izipply. Set that up once, from the app folder:
+
+```sh
+sudo bash deploy/install-pi-updater.sh
+```
+
+It adds a systemd service that waits for a request from the web app and then runs `deploy/pi-update.sh`. Only this
+setup step needs root. Updates run as the user who owns the app folder, who must be able to use Docker without
+`sudo`; the script stops and names the command to run when that is missing. The web container gets one shared folder
+for requests and no access to Docker. Set `JOBFILL_APP_DIR`, `JOBFILL_BACKUP_DIR` and `JOBFILL_UPDATE_TRIGGER_DIR`
+after `sudo` if you don't use the default layout.
+
+If you ran it before this section existed, run it again: it replaces the service. It may first stop and print a `chown`
+command, because the earlier version left files that belong to root. Read its log with
+`journalctl -u izipply-update.service`.
+
+#### After an update
 
 When `compose.loopback.yml` exists, the updater passes it in every Compose command and verifies
 `/api/health` on the published port from the host before it counts the update as healthy;

@@ -33,7 +33,8 @@ export function HomeCustomize({ layout }: { layout: HomeLayout }) {
 
   return (
     <>
-      <Button variant="quiet" className="h-8 -mr-2" aria-haspopup="dialog" onClick={open}>Customize</Button>
+      {/* On touch its 44px reach into the header's own spacing, so the header stays as tall as its title. */}
+      <Button variant="quiet" className="h-8 -mr-2 pointer-coarse:-my-2.5" aria-haspopup="dialog" onClick={open}>Customize</Button>
       <Dialog
         open={!!draft}
         titleId={titleId}

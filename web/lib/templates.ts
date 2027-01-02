@@ -72,6 +72,8 @@ const PLACEHOLDER = /\{(company|role|link)\}/g;
 const STARTERS = Object.values(DEFAULT_FOLLOW_UP_TEMPLATES);
 const STARTER_SUBJECTS = new Set(STARTERS.map((template) => template.subject));
 const STARTER_LINES = new Set(STARTERS.flatMap((template) => template.body.split('\n')));
+/** The starter lines that only make sense once someone has talked to the owner, each with the blank line after it. */
+const AFTER_TALKING = new Set(['vielen Dank für das Gespräch.', 'Thank you for the conversation.']);
 /** The optional parts of the starter subjects, such as " bei {company}". */
 const STARTER_FRAGMENT = / (?:als|bei|for|at) \{(company|role)\}/g;
 
@@ -80,7 +82,7 @@ const STARTER_FRAGMENT = / (?:als|bei|for|at) \{(company|role)\}/g;
  * have — usually the posting link — is left out instead of leaving a dangling "here:" behind, and
  * the starter subject drops the part naming it. Unknown braces are the owner's text and stay.
  */
-export function fillTemplate(template: FollowUpTemplate, values: Partial<TemplateValues>): FollowUpTemplate {
+export function fillTemplate(template: FollowUpTemplate, values: Partial<TemplateValues>, { talked = true } = {}): FollowUpTemplate {
   const lookup = (name: string) => values[name as keyof TemplateValues]?.trim() ?? '';
   const fill = (text: string) => text.replace(PLACEHOLDER, (_, name: string) => lookup(name));
   const missing = (line: string) => [...line.matchAll(PLACEHOLDER)].some((match) => !lookup(match[1]));
@@ -90,6 +92,7 @@ export function fillTemplate(template: FollowUpTemplate, values: Partial<Templat
   const body = template.body
     .replace(/\r\n?/g, '\n')
     .split('\n')
+    .filter((line, i, lines) => !(!talked && (AFTER_TALKING.has(line) || (line === '' && AFTER_TALKING.has(lines[i - 1] ?? '')))))
     .filter((line) => !(STARTER_LINES.has(line) && missing(line)))
     .map(fill)
     .join('\n')

@@ -22,6 +22,7 @@ x-app-env: &app-env
   AI_BASE_URL: ${AI_BASE_URL:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
   JOBFILL_WORKER_PING_URL: ${JOBFILL_WORKER_PING_URL:-}
+  PG_POOL_MAX: ${PG_POOL_MAX:-}
 x-logging: &default-logging
   driver: json-file
   options:
@@ -32,6 +33,9 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    shm_size: 128m
+    mem_limit: 512m
+    pids_limit: 128
     logging: *default-logging
     environment:
       POSTGRES_DB: jobfill
@@ -61,11 +65,21 @@ services:
     build:
       context: .
       target: web
+    init: true
     restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 128
     logging: *default-logging
     environment:
       <<: *app-env
       OWNER_EMAIL: ${OWNER_EMAIL:?Set OWNER_EMAIL in .env}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      SITE_URL: ${SITE_URL:-}
+      CLOUDFLARE_WEB_ANALYTICS_TOKEN: ${CLOUDFLARE_WEB_ANALYTICS_TOKEN:-}
+      PROLIFE_REPOSITORY: ${PROLIFE_REPOSITORY:-}
+      PROLIFE_GITHUB_TOKEN: ${PROLIFE_GITHUB_TOKEN:-}
+      PROLIFE_AUTHORS: ${PROLIFE_AUTHORS:-}
+      SCOUT_URL: ${SCOUT_URL:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -79,7 +93,10 @@ services:
   worker:
     image: *worker-image
     build: *worker-build
+    init: true
     restart: unless-stopped
+    mem_limit: 384m
+    pids_limit: 128
     logging: *default-logging
     environment:
       <<: *app-env
@@ -110,6 +127,8 @@ services:
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
     logging: *default-logging
     depends_on:
       web:

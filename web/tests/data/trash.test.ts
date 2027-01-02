@@ -556,7 +556,7 @@ describe('trash', () => {
     expect(at[0], queries.join('\n')).toBeGreaterThanOrEqual(0);
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(at[1]).toBeGreaterThan(at[0]);
-    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'pending', jobId: acme })]);
+    expect(await db.select().from(schema.emails)).toEqual([expect.objectContaining({ state: 'accepted', jobId: acme })]);
   });
 
   it('sends an undone reply back to no job when the one it came from has been erased', async () => {

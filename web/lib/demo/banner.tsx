@@ -4,7 +4,8 @@ import styles from './banner.module.css';
 export function DemoBanner() {
   return (
     <aside className={styles.banner} aria-label="Demo notice">
-      <span>Demo with example data. Changes reset. Some emails are in German: izipply reads German and English.</span>
+      <span>Demo with example data. Changes reset. Some emails are in German: izipply reads German and English. Visits are counted without cookies.</span>
+      <a href="/en/privacy">Privacy notice</a>
       <a href="https://izipply.com" rel="noopener" data-allow-external>Back to izipply.com</a>
     </aside>
   );

@@ -422,7 +422,7 @@ const CARD_LINK_EXCLUDE = `${CARD_SELECTOR}, [role="button"]`;
 
 function linkedInCompany(link: Element): string {
   const label = cleanLabel(link.getAttribute('aria-label') ?? '');
-  const labelled = label.match(/^(?:company|unternehmen)\s*,\s*(.+)$/i);
+  const labelled = label.match(/^(?:company|unternehmen)\s*,(.+)$/i);
   if (labelled) return cleanLabel(labelled[1]!.replace(/\.$/, ''));
   return cleanLabel(link.textContent ?? '').replace(/\s*\d[\d,]*\s*followers?$/i, '');
 }
@@ -454,7 +454,7 @@ function linkedInHeader(doc: Document, pageUrl: URL, id: string): { title?: stri
 
 function linkedInFromTitle(title: string): Partial<JobInfo> {
   const t = cleanLabel(title).replace(/^\(\d+\)\s*/, '');
-  const m = t.match(/^(.+)\s*\|\s*([^|]+?)\s*\|\s*LinkedIn$/i);
+  const m = t.match(/^(.+)\|([^|]+)\|\s*LinkedIn$/i);
   if (m) return { title: cleanTitle(m[1]!), company: cleanLabel(m[2]!) };
   return {};
 }
@@ -516,6 +516,12 @@ function surveyTitle(text: string): boolean {
     .map((part) => cleanLabel(part))
     .filter(Boolean);
   return parts.some((part, index) => SURVEY_TOPIC.test(part) || (index === 0 && SURVEY_ALONE.test(part)));
+}
+
+/** A page served by this computer: a tool or a site being built, never an employer's. The parser already turned "127.1" into 127.0.0.1. */
+export function isLoopbackPage(href: string): boolean {
+  const host = URL.parse(href)?.hostname.replace(/\.$/, '') ?? '';
+  return /^(?:(?:.+\.)?localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(host);
 }
 
 /** A follow-up survey page after an application, never an application itself. */
