@@ -125,7 +125,8 @@ export function measureExtensionSize({ dist = defaultDist } = {}) {
     // Lining the list up with the page: 308,422 -> 309,899 bytes for the stored choice, the panel's side and the
     // one-line header. Raised to 310,500.
     // Dated statuses, the job's title and company, their icons and the lockup in the shared next step: 312,192 bytes. Raised to 312,500.
-    { name: 'Dashboard and popup', files: initial, limit: 312_500 },
+    // vite 8.3.8, a security update: 312,332 -> 312,638 bytes with no change to our code. Raised to 313,000.
+    { name: 'Dashboard and popup', files: initial, limit: 313_000 },
     // Total-growth alarm, not a first-paint cap: every chunk the dashboard and popup can load, lazy ones included.
     // Issue #170: 416,886 -> 412,675 bytes. Tightened from 420,000 to 418,000 (5,325 bytes headroom).
     // Combining #166 onboarding, #167 pairing visuals, #168 loading skeletons and #171 dashboard section groups

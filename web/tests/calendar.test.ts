@@ -213,6 +213,15 @@ describe('calendar items', () => {
 });
 
 describe('calendar entry mutating paths', () => {
+  it('says when the job of a scheduled item is closed, so nothing for it counts as still ahead', async () => {
+    const job = await add('Acme', new Date('2026-12-01T10:00:00Z'));
+    await addActivity(db, job, { kind: 'interview', day: '2026-12-10', time: '14:30', notes: '' });
+    const closed = async () => (await calendarItems(db, { from: '2026-12-01', to: '2026-12-31' })).find((i) => i.source === 'activity')!.closed;
+    expect(await closed()).toBe(false);
+    await setStatus(db, job, 'rejected');
+    expect(await closed()).toBe(true);
+  });
+
   it('adds, edits, completes, reopens and deletes scheduled items on a live job', async () => {
     const job = await add('Acme', new Date('2026-12-01T10:00:00Z'));
     expect(await addActivity(db, job, { kind: 'interview', day: '2026-12-10', time: '14:30', notes: 'Panel' })).not.toBeNull();

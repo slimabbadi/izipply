@@ -120,6 +120,11 @@ it('also accepts an owner session and validates cursor and content type', async 
   viewer.mockResolvedValue('owner');
   expect((await GET(new Request(`${api}?cursor=-1`))).status).toBe(400);
   expect((await POST(new Request(api, { method: 'POST', body: JSON.stringify(mutation) }))).status).toBe(415);
+  expect((await POST(new Request(api, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...mutation, pad: 'x'.repeat(520 * 1024) }),
+  }))).status).toBe(413);
   expect((await send(undefined, mutation)).status).toBe(200);
   const response = await send();
   expect(response.status).toBe(200);
@@ -436,6 +441,23 @@ describe('the accent colour', () => {
   });
 });
 
+it('stores a pushed job without the characters the database refuses', async () => {
+  viewer.mockResolvedValue('nobody');
+  const auth = `Bearer ${await createDeviceToken(db, 'Push browser')}`;
+  const job = {
+    id: 'nul-job', company: 'Nul\0werk', title: 'Dev\0eloper', location: 'Ber\0lin', url: '', urlKey: '\0', source: 'man\0ual',
+    status: 'saved', createdAt: 1, updatedAt: 1, notes: 'line\0\nnext', history: [],
+    companyMeta: { industry: 'Soft\0ware' }, requirements: ['Type\0Script'],
+  };
+  expect((await send(auth, { kind: 'upsert', job })).status).toBe(200);
+  const [stored] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, 'nul-job'));
+  expect(stored).toMatchObject({
+    company: 'Nulwerk', title: 'Developer', location: 'Berlin', source: 'manual', notes: 'line\nnext',
+    companyMeta: { industry: 'Software' }, requirements: ['TypeScript'],
+  });
+  expect((await send(auth, { kind: 'delete', id: 'nul\0-job', updatedAt: 2 })).status).toBe(200);
+});
+
 it('shortens long company and title to the shared schema limits instead of failing the whole feed', async () => {
   viewer.mockResolvedValue('owner');
   await db.delete(schema.emails);
@@ -468,4 +490,20 @@ it('shortens long company and title to the shared schema limits instead of faili
   const found = body.events.find((event: { type: string }) => event.type === 'found');
   expect(found.company).toBe('F'.repeat(200));
   expect(found.title).toBe('R'.repeat(300));
+});
+
+it.each([
+  ['sync', GET, api],
+  ['notifications', notificationsGET, 'https://jobs.example.com/api/notifications'],
+] as const)('limits bad tokens from one address on %s without shutting out a good one there', async (_, get, url) => {
+  viewer.mockResolvedValue('nobody');
+  const plain = await createDeviceToken(db, 'Good browser');
+  const from = (token: string, ip = '198.51.100.9') =>
+    get(new Request(url, { headers: { authorization: `Bearer ${token}`, 'cf-connecting-ip': ip } }));
+  const bad = 'x'.repeat(43);
+  for (let attempt = 0; attempt < 30; attempt++) expect((await from(bad)).status).toBe(401);
+  expect((await from(bad)).status).toBe(429);
+  expect((await from(bad, '198.51.100.10')).status).toBe(401);
+  expect((await from(plain)).status).toBe(200);
+  await db.delete(schema.deviceTokens);
 });

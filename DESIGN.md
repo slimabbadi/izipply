@@ -21,6 +21,7 @@ colors:
   attention: "#f49d3a"
   danger: "#f0625b"
   success: "#60b46f"
+  progress: "#e6c84a"
   status-saved: "#8f8e94"
   status-filled: "#a48bfa"
   status-applied: "#5a9df7"
@@ -224,14 +225,14 @@ All other readable text also meets WCAG AA (4.5:1 small, 3:1 large). Check a new
 ### Status
 Fixed across themes: saved #8f8e94, filled #a48bfa, applied #5a9df7, interviewing #4cc0d9, offer #60b46f, rejected #f0625b, withdrawn #5d5c63.
 
-A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough. A web-only **No response** closure is not a status: its chip uses the neutral `--text-3` tone with its name.
+A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, and a label in the status colour mixed 65% into `--text`. The tint never replaces the dot and the label. Where a chip would repeat what the layout already says (board column heads, timeline, the extension's list rows), a dot beside the label is enough, and a board card under such a head keeps only the dot (see Board card). A web-only **No response** closure is not a status: its chip uses the neutral `--text-3` tone with its name.
 
 ### Named rules
 **The One Accent Rule.** The accent means "you can act on this" or "this is selected". Never use it for status or for emphasis. The Nest mark in the app lockup is its one brand use.
 
 **The Orange Is Attention Rule.** If the owner does not have to do something, it is not orange.
 
-**The Dot And Label Rule.** Status is never colour alone: every status carries its name, with its dot.
+**The Dot And Label Rule.** Status is never colour alone: every status carries its name, with its dot. On a board card the column head is that name.
 
 ## Typography
 
@@ -241,9 +242,10 @@ A status chip is the status colour at 12% behind, a 30% inset edge, a 6px dot, a
 One neutral family does the work; weight and the three text colours carry hierarchy more than size does.
 
 ### Hierarchy
-- **Page title** (600, 24px, -0.02em): Home, Jobs, Analytics, Settings, and the job title on a job page. One per screen. A meta line (14px, `--text-2`) may sit under it.
+- **Page title** (600, 24px, -0.02em): the job title on a job page and the title of a full-page message. One per screen.
+- **Page header** (600, 17px on a 24px line): the title of Home, Jobs, Calendar, Analytics and Settings, with a meta line (13px, `--text-2`) beside it.
 - **Jobs count** (600, 40px, -0.045em): the side panel's count of new jobs on a results page. One per panel, nowhere else.
-- **Stat** (500, 30px, tabular): the values of the stat strip on Analytics and the extension dashboard. The label sits above the value.
+- **Stat** (500, 30px, tabular): the values of the extension dashboard's stat strip. The label sits above the value. Analytics uses 22px, so its first chart starts higher.
 - **Title** (600, 15px): section, group and setting headings. On Home, section headings and row names share this step.
 - **Body** (400, 14px, 1.5): default text. Prose is capped at 70ch, reply excerpts at 76ch.
 - **Label** (500, 13px): buttons, status chips, fields' values in chips.
@@ -259,13 +261,23 @@ One neutral family does the work; weight and the three text colours carry hierar
 
 An app shell: a sticky, full-height sidebar (248px in the web app, 232px in the extension dashboard) beside a fluid canvas.
 
-Index pages (Home, Jobs, Analytics, Settings) open with a page header that scrolls with the content: title over meta line on the left, actions on the right. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
+Index pages (Home, Jobs, Calendar, Analytics, Settings) open with a page header that scrolls with the content: title and meta line on the left, actions on the right, all on one line. Other pages keep a sticky 56px topbar with breadcrumbs. Content sits in a centred column: 1104px max (1280px from 1440px wide, 1480px from 1800px wide; the board uses the full canvas, forms and Settings 720px), 32px padding, 32px between sections, 12px inside a section. Prose keeps its 70ch measure at every width. The extension dashboard's main column is 1280px max; its pages group related panels under titled section groups, with cards in one column on narrow windows and two columns at 1024px and above.
 
 From 761px the main area, in the web app and the extension dashboard, is an inset panel on the sidebar ground: 8px margin (none on the sidebar side), 14px radius, a hairline border. At 760px and below it fills the screen.
 
-Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 60px high in the web app.
+**The One Header Rule.** Every index page uses the same `page-head`: 52px on desktop, title and meta sharing a line, page controls in one row under it. The title sits at the same height on every page, so moving between pages moves nothing. On a phone the meta may wrap under the title while the actions stay beside it. The loading placeholder holds the same places (`PageHeadSkeleton`); `e2e/sidebar.spec.ts` checks both.
 
-Home puts live jobs first. The default order is answers to confirm, in conversation, found in your email, agent suggestions, then waiting to hear beside a narrow column with due soon, the applications sent in the last 14 days and the latest answers. A job is in one list only. Waiting to hear is grouped by how likely an answer still is: still fresh (under 14 days), worth a follow-up (14 to 30) and probably no answer (over 30, folded to one line until the owner reviews it). An empty section is left out, and when nothing needs the owner the page says so in one sentence. There is no lead card or stat strip; the other numbers live on Analytics. Customize, a quiet button in the header, opens a dialog where the owner drags sections into order (or uses the arrow keys on a handle) and hides them, in two lists: the page, and the column beside Waiting to hear. Answers to confirm and Due soon can't be hidden, because that could cost an answer or a date. A hidden section leaves the badge, and one line at the end of Home names what waits there. A stopped Gmail connection is the first section, a missing one the last.
+**The Say It Once Rule.** A fact that the column, the heading or the header already gives is not written again beside it. Make a dense screen by removing the repeat and letting short facts share a line, never by shrinking text or a touch target. Two counts on one page have to add up: name what each one counts, or show only one.
+
+**The Hollow Rule.** What hasn't been answered or confirmed yet is an outline: the open dot on Home's trail, the "No reply yet" part of Analytics' bars. Filled colour is kept for what happened, so the news stands out and the difference never rests on colour alone. A control that only changes how one chart is drawn sits in that chart's heading, not beside the page's range.
+
+**The Same Window Rule.** Judge density by the whole items visible without scrolling, before and after, in the same window with the same data. Put both numbers in the PR.
+
+Spacing follows a 4px rhythm (4, 8, 12, 16, 20, 32). List rows are at least 52px high with a mouse, and every target in them is 44px on touch. A phone shows at least three answers to confirm on its first screen, each with the sentence the owner decides from.
+
+Home puts live jobs first. The default order is answers to confirm, in conversation, found in your email, agent suggestions, then waiting to hear beside a narrow column with due soon, the applications sent in the last 14 days and the latest answers. A job is in one list only. In conversation runs by what comes next: interviews and offer deadlines ahead, soonest first; offers without a date; interviews that have been and wait for an outcome, latest first; then jobs without a date (`nextFirst`). Waiting to hear is grouped by how likely an answer still is: still fresh (under 14 days), worth a follow-up (14 to 30) and probably no answer (over 30, folded to one line until the owner reviews it). An empty section is left out, and when nothing needs the owner the page says so in one sentence. There is no lead card or stat strip; the other numbers live on Analytics. Customize, a quiet button in the header, opens a dialog where the owner drags sections into order (or uses the arrow keys on a handle) and hides them, in two lists: the page, and the column beside Waiting to hear. Answers to confirm and Due soon can't be hidden, because that could cost an answer or a date. A hidden section leaves the badge, and one line at the end of Home names what waits there. A stopped Gmail connection is the first section, a missing one the last.
+
+**The Ahead Rule.** On the calendar, colour follows time, not kind. Only an interview or deadline still ahead is tinted, and it leads its day's cell and the list. Records (applied, status changes, emails, anything past or done) keep a neutral face with their icon. Orange means the owner has to act: a deadline coming, an invitation to answer, a scheduled item not ticked off (`calendarUrgency`). A control that hides things says so while closed ("2 hidden").
 
 The Jobs board is five equal columns (To send, Applied, Interviewing, Offer, Rejected), with No response and Withdrawn in collapsible sections below. A job closed as no response leaves Applied and Home’s Waiting to hear; the job page, its timeline and the analytics outcomes name it in neutral tone.
 
@@ -328,18 +340,25 @@ Settings → Connect a browser shows the server address and the code in two inse
 Two to four buttons in one input-ground, strong-hairline, 8px container; each is a toggle button (`aria-pressed`). The pressed one sits on active graphite in full-strength text, the others in muted text. It is not a tab bar: it changes how the same data is shown (Board or List, the calendar's Month / Week / List, Analytics' Bars / Line / Area / Table or Bar / Donut), not what is shown.
 
 ### Navigation
-Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Home count, and only a count that needs action, is the orange badge; inventory counts such as the extension's Jobs and Saved answers sit in the neutral count chip. The web sidebar ends with Trash, the Browser extension row and the owner's account row (a round Google picture or initials, name over email, opening Settings and Sign out); on phones the account row becomes an avatar at the right of the brand bar whose menu also holds Trash. On phones the current tab's icon takes the accent.
+Both sidebars group their links under quiet labels. The web app uses Daily, Review and Workspace; the extension dashboard uses Daily (Jobs, Profile, Saved answers) and Tools (Tools, Settings). Items are 34px, muted until current; the current one sits on active graphite in full-strength text. The Home count, and only a count that needs action, is the orange badge; inventory counts such as the extension's Jobs and Saved answers sit in the neutral count chip. The web sidebar ends with Trash, its tools (Check email, Check for updates), the Browser extension row and the owner's account row (a round Google picture or initials, name over email, opening Settings and Sign out); on phones the account row becomes an avatar at the right of the brand bar whose menu also holds Trash. On phones the current tab's icon takes the accent.
+
+**Folding.** From 761px the web sidebar folds to a 64px rail of icons with the button beside the brand or Ctrl/Cmd+B. The choice is a cookie the server reads, so the page never draws wide and then jumps. In the rail names become tooltips and stay readable to screen readers, the Home badge sits on its icon, the extension row keeps its dot, and groups are parted by a hairline.
+
+**Sidebar tools.** A tool is something to do from any page. It is a 34px row like a link, with its state in quiet 12px text at the end (the last check's time, the running version) and its full answer in the toast. It says a thing is done only when the server has recorded it. Check email also answers Alt+M and is an icon in the phone brand bar. Shortcuts carry a modifier, take no key from a field being typed in, and are named in the tooltip.
 
 ### Cards, lists and panels
 - **Board column:** sidebar ground, hairline, 14px; its head is a status dot, name and count. A drop target takes the accent tint and border.
-- **Board card:** raised, 10px, company over role, a foot with the status select and the date. Hover lifts it.
+- **Board card:** a step darker than its column, 10px, company over role, then place, work arrangement, salary and tags (`#frontend`) sharing lines, then a foot with the status and the date. The status select has no tint here: a dot and an arrow where the column names the status, and the dot with its name in To send, which holds two. The name stays in the control for screen readers and in its options. Each fact wraps as a whole and no line starts or ends on a separator dot. Hover lifts the card.
 - **List:** one raised container, 14px, rows divided by hairlines.
 - **Job table:** a list container holding a table: company (the row's link, stretched over the whole row), role, location, the status select, applied, last activity, source. 52px rows, hairline-divided, a header row in caption weight and faint text. A reply is marked by a small count-style chip beside the company; a wait past the follow-up threshold is orange. Withdrawn rows sit below a fold row. The layout follows the table's own width, so the sidebar counts, and company and role keep room for a long ordinary word at every width. Below 1040px of table width cells take the 8px compact padding. Below 936px source drops out (below 1000px on touch) and location moves beneath role. Below 800px role, location and the applied date move under the company and only the status keeps its own column. Below 400px a row whose status leaves too little room for the name puts it on its own line.
 - **Panel and setting:** raised, 14px, 20px padding; settings add a faintly lighter footer for actions.
-- **Home section and row:** found mail and agent suggestions put each decision on one line in four shared columns: who (company at 14px/500, then the role or the email's subject in muted 13px), the move, when, and the actions with the main button last on the right edge. Only names and new values are bright. A move is muted unless it is an interview, an offer or a deletion, which take their colour; interviews and offers in found mail come first. A suggestion's old and new values each start on one edge, and a single agent is named once, in the heading. From four suggestions on, Accept all opens a dialog that lists every change, the jobs that go to Trash first and in danger red, before one button applies them. Sections the owner decides on (answers, suggestions, found mail) are raised and bleed 20px past the text edge, so their text still aligns with the plain sections. Below 760px of section width a decision stacks in reading order on the left edge.
+- **Home section and row:** found mail and agent suggestions put each decision on one line in four shared columns: who (company at 14px/500, then the role or the email's subject in muted 13px), the move, when, and the actions with the main button last on the right edge. Only names and new values are bright. A move is muted unless it is an interview, an offer or a deletion, which take their colour; interviews and offers in found mail come first. A suggestion's old and new values each start on one edge, and a single agent is named once, in the heading. A new application folds to one line: the employer's receipt (envelope icon and "Receipt", or "No receipt yet") is its move, the day it was sent its date, and Details opens the rest with the email; only notes stay in view, and a reason every row shares is said once under the heading. From four suggestions on, Add all adds new applications at once with Undo; when edits or deletions are among them, Accept all opens a dialog that lists every change, the jobs that go to Trash first and in danger red, before one button applies them. What an agent added by itself is one closed section above, Added for you, with Review, Undo all and Got it. Sections the owner decides on (answers, suggestions, found mail) are raised and bleed 20px past the text edge, so their text still aligns with the plain sections. Below 760px of section width a decision stacks in reading order on the left edge.
 - **Answer trail:** one answer drawn as a line: a dot and date for applied, the days between, a dot and date for the answer. The second dot takes the status color. It is hollow while the answer is a suggestion, dashed when it is only probable, orange and labelled "Which?" when the email contradicts itself, and filled once the owner confirms. A date nobody knows reads "No date", and then no days are shown.
-- **Answer row:** who, the trail, what the email says or what comes next, then one action. The button names what it does: Confirm rejection, Confirm interview, Add to job. A contradictory email offers its two readings as equal buttons. The sentence opens the whole email in place, which holds the status select, the wrong-job picker, the Gmail link and Ignore. A confirmed row stays where it is with Undo until the owner leaves Home, so nothing moves under the pointer; a save that fails says so on its own row.
+- **Answer row:** who, the trail, what the email says or what comes next, then one action. On a phone the action sits beside the name, with the trail and the sentence under them. The button names what it does: Confirm rejection, Confirm interview, Add to job. A contradictory email offers its two readings as equal buttons. The sentence opens the whole email in place, which holds the status select, the wrong-job picker, the Gmail link and Ignore. A confirmed row stays where it is with Undo until the owner leaves Home, so nothing moves under the pointer; a save that fails says so on its own row.
 - **Waiting row:** company and role, a bar that fills over 30 days, the days in words, and Follow up from 14 days on. The bar is neutral while fresh and orange once a follow-up is worth it. Search and sort work inside the groups and stay in the address.
+
+### Scout page
+The owner's own Scout website, shown in a frame that fills the page, only on a server with a Scout address. Scout brings its own navigation and draws itself with the values of this file, so izipply adds nothing around it and hides its footer. Each time a Scout page reports itself, izipply answers with the name of the accent theme, and Scout takes that colour. Until Scout reports itself the page says it is opening; after 10 seconds without an answer it says what to check, with Try again and a link to open Scout in a new tab.
 
 ### Pick box and selection bar
 A 16px checkbox in a 28px hit area (44px on coarse pointers), 4px radius, accent when checked or partly checked. On board cards it appears on hover, on focus, once anything is picked, and always where there is no hover. A picked card gets an accent border. While anything is picked, a floating bar at the bottom of the canvas shows the count, an optional note about rows an action will leave alone, the actions, Select all and Clear. The primary action carries its count ("Move 5"). On Home only Probably no answer has pick boxes, in place under its heading; from four clear items on, one quiet button in a section heading confirms them together. Escape clears; Ctrl or Cmd+A picks the focused list. A toast that arrives while the bar is up sits above it.
@@ -386,15 +405,15 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Selection | `.bulk-note` | [src/ui/bulk.css](src/ui/bulk.css) | The pick box's hit area and the floating selection bar. |
 | Card | `.card` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
 | Card | `.card-foot` | [web/app/globals.css](web/app/globals.css) | A board card: company over role, status and date in the foot. |
-| Job metadata | `.card-meta` | [web/app/globals.css](web/app/globals.css) | Optional salary and work arrangement on board cards. |
+| Job metadata | `.card-meta` | [web/app/globals.css](web/app/globals.css) | Place, work arrangement, salary and tags on board cards, sharing lines. |
 | Job metadata | `.card-star` | [web/app/globals.css](web/app/globals.css) | The favourite star on board cards and list rows. |
-| Job metadata | `.card-tags` | [web/app/globals.css](web/app/globals.css) | Free-form tags on board cards. |
+| Job metadata | `.card-tag` | [web/app/globals.css](web/app/globals.css) | One free-form tag in a board card's facts, marked with #. |
 | Fold | `.col-fold` | [web/app/bulk.css](web/app/bulk.css) | A section or board column that folds away. |
 | Board | `.column-empty` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-head` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Board | `.column-note` | [web/app/globals.css](web/app/globals.css) | The five-column board and its column heads. |
 | Count and badge | `.count` | [web/app/globals.css](web/app/globals.css), [src/ui/sidebar.css](src/ui/sidebar.css) | A number in a 5px chip; the badge is the orange "needs you" one used by both sidebars, never for inventory counts. |
-| Page header | `.crumb` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.crumb` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Button | `.danger` | [src/ui/btn.css](src/ui/btn.css) | Every action, 36px high with the ghost-style danger variant. One `.primary` per view. |
 | Dot | `.dot` | [src/ui/base.css](src/ui/base.css) | A status dot beside a label where a chip would repeat the layout. |
 | Drawer | `.drawer` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's side dialog over a scrim. |
@@ -458,7 +477,7 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Shared next step | `.next-switch` | [src/ui/next-step.css](src/ui/next-step.css) | The switches inside the corner menu. |
 | Shared next step | `.next-top` | [src/ui/next-step.css](src/ui/next-step.css) | The row that holds the status line and Back to list. |
 | Notice | `.notice` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | An orange "needs you" bar in the extension dashboard. |
-| Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.page-head` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Pairing state | `.pair-progress` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Pairing state | `.pair-progress-note` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Pairing state | `.pair-progress-title` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
@@ -506,13 +525,19 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Side panel | `.side-strip` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | A results page at a glance: one bar per job in page order, tall in the accent when it is new, short in its status colour when not. The open job's bar is underlined. |
 | Navigation | `.sidebar` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
 | Navigation | `.sidebar-bottom` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-head` | [web/app/globals.css](web/app/globals.css) | The brand and the fold button at the top of the web sidebar. |
+| Navigation | `.sidebar-toggle` | [web/app/globals.css](web/app/globals.css) | Folds the web sidebar to icons and back. |
+| Navigation | `.sidebar-tool` | [web/app/globals.css](web/app/globals.css) | An action in the web sidebar that works from any page; an icon in the rail and the phone brand bar. |
+| Navigation | `.sidebar-tool-state` | [web/app/globals.css](web/app/globals.css) | The quiet state at the end of a sidebar tool. |
 | Navigation | `.sidebar-trash` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
+| Navigation | `.sidebar-update` | [web/app/globals.css](web/app/globals.css) | The update check, which phones leave out. |
 | Side panel | `.sidepanel` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
 | Side panel | `.sidepanel-fields` | [src/entrypoints/sidepanel/sidepanel.css](src/entrypoints/sidepanel/sidepanel.css) | The Chrome side panel's one-scroll next step, grouped fields and today's jobs. |
 | Skeleton | `.skeleton` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-card` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-row` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
 | Skeleton | `.skeleton-stack` | [src/ui/skeleton.css](src/ui/skeleton.css) | Loading placeholders in route `loading.tsx` files and the extension dashboard. |
+| Skip link | `.skip-link` | [web/app/globals.css](web/app/globals.css) | The first stop for the keyboard in the web app: past the sidebar to the page. |
 | Pairing state | `.spinner` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's connecting-in-progress row and connected confirmation. |
 | Job metadata | `.stage-span-count` | [web/app/globals.css](web/app/globals.css) | The change count beside a stage average on the job timeline. |
 | Navigation | `.stage-tabs` | [src/ui/sidebar.css](src/ui/sidebar.css), [web/app/globals.css](web/app/globals.css) | The sidebar, its groups, the phone stage tabs, and the web sidebar's bottom Trash link. |
@@ -531,8 +556,8 @@ Plain classes in the shared stylesheets. The primitives both apps render live in
 | Timeline | `.timeline` | [web/app/globals.css](web/app/globals.css) | A job's history. |
 | Toast | `.toast` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
 | Toast | `.toast-area` | [web/app/globals.css](web/app/globals.css), [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | What just happened, with Undo. Raised by `useNotice`. |
-| Page header | `.topbar` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
-| Page header | `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title over a meta line, or the sticky breadcrumb bar. |
+| Page header | `.topbar` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
+| Page header | `.topbar-actions` | [web/app/globals.css](web/app/globals.css) | The title and its meta on one line, or the sticky breadcrumb bar. |
 | Résumé outcomes | `.variant-meter` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
 | Résumé outcomes | `.variant-stats-section` | [src/entrypoints/dashboard/dashboard.css](src/entrypoints/dashboard/dashboard.css) | The extension's résumé outcome bars on Jobs. |
@@ -551,6 +576,8 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `AccentCache` | [web/components/accent-cache.tsx](web/components/accent-cache.tsx) | Keeps this browser's copy of the owner's accent for the sign-in page. Renders nothing. |
 | `AccentPicker` | [src/ui/AccentPicker.tsx](src/ui/AccentPicker.tsx) | The theme choice, in both apps' Settings. |
 | `AccountMenu` | [web/components/account-menu.tsx](web/components/account-menu.tsx) | The signed-in owner's picture, name and email at the bottom of the sidebar (avatar only in the phone brand bar), with Settings, Trash on phones and Sign out. |
+| `AddedForYou` | [web/components/added-for-you.tsx](web/components/added-for-you.tsx) | Home's list of what an agent added without a click, until the owner has seen it. |
+| `AgentTrust` | [web/components/agent-trust.tsx](web/components/agent-trust.tsx) | Settings' choice, per MCP client, of whether sent applications wait for the owner. |
 | `AnswerRow` | [web/components/answer-row.tsx](web/components/answer-row.tsx) | One Home row about an answer: who, the trail, what it says or what comes next, and the action. |
 | `AnswerTrail` | [web/components/answer-trail.tsx](web/components/answer-trail.tsx) | Applied, the days it took, and the answer, as dot, line, dot. Hollow until the owner confirms. |
 | `AppearanceSettings` | [web/components/appearance-settings.tsx](web/components/appearance-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -567,6 +594,7 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `CardHeader` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | The top row of a card: title and description on the left, `CardAction` on the right. |
 | `CardTitle` | [web/components/ui/card.tsx](web/components/ui/card.tsx) | A card's heading, in the Title style. |
 | `ChartTypePicker` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `CheckEmail` | [web/components/check-email.tsx](web/components/check-email.tsx) | Asks for a Gmail check from any page and says how it ended; becomes Connect or Reconnect email when that is what is needed. |
 | `ConnectBrowser` | [web/components/connect-browser.tsx](web/components/connect-browser.tsx) | Creating a one-time pairing code and showing the server address and code until a browser connects. |
 | `ConsentGate` | [src/ui/ConsentGate.tsx](src/ui/ConsentGate.tsx) | Around the popup and the side panel: until the owner agrees on the welcome page it shows one headline and a button that opens it, and mounts nothing else. |
 | `CreateDeviceToken` | [web/components/create-device-token.tsx](web/components/create-device-token.tsx) | The Settings sections. Build a new one from `.setting`. |
@@ -580,9 +608,11 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `ExtensionConnection` | [web/components/extension-connection.tsx](web/components/extension-connection.tsx) | The web app's row saying when a browser last synced, or how to connect one. |
 | `ExtensionLink` | [web/components/extension-link.tsx](web/components/extension-link.tsx) | A passing mention of the extension: links to connect while none has synced, plain text afterwards. `BrowserConnected` provides that state. |
 | `FixDetailsForm` | [src/ui/NextStepView.tsx](src/ui/NextStepView.tsx) | The small inline Company and Role editor used by Fix details and a Check name row. |
+| `FollowUpMessage` | [web/components/follow-up-message.tsx](web/components/follow-up-message.tsx) | The saved follow-up message filled in for one job, to edit and copy; on a job page and Home's waiting rows. |
 | `FollowUpTemplatesForm` | [web/components/follow-up-templates.tsx](web/components/follow-up-templates.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `FoundActions` | [web/components/job-list.tsx](web/components/job-list.tsx) | Ignore, Add or Name it for a rejection found in the mail, as small buttons on board cards and list rows. |
 | `FoundApplications` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | Home's Found in your email: past applications found in mail, added or ignored by the owner. |
+| `FoundEvidence` | [web/components/found-applications.tsx](web/components/found-applications.tsx) | The emails behind a found application or an agent's suggestion, loaded when opened. |
 | `FoundList` | [web/components/job-list.tsx](web/components/job-list.tsx) | The dense list view of jobs and of found applications, with selection, search highlight and in-place status. |
 | `GmailHealthRow` | [web/components/gmail-health.tsx](web/components/gmail-health.tsx) | Home's Gmail section, shown only while mail is not being read, with the reconnect path. |
 | `GmailPrompt` | [web/components/gmail-prompt.tsx](web/components/gmail-prompt.tsx) | The prompt to connect Gmail where replies would otherwise be missing. |
@@ -629,26 +659,33 @@ React components exported from the shared folders: `src/ui/` (both apps) and `we
 | `NotFoundCard` | [web/components/not-found-card.tsx](web/components/not-found-card.tsx) | The "not found" message. |
 | `NoticeProvider` | [web/components/notice.tsx](web/components/notice.tsx) | The one toast, with Undo or a failure that stays up. Read it with `useNotice`. |
 | `OutcomeBreakdown` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
+| `PageHeadSkeleton` | [web/components/page-head-skeleton.tsx](web/components/page-head-skeleton.tsx) | The page header's loading placeholder, on the header's own classes so nothing moves when the page arrives. |
 | `PageHydration` | [web/components/hydration-mark.tsx](web/components/hydration-mark.tsx) | Marks one page's own client tree hydrated so the shell's HydrationMark waits for the streamed page too. Renders nothing visible. |
 | `PickBox` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
+| `ProlifeImport` | [web/components/prolife-import.tsx](web/components/prolife-import.tsx) | One ProLife batch beside the board: add, link, mark as applied or dismiss each application. |
+| `RangePicker` | [web/components/range-picker.tsx](web/components/range-picker.tsx) | Analytics: the four ranges and Custom, which opens the two dates in the same row and names the range when closed. |
 | `ReplyList` | [web/components/reply-list.tsx](web/components/reply-list.tsx) | Home's Answers to confirm: one press per answer, handled rows kept in place with Undo. |
+| `RouteChange` | [web/components/route-change.tsx](web/components/route-change.tsx) | On a page change inside the web app: drops the last page's toast and gives a lost keyboard focus to the page. |
 | `ScheduleForm` | [web/components/job-schedule.tsx](web/components/job-schedule.tsx) | The schedule's add and edit form, shared by a job page and a follow-up on Home. |
+| `ScoutFrame` | [web/components/scout-frame.tsx](web/components/scout-frame.tsx) | The Scout page: the owner’s Scout website in a frame, or what to check when it doesn’t answer. |
 | `SectionCard` | [web/components/section-card.tsx](web/components/section-card.tsx) | A page section as a Card: heading and description above a divider, body below, an optional action at the right; never clips menus. |
 | `SectionGroup` | [src/entrypoints/dashboard/SectionGroup.tsx](src/entrypoints/dashboard/SectionGroup.tsx) | A titled extension dashboard group with a description and optional responsive card grid. |
 | `SelectionBar` | [src/ui/Bulk.tsx](src/ui/Bulk.tsx) | The pick checkbox and the floating selection bar. `web/components/bulk.tsx` re-exports both. |
 | `SentChart` | [web/components/home-side.tsx](web/components/home-side.tsx) | Applications sent per day over the last 14 days, as small columns. |
+| `ServerUpdate` | [web/components/server-update.tsx](web/components/server-update.tsx) | Settings → System update card that triggers and tracks host-side self-updates. |
 | `SettingsTabs` | [web/components/settings-tabs.tsx](web/components/settings-tabs.tsx) | The link tabs that group the Settings sections; old section anchors open their tab. |
 | `ShowMore` | [web/components/list-expansion.tsx](web/components/list-expansion.tsx) | The "show more" button under a list cut at eight rows. |
 | `SidePanelJobs` | [src/entrypoints/sidepanel/SidePanelJobs.tsx](src/entrypoints/sidepanel/SidePanelJobs.tsx) | The side panel's list of every job on a LinkedIn results page, with what the owner knows about each. |
 | `Skeleton` | [src/ui/Skeleton.tsx](src/ui/Skeleton.tsx) | A decorative loading placeholder block for route loading states and the extension dashboard. |
 | `SortingSettings` | [web/components/sorting-settings.tsx](web/components/sorting-settings.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `StartGuide` | [web/components/start-guide.tsx](web/components/start-guide.tsx) | The empty Home and board next steps: add a job, connect the extension or import. |
-| `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status and deleting a job, on the job page. |
+| `StatusPicker` | [web/components/job-status.tsx](web/components/job-status.tsx) | Changing a job's status, on the job page. The likely next statuses carry a border; the others keep their place without one. |
 | `SyncPill` | [src/ui/SyncPill.tsx](src/ui/SyncPill.tsx) | The extension's connection pill in the popup and side panel menu, the problem line outside it and the dashboard sidebar: a dot and a word for the sync state. |
 | `SystemHealthCard` | [web/components/system-health.tsx](web/components/system-health.tsx) | The Settings sections. Build a new one from `.setting`. |
 | `TodaySchedule` | [web/components/today-schedule.tsx](web/components/today-schedule.tsx) | Home's Due soon: interview offers left from confirmed replies, then overdue, today's and the next week's dates. |
 | `Trash` | [web/components/trash.tsx](web/components/trash.tsx) | Deleted jobs with restore, delete forever and empty Trash. |
 | `UnlessKept` | [web/components/home-kept.tsx](web/components/home-kept.tsx) | Shows its children only while no row was handled on this visit. |
+| `UpdateCheck` | [web/components/update-check.tsx](web/components/update-check.tsx) | The running version, and a check for a newer one when the owner asks. |
 | `WaitingJobs` | [web/components/waiting-jobs.tsx](web/components/waiting-jobs.tsx) | Home's Waiting to hear: search, sort, wait bars, follow-up in place, and closing jobs that probably got no answer. |
 | `WeeklyActivity` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |
 | `WeeklyChart` | [web/components/AnalyticsCharts.tsx](web/components/AnalyticsCharts.tsx) | Analytics: the weekly chart type picker, weekly activity with its key or table, the bars/lines/areas chart, and Where they stand now as a bar or donut. |

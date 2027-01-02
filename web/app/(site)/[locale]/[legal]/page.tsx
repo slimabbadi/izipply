@@ -24,7 +24,7 @@ async function resolve(params: Promise<{ locale: string; legal: string }>): Prom
 
 export async function generateMetadata({ params }: PageProps<'/[locale]/[legal]'>): Promise<Metadata> {
   const resolved = await resolve(params);
-  if (!resolved) return {};
+  if (!resolved) return { title: { absolute: `Page not found – ${SITE_NAME}` } };
   const { locale, page } = resolved;
   const text = legalText(locale, page, OPERATOR);
   const complete = missingFields(page).length === 0;

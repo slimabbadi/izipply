@@ -3,7 +3,7 @@
  * the sender. Only a suggestion: the owner checks it before a job is added.
  */
 import {
-  ARROW, cleanCompany, companyFromDisplay, CONFIRMATION_END, CONFIRMATION_LEAD, isNotCompany, NOT_EMPLOYERS, parseSender,
+  ARROW, cleanCompany, companyFromDisplay, CONFIRMATION_END, CONFIRMATION_LEAD, displayIsStranger, isNotCompany, NOT_EMPLOYERS, parseSender,
   plainText, registrableLabel, systemSlugCompany, tidy, fromSlug,
 } from './mail-match';
 import { cleanTitle } from '@shared/text';
@@ -19,13 +19,16 @@ interface Mail {
 /** Any character that doesn't end a sentence; a dot inside a word or number ("Node.js", "85.000 €") doesn't. */
 const IN_SENTENCE = String.raw`(?:[^.!?\n]|\.(?=\S))`;
 
+/** The first character after a gap. Kept apart from the gap, or a long run of spaces is tried at every split. */
+const PHRASE_START = String.raw`(?:[^\s.!?]|\.(?=\S))`;
+
 /** "AW: Bewerbung …" is a reply to the owner's own mail, and "AW" isn't a company. */
 const withoutReplyPrefix = (subject: string) => subject.replace(/^(?:(?:re|aw|wg|fwd?|antw)\s*:\s*)+/i, '');
 
 const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean; platform?: string }[] = [
   // "Recruiter | Gespräch bestätigt: Developer bei Acme": the employer, not the recruiter who booked it.
   {
-    pattern: /(?:gespräch|\binterview)\b[^.!?\n]{0,100}?\bbei\s+(.+?)(?:[.!?\n|/]|:\s| - | – |$)/i,
+    pattern: /(?:gespräch|\binterview)\b[^.!?\n]{0,100}?\bbei\s+(\S.*?)(?:[.!?\n|/]|:\s| - | – |$)/i,
     lowercaseOk: false,
     subjectOnly: true,
   },
@@ -40,19 +43,19 @@ const PHRASES: { pattern: RegExp; lowercaseOk: boolean; subjectOnly?: boolean; p
   { pattern: /deine bewerbung (?:wurde )?an (.+?) (?:gesendet|übermittelt)/i, lowercaseOk: true },
   // "applying to the UI/UX Engineer role at Acme", "Your application to Engineer (m/w/d) | Remote at Acme"
   {
-    pattern: new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?${IN_SENTENCE}{2,120}?\s+at\s+(.+?)(?:[.!?\n,|/]| - | – |$)`, 'i'),
+    pattern: new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?${PHRASE_START}${IN_SENTENCE}{1,119}?\sat\s+(\S.*?)(?:[.!?\n,|/]| - | – |$)`, 'i'),
     lowercaseOk: true,
   },
   {
-    pattern: /\b(?:applying|applied|application|apply)\b[^.!?\n]{0,40}?\b(?:to|at|with)\s+(.+?)(?:[.!?\n|/]| - | – |$)/i,
+    pattern: /\b(?:applying|applied|application|apply)\b[^.!?\n]{0,40}?\b(?:to|at|with)\s+(\S.*?)(?:[.!?\n|/]| - | – |$)/i,
     lowercaseOk: false,
   },
   {
-    pattern: /\b(?:interest in|interest in joining|interesse an)\s+(.+?)(?:[.!?\n,|/]| - | und (?:dein|ihr|für|dass)|$)/i,
+    pattern: /\b(?:interest in|interest in joining|interesse an)\s+(\S.*?)(?:[.!?\n,|/]| - | und (?:dein|ihr|für|dass)|$)/i,
     lowercaseOk: false,
   },
   {
-    pattern: /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(.+?)(?:[.!?\n|/]|:\s| - | – | als | wurde | und (?:dein|ihr|für|dass)|$)/i,
+    pattern: /\b(?:bewerbung|stelle)\b[^.!?\n]{0,80}?\bbei\s+(\S.*?)(?:[.!?\n|/]|:\s| - | – | als | wurde | und (?:dein|ihr|für|dass)|$)/i,
     lowercaseOk: true,
   },
   // Last, for a name written in lowercase: "Thanks for applying to acme", never "… to Data Scientist at Acme".
@@ -101,7 +104,7 @@ function fromSender(from: string): string {
   if (registrableLabel(sender.domain) === 'linkedin' && sender.local.startsWith('inmail')) return '';
   const slug = systemSlugCompany(sender);
   if (slug) return slug;
-  const display = companyFromDisplay(sender.display, sender);
+  const display = displayIsStranger(sender) ? '' : companyFromDisplay(sender.display, sender);
   if (display) return display;
   const label = registrableLabel(sender.domain);
   // A platform or applicant system's own domain never names the employer.
@@ -122,11 +125,14 @@ export function guessCompany(mail: Mail): string {
 }
 
 const ROLE: RegExp[] = [
-  /\b(?:bewerbung|application)\s+(?:als|as|for(?: the)?)\s+(.+?)(?:\s+(?:bei|at|position|role)\b|[|!.(]| - | – |$)/i,
+  /\b(?:bewerbung|application)\s+(?:als|as|for(?: the)?)\s+(\S.*?)(?:\s(?:bei|at|position|role)\b|[|!.(]| - | – |$)/i,
   /\bfor the (.+?) (?:position|role)\b/i,
   /\bals (.+?) bei\b/i,
   /\bfür die (?:stelle|position)\s+(?:als\s+)?(\S.{0,118}?\S)\s+(?:wurde|bei|ist)\b/i,
-  new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?(${IN_SENTENCE}+?)\s+(?:(?:role|position)\s+)?at\b`, 'i'),
+  new RegExp(String.raw`\b(?:applying|applied|application)\s+(?:to|for)\s+(?:the\s+)?(${PHRASE_START}${IN_SENTENCE}*?)\s(?:(?:role|position)\s+)?at\b`, 'i'),
+  // The role stands on the same line: the next one may start with any capital word.
+  // "Deine Bewerbung auf die Position X (m/w/d)", "Interesse an der Stelle als X". Last: the ones above know where X ends.
+  /\b(?:auf|für|um|an)\s(?:die|der)\s(?:(?:offene|ausgeschriebene)n?\s)?(?:stelle|position)[ \t](?:als[ \t])?["„“]?([^\s"„“].{0,118}?)(?:\s(?:bei|beworben|erhalten|eingegangen)\b|["“”|!(\n]|\.(?:\s|$)| - | – |$)/i,
 ];
 
 const JOB_TITLE =
@@ -140,7 +146,11 @@ const PROSE_TAIL = new RegExp(
   'i',
 );
 
-function cleanRole(raw: string): string {
+/** "… als Developer wurde erfolgreich versendet", "… als Developer und dein Interesse": the sentence goes on after the role. */
+const GERMAN_TAIL = /\s(?:(?:wurde|ist)|und\s(?:[Dd]eine?|[Ii]hre?|für|dass))\b.*$/;
+
+function cleanRole(sentence: string): string {
+  const raw = sentence.replace(GERMAN_TAIL, '');
   const role = raw.replace(PROSE_TAIL, '');
   return tidy(role === raw || JOB_TITLE.test(role) ? role : '');
 }

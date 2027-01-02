@@ -5,9 +5,8 @@
 
 .page { gap: 16px; }
 
-.lede { display: grid; gap: 10px; }
-.controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 16px; }
-.viewControls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-width: 0; }
+/* One row: the ranges, then the two dates when Custom is open. */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .typeSwitch { flex: none; }
 
 .presets {
@@ -18,7 +17,7 @@
   border-radius: var(--radius);
   background: var(--bg-raised);
 }
-.presets a {
+.presets a, .presets button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -31,25 +30,32 @@
   text-decoration: none;
   white-space: nowrap;
 }
-.presets a:hover { background: var(--bg-hover); color: var(--text); }
-.presets a[aria-current] { background: var(--bg-active); color: var(--text); }
+.presets button { border: 0; background: none; font-family: inherit; cursor: pointer; }
+.presets :is(a, button):hover { background: var(--bg-hover); color: var(--text); }
+.presets :is([aria-current], [data-on]) { background: var(--bg-active); color: var(--text); }
 
-.range { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
-.dateField { width: 150px; }
+.range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.range label { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.range input { width: 140px; }
 
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.stagesPanel { grid-column: 1 / -1; }
+/* The four numbers, low enough that the chart starts right under them. */
+.strip :global(.stat) { gap: 2px; padding: 10px 20px; }
+.strip dd { font-size: 22px; line-height: 1; }
 
+.grid { display: grid; grid-template: auto 1fr / repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+/* The long panel stands beside the two short ones. */
+.outcomesPanel { grid-row: span 2; }
 
 /* The neutral stage: a reply that did not become an interview. */
 .neutral { --s: var(--text-3); }
-.quiet { --s: var(--s-applied); }
 
 /* Weekly chart */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-2); font-size: 12.5px; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
 /* stylelint-disable-next-line izipply/radius-token -- a 2px swatch corner, smaller than any token */
 .key { width: 8px; height: 8px; border-radius: 2px; background: var(--s); }
+/* Hollow means no answer yet, like the open dot on Home's trail. */
+.hollow { border: 1px solid var(--text-3); background: none; }
 .averageKey { width: 14px; border-top: 1.5px dashed var(--text-2); }
 .lineKey { width: 16px; border-top: 2px solid var(--text-3); }
 .keySent { border-top: 2px solid var(--s-applied); }
@@ -65,7 +71,7 @@
 .hit { fill: transparent; }
 .column[data-active] .hit { fill: var(--line); }
 .column:focus-visible .hit { stroke: var(--focus-ring); stroke-width: 2; }
-.column path[data-part='quiet'] { fill: var(--s-applied); }
+.column path[data-part='quiet'] { fill: transparent; stroke: var(--text-3); stroke-width: 1; }
 .column path[data-part='heard'] { fill: var(--text-3); }
 .column path[data-part='interviewing'] { fill: var(--s-interviewing); }
 .area { stroke: none; }
@@ -103,21 +109,12 @@
 }
 .tooltip strong { color: var(--text); font-size: 13px; font-weight: 600; }
 
-.numbers summary {
-  width: fit-content;
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.numbers summary:hover { color: var(--text); }
-.numbers table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
+.numbers table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .numbers th, .numbers td { padding: 6px 0 6px 12px; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
 .numbers thead th { color: var(--text-3); font-size: 12px; font-weight: 500; }
 .numbers tbody th { font-weight: 500; }
 .numbers th:first-child { padding-left: 0; color: var(--text-2); text-align: left; }
 .numbers td { font: 500 12px/1.4 var(--font); }
-.numbers[data-open] table { margin-top: 0; }
 
 /* Funnel */
 .funnel { display: grid; gap: 16px; }
@@ -149,6 +146,7 @@
 .donutCentre span { color: var(--text-3); font-size: 12px; }
 .outcomes { display: grid; gap: 6px; }
 .outcomes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.caption { color: var(--text-3); font-size: 12.5px; }
 .response { color: var(--text-2); font-size: 13px; }
 .response strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -164,7 +162,7 @@
   border-top: 1px solid var(--line);
 }
 .stages li:first-child { border-top: 0; padding-top: 0; }
-.stageDays { color: var(--text); font: 500 14px/1.2 var(--mono); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stageDays { color: var(--text); font: 500 14px/1.2 var(--font); font-variant-numeric: tabular-nums; }
 .stageSpans { min-width: 6ch; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; }
 
 .weekList { background: none; }
@@ -214,35 +212,41 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .presets a { transition: background-color 120ms, color 120ms; }
+  .presets :is(a, button) { transition: background-color 120ms, color 120ms; }
   .column path { transition: opacity 120ms; }
 }
 /* The week in hand stays full strength; the others step back. */
 .plot svg:has(.column[data-active]) .column:not([data-active]) path { opacity: 0.55; }
 
 @media (pointer: coarse) {
-  .presets a { height: 44px; }
-  .numbers summary { display: list-item; min-height: 44px; line-height: 44px; }
+  .presets :is(a, button) { height: 44px; }
+  /* Beside the title on a phone, each still 44px wide. */
+  .typeSwitch button { min-width: 44px; }
 }
 
 @media (min-width: 1440px) {
-  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .stagesPanel { grid-column: auto; }
+  .grid { grid-template: none / repeat(3, minmax(0, 1fr)); }
+  .outcomesPanel { grid-row: auto; }
   .sources th:first-child { width: 30%; }
 }
 
 @media (max-width: 900px) {
-  .grid { grid-template-columns: minmax(0, 1fr); }
+  .grid { grid-template: none / minmax(0, 1fr); }
+  .outcomesPanel { grid-row: auto; }
 }
 
 @media (max-width: 760px) {
-  .viewControls { width: 100%; flex-direction: column; align-items: stretch; gap: 10px; }
   .presets { width: 100%; }
-  .presets a { flex: 1; padding: 0 4px; }
-  .typeSwitch { width: 100%; }
-  .typeSwitch button { flex: 1; padding: 0 6px; }
-  .dateField { flex: 1 1 130px; width: auto; }
-  .range { width: 100%; }
+  .presets :is(a, button) { flex: 1 1 auto; min-width: 44px; padding: 0 4px; }
+  .typeSwitch button { padding: 0 6px; }
+  /* The dash between them and their order say which is which, so the words leave room for both dates on one line. */
+  .range { width: 100%; flex-wrap: nowrap; gap: 6px; }
+  .range label { flex: 1 1 0; gap: 6px; min-width: 0; }
+  .range label + label { flex-basis: 14px; }
+  .range label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .range label + label::before { content: '–'; }
+  .range input { width: 100%; min-width: 0; padding-inline: 6px; }
+  .strip :global(.stat) { padding: 8px 16px; }
   .empty { padding: 22px 18px; }
   .sources th:first-child { width: 32%; }
   .sources thead th:last-child, .sources tbody td:last-child { display: none; }

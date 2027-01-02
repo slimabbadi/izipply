@@ -12,6 +12,7 @@ import { calendarEntries, emails, jobActivities, jobs, statusEvents } from './db
 import { dayOf, timeZone } from './dates';
 import { fileTime } from './file-time';
 import { invitationOffersInRange } from './invitations';
+import { isClosed } from './stages';
 import { UNPRINTABLE } from './unprintable';
 
 /** What the calendar shows from the board's own history, plus the owner's scheduled and own entries. */
@@ -64,7 +65,7 @@ export async function calendarItems(db: Db, range: CalendarRange, now = new Date
       )),
     db.select({
       id: jobActivities.id, kind: jobActivities.kind, day: jobActivities.day, time: jobActivities.time,
-      notes: jobActivities.notes, completedAt: jobActivities.completedAt,
+      notes: jobActivities.notes, completedAt: jobActivities.completedAt, status: jobs.status, noResponseAt: jobs.noResponseAt,
       jobId: jobs.id, company: jobs.company, title: jobs.title,
     }).from(jobActivities)
       .innerJoin(jobs, eq(jobs.id, jobActivities.jobId))
@@ -104,7 +105,7 @@ export async function calendarItems(db: Db, range: CalendarRange, now = new Date
       key: `activity:${row.id}`, type: row.kind, day: row.day, time: row.time,
       title: ACTIVITY_LABEL[row.kind], jobId: row.jobId, jobName: jobName(row.company, row.title),
       jobCompany: row.company || undefined, jobRole: row.title || undefined,
-      notes: row.notes, done: !!row.completedAt, activityId: row.id, source: 'activity',
+      notes: row.notes, done: !!row.completedAt, closed: isClosed(row.status) || !!row.noResponseAt, activityId: row.id, source: 'activity',
     })),
     ...entries.map((row): CalendarItem => ({
       key: `entry:${row.id}`, type: 'mine', day: row.day, time: row.time,

@@ -1,3 +1,4 @@
+import { clearGmailAccount, setGmailAccount, tellPages } from './db';
 import { expect, test } from './test';
 import { seedJob } from './seed';
 
@@ -7,9 +8,9 @@ test('the sidebar bottom orders Trash, the extension row and the account row, an
   await page.goto(`${server()}/`);
   const sidebar = page.locator('.shell .sidebar');
   const bottom = sidebar.locator('.sidebar-bottom');
-  await expect(bottom.locator(':scope > *')).toHaveCount(3);
+  await expect(bottom.locator(':scope > *')).toHaveCount(5);
   const order = await bottom.locator(':scope > *').evaluateAll((elements) => elements.map((element) => element.className));
-  expect(order).toEqual(['sidebar-trash', 'ext-conn ext-conn-side', 'account']);
+  expect(order).toEqual(['sidebar-trash', 'sidebar-tool', 'sidebar-tool sidebar-update', 'ext-conn ext-conn-side', 'account']);
 
   const trash = bottom.locator('.sidebar-trash');
   await expect(trash).toBeVisible();
@@ -153,4 +154,101 @@ test('at 390px the tab bar stays as it was, the avatar sits in the brand bar, an
   const after = (await menu.boundingBox())!;
   expect(after.x).toBeGreaterThanOrEqual(0);
   expect(after.x + after.width).toBeLessThanOrEqual(390);
+});
+
+/** What sits above the data on each page, and the first piece of data where its place doesn't depend on what is stored. */
+const PLACEHOLDERS: [path: string, places: string[]][] = [
+  ['/', ['.page-head', '.page-head + .content']],
+  ['/analytics', ['.page-head', '.page-head + .content', '.stats', '.stats + *']],
+  ['/calendar', ['.page-head', '.page-head + .content', '[class*="weekdays"]']],
+  ['/settings', ['.page-head', '.settings-tabs', '.setting']],
+  ['/board', ['.page-head', '.list-toolbar', '.stage-tabs', '.board', '.board .skeleton-card, .board .card']],
+];
+
+test('a loading placeholder holds the places the page then fills', async ({ browser }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width === 390;
+    // Without JavaScript the streamed placeholder is never replaced, so it can be measured.
+    const [still, live] = await Promise.all([false, true].map((javaScriptEnabled) =>
+      browser.newContext({ viewport, hasTouch: phone, isMobile: phone, javaScriptEnabled })));
+    try {
+      const [placeholder, page] = [await still!.newPage(), await live!.newPage()];
+      for (const [path, places] of PLACEHOLDERS) {
+        await Promise.all([placeholder.goto(`${server()}${path}`), page.goto(`${server()}${path}`)]);
+        await page.waitForSelector('html[data-hydrated="true"]', { state: 'attached' });
+        // The shell's own placeholder comes first and the page's arrives hidden behind it; put that one in its place.
+        await placeholder.evaluate(() => {
+          const inner = document.querySelector('[hidden] .loading-content');
+          const outer = [...document.querySelectorAll('.loading-content')].find((element) => !element.closest('[hidden]'));
+          if (!outer) throw new Error('No loading placeholder was streamed');
+          if (!inner) return;
+          const arrived = inner.closest('[hidden]')!;
+          outer.previousElementSibling?.remove();
+          outer.replaceWith(...arrived.childNodes);
+        });
+        const tops = (on: typeof page) => on.evaluate((selectors) => selectors.map((selector) => {
+          const shown = [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length > 0);
+          return shown ? shown.getBoundingClientRect().top : null;
+        }), places);
+        const [held, filled] = [await tops(placeholder), await tops(page)];
+        expect(filled.some((top) => top !== null), `${path} has something to compare`).toBe(true);
+        for (const [i, place] of places.entries()) {
+          const where = `${place} on ${path} at ${viewport.width}px: placeholder ${held[i]}, page ${filled[i]}`;
+          if (held[i] === null || filled[i] === null) expect(held[i], where).toBe(filled[i]);
+          else expect(Math.abs(held[i]! - filled[i]!), where).toBeLessThanOrEqual(1);
+        }
+      }
+    } finally {
+      await Promise.all([still!.close(), live!.close()]);
+    }
+  }
+});
+
+test('the sidebar folds to icons, stays folded after a reload, and gives its width to the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${server()}/board`);
+  const sidebar = page.locator('.shell .sidebar');
+  const main = page.locator('main');
+  const wide = (await main.boundingBox())!.width;
+  await page.getByRole('button', { name: 'Sidebar labels' }).click();
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(64);
+  expect((await main.boundingBox())!.width).toBe(wide + 184);
+
+  await page.reload({ waitUntil: 'commit' });
+  await expect(sidebar).toHaveAttribute('data-rail', 'true');
+  // Links keep their names without their labels, and the account menu opens over the page.
+  await page.getByRole('link', { name: 'Calendar' }).click();
+  await expect(page).toHaveURL(`${server()}/calendar`);
+  await page.getByRole('button', { name: 'Account: Signed in' }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(`${server()}/settings`);
+
+  await page.keyboard.press('Control+b');
+  await expect(sidebar).not.toHaveAttribute('data-rail');
+  // A phone never folds, whatever this browser remembers.
+  await page.keyboard.press('Control+b');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect((await sidebar.boundingBox())!.width).toBe(390);
+  await expect(sidebar.locator('nav a span', { hasText: 'Calendar' })).toBeVisible();
+});
+
+test('an email check asked for from any page ends when the worker has recorded it', async ({ page }) => {
+  const now = Date.now();
+  await setGmailAccount({ lastRunAt: now - 60_000, lastSuccessAt: now - 60_000 });
+  try {
+    await page.goto(`${server()}/calendar`);
+    const tool = page.locator('.sidebar-tool').first();
+    await expect(tool).toContainText('Check email');
+    await page.keyboard.press('Alt+m');
+    await expect(tool).toHaveText('Checking email');
+    await expect(page.locator('.toast')).toHaveCount(0);
+    // What the worker does at the end of a check.
+    await setGmailAccount({ lastRunAt: now, lastSuccessAt: now });
+    await tellPages();
+    await expect(page.locator('.toast')).toContainText('Email checked.');
+    await expect(tool).toContainText('Check email');
+  } finally {
+    await clearGmailAccount();
+  }
 });

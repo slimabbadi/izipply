@@ -11,6 +11,8 @@ export const NAV_JOBS = 'Jobs';
 export const NAV_CALENDAR = 'Calendar';
 export const NAV_ADD_JOB = 'Add job';
 export const NAV_ANALYTICS = 'Analytics';
+export const NAV_DESK = 'Scout';
+export const NAV_DESK_V2 = 'Scout v2';
 export const NAV_SETTINGS = 'Settings';
 export const NAV_TRASH = 'Trash';
 export const NAV_PROFILE = 'Profile';
@@ -52,6 +54,8 @@ export const FILL_COPY = {
 
 /** Where the web app's Settings explains how to pair a browser. */
 export const CONNECT_PATH = '/settings?tab=connection#devices-h';
+/** Where the web app's Settings connects Gmail. */
+export const GMAIL_PATH = '/settings?tab=connection#gmail-h';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

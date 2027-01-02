@@ -25,6 +25,7 @@ export function shapeToPath([tag, a]) {
   if (tag === 'path') {
     // A path's first move is absolute even when written lowercase. Joined after another shape it would be relative,
     // and the pairs after it are relative line-tos, so the move becomes absolute and those pairs get an explicit l.
+    // eslint-disable-next-line regexp/no-super-linear-backtracking -- reads the installed icon package, whose paths are short
     const move = /^m\s*(-?[\d.]+)[\s,]*(-?[\d.]+)(.*)$/s.exec(a.d);
     if (!move) return a.d;
     const rest = move[3].trim();

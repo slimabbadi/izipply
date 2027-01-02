@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { guessCompany, statedEmployer } from '@/lib/guess';
+import { guessCompany, guessRole, statedEmployer } from '@/lib/guess';
 import { isAutomatedSender } from '@/lib/keywords';
 import {
   companyFromDisplay, isNewApplication, matchMail, namesAgree, ORDINARY_COMPANY_WORDS, parseSender,
-  registrableLabel, searchableCompany, type MatchableJob,
+  registrableLabel, rolesAgree, searchableCompany, type MatchableJob,
 } from '@/lib/mail-match';
 
 const job = (company: string, id = company, title = 'Developer', appliedAt: Date | null = null): MatchableJob =>
@@ -71,6 +71,32 @@ describe('sender parsing and domain labels', () => {
     expect(matched(['Personio', 'Acme'], { from: 'Example <acme-jobs@m.personio.de>', subject: 'Hi', text: '' })).toEqual(['Acme']);
     expect(matched(['Personio'], { from: 'Jobs <jobs@personio.de>', subject: 'Hi', text: '' })).toEqual([]);
     expect(matched(['IQM', 'Teamtailor'], { from: 'Example <no-reply@iqm.teamtailor-mail.com>', subject: 'Hi', text: '' })).toEqual(['IQM']);
+  });
+});
+
+describe('a sender or text written to be slow', () => {
+  // The sender form took 0.7 s at 16,000 spaces, and the text took 0.4 s.
+  it.each([
+    ['spaces inside the display name', { from: `"a${' '.repeat(16_000)}x" <a@acme.com>`, subject: '', text: '' }],
+    ['spaces after an application phrase', { from: 'a@acme.com', subject: '', text: `applying to ${' '.repeat(16_000)}` }],
+  ])('reads %s in linear time', (_, mail) => {
+    const start = performance.now();
+    guessCompany(mail);
+    guessRole(mail);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it('cuts a display name at 300 characters and refuses an address longer than mail allows', () => {
+    const long = parseSender(`"${'Acme '.repeat(100)}" <jobs@acme.com>`);
+    expect(long.display).toHaveLength(300);
+    expect(long.domain).toBe('acme.com');
+    expect(parseSender(`${'a'.repeat(311)}@acme.com`).domain).toBe('acme.com');
+    expect(parseSender(`${'a'.repeat(312)}@acme.com`)).toMatchObject({ address: '', local: '', domain: '' });
+  });
+
+  it('reads a company padded with spaces as the same name', () => {
+    const sender = parseSender('"Nord   Labs  via  Example" <x@example.com>');
+    expect(companyFromDisplay(sender.display, sender)).toBe('Nord Labs');
   });
 });
 
@@ -170,6 +196,27 @@ describe('the company in a confirmation', () => {
   });
 
   it.each([
+    // Not a first name the list knows: the domain tells the recruiter from the employer.
+    ['Robin Beispiel <candidate-7f3k2q@karriere.nordwerft.example>', 'Nordwerft'],
+    ['"Robin van Beispiel" <bewerbung@nordwerft.example>', 'Nordwerft'],
+    // Initials that only begin the domain's name are a coincidence, and a name in another script has none.
+    ['Noel Ortiz <candidate-1@nordwerft.example>', 'Nordwerft'],
+    ['Иван Пример <candidate-1@nordwerft.example>', 'Nordwerft'],
+    // The display names the company: its domain is close, or a word says so.
+    ['Concept Reply <jobs@reply.example>', 'Concept Reply'],
+    ['Nordlicht Handel <jobs@nordlicht-handel.example>', 'Nordlicht Handel'],
+    ['Blaue Laterne GmbH <jobs@bl-gruppe.example>', 'Blaue Laterne GmbH'],
+    ['Blaue Laterne Studios <jobs@bl-gruppe.example>', 'Blaue Laterne Studios'],
+    ['Laterne <jobs@bl-gruppe.example>', 'Laterne'],
+    ['Blaue Laterne <jobs@bl-gruppe.example>', 'Blaue Laterne'],
+    ['Nord Licht <karriere@nl.example>', 'Nord Licht'],
+    // An applicant system's domain says nothing about the employer.
+    ['Blaue Laterne <noreply@candidates.workablemail.com>', 'Blaue Laterne'],
+  ])('tells the employer from a recruiter in %s: %s', (from, company) => {
+    expect(guess(from, 'Deine Bewerbung')).toBe(company);
+  });
+
+  it.each([
     ['Schön, dass du dich auf die Stelle bei der Nordlicht GmbH beworben hast.', 'Nordlicht GmbH'],
     ['Danke für deine Bewerbung bei der Nordlicht Gruppe und deine Mühen.', 'Nordlicht Gruppe'],
     ['Danke für dein Interesse an der Nordlicht Gruppe und deine Mühen.', 'Nordlicht Gruppe'],
@@ -229,5 +276,18 @@ describe('re-application threshold', () => {
       { appliedAt: new Date(received.getTime() - 60 * day) },
       { appliedAt: new Date(received.getTime() - 30 * day) },
     ])).toBe(true);
+  });
+});
+
+describe('one role in two wordings', () => {
+  it.each([
+    ['React Senior Developer', 'React Senior Developer (Full-Stack, Inhouse)', true],
+    ['Softwareentwickler (m/w/d)', 'Softwareentwickler', true],
+    ['', 'Software Engineer', true],
+    ['Software Engineer', 'Software Architect', false],
+    ['Fullstack-Entwickler', 'Senior Fullstack Developer', false],
+  ])('%s and %s: %s', (one, other, same) => {
+    expect(rolesAgree(one, other)).toBe(same);
+    expect(rolesAgree(other, one)).toBe(same);
   });
 });

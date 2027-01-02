@@ -13,7 +13,14 @@ const config: NextConfig = {
   // hold them for a year. Hashed _next/static files already get this from Next.
   async headers() {
     const immutable = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
+    const security = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+    ];
     return [
+      { source: '/:path*', headers: security },
       { source: '/site/:path*', headers: immutable },
       { source: '/icons/:path*', headers: immutable },
     ];

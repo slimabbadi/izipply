@@ -82,11 +82,11 @@ export function addJob(
   });
 }
 
-export async function updateJob(db: Db, id: string, input: JobInput): Promise<void> {
+export async function updateJob(db: Db, id: string, input: JobInput): Promise<{ identityChanged: boolean }> {
   const parsedNew = newFieldsOf(input);
-  await writeJobs(db, async (tx) => {
+  return writeJobs(db, async (tx) => {
     const [job] = await tx.select({
-      id: jobs.id, appliedAt: jobs.appliedAt, createdAt: jobs.createdAt,
+      id: jobs.id, company: jobs.company, title: jobs.title, appliedAt: jobs.appliedAt, createdAt: jobs.createdAt,
       salary: jobs.salary, arrangement: jobs.arrangement, tags: jobs.tags, favourite: jobs.favourite,
     }).from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt)));
     // The form always sends a day, turned into its moment at the input boundary. Saving notes on
@@ -116,6 +116,8 @@ export async function updateJob(db: Db, id: string, input: JobInput): Promise<vo
     if (job?.appliedAt && next && !sameDay) {
       await retimeAppliedEvent(tx, job, job.appliedAt, appliedAt!);
     }
+    const identityChanged = !!job && (job.company !== input.company || job.title !== input.title);
+    return { identityChanged };
   });
 }
 
