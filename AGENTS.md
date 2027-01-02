@@ -7,7 +7,7 @@
 - Read [PRODUCT.md](PRODUCT.md) for owner confirmation, Gmail, and sync constraints. Read [DESIGN.md](DESIGN.md) before UI work.
 - Choose [local verification](docs/agent-checks.md#local-verification) by change risk before starting.
 - Before changing `web/lib/demo/**`, read [How the hosting behaves](web/DEPLOY.md#how-the-hosting-behaves) and run [scripts/demo-freeze-check.sh](scripts/demo-freeze-check.sh).
-- Reuse a component or class from the [DESIGN.md](DESIGN.md) Inventory before making a new one; add any new shared component or class to the Inventory in the same PR (`tests/design-inventory.test.ts` fails otherwise).
+- Reuse a component or class from the [Inventory](docs/design-inventory.md) before making a new one. Search it for the element you need instead of reading it whole. Add any new shared component or class to it in the same PR (`tests/design-inventory.test.ts` fails otherwise).
 - Use SQL counts for badges, and select only the columns a list or batch consumes. Pin important query counts in the files in [web/tests/data/](web/tests/data). For growing tables or new indexes, follow [queries and migrations](docs/agent-checks.md#queries-and-migrations).
 - Use `writeJobs` before taking email row locks when one owner action writes both jobs and emails. Check rollback on a failing write so the board and inbox commit together.
 - Handle background promise failures where the work is launched. Release timers, listeners and connections on error, cancellation and abort to keep retries bounded.
