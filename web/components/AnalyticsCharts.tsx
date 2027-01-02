@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import styles from '@/app/(app)/(shell)/analytics/analytics.module.css';
 import { areaPath, donutArcs, linePath, ticks } from '@/lib/analytics-chart';
-import { oneDecimal, percent } from '@/lib/analytics-format';
+import { percent } from '@/lib/analytics-format';
 import {
   WEEKLY_CHART_TYPES, WEEKLY_CHART_TYPE_LABEL, OUTCOME_VIEWS, OUTCOME_VIEW_LABEL,
 } from '@/lib/analytics-view';
@@ -89,7 +89,7 @@ function Mark({ shape, x, y, r, className }: {
   return <path className={className} d={`M${x} ${y - reach}L${x + reach} ${y}L${x} ${y + reach}L${x - reach} ${y}Z`} />;
 }
 
-/** The weekly chart type picker at the top of the page. */
+/** How the weekly chart is drawn, in that chart's own heading. */
 export function ChartTypePicker() {
   const { type, setType } = useWeeklyChartType();
   return (
@@ -110,14 +110,14 @@ function ChartLegend({ kind, average }: { kind: ChartKind; average: number }) {
         <>
           <li><span className={`${styles.key} s-interviewing`} />Interviewed</li>
           <li><span className={`${styles.key} ${styles.neutral}`} />Heard back, no interview</li>
-          <li><span className={`${styles.key} ${styles.quiet}`} />No reply yet</li>
+          <li><span className={`${styles.key} ${styles.hollow}`} />No reply yet</li>
         </>
       ) : (
         SERIES.map((series) => (
           <li key={series.key}><span className={`${styles.lineKey} ${series.legend}`} />{series.label}</li>
         ))
       )}
-      <li><span className={styles.averageKey} />Average {oneDecimal(average)} sent a week</li>
+      {average > 0 && <li><span className={styles.averageKey} />Average sent a week</li>}
     </ul>
   );
 }
@@ -155,7 +155,7 @@ export function WeeklyActivity({ weeks, average, label }: { weeks: ChartWeek[]; 
   const { type } = useWeeklyChartType();
   if (type === 'table') {
     return (
-      <div className={styles.numbers} data-open>
+      <div className={styles.numbers} >
         <WeeklyNumbers weeks={weeks} label={label} />
       </div>
     );
@@ -164,17 +164,13 @@ export function WeeklyActivity({ weeks, average, label }: { weeks: ChartWeek[]; 
     <>
       <ChartLegend kind={type} average={average} />
       <WeeklyChart weeks={weeks} average={average} label={label} type={type} />
-      <details className={styles.numbers}>
-        <summary>Show weekly numbers</summary>
-        <WeeklyNumbers weeks={weeks} label={label} />
-      </details>
     </>
   );
 }
 
 /**
  * Applications per week: stacked bars, straight lines or overlaid areas for Sent, Heard back and
- * Interviewed. One tab stop: the arrow keys move between weeks. The same numbers are in the table.
+ * Interviewed. One tab stop: the arrow keys move between weeks. Table shows the same numbers.
  */
 export function WeeklyChart({ weeks, average, label, type = 'bars' }: {
   weeks: ChartWeek[];
@@ -351,7 +347,10 @@ export function WeeklyChart({ weeks, average, label, type = 'bars' }: {
                     <path
                       key={part.key}
                       data-part={part.key}
-                      d={segment(centre(index) - bar / 2, y(below), bar, height, order === parts.length - 1)}
+                      // An outline sits half outside its path, so the hollow part is drawn half a pixel in.
+                      d={part.key === 'quiet'
+                        ? segment(centre(index) - bar / 2 + 0.5, y(below) + 0.5, bar - 1, Math.max(1, height - 1), true)
+                        : segment(centre(index) - bar / 2, y(below), bar, height, order === parts.length - 1)}
                     />
                   );
                 })}

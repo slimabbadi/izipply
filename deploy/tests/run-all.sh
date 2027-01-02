@@ -19,7 +19,9 @@ fi
 logs=$(mktemp -d)
 pids=()
 watchdog=
-trap '[ -z "$watchdog" ] || kill -TERM -- "-$watchdog" 2>/dev/null || true; rm -rf "$logs"' EXIT
+# KILL, because a subshell that has only just started can lose a TERM. The watchdog would then sleep on and keep this
+# script's output open until the limit.
+trap '[ -z "$watchdog" ] || kill -KILL -- "-$watchdog" 2>/dev/null || true; rm -rf "$logs"' EXIT
 
 # Job control gives every background job a process group of its own, so `kill -- -PID` reaches all that a script
 # started, each process once. `timeout` signals the script twice, which can kill the cleanup its first signal began.

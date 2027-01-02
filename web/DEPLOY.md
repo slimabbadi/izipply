@@ -122,6 +122,45 @@ port answers after an update.
   `tailscale serve --bg 3400` and use the resulting HTTPS hostname for auth, redirects and
   extension sync. Access requires a device on your tailnet. [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
+### Connect a private ProLife repository
+
+Optional, and off until both settings below are in `.env`. The server then reads that one repository from GitHub, only
+while you review a batch in Settings, and sends its contents nowhere else.
+
+1. On GitHub, create a fine-grained personal access token limited to the ProLife repository, with **Issues: Read-only**
+   and **Contents: Read-only** and an expiry date. Don't reuse a broader token.
+2. Add the settings to `.env` and restart the web service:
+
+   ```sh
+   PROLIFE_REPOSITORY=owner/repository
+   PROLIFE_GITHUB_TOKEN=github_pat_...
+   # Only if someone other than the repository's owner publishes the issues, such as a bot:
+   PROLIFE_AUTHORS=owner,publisher[bot]
+   ```
+
+To disconnect, remove the token and restart, then revoke it on GitHub. Jobs you added stay. The connection ignores these
+settings in the demo and while `DEV_SKIP_SIGN_IN` is on. Links to ProLife are not in the JSON export, so a database
+rebuilt from an export asks about each application again; a database backup keeps them.
+
+### Show your Scout website
+
+Optional, and off until `SCOUT_URL` is in `.env`. The Scout and Scout v2 pages show views that Scout serves on your own
+computer. Scout v2 opens the live workflow canvas at `/workspace` on that same site. Your browser opens Scout
+directly. The izipply server knows only its address and receives none of your applications, answers or résumés.
+
+1. On your computer, offer Scout to your tailnet over https (`tailscale serve`) and let only your own Tailscale login in.
+   Never use Tailscale Funnel or a public tunnel for it.
+2. Allow izipply to show it: Scout names one origin that may frame it, here your `BETTER_AUTH_URL`.
+3. Add the address to `.env` and restart the web service:
+
+   ```sh
+   SCOUT_URL=https://your-computer.your-tailnet.ts.net
+   ```
+
+The address is `https` without a path. Anything else leaves the page off. The page works while your computer is on and
+the device you use is connected to Tailscale. When Scout doesn't answer within 10 seconds, the page says so. To
+disconnect, remove the line and restart. `PROLIFE_DESK_URL` and `PROLIFE_DESK_TOKEN` from older versions do nothing now.
+
 ## Demo deployment (demo.izipply.com)
 
 The public demo at https://demo.izipply.com runs the real web app against one schema per visitor in
@@ -149,6 +188,10 @@ self-hosted server above, and needs no worker, Google credentials, Gmail or mode
 5. Never set `JOBFILL_DEMO=1` on the self-hosted production server. Demo mode throws at startup when
    combined with `DATABASE_URL` or `SITE_LANDING_ONLY=1`, when it has no demo database URL, or when
    `JOBFILL_DEMO` is a value other than `1` or `0`.
+
+In demo mode every page carries an inline script (`web/lib/demo/counter.ts`) that loads the visit
+counter from `stats.slim-abbadi.com`, only when the browser's address is `demo.izipply.com`. It
+drops pages and links it does not know, because a visitor may have typed them.
 
 ### How the hosting behaves
 

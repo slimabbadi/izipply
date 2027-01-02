@@ -391,7 +391,8 @@ export function NextStepView({
   async function act(type: 'mark-applied' | 'save-job', done: string) {
     setNotice(null);
     try {
-      await (record ? record(type === 'save-job' ? 'saved' : 'applied') : sendTop({ type }));
+      const reply = await (record ? record(type === 'save-job' ? 'saved' : 'applied') : sendTop({ type }));
+      if (reply === false) return say('This page is on your own computer, so izipply doesn’t track it as a job.', true);
       say(done);
       snapshot.reload();
       onFieldsChanged?.();

@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Db } from './db';
 import { gmailAccount, gmailMessages, interviewInvitationDecisions } from './db/schema';
-import { deleteUnfiledEmails, fileEmail, KEEP_DAYS } from './emails';
+import { deleteUnfiledEmails, fileEmail, KEEP_DAYS, loadCompanies } from './emails';
 import { gmailMessage, readGmail } from './gmail';
 import { sameConnection, Superseded, whileConnected } from './gmail-connection';
 import { carriesInvitation, extractInvitations, saveInvitations } from './invitations';
@@ -70,6 +70,8 @@ interface Options {
   pause?: () => Promise<void>;
   /** How long a calendar attachment may take before the invitation is ignored. */
   attachmentTimeoutMs?: number;
+  /** Skip retention pruning on rapid backlog ticks; hourly/normal runs still prune. */
+  skipPrune?: boolean;
 }
 
 const wait = (ms: number) => () => new Promise<void>((done) => setTimeout(done, ms));
@@ -192,6 +194,8 @@ export async function syncGmail(
       .orderBy(desc(gmailMessages.queuedAt))
       .limit(DOWNLOADS_PER_RUN);
     const sorting = await sortingSettings(db);
+    // Load tracked companies once per download batch instead of once per email.
+    const companies = waiting.length ? await loadCompanies(db) : [];
     for (const [i, { id }] of waiting.entries()) {
       if (i) await pause();
       await stillConnected();
@@ -216,7 +220,7 @@ export async function syncGmail(
       })();
       // Filed first: if the run stops in between, the email is read again and filing it twice is harmless.
       const outcome = await fileEmail(db, { ...email, ...cached }, judge, {
-        discover: true, cached: true, connection: account, sorting,
+        discover: true, cached: true, connection: account, sorting, companies,
         invited: async () => carriesInvitation(parsed.data, await readCalendar()),
       });
       // Other mail is remembered by id only, so it's never downloaded twice and never kept.
@@ -259,7 +263,7 @@ export async function syncGmail(
     }
   }
 
-  await pruneExpired(db, now);
+  if (!options.skipPrune) await pruneExpired(db, now);
   result.waiting = await waitingCount(db);
   return result;
 }

@@ -34,6 +34,14 @@ it('passes when every test script passes, and keeps their output to itself', () 
   expect(result.stdout).not.toContain('quiet-a');
 });
 
+it('never waits for its watchdog, even one that TERM does not end', () => {
+  script('a.test.sh', `until [ -e "${dir}/deaf" ]; do :; done`);
+  writeFileSync(join(dir, 'sleep'), `#!/usr/bin/env bash\ntrap '' TERM\ntouch "${dir}/deaf"\nPATH=\${PATH#*:}\nexec sleep "$@"\n`, { mode: 0o755 });
+  const began = performance.now();
+  expect(runAll({ PATH: `${dir}:${process.env.PATH}`, RUN_ALL_TIMEOUT: '4' }).status).toBe(0);
+  expect(performance.now() - began).toBeLessThan(3_000);
+});
+
 it('runs every script after one fails, prints the failing logs and fails', () => {
   script('a.test.sh', 'echo broken-a; exit 3');
   script('b.test.sh', 'sleep 0.2; echo fine-b');

@@ -213,6 +213,44 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+describe('a page on this computer', () => {
+  const form = formHtml('Senior Product Engineer', 'Nordlicht Systems');
+
+  it.each(['http://127.0.0.1:8764/#10', 'http://localhost:3000/jobs/1/apply', 'http://[::1]:5173/'])('is filled but never recorded: %s', async (url) => {
+    start(url, form, 'Senior Product Engineer', true);
+    await settle(0);
+    fire(document.querySelector('input')!, 'input');
+    fire(document.querySelector('form button')!, 'click');
+    await settle();
+    await send('fill');
+    expect(state.fillCalls).toBe(1);
+    fire(document.querySelector('form button')!, 'click');
+    document.body.insertAdjacentHTML('beforeend', '<h1>Thank you for your application</h1>');
+    await settle();
+    expect(await send('mark-applied')).toBe(false);
+    expect(await send('save-job')).toBe(false);
+    await settle();
+    expect(storedApps()).toEqual([]);
+  });
+
+  it.each([['http://127.0.0.1:8764/', 'filled'], ['https://jobs.example.com/thanks', 'applied']])(
+    'a confirmation on %s leaves the filled job %s', async (url, status) => {
+      preload([application('7', { title: 'Senior Product Engineer', status: 'filled' })]);
+      start(url, `${jsonLd('Senior Product Engineer', 'Nordlicht Systems')}<h1>Thank you for your application</h1>`, 'Thanks', false);
+      await settle();
+      expect(storedApps()).toMatchObject([{ status }]);
+    },
+  );
+
+  it('records the same steps on an employer’s page', async () => {
+    start('https://jobs.example.com/jobs/1/apply', form, 'Senior Product Engineer', true);
+    await settle(0);
+    fire(document.querySelector('form button')!, 'click');
+    await settle();
+    expect(storedApps()).toMatchObject([{ company: 'Nordlicht Systems', status: 'applied' }]);
+  });
+});
+
 describe('LinkedIn Easy Apply tracking', () => {
   it('never reads a newly picked posting as the one before it', async () => {
     const card = (id: string, title: string, company: string) => `<li data-job-id="${id}"><p>${title}</p><p>${company}</p></li>`;

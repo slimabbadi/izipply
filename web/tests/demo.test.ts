@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inviteDisagrees, suggestedStatus } from '@shared/email-status';
 import { RootDocument } from '@/app/root-document';
+import { DEMO_COUNTER_SCRIPT } from '@/lib/demo/counter';
 import { analytics, defaultRange } from '@/lib/analytics';
 import { dueActivities, listJobActivities } from '@/lib/activities';
 import { dayOf, dayPlus } from '@/lib/dates';
@@ -139,6 +140,17 @@ describe('demo boot', () => {
     expect(real).not.toContain('https://izipply.com');
   });
 
+  it('puts the visit counter and its notice in the demo only, never in a real install', () => {
+    vi.stubEnv('JOBFILL_DEMO', '1');
+    const inDemo = renderToStaticMarkup(createElement(RootDocument, { lang: 'en', children: 'page' }));
+    expect(inDemo).toContain('https://stats.slim-abbadi.com/v.js');
+    expect(inDemo).toContain('Visits are counted without cookies.');
+    vi.unstubAllEnvs();
+    const real = renderToStaticMarkup(createElement(RootDocument, { lang: 'en', children: 'page' }));
+    expect(real).not.toContain('stats.slim-abbadi.com');
+    expect(real).not.toContain('Visits are counted');
+  });
+
   it('signs the visitor cookie and rejects a forged or malformed one', () => {
     const id = newDemoVisitorId();
     const cookie = signedDemoVisitorCookie(id);
@@ -158,6 +170,65 @@ describe('demo boot', () => {
     await expect(account()).resolves.toEqual(DEMO_OWNER);
     expect(availableJudges({ JOBFILL_DEMO: '1', TYPESAFE_API_KEY: 'k', AI_API_KEY: 'k', AI_MODEL: 'm' }))
       .toEqual([expect.objectContaining({ name: 'words' })]);
+  });
+});
+
+describe('the demo visit counter', () => {
+  const stats = 'https://stats.slim-abbadi.com/e';
+
+  function load(hostname: string) {
+    const sent: { url: string; body: string }[] = [];
+    const added: { src?: string; dataset: Record<string, string> }[] = [];
+    const navigator = { sendBeacon: (url: string, body: string) => sent.push({ url, body }) > 0 };
+    const document = { createElement: () => ({ dataset: {} }), head: { appendChild: (node: (typeof added)[number]) => added.push(node) } };
+    new Function('location', 'navigator', 'document', DEMO_COUNTER_SCRIPT)({ hostname }, navigator, document);
+    const report = (said: { event: string; page: string; target?: string }) => {
+      sent.length = 0;
+      navigator.sendBeacon(stats, JSON.stringify(said));
+      return sent[0] && JSON.parse(sent[0].body);
+    };
+    return { added, report };
+  }
+
+  it('loads only at the address of the hosted demo', () => {
+    expect(load('demo.izipply.com').added).toMatchObject([
+      { src: 'https://stats.slim-abbadi.com/v.js', dataset: { site: 'izipply-demo' } },
+    ]);
+    for (const host of ['localhost', 'jobs.example.com', 'izipply.com', 'demo.izipply.com.example.com']) {
+      expect(load(host).added, host).toEqual([]);
+    }
+  });
+
+  it('counts every page of the app and the site', () => {
+    const { report } = load('demo.izipply.com');
+    const routes = readdirSync(join(web, 'app'), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith(`${sep}page.tsx`) || file === 'page.tsx')
+      .map((file) => `/${file.split(sep).slice(0, -1).filter((part) => !part.startsWith('(')).join('/')}`)
+      // Not for visitors: a redirect into the app, an integration that is off in the demo, a development page and the dynamic legal slug.
+      .filter((route) => !route.startsWith('/desk/') && !['/sign-in', '/desk', '/settings/prolife', '/[locale]/diagrams', '/[locale]/[legal]'].includes(route))
+      .flatMap((route) => route.startsWith('/[locale]') ? [route.replace('[locale]', 'en'), route.replace('[locale]', 'de')] : [route]);
+    for (const route of [...routes, '/en/privacy', '/en/imprint', '/de/datenschutz', '/de/impressum']) {
+      expect(report({ event: 'page', page: route.replace('[id]', 'demo-applied-today') })?.page, route).toBe(route);
+    }
+  });
+
+  it('never sends what a visitor typed into an address', () => {
+    const { report } = load('demo.izipply.com');
+    expect(report({ event: 'page', page: '/jobs/jane-doe@example.org' }).page).toBe('/jobs/[id]');
+    expect(report({ event: 'page', page: '/settings#jane-doe' }).page).toBe('/settings');
+    expect(report({ event: 'page', page: '/jane-doe' })).toBeUndefined();
+    expect(report({ event: 'page', page: '/desk/v2' })).toBeUndefined();
+    expect(report({ event: 'page', page: '/jobs/x/jane-doe' })).toBeUndefined();
+  });
+
+  it('reports clicks on our own links only, not on a posting link a visitor entered', () => {
+    const { report } = load('demo.izipply.com');
+    const click = (target: string) => report({ event: 'link', page: '/board', target });
+    expect(click('izipply.com/').target).toBe('izipply.com/');
+    expect(click('github.com/slimabbadi/izipply').target).toBe('github.com/slimabbadi/izipply');
+    expect(click('careers.example.org/jane-doe')).toBeUndefined();
+    expect(click('github.com/jane-doe')).toBeUndefined();
+    expect(click('jane-doe.izipply.com/')).toBeUndefined();
   });
 });
 
@@ -632,6 +703,8 @@ describe('the API route list in demo mode', () => {
     blocked.push(['notifications', notifications]);
     const { POST: pair } = await import('@/app/api/pair/route');
     blocked.push(['pair', pair, post('https://example.com/api/pair')]);
+    const { GET: resume } = await import('@/app/api/prolife/resume/route');
+    blocked.push(['prolife resume', resume]);
     const { GET: syncGet, POST: syncPost } = await import('@/app/api/sync/route');
     blocked.push(['sync get', syncGet], ['sync post', syncPost, post('https://example.com/api/sync')]);
 

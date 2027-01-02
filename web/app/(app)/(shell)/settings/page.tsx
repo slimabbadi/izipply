@@ -4,6 +4,7 @@ import { CONNECTION_CONNECT } from '@shared/vocab';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { CalendarSubscription } from '@/components/calendar-subscription';
 import { ConnectBrowser } from '@/components/connect-browser';
+import { AgentTrust } from '@/components/agent-trust';
 import { CreateDeviceToken } from '@/components/create-device-token';
 import { CsvImport } from '@/components/csv-import';
 import { DesktopNotifications } from '@/components/desktop-notifications';
@@ -14,6 +15,7 @@ import { PageHydration } from '@/components/hydration-mark';
 import { ImportBackup } from '@/components/import-backup';
 import { InstallPhone } from '@/components/install-phone';
 import { SettingsTabs } from '@/components/settings-tabs';
+import { ServerUpdate } from '@/components/server-update';
 import { SortingSettings } from '@/components/sorting-settings';
 import { SystemHealthCard } from '@/components/system-health';
 import { Button, SETTING_ACTION } from '@/components/ui/button';
@@ -29,7 +31,9 @@ import { browserSync } from '@/lib/extension-connection';
 import { gmailHealth, gmailSettingsRow } from '@/lib/gmail-account';
 import { waitingCount } from '@/lib/gmail-sync';
 import { availableJudges, sortingSettings } from '@/lib/judge';
+import { prolifeConfig } from '@/lib/prolife/config';
 import { trashCount } from '@/lib/purge-jobs';
+import { readUpdateStatus, selfUpdateEnabled } from '@/lib/self-update';
 import { getSystemHealth } from '@/lib/system-health';
 import { initialSettingsTab } from '@/lib/settings-tabs';
 import { readFollowUpTemplates } from '@/lib/template-store';
@@ -67,10 +71,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   // What the worker recorded, in the same words Today uses.
   const gmailState = gmailHealth(account);
   const demo = isDemoMode();
+  const canUpdate = !demo && selfUpdateEnabled();
+  const updateStatus = canUpdate ? readUpdateStatus() : null;
   return (
     <>
       <div className="topbar page-head narrow">
-        <h1 className="crumb">Settings</h1>
+        <div><h1 className="crumb">Settings</h1></div>
         <ExtensionConnection lastSync={lastSync} now={new Date()} variant="head" />
       </div>
       <div className="content narrow">
@@ -178,6 +184,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                                 <p className="hint">
                                   Created {shortDate(device.createdAt)}. {device.lastUsedAt ? `Last used ${shortDate(device.lastUsedAt)}.` : 'Never used.'}
                                 </p>
+                                {device.scope === 'mcp' && <AgentTrust id={device.id} name={device.name} value={device.autoAdd} />}
                               </div>
                               <form action={revokeDeviceTokenAction}>
                                 <input type="hidden" name="id" value={device.id} />
@@ -203,6 +210,21 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       }} />
                     )}
                   </section>
+                  {prolifeConfig() && (
+                    <section className="setting" aria-labelledby="prolife-h">
+                      <div className="setting-body">
+                        <h2 id="prolife-h">ProLife</h2>
+                        <p>
+                          Compare the applications ProLife prepared with your board, and add or link them one by one. izipply
+                          reads your private ProLife repository from GitHub only while you review, and never writes to it.
+                        </p>
+                        <p className="hint">To disconnect, remove the ProLife token from this server’s settings. Jobs you added stay.</p>
+                      </div>
+                      <div className="setting-foot">
+                        <Button asChild className={SETTING_ACTION}><Link href="/settings/prolife" prefetch={false}>Review applications</Link></Button>
+                      </div>
+                    </section>
+                  )}
                 </>
               ),
             },
@@ -329,6 +351,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               id: 'system',
               content: (
                 <>
+                  {canUpdate && updateStatus && <ServerUpdate version={health.version} initialStatus={updateStatus} />}
                   <SystemHealthCard health={health} />
                   <section className="setting" aria-labelledby="notifications-h">
                     {demo ? (

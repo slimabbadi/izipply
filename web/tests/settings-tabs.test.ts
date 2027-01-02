@@ -29,6 +29,14 @@ afterEach(async () => {
 });
 
 describe('Settings link tabs', () => {
+  it('stays on the tab opened while a save was running, when the saved page comes back for the old one', async () => {
+    window.history.replaceState(null, '', '/settings?tab=connection');
+    const { container, rerender } = await open('appearance');
+    const panels = (['appearance', 'connection'] as const).map((id) => ({ id, content: id }));
+    await rerender(createElement(SettingsTabs, { initialTab: 'sorting', panels }));
+    expect(container.querySelector('#settings-tab-connection')!.getAttribute('aria-current')).toBe('page');
+  });
+
   it('opens Appearance by default, selects a tab by its link, and hides the other panel', async () => {
     expect(initialSettingsTab({})).toBe('appearance');
     expect(initialSettingsTab({ tab: 'sorting' })).toBe('sorting');
@@ -118,9 +126,9 @@ describe('Settings link tabs', () => {
     expect(initialSettingsTab({ tab: ['connection'] })).toBe('connection');
     expect(Object.keys(SETTINGS_SECTION_TAB).sort()).toEqual([
       'account-h', 'appearance-h', 'calendar-h', 'connect-h', 'csv-h', 'devices-h', 'export-h', 'gmail-h',
-      'health-h', 'ignored-h', 'import-h', 'judge-h', 'templates-h', 'trash-h',
+      'health-h', 'ignored-h', 'import-h', 'judge-h', 'prolife-h', 'templates-h', 'trash-h',
     ]);
-    for (const id of ['devices-h', 'connect-h', 'calendar-h', 'gmail-h']) expect(settingsTabForSection(id)).toBe('connection');
+    for (const id of ['devices-h', 'connect-h', 'calendar-h', 'gmail-h', 'prolife-h']) expect(settingsTabForSection(id)).toBe('connection');
     expect(settingsTabForSection('export-h')).toBe('data');
     expect(settingsTabForSection('csv-h')).toBe('data');
     expect(settingsTabForSection('ignored-h')).toBe('data');

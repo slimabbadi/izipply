@@ -4,13 +4,13 @@ import * as schema from '@/lib/db/schema';
 import { purgeJobs } from '@/lib/purge-jobs';
 import { restoreJobs } from '@/lib/bulk';
 import { addFound, contradicts, discoverCached, fileEmail, foundApplications, foundEmailEvidence, pendingEmailCount, pendingEmails, rematchCached } from '@/lib/emails';
-import { forgetAccount, gmailHealth, gmailHealthRow, gmailSettingsRow, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
+import { forgetAccount, gmailCheck, gmailHealth, gmailHealthRow, gmailSettingsRow, saveAccount, saveWatch, seal, unseal } from '@/lib/gmail-account';
 import type { GmailClient } from '@/lib/gmail-sync';
 import { DOWNLOADS_PER_RUN, GmailProblem, HistoryGone, pruneExpired, syncGmail } from '@/lib/gmail-sync';
 import type { Judge } from '@/lib/judge';
 import { byWords } from '@/lib/judge';
 import { emptyWordRules } from '@/lib/word-rules';
-import { dayMoment } from '@/lib/dates';
+import { clockTime, dayMoment } from '@/lib/dates';
 import { addJob, deleteJob, getJob, listJobs, setStatus } from '@/lib/jobs';
 import { blank, dataSuite, rejection } from '../fixtures/data';
 
@@ -211,7 +211,46 @@ describe('syncing Gmail', () => {
     expect(await foundApplications(db)).toEqual([]);
   });
 
-  it('turns a found application into a reply to check when its company is added', async () => {
+  it('finds an application whose confirmation thanks for the documents and is signed by a recruiter', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive(
+      'documents',
+      'Lieber Alex,\n\nvielen Dank für dein Interesse an unserer Agentur und die Zusendung deiner Bewerbungsunterlagen. Bitte hab Verständnis, dass die Prüfung deiner Unterlagen etwas Zeit in Anspruch nimmt. Wir werden uns diese ansehen und uns dann umgehend bei dir melden.\n\nRobin Beispiel\nNordwerft Agentur für digitale Medien GmbH',
+      ['INBOX'],
+      'Deine Bewerbung auf die Position Fullstack Developer (m/w/d) - E-Commerce mit Initech',
+      'Robin Beispiel <candidate-7f3k2q@karriere.nordwerft.example>',
+    );
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ listed: 1, downloaded: 1, filed: 1 });
+    expect(await foundApplications(db)).toMatchObject([{ company: 'Nordwerft', role: 'Fullstack Developer', status: 'applied' }]);
+  });
+
+  it('finds receipts Personio and JOIN send with their own wording', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    gmail.arrive('personio', 'Dear Alex,\n\nWe appreciate your interest in our company and the time you invested in this application. We are carefully reviewing applications currently.\n\nSent on behalf of Nordwerft via Personio.',
+      ['INBOX'], 'Your application as Senior Software Engineer, Python + React (m/f/d)', 'Nordwerft <jobs@nordwerft.example>');
+    gmail.arrive('join', 'Hallo Alex,\n\nwir schauen uns alles in Ruhe an.',
+      ['INBOX'], 'Wir haben deine Bewerbung für die Position bei Schöne Dinge Für Alle GmbH erhalten', '"Schöne Dinge Für Alle GmbH" <no-reply@msg.join.com>');
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ downloaded: 2, filed: 2 });
+    expect((await foundApplications(db)).map(({ company, role }) => [company, role]).sort()).toEqual([
+      ['Nordwerft', 'Senior Software Engineer, Python + React'], ['Schöne Dinge Für Alle GmbH', ''],
+    ]);
+  });
+
+  it('leaves newsletters, job alerts and a recruiter asking for documents out of Found', async () => {
+    const gmail = fakeGmail([]);
+    await syncGmail(db, () => gmail.client, { ...quick, now: start });
+    const arrive = (id: string, from: string, subject: string, text: string) => gmail.arrive(id, text, ['INBOX'], subject, from);
+    arrive('newsletter', 'Nordwerft <news@nordwerft.example>', 'Karriere-News', 'Du erhältst diese Mail, weil du dich einmal bei uns beworben hast. Tipps für deine Bewerbungsunterlagen.');
+    arrive('alert', 'Jobbörse <alerts@jobs.example>', 'Neue Jobs für dich', 'Fullstack Developer bei Nordwerft. Jetzt Bewerbungsunterlagen hochladen.');
+    arrive('outreach', 'Robin Beispiel <robin@nordwerft.example>', 'Position Fullstack Developer', 'Vielen Dank für Ihr Interesse. Wir bitten um Zusendung Ihrer Bewerbungsunterlagen.');
+    arrive('insurer', 'Versicherung <service@versicherung.example>', 'Ihr Antrag', 'Vielen Dank für die Zusendung Ihrer Unterlagen. Wir haben Ihre Unterlagen erhalten.');
+    expect(await syncGmail(db, () => gmail.client, { ...quick, now: later(1) })).toMatchObject({ downloaded: 4, filed: 0 });
+    expect(await foundApplications(db)).toEqual([]);
+  });
+
+  it('files a found receipt under its job when its company is added, with nothing left to check', async () => {
     const gmail = fakeGmail([]);
     await syncGmail(db, () => gmail.client, { ...quick, now: start });
     gmail.arrive('thanks', 'Thank you for applying to Initech!', ['INBOX'], 'Thank you for applying to Initech!');
@@ -219,7 +258,8 @@ describe('syncing Gmail', () => {
     await add('Initech');
     expect(await rematchCached(db, later(2))).toBe(1);
     expect(await foundApplications(db)).toEqual([]);
-    expect(await pendingEmails(db)).toHaveLength(1);
+    expect(await pendingEmails(db)).toEqual([]);
+    expect(await db.select({ state: schema.emails.state }).from(schema.emails)).toEqual([{ state: 'accepted' }]);
   });
 
   it('rolls back the job and status history when a found email cannot be filed', async () => {
@@ -955,6 +995,23 @@ describe('syncing Gmail', () => {
     expect(queries[0]).toMatch(/^select "email", "last_success_at", "needs_reauth", "problem", "last_run_at", "watch_expires_at" from "gmail_account"/);
     expect(queries[0]).not.toMatch(/refresh_token/);
   });
+
+  it('gives the sidebar when the last check ran and what stands in the way, in one query without the token', async () => {
+    queries.length = 0;
+    expect(await gmailCheck(db, start)).toEqual({ ranAt: null, ran: '', paused: null, reconnect: false, problem: '' });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).not.toMatch(/refresh_token/);
+
+    await db.update(schema.gmailAccount).set({ lastRunAt: start, pausedUntil: later(1), problem: 'Slow down.', needsReauth: true });
+    expect(await gmailCheck(db, start)).toEqual({
+      ranAt: start.getTime(), ran: clockTime(start), paused: { until: later(1).getTime(), at: clockTime(later(1)) },
+      reconnect: true, problem: 'Slow down.',
+    });
+    expect(await gmailCheck(db, later(24 * 60))).toMatchObject({ paused: null });
+    await db.delete(schema.gmailAccount);
+    expect(await gmailCheck(db, start)).toBeNull();
+  });
+
   it('never downloads or suggests the mail of an erased job again', async () => {
     const jobId = await add('Acme');
     const gmail = fakeGmail(['m1']);

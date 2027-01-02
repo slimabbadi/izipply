@@ -22,7 +22,7 @@ never losing track of an application or missing a reply.
 
 Local-first and private: the extension works without a server or an account. When sync is on,
 the web app’s PostgreSQL database holds the shared job list. The web app is single-owner and reads Gmail only to suggest status changes; a job's status changes only when the owner confirms.
-A remote MCP client never writes to the job list: its additions, edits and soft deletes wait as suggestions until the owner accepts them in the web app.
+A remote MCP client never writes to the job list by itself: its additions, edits and soft deletes wait as suggestions until the owner accepts them in the web app. The owner can make one exception per client in Settings: applications it reports as sent are added without a click, at once or when the employer's receipt arrives.
 
 ## Operating Context
 
@@ -58,8 +58,10 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   in one list only: answers to confirm (each reply drawn from the applied date to the answer, with the days between);
   in conversation (interviewing and offer jobs with their next interview or what is missing);
   Found in your email (past applications discovered in the last 12 months of mail, added to the board when the
-  owner confirms); Agent suggestions (changes a remote MCP client asked for, each accepted or dismissed by the owner, or all
-  accepted at once after a dialog lists every change);
+  owner confirms); Agent suggestions (changes a remote MCP client asked for, a new application together with the employer's receipt for it in one row,
+  each accepted or dismissed by the owner, or all
+  accepted at once: new applications with Undo, anything else after a dialog lists every change);
+  Added for you, above them (applications an agent added because the owner lets it, until the owner has seen them, each with Undo);
   waiting to hear (applied jobs with nothing to confirm and nothing due soon, counted since they were sent or since the
   last follow-up marked done, searchable and sortable: still fresh under 14 days, worth a follow-up from 14 to 30, and
   probably no answer after 30 with nothing planned, folded until the owner reviews it and closed only by the owner);
@@ -70,7 +72,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   several jobs at once there: its dialog names each job that goes to Trash before anything happens. A row handled on Home stays in place
   with Undo until the owner leaves the page. When nothing needs the owner, Home says so.
   The badge on the Home link counts the rows that need the owner, without dates still to come, fresh applications or the
-  folded ones. Marking an item done there offers Undo.
+  folded ones. A suggestion that can't be accepted any more folds to one line saying why, with its changes behind Details,
+  and is not counted. Marking an item done there offers Undo.
   A Gmail connection that stopped working is named first; one never made is mentioned last), Jobs board
   (To send, Applied, Interviewing, Offer, Rejected, and a collapsible Withdrawn section),
   Calendar (applied dates, status changes, interview emails on the day they arrived, every scheduled follow-up,
@@ -116,7 +119,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   The web app's sidebar footer and Settings header show a Browser extension row from the newest time a `sync` device
   token was used: "Last sync 2 min ago", turning stale after a day, or "No browser connected yet" with a link to
   Settings. It reads the existing `last_used_at` column; nothing new is stored or synced.
-- A job page offers Fill this application when the job has a web address and isn't rejected or withdrawn. It opens the
+- A job page offers Fill this application when the job has a web address and hasn't been sent yet. It opens the
   posting in a new tab; the extension fills the form from there, and the web app sends it nothing.
 - Phone app: the web app's manifest and icons are public brand files, served for the private app only and not the
   public site (landing-only mode serves neither). No service worker is registered and nothing is cached offline,
@@ -145,7 +148,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   email's time. Status events at the same instant order by lifecycle (saved, filled, applied, interviewing,
   offer, then rejected or withdrawn), never by id.
 - Status undo and duplicates: changing a job's status on the web job page or in the extension offers Undo for
-  the latest change once, stating the status it goes back to; a later change replaces it. The extension works from
+  the latest change once, stating the status it goes back to; a later change replaces it, and on the web job page
+  the offer ends when the owner leaves the page. The extension works from
   local storage without sync; with sync on, an extension undo sends one optional `undid` marker naming the exact
   timeline entry, so the server removes it and both sides agree after sync. Adding a job on the web shows a similar
   job with the same company and role, with a link and Add anyway; editing in the extension warns before saving a
@@ -157,8 +161,8 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   and appears on Home from its overdue day through the next seven days, leaving once it is done or
   the job is rejected or withdrawn. Completing, reopening, rescheduling or deleting one is the
   owner's own act; it never changes the job's status, never sends a reminder outside the app, and is
-  not synced to the extension. A row under Worth a follow-up on Home opens a short follow-up form prefilled for
-  that job and today; nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
+  not synced to the extension. A row under Worth a follow-up on Home opens the owner's follow-up message for
+  that job with a reminder a week ahead; nothing is sent from izipply, and nothing is scheduled until the owner confirms. Calendar entries of your own (a career fair, a networking call) are
   web-only too: they are kept in the web app's `calendar_entries` table, included in the JSON export
   and import, never synced to the extension and never sent to a model or an MCP client. The Calendar
   page shows them alongside the job schedule and the derived history; nothing scheduled there changes
@@ -315,9 +319,30 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
   refused. A résumé variant deleted or edited while a restore is running stays: a backup that would bring a
   deleted variant back or overwrite the change is refused with a message that nothing was changed, and a
   nonconflicting deletion or edit is kept. Sync and web imports send only the job list.
+- ProLife import (optional, off by default): when the server names one private GitHub repository and a read-only
+  token, Settings offers to compare its finished batches with the board. izipply reads GitHub only while the signed-in
+  owner reviews, never writes to it and never polls. The owner adds, links, marks as applied or dismisses each
+  application; nothing is matched, merged or changed automatically, and only a submission ProLife confirmed can be
+  added as applied, dated when it was sent. An answer accepted from Gmail, a corrected date or an undone status is
+  never overwritten. A job in Trash or erased is not offered again; after an erase only two opaque GitHub numbers
+  remain. The résumé that was sent is read at its recorded commit, checked against its SHA-256 and passed to the owner
+  without being stored. The import is off in the demo and with development sign-in.
+- Scout page (optional, off by default): when the server knows the address of the owner's own Scout website, the page
+  shows that site in a frame. The owner's browser opens it directly on their computer; izipply neither reads nor sends
+  anything there. It is off in the demo.
 - Writes through `/api/mcp` are queued (at most 200 waiting) and applied only from the signed-in web app, with
   the job's revision checked again then; a job changed since the suggestion keeps the owner's version. The local
   stdio MCP server instead confirms each write in the client. See [web/MCP.md](web/MCP.md).
+- One application often arrives twice, as a suggestion and as the employer's receipt. Home shows them as one row only when
+  they can't be two applications: the only suggestion and the only mail at that company, roles that agree, and a plain
+  receipt from the day it was sent or up to 14 days later. Accepting it files the receipt under the job. The owner can keep the two
+  apart, and izipply remembers that. When the owner added the mail first, accepting the suggestion fills in what that job is
+  missing instead of adding a second one. A receipt found earlier is filed by itself once its job is on the board as sent,
+  as a new one already was; rejections, interviews, offers and mail that names another role always wait for the owner.
+- Each MCP token has a setting for the applications it reports as sent: ask every time (the default), add when the receipt
+  arrives, or add at once. It never covers saved jobs, future dates, edits, deletions, a job already on the board, or
+  anything the owner dismissed, undid or deleted before, and it stops at 50 a day per token. Revoking the token ends it. Undo moves the
+  job to Trash and leaves one that changed since alone.
 - Posting text is pasted or edited by the owner, or saved as plain text from the visible posting when a
   job is recorded or its link is read in the extension, and nothing overwrites text already saved.
   Recruiter contacts are typed or pasted by the owner on the web job page and never read from a page; no
@@ -371,7 +396,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 ## What syncs
 
 - **Accent colour** — Sync also carries this one owner setting: one of teal, yellow, indigo, orchid or rose, and when it was chosen. The server puts it in every pull; the extension sends its own choice, once, only to a server whose pull included it, and only when its choice is the later one. The latest choice wins on both sides, a choice dated in the future counts as now, and any other value is refused on the server, in the extension and in the database. A server from before this setting leaves it out and an extension from before it never sends it, so each leaves the other's choice alone. It is the only setting that syncs.
-- **Agent suggestions** — Stay web-only.
+- **Agent suggestions** — Stay web-only, like the setting that lets an MCP client add sent applications.
 - `appliedAt` — Sync carries it per job.
 - `arrangement` — Optional work arrangement (on-site, hybrid or remote). Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves it out and a push never clears it.
 - **Automatic sync failure** — A failure to start an automatic sync after saving a job is logged in the extension. The saved job stays in the queue.
@@ -402,6 +427,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Posting text** — Sync carries it per job when saved with the job (pasted, edited, or read from the posting); posting text saved on the web job page stays web-only.
 - **Preparation notes** — Stay web-only.
 - **Profile** — Never syncs.
+- **ProLife records** — Which private GitHub record a job came from, and the ones set aside, stay web-only: never synced, exported, sent to a model or shown to an MCP client. A job the owner adds from one syncs like any other job.
 - `requirements` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
 - **Resume** — Never syncs. The résumé and cover letter keep their files in their own extension storage keys (`resumeFile`, `coverLetterFile`), apart from their name and size, so ordinary reads never load the bytes. Local backups still carry each file inline, and a restore splits it back out.
 - **Resume text** — Never syncs.
@@ -410,11 +436,13 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - **Saved answers** — Never sync.
 - **Schedule** — Stays web-only.
 - **Scope** — Per job, sync carries only the job fields and data kinds that say they sync, plus deletes; everything else about the job never syncs or stays web-only.
+- **Scout page** — Never syncs. The owner’s browser opens Scout directly on their own computer; nothing on it reaches the izipply server.
 - **Settings** — Never sync, except the accent colour. Restoring a local backup takes its settings but keeps when this browser last saved a backup; settings the extension no longer has are dropped, and a backup without the toolbar choice opens the side panel.
 - `source` — Sync carries it per job.
 - `status` — Sync carries it per job.
 - **Status history** — Sync carries the status history per job: status, time and, for interviewing, offer or rejected, an optional `undated: true` when the date is unknown (left out when dated). The applied entry follows `appliedAt`: a push that records or corrects a job with an older date sent has its applied entry moved to that date, and the moved moment is remembered so an older device cannot push it back. A corrected reply timestamp is remembered the same way, an undo blocks only the exact event it took back, and an older edit still keeps the reverted status while merging its distinct history. Two events at the same instant are ordered by status lifecycle (applied before rejected), never by id, on both sides.
 - **Sync contract** — [src/lib/sync-contract.ts](src/lib/sync-contract.ts) pins these keys: widening them needs this section updated in the same PR.
+- **Sync limits** — `/api/sync` enforces per-address failed-auth and request rate limits and rejects bodies over 512 KB with `413`; the wire format and synced fields are unchanged.
 - **Sync now** — Sync now in sync settings makes one attempt and respects the wait between retries. After five failed attempts in a row it sends nothing and says so, while automatic sync keeps retrying.
 - `tags` — Optional free-form tags. Web-only: collected in the web app, exported and imported only in the JSON file; a sync pull leaves them out and a push never clears them.
 - `tasks` — Sync carries them per job, as read from the posting when the job was recorded or edited on the job page.
@@ -426,6 +454,7 @@ A remote MCP client never writes to the job list: its additions, edits and soft 
 - `urlKey` — Sync carries it per job.
 - **Validation** — The extension and the server check every sync and notification message with [src/lib/schema.ts](src/lib/schema.ts), which accepts and rejects exactly what the earlier zod schemas did ([tests/schema-parity.test.ts](tests/schema-parity.test.ts)); the wire format is unchanged.
 - **Values filled into a job page** — Never sync.
+- **Visit counts** — Only the hosted demo at demo.izipply.com counts visits, with the owner's counter, which sends page paths to PostHog without cookies. Job IDs, anything after `?` or `#` and links a visitor entered are left out. Self-hosted installs and the extension load no counter, and these events do not enter sync.
 - **Waiting-mail notification events** — Go only through their own read-only endpoint.
 - **Work experience and education history** — Never syncs, though local backups include it.
 
@@ -442,5 +471,5 @@ No testimonials, metrics or customers exist; none should be invented.
 ## Product Principles
 
 - Show what needs the owner now before anything else.
-- Never change data on the owner's behalf without confirmation.
+- Never change data on the owner's behalf without confirmation, except where the owner switched it on for one MCP client.
 - Keep personal data local unless the owner chooses to move it.

@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, isNull, lte, max, or } from 'drizzle-orm';
 import type { Db } from './db';
-import { deviceTokens } from './db/schema';
+import { deviceTokens, type AutoAdd } from './db/schema';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /**
  * The one endpoint a token opens. `/api/sync` (`sync`) writes jobs without asking; `/api/mcp` (`mcp`)
- * only queues writes for the owner to approve, so a token held by an MCP client must never work on the former.
+ * queues writes for the owner to approve, or adds sent applications when they chose that for the token, so one held
+ * by an MCP client must never work on the former.
  */
 export type TokenScope = 'sync' | 'mcp';
 
@@ -24,8 +25,8 @@ export async function createDeviceToken(db: Db, name: string, scope: TokenScope 
 }
 
 export function listDeviceTokens(db: Db) {
-  const { id, name, scope, createdAt, lastUsedAt } = deviceTokens;
-  return db.select({ id, name, scope, createdAt, lastUsedAt }).from(deviceTokens).orderBy(desc(createdAt));
+  const { id, name, scope, autoAdd, createdAt, lastUsedAt } = deviceTokens;
+  return db.select({ id, name, scope, autoAdd, createdAt, lastUsedAt }).from(deviceTokens).orderBy(desc(createdAt));
 }
 
 /**
@@ -36,6 +37,13 @@ export function listDeviceTokens(db: Db) {
 export async function lastBrowserSync(db: Db): Promise<Date | null> {
   const [row] = await db.select({ at: max(deviceTokens.lastUsedAt) }).from(deviceTokens).where(eq(deviceTokens.scope, 'sync'));
   return row?.at ?? null;
+}
+
+/** Whether this MCP client's sent applications are added without asking. A browser's token has no such setting. */
+export async function setAutoAdd(db: Db, id: string, autoAdd: AutoAdd): Promise<boolean> {
+  const changed = await db.update(deviceTokens).set({ autoAdd })
+    .where(and(eq(deviceTokens.id, id), eq(deviceTokens.scope, 'mcp'))).returning({ id: deviceTokens.id });
+  return changed.length > 0;
 }
 
 export async function revokeDeviceToken(db: Db, id: string) {
@@ -51,7 +59,7 @@ export const TOKEN_TOUCH_MS = 5 * 60_000;
 /** The live token of exactly this scope, or undefined. A refused token is not marked as used. */
 export async function verifyDeviceToken(db: Db, token: string, requiredScope: TokenScope, now = new Date()) {
   const tokenHash = hash(token);
-  const [device] = await db.select({ name: deviceTokens.name, lastUsedAt: deviceTokens.lastUsedAt })
+  const [device] = await db.select({ id: deviceTokens.id, name: deviceTokens.name, lastUsedAt: deviceTokens.lastUsedAt })
     .from(deviceTokens)
     .where(and(eq(deviceTokens.hash, tokenHash), eq(deviceTokens.scope, requiredScope)));
   if (!device) return undefined;
@@ -66,7 +74,7 @@ export async function verifyDeviceToken(db: Db, token: string, requiredScope: To
         or(isNull(deviceTokens.lastUsedAt), lte(deviceTokens.lastUsedAt, cutoff)),
       ));
   }
-  return { name: device.name };
+  return { id: device.id, name: device.name };
 }
 
 /** A request that sends an Authorization header is judged by it alone, never by the browser session. */

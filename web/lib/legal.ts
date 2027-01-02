@@ -60,4 +60,4 @@ export function missingFields(page: LegalPage, operator: Operator = OPERATOR): (
 }
 
 /** When the privacy notice was last changed. Update it with every change to its text. */
-export const PRIVACY_UPDATED = '2026-12-15';
+export const PRIVACY_UPDATED = '2026-12-27';
