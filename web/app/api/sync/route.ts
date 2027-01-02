@@ -21,9 +21,9 @@ const allowed = (request: Request) => canSync(db, request.headers.get('authoriza
 
 async function authorize(request: Request): Promise<Response | null> {
   const ip = clientKey(request.headers);
-  if (authFailures.exhausted(ip)) return json({ error: 'Too many failed attempts. Try again later.' }, 429);
   if (!(await allowed(request))) {
-    authFailures.allow(ip);
+    // Checked after the token, so bad attempts from a shared address never shut out a browser with a good one.
+    if (!authFailures.allow(ip)) return json({ error: 'Too many failed attempts. Try again later.' }, 429);
     return json({ error: 'Sign in or provide a valid device token.' }, 401);
   }
   if (!syncRequests.allow(ip)) return json({ error: 'Too many sync requests. Try again in a minute.' }, 429);

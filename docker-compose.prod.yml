@@ -22,6 +22,7 @@ x-app-env: &app-env
   AI_BASE_URL: ${AI_BASE_URL:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
   JOBFILL_WORKER_PING_URL: ${JOBFILL_WORKER_PING_URL:-}
+  PG_POOL_MAX: ${PG_POOL_MAX:-}
 x-logging: &default-logging
   driver: json-file
   options:
@@ -72,6 +73,9 @@ services:
     environment:
       <<: *app-env
       OWNER_EMAIL: ${OWNER_EMAIL:?Set OWNER_EMAIL in .env}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      SITE_URL: ${SITE_URL:-}
+      CLOUDFLARE_WEB_ANALYTICS_TOKEN: ${CLOUDFLARE_WEB_ANALYTICS_TOKEN:-}
       PROLIFE_REPOSITORY: ${PROLIFE_REPOSITORY:-}
       PROLIFE_GITHUB_TOKEN: ${PROLIFE_GITHUB_TOKEN:-}
       PROLIFE_AUTHORS: ${PROLIFE_AUTHORS:-}
