@@ -4,19 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// DESIGN.md's "Inventory" lists the shared classes and components so a new element reuses one instead of drifting
+// docs/design-inventory.md lists the shared classes and components so a new element reuses one instead of drifting
 // from it. This keeps the list honest in both directions: nothing shared goes unlisted, and nothing listed has gone.
 const root = join(import.meta.dirname, '..');
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
 
-const design = read('DESIGN.md');
-const inventory = design.slice(design.indexOf('### Inventory'), design.indexOf('\n## Motion'));
-const section = (name: string) => inventory.slice(inventory.indexOf(`#### ${name}`)).split(/\n#### /)[0]!;
+const INVENTORY = 'docs/design-inventory.md';
+const inventory = read(INVENTORY);
+const section = (name: string) => inventory.slice(inventory.indexOf(`## ${name}`)).split(/\n## /)[0]!;
 
 /** The cells of each table row below the header: [cell, cell, ...] with the markdown kept. */
 const rows = (markdown: string) =>
   markdown.split('\n').filter((line) => line.startsWith('| ')).slice(2).map((line) => line.split(/ \| /).map((cell) => cell.replace(/^\| |\ \|$/g, '').trim()));
-const links = (cell: string) => [...cell.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]!);
+/** Linked files, from the repository root. */
+const links = (cell: string) => [...cell.matchAll(/\]\(([^)#]+)[^)]*\)/g)].map((match) => join('docs', match[1]!));
 const ticks = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]!);
 
 const isComponentName = (name: string) => /^[A-Z][a-z0-9]/.test(name) && /[a-z]/.test(name) && !/^[A-Z0-9_]+$/.test(name);
@@ -54,7 +55,7 @@ function exportedComponents(dir: string, base = root) {
   return found;
 }
 
-describe('DESIGN.md inventory', () => {
+describe('the design inventory', () => {
   it('exists, with both tables', () => {
     expect(inventory.length).toBeGreaterThan(0);
     expect(rows(section('Classes')).length).toBeGreaterThan(10);
@@ -64,12 +65,11 @@ describe('DESIGN.md inventory', () => {
   it('lists every component exported from src/ui and web/components', () => {
     const listed = new Set(rows(section('Components')).flatMap(([name]) => ticks(name!)));
     const missing = ['src/ui', 'web/components'].flatMap((dir) => exportedComponents(dir)).filter(({ name }) => !listed.has(name)).map(({ name, file }) => `${name} (${file})`);
-    expect(missing, 'Add each to the Components table in DESIGN.md "Inventory", in the same PR that adds it.').toEqual([]);
+    expect(missing, `Add each to the Components table in ${INVENTORY}, in the same PR that adds it.`).toEqual([]);
   });
 
   it('points every listed file at a file that exists', () => {
-    const paths = [...inventory.matchAll(/\]\(([^)#]+)\)/g)].map((match) => match[1]!);
-    expect(paths.filter((path) => !existsSync(join(root, path)))).toEqual([]);
+    expect(links(inventory).filter((path) => !existsSync(join(root, path)))).toEqual([]);
   });
 
   it('lists each component beside a file that exports it', () => {
@@ -89,7 +89,16 @@ describe('DESIGN.md inventory', () => {
   it('is required reading: AGENTS.md says to reuse and to extend it', () => {
     const agents = read('AGENTS.md');
     expect(agents).toContain('DESIGN.md');
-    expect(agents).toMatch(/Inventory/);
+    expect(agents).toContain(INVENTORY);
+  });
+
+  // Agents read DESIGN.md often, and more than half of it was these tables.
+  it('stays out of DESIGN.md, which points to it instead', () => {
+    const design = read('DESIGN.md');
+    expect(design).toContain(`](${INVENTORY})`);
+    const listed = new Set([...section('Classes').split('\n'), ...section('Components').split('\n')].filter((line) => /^\| .*`/.test(line)).map((line) => ticks(line)[0]));
+    const repeated = design.split('\n').filter((line) => line.startsWith('|') && listed.has(ticks(line)[0]));
+    expect(repeated, `Add these rows to ${INVENTORY}, not to DESIGN.md.`).toEqual([]);
   });
 
   it('scans subfolders and catches local, default and re-exported components', () => {

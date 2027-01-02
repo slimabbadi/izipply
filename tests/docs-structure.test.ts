@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Parallel branches used to conflict in DESIGN.md's Inventory, PRODUCT.md's "What syncs" and docs/USAGE.md's feature
+// Parallel branches used to conflict in the design inventory, PRODUCT.md's "What syncs" and docs/USAGE.md's feature
 // list because one item shared a line or paragraph with others. Each item now has its own line, sorted by name, so
 // two branches adding different items change different lines. These checks fail when an item is out of order or
 // wraps onto another line.
@@ -85,13 +85,11 @@ const productLabel = (line: string) => /^- (.+?) — /.exec(line)?.[1]?.replace(
 const usageLabel = (line: string) => /^- \*\*(.+?):\*\* /.exec(line)?.[1];
 
 describe('shared docs keep one sorted item per line', () => {
-  it('DESIGN.md Inventory has one class per row and one component per row, each sorted by name', () => {
-    const design = read('DESIGN.md');
-    const inventory = design.slice(design.indexOf('### Inventory'), design.indexOf('\n## Motion'));
-    const section = (heading: string) => inventory.slice(inventory.indexOf(`#### ${heading}`)).split(/\n#### /)[0]!;
-    expect(design).toContain('### Inventory');
-    expect(tableProblems(section('Classes'), 'DESIGN Classes', 1, 4)).toEqual([]);
-    expect(tableProblems(section('Components'), 'DESIGN Components', 0, 3)).toEqual([]);
+  it('docs/design-inventory.md has one class per row and one component per row, each sorted by name', () => {
+    const inventory = read('docs/design-inventory.md');
+    const section = (heading: string) => sectionBody(inventory, `## ${heading}`);
+    expect(tableProblems(section('Classes'), 'Inventory Classes', 1, 4)).toEqual([]);
+    expect(tableProblems(section('Components'), 'Inventory Components', 0, 3)).toEqual([]);
   });
 
   it('PRODUCT.md What syncs has one sorted field or data kind per bullet and line', () => {

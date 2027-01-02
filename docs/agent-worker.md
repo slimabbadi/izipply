@@ -24,7 +24,7 @@ comes from sharing one machine with other agents and handing work back.
   `prevId`s. Keep at most one migration-adding PR in flight; if `origin/master` lands a migration first, merge
   `origin/master`, drop your branch's migration/snapshot/journal entry and re-run `drizzle-kit generate` rather than
   hand-merging `_journal.json`.
-- Insert new items in sorted position and on one line in DESIGN.md's Inventory, PRODUCT.md's What syncs list and docs/USAGE.md feature lists; tests/docs-structure.test.ts checks each order and one line per item.
+- Insert new items in sorted position and on one line in the [design inventory](design-inventory.md), PRODUCT.md's What syncs list and docs/USAGE.md feature lists; tests/docs-structure.test.ts checks each order and one line per item.
 
 ## Handoff and checkpoints
 
